@@ -3,7 +3,7 @@
 # AppArmor profile for Fooodie.
 # The app is a single Python process (no s6/bashio). It runs helper programs
 # (tesseract, pdftotext, pdftoppm, prlimit) and starts the import browser as a
-# separate process without root (browser_lauf.py -> Playwright driver -> Chromium).
+# separate process without root (browser_run.py -> Playwright driver -> Chromium).
 # Chromium gets its own child profile: network, /tmp and its own files only,
 # no access to /data (database, keys) or /share.
 profile fooodie flags=(attach_disconnected,mediate_deleted) {
@@ -55,7 +55,7 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   /app/** r,
   deny /app/** wl,
 
-  # Data of the app (database, images, settings, keys)
+  # Data of the app (database, images, settings, preferences key, key pepper)
   /data/ r,
   /data/** rwk,
 
