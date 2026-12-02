@@ -41,6 +41,12 @@ TABLES = {
     "filter": ("filter", {"beschreibung": "description", "regel": "rule", "gruppe": "group_name", "reihenfolge": "position",
                           "vorausgewaehlt": "preselected", "geaendert": "changed", "regel_alt": "rule_old"}),
     "rezept_tags": ("recipe_tags", {"rezept_id": "recipe_id", "passt": "fits", "quelle": "source", "zeit": "ts"}),
+    "produkte": ("products", {"marke": "brand", "zutat": "ingredient", "menge": "amount", "einheit": "unit",
+                              "haltbar_tage": "shelf_life_days", "zeit": "ts"}),
+    "bestand": ("stock", {"zutat": "ingredient", "menge": "amount", "einheit": "unit", "ablauf": "expiry", "zeit": "ts",
+                          "wer": "who"}),
+    "mindest": ("min_stock", {"zutat": "ingredient", "menge": "amount", "einheit": "unit"}),
+    "gekocht": ("cooked", {"datum": "date", "rezept_id": "recipe_id", "zeit": "ts"}),
     "importe": ("imports", {"wer": "who", "rezept_id": "recipe_id", "fehler": "error", "zeit": "ts"}),
 }
 

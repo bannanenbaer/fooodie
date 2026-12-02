@@ -47,14 +47,14 @@ def duplicate(code, now=None):
 def detect(code, look_up=None):
     """-> {ean, name, brand, ingredient, text, known}  (text = what goes on the shopping list)"""
     ean = _code(code)
-    p = db.one("SELECT * FROM produkte WHERE ean=?", ean)
+    p = db.one("SELECT * FROM products WHERE ean=?", ean)
     if not p or not (p.get("name") or p.get("ingredient")):
         try:
             p = (look_up or pantry.product)(ean)
         except Exception:  # noqa: BLE001 – without network: unknown
             p = {"ean": ean, "name": "", "brand": "", "ingredient": "", "amount": 1, "unit": "stk", "shelf_life_days": None}
         # remember – also unknown ones (empty name), so that they show up in the app for naming later
-        db.run("INSERT OR REPLACE INTO produkte (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+        db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
               ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
               p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
     name, ingredient = (p.get("name") or "").strip(), (p.get("ingredient") or "").strip().lower()
@@ -87,17 +87,17 @@ def new_list(pending, text):
 
 def off_pantry(ean, ingredient):
     """Take out one package (same barcode, otherwise same ingredient). -> name of the package or None."""
-    rows = db.all("SELECT * FROM bestand WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", ean)
+    rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", ean)
     if not rows and ingredient:
-        rows = db.all("SELECT * FROM bestand WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", ingredient)
+        rows = db.all("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", ingredient)
     if not rows:
         return None
-    db.run("DELETE FROM bestand WHERE id=?", rows[0]["id"])
+    db.run("DELETE FROM stock WHERE id=?", rows[0]["id"])
     return rows[0]["name"] or rows[0]["ingredient"]
 
 
 def unknown():
-    return db.all("SELECT ean, ts FROM produkte WHERE COALESCE(name,'')='' AND COALESCE(ingredient,'')='' ORDER BY ts DESC")
+    return db.all("SELECT ean, ts FROM products WHERE COALESCE(name,'')='' AND COALESCE(ingredient,'')='' ORDER BY ts DESC")
 
 
 def set_name(ean, name):
@@ -106,9 +106,9 @@ def set_name(ean, name):
     if len(name) < 2:
         raise ValueError("Bitte einen Namen angeben.")
     ingredient = pantry._ingredient_by(name)
-    if db.one("SELECT 1 FROM produkte WHERE ean=?", ean):
-        db.run("UPDATE produkte SET name=?, ingredient=?, ts=? WHERE ean=?", name, ingredient, time.time(), ean)
+    if db.one("SELECT 1 FROM products WHERE ean=?", ean):
+        db.run("UPDATE products SET name=?, ingredient=?, ts=? WHERE ean=?", name, ingredient, time.time(), ean)
     else:
-        db.run("INSERT INTO produkte (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+        db.run("INSERT INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
               ean, name, "", ingredient, 1, "stk", None, time.time())
     return {"old": _(UNKNOWN) % ean, "new": detect(ean)["text"]}

@@ -43,6 +43,12 @@ CREATE TABLE lern_log (id INTEGER PRIMARY KEY, zeit REAL, datum TEXT, rezept_id 
 CREATE TABLE filter (id INTEGER PRIMARY KEY, name TEXT NOT NULL, beschreibung TEXT, regel TEXT, gruppe TEXT,
                      reihenfolge INTEGER, vorausgewaehlt INTEGER DEFAULT 0, geaendert REAL, regel_alt TEXT);
 CREATE TABLE rezept_tags (rezept_id INTEGER, filter_id INTEGER, passt INTEGER, quelle TEXT, zeit REAL, PRIMARY KEY (rezept_id, filter_id));
+CREATE TABLE produkte (ean TEXT PRIMARY KEY, name TEXT, marke TEXT, zutat TEXT, menge REAL, einheit TEXT, haltbar_tage INTEGER,
+                       zeit REAL);
+CREATE TABLE bestand (id INTEGER PRIMARY KEY, zutat TEXT NOT NULL, ean TEXT, name TEXT, menge REAL, einheit TEXT, ablauf TEXT,
+                      zeit REAL, wer TEXT);
+CREATE TABLE mindest (zutat TEXT PRIMARY KEY, menge REAL, einheit TEXT);
+CREATE TABLE gekocht (datum TEXT PRIMARY KEY, rezept_id INTEGER, zeit REAL);
 CREATE TABLE importe (id INTEGER PRIMARY KEY, url TEXT, wer TEXT, status TEXT, rezept_id INTEGER, fehler TEXT, zeit REAL,
                       auto INTEGER DEFAULT 0, text TEXT);
 """
@@ -76,6 +82,10 @@ OLD_ROWS = [
     ("INSERT INTO filter VALUES (1, 'Schnell', 'unter 30 Minuten', '{\"max_minuten\": 30}', 'Zeit', 0, 1, 16.0, NULL)"),
     ("INSERT INTO filter VALUES (2, '🕰 Lange nicht', NULL, 'lange', '', 1, 0, 16.5, NULL)"),
     ("INSERT INTO rezept_tags VALUES (1, 1, 1, 'hand', 17.0)"),
+    ("INSERT INTO produkte VALUES ('4001', 'H-Milch 3,5 %', 'Weihenstephan', 'milch', 1000, 'ml', 90, 20.0)"),
+    ("INSERT INTO bestand VALUES (1, 'milch', '4001', 'H-Milch 3,5 %', 1000, 'ml', '2026-12-24', 21.0, 'Anna')"),
+    ("INSERT INTO mindest VALUES ('milch', 1000, 'ml')"),
+    ("INSERT INTO gekocht VALUES ('2026-11-03', 1, 22.0)"),
     ("INSERT INTO importe VALUES (1, NULL, 'Anna', 'fertig', 1, NULL, 18.0, 0, '@@DATEIEN@@[\"/data/uploads/1/00.jpg\"]')"),
     ("INSERT INTO importe VALUES (2, 'https://example.org/x', 'Anna', 'fehler', NULL, 'kaputt', 19.0, 1, NULL)"),
 ]
@@ -153,6 +163,15 @@ class Migration(unittest.TestCase):
         self.assertEqual(db.one("SELECT rule FROM filter WHERE id=2")["rule"], "long")
         self.assertEqual(db.one("SELECT fits, source FROM recipe_tags"), {"fits": 1, "source": "manual"})
         self.assertEqual(db.one("SELECT section FROM section_memory")["section"], "Kühlregal")
+        self.assertEqual(db.one("SELECT ingredient, amount, unit, expiry, who FROM stock"),
+                         {"ingredient": "milch", "amount": 1000, "unit": "ml", "expiry": "2026-12-24", "who": "Anna"})
+        self.assertEqual(db.one("SELECT brand, shelf_life_days FROM products"), {"brand": "Weihenstephan", "shelf_life_days": 90})
+        self.assertEqual(db.one("SELECT ingredient, amount FROM min_stock"), {"ingredient": "milch", "amount": 1000})
+        self.assertEqual(db.one("SELECT date, recipe_id FROM cooked"), {"date": "2026-11-03", "recipe_id": 1})
+        import pantry
+        pantry.setup()
+        self.assertEqual(pantry.sums()["milch"]["amount"], 1000)     # the pantry works on the migrated tables
+        pantry.overview()
         imports = db.all("SELECT status, text, error FROM imports ORDER BY id")
         self.assertEqual(imports[0], {"status": "done", "text": '@@FILES@@["/data/uploads/1/00.jpg"]', "error": None})
         self.assertEqual(imports[1]["status"], "error")

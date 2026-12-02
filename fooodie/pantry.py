@@ -16,13 +16,13 @@ import ingredients
 from i18n import _
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS produkte (
+CREATE TABLE IF NOT EXISTS products (
   ean TEXT PRIMARY KEY, name TEXT, brand TEXT, ingredient TEXT, amount REAL, unit TEXT, shelf_life_days INTEGER, ts REAL
 );
-CREATE TABLE IF NOT EXISTS bestand (
+CREATE TABLE IF NOT EXISTS stock (
   id INTEGER PRIMARY KEY, ingredient TEXT NOT NULL, ean TEXT, name TEXT, amount REAL, unit TEXT, expiry TEXT, ts REAL, who TEXT
 );
-CREATE TABLE IF NOT EXISTS min (ingredient TEXT PRIMARY KEY, amount REAL, unit TEXT);
+CREATE TABLE IF NOT EXISTS min_stock (ingredient TEXT PRIMARY KEY, amount REAL, unit TEXT);
 CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts REAL);
 """
 SHELF_LIFE = {"Obst & Gemüse": 6, "Brot & Backwaren": 4, "Kühlregal": 10, "Fleisch & Fisch": 3, "Nudeln, Reis & Konserven": 365,
@@ -63,7 +63,7 @@ def product(ean):
     ean = re.sub(r"\D", "", str(ean or ""))
     if len(ean) < 8:
         raise plan.Error(_('Not a valid barcode.'))
-    p = db.one("SELECT * FROM produkte WHERE ean=?", ean)
+    p = db.one("SELECT * FROM products WHERE ean=?", ean)
     if p:
         p["known"] = True
         return p
@@ -105,12 +105,12 @@ def check_in(d, who):
     count = max(1, min(int(d.get("count") or 1), 24))
     ean = re.sub(r"\D", "", str(d.get("ean") or "")) or None
     for _x in range(count):
-        db.run("INSERT INTO bestand (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
+        db.run("INSERT INTO stock (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
               ingredient, ean, name or ingredient, amount, unit, expiry, time.time(), who)
     if ean:
         shelf_life = (dt.date.fromisoformat(expiry) - _today()).days if expiry else None
-        old = db.one("SELECT shelf_life_days FROM produkte WHERE ean=?", ean)
-        db.run("INSERT OR REPLACE INTO produkte (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+        old = db.one("SELECT shelf_life_days FROM products WHERE ean=?", ean)
+        db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
               ean[:20], name, str(d.get("brand") or "")[:80], ingredient, amount, unit,
               shelf_life if shelf_life and shelf_life > 0 else (old or {}).get("shelf_life_days"), time.time())
     return {"ingredient": ingredient, "count": count}
@@ -120,18 +120,18 @@ def use_up(who, id=None, ean=None, ingredient=None, amount=None):
     """Take out one package (oldest first) or a partial amount. -> affected ingredient."""
     plan.check_who(who)
     if id:
-        rows = db.all("SELECT * FROM bestand WHERE id=?", int(id))
+        rows = db.all("SELECT * FROM stock WHERE id=?", int(id))
     elif ean:
-        rows = db.all("SELECT * FROM bestand WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
+        rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
     else:
-        rows = db.all("SELECT * FROM bestand WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
+        rows = db.all("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
     if not rows:
         raise plan.Error(_('None of it is in the pantry.'))
     r = rows[0]
     if amount and float(amount) < r["amount"]:
-        db.run("UPDATE bestand SET amount=? WHERE id=?", r["amount"] - float(amount), r["id"])
+        db.run("UPDATE stock SET amount=? WHERE id=?", r["amount"] - float(amount), r["id"])
     else:
-        db.run("DELETE FROM bestand WHERE id=?", r["id"])
+        db.run("DELETE FROM stock WHERE id=?", r["id"])
     return r["ingredient"]
 
 
@@ -145,14 +145,14 @@ def deduct(ingredient_list):
                 continue
             unit = "stk" if dim.startswith("stk") else dim
             rest = value
-            for r in db.all("SELECT * FROM bestand WHERE ingredient=? AND unit=? ORDER BY COALESCE(expiry,'9999'), id", z["name"], unit):
+            for r in db.all("SELECT * FROM stock WHERE ingredient=? AND unit=? ORDER BY COALESCE(expiry,'9999'), id", z["name"], unit):
                 if rest <= 0:
                     break
                 take = min(rest, r["amount"])
                 if take >= r["amount"] - 1e-6:
-                    db.run("DELETE FROM bestand WHERE id=?", r["id"])
+                    db.run("DELETE FROM stock WHERE id=?", r["id"])
                 else:
-                    db.run("UPDATE bestand SET amount=? WHERE id=?", r["amount"] - take, r["id"])
+                    db.run("UPDATE stock SET amount=? WHERE id=?", r["amount"] - take, r["id"])
                 rest -= take
             if rest < value:
                 deducted.append(z["display"])
@@ -175,7 +175,7 @@ def cooked(date, who):
 def sums():
     """ingredient -> {amount, unit} (only the same unit is added up, otherwise the most common one)."""
     s = {}
-    for r in db.all("SELECT ingredient, unit, SUM(amount) m FROM bestand GROUP BY ingredient, unit"):
+    for r in db.all("SELECT ingredient, unit, SUM(amount) m FROM stock GROUP BY ingredient, unit"):
         if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
             s[r["ingredient"]] = {"amount": r["m"], "unit": r["unit"]}
     return s
@@ -185,7 +185,7 @@ def low():
     """Ingredients below minimum stock -> [{ingredient, missing, unit}]."""
     s = sums()
     res = []
-    for m in db.all("SELECT * FROM min"):
+    for m in db.all("SELECT * FROM min_stock"):
         has = s.get(m["ingredient"], {}).get("amount", 0) if s.get(m["ingredient"], {}).get("unit", m["unit"]) == m["unit"] else 0
         if has < m["amount"]:
             res.append({"ingredient": m["ingredient"], "missing": m["amount"] - has, "unit": m["unit"]})
@@ -194,7 +194,7 @@ def low():
 
 def soon_expiring(days=SOON_DAYS):
     limit = (_today() + dt.timedelta(days=days)).isoformat()
-    return db.all("SELECT * FROM bestand WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
+    return db.all("SELECT * FROM stock WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
 
 
 def min_set(ingredient, amount, unit, who):
@@ -203,9 +203,9 @@ def min_set(ingredient, amount, unit, who):
     if unit not in (None, "", "g", "ml", "stk"):
         raise plan.Error(_('Unit must be g, ml or stk.'))
     if not amount or _amount_check(amount) <= 0:
-        db.run("DELETE FROM min WHERE ingredient=?", ingredient)
+        db.run("DELETE FROM min_stock WHERE ingredient=?", ingredient)
     else:
-        db.run("INSERT OR REPLACE INTO min VALUES (?,?,?)", ingredient, _amount_check(amount), unit or "stk")
+        db.run("INSERT OR REPLACE INTO min_stock VALUES (?,?,?)", ingredient, _amount_check(amount), unit or "stk")
 
 
 def _amount_check(x):
@@ -222,10 +222,10 @@ def _amount_check(x):
 
 def overview():
     today = _today()
-    m = {r["ingredient"]: r for r in db.all("SELECT * FROM min")}
+    m = {r["ingredient"]: r for r in db.all("SELECT * FROM min_stock")}
     s = sums()
     groups = {}
-    for r in db.all("SELECT * FROM bestand ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
+    for r in db.all("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
         g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"], "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None, r["ingredient"]),
                                             "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
         if r["expiry"]:

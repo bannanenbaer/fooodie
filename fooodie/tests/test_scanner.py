@@ -82,7 +82,7 @@ class Scanner(unittest.TestCase):
     def test_pantry_one_package_out(self):
         pantry.check_in({"ean": MILK, "name": "H-Milch", "ingredient": "milch", "amount": 1000, "unit": "ml", "count": 2}, "Alex Example")
         self.assertEqual(scanner.off_pantry(MILK, "milch"), "H-Milch")
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM bestand")["n"], 1)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM stock")["n"], 1)
         self.assertIsNone(scanner.off_pantry(BISCUIT, "keks"))
 
     def test_scan_whole_without_ha_and_duplicate(self):

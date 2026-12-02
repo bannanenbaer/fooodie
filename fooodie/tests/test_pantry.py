@@ -68,7 +68,7 @@ class Pantry(unittest.TestCase):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(2)}, B)
         pantry.use_up(B, ingredient="sahne")
-        self.assertEqual([r["expiry"] for r in db.all("SELECT expiry FROM bestand")], [day(5)])
+        self.assertEqual([r["expiry"] for r in db.all("SELECT expiry FROM stock")], [day(5)])
 
     def test_min_stock_comes_on_the_list(self):
         pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, B)
