@@ -1,0 +1,4 @@
+# Overrides for tools/requirements-integration.in (uv pip compile --override).
+# homeassistant==2026.10.4 (through pytest-homeassistant-custom-component) pins pillow==12.3.0, which has known
+# vulnerabilities; 13.0.0 fixes them and is what the app itself uses (fooodie/requirements.txt).
+pillow==13.0.0
