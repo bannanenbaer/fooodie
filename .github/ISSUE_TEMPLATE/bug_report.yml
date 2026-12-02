@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Bug report
+description: Something in Fooodie does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems please **not** here, see [SECURITY.md](https://github.com/bannanenbaer/fooodie/blob/main/SECURITY.md).
+        Remove personal data (names, addresses, tokens, IP addresses) before you post.
+  - type: input
+    id: version
+    attributes:
+      label: Fooodie version
+      description: Settings → Apps → Fooodie, or ⚙ Settings in Fooodie.
+      placeholder: "0.8.2"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.0"
+  - type: input
+    id: language
+    attributes:
+      label: Language of the interface
+      placeholder: "en"
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: "Safari on iPad, Chrome on Windows, Home Assistant app on Android …"
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What did you do, and what went wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+  - type: textarea
+    id: log
+    attributes:
+      label: App log
+      description: Settings → Apps → Fooodie → Log. Only the relevant lines, personal data removed.
+      render: text
