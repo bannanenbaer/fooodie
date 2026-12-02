@@ -46,4 +46,4 @@ get a new device key on their own.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). On a dashboard it needs two REST commands
-in Home Assistant that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the README on GitHub).
+in Home Assistant that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant)).

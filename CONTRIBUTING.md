@@ -15,8 +15,8 @@ does and how to install it.
 ## Changing code
 
 1. Fork the repository and create a branch.
-2. Make your change. Code, comments and names are in English (see README → Development).
-3. **Add tests** for new functionality and for fixed bugs in `fooodie/tests/`. Pull requests that add a feature without
+2. Make your change. Code, comments and names are in English (see [README → Development](README.md#development)).
+3. **Add tests** for new functionality and for fixed bugs in [`fooodie/tests/`](fooodie/tests). Pull requests that add a feature without
    tests are not merged.
 4. Run the checks locally:
    ```
@@ -31,7 +31,7 @@ does and how to install it.
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
 5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
    `reuse lint` checks it.
-6. Open a pull request against `main` and describe what changes and why. Note it in `fooodie/CHANGELOG.md`.
+6. Open a pull request against `main` and describe what changes and why. Note it in [`fooodie/CHANGELOG.md`](fooodie/CHANGELOG.md).
 
 Every pull request is checked automatically: tests and their coverage, linter (ruff), language files, app lint, CodeQL, fuzz tests, an
 image build for amd64 and aarch64, and a review by CodeRabbit. A pull request is merged when all checks pass and the
@@ -41,10 +41,10 @@ maintainer agrees with the change.
 
 - **Selection:** a new dependency must be necessary, actively maintained, widely used and under a license compatible with the
   AGPL. Prefer the Python standard library.
-- **Obtaining:** Python packages come from PyPI and are pinned with hashes in `fooodie/requirements.txt` (app),
-  `tools/requirements-ci.txt` (checks) and `fuzz/requirements.txt`, generated with
+- **Obtaining:** Python packages come from PyPI and are pinned with hashes in [`fooodie/requirements.txt`](fooodie/requirements.txt) (app),
+  [`tools/requirements-ci.txt`](tools/requirements-ci.txt) (checks) and [`fuzz/requirements.txt`](fuzz/requirements.txt), generated with
   `uv pip compile --universal --python-version 3.12 --generate-hashes`. The base image is pinned by digest in
-  `fooodie/Dockerfile`, GitHub Actions by commit hash.
+  [`fooodie/Dockerfile`](fooodie/Dockerfile), GitHub Actions by commit hash.
 - **Tracking:** Dependabot proposes updates weekly and reports known vulnerabilities; OpenSSF Scorecard checks the pinning
   and known vulnerabilities; GitHub's dependency graph lists everything in use.
 
