@@ -101,7 +101,7 @@ class Fallback(Base):
             self.assertIsNone(plan.fallback(day_in(1), A))
         with mock.patch.object(plan, "ai_plan", side_effect=RuntimeError()), mock.patch("traceback.print_exc"):
             self.assertIsNone(plan.fallback(day_in(1), A))
-        for i in range(plan.MAX_FALLBACK):
+        for _i in range(plan.MAX_FALLBACK):
             db.run("INSERT INTO suggestions (date, recipe_id, author, ts, source) VALUES (?,?,?,?,?)", day_in(1), self.curry, "AI", 1.0, "ai")
         with mock.patch.object(plan, "day", return_value={"status": "rejected"}):
             self.assertIsNone(plan.fallback(day_in(1), A))

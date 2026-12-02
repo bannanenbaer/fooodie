@@ -1,9 +1,9 @@
 # Changelog
 
 ## Unreleased
-- Tests: about 150 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
-  Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant, translations, planning,
-  Mealie, reminders and the Home Assistant WebSocket client. Test coverage 96.6 % of the lines and 91.8 % of the branches;
+- Tests: about 170 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
+  Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant,
+  translations, planning, Mealie, reminders and the Home Assistant WebSocket client. Test coverage 96.6 % of the lines and 91.8 % of the branches;
   CI fails below 95 % / 85 %.
 
 ## 0.8.1 – security updates
