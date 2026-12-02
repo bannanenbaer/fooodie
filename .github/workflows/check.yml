@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
       - name: Dependencies
         run: pip install --require-hashes -r tools/requirements-ci.txt
+      - name: Lint (ruff)
+        run: ruff check fooodie tools fuzz
       - name: Tests
         working-directory: fooodie
         env:

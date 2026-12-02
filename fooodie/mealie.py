@@ -11,7 +11,6 @@ import json
 import net
 import re
 import threading
-import time
 import traceback
 import urllib.parse
 import urllib.request
