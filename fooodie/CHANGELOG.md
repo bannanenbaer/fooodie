@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Welcome: the first time a person ever opens Fooodie in the sidebar, Fooodie asks once for allergies and intolerances
+  (common ones as one-tap buttons, anything else typed in). Remembered per person on the server, so it does not come again on
+  another device; people who already entered allergies are not asked.
+
 ## 0.8.2 – dashboard cards confirm their device without a login token
 - The dashboard card no longer sends the Home Assistant login token of the browser. It sends a one-time random value
   (192 bit, valid for one minute, used once) with its `rest_command.fooodie_post` call; Home Assistant records which
