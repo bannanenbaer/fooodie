@@ -159,8 +159,9 @@ The images are signed with Cosign (keyless, GitHub OIDC). Home Assistant's secur
 ## License
 Copyright (c) 2026 bannanenbaer (https://github.com/bannanenbaer/fooodie)
 
-Fooodie is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later).
-Anyone who distributes Fooodie, or a changed version of it, or offers a changed version as a service over a network,
-must make the complete source code available under the same license.
+From the next release after 0.8.0 on, Fooodie is free software under the
+[GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later). Anyone who distributes Fooodie, or a
+changed version of it, or offers a changed version as a service over a network, must make the complete source code
+available under the same license.
 
-Versions published before this change remain available under the PolyForm Noncommercial License 1.0.0.
+Versions up to and including 0.8.0 (and their published images) remain under the PolyForm Noncommercial License 1.0.0.
