@@ -64,16 +64,19 @@ The dashboard card (`type: custom:fooodie-card`) and the voice assistant talk to
 ```yaml
 rest_command:
   fooodie_get:
-    url: "http://a1b2c3d4-fooodie:8098/api/{{ pfad }}"
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
     timeout: 20
   fooodie_post:
-    url: "http://a1b2c3d4-fooodie:8098/api/{{ pfad }}"
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
     content_type: "application/json; charset=utf-8"
-    payload: "{{ (daten | default({})) | to_json }}"
+    payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+Up to version 0.7.0 these variables were called `pfad` and `daten`. The card and the voice assistant send both names, so an
+older configuration keeps working – but please switch to `path` and `data` when you touch it.
 
 Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
 (sentences in all its languages); switching it off removes it again.
@@ -82,13 +85,15 @@ Then switch on **Settings → Language → Voice assistant**. Fooodie creates th
 | Option | Meaning |
 |---|---|
 | `language` | `auto` (HA user language, otherwise English), `en`, `de` |
-| `waehler`, `admins`, `nur_lesen` | who may plan/vote, who is admin, who may only view (HA display names) |
-| `einkaufsliste` | to-do entity the app fills (default `todo.shopping_list`, empty = off) |
-| `druck_skript` | optional script that prints the shopping list |
-| `benachrichtigen` | phones for reminders: `Name=mobile_app_xyz`, one per line |
-| `heimnetz_schreiben` | changes from the home network without HA only with an API key (default) |
+| `voters`, `admins`, `read_only` | who may plan/vote, who is admin, who may only view (HA display names) |
+| `shopping_list` | to-do entity the app fills (default `todo.shopping_list`, empty = off) |
+| `print_script` | optional script that prints the shopping list |
+| `notify` | phones for reminders: `Name=mobile_app_xyz`, one per line |
+| `home_network_write` | changes from the home network without HA only with an API key (default) |
 
-The option names are German for historical reasons; the labels in the app settings are translated.
+The settings are changed in the app (⚙ Settings); the names above are the keys in its settings file and the API.
+Settings, database and files of version 0.7.0 (which used German names) are moved over automatically on the first start
+of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 
 ## Security notes
 - Only **Home Assistant administrators** can open and change Fooodie's settings (checked with Home Assistant for the
@@ -106,29 +111,32 @@ The option names are German for historical reasons; the labels in the app settin
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
 
 ## Development
-Python standard library HTTP server, SQLite, a single web component (`karte.js`) for sidebar and dashboard.
+Python standard library HTTP server (`server.py`), SQLite (`db.py`), a single web component (`card.js`) for sidebar and
+dashboard.
 ```
 cd fooodie
 python -m unittest discover -s tests
 ```
 The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts. Translations: the code contains English
-texts; German lives in `de.json` (server) and `ESSEN_DE` (card). Code comments and identifiers are still largely German.
+texts; German lives in `de.json` (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
+only where it is data – the German recipe vocabulary (ingredient catalogue, classification patterns, voice sentences).
+`migrate.py` moves data written by 0.7.0 (German table, column, setting and file names) to the current names.
 
-Built-in languages live in `fooodie/sprachen/<code>.json`. When you add or change an English text, keep them complete:
+Built-in languages live in `fooodie/languages/<code>.json`. When you add or change an English text, keep them complete:
 ```
-python werkzeuge/sprachen.py pruefen                  # missing, extra and suspicious texts (exit code 1 on errors)
-python werkzeuge/sprachen.py nachtragen --ki claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
-                                                      # also openai, gemini, ollama), check and add them
-python werkzeuge/sprachen.py offen                    # or: export missing texts to werkzeuge/offen/ to translate by hand,
-python werkzeuge/sprachen.py einspielen               #     then check and add them
-python werkzeuge/sprachen.py neu pt --ki claude       # add a new built-in language
+python tools/languages.py check                  # missing, extra and suspicious texts (exit code 1 on errors)
+python tools/languages.py backfill --ai claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
+                                                 # also openai, gemini, ollama), check and add them
+python tools/languages.py pending                # or: export missing texts to tools/pending/ to translate by hand,
+python tools/languages.py apply                  #     then check and add them
+python tools/languages.py new pt --ai claude     # add a new built-in language
 ```
 Every translation is checked: placeholders and emoji kept, nothing left in English, the right script, informal address,
 line breaks, length. The same check runs inside the app after an AI translation (Settings → Language → Edit translation)
-and on GitHub for every push (`.github/workflows/pruefen.yml`).
+and on GitHub for every push (`.github/workflows/check.yml`).
 
 The shopping list understands ingredients, units and plurals in German, English, Spanish, French, Dutch and Italian
-(`zutaten.py`, `zutaten_en.py`, `zutaten_welt.py`) and writes units, packs and shop sections in that language. Lines in other
+(`ingredients.py`, `ingredients_en.py`, `ingredients_world.py`) and writes units, packs and shop sections in that language. Lines in other
 languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
 
 ## License

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0 – everything in English
+- Code, comments, file names, database tables and columns, setting names, API paths and JSON fields are English now
+  (e.g. `essen.py` -> `server.py`, `karte.js` -> `card.js`, `rezepte` -> `recipes`, `waehler` -> `voters`,
+  `/api/rezept/<id>` -> `/api/recipe/<id>`).
+- Existing data is moved over on the first start: the database (a copy stays as `/data/fooodie.db.before-0.8.0`; nothing is
+  deleted), the settings (also old names from the Supervisor options), pictures, translations, the encryption key, voice
+  assistant sentences and the backups on the network storage. Dashboard cards keep their configuration (`groesse`, `tage` …)
+  and devices stay confirmed.
+- `rest_command`: the variables are now called `path` and `data` (README). The old names `pfad` and `daten` keep working –
+  the card and the voice assistant send both.
+- The voice assistant automation is written again on every start while the voice assistant is on.
+- Scripts and automations using the old API paths for barcodes, the shopping list and batch import keep working.
+- Weekdays are stored as Mon … Sun.
+
 ## 0.7.0 – AI providers, own image server, settings only in the app, security
 - Voice assistant (Settings → Language → Voice assistant): Fooodie creates the automation “Fooodie – voice assistant” in Home
   Assistant itself and answers in the language you speak – English, German, Spanish, French, Dutch and Italian built in; for
