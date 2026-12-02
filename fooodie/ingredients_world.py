@@ -505,7 +505,8 @@ SYNONYMS = {
            "pastilla de caldo": "pastillas de caldo", "cubito de caldo": "pastillas de caldo", "cubitos de caldo": "pastillas de caldo"},
     "fr": {"oeuf": "œuf", "oeufs": "œufs", "boeuf": "bœuf", "boeuf haché": "bœuf haché", "yogourt": "yaourt", "patate": "pomme de terre",
            "patates": "pommes de terre", "cube de bouillon": "cubes de bouillon", "bouillon cube": "cubes de bouillon"},
-    "nl": {"eieren": "ei", "eier": "ei", "grote eieren": "ei", "groot ei": "ei", "paprikas": "paprika's", "lenteui": "lente-ui", "lenteuitjes": "lente-uien", "bosuitjes": "lente-uien", "peen": "wortel",
+    "nl": {"eieren": "ei", "eier": "ei", "grote eieren": "ei", "groot ei": "ei", "paprikas": "paprika's", "lenteui": "lente-ui",
+           "lenteuitjes": "lente-uien", "bosuitjes": "lente-uien", "peen": "wortel",
            "aardappels": "aardappelen", "maizena": "maïzena", "creme fraiche": "crème fraîche", "bouillonblokje": "bouillonblokjes",
            "bouillontablet": "bouillonblokjes"},
     "it": {"zucchino": "zucchina", "zucchini": "zucchine", "pan carré": "pancarré", "wurstel": "würstel", "pelati": "pomodori pelati",
@@ -530,7 +531,7 @@ def plural(code, word):
     if code == "fr":
         return w if lw.endswith(("s", "x", "z")) else w + "x" if lw.endswith(("eau", "eu")) else w + "s"
     if code == "it":
-        if lw[-1] in "àèéìòùi" or not lw[-1] in "aeo":
+        if lw[-1] in "àèéìòùi" or lw[-1] not in "aeo":
             return w
         if lw.endswith(("ca", "ga")):
             return w[:-1] + "he"

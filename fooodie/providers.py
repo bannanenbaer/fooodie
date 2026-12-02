@@ -81,7 +81,7 @@ def _post(url, data, header=None, timeout=180):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
-        raise RuntimeError("HTTP %d %s" % (e.code, e.read().decode(errors="replace")[:200]))
+        raise RuntimeError("HTTP %d %s" % (e.code, e.read().decode(errors="replace")[:200])) from e
 
 
 def _json_off(text):

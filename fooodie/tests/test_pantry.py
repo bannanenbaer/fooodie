@@ -36,7 +36,8 @@ def recipe(title, ingr):
 
 def device(who):
     """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
-    import secrets, time
+    import secrets
+    import time
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
     db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
@@ -115,7 +116,10 @@ class CookingMode(unittest.TestCase):
         self.assertEqual(ingredients.step_mapping(z, s), [[0, 1, 2], [3, 4, 5], [6]])
 
     def test_notes(self):
-        import server, json as js, threading, urllib.request
+        import server
+        import json as js
+        import threading
+        import urllib.request
         db.reconnect(":memory:")
         rid = recipe("Gulasch", ["500 g Gulasch"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -141,7 +145,11 @@ class CookingMode(unittest.TestCase):
 
 class ImageLater(unittest.TestCase):
     def test_image_upload_and_link(self):
-        import base64, server, json as js, threading, urllib.request
+        import base64
+        import server
+        import json as js
+        import threading
+        import urllib.request
         db.reconnect(":memory:")
         rid = recipe("Pasta", ["500 g Nudeln"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -192,7 +200,10 @@ class PlanMove(unittest.TestCase):
 
 class RecipeEdit(unittest.TestCase):
     def test_edit(self):
-        import server, json as js, threading, urllib.request
+        import server
+        import json as js
+        import threading
+        import urllib.request
         db.reconnect(":memory:")
         rid = db.save_recipe({"title": "Tagliatele", "ingredients": ["1 Ei"], "steps": ["Kochen."], "status": "preview"})
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)

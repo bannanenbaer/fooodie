@@ -76,8 +76,8 @@ def _about_ha(text):
     except urllib.error.HTTPError as x:
         content = x.read().decode(errors="replace")[:400]
         if "RESOURCE_EXHAUSTED" in content or "429" in content or "quota" in content.lower():
-            raise Error(_("Image AI in Home Assistant: quota used up (Google needs an account with billing for images)"))
-        raise Error(_("Image AI in Home Assistant: %s") % (content or x))
+            raise Error(_("Image AI in Home Assistant: quota used up (Google needs an account with billing for images)")) from x
+        raise Error(_("Image AI in Home Assistant: %s") % (content or x)) from x
     ans = (r or {}).get("service_response") or {}
     url = ans.get("url")
     if not url:
@@ -98,7 +98,7 @@ def _pollinations(text):
                 raise Error(_("The image service returned no image"))
             return x.read(15 * 1024 * 1024)
     except urllib.error.URLError as x:
-        raise Error(_("The free image service is not reachable right now (%s)") % getattr(x, "reason", x))
+        raise Error(_("The free image service is not reachable right now (%s)") % getattr(x, "reason", x)) from x
 
 
 def _about_providers(text):
@@ -128,9 +128,9 @@ def _own_server(text):
             with urllib.request.urlopen(req, timeout=300) as x:
                 return json.loads(x.read().decode())
         except urllib.error.HTTPError as x:
-            raise Error(_("Own image server: %s") % ("HTTP %d" % x.code))
+            raise Error(_("Own image server: %s") % ("HTTP %d" % x.code)) from x
         except urllib.error.URLError as x:
-            raise Error(_("Own image server not reachable (%s)") % getattr(x, "reason", x))
+            raise Error(_("Own image server not reachable (%s)") % getattr(x, "reason", x)) from x
     if kind == "fooocus":
         r = post("/v1/generation/text-to-image", {"prompt": text, "negative_prompt": no, "aspect_ratios_selection": "1152*896",
                                                   "image_number": 1, "require_base64": True, "async_process": False})

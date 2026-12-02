@@ -156,7 +156,7 @@ def ha_gemini_json(prompt):
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))
             _gemini["pause_until"] = time.time() + (65 if short else 3600)     # minute limit/overloaded: 1 minute, otherwise 1 hour
-            raise RuntimeError(_('Gemini via HA: %s') % e)
+            raise RuntimeError(_('Gemini via HA: %s') % e) from e
     _gemini["sequence"] = 0
     data = ((r or {}).get("service_response") or {}).get("data")
     return data if isinstance(data, dict) else _json_off(data)

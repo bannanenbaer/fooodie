@@ -54,9 +54,9 @@ class Menu(unittest.TestCase):
     def test_shopping_list_with_menu(self):
         plan.course_add(self.d, "dessert", B, recipe_id=self.dessert)
         plan.course_add(self.d, "side", B, text="200 g Reis")
-        l = shopping.compute([], days=3)["items"]
-        self.assertTrue(any("Mascarpone" in x for x in l), l)
-        self.assertTrue(any("Reis" in x for x in l), l)
+        found = shopping.compute([], days=3)["items"]
+        self.assertTrue(any("Mascarpone" in x for x in found), found)
+        self.assertTrue(any("Reis" in x for x in found), found)
         # added later: goes on next time, known items not twice
         plan.course_add(self.d, "starter", B, text="1 Gurke")
         l2 = shopping.compute([], days=3)["items"]

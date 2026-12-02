@@ -13,6 +13,9 @@ import os
 import math
 import re
 
+import ingredients_en as _en
+import ingredients_world as _world
+
 SECTIONS = [
     "Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Nudeln, Reis & Konserven",
     "Backen & Gewürze", "Getränke", "Tiefkühl", "Drogerie & Haushalt", "Sonstiges",
@@ -95,10 +98,12 @@ _k("wurst|würstchen|bratwurst|currywurst|wiener|bockwurst|mettwurst", MEAT, kin
 _k("lamm|lammfleisch|wild|ente|entenbrust", MEAT, kind="meat")
 _k("lachs|lachsfilet|fisch|fischfilet|seelachs|kabeljau|thunfisch|garnelen|shrimps|forelle", MEAT, kind="fish")
 # pasta, rice, canned goods
-_k("nudeln|spaghetti|penne|fusilli|tagliatelle|lasagneplatten|makkaroni|spätzle|gnocchi|bandnudeln|farfalle|rigatoni|eiernudeln|mie-nudeln|glasnudeln|reisnudeln", DRY, p=(500, "g", "Packung"), round=True, kind="nudeln")
+_k("nudeln|spaghetti|penne|fusilli|tagliatelle|lasagneplatten|makkaroni|spätzle|gnocchi|bandnudeln|farfalle|rigatoni|eiernudeln|"
+   "mie-nudeln|glasnudeln|reisnudeln", DRY, p=(500, "g", "Packung"), round=True, kind="nudeln")
 _k("reis|basmatireis|jasminreis|risottoreis|langkornreis|milchreis", DRY, kind="reis")
 _k("couscous|bulgur|quinoa|linsen|rote linsen", DRY)
-_k("gehackte tomaten|stückige tomaten|passierte tomaten|tomaten aus der dose|dosentomaten|geschälte tomaten|passata", DRY, p=(400, "g", "Dose"), round=True, one=True)
+_k("gehackte tomaten|stückige tomaten|passierte tomaten|tomaten aus der dose|dosentomaten|geschälte tomaten|passata", DRY, p=(400, "g", "Dose"),
+   round=True, one=True)
 _k("tomatenmark", DRY, tbsp=15)
 _k("kidneybohnen|bohnen|weiße bohnen|kichererbsen", DRY, p=(400, "g", "Dose"), round=True)
 _k("kokosmilch", DRY, p=(400, "ml", "Dose"), round=True)
@@ -139,8 +144,6 @@ _k("erbsen|tk-erbsen|tiefkühlerbsen|tk-gemüse|rahmspinat|pommes|fischstäbchen
 # Drogerie
 _k("backpapier|alufolie|frischhaltefolie|spülmittel|küchenrolle|toilettenpapier|müllbeutel|zahnpasta|shampoo|duschgel", DRUGSTORE)
 
-import ingredients_en as _en
-import ingredients_world as _world
 
 CATALOG_LANGUAGES = ("de", "en") + tuple(_world.LANGUAGES)
 
@@ -564,10 +567,10 @@ def split(line):
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
         if not key and amount is None:
             t = raw            # unknown and without an amount (e.g. "Geschenk für Oma"): leave it as it is
-        res.append(dict(original=raw, amount=None if without or len(parts) > 1 else amount,
-                        unit=None if without or len(parts) > 1 else unit,
-                        name=key or t.lower(), display=_display(key, t), known=bool(key),
-                        mz=_display(mz, mz) if mz else None))
+        res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
+                        "unit": None if without or len(parts) > 1 else unit,
+                        "name": key or t.lower(), "display": _display(key, t), "known": bool(key),
+                        "mz": _display(mz, mz) if mz else None})
     return res
 
 
@@ -816,7 +819,8 @@ def _stem(w):
     return w[:max(4, min(len(w) - 1, 6))] if len(w) > 4 else w
 
 
-_FILL = {"in", "im", "an", "am", "zu", "es", "ab", "um", "so", "da", "je", "ca", "el", "tl", "die", "der", "das", "den", "dem", "ein", "eine", "frisch", "gehackt", "gerieben", "klein", "groß", "etwas", "nach", "belieben", "packung", "stück", "dose", "becher",
+_FILL = {"in", "im", "an", "am", "zu", "es", "ab", "um", "so", "da", "je", "ca", "el", "tl", "die", "der", "das", "den", "dem", "ein", "eine",
+         "frisch", "gehackt", "gerieben", "klein", "groß", "etwas", "nach", "belieben", "packung", "stück", "dose", "becher",
           "prise", "bund", "zehe", "zehen", "gramm", "liter", "esslöffel", "teelöffel", "scheiben", "scheibe", "rewe", "bio",
           "beste", "wahl", "zum", "für", "und", "oder", "mit", "type"}
 

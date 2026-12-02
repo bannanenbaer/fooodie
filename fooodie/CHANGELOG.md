@@ -5,6 +5,9 @@
   Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant,
   translations, planning, pantry, filters, ingredients, data migration, Mealie, reminders and the Home Assistant WebSocket
   client. Test coverage 97.7 % of the lines and 93.5 % of the branches; CI fails below 95 % / 85 %.
+- Stricter linter: ruff now also checks pycodestyle warnings, bugbear, builtins, comprehensions and bandit (security)
+  rules; all findings fixed (exceptions are chained with `raise … from`, no shadowed builtins, shorter lines). The few
+  deliberate exceptions are explained in `ruff.toml`. No change in behaviour.
 
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the

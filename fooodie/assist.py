@@ -76,8 +76,10 @@ def date_off(text, code=None, today=None):
         return today
     row = [code] if code else []
     row += [c for c in list(S.DAYS) if c != code]
-    word = lambda w: bool(w) and re.search(r"(^|\s)%s(\s|$)" % re.escape(w), t)       # whole word
-    stem = lambda w: bool(w) and re.search(r"(^|\s)%s" % re.escape(w), t)            # beginning of a word (“nächst”, “próxim”)
+    def word(w):
+        return bool(w) and re.search(r"(^|\s)%s(\s|$)" % re.escape(w), t)       # whole word
+    def stem(w):
+        return bool(w) and re.search(r"(^|\s)%s" % re.escape(w), t)            # beginning of a word (“nächst”, “próxim”)
     for c in row:
         w = [_flat(x) for x in days(c)[:5]]
         days_w = [_flat(x) for x in days(c)[5]]
@@ -360,16 +362,16 @@ def who_speaks(d):
     or no real run of the voice automation (e.g. rest_command called by hand)."""
     try:
         import ha_users
-        l = ha_users.run(AUTOMATION, d.get("run"))
+        run = ha_users.run(AUTOMATION, d.get("run"))
     except Exception:  # noqa: BLE001
         traceback.print_exc()
-        l = None
-    if l is None:
+        run = None
+    if run is None:
         return "no", None
-    if not l.get("user_id"):
+    if not run.get("user_id"):
         return "household", None
     import ha_users
-    name = next((u.get("name") for u in ha_users.user() or [] if u.get("id") == l["user_id"]), None)
+    name = next((u.get("name") for u in ha_users.user() or [] if u.get("id") == run["user_id"]), None)
     access = plan.access(name) if name else "none"
     return ("person" if access == "full" else "read" if access == "read" else "no"), name
 

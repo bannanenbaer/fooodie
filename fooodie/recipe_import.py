@@ -226,7 +226,19 @@ def complete(r):
     return bool(r and r.get("title") and len(r.get("ingredients") or []) >= 2 and r.get("steps"))
 
 
-AI_PROMPT = 'Below is text from a web page, from a PDF or from text recognition of a photo of a cookbook page\n(in which case it may contain recognition errors). Check whether it contains a recipe.\nAnswer ONLY with JSON in this form:\n{"recipe_found": true or false, "title": "", "servings": null, "ingredients": [], "steps": []}\nRules:\n- If the text contains no recipe (e.g. error page, blocking page, home page), then "recipe_found": false and everything else empty.\n- Only take what is in the text. Invent nothing, add nothing. You may fix obvious recognition errors (e.g. "0nion").\n- Ingredients with quantity and unit as in the text, one ingredient per entry. Steps complete, in order, without numbers.\n- Keep the language of the recipe (do not translate).\n\nText:\n'
+AI_PROMPT = (
+    'Below is text from a web page, from a PDF or from text recognition of a photo of a cookbook page\n'
+    '(in which case it may contain recognition errors). Check whether it contains a recipe.\n'
+    'Answer ONLY with JSON in this form:\n'
+    '{"recipe_found": true or false, "title": "", "servings": null, "ingredients": [], "steps": []}\n'
+    'Rules:\n'
+    '- If the text contains no recipe (e.g. error page, blocking page, home page), then "recipe_found": false and everything else empty.\n'
+    '- Only take what is in the text. Invent nothing, add nothing. You may fix obvious recognition errors (e.g. "0nion").\n'
+    '- Ingredients with quantity and unit as in the text, one ingredient per entry. Steps complete, in order, without numbers.\n'
+    '- Keep the language of the recipe (do not translate).\n'
+    '\n'
+    'Text:\n'
+)
 
 LOCK = ("nur einen moment", "access denied", "just a moment", "attention required", "kein roboter",
           "are you a robot", "zugriff verweigert", "request blocked", "captcha")
@@ -244,7 +256,7 @@ def plausible(r, source_text):
     items = [z for z in r.get("ingredients") or [] if not ingredients.is_heading(z)]
     for z in items:
         parts = ingredients.split(z)
-        names = [t["name"] for t in parts] + [w for w in re.findall(r"[a-zäöüß]{4,}", z.lower())]
+        names = [t["name"] for t in parts] + list(re.findall(r"[a-zäöüß]{4,}", z.lower()))
         if any(n and n.split(" ")[-1][:6] in text for n in names):
             hits += 1
     n = len(items)
@@ -316,7 +328,7 @@ HTML_RECIPE_JS = r"""() => {
   // Abschnittsnamen nur bei mehreren Zutatenlisten behalten (als „## …“; Einkaufsliste und Mengen überspringen sie)
   ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z) : ingredients.filter((z) => !z.startsWith("§"));
   return {title, ingredients, steps};
-}"""
+}"""  # noqa: E501 – JavaScript for the import browser, kept as written
 
 
 # Step pictures directly from the page: for every step text find the smallest element containing it, and in it
@@ -356,7 +368,7 @@ STEP_IMAGE_JS = r"""(steps) => {
     }
     return null;
   });
-}"""
+}"""  # noqa: E501 – JavaScript for the import browser, kept as written
 
 
 def _norm(t):
@@ -521,8 +533,9 @@ def page_load(url, steps=None, still=False, only_page=False):
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                 "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright")}
     with BROWSER:
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/tmp", env=env,
+        # our own script without a shell (S603); /tmp is only the working folder of the browser process (S108)
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],  # noqa: S603
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/tmp", env=env,  # noqa: S108
                              user="pwuser", group="pwuser", extra_groups=[], text=True)
         off, error_text = [], []
 
@@ -552,7 +565,7 @@ def page_load(url, steps=None, still=False, only_page=False):
             p.wait(timeout=300)
         except subprocess.TimeoutExpired:
             p.kill()
-            raise RuntimeError(_("The page took too long (over 5 minutes)."))
+            raise RuntimeError(_("The page took too long (over 5 minutes).")) from None
         fs[1].join(10)
     try:
         a = json.loads((off or [""])[0] or "{}")
@@ -580,7 +593,8 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
     with BROWSER, sync_playwright() as pw:
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
-        kw = dict(args=["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"], env={k: v for k, v in os.environ.items() if k not in without})
+        kw = {"args": ["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+              "env": {k: v for k, v in os.environ.items() if k not in without}}
         if os.name == "posix" and os.geteuid() != 0:
             import sys
             try:
@@ -619,7 +633,8 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             text = p.inner_text("body")
             status = answer.status if answer else 0
             if status in (401, 402, 403, 429) or any(w in (title + " " + text[:600]).lower() for w in LOCK):
-                raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, copy and paste it under “Paste text”.'))
+                raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, copy '
+                               'and paste it under “Paste text”.'))
             if status >= 400:
                 raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % status)
             if not still:
@@ -640,7 +655,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             base = steps or ((r or {}).get("steps") if complete(r) else None) or (page or {}).get("steps") or []
             step_images = []
             if base:
-                ld_pairs = list(zip((r or {}).get("steps") or [], (r or {}).get("step_image_urls") or []))
+                ld_pairs = list(zip((r or {}).get("steps") or [], (r or {}).get("step_image_urls") or [], strict=False))
                 dom = None
                 if sum(1 for _x, b in ld_pairs if b) < len(base):
                     try:
@@ -761,13 +776,20 @@ def off_pasted(text, url=None):
         report(85, _('Loading picture …'))
     r["image"] = image_load(image_url) if image_url else None
     if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
-        urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"])), None, image_url)
+        urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"], strict=False)), None, image_url)
         r["step_images"] = [image_load(u) if u else None for u in urls[:20]]
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
     return r
 
 
-IMAGE_PROMPT = 'The picture (or pictures) shows a page from a cookbook or a recipe.\nCopy the recipe. Answer ONLY with JSON:\n{"recipe_found": true or false, "title": "", "servings": null, "ingredients": [], "steps": []}\nRules: Only copy what can be read – invent or add nothing. If no recipe can be recognised,\n"recipe_found": false. Ingredients with quantity and unit, one per entry. Steps in order, without numbers. Keep the language of the recipe.'
+IMAGE_PROMPT = (
+    'The picture (or pictures) shows a page from a cookbook or a recipe.\n'
+    'Copy the recipe. Answer ONLY with JSON:\n'
+    '{"recipe_found": true or false, "title": "", "servings": null, "ingredients": [], "steps": []}\n'
+    'Rules: Only copy what can be read – invent or add nothing. If no recipe can be recognised,\n'
+    '"recipe_found": false. Ingredients with quantity and unit, one per entry. Steps in order, without numbers. Keep the language of '
+    'the recipe.'
+)
 
 
 def off_images_with_ai(image_paths):
@@ -814,7 +836,8 @@ def _off_files(paths, url, away):
     import read
     texts, images, photo, pdf_photo = [], [], None, None
     for i, p in enumerate(paths):
-        report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % (_('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')))
+        step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
+        report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
         if read.is_pdf(p):
             t, pages = read.pdf_text(p)
             away.extend({os.path.dirname(x) for x in pages})
@@ -834,7 +857,7 @@ def _off_files(paths, url, away):
         hint = _('Read by text recognition – please check briefly.')
     except RuntimeError as e:
         if not images:
-            raise RuntimeError(_('No recipe found in the PDF: %s') % e)
+            raise RuntimeError(_('No recipe found in the PDF: %s') % e) from e
         r, source = off_images_with_ai(images)
         hint = (_('Text recognition was not enough – the image model (%s) read the photo. Please check carefully, reading errors are possible.') % source)
     r["ingredients"] = [ocr_correction(z) for z in r["ingredients"]]
