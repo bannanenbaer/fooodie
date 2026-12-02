@@ -162,27 +162,33 @@ def off_jsonld(blocks):
     """blocks: list of texts from <script type="application/ld+json">. -> dict or None."""
     for b in blocks:
         try:
-            o = json.loads(b, strict=False)
+            r = _recipe_from_block(b)
         except (ValueError, RecursionError):       # broken or absurdly deeply nested data from a page
             continue
-        r = _search_recipe(o)
         if r:
-            ingr = r.get("recipeIngredient") or r.get("ingredients") or []
-            if isinstance(ingr, str):
-                ingr = [z for z in re.split(r"\n|,\s(?=\d)", ingr) if z.strip()]
-            elif not isinstance(ingr, list):
-                ingr = []
-            return {
-                "title": _text(r.get("name")),
-                "ingredients": [_text(z) for z in ingr if _text(z)],
-                "steps": [s for s, _ in _step_pairs(r.get("recipeInstructions")) if s],
-                "step_image_urls": [b for s, b in _step_pairs(r.get("recipeInstructions")) if s],
-                "servings": _servings(r.get("recipeYield")),
-                "minutes": _minutes(r.get("totalTime")) or _minutes(r.get("cookTime")),
-                "image_url": _image_url(r.get("image")),
-                "url": r.get("url") if isinstance(r.get("url"), str) else None,
-            }
+            return r
     return None
+
+
+def _recipe_from_block(b):
+    r = _search_recipe(json.loads(b, strict=False))
+    if not r:
+        return None
+    ingr = r.get("recipeIngredient") or r.get("ingredients") or []
+    if isinstance(ingr, str):
+        ingr = [z for z in re.split(r"\n|,\s(?=\d)", ingr) if z.strip()]
+    elif not isinstance(ingr, list):
+        ingr = []
+    return {
+        "title": _text(r.get("name")),
+        "ingredients": [_text(z) for z in ingr if _text(z)],
+        "steps": [s for s, _ in _step_pairs(r.get("recipeInstructions")) if s],
+        "step_image_urls": [b for s, b in _step_pairs(r.get("recipeInstructions")) if s],
+        "servings": _servings(r.get("recipeYield")),
+        "minutes": _minutes(r.get("totalTime")) or _minutes(r.get("cookTime")),
+        "image_url": _image_url(r.get("image")),
+        "url": r.get("url") if isinstance(r.get("url"), str) else None,
+    }
 
 
 # Steps read directly from a page (without recipe data) often contain ads, FAQ, links to other recipes
