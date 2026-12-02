@@ -16,6 +16,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+from unittest import mock
 import os
 import random
 import re
@@ -106,10 +107,31 @@ def record(lang):
                    "status": get("status"), "recipes": get("recipes")["recipes"], "filter": get("filter"), "activities": get("activities"),
                    "pantry": get("pantry")["pantry"], "stock": get("stock"), "plan": get("plan?days=7&who=" + d["who"])}
             out["recipe"] = {str(i): get("recipe/%d" % i) for i in sorted({r["id"] for r in out["recipes"]})}
+            out["settings"] = demo_settings(d)
             out["shopping"] = shopping.compute([], days=7, remember=False)
         srv.shutdown()
     shutil.rmtree(tmp, ignore_errors=True)
     return out
+
+
+def demo_settings(d):
+    """The settings dialog as the real app builds it – with made-up choices instead of the ones from Home Assistant."""
+    import settings
+    people = list(d["people"])
+    fake = {"people": lambda: people,
+            "todo": lambda: [["todo.shopping_list", "Shopping list"], ["todo.groceries", "Groceries"]],
+            "phones": lambda: [["mobile_app_%s" % p.lower(), "%s's phone" % p] for p in people[:3]],
+            "ha_ai": lambda: [["ai_task.google_ai_task", "Google AI Task"]],
+            "storage_place": lambda: [["/share/nas/fooodie", "nas"]],
+            "model": list}
+    entities = {"media_player": [["media_player.living_room_tv", "Living room TV"], ["media_player.kitchen_display", "Kitchen display"]],
+                "script": [["script.print_shopping_list", "Print shopping list"], ["script.tv_on", "Switch TV on"]],
+                "switch": [["switch.tv_power", "TV power"]], "remote": []}
+    with mock.patch.dict(settings._SOURCES, fake), \
+            mock.patch.object(settings, "_entities", lambda ds: sorted((e for x in ds for e in entities.get(x, [])), key=lambda e: e[1])):
+        s = settings.all()
+    s["values"].update(voters=people, admins=list(d["admins"]), notify=["%s=mobile_app_%s" % (p, p.lower()) for p in people[:2]])
+    return s
 
 
 def recorded(lang, d=None):

@@ -1,8 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Settings look the same everywhere: the dialog keeps a fixed height and stays at the top, the category bar stays in one
+  line above the content (scrolls sideways when there is no room); every row has the label on the left and the control in a
+  column of the same width on the right. Glass drop-down lists instead of the browser's own (AI from Home Assistant, AI
+  provider type, phones → person, activity frequency, shopping list, network storage, the language button) – with keyboard
+  (arrows, Enter, Esc, typing jumps) and screen reader support. Numbers and times with −/＋ buttons instead of the browser's
+  arrows and clock. TV, “switch the TV on with” and the print script are picked by their name in Home Assistant (media
+  players, scripts …); typing an entity id still works. “Storage” shows “Loading …” until its numbers arrive.
+- Online demo: the settings can be opened (made-up choices, changes stay in memory). `tools/screenshots.py --settings DIR`
+  takes pictures of the settings dialog; the README pictures skip the allergy welcome.
 - Recipe import and the shopping preview show their progress in your language again (they were English in a German Fooodie).
-- Opened drop-down lists use the colours of the Home Assistant theme instead of a white box.
+- Opened native drop-down lists (e.g. the recipe classification) use the colours of the Home Assistant theme instead of a white box.
 - Welcome: the first time a person ever opens Fooodie in the sidebar, Fooodie asks once for allergies and intolerances
   (common ones as one-tap buttons, anything else typed in). Remembered per person on the server, so it does not come again on
   another device; people who already entered allergies are not asked.
