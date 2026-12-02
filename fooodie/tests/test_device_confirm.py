@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
 
 import ha_users  # noqa: E402
+import plan  # noqa: E402
 
 NONCE = "fn_" + "A1b2C3d4" * 4
 USERS = [{"id": "u1", "name": "Alex Example"}, {"id": "sys", "name": "Supervisor", "system_generated": True}]
@@ -105,13 +106,13 @@ class DeviceEndpoint(unittest.TestCase):
     def test_nonce_from_the_home_network_does_not_count(self):
         self.h.client_address = ("192.168.1.50", 1234)
         with mock.patch.object(ha_users, "caller", return_value="Alex Example") as c:
-            with self.assertRaises(Exception):
+            with self.assertRaises(plan.Error):
                 self.h._api("POST", "/device", {}, {"nonce": NONCE})
         c.assert_not_called()
 
     def test_login_token_is_ignored(self):
         self.h.client_address = (self.server.HA_CORE, 1234)
-        with self.assertRaises(Exception):
+        with self.assertRaises(plan.Error):
             self.h._api("POST", "/device", {}, {"ha_token": "aaa.bbb.ccc"})
 
 
