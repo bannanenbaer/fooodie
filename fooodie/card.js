@@ -457,6 +457,7 @@ Object.assign(FOOODIE_DE, {"Automatic": "Automatisch", "Free (Pollinations)": "K
 Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste –", "– no to-do list in Home Assistant yet –": "– noch keine To-do-Liste in Home Assistant –", "Saving …": "Speichere …", "✓ Saved – applies immediately": "✓ Gespeichert – gilt sofort", "✓ Applied (not saved permanently)": "✓ Übernommen (nicht dauerhaft gespeichert)", "Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.": "Namen wie in Home Assistant. Diese Einstellungen können nur Administratoren von Home Assistant öffnen.", "nobody": "niemand", "everything there": "alles da", "nothing": "nichts", " · last backup: {0}": " · letzte Sicherung: {0}", "🧭 Run the setup again": "🧭 Einrichtung nochmal starten", "Bookmarklet “To Fooodie”": "Lesezeichen „Zu Fooodie“", "How do I set it up?": "Wie richte ich es ein?", "Translation": "Übersetzung", "Home Assistant language: {0}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.": "Sprache von Home Assistant: {0}. Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch sind eingebaut; die unter „KI“ eingerichtete KI kann Fooodie in jede andere Sprache übersetzen – jeden Text kannst du danach korrigieren.", "{0}: {1} of {2} texts translated": "{0}: {1} von {2} Texten übersetzt", "{0} of {1} texts translated": "{0} von {1} Texten übersetzt", "✨ Translate missing texts": "✨ Fehlende Texte übersetzen", "✨ Translate Fooodie into {0}": "✨ Fooodie auf {0} übersetzen", "✏️ Edit translation": "✏️ Übersetzung bearbeiten", "Language code, e.g. fr": "Sprachcode, z. B. fr", "✨ Translate": "✨ Übersetzen", "Please enter a two-letter language code, e.g. fr, es, it, nl.": "Bitte einen zweibuchstabigen Sprachcode eingeben, z. B. fr, es, it, nl.", "Another language:": "Weitere Sprache:", "Edit translation": "Übersetzung bearbeiten", "change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.": "Texte ändern und speichern. Deine Änderungen bleiben, auch wenn die KI neu übersetzt. Platzhalter in geschweiften Klammern oder mit % unverändert lassen.", "Search …": "Suchen …", "Only untranslated": "Nur Unübersetztes", "Translation saved": "Übersetzung gespeichert", "… {0} more – narrow it down with the search.": "… {0} weitere – mit der Suche eingrenzen.", "Welcome to Fooodie": "Willkommen bei Fooodie", "👥 People": "👥 Personen", "Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.": "Fooodie plant das Essen gemeinsam: alle stimmen ab, die KI macht Vorschläge, die Einkaufsliste füllt sich von selbst. Ein paar Fragen, dann geht's los – alles lässt sich später unter ⚙ Einstellungen ändern.", "Who plans and votes?": "Wer plant und stimmt ab?", "May fix dishes without a vote and clear days": "Darf Gerichte ohne Abstimmung festlegen und Tage leeren", "📌 decides": "📌 entscheidet", "No people found in Home Assistant.": "Keine Personen in Home Assistant gefunden.", "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 entscheidet“ darf Gerichte ohne Abstimmung festlegen und Tage leeren. Die Einstellungen bleiben bei den Administratoren von Home Assistant.", "✨ AI": "✨ KI", "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "Die KI liest Rezepte aus Text und Fotos, plant abwechslungsreiche Wochen, sortiert die Einkaufsliste und kann Fooodie übersetzen. Wähle eine – am einfachsten eine, die schon in Home Assistant eingerichtet ist (Fooodie sieht ihren Schlüssel nie).", "Test the AI": "KI testen", "Asking the AI …": "Frage die KI …", "✓ The AI answers ({0}).": "✓ Die KI antwortet ({0}).", "✗ No answer: {0}": "✗ Keine Antwort: {0}", "no AI set up": "keine KI eingerichtet", "Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.": "Ohne KI geht Fooodie trotzdem – Rezepte von Seiten mit Rezeptdaten, selbst geschrieben, planen und abstimmen.", "🛒 Shopping list": "🛒 Einkaufsliste", "Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.": "Fooodie setzt die Zutaten der geplanten Gerichte auf eine To-do-Liste in Home Assistant – die eingebaute Einkaufsliste, Bring!, Todoist … Gleiche Zutaten werden zusammengerechnet und nach Abteilungen sortiert.", "📥 Recipes": "📥 Rezepte", "Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).": "Bring deine Rezepte mit: aus Mealie in einem Rutsch oder später mit ＋ Rezept (Link, Text, Foto, PDF oder selbst geschrieben).", "💾 Storage": "💾 Speicher", "Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.": "Rezeptbilder brauchen Platz. Läuft Home Assistant auf einer kleinen Platte, kann Fooodie sie auf einen Netzwerkspeicher (NAS) auslagern. Den legst du in Home Assistant unter Einstellungen → System → Speicher → „Netzwerkspeicher hinzufügen“ an (Verwendung „Share“) und wählst ihn hier aus.", "🌍 Language": "🌍 Sprache", "✅ Done": "✅ Fertig", "Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.": "Fooodie ist bereit. Als Nächstes ein paar Rezepte mit ＋ Rezept hinzufügen, dann die ✨ KI die Woche planen lassen oder selbst Gerichte vorschlagen. Alles hier Eingestellte lässt sich unter ⚙ Einstellungen ändern.", "← Back": "← Zurück", "Skip": "Überspringen", "Next →": "Weiter →", "Start with Fooodie": "Mit Fooodie loslegen", "Fooodie is set up – have fun!": "Fooodie ist eingerichtet – viel Spaß!", "Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.": "Manche Seiten sperren automatische Abrufe: Rezept im eigenen Browser öffnen, mit dem Lesezeichen kopieren (⚙ Einstellungen → Import) und unten einfügen.", "With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Import.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Für Seiten, die Importe sperren, gibt es unter ⚙ Einstellungen → Import ein Lesezeichen.", "recipe": "Rezept", "No recipes yet": "Noch keine Rezepte", "Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.": "Füge die ersten Rezepte hinzu: Link, Rezepttext oder Foto einfügen – oder selbst schreiben.", "Google": "Google"});
 Object.assign(FOOODIE_DE, {"Found in Home Assistant: {0} – pick one to use it.": "In Home Assistant gefunden: {0} – zum Benutzen eine auswählen.", "AI provider": "KI-Anbieter", "Own server": "Eigener Server", "OpenAI-compatible": "OpenAI-kompatibel", "Ask earlier": "Früher fragen", "Ask later": "Später fragen", "Remove provider": "Anbieter entfernen", "Address, e.g. ": "Adresse, z. B. ", "Model, e.g. ": "Modell, z. B. ", "Model name": "Modellname", "API key": "API-Schlüssel", "API key (if needed)": "API-Schlüssel (falls nötig)", "No own providers – Fooodie uses the AI from Home Assistant above.": "Keine eigenen Anbieter – Fooodie nutzt die KI aus Home Assistant oben.", "＋ Add provider": "＋ Anbieter hinzufügen", "Ollama": "Ollama", "Google Gemini": "Google Gemini", "Anthropic Claude": "Anthropic Claude", "OpenAI": "OpenAI", "OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)": "OpenAI-kompatibel (OpenRouter, LM Studio, LocalAI …)"});
 Object.assign(FOOODIE_DE, {"Close": "Schließen", "Minimize": "Minimieren", "Help": "Hilfe", "{0} plans and votes": "{0} plant und stimmt ab"});
+Object.assign(FOOODIE_DE, {"Less": "Weniger", "More": "Mehr", "Earlier": "Früher", "– none –": "– keine –", "Other entity (type in) …": "Andere Entität (eintippen) …", "Loading …": "Wird geladen …"});
 Object.assign(FOOODIE_DE, {"Welcome to Fooodie": "Willkommen bei Fooodie", "Do you have food allergies or intolerances? Fooodie then never plans dishes with them and highlights them for you in recipes. Only you see this list; it is stored encrypted.": "Hast du Lebensmittel-Allergien oder Unverträglichkeiten? Dann plant Fooodie nie Gerichte damit und markiert sie dir in Rezepten. Nur du siehst diese Liste, sie wird verschlüsselt gespeichert.", "Common allergies – tap to add:": "Häufige Allergien – antippen zum Hinzufügen:", "Other allergy, e.g. kiwi": "Andere Allergie, z. B. Kiwi", "Your allergies:": "Deine Allergien:", "You can change this any time in the menu under “🥜 My allergies & preferences” – also what you don't like.": "Du kannst das jederzeit im Menü unter „🥜 Meine Allergien & Vorlieben“ ändern – auch, was du nicht magst.", "✓ Done": "✓ Fertig", "I have no allergies": "Ich habe keine Allergien", "nuts": "Nüsse", "peanuts": "Erdnüsse", "gluten": "Gluten", "milk": "Milch", "eggs": "Eier", "fish": "Fisch", "shellfish": "Schalentiere", "soy": "Soja", "celery": "Sellerie", "mustard": "Senf", "sesame": "Sesam"});
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
@@ -830,6 +831,134 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // segment buttons in glass style instead of <select>: returns an element with .value, calls onChange(value)
+  // Glass drop-down list instead of a native <select>: looks like the other fields, opens a glass list, keyboard (arrows,
+  // Home/End, Enter/Space, Esc, typing jumps) and screen readers (listbox/option). For the code it behaves like a <select>:
+  // .value, .options, .selectedIndex, append(<option>), a "change" event. An option's data-label is shown on the button.
+  _gselect(cls) {
+    const w = this._el("div", "gsel " + (cls || ""));
+    const model = document.createElement("select");                 // only the data, never shown
+    const btn = this._el("button", "gsel-btn"); btn.type = "button";
+    btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+    const label = this._el("span", "gsel-label"); const chev = this._el("span", "gsel-chev"); chev.setAttribute("aria-hidden", "true");
+    btn.append(label, chev);
+    const list = this._el("div", "gsel-list"); list.setAttribute("role", "listbox"); list.tabIndex = -1;
+    const id = "gsel" + Math.random().toString(36).slice(2, 9);
+    let active = -1, typed = "", typedTs = 0, closer = null;
+    const text = (o) => (o ? o.dataset.label || o.textContent : "");
+    const sync = () => {
+      label.textContent = text(model.options[model.selectedIndex]);
+      const name = w.getAttribute("aria-label") || w.title || "";
+      btn.setAttribute("aria-label", name ? `${name}: ${label.textContent}` : label.textContent);
+    };
+    const mark = () => list.querySelectorAll("[role=option]").forEach((e, i) => {
+      e.classList.toggle("active", i === active);
+      if (i === active) { list.setAttribute("aria-activedescendant", e.id); e.scrollIntoView({ block: "nearest" }); }
+    });
+    const close = (focus) => {
+      if (!list.isConnected) return;
+      list.remove(); btn.setAttribute("aria-expanded", "false"); w.classList.remove("open");
+      if (closer) { closer(); closer = null; }
+      if (focus) btn.focus();
+    };
+    const pick = (i) => {
+      if (i >= 0 && i !== model.selectedIndex) { model.selectedIndex = i; sync(); w.dispatchEvent(new Event("change")); }
+      close(true);
+    };
+    const jump = (key) => {                      // typing jumps to the next entry starting with these letters
+      const now = Date.now(); typed = (now - typedTs < 700 ? typed : "") + key.toLowerCase(); typedTs = now;
+      const opts = [...model.options];
+      const from = list.isConnected ? active : model.selectedIndex;
+      const order = opts.map((_o, i) => (from + 1 + i) % opts.length).concat(from >= 0 ? [from] : []);
+      const hit = order.find((i) => text(opts[i]).toLowerCase().startsWith(typed)) ?? order.find((i) => text(opts[i]).toLowerCase().includes(typed));
+      return hit === undefined ? -1 : hit;
+    };
+    const open = () => {
+      if (list.isConnected || model.disabled) return;
+      list.replaceChildren();
+      [...model.options].forEach((o, i) => {
+        const e = this._el("div", "gsel-option", o.textContent);
+        e.id = `${id}-${i}`; e.setAttribute("role", "option"); e.setAttribute("aria-selected", String(i === model.selectedIndex));
+        if (i === model.selectedIndex) e.classList.add("on");
+        e.addEventListener("pointerdown", (x) => x.preventDefault());           // keep the focus in the list
+        e.addEventListener("click", () => pick(i));
+        list.append(e);
+      });
+      (w.closest(".hg") || this.shadowRoot).append(list);
+      const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+      const up = below < 180 && above > below;
+      Object.assign(list.style, { left: `${Math.max(8, r.left)}px`, minWidth: `${r.width}px`, maxWidth: `${Math.max(r.width, 260)}px`,
+        top: up ? "" : `${r.bottom + 6}px`, bottom: up ? `${window.innerHeight - r.top + 6}px` : "", maxHeight: `${Math.min(320, up ? above : below)}px` });
+      btn.setAttribute("aria-expanded", "true"); w.classList.add("open");
+      active = Math.max(0, model.selectedIndex); mark(); list.focus({ preventScroll: true });
+      const outside = (x) => { if (!x.composedPath().includes(list) && !x.composedPath().includes(btn)) close(false); };
+      const away = () => close(false);
+      const scroller = w.closest(".f-content");
+      setTimeout(() => { this.shadowRoot.addEventListener("pointerdown", outside); document.addEventListener("pointerdown", outside); }, 0);
+      window.addEventListener("resize", away); if (scroller) scroller.addEventListener("scroll", away, { passive: true });
+      closer = () => { this.shadowRoot.removeEventListener("pointerdown", outside); document.removeEventListener("pointerdown", outside);
+        window.removeEventListener("resize", away); if (scroller) scroller.removeEventListener("scroll", away); };
+    };
+    btn.addEventListener("click", () => (list.isConnected ? close(true) : open()));
+    btn.addEventListener("keydown", (x) => {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(x.key)) { x.preventDefault(); open(); }
+      else if (x.key.length === 1 && /\S/.test(x.key)) { const i = jump(x.key); if (i >= 0) { model.selectedIndex = i; sync(); w.dispatchEvent(new Event("change")); } }
+    });
+    list.addEventListener("keydown", (x) => {
+      const n = model.options.length;
+      if (x.key === "ArrowDown") active = Math.min(n - 1, active + 1);
+      else if (x.key === "ArrowUp") active = Math.max(0, active - 1);
+      else if (x.key === "Home") active = 0;
+      else if (x.key === "End") active = n - 1;
+      else if (x.key === "Enter" || x.key === " ") { x.preventDefault(); pick(active); return; }
+      else if (x.key === "Escape") { x.preventDefault(); x.stopPropagation(); close(true); return; }
+      else if (x.key === "Tab") { close(false); return; }
+      else if (x.key.length === 1 && /\S/.test(x.key)) { const i = jump(x.key); if (i >= 0) active = i; }
+      else return;
+      x.preventDefault(); mark();
+    });
+    w.append(btn);
+    const add = w.append.bind(w);
+    w.append = (...nodes) => { for (const o of nodes) { if (o && o.tagName === "OPTION") model.append(o); else add(o); } sync(); };
+    Object.defineProperty(w, "value", { get: () => model.value, set: (v) => { model.value = v; sync(); } });
+    Object.defineProperty(w, "selectedIndex", { get: () => model.selectedIndex, set: (i) => { model.selectedIndex = i; sync(); } });
+    Object.defineProperty(w, "options", { get: () => model.options });
+    Object.defineProperty(w, "disabled", { get: () => model.disabled, set: (v) => { model.disabled = !!v; btn.disabled = !!v; } });
+    w.focus = () => btn.focus();
+    return w;
+  }
+  // −/＋ instead of the browser's arrows; typing stays possible. onChange(number) while typing and on every tap.
+  _stepper(value, min, max, onChange, label) {
+    const w = this._el("div", "stepper");
+    const inp = this._el("input", "input step-value"); inp.type = "text"; inp.inputMode = "numeric"; inp.value = value ?? "";
+    if (label) inp.setAttribute("aria-label", label);
+    const lo = min ?? -Infinity, hi = max ?? Infinity;
+    const clamp = (n) => Math.min(hi, Math.max(lo, n));
+    const now = () => { const n = parseInt(inp.value, 10); return Number.isNaN(n) ? (lo > -Infinity ? lo : 0) : n; };
+    const minus = this._button("−", () => go(-1), "step-btn"), plus = this._button("＋", () => go(1), "step-btn");
+    minus.type = plus.type = "button"; minus.setAttribute("aria-label", T("Less")); plus.setAttribute("aria-label", T("More"));
+    const limits = () => { minus.disabled = now() <= lo; plus.disabled = now() >= hi; };
+    const go = (d) => { const n = clamp(now() + d); inp.value = String(n); limits(); onChange(n); };
+    inp.addEventListener("input", () => { inp.value = inp.value.replace(/[^0-9-]/g, ""); const n = parseInt(inp.value, 10); if (!Number.isNaN(n) && n >= lo && n <= hi) onChange(n); limits(); });
+    inp.addEventListener("blur", () => { if (inp.value !== "") { const n = clamp(now()); if (String(n) !== inp.value) { inp.value = String(n); onChange(n); } } limits(); });
+    inp.addEventListener("keydown", (x) => { if (x.key === "ArrowUp" || x.key === "ArrowDown") { x.preventDefault(); go(x.key === "ArrowUp" ? 1 : -1); } });
+    w.append(minus, inp, plus); limits();
+    return w;
+  }
+  // time of day hh:mm in the same style: −/＋ move by 15 minutes, typing stays possible
+  _clockField(value, onChange, label) {
+    const w = this._el("div", "stepper clock");
+    const inp = this._el("input", "input step-value"); inp.type = "text"; inp.inputMode = "numeric"; inp.value = value || ""; inp.placeholder = "hh:mm";
+    if (label) inp.setAttribute("aria-label", label);
+    const parse = (t) => { const m = /^(\d{1,2}):?(\d{2})$/.exec(String(t).trim()); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+    const fmt = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+    const go = (d) => { const n = parse(inp.value) ?? 18 * 60; const x = (((Math.round(n / 15) * 15 + d) % 1440) + 1440) % 1440; inp.value = fmt(x); onChange(inp.value); };
+    const minus = this._button("−", () => go(-15), "step-btn"), plus = this._button("＋", () => go(15), "step-btn");
+    minus.type = plus.type = "button"; minus.setAttribute("aria-label", T("Earlier")); plus.setAttribute("aria-label", T("Later"));
+    inp.addEventListener("change", () => { const n = parse(inp.value); if (n !== null) { inp.value = fmt(n); onChange(inp.value); } else inp.value = value || ""; });
+    inp.addEventListener("keydown", (x) => { if (x.key === "ArrowUp" || x.key === "ArrowDown") { x.preventDefault(); go(x.key === "ArrowUp" ? 15 : -15); } });
+    w.append(minus, inp, plus);
+    return w;
+  }
   _segment(options, value, atChange) {
     const at = this._el("div", "toggle");
     at.value = value;
@@ -1063,17 +1192,13 @@ class AppleFooodieCard extends HTMLElement {
     // cycles through English, German and the languages the AI translated
     const all = ["en", "de", ...Object.keys(window.__fooodieTr || {}).filter((c) => !["en", "de"].includes(c))];
     // shows the CURRENT language; tapping opens the list (each language in its own name)
-    const s = this._el("select", "wk lang-choice");
+    const s = this._gselect("wk lang-choice");
     s.title = T("Language");
     s.setAttribute("aria-label", T("Language"));
     const ownName = (c) => { try { const n = new Intl.DisplayNames([c], { type: "language" }).of(c); return n[0].toUpperCase() + n.slice(1); } catch (e) { return c; } };
-    const short = () => { for (const o of s.options) o.textContent = o.value.toUpperCase(); };
-    const long = () => { for (const o of s.options) o.textContent = `${o.value.toUpperCase()} · ${ownName(o.value)}`; };
-    for (const c of all) { const o = this._el("option", null, c.toUpperCase()); o.value = c; s.append(o); }
+    for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
-    s.addEventListener("pointerdown", long); s.addEventListener("focus", long); s.addEventListener("keydown", long);
-    s.addEventListener("blur", short);
-    s.addEventListener("change", () => { short(); if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value); });
+    s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value); });
     return s;
   }
   async _languageSwitch(s) {
@@ -3233,7 +3358,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   const z = this._el("label", "sett-row"); z.append(this._el("span", "sett-text", fd.text));
   let el;
   const selectionField = (pairs, empty) => {
-    const sel = this._el("select", "input select-field");
+    const sel = this._gselect("input select-field");
     const items = [["", empty], ...pairs];
     if (w && !items.some(([v]) => v === w)) items.push([w, w]);
     for (const [v, n] of items) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
@@ -3274,7 +3399,8 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     if (!devices.length) el.append(this._el("div", "small", T("No phones found – install the Home Assistant companion app on the phones.")));
     for (const [call_service, name] of devices) {
       const line = this._el("div", "phone-row");
-      const sel = this._el("select", "input");
+      const sel = this._gselect("input");
+      sel.setAttribute("aria-label", name);
       for (const [v, n] of [["", T("– nobody –")], ...folks.map((x) => [x, x])]) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
       sel.value = mapping.get(call_service) || "";
       sel.addEventListener("change", () => { mapping.set(call_service, sel.value); write(); });
@@ -3286,12 +3412,28 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._el("input"); el.type = "checkbox"; el.checked = !!w; el.className = "switch";
     el.addEventListener("change", () => mem(fd.key, el.checked, true));
   } else if (fd.field_type === "number") {
-    el = Object.assign(this._el("input", "input number"), { type: "number", value: w });
-    if (fd.limits) { el.min = fd.limits[0]; el.max = fd.limits[1]; }
-    el.addEventListener("input", () => { if (el.value !== "") mem(fd.key, Number(el.value)); });
+    el = this._stepper(w, fd.limits ? fd.limits[0] : null, fd.limits ? fd.limits[1] : null, (n) => mem(fd.key, n), fd.text);
   } else if (fd.field_type === "clock") {
-    el = Object.assign(this._el("input", "input number"), { type: "time", value: w });
-    el.addEventListener("change", () => mem(fd.key, el.value, true));
+    el = this._clockField(w, (v) => mem(fd.key, v, true), fd.text);
+  } else if (fd.field_type === "entity") {
+    // an entity from Home Assistant by its friendly name (TV, script …); typing an entity id stays possible
+    const items = fd.classify || [];
+    const known = !w || items.some(([v]) => v === w);
+    el = this._el("div", "entity-field");
+    const sel = this._gselect("input select-field");
+    sel.setAttribute("aria-label", fd.text);
+    for (const [v, n, lab] of [["", T("– none –")], ...items.map(([v, n]) => [v, `${n} · ${v}`, n]), ["__other", T("Other entity (type in) …")]]) {
+      const o = this._el("option", null, n); o.value = v; if (lab) o.dataset.label = lab; sel.append(o);
+    }
+    sel.value = known ? (w || "") : "__other";
+    const free = Object.assign(this._el("input", "input"), { value: known ? "" : w, placeholder: `${(fd.domains || ["script"])[0]}.…` });
+    free.setAttribute("aria-label", fd.text); free.hidden = known;
+    sel.addEventListener("change", () => {
+      free.hidden = sel.value !== "__other";
+      if (sel.value === "__other") free.focus(); else mem(fd.key, sel.value, true);
+    });
+    free.addEventListener("input", () => mem(fd.key, free.value.trim()));
+    el.append(sel, free);
   } else if (fd.field_type === "choice") {
     el = this._segment(fd.classify.map((a) => [a, fd.key === "home_network_write" && a === "all" ? T("All") : fd.key === "ai_images" && a === "auto" ? T("Automatic") : NAMES[a] || a]), w,
       fd.key === "language" ? async (v) => {        // applies at once, no reload needed
@@ -3354,7 +3496,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
 
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
-  f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog");
+  f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
   const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
@@ -3362,12 +3504,15 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const nav = this._el("div", "sett-nav");
   const content = this._el("div", "sett-content");
   const status = this._el("div", "small sett-status");
-  f.append(nav, content);
+  nav.setAttribute("role", "tablist");
+  f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
   const render_view = (k) => {
     if (mem) mem.now();                         // still typing? save before switching
     this._settCat = k;
-    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+    nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === k); b.setAttribute("aria-selected", String(b.dataset.k === k)); });
+    const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+    f.scrollTop = 0;
     content.replaceChildren();
     status.textContent = "";
     mem = this._settSaver(e.values, status);
@@ -3400,7 +3545,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "Language") this._languageConfigure(content);
     if (k === "Storage & security") {
-      const sp = this._el("div", "small"); content.append(this._el("h4", null, T("Storage")), sp);
+      const sp = this._el("div", "small", T("Loading …")); content.append(this._el("h4", null, T("Storage")), sp);   // filled when the numbers arrive
       this._api("db").then((x) => {
         const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
           : T("Offload storage: not set up");
@@ -3416,7 +3561,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
   };
   for (const [k, name] of kats) {
-    const b = this._button(`${ICON[k] || ""} ${name}`, () => render_view(k), "sett-cat"); b.dataset.k = k; b.type = "button";
+    const b = this._button(`${ICON[k] || ""} ${name}`, () => render_view(k), "sett-cat"); b.dataset.k = k; b.type = "button"; b.setAttribute("role", "tab");
     nav.append(b);
   }
   render_view(kats.some(([k]) => k === (o.category || this._settCat)) ? (o.category || this._settCat) : kats[0][0]);
@@ -3436,7 +3581,8 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       const [name, withUrl, withKey, modelStd, urlStd] = kinds[a.kind] || [a.kind, false, false, "", ""];
       const k = this._el("div", "provider");
       const header = this._el("div", "provider-head");
-      const kind = this._el("select", "input");
+      const kind = this._gselect("input");
+      kind.setAttribute("aria-label", T("AI provider"));
       for (const [w, x] of Object.entries(kinds)) { const o = this._el("option", null, T(x[0])); o.value = w; kind.append(o); }
       kind.value = a.kind;
       kind.addEventListener("change", () => { a.kind = kind.value; a.model = ""; a.url = ""; send(); draw(); });
@@ -3780,7 +3926,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
       }, "button small");
       away.type = "button"; away.title = T("Remove activity – days already planned stay");
       top.append(emo, nm, away);
-      const sel = this._el("select", "input act-freq");
+      const sel = this._gselect("input act-freq");
       sel.setAttribute("aria-label", T("How often the AI suggests it"));
       for (const [value, text] of H) {
         const o = this._el("option", null, T(text)); o.value = value;
@@ -4294,10 +4440,44 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .i-symbol { font-size:46px; }
 .key-new { display:flex; flex-direction:column; gap:10px; }
 .key-field { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; }
-.sett-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 0; flex-wrap:wrap; }
+.sett-row { display:grid; grid-template-columns: minmax(0, 1fr) var(--sett-control, 340px); align-items:center; column-gap:20px; row-gap:6px; padding:7px 0; }
+.sett-row > .sett-text { grid-column:1; min-width:0; }
+.sett-row > :not(.sett-text) { grid-column:2; min-width:0; width:100%; box-sizing:border-box; }
+.sett-row > input[type=checkbox], .sett-row > .toggle { justify-self:start; width:auto; max-width:100%; }
+.sett-row > .toggle { overflow-x:auto; scrollbar-width:none; } .sett-row > .toggle::-webkit-scrollbar { display:none; }
+.sett-row.wide { grid-template-columns: minmax(0, 1fr); } .sett-row.wide > * { grid-column:1; }
+@media (max-width: 640px) { .sett-row { grid-template-columns: minmax(0, 1fr); } .sett-row > :not(.sett-text) { grid-column:1; } }
+.gsel { position:relative; display:block; min-width:0; }
+.gsel-btn { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:8px; width:100%; min-height:42px; padding:9px 12px 9px 14px; border-radius:14px; cursor:pointer;
+  background: color-mix(in srgb, var(--ef-text) 6%, transparent); border:.5px solid var(--ef-glass-edge, var(--ef-line)); box-shadow: inset 0 1px 2px rgba(0,0,0,.15);
+  color: var(--ef-text); font: inherit; font-size:14.5px; }
+.gsel-btn:focus-visible, .gsel.open .gsel-btn { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-accent, #0A84FF) 40%, transparent); border-color: var(--ef-accent, #0A84FF); }
+.gsel-btn:disabled { opacity:.5; cursor:default; }
+.gsel-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gsel-chev { flex:none; width:7px; height:7px; margin:0 3px 4px 0; border-right:2px solid currentColor; border-bottom:2px solid currentColor; opacity:.65; transform: rotate(45deg); }
+.gsel.open .gsel-chev { transform: translateY(3px) rotate(225deg); }
+.gsel.input { padding:0; border:0; background:none; box-shadow:none; }
+.gsel-list { position:fixed; z-index:30; overflow:auto; padding:6px; border-radius:16px; outline:none; box-sizing:border-box;
+  background: var(--apple-glas-hg, var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.92))));
+  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  border:.5px solid var(--ef-glass-edge, var(--ef-line)); box-shadow: 0 18px 50px rgba(0,0,0,.45); color: var(--ef-text); font-family: var(--ef-font); font-size:14.5px; }
+.gsel-option { padding:9px 12px; border-radius:10px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gsel-option.active { background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
+.gsel-option.on { font-weight:700; } .gsel-option.on::before { content:"✓ "; }
+.wk.lang-choice { width:auto; display:inline-block; } .wk.lang-choice .gsel-btn { all:unset; display:flex; align-items:center; gap:4px; cursor:pointer; font:inherit; font-weight:700; font-size:12px; letter-spacing:.04em; }
+.wk.lang-choice .gsel-chev { width:5px; height:5px; border-width:1.5px; margin-bottom:3px; }
+.stepper { display:flex; align-items:center; gap:6px; }
+.stepper .step-value, .sett-row .stepper .step-value { flex:1 1 auto; width:auto; min-width:0; text-align:center; font-variant-numeric: tabular-nums; }
+.sett-row > .toggle .seg { white-space:nowrap; flex:none; }
+.step-btn { all:unset; flex:none; width:40px; height:40px; border-radius:12px; display:grid; place-items:center; cursor:pointer; font-size:18px; font-weight:700;
+  background: color-mix(in srgb, var(--ef-text) 8%, transparent); border:.5px solid var(--ef-glass-edge, var(--ef-line)); color: var(--ef-text); }
+.step-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ef-text) 14%, transparent); }
+.step-btn:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-accent, #0A84FF) 40%, transparent); }
+.step-btn:disabled { opacity:.35; cursor:default; }
+.entity-field { display:flex; flex-direction:column; gap:6px; } .entity-field > * { flex:none; } .entity-field > [hidden] { display:none !important; }
+.ha-ai-box > * { flex:none; }
 .sett-text { flex:1 1 220px; min-width:200px; font-size:14px; }
-.sett-row .input { flex:1 1 220px; }
-.sett-row .input.number { flex:0 0 110px; }
+.sett-row .input { flex:none; }
 .sett-list { min-height:3em !important; }
 .switch { width:46px; height:26px; accent-color: var(--ef-accent); }
 .stars { display:inline-flex; gap:2px; }
@@ -4309,7 +4489,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .sett-row.wide { flex-wrap:wrap; } .sett-row.wide .sett-text { flex-basis:100%; }
 .phone-list { display:flex; flex-direction:column; gap:6px; width:100%; }
 .phone-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.phone-row select, .select-field { max-width:60%; width:auto; }
+.phone-row { display:grid; grid-template-columns: minmax(0, 1fr) var(--sett-control, 340px); column-gap:20px; padding:3px 0; }
+@media (max-width: 640px) { .phone-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
 .mealie { display:flex; flex-direction:column; gap:8px; }
 .ingredient-list { display:flex; flex-direction:column; gap:6px; margin:6px 0; }
 .ingredient-row { display:flex; align-items:center; gap:6px; }
@@ -4477,9 +4658,15 @@ li .brand { font-size:12px; font-weight:500; }
 .hero .status-chip.green { color:#5BE584; } .hero .status-chip.blue { color:#7AB8FF; } .hero .status-chip.purple { color:#D69BFF; } .hero .status-chip.orange { color:#FFC25C; } .hero .status-chip.red { color:#FF7A70; }
 .dialog.wide-dialog { width:min(880px, 96vw); max-width:96vw; }
 .sett-window .sett-row { gap:12px; } .sett-window .sett-row > .sett-text { flex:1; min-width:0; }
-.person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:60%; }
+.person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start; align-content:flex-start; }
 .person-choice .seg { min-height:34px; }
-.sett-nav { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 12px; }
+.sett-nav { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; scrollbar-width:none; padding:4px 18px 12px; margin:0; flex:none; overscroll-behavior-x:contain; }
+.sett-nav::-webkit-scrollbar { display:none; }
+.sett-nav .sett-cat { flex:none; white-space:nowrap; }
+.dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
+.sett-dialog .sett-nav, .sett-dialog .f-content { min-width:0; }
+.sett-window h4 { margin:20px 0 4px; font-size:15px; } .sett-window > h4:first-child, .sett-window > div > h4:first-child { margin-top:6px; }
+.sett-window h4 + .small, .sett-window h4 + .editor-help { margin:0 0 10px; font-size:13px; line-height:1.45; color: var(--ef-muted); }
 .sett-cat { border:0; border-radius:999px; padding:7px 13px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
   background: color-mix(in srgb, var(--ef-text) 8%, transparent); color: var(--ef-text); min-height:36px; }
 .sett-cat.on { background: var(--ef-accent, #0A84FF); color:#fff; }
@@ -4521,7 +4708,7 @@ li .brand { font-size:12px; font-weight:500; }
 .provider-no { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700;
   background: color-mix(in srgb, var(--ef-text) 12%, transparent); flex:none; }
 .provider-fields { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:6px; }
-.ha-ai-box { display:flex; flex-direction:column; gap:4px; flex:1; min-width:0; max-width:60%; } .ha-ai-hint { opacity:.85; }
+.ha-ai-box { display:flex; flex-direction:column; gap:4px; min-width:0; } .ha-ai-hint { opacity:.85; }
 .ha-ai-box .select-field { flex:none; width:100%; }
 .provider-plus { align-self:flex-start; width:auto; min-height:36px; }
 .provider-head .button { min-width:36px; min-height:36px; }

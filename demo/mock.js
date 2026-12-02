@@ -17,7 +17,7 @@
     en: "Not available in the demo.",
     de: "In der Demo nicht verfügbar.",
   };
-  const AI_PATHS = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image)|ai\/.*|language\/[a-z]+\/(translate|change|check|items|state)|mealie|recipes\/classification|filter\/mapping|print|round|product\/.*|products\/unknown|min|duplicates.*|key.*|settings|setup|db|reminders\/test|learning|assist.*|image64\/.*)$/;
+  const AI_PATHS = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image)|ai\/.*|language\/[a-z]+\/(translate|change|check|items|state)|mealie|recipes\/classification|filter\/mapping|print|round|product\/.*|products\/unknown|min|duplicates.*|key.*|setup|reminders\/test|learning|assist.*|image64\/.*)$/;
   const AI_ONLY = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image)|ai\/.*|language\/[a-z]+\/translate)$/;
 
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -38,7 +38,7 @@
     }
     reset() {
       const seed = (this.data.en || Object.values(this.data)[0]).plan_seed;
-      this.suggestions = []; this.courses = []; this.ratings = {}; this.comments = {}; this.remembered = {};
+      this.suggestions = []; this.courses = []; this.ratings = {}; this.comments = {}; this.remembered = {}; this.settings = {};
       this.poll = null; this.shopped = new Set(); this.owned = []; this.ts = 0;
       this.nextS = 1; this.next = 1000;      // suggestions are numbered on their own (like their table in the app)
       for (const day of seed) {
@@ -212,7 +212,7 @@
       try {
         if (method === "GET") {
           if (p === "me") return [200, { who }];
-          if (p === "status") return [200, Object.assign(clone(rec.status), { language: "auto", configure: false, setup: false, ai_images: false, tv: false, pantry: true,
+          if (p === "status") return [200, Object.assign(clone(rec.status), { language: "auto", configure: true, setup: false, ai_images: false, tv: false, pantry: true,
             recipes: rec.recipes.length, without_source: 0, preview: 0, languages: Object.keys(this.texts).sort(), demo: true })];
           if (p === "plan") return [200, this.plan(lang, q)];
           if (p === "recipes") {
@@ -231,6 +231,13 @@
           if (p === "stock") return [200, clone(this.stock[l2])];
           if (p === "poll") return [200, this.cards(lang, q.get("who") || who)];
           if (p === "remember") return [200, clone(this.remembered)];
+          if (p === "settings") {           // the dialog as recorded at build time, changes only in memory
+            const s = clone(rec.settings || { fields: [], values: {}, categories: [] });
+            Object.assign(s.values, clone(this.settings));
+            return [200, s];
+          }
+          if (p === "db") return [200, { free_mb: 14336, db_mb: 0.5, images_vm_mb: 12, images_nas_mb: 0, nas: false, nas_folder: null,
+            nas_active: false, mode: "if_full", from_mb: 1024, last_backup: null }];
           if (p === "preferences") return [200, { owned: clone(this.owned) }];
           if (p === "languages") { const c = Object.keys(this.texts).sort(); return [200, { present: c, ha: "en", names: {}, bundled: c }]; }
           m = p.match(/^language\/([a-z]{2,3})$/);
@@ -243,6 +250,12 @@
         } else {
           if (p === "device") return [200, {}];
           if (p === "remember") { this.remembered[d.name] = d.value; return [200, { ok: true }]; }
+          if (p === "settings") {
+            if ((d.values || {}).language !== undefined) return fail(NOT[l2]);     // the demo switches language with its own button
+            Object.assign(this.settings, clone(d.values || {}));
+            const s = clone(rec.settings || { values: {} });
+            return [200, { ok: true, saved: false, values: Object.assign(s.values, clone(this.settings)) }];
+          }
           if (p === "vote") {
             const s = this.vote(who, Number(d.suggestion_id), d.value);
             return [200, { ok: true, day: this.day(lang, s.date) }];
