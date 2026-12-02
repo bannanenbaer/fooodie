@@ -1,26 +1,26 @@
-"""Strichcode-Scanner am Wand-Tablet: leere Packung scannen -> Produkt auf die Einkaufsliste, eine Packung aus dem Vorrat.
+"""Barcode scanner on the wall tablet: scan an empty package -> product onto the shopping list, one package out of the pantry.
 
-Ablauf (HA-Automation auf das Event kiosk_barcode_scanned -> POST /api/einkauf/barcode {code, quelle}):
-1. Name finden: erst eigene Produkte (schon mal gescannt/eingebucht), dann Open Food Facts. Gefundenes wird gemerkt,
-   damit es beim nächsten Mal ohne Internet geht.
-2. Auf die Einkaufsliste: als Zutat aus dem Katalog („Milch“), sonst als Produktname. Steht es schon drauf, nichts doppelt.
-   Unbekannter Code: „Unbekannter Artikel (EAN …)“ – in der App (Vorrat) nachbenennen.
-3. Vorrat: eine Packung austragen (gleicher Strichcode, sonst gleiche Zutat), falls da.
-Derselbe Code innerhalb weniger Sekunden zählt nur einmal (Kamera erkennt manchmal doppelt).
+Flow (HA automation on the event kiosk_barcode_scanned -> POST /api/shopping/barcode {code, source}):
+1. Find the name: first our own products (scanned/checked in before), then Open Food Facts. What is found is remembered,
+   so that it works without internet next time.
+2. Onto the shopping list: as an ingredient from the catalogue (“Milch”), otherwise as the product name. If it is already on it, nothing twice.
+   Unknown code: “Unknown item (EAN …)” – name it later in the app (Pantry).
+3. Pantry: take out one package (same barcode, otherwise same ingredient), if there.
+The same code within a few seconds counts only once (the camera sometimes detects twice).
 """
 import re
 import threading
 import time
 
-import einkauf
-import speicher as db
-import vorrat
-import zutaten
+import shopping
+import db as db
+import pantry
+import ingredients
 from i18n import _
 
-SPERRE_S = 10
-UNBEKANNT = 'Unknown item (EAN %s)'
-_zuletzt = {}
+LOCK_S = 10
+UNKNOWN = 'Unknown item (EAN %s)'
+_last_used = {}
 _lock = threading.Lock()
 
 
@@ -31,84 +31,84 @@ def _code(code):
     return c
 
 
-def doppelt(code, jetzt=None):
-    """True, wenn derselbe Code eben erst gescannt wurde (merkt sich den Scan sonst)."""
-    jetzt = time.time() if jetzt is None else jetzt
+def duplicate(code, now=None):
+    """True if the same code was scanned just now (otherwise remembers the scan)."""
+    now = time.time() if now is None else now
     with _lock:
-        alt = _zuletzt.get(code)
-        if alt is not None and jetzt - alt < SPERRE_S:
+        old = _last_used.get(code)
+        if old is not None and now - old < LOCK_S:
             return True
-        _zuletzt[code] = jetzt
-        for k in [k for k, t in _zuletzt.items() if jetzt - t > 300]:
-            del _zuletzt[k]
+        _last_used[code] = now
+        for k in [k for k, t in _last_used.items() if now - t > 300]:
+            del _last_used[k]
         return False
 
 
-def erkennen(code, nachschlagen=None):
-    """-> {ean, name, marke, zutat, text, bekannt}  (text = was auf die Einkaufsliste kommt)"""
+def detect(code, look_up=None):
+    """-> {ean, name, brand, ingredient, text, known}  (text = what goes on the shopping list)"""
     ean = _code(code)
-    p = db.eins("SELECT * FROM produkte WHERE ean=?", ean)
-    if not p or not (p.get("name") or p.get("zutat")):
+    p = db.one("SELECT * FROM products WHERE ean=?", ean)
+    if not p or not (p.get("name") or p.get("ingredient")):
         try:
-            p = (nachschlagen or vorrat.produkt)(ean)
-        except Exception:  # noqa: BLE001 – ohne Netz: unbekannt
-            p = {"ean": ean, "name": "", "marke": "", "zutat": "", "menge": 1, "einheit": "stk", "haltbar_tage": None}
-        # merken – auch Unbekanntes (leerer Name), damit es in der App zum Nachbenennen auftaucht
-        db.tu("INSERT OR REPLACE INTO produkte (ean, name, marke, zutat, menge, einheit, haltbar_tage, zeit) VALUES (?,?,?,?,?,?,?,?)",
-              ean, p.get("name") or "", p.get("marke") or "", p.get("zutat") or "", p.get("menge") or 1,
-              p.get("einheit") or "stk", p.get("haltbar_tage"), time.time())
-    name, zutat = (p.get("name") or "").strip(), (p.get("zutat") or "").strip().lower()
-    if zutat and zutaten.eintrag(zutat):
-        text = zutaten._anzeige(zutat, zutat)
+            p = (look_up or pantry.product)(ean)
+        except Exception:  # noqa: BLE001 – without network: unknown
+            p = {"ean": ean, "name": "", "brand": "", "ingredient": "", "amount": 1, "unit": "stk", "shelf_life_days": None}
+        # remember – also unknown ones (empty name), so that they show up in the app for naming later
+        db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+              ean, p.get("name") or "", p.get("brand") or "", p.get("ingredient") or "", p.get("amount") or 1,
+              p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
+    name, ingredient = (p.get("name") or "").strip(), (p.get("ingredient") or "").strip().lower()
+    if ingredient and ingredients.entry(ingredient):
+        text = ingredients._display(ingredient, ingredient)
     elif name:
         text = name
-    elif zutat:
-        text = zutat[:1].upper() + zutat[1:]
+    elif ingredient:
+        text = ingredient[:1].upper() + ingredient[1:]
     else:
-        text = _(UNBEKANNT) % ean
-    return {"ean": ean, "name": name, "marke": p.get("marke") or "", "zutat": zutat, "text": text,
-            "bekannt": bool(name or zutat)}
+        text = _(UNKNOWN) % ean
+    return {"ean": ean, "name": name, "brand": p.get("brand") or "", "ingredient": ingredient, "text": text,
+            "known": bool(name or ingredient)}
 
 
-def _namen(texte):
-    return {t["name"] for x in texte for t in zutaten.zerlege(x)}
+def _names(texts):
+    return {t["name"] for x in texts for t in ingredients.split(x)}
 
 
-def schon_drauf(offen, text):
-    return bool(_namen([text]) & _namen(offen)) or any(text.lower() == o.lower() for o in offen)
+def already_on_it(pending, text):
+    return bool(_names([text]) & _names(pending)) or any(text.lower() == o.lower() for o in pending)
 
 
-def neue_liste(offen, text):
-    """Offene Einträge + neuer Text -> {liste, schon_drauf}. Gleiches wird nicht doppelt eingetragen."""
-    if schon_drauf(offen, text):
-        return {"liste": None, "schon_drauf": True}
-    return {"liste": einkauf.berechnen(list(offen) + [text], tage=0, merken=False)["liste"], "schon_drauf": False}
+def new_list(pending, text):
+    """Open entries + new text -> {items, already_on_it}. The same is not entered twice."""
+    if already_on_it(pending, text):
+        return {"items": None, "already_on_it": True}
+    return {"items": shopping.compute(list(pending) + [text], days=0, remember=False)["items"], "already_on_it": False}
 
 
-def aus_vorrat(ean, zutat):
-    """Eine Packung austragen (gleicher Strichcode, sonst gleiche Zutat). -> Name der Packung oder None."""
-    rows = db.alle("SELECT * FROM bestand WHERE ean=? ORDER BY COALESCE(ablauf,'9999'), id", ean)
-    if not rows and zutat:
-        rows = db.alle("SELECT * FROM bestand WHERE zutat=? ORDER BY COALESCE(ablauf,'9999'), id", zutat)
+def off_pantry(ean, ingredient):
+    """Take out one package (same barcode, otherwise same ingredient). -> name of the package or None."""
+    rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", ean)
+    if not rows and ingredient:
+        rows = db.all("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", ingredient)
     if not rows:
         return None
-    db.tu("DELETE FROM bestand WHERE id=?", rows[0]["id"])
-    return rows[0]["name"] or rows[0]["zutat"]
+    db.run("DELETE FROM stock WHERE id=?", rows[0]["id"])
+    return rows[0]["name"] or rows[0]["ingredient"]
 
 
-def unbekannte():
-    return db.alle("SELECT ean, zeit FROM produkte WHERE COALESCE(name,'')='' AND COALESCE(zutat,'')='' ORDER BY zeit DESC")
+def unknown():
+    return db.all("SELECT ean, ts FROM products WHERE COALESCE(name,'')='' AND COALESCE(ingredient,'')='' ORDER BY ts DESC")
 
 
-def benennen(ean, name):
-    """Unbekannten Code nachbenennen. -> {alt, neu} (Texte auf der Einkaufsliste zum Austauschen)"""
+def set_name(ean, name):
+    """Name an unknown code later. -> {old, new} (texts on the shopping list to replace)"""
     ean, name = _code(ean), str(name or "").strip()[:80]
     if len(name) < 2:
         raise ValueError("Bitte einen Namen angeben.")
-    zutat = vorrat._zutat_von(name)
-    if db.eins("SELECT 1 FROM produkte WHERE ean=?", ean):
-        db.tu("UPDATE produkte SET name=?, zutat=?, zeit=? WHERE ean=?", name, zutat, time.time(), ean)
+    ingredient = pantry._ingredient_by(name)
+    if db.one("SELECT 1 FROM products WHERE ean=?", ean):
+        db.run("UPDATE products SET name=?, ingredient=?, ts=? WHERE ean=?", name, ingredient, time.time(), ean)
     else:
-        db.tu("INSERT INTO produkte (ean, name, marke, zutat, menge, einheit, haltbar_tage, zeit) VALUES (?,?,?,?,?,?,?,?)",
-              ean, name, "", zutat, 1, "stk", None, time.time())
-    return {"alt": _(UNBEKANNT) % ean, "neu": erkennen(ean)["text"]}
+        db.run("INSERT INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+              ean, name, "", ingredient, 1, "stk", None, time.time())
+    return {"old": _(UNKNOWN) % ean, "new": detect(ean)["text"]}

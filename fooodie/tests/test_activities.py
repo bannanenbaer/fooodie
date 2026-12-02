@@ -1,0 +1,110 @@
+"""Activities (leftovers, eating out …): taking over old recipes, editing, distribution in the AI plan, not on the shopping list."""
+import datetime as dt
+import os
+import random
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
+
+import activities  # noqa: E402
+import shopping  # noqa: E402
+import plan  # noqa: E402
+import db as db  # noqa: E402
+
+B = "Alex Example"
+
+
+def recipe(title, ingr=("1 Zwiebel",)):
+    return db.save_recipe({"title": title, "ingredients": list(ingr), "steps": ["Kochen."]})
+
+
+def monday(weeks=1):
+    h = plan.today()
+    return h - dt.timedelta(days=h.weekday()) + dt.timedelta(days=7 * weeks)
+
+
+class Activities(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
+
+    def test_default_and_takeover(self):
+        old = recipe("Reste", [])
+        duplicate = recipe("reste essen", [])
+        d = (plan.today() + dt.timedelta(days=2)).isoformat()
+        plan.suggest(d, duplicate, B)
+        a = activities.items()
+        self.assertEqual([x["name"] for x in a], ["Reste", "Essen gehen"])
+        leftovers = a[0]
+        self.assertIn(leftovers["recipe_id"], (old, duplicate))
+        # the plan still shows leftovers, the recipes are gone from the list (nothing deleted)
+        self.assertEqual(plan.winner_recipe(d), leftovers["recipe_id"])
+        self.assertTrue(plan.day(d)["suggestions"][0]["activity"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes WHERE status='activity'")["n"], 3)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"], 0)
+        # set up only once
+        activities.save([])
+        self.assertEqual(activities.items(), [])
+
+    def test_edit(self):
+        a = activities.items()
+        new = [dict(a[0], name="Reste-Tag", frequency=2.2, weekdays=["Mon", "Xy"]),
+               {"name": "Pizza bestellen", "emoji": "🍕", "frequency": 0.5, "weekdays": ["Sat"]}]
+        res = activities.save(new)["activities"]
+        self.assertEqual([(x["name"], x["frequency"], x["weekdays"]) for x in res],
+                         [("Reste-Tag", 2.0, ["Mon"]), ("Pizza bestellen", 0.5, ["Sat"])])
+        self.assertEqual(db.recipe(res[0]["recipe_id"])["title"], "Reste-Tag")
+        with self.assertRaises(ValueError):
+            activities.save([{"name": ""}])
+        with self.assertRaises(ValueError):
+            activities.save([{"name": "A"}, {"name": "a"}])
+
+    def test_ai_plan_distributed(self):
+        for i in range(30):
+            recipe("Gericht %d" % i, ["%d g Nudeln" % (100 + i)])
+        activities.save([{"name": "Reste", "frequency": 2, "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
+                                {"name": "Essen gehen", "frequency": 0, "weekdays": ["Sat"]}])
+        ids = {a["name"]: a["recipe_id"] for a in activities.items()}
+        start = monday()
+        plan.ai_plan(B, start.isoformat(), 7, rnd=random.Random(3), do_search=False)
+        week = [plan.winner_recipe((start + dt.timedelta(days=i)).isoformat()) for i in range(7)]
+        leftovers = [i for i, r in enumerate(week) if r == ids["Reste"]]
+        self.assertEqual(len(leftovers), 2, week)
+        self.assertTrue(all(i < 5 for i in leftovers))
+        self.assertGreater(leftovers[1] - leftovers[0], 1)               # not directly after each other
+        self.assertNotIn(ids["Essen gehen"], week)               # “never” – only by hand
+        self.assertEqual(len([r for r in week if r]), 7)
+
+    def test_rare(self):
+        for i in range(40):
+            recipe("Gericht %d" % i, ["%d g Reis" % (100 + i)])
+        activities.save([{"name": "Essen gehen", "frequency": 0.5, "weekdays": ["Sat"]}])
+        rid = activities.items()[0]["recipe_id"]
+        start = monday()
+        plan.ai_plan(B, start.isoformat(), 14, rnd=random.Random(1), do_search=False)
+        days = [(start + dt.timedelta(days=i)).isoformat() for i in range(14)]
+        self.assertEqual(sum(1 for d in days if plan.winner_recipe(d) == rid), 1)
+
+    def test_something_other_without_activity(self):
+        recipe("Gulasch", ["500 g Rind"])
+        recipe("Linsen", ["200 g Linsen"])
+        activities.save([{"name": "Reste", "frequency": 3, "weekdays": activities.DAYS}])
+        d = (plan.today() + dt.timedelta(days=3)).isoformat()
+        plan.suggest(d, db.one("SELECT id FROM recipes WHERE title='Gulasch'")["id"], B)
+        info = plan.ai_day(B, d, do_search=False)
+        self.assertEqual(db.recipe(info["days"][0]["recipe_id"])["title"], "Linsen")
+
+    def test_not_on_shopping_list(self):
+        rid = activities.items()[0]["recipe_id"]
+        g = recipe("Gulasch", ["500 g Rindergulasch"])
+        d1, d2 = [(plan.today() + dt.timedelta(days=i)).isoformat() for i in (1, 2)]
+        plan.suggest(d1, rid, B)
+        plan.suggest(d2, g, B)
+        days = shopping.compute([], days=3, only_days=True)["days"]
+        self.assertEqual([t["title"] for t in days], ["Gulasch"])
+
+
+if __name__ == "__main__":
+    unittest.main()

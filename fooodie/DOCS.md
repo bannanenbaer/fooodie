@@ -6,8 +6,8 @@ Plan the family's meals together inside Home Assistant.
 1. Open **Fooodie** in the sidebar. As a Home Assistant administrator you get a short setup: people, AI, shopping list,
    recipes (Mealie, bookmarklet), network storage and language. It can be run again under ⚙ Settings → Tools.
 2. Import a few recipes with **＋ Recipe** (link, text, photo/PDF) or write them yourself.
-3. Tap a day to suggest a dish, or use **AI plan** to fill the week. **Send for vote** notifies everyone (option `benachrichtigen`).
-4. **Shopping** adds up the ingredients and fills the to-do list from the option `einkaufsliste`.
+3. Tap a day to suggest a dish, or use **AI plan** to fill the week. **Send for vote** notifies everyone (setting `notify`).
+4. **Shopping** adds up the ingredients and fills the to-do list from the setting `shopping_list`.
 
 ## AI plan rules
 Main dishes only; Monday–Friday at most medium effort and cost; no meat or the same side twice in a row; the same kind of
@@ -38,6 +38,11 @@ editor first – nothing is saved until you press Save.
 ## Settings
 Only Home Assistant administrators see ⚙. The settings are grouped: People, Planning (incl. activities), Voting, Reminders,
 Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools. Changes are saved immediately.
+
+## API keys
+Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
+0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries. Dashboard cards
+get a new device key on their own.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). On a dashboard it needs two REST commands
