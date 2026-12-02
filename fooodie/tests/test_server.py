@@ -340,11 +340,11 @@ class Http(unittest.TestCase):
         code, v = self.call("/suggestion", {"who": B, "date": day_in(3), "recipe_id": rid})
         self.assertEqual(code, 200)
         # fremder Name mit eigenem Schlüssel: zählt als der Schlüsselinhaber, nicht als der angegebene Name
-        code, t = self.call("/ballot", {"who": B, "suggestion_id": v["id"], "value": "no", "key": device(S)}, without_key=True)
+        code, t = self.call("/vote", {"who": B, "suggestion_id": v["id"], "value": "no", "key": device(S)}, without_key=True)
         self.assertEqual(code, 200)
         self.assertEqual([s["who"] for s in t["day"]["suggestions"][0]["votes"] if s["value"] == "no"], [S])
         # ungültiger Schlüssel: wie ohne
-        code, _ = self.call("/ballot", {"who": B, "suggestion_id": v["id"], "value": "yes", "key": "fp_wrong"}, without_key=True)
+        code, _ = self.call("/vote", {"who": B, "suggestion_id": v["id"], "value": "yes", "key": "fp_wrong"}, without_key=True)
         self.assertEqual(code, 400)
 
     def test_expiry(self):
@@ -352,8 +352,8 @@ class Http(unittest.TestCase):
         self.assertEqual(self.call("/status")[1]["recipes"], 1)
         code, v = self.call("/suggestion", {"who": B, "date": day_in(2), "recipe_id": rid})
         self.assertEqual(code, 200)
-        self.assertEqual(self.call("/ballot", {"who": "Kiosk", "suggestion_id": v["id"], "value": "yes"})[0], 400)
-        code, t = self.call("/ballot", {"who": S, "suggestion_id": v["id"], "value": "must"})
+        self.assertEqual(self.call("/vote", {"who": "Kiosk", "suggestion_id": v["id"], "value": "yes"})[0], 400)
+        code, t = self.call("/vote", {"who": S, "suggestion_id": v["id"], "value": "must"})
         self.assertEqual(t["day"]["status"], "majority")
         p = self.call("/plan?days=3")[1]
         self.assertEqual(p["days"][2]["recipe_id"], rid)

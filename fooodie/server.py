@@ -841,7 +841,7 @@ def _image_path(rid, small, step=None):
 
 # ---------------------------------------------------------------- HTTP
 # Aktionen im Namen einer Person: nur, wenn sicher ist, wer das ist (Seitenleiste, API-Schlüssel oder bestätigtes Gerät)
-PERSONAL = {"/ballot", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day", "/plan/ai", "/plan/manual", "/plan/move",
+PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day", "/plan/ai", "/plan/manual", "/plan/move",
                "/poll", "/course", "/course/away"}
 
 
@@ -893,8 +893,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _go(self, method):
         u = urllib.parse.urlparse(self.path)
-        q = {k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()}
-        i18n.apply(self.headers.get("X-Language") or q.get("long") or (self.headers.get("Accept-Language") or "")[:2])
+        u = u._replace(path=migrate.legacy_path(u.path))          # scripts/automations written for 0.7.0
+        q = migrate.legacy_fields({k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()})
+        i18n.apply(self.headers.get("X-Language") or q.get("lang") or (self.headers.get("Accept-Language") or "")[:2])
         data = {}
         ip = self.client_address[0]
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
@@ -938,6 +939,7 @@ class Handler(BaseHTTPRequestHandler):
                         _LARGE.release()
             if isinstance(data, str):          # rest_command schickt manchmal JSON als Text
                 data = json.loads(data or "{}")
+            data = migrate.legacy_fields(data)
         self._ingress_who = None
         self._ingress_id = None
         self._safe_who = None
@@ -990,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
                         (not self._safe_who and method == "GET" and not OPEN_GET.match(path)):
                     return self._json({"error": _("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too.")}, 403)
             if method == "GET" and path in ("", "/index.html", "/card.js"):  # Seitenleiste
-                file, field_type = ("card.js", "application/javascript; charset=utf-8") if path == "/card.js" else ("page.html", "text/html; charset=utf-8")
+                file, field_type = ("card.js", "application/javascript; charset=utf-8") if path == "/card.js" else ("panel.html", "text/html; charset=utf-8")
                 b = open(os.path.join(HERE, file), "rb").read()
                 self._header(200, field_type, len(b))
                 return self.wfile.write(b)
@@ -1457,7 +1459,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/suggestion/away" and method == "POST":
             plan.withdraw(int(d["id"]), who)
             return {"ok": True}
-        if p == "/ballot" and method == "POST":
+        if p == "/vote" and method == "POST":
             plan.vote(int(d["suggestion_id"]), who, d.get("value"))
             return {"ok": True, "day": plan.day(db.one("SELECT date FROM suggestions WHERE id=?", int(d["suggestion_id"]))["date"])}
         if p == "/plan/manual" and method == "POST":
@@ -1584,6 +1586,15 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
 
+def _assist_refresh():
+    """Write the voice assistant automation again on every start (the one of 0.7.0 still used German field names)."""
+    try:
+        assist.setup(True, ai=False)
+        print("Voice assistant automation updated", flush=True)
+    except Exception:  # noqa: BLE001 – HA not ready yet: stays as it is until the next start or switch
+        traceback.print_exc()
+
+
 def main():
     # Der Import-Browser läuft als pwuser: er soll Datenbank, Einstellungen und Schlüssel unter /data nicht lesen können
     if os.name == "posix" and os.geteuid() == 0 and os.path.isdir("/data"):
@@ -1605,6 +1616,8 @@ def main():
     if ha.available():
         threading.Thread(target=reminders.run, args=(lambda n, t, x, z: message(n, t, x, z), _open_shopping_list), daemon=True).start()
     threading.Thread(target=_import_worker, daemon=True).start()
+    if ha.available() and settings.value("voice_assistant") == "on":
+        threading.Thread(target=_assist_refresh, daemon=True).start()
     classify.rules_catch_up()
     classify.recheck()
     threading.Thread(target=classify.background, daemon=True).start()

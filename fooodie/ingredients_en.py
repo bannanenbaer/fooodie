@@ -68,8 +68,8 @@ ENTRIES = [
     ("lachs", "salmon|salmon fillet|salmon fillets|fish|white fish|cod|haddock|tuna|prawns|shrimp|trout", None, {}),
     ("nudeln", "pasta|spaghetti|penne|fusilli|tagliatelle|linguine|lasagne sheets|macaroni|gnocchi|noodles|egg noodles|"
                "rice noodles|rigatoni|farfalle", None, {}),
-    ("reis", "rice|basmati rice|jasmine rice|risotto rice|arborio rice|long grain rice|brown rice", None, {"el": 12}),
-    ("couscous", "couscous|bulgur|quinoa|lentils|red lentils|green lentils", None, {"el": 11}),
+    ("reis", "rice|basmati rice|jasmine rice|risotto rice|arborio rice|long grain rice|brown rice", None, {"tbsp": 12}),
+    ("couscous", "couscous|bulgur|quinoa|lentils|red lentils|green lentils", None, {"tbsp": 11}),
     ("gehackte tomaten", "chopped tomatoes|chopped tomato|crushed tomato|diced tomato|canned tomato|tinned tomato|canned tomatoes|tinned tomatoes|crushed tomatoes|diced tomatoes|passata|"
                          "tomato passata|plum tomatoes", None, {}),
     ("tomatenmark", "tomato paste|tomato purée|tomato puree", None, {}),

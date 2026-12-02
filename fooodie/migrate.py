@@ -307,3 +307,30 @@ def nas(folder):
     for n in names:
         if n.startswith("essen-") and n.endswith(".db"):
             _move(os.path.join(backups, n), os.path.join(backups, "fooodie-" + n[len("essen-"):]))
+
+
+# ---------------------------------------------------------------- requests from outside the app
+# Scripts, shortcuts and Home Assistant automations written for 0.7.0 may still use the old paths and field names
+# (e.g. the barcode scanner automation: POST /api/einkauf/barcode {"code": …, "quelle": …}).
+LEGACY_PATHS = {"/karte.js": "/card.js", "/einkauf/barcode": "/shopping/barcode", "/einkauf/fuellen": "/shopping/fill", "/import/sammel": "/import/batch",
+                "/rezepte": "/recipes", "/vorschlag": "/suggestion", "/stimme": "/vote", "/abstimmung": "/poll"}
+LEGACY_FIELDS = {"wer": "who", "quelle": "source", "tage": "days", "datum": "date", "rezept_id": "recipe_id",
+                 "vorschlag_id": "suggestion_id", "wert": "value", "schluessel": "key", "absicht": "intent", "tag": "day",
+                 "gericht": "dish", "zutat": "ingredient", "geraet": "device", "sprache": "language", "lauf": "run"}
+
+
+def legacy_path(path):
+    """Old API path -> current one (with or without /api in front)."""
+    prefix = "/api" if path.startswith("/api/") else ""
+    p = path[len(prefix):].rstrip("/")
+    return prefix + LEGACY_PATHS[p] if p in LEGACY_PATHS else path
+
+
+def legacy_fields(d):
+    """Old field names in a request (JSON body or query) -> current ones; a current name always wins."""
+    if not isinstance(d, dict):
+        return d
+    for old, new in LEGACY_FIELDS.items():
+        if old in d and new not in d:
+            d[new] = d.pop(old)
+    return d

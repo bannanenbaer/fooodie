@@ -435,6 +435,14 @@ def automation(codes):
                     commands.append(x)
         if commands:
             trigger.append({"trigger": "conversation", "id": a, "command": commands})
+    body = {
+        "intent": "{{ trigger.id }}",
+        "day": "{{ trigger.slots.day | default('') }}",
+        "dish": "{{ trigger.slots.dish | default('') }}",
+        "ingredient": "{{ trigger.slots.ingredient | default('') }}",
+        "language": "{{ trigger.user_input.language if trigger.user_input is defined and trigger.user_input else '' }}",
+        "device": "{{ trigger.satellite_id or trigger.device_id or '' }}",
+        "run": "{{ context.id }}"}
     return {
         "alias": "Fooodie – voice assistant",
         "description": "Created by the Fooodie app (Settings → Language → Voice assistant). Changes here are overwritten – "
@@ -442,15 +450,9 @@ def automation(codes):
         "mode": "parallel", "max": 5,
         "triggers": trigger,
         "actions": [
+            # path/data: variables of the rest_command YAML; pfad/daten: their names up to 0.7.0 (old YAML keeps working)
             {"action": "rest_command.fooodie_post", "continue_on_error": True, "response_variable": "answer",
-             "data": {"path": "assist", "data": {
-                 "intent": "{{ trigger.id }}",
-                 "day": "{{ trigger.slots.day | default('') }}",
-                 "dish": "{{ trigger.slots.dish | default('') }}",
-                 "ingredient": "{{ trigger.slots.ingredient | default('') }}",
-                 "language": "{{ trigger.user_input.language if trigger.user_input is defined and trigger.user_input else '' }}",
-                 "device": "{{ trigger.satellite_id or trigger.device_id or '' }}",
-                 "run": "{{ context.id }}"}}},
+             "data": {"path": "assist", "data": body, "pfad": "assist", "daten": body}},
             {"set_conversation_response": "{{ answer.content.answer if answer is defined and answer.content is mapping and "
                                           "answer.content.answer is defined else 'Fooodie is not answering right now.' }}"},
         ],

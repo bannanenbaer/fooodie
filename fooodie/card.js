@@ -473,7 +473,7 @@ function fooodieLanguage(h) {
 }
 function fooodieHaLanguage(h) {
   let l = (h && ((h.locale && h.locale.language) || h.language)) || "";
-  if (!l) { try { l = window.parent.document.documentElement.long || ""; } catch (e) { /* other origin */ } }
+  if (!l) { try { l = window.parent.document.documentElement.lang || ""; } catch (e) { /* other origin */ } }
   if (!l) l = navigator.language || "en";
   return String(l).toLowerCase().slice(0, 2);
 }
@@ -507,6 +507,30 @@ const FOOODIE_BOOKMARK = T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'obj
 // 2 s schwarzes, stummes Mini-Video (16×16) – hält iPads/iPhones ohne Wake-Lock wach
 const AWAKE_VIDEO = "data:video/mp4;base64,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MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
 
+// Card configuration and device settings written by Fooodie 0.7.0 used German names – take them over.
+const LEGACY_CONFIG = { groesse: "size", tage: "days", basis: "base", direkt: "direct" };
+const LEGACY_SIZES = { kalender: "calendar", kompakt: "compact", woche: "week", gross: "large" };
+function legacyCardConfig(c) {
+  const res = {};
+  for (const [k, v] of Object.entries(c || {})) res[LEGACY_CONFIG[k] || k] = v;
+  if (LEGACY_SIZES[res.size]) res.size = LEGACY_SIZES[res.size];
+  return res;
+}
+(function legacyStorage() {
+  const names = { sprache: "language", tage: "days", ansicht: "view", sortierung: "sorting", kochbilder: "cook_images",
+    kochquer: "cook_landscape", portionen: "servings", filter_rezepte: "filter_recipes" };
+  const values = { view: { woche: "week", liste: "list", kalender: "calendar" }, sorting: { lange: "long", oft: "often", neu: "new" } };
+  try {
+    for (const [old, name] of Object.entries(names)) {
+      const v = localStorage.getItem("essen_" + old);
+      if (v === null || localStorage.getItem("fooodie_" + name) !== null) continue;
+      let x = v;
+      try { const j = JSON.parse(v); if (values[name] && values[name][j]) x = JSON.stringify(values[name][j]); } catch (e) { /* plain text */ }
+      localStorage.setItem("fooodie_" + name, x);
+    }
+  } catch (e) { /* no storage (private mode) */ }
+})();
+
 class AppleFooodieCard extends HTMLElement {
   static getConfigForm() {
     return { schema: [
@@ -522,7 +546,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   static getStubConfig() { return { size: "week", days: 7 }; }
   setConfig(c) {
-    this._c = { days: 7, size: "week", ...c };
+    this._c = { days: 7, size: "week", ...legacyCardConfig(c) };
     // alte Mealie-Kartenkonfiguration (basis auf Port 9000, config_entry_id, gruppe) wird übernommen: Bilder kommen jetzt von der App
     if (this._c.base && /:9000/.test(this._c.base)) this._c.base = "";   // old setting
     if (!this.shadowRoot) {
@@ -584,7 +608,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   async _rememberLoad() {
     if (!this._who || window.__fooodieRemembered) return;
-    if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`merken?who=${encodeURIComponent(this._who)}`).catch(() => null);
+    if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`remember?who=${encodeURIComponent(this._who)}`).catch(() => null);
     const s = await window.__fooodieMemLoad;
     if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
     // Erstes Mal: was nur lokal gemerkt war, auf den Server übernehmen
@@ -639,8 +663,12 @@ class AppleFooodieCard extends HTMLElement {
       if (!r.ok) throw new Error((content && content.error) || T`App not responding (${r.status})`);
       return content;
     }
-    const r = await this._h.callWs({ type: "call_service", domain: "rest_command", service: post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get"),
-      service_data: post ? { path: path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE, data: { who: this._who, key: this._personKey(), ...data } } : { path: this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE) }, return_response: true });
+    const url = post ? path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE : this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE);
+    const body = { who: this._who, key: this._personKey(), ...data };
+    // path/data are the variables of the rest_command YAML; pfad/daten are the names used up to 0.7.0 (old YAML keeps working)
+    const sd = post ? { path: url, data: body, pfad: url, daten: body } : { path: url, pfad: url };
+    const r = await this._h.callWS({ type: "call_service", domain: "rest_command", service: post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get"),
+      service_data: sd, return_response: true });
     const a = (r && r.response) || {};
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* bleibt Text */ } }
@@ -650,7 +678,7 @@ class AppleFooodieCard extends HTMLElement {
   // Dashboard-Karten: dieses Gerät gehört dieser Person (Schlüssel bekommt die Seitenleiste, wo HA sicher sagt, wer man ist)
   _withKey(path) {          // reading via rest_command (GET): send the device key (for "registered only")
     const k = this._personKey();
-    return k ? `${path}${path.includes("?") ? "&" : "?"}schluessel=${encodeURIComponent(k)}` : path;
+    return k ? `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(k)}` : path;
   }
   _personKey() { try { return localStorage.getItem("fooodie_person:" + this._who) || undefined; } catch (e) { return undefined; } }
   async _deviceConfirm() {
@@ -717,7 +745,7 @@ class AppleFooodieCard extends HTMLElement {
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
     if (this.shadowRoot.querySelector(".level").children.length) return;   // Fenster oder Kochmodus offen – nicht dazwischenfunken
-    let r; try { r = await this._api(`abstimmung?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
+    let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
     if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // inzwischen etwas anderes geöffnet
     const fresh = (r.cards || []).filter((k) => !(this._swipeSeen || new Set()).has(k.suggestion_id));
     if (fresh.length) this._show("swipe", { cards: r.cards, author: r.author });
@@ -1416,7 +1444,7 @@ class AppleFooodieCard extends HTMLElement {
     const w = this._el("div", "recipe-page");
     const z = this._el("div", "row");
     const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); term.value = this._rsuche || "";
-    const sort = this._segment([["az", "A–Z"], ["long", T("Not cooked for a while")], ["oft", T("Cooked often")], ["new", T("New")]], this._rsort || "az",
+    const sort = this._segment([["az", "A–Z"], ["long", T("Not cooked for a while")], ["often", T("Cooked often")], ["new", T("New")]], this._rsort || "az",
       (w) => { this._rsort = w; this._mem("sorting", w); if (this._rz) fill(this._rz); });
     z.append(term, sort);
     const filter = this._filterBar("filter_recipes", false, () => { if (this._rz) fill(this._rz); });
@@ -1430,7 +1458,7 @@ class AppleFooodieCard extends HTMLElement {
       hint.textContent = [f.active || f.terms ? `${l.length} ${l.length === 1 ? T("Recipe") : T("Recipes")}` : "", f.hint].filter(Boolean).join(" · ");
       const never = "0000";
       if (sort.value === "long") l = l.slice().sort((a, b) => (a.last_used || never).localeCompare(b.last_used || never));
-      if (sort.value === "oft") l = l.slice().sort((a, b) => (b.times || 0) - (a.times || 0));
+      if (sort.value === "often") l = l.slice().sort((a, b) => (b.times || 0) - (a.times || 0));
       if (sort.value === "new") l = l.slice().sort((a, b) => (b.created || 0) - (a.created || 0));
       for (const r of l) raster.append(this._tile(r));
       if (!l.length) raster.append(this._searchLeft(f.terms, f.active ? () => { term.value = ""; this._rsuche = ""; filter.off(); } : null));
@@ -1519,8 +1547,8 @@ class AppleFooodieCard extends HTMLElement {
     return res;
   }
   get _filler_word() {
-    return new Set(["with_", "und", "oder", "für", "recipe", "recipes", "today", "tomorrow", "bitte", "times", "was", "something", "other", "other",
-      "dish", "meal", "lust", "on", "mir", "wir", "uns", "like", "gerne", "gern", "lieber", "eher", "again", "already", "closed", "sehr", "nicht", "none", "no"]);
+    return new Set(["mit", "und", "oder", "für", "rezept", "rezepte", "heute", "morgen", "bitte", "mal", "was", "etwas", "anderes", "andere",
+      "gericht", "essen", "lust", "auf", "mir", "wir", "uns", "mag", "gerne", "gern", "lieber", "eher", "wieder", "schon", "zu", "sehr", "nicht", "kein", "keine"]);
   }
   // Filter kommen vom Server (Admins verwalten sie in den Einstellungen, die KI ordnet eigene Filter zu)
   async _filterLoad(fresh) {
@@ -1940,7 +1968,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   _vTile(g) {
     const k = this._el("div", "vr-k" + (g.low ? " low" : "") + (!g.total ? " empty" : ""));
-    k.long = "de";
+    k.lang = "de";
     k.dataset.q = `${g.display} ${g.ingredient || ""}`.toLowerCase();
     const t = g.earliest;
     k.style.setProperty("--vf", this._vColor(t));
@@ -2105,14 +2133,14 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._may || this._c.size === "tv" || this._c.size === "calendar") return;
     if (t.suggestions.length) {
       el.draggable = true;
-      el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/essen-day", t.date); e.dataTransfer.effectAllowed = "move"; el.classList.add("pulling"); });
+      el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/fooodie-day", t.date); e.dataTransfer.effectAllowed = "move"; el.classList.add("pulling"); });
       el.addEventListener("dragend", () => el.classList.remove("pulling"));
     }
-    el.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/essen-day")) { e.preventDefault(); el.classList.add("target"); } });
+    el.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/fooodie-day")) { e.preventDefault(); el.classList.add("target"); } });
     el.addEventListener("dragleave", () => el.classList.remove("target"));
     el.addEventListener("drop", (e) => {
       e.preventDefault(); el.classList.remove("target");
-      const author = e.dataTransfer.getData("text/essen-day");
+      const author = e.dataTransfer.getData("text/fooodie-day");
       if (author && author !== t.date) this._move(author, t.date, !!t.suggestions.length);
     });
   }
@@ -2882,7 +2910,7 @@ class AppleFooodieCard extends HTMLElement {
 
   async _f_review() {
     const f = this._window(T("To review"));
-    const rz = (await this._api("rezepte?status=vorschau,ohne_quelle,import_fehler")).recipes;
+    const rz = (await this._api("recipes?status=preview,without_source,import_error")).recipes;
     f.append(this._el("div", "small", T("Freshly imported (preview), without source, or re-import failed. Tap to view.")));
     const items = this._el("div", "list");
     for (const r of rz) {
@@ -3129,7 +3157,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(found, found.length ? T("– not used –") : T("– no AI set up in Home Assistant –")));
     if (found.length && !w) el.append(this._el("div", "small ha-ai-hint", T`Found in Home Assistant: ${found.map((x) => x[1]).join(", ")} – pick one to use it.`));
-  } else if (fd.field_type === "provider") {
+  } else if (fd.field_type === "providers") {
     el = this._providersList(fd, w || [], mem);
     z.classList.add("wide");
   } else if (fd.field_type === "todo") {

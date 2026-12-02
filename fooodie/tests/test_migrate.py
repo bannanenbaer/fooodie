@@ -242,5 +242,27 @@ class Migration(unittest.TestCase):
         migrate.files(os.path.join(self.dir, "missing"))                    # no /data: nothing happens
 
 
+class LegacyRequests(unittest.TestCase):
+    """Scripts and automations written for 0.7.0 keep working."""
+
+    def test_paths(self):
+        self.assertEqual(migrate.legacy_path("/api/einkauf/barcode"), "/api/shopping/barcode")
+        self.assertEqual(migrate.legacy_path("/einkauf/fuellen"), "/shopping/fill")
+        self.assertEqual(migrate.legacy_path("/api/import/sammel/"), "/api/import/batch")
+        self.assertEqual(migrate.legacy_path("/api/plan"), "/api/plan")
+
+    def test_fields(self):
+        self.assertEqual(migrate.legacy_fields({"code": "4001", "quelle": "Kiosk", "wer": "Anna"}),
+                         {"code": "4001", "source": "Kiosk", "who": "Anna"})
+        self.assertEqual(migrate.legacy_fields({"wer": "Old", "who": "New"}), {"wer": "Old", "who": "New"})
+
+    def test_voice_automation_sends_old_and_new_names(self):
+        import assist
+        a = assist.automation(["en"])["actions"][0]["data"]
+        self.assertEqual((a["path"], a["pfad"]), ("assist", "assist"))
+        self.assertIs(a["data"], a["daten"])
+        self.assertEqual(a["data"]["dish"], "{{ trigger.slots.dish | default('') }}")
+
+
 if __name__ == "__main__":
     unittest.main()
