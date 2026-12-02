@@ -1,0 +1,44 @@
+name: Fuzz
+# Feeds the recipe import and the ingredient parser with random, broken input (Atheris / libFuzzer).
+# Short run on every pull request, longer run once a week. A crash fails the run and is attached as an artifact.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 3 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [recipe_data, ingredients]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Dependencies
+        run: pip install atheris==3.1.0 pillow==11.3.0 cryptography==43.0.3
+      - name: Fuzz ${{ matrix.target }}
+        env:
+          FOOODIE_LANGUAGE: de
+          SECONDS_TO_RUN: ${{ github.event_name == 'schedule' && '600' || '60' }}
+        run: |
+          mkdir -p corpus crashes
+          cp fuzz/seeds/${{ matrix.target }}/* corpus/
+          dict=""
+          if [ -f fuzz/${{ matrix.target }}.dict ]; then dict="-dict=fuzz/${{ matrix.target }}.dict"; fi
+          python fuzz/fuzz_${{ matrix.target }}.py -max_total_time="$SECONDS_TO_RUN" -artifact_prefix=crashes/ $dict corpus
+      - name: Keep crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}
+          path: crashes/
