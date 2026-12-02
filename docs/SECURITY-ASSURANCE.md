@@ -22,7 +22,7 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 | A family member changes settings | Ingress | Settings only for HA administrators, checked with Home Assistant for the logged-in user. |
 | Forged voice requests | Assist | Fooodie looks the run of its own automation up in Home Assistant and answers only real runs; satellites never vote. |
 | Malicious recipe page (exploit, huge data) | import browser | Chromium runs as `pwuser` without root, under its own AppArmor child profile without access to `/data` or `/share`; page size and picture size are limited (decompression bomb limit); structured data that cannot be read is skipped (fuzz-tested). |
-| Server-side request forgery to the home network | import, pictures, AI | `net.py` refuses local-network addresses (HA, Supervisor, other apps, private ranges) for every fetch made for content. |
+| Server-side request forgery to the home network | import, pictures, AI | [`net.py`](../fooodie/net.py) refuses local-network addresses (HA, Supervisor, other apps, private ranges) for every fetch made for content. |
 | Stored cross-site scripting | sidebar, card | Text is HTML-escaped before display; HTML from imported pages is stripped (`_text`). |
 | Theft of a backup | `/data` | Allergies encrypted with Fernet; keys only as hashes; settings file readable by root only. |
 | Compromised dependency or build | supply chain | Actions pinned to commit hashes, base image to its digest, Python packages with `--require-hashes`; Dependabot, Scorecard and CodeQL watch them; images signed with Cosign. |
@@ -44,15 +44,15 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 | --- | --- | --- |
 | SQL injection (CWE-89) | Values are always query parameters; only fixed table and column names from the code are joined into SQL | CodeQL |
 | Cross-site scripting (CWE-79) | HTML escaping in the interface, HTML stripped from imported content | CodeQL, tests |
-| Server-side request forgery (CWE-918) | `net.py` address guard | tests (`test_security*.py`) |
+| Server-side request forgery (CWE-918) | [`net.py`](../fooodie/net.py) address guard | tests ([`test_security*.py`](../fooodie/tests)) |
 | Path traversal (CWE-22) | Files only under fixed folders, names built by the app | CodeQL, tests |
 | Uncontrolled resource consumption (CWE-400) | Size limits, decompression bomb limit, regex input limits | fuzz tests |
-| Improper input handling (CWE-20) | Odd recipe data is skipped | fuzz tests (`fuzz/`) |
-| Weak credential storage (CWE-916) | PBKDF2-HMAC-SHA256, 200 000 iterations | tests (`test_keys.py`) |
+| Improper input handling (CWE-20) | Odd recipe data is skipped | fuzz tests ([`fuzz/`](../fuzz)) |
+| Weak credential storage (CWE-916) | PBKDF2-HMAC-SHA256, 200 000 iterations | tests ([`test_keys.py`](../fooodie/tests/test_keys.py)) |
 
 ## Hardening
 
-- AppArmor profile (`fooodie/apparmor.txt`), Home Assistant security rating 8.
+- AppArmor profile ([`fooodie/apparmor.txt`](../fooodie/apparmor.txt)), Home Assistant security rating 8.
 - Import browser as an unprivileged user in its own AppArmor child profile.
 - Helper programs (text recognition, PDF tools) run with memory and file-size limits (`prlimit`).
 - Images built only by GitHub Actions from pinned inputs and signed keyless with Cosign.
