@@ -1,0 +1,37 @@
+# Contributing to Fooodie
+
+Thanks for helping. Fooodie is a Home Assistant app for planning family meals; see the [README](README.md) for what it
+does and how to install it.
+
+## Bugs, questions and ideas
+
+- Use [GitHub Issues](https://github.com/bannanenbaer/fooodie/issues) for bug reports, questions and feature requests.
+  Search first; maybe it is already there.
+- For a bug, give the Fooodie version, what you did, what you expected and what happened, and the app log if possible
+  (Settings → Apps → Fooodie → Log). Remove personal data from logs.
+- Security problems: please **do not** open an issue, follow [SECURITY.md](SECURITY.md) instead.
+- Write in English or German.
+
+## Changing code
+
+1. Fork the repository and create a branch.
+2. Make your change. Code, comments and names are in English (see README → Development).
+3. **Add tests** for new functionality and for fixed bugs in `fooodie/tests/`. Pull requests that add a feature without
+   tests are not merged.
+4. Run the checks locally:
+   ```
+   pip install --require-hashes -r tools/requirements-ci.txt
+   ruff check fooodie tools fuzz
+   cd fooodie && FOOODIE_LANGUAGE=de python -m unittest discover -s tests
+   cd .. && python tools/languages.py check
+   ```
+5. Open a pull request against `main` and describe what changes and why. Note it in `fooodie/CHANGELOG.md`.
+
+Every pull request is checked automatically: tests, linter (ruff), language files, app lint, CodeQL, fuzz tests, an
+image build for amd64 and aarch64, and a review by CodeRabbit. A pull request is merged when all checks pass and the
+maintainer agrees with the change.
+
+## License
+
+Fooodie is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). By submitting a pull request
+you agree that your contribution is licensed under the same terms.
