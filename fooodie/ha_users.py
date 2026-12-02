@@ -30,6 +30,7 @@ class _WS:
         self.s = socket.create_connection((u.hostname, u.port or (443 if tls else 80)), timeout=timeout)
         if tls:                                   # HA with its own certificate on 8123 (internal, the name does not match)
             ctx = ssl.create_default_context()
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
             self.s = ctx.wrap_socket(self.s)
@@ -159,11 +160,15 @@ def people():
 _token_error = []          # times of failed token checks (slows down guessing, protects against the HA IP ban)
 
 
+_JWT_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+
+
 def who_off_token(token):
     """Name of the HA person this access token belongs to (the dashboard card sends the one of its login) – or None.
     HA checks the token itself; the app does not store it and only uses it for this one question."""
     token = str(token or "").strip()
-    if not token or len(token) > 4000 or not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", token):
+    parts = token.split(".")
+    if not token or len(token) > 4000 or len(parts) != 3 or not all(p and set(p) <= _JWT_CHARS for p in parts):
         return None                                  # no HA access token (JWT) – do not even try it with HA
     now = time.time()
     _token_error[:] = [t for t in _token_error if now - t < 600]

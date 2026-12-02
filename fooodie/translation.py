@@ -43,8 +43,22 @@ def name(code):
     return NAMES.get(code, code)
 
 
+def safe_path(folder, code, suffix):
+    """<folder>/<code><suffix> for a language code – checked so that the path can never leave the folder."""
+    if not valid(code) or suffix not in SUFFIXES:
+        raise ValueError("invalid language code")
+    base = os.path.realpath(folder)
+    path = os.path.realpath(os.path.join(base, code + suffix))
+    if not path.startswith(base + os.sep):
+        raise ValueError("invalid language code")
+    return path
+
+
+SUFFIXES = (".json", ".hand.json", ".glossary.json", "_assist.json")
+
+
 def _path(code, kind=""):
-    return os.path.join(FOLDER, "%s%s.json" % (code, kind))
+    return safe_path(FOLDER, code, kind + ".json")
 
 
 def _read(path):
@@ -78,7 +92,7 @@ def present():
 
 def bundled(code):
     """The translation shipped with the app (e.g. Spanish) – {english: text}."""
-    return _read(os.path.join(WITH, "%s.json" % code)) if valid(code) else {}
+    return _read(safe_path(WITH, code, ".json")) if valid(code) else {}
 
 
 def texts(code):
@@ -86,7 +100,7 @@ def texts(code):
     if not valid(code) or code in ("en", "de"):
         return {}
     try:
-        stamp = max(os.path.getmtime(p) for p in (_path(code), _path(code, ".hand"), os.path.join(WITH, "%s.json" % code))
+        stamp = max(os.path.getmtime(p) for p in (_path(code), _path(code, ".hand"), safe_path(WITH, code, ".json"))
                       if os.path.exists(p))
     except ValueError:
         return {}

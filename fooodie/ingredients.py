@@ -424,6 +424,38 @@ def _variety_before(text, word):
     return None
 
 
+_NUMBER_CHARS = set("0123456789.,½¼¾⅓⅔ ")
+
+
+def _drop_second_amount(s):
+    """“1 lb / 500g beef mince” -> “1 lb beef mince” (the value after the slash is the same amount in other units)."""
+    left, slash, right = s.partition("/")
+    if not slash:
+        return s
+    first = re.fullmatch(r"([\d.,½¼¾⅓⅔ ]*\d ?[a-zA-Z]+\.?) ?", left)
+    k = 0
+    while k < len(right) and right[k] in _NUMBER_CHARS:
+        k += 1
+    unit = re.match(r"[a-zA-Z]+\.?\s+", right[k:])
+    if not first or k == 0 or not unit:
+        return s
+    return first.group(1) + " " + right[k + unit.end():]
+
+
+def _without_brackets(s):
+    """Replace every “(…)” by a space (without a regex: linear also for many unclosed brackets)."""
+    out, i = [], 0
+    while True:
+        a = s.find("(", i)
+        b = s.find(")", a) if a >= 0 else -1
+        if b < 0:
+            break
+        out.append(s[i:a] + " ")
+        i = b + 1
+    out.append(s[i:])
+    return "".join(out)
+
+
 def split(line):
     """Split an ingredient line into amount, unit and name. Returns a list ("Salz und Pfeffer" = two)."""
     if is_heading(line):
@@ -433,12 +465,13 @@ def split(line):
     if not s:
         return []
     # read our own output form "Zucker: 40 g" back in
-    m = re.match(r"^([^:\d]+):\s*(.+)$", s)
-    if m and _AMOUNT_RE.match(m.group(2)):
-        s = m.group(2) + " " + m.group(1)
+    name_, colon, rest = s.partition(":")
+    rest = rest.lstrip()
+    if colon and name_ and rest and not any(c.isdigit() for c in name_) and _AMOUNT_RE.match(rest):
+        s = rest + " " + name_
     amount, unit = None, None
     # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
-    s = re.sub(r"^([\d.,½¼¾⅓⅔ ]*\d\s*[a-zA-Z]+\.?)\s*/\s*[\d.,½¼¾⅓⅔ ]+\s*[a-zA-Z]+\.?\s+", r"\1 ", s)
+    s = _drop_second_amount(s)
     s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
     times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # “2 x 200 g” = 400 g
     factor_times = int(times.group(1)) if times else 1
@@ -470,7 +503,7 @@ def split(line):
     for _x in range(2):                   # “de la”, “d’”, “di”, “een” … in front of the product
         s = BEFORE_WORLD.sub("", s.strip())
     # remove brackets and additions
-    s = re.sub(r"\([^)]*\)", " ", s)
+    s = _without_brackets(s)
     s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "| para | pour | per servire| voor ", s)[0]
     s = re.sub(r"^(?:von|vom|der|die|das)\s+", "", s.strip(), flags=re.I)
     without = bool(WITHOUT_AMOUNT.search(raw))

@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -57,7 +58,7 @@ class Providers(unittest.TestCase):
 
         def post(url, data, header=None, timeout=0):
             calls.append((url, header))
-            if "openai.com" in url:
+            if urllib.parse.urlparse(url).hostname == "api.openai.com":
                 raise RuntimeError("HTTP 429")
             return {"choices": [{"message": {"content": '{"ok": true}'}}]}
         with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}), mock.patch.object(providers, "_post", side_effect=post):

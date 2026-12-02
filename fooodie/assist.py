@@ -39,7 +39,7 @@ class Error(Exception):
 # ---------------------------------------------------------------- languages (built in + AI)
 def _ai_file(code):
     import translation
-    return os.path.join(translation.FOLDER, "%s_assist.json" % code)
+    return translation.safe_path(translation.FOLDER, code, "_assist.json")
 
 
 def _ai_read(code):
@@ -373,6 +373,9 @@ def who_speaks(d):
 CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 
 
+_PREPOSITIONS = {"on", "am", "for", "für", "el", "le", "il", "op", "voor", "per", "pour", "para", "the"}
+
+
 def answer(d, fill):
     """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}"""
     code = str(d.get("language") or "").lower()[:2]
@@ -386,7 +389,10 @@ def answer(d, fill):
             end_date = " ".join(words[-n:])
             if date_off(end_date, code) is not None:
                 day = end_date
-                dish = re.sub(r"\s+(on|am|for|für|el|le|il|op|voor|per|pour|para|the)$", "", " ".join(words[:-n]), flags=re.I)
+                rest = words[:-n]
+                if len(rest) > 1 and rest[-1].lower() in _PREPOSITIONS:
+                    rest = rest[:-1]
+                dish = " ".join(rest)
                 break
     device = str(d.get("device") or "-")[:80]
     try:
