@@ -6,7 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import filters  # noqa: E402
 import db as db  # noqa: E402
@@ -55,7 +55,7 @@ class Filter(unittest.TestCase):
         st = next(x for x in filters.items()["filter"] if x["id"] == fid)
         self.assertEqual((st["assigned"], st["fit"], st["total"]), (3, 2, 3))
         # Hand-Korrektur bleibt, auch wenn die KI neu zuordnet
-        filters.mapping_setzen(self.b, fid, True)
+        filters.mapping_set(self.b, fid, True)
         filters.save({"id": fid, "name": "🎂 Kindergeburtstag", "description": "Kinder mögen es, mild"})
         self.assertEqual(filters.pending(next(x for x in filters.all() if x["id"] == fid)), [self.a, self.c])
         with mock.patch("ai.question_json", return_value=({"fits": [{"id": self.a}]}, "ollama")):
@@ -83,7 +83,7 @@ class Filter(unittest.TestCase):
             filters.save({"name": "🍝 pasta", "description": "x"})   # already exists
         rule = next(x for x in filters.all() if x["rule"] == "nudeln")
         with self.assertRaises(filters.Error):
-            filters.mapping_setzen(self.a, rule["id"], True)
+            filters.mapping_set(self.a, rule["id"], True)
         filters.save({"id": rule["id"], "name": "🍝 Pasta", "description": "Nudelgerichte", "ai": True})
         self.assertIsNone(next(x for x in filters.all() if x["id"] == rule["id"])["rule"])
         filters.save({"id": rule["id"], "name": "🍝 Pasta", "description": "Nudelgerichte", "ai": False})

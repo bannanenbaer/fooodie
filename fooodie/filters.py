@@ -131,7 +131,7 @@ def move(fid, direction):
         db.run("UPDATE filter SET position=? WHERE id=?", n, f["id"])
 
 
-def mapping_setzen(rid, fid, fits):
+def mapping_set(rid, fid, fits):
     """Von Hand (Rezeptansicht): passt=True/False, None = wieder der KI überlassen."""
     _tables()
     f = db.one("SELECT * FROM filter WHERE id=?", int(fid))

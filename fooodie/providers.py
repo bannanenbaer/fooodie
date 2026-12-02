@@ -13,7 +13,7 @@ KINDS = {   # art: (name, needs url, needs key, default model, default url)
     "gemini": ("Google Gemini", False, True, "gemini-2.5-flash", ""),
     "claude": ("Anthropic Claude", False, True, "claude-haiku-5-5", ""),
     "openai": ("OpenAI", False, True, "gpt-4.1-mini", ""),
-    "kompatibel": ("OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)", True, False, "", "https://openrouter.ai/api/v1"),
+    "compatible": ("OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)", True, False, "", "https://openrouter.ai/api/v1"),
 }
 
 
@@ -65,7 +65,7 @@ def merge(new, old):
         x["key"] = key or (old_ids.get(x["id"]) or {}).get("key") or ""
         if KINDS[kind][2] and not x["key"]:
             raise ValueError("%s: an API key is needed." % KINDS[kind][0])
-        if kind == "kompatibel" and not x["model"]:
+        if kind == "compatible" and not x["model"]:
             raise ValueError("%s: please enter the model name." % KINDS[kind][0])
         res.append(x)
     return res

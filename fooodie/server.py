@@ -19,12 +19,12 @@ def _options_load(path="/data/options.json"):
     o = options.read(path)
     if not o:
         return
-    pairs = {"FOOODIE_PHONES": ",".join(o.get("benachrichtigen") or []), "WAEHLER": ",".join(o.get("voters") or []), "ADMINS": ",".join(o.get("admins") or []), "OLLAMA_URL": o.get("ollama_url"), "OLLAMA_MODEL": o.get("ollama_model"),
+    pairs = {"FOOODIE_PHONES": ",".join(o.get("notify") or []), "FOOODIE_VOTERS": ",".join(o.get("voters") or []), "ADMINS": ",".join(o.get("admins") or []), "OLLAMA_URL": o.get("ollama_url"), "OLLAMA_MODEL": o.get("ollama_model"),
              "GEMINI_KEY": o.get("gemini_key"), "CLAUDE_KEY": o.get("claude_key"), "AI_HA_ENTITY": o.get("ai_ha"),
              "FOOODIE_LIST": o.get("shopping_list"), "FOOODIE_DAYS": str(o.get("days") or 7),
-             "FOOODIE_TV_CAST": o.get("tv_cast"), "FOOODIE_TV_ON": o.get("tv_einschalten"),
+             "FOOODIE_TV_CAST": o.get("tv_cast"), "FOOODIE_TV_ON": o.get("tv_switch_on"),
              "FOOODIE_NAS": o.get("nas_folder"), "FOOODIE_NAS_MODE": o.get("nas_mode"),
-             "FOOODIE_NAS_FROM_MB": str(o.get("nas_from_mb") or ""), "ONLY_READ": ",".join(o.get("only_read") or []), "ONLY_LISTED_USERS": "true" if o.get("only_listed_users") else "false",
+             "FOOODIE_NAS_FROM_MB": str(o.get("nas_from_mb") or ""), "FOOODIE_READ_ONLY": ",".join(o.get("read_only") or []), "FOOODIE_ONLY_LISTED_USERS": "true" if o.get("only_listed_users") else "false",
              "FOOODIE_PANTRY": "true" if o.get("pantry") else "false", "FOOODIE_PRINT_SCRIPT": o.get("print_script"), "AI_IMAGES": o.get("ai_images"),
              "IMAGE_SERVER": o.get("image_server"), "IMAGE_SERVER_KIND": o.get("image_server_kind")}
     for k, v in pairs.items():
@@ -123,7 +123,7 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     if not ha.available():
         raise plan.Error(_('Only possible in the HA app (no access to Home Assistant).'))
     if not _items():
-        raise plan.Error(_('No shopping list set (app option einkaufsliste).'))
+        raise plan.Error(_('No shopping list set (app option shopping_list).'))
     days = 0 if only_sort else int(days or os.environ.get("FOOODIE_DAYS", "7"))
     entity = _items()
     compute = shopping.new_compute if new and not only_sort else shopping.compute
@@ -341,7 +341,7 @@ def import_trigger(url, who, auto=False, text=None, files=None):
     if url and not re.match(r"^https?://", url):
         url = None
     jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
-                url, who, "wartet", time.time(), 1 if auto else 0, text)
+                url, who, "waiting", time.time(), 1 if auto else 0, text)
     _imports.put(jid)
     return jid
 
@@ -469,7 +469,7 @@ def _setup_done():
     if r:
         return json.loads(r["value"])
     # installations from before the setup existed: already in use = done
-    return bool(db.one("SELECT 1 FROM recipes LIMIT 1") or os.environ.get("WAEHLER"))
+    return bool(db.one("SELECT 1 FROM recipes LIMIT 1") or os.environ.get("FOOODIE_VOTERS"))
 
 
 _ha_language_cache = {"ts": 0, "value": None}
@@ -596,7 +596,7 @@ LOCKED = ("rewe.de", "edeka.de")     # Bot-Schutz: automatische Abrufe zwecklos
 def _small_step_images_new():
     """Einmalig (1.17.2): Rezepte, deren Schrittbilder nur Vorschaubilder sind (schmaler als 400 px), neu holen lassen –
     jetzt wird die größte Fassung der Seite genommen."""
-    brand = os.path.join(recipe_import.IMAGES, ".schrittbilder_gross")
+    brand = os.path.join(recipe_import.IMAGES, ".schrittbilder_large")
     if os.path.exists(brand):
         return
     try:
@@ -635,7 +635,7 @@ def step_images_catch_up():
             if any(g in r["source"] for g in LOCKED) or not json.loads(r["steps"] or "[]"):
                 db.run("UPDATE recipes SET step_images='[]' WHERE id=?", r["id"])
                 continue
-            while not _imports.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('wartet','runs')"):
+            while not _imports.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('waiting','running')"):
                 time.sleep(15)
             steps = json.loads(r["steps"])
             try:
@@ -676,7 +676,7 @@ def groups_catch_up():
             if any(g in r["source"] for g in LOCKED) or len(ingr) < 4 or any(ingredients.is_heading(z) for z in ingr):
                 db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
                 continue
-            while not _imports.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('wartet','runs')"):
+            while not _imports.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('waiting','running')"):
                 time.sleep(15)
             try:
                 new = recipe_import.groups_by_page(r["source"], ingr)
@@ -716,14 +716,14 @@ def _import_worker():
         try:
             jid = _imports.get(timeout=30)
         except queue.Empty:      # Aufträge, die nur in der Datenbank stehen
-            j = db.one("SELECT id FROM imports WHERE status='wartet' ORDER BY id")
+            j = db.one("SELECT id FROM imports WHERE status='waiting' ORDER BY id")
             if not j:
                 continue
             jid = j["id"]
         j = db.one("SELECT * FROM imports WHERE id=?", jid)
-        if not j or j["status"] not in ("wartet", "runs"):
+        if not j or j["status"] not in ("waiting", "running"):
             continue
-        db.run("UPDATE imports SET status='runs' WHERE id=?", jid)
+        db.run("UPDATE imports SET status='running' WHERE id=?", jid)
         _state[jid] = (2, _('Starting …'))
         recipe_import.report = lambda percent, text, jid=jid: _state.__setitem__(jid, (percent, text))
         ai.on__wait = lambda jid=jid: _state.__setitem__(jid, (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …')))
@@ -887,7 +887,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._go("POST")
 
-    def _go(self, methode):
+    def _go(self, method):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()}
         i18n.apply(self.headers.get("X-Language") or q.get("long") or (self.headers.get("Accept-Language") or "")[:2])
@@ -896,13 +896,13 @@ class Handler(BaseHTTPRequestHandler):
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
-        if methode == "POST":
+        if method == "POST":
             # erst prüfen, dann lesen (F24): aus dem Heimnetz ohne Schlüssel gar nicht erst annehmen; große Körper nur für Uploads
             internal0 = ip in (SUPERVISOR, HA_CORE)
             if not internal0 and not self.headers.get("X-Api-Key") and not self.headers.get("Authorization") \
                     and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
                     and settings.value("home_network_write") == "only_with_key":
-                return self._json({"error": _("Changes from the home network need an API key (setting heimnetz_schreiben).")}, 403)
+                return self._json({"error": _("Changes from the home network need an API key (setting home_network_write).")}, 403)
             raw0 = self.headers.get("X-Api-Key") or ("" if internal0 else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
             if not internal0 and not raw0:          # ohne Schlüssel: nur JSON und nur von der eigenen Seite (keine fremde Webseite)
                 if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
@@ -951,16 +951,16 @@ class Handler(BaseHTTPRequestHandler):
             k = db.one("SELECT * FROM api_keys WHERE hash=?", hashlib.sha256(raw.strip().encode()).hexdigest())
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
-            if methode == "POST" and k["permission"] not in ("full", "person"):
+            if method == "POST" and k["permission"] not in ("full", "person"):
                 return self._json({"error": _('This API key may only read.')}, 403)
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
             data["who"] = k["who"] if k["permission"] in ("full", "person") else ""
             self._read = k["permission"] == "read"
             q["who"] = data["who"]
             self._safe_who = data["who"] or None
-        if methode == "POST" and not raw and not internal and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
+        if method == "POST" and not raw and not internal and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
                 and settings.value("home_network_write") == "only_with_key":
-            return self._json({"error": _('Changes from the home network only with an API key (setting heimnetz_schreiben).')}, 403)
+            return self._json({"error": _('Changes from the home network only with an API key (setting home_network_write).')}, 403)
         pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # Gerät (Karte), auch beim Lesen
         if pk and not self._safe_who and not self._ingress_who:
             k = db.one("SELECT * FROM api_keys WHERE hash=? AND permission='person'",
@@ -971,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(data, dict):
             data.pop("key", None)
         self._safe_who = self._safe_who or self._ingress_who
-        plan.request_setzen(self._safe_who)
+        plan.request_set(self._safe_who)
         try:
             path = u.path.rstrip("/")
             # Seitenleiste „Fooodie“: wer weder planen noch lesen darf (Einstellung nur_eingetragene), bekommt nur die Seite
@@ -983,9 +983,9 @@ class Handler(BaseHTTPRequestHandler):
             if self._ingress_who is None and not self._read and plan.access(None) == "none" \
                     and path not in ("", "/index.html", "/card.js") and not re.match(r"^/(?:api/)?image/", path):
                 if (self._safe_who and plan.access(self._safe_who) == "none") or \
-                        (not self._safe_who and methode == "GET" and not OPEN_GET.match(path)):
+                        (not self._safe_who and method == "GET" and not OPEN_GET.match(path)):
                     return self._json({"error": _("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too.")}, 403)
-            if methode == "GET" and path in ("", "/index.html", "/card.js"):  # Seitenleiste
+            if method == "GET" and path in ("", "/index.html", "/card.js"):  # Seitenleiste
                 file, field_type = ("card.js", "application/javascript; charset=utf-8") if path == "/card.js" else ("page.html", "text/html; charset=utf-8")
                 b = open(os.path.join(HERE, file), "rb").read()
                 self._header(200, field_type, len(b))
@@ -998,10 +998,10 @@ class Handler(BaseHTTPRequestHandler):
                 b = open(p, "rb").read()
                 self._header(200, "image/jpeg", len(b))
                 return self.wfile.write(b)
-            res = self._api(methode, path.replace("/api", "", 1) if path.startswith("/api") else path, q, data or {})
+            res = self._api(method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, data or {})
             if res is None:
                 return self._json({"error": _('Does not exist: %s') % path}, 404)
-            if methode == "POST" and _round["active"] and not path.endswith("/round") and res is not None:
+            if method == "POST" and _round["active"] and not path.endswith("/round") and res is not None:
                 round_send()      # Stimmen, Vorschläge, Pläne: Fernseher lädt neu
             return self._json(res)
         except plan.Error as e:
@@ -1033,19 +1033,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self._may_configure():
             raise plan.Error(_("Only Home Assistant administrators may change Fooodie's settings."))
 
-    def _api(self, methode, p, q, d):
+    def _api(self, method, p, q, d):
         safe = getattr(self, "_safe_who", None)
         named = d.get("who") or q.get("who")
         who = safe or named
-        if methode == "POST" and p != "/device" and p not in SYSTEM and not ADMIN_PATH.match(p):
+        if method == "POST" and p != "/device" and p not in SYSTEM and not ADMIN_PATH.match(p):
             if not safe or (named and named != safe):
                 raise plan.Error(_("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too."))
             d["who"] = who = safe
             if p not in FREE:
                 plan.check_who(safe)
-        elif methode == "POST" and p in SYSTEM and not safe:
+        elif method == "POST" and p in SYSTEM and not safe:
             d["who"] = who = ""            # nur mitgeschickt: zählt nicht
-        if p == "/device" and methode == "POST":
+        if p == "/device" and method == "POST":
             # Seitenleiste: HA sagt per Ingress, wer es ist. Dashboard-Karte: sie schickt das Token ihrer HA-Anmeldung,
             # HA selbst sagt dazu, wem es gehört (wird nicht gespeichert).
             token = d.pop("ha_token", None)
@@ -1064,12 +1064,12 @@ class Handler(BaseHTTPRequestHandler):
             for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
                 db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             return {"key": raw, "who": person}
-        if p == "/assist" and methode == "POST":
+        if p == "/assist" and method == "POST":
             # HA-Sprachassistent (Automation „Fooodie – voice assistant“ über rest_command.fooodie_post): nur von HA selbst
             if self.client_address[0] not in (HA_CORE, "127.0.0.1"):
                 raise plan.Error(_("Only for the Home Assistant voice assistant."))
             return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]))
-        if p == "/assist/setup" and methode == "POST":
+        if p == "/assist/setup" and method == "POST":
             plan.check_admin(self._ingress_who or "")
             try:
                 return assist.setup(settings.value("voice_assistant") == "on")
@@ -1097,7 +1097,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._ingress_who:
                 raise plan.Error(_('API keys can only be managed in the Fooodie sidebar.'))
             self._configure_check()          # API-Schlüssel: nur HA-Administratoren (F18)
-            if p == "/key" and methode == "POST":
+            if p == "/key" and method == "POST":
                 name = str(d.get("name") or "").strip()[:60]
                 permission = "full" if d.get("permission") == "full" else "read"
                 as_ = self._ingress_who          # ein Schlüssel handelt nur als die Person, die ihn anlegt
@@ -1109,7 +1109,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
                       name, hashlib.sha256(raw.encode()).hexdigest(), as_ if permission == "full" else "", permission, time.time())
                 return {"key": raw, "name": name, "permission": permission, "als": as_ if permission == "full" else None}
-            if p == "/key/away" and methode == "POST":
+            if p == "/key/away" and method == "POST":
                 db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
                 return {"ok": True}
             return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
@@ -1118,7 +1118,7 @@ class Handler(BaseHTTPRequestHandler):
             # Ansichts-Einstellungen pro Person (Sortierung, Ansicht, Kochmodus …) – gelten auf allen Geräten und Adressen
             if not safe:                 # nur die eigenen (bestätigt), nie die einer anderen Person
                 return {}
-            if methode == "POST":
+            if method == "POST":
                 name = str(d.get("name") or "")
                 w = d.get("value")
                 if name == "language" and not (w in (None, "") or isinstance(w, str) and re.match(r"^[a-z]{2,3}$", w)):
@@ -1130,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
             return {r["name"]: json.loads(r["value"]) for r in db.all("SELECT name, value FROM remembered WHERE who=?", who)}
         if p == "/activities":
             # Reste, Essen gehen …: lesen darf jeder, ändern nur Admins in der Seitenleiste
-            if methode == "POST":
+            if method == "POST":
                 self._configure_check()
                 try:
                     return activities.save(d.get("activities"))
@@ -1140,7 +1140,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/setup":
             # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
             self._configure_check()
-            if methode == "POST":
+            if method == "POST":
                 db.run("INSERT OR REPLACE INTO remembered VALUES ('_system', 'setup', ?)", json.dumps(bool(d.get("done", True))))
             return {"done": _setup_done(), "people": ha_users.people(), "me": self._ingress_who,
                     "admins_ha": ha_users.admins()}
@@ -1152,7 +1152,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise plan.Error(_("Please enter an address starting with http:// or https://"))
             import providers
             return {"models": providers.models(url)}
-        if p == "/ai/test" and methode == "POST":
+        if p == "/ai/test" and method == "POST":
             self._configure_check()
             try:
                 answer, source = ai.question_json('Answer ONLY with the JSON object {"ok": true}.', urgent=True)
@@ -1169,9 +1169,9 @@ class Handler(BaseHTTPRequestHandler):
                 return {"code": code, "texts": translation.texts(code)}
             self._configure_check()
             try:
-                if act == "translate" and methode == "POST":
+                if act == "translate" and method == "POST":
                     return translation.launch(code, d.get("texts"), new=bool(d.get("new")), only_hints=bool(d.get("only_hints")))
-                if act == "change" and methode == "POST":
+                if act == "change" and method == "POST":
                     return translation.edit(code, d.get("changes"))
                 if act == "items":
                     return translation.items(code)
@@ -1182,19 +1182,19 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 raise plan.Error(str(e))
             return None
-        if p == "/course" and methode == "POST":
+        if p == "/course" and method == "POST":
             # menu: starter, side, dessert for the day's dish (recipe or free text)
             return plan.course_add(d.get("date"), d.get("kind"), who, d.get("recipe_id"), d.get("text"))
-        if p == "/course/away" and methode == "POST":
+        if p == "/course/away" and method == "POST":
             return plan.course_remove(d.get("id"), who)
-        if p == "/recipes/classification" and methode == "POST":
+        if p == "/recipes/classification" and method == "POST":
             # Art (Mittagsgericht/Kuchen …), Aufwand, Kosten von Hand korrigieren – die KI ändert das dann nicht mehr
             plan.check_who(who)
             try:
                 return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
             except ValueError as e:
                 raise plan.Error(str(e))
-        if p == "/rating" and methode == "POST":
+        if p == "/rating" and method == "POST":
             plan.check_who(who)
             try:
                 return preferences.rate(int(d["recipe_id"]), who, str(d.get("date") or dt.date.today().isoformat()), d.get("stars") or 0)
@@ -1204,16 +1204,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self._safe_who:
                 raise plan.Error(_("Allergies and preferences only in the Fooodie sidebar (that's where we know for sure who you are)."))
             try:
-                if p == "/preferences" and methode == "POST":
+                if p == "/preferences" and method == "POST":
                     preferences.enter(self._safe_who, d.get("kind"), d.get("value"))
-                elif p == "/preferences/away" and methode == "POST":
+                elif p == "/preferences/away" and method == "POST":
                     preferences.delete(self._safe_who, d.get("id"))
             except ValueError as e:
                 raise plan.Error(str(e))
             return {"owned": preferences.owned(self._safe_who)}
         if p.startswith("/duplicates"):
             plan.check_admin(self._ingress_who or "")
-            if p == "/duplicates/together" and methode == "POST":
+            if p == "/duplicates/together" and method == "POST":
                 keep, away = int(d["keep"]), int(d["away"])
                 try:
                     r = preferences.merge(keep, away)
@@ -1222,20 +1222,20 @@ class Handler(BaseHTTPRequestHandler):
                 for name in [f for d_ in (recipe_import.IMAGES, recipe_import.nas_images()) if d_
                              for f in glob.glob(os.path.join(d_, "%d.jpg" % away)) + glob.glob(os.path.join(d_, "%d_*.jpg" % away))]:
                     try:
-                        if r["image_uebernehmen"]:
+                        if r["image_accept"]:
                             os.replace(name, name.replace(os.sep + "%d" % away, os.sep + "%d" % keep, 1))
                         else:
                             os.remove(name)
                     except OSError:
                         pass
-                if r["image_uebernehmen"]:
+                if r["image_accept"]:
                     db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
                 return {"ok": True, "duplicates": preferences.duplicates()}
             return {"duplicates": preferences.duplicates()}
         if p == "/mealie":
             # switch from Mealie: admins in the sidebar only (the Mealie address is in the home network)
             self._configure_check()
-            if methode == "POST":
+            if method == "POST":
                 try:
                     return mealie.launch(d.get("url"), d.get("token"), self._ingress_who)
                 except ValueError as e:
@@ -1243,7 +1243,7 @@ class Handler(BaseHTTPRequestHandler):
             return dict(mealie.state, ha_integration=bool(mealie.ha_integration()))
         if p == "/settings":
             self._configure_check()
-            if methode == "POST":
+            if method == "POST":
                 try:
                     res = settings.apply(d.get("values") or {})
                     if "voice_assistant" in (d.get("values") or {}):
@@ -1258,7 +1258,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:  # noqa: BLE001 – Supervisor nicht erreichbar
                     raise plan.Error(_('Could not save the settings: %s') % e)
             return settings.all()
-        if p == "/reminders/test" and methode == "POST":
+        if p == "/reminders/test" and method == "POST":
             plan.check_admin(self._ingress_who or "")
             today = dt.date.today()
             return {"pending": reminders.open_poll(), "thaw": reminders.thaw(today + dt.timedelta(days=1)),
@@ -1267,7 +1267,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/db":
             plan.check_admin(self._safe_who or "")
             return db_state()
-        if p == "/recipe/new" and methode == "POST":
+        if p == "/recipe/new" and method == "POST":
             plan.check_who(who)
             return recipe_new(d)
         m = re.match(r"^/recipe/(\d+)(?:/(\w+))?$", p)
@@ -1286,7 +1286,7 @@ class Handler(BaseHTTPRequestHandler):
                 r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
                 r["comments"] = db.all("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
                 return r
-            if act == "comment" and methode == "POST":
+            if act == "comment" and method == "POST":
                 plan.check_who(who)
                 text = (d.get("text") or "").strip()
                 if not text:
@@ -1295,17 +1295,17 @@ class Handler(BaseHTTPRequestHandler):
                 ai_id = db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)",
                             rid, who, text[:2000], int(step) if step is not None else None, time.time())
                 return {"id": ai_id}
-            if act == "comment_away" and methode == "POST":
+            if act == "comment_away" and method == "POST":
                 plan.check_who(who)
                 k = db.one("SELECT * FROM comments WHERE id=? AND recipe_id=?", int(d.get("id") or 0), rid)
                 if not k or k["who"] != who:
                     raise plan.Error(_('Only your own notes can be deleted.'))
                 db.run("DELETE FROM comments WHERE id=?", k["id"])
                 return {"ok": True}
-            if methode != "POST":      # Aktionen ändern etwas – nie per GET (Vorabladen, Link-Vorschau, essen_get …)
+            if method != "POST":      # Aktionen ändern etwas – nie per GET (Vorabladen, Link-Vorschau, essen_get …)
                 raise plan.Error(_('Only via POST.'))
             plan.check_who(who)
-            if act == "uebernehmen":
+            if act == "accept":
                 for k in ("title", "ingredients", "steps", "servings"):
                     if k in d:
                         r[k] = d[k]
@@ -1313,8 +1313,8 @@ class Handler(BaseHTTPRequestHandler):
                 r["hint"] = None
                 db.save_recipe(r, rid)
                 return recipe_short(db.recipe(rid))
-            if act in ("verwerfen", "delete"):
-                if act == "verwerfen" and r["status"] != "preview":
+            if act in ("discard", "delete"):
+                if act == "discard" and r["status"] != "preview":
                     raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
                 if act == "delete":
                     # Endgültig löschen: nur Admins; nicht, solange es heute oder später im Plan steht
@@ -1333,7 +1333,7 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                 return {"ok": True}
-            if act == "edit" and methode == "POST":
+            if act == "edit" and method == "POST":
                 # Rezept nachträglich korrigieren – Status (z. B. Vorschau) bleibt, wie er ist
                 if "title" in d and not str(d["title"]).strip():
                     raise plan.Error(_('The title must not be empty.'))
@@ -1353,7 +1353,7 @@ class Handler(BaseHTTPRequestHandler):
                 if r.get("image", 0) > 1:      # Bildversion behalten
                     db.run("UPDATE recipes SET image=? WHERE id=?", r["image"], rid)
                 return db.recipe(rid)
-            if act == "image" and methode == "POST":
+            if act == "image" and method == "POST":
                 # Bild nachträglich setzen: hochgeladene Datei (base64) oder Bild-Link. „bild“ wird zur Versionsnummer,
                 # damit Browser das neue Bild laden statt des alten aus dem Zwischenspeicher.
                 if d.get("data"):
@@ -1375,7 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
                 version = int(time.time())
                 db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
                 return {"image": version}
-            if act == "ai_image" and methode == "POST":
+            if act == "ai_image" and method == "POST":
                 # ✨ KI-Bild per Klick (vor allem für selbst geschriebene Rezepte)
                 plan.check_who(who)
                 try:
@@ -1404,9 +1404,9 @@ class Handler(BaseHTTPRequestHandler):
             if not os.path.exists(pf):
                 return {"image": None}
             return {"image": "data:image/jpeg;base64," + base64.b64encode(open(pf, "rb").read()).decode()}
-        if p == "/import/batch" and methode == "POST":
+        if p == "/import/batch" and method == "POST":
             return batch_import(d.get("urls"), who, report=d.get("report", True) is not False)
-        if p == "/import" and methode == "POST":
+        if p == "/import" and method == "POST":
             plan.check_who(who)
             u = (d.get("url") or "").strip()
             if u and not (d.get("text") or "").strip() and not d.get("files") and not d.get("anyway"):
@@ -1414,7 +1414,7 @@ class Handler(BaseHTTPRequestHandler):
                 if old:
                     return {"already_there": old}
             return {"job": import_trigger(d.get("url"), who, text=d.get("text"), files=d.get("files"))}
-        if p == "/import" and methode == "GET":
+        if p == "/import" and method == "GET":
             # Übersicht der letzten Importe (auch laufende) – für Fehlersuche ohne Job-Nummer
             items = db.all("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports ORDER BY id DESC LIMIT 20")
             for j in items:
@@ -1429,43 +1429,43 @@ class Handler(BaseHTTPRequestHandler):
             if j and j["recipe_id"]:
                 j["recipe"] = db.recipe(j["recipe_id"])
             return j or {"status": "unknown"}
-        if p == "/suggestion" and methode == "POST":
+        if p == "/suggestion" and method == "POST":
             if d.get("change"):
                 return {"id": plan.change(d["date"], int(d["recipe_id"]), who, d.get("note"))}
             return {"id": plan.suggest(d["date"], int(d["recipe_id"]), who)}
-        if p == "/plan/move" and methode == "POST":
+        if p == "/plan/move" and method == "POST":
             plan.move(d.get("author"), d.get("after"), who)
             return {"ok": True}
         if p == "/poll":
-            if methode == "POST":
+            if method == "POST":
                 return poll_send(who, d.get("start"), d.get("days"), test=bool(d.get("test")))
             return plan.open_cards(who)
-        if p == "/suggestion/fixed" and methode == "POST":
+        if p == "/suggestion/fixed" and method == "POST":
             return plan.fix(int(d["id"]), who, d.get("fixed", True) is not False)
-        if p == "/day/empty" and methode == "POST":
+        if p == "/day/empty" and method == "POST":
             return plan.day_empty(d.get("date"), who)
-        if p == "/plan/for_all" and methode == "POST":
+        if p == "/plan/for_all" and method == "POST":
             return plan.for_all_approve(int(d["plan_id"]), who)
-        if p == "/suggestion/delete" and methode == "POST":
+        if p == "/suggestion/delete" and method == "POST":
             if not d.get("id"):
                 raise plan.Error(_('Please give the suggestion.'))
             return plan.suggestion_delete(int(d["id"]), who)
-        if p == "/suggestion/away" and methode == "POST":
+        if p == "/suggestion/away" and method == "POST":
             plan.withdraw(int(d["id"]), who)
             return {"ok": True}
-        if p == "/ballot" and methode == "POST":
+        if p == "/ballot" and method == "POST":
             plan.vote(int(d["suggestion_id"]), who, d.get("value"))
             return {"ok": True, "day": plan.day(db.one("SELECT date FROM suggestions WHERE id=?", int(d["suggestion_id"]))["date"])}
-        if p == "/plan/manual" and methode == "POST":
+        if p == "/plan/manual" and method == "POST":
             return plan.manual_plan(who, d.get("days") or {})
-        if p == "/plan/ai" and methode == "POST":
+        if p == "/plan/ai" and method == "POST":
             return plan.ai_plan(who, d.get("start"), plan.days_limit(d.get("days")))
-        if p == "/plan/ai_day" and methode == "POST":
+        if p == "/plan/ai_day" and method == "POST":
             if not d.get("date"):
                 raise plan.Error(_('Please give a day.'))
             return plan.ai_day(who, d["date"], (d.get("reason") or "").strip() or None, fixed=bool(d.get("fixed")))
         if p == "/filter":
-            if methode == "GET":
+            if method == "GET":
                 return filters.items()
             if not self._ingress_who:
                 raise plan.Error(_('Filters can only be changed in the Fooodie sidebar.'))
@@ -1480,33 +1480,33 @@ class Handler(BaseHTTPRequestHandler):
             except (filters.Error, ValueError, TypeError) as e:
                 raise plan.Error(str(e))
             return filters.items()
-        if p == "/filter/mapping" and methode == "POST":
+        if p == "/filter/mapping" and method == "POST":
             plan.check_admin(self._ingress_who or "")
             try:
-                filters.mapping_setzen(int(d["recipe_id"]), int(d["filter_id"]), d.get("fits"))
+                filters.mapping_set(int(d["recipe_id"]), int(d["filter_id"]), d.get("fits"))
             except (filters.Error, KeyError, ValueError, TypeError) as e:
                 raise plan.Error(str(e) if isinstance(e, filters.Error) else _('Give a recipe and a filter.'))
             return {"ok": True, "tags": {str(k): v["fits"] for k, v in filters.tags_by(int(d["recipe_id"])).items()}}
         if p == "/learning":
             plan.check_admin(self._safe_who or "")
             return learning.overview()
-        if p == "/plan/approve" and methode == "POST":
+        if p == "/plan/approve" and method == "POST":
             return plan.approve(int(d["plan_id"]), who)
-        if p == "/shopping/fill" and methode == "POST":
+        if p == "/shopping/fill" and method == "POST":
             tw = d.get("days_choice")
             if tw is not None and not isinstance(tw, list):
                 raise plan.Error(_('tage_wahl must be a list of days.'))
             return shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
                                    new=bool(d.get("new")))
-        if p == "/print" and methode == "POST":
+        if p == "/print" and method == "POST":
             plan.check_who(who)
             script = (os.environ.get("FOOODIE_PRINT_SCRIPT") or "").strip()
             if not script:
-                raise plan.Error(_('No print script set (app option druck_skript).'))
+                raise plan.Error(_('No print script set (app option print_script).'))
             ha.call_service("script", script.replace("script.", "", 1))
             return {"ok": True}
         if p == "/round":
-            if methode == "POST":
+            if method == "POST":
                 action = d.get("action")
                 if action == "start":
                     return round_start(who, d.get("start"), d.get("days"))
@@ -1515,10 +1515,10 @@ class Handler(BaseHTTPRequestHandler):
                 return round_fokus(d)
             return dict(_round)
         # ---- Strichcode-Scanner am Wand-Tablet
-        if p == "/shopping/barcode" and methode == "POST":
+        if p == "/shopping/barcode" and method == "POST":
             return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
-        if p == "/produkte/unknown":
-            if methode == "POST":
+        if p == "/products/unknown":
+            if method == "POST":
                 plan.check_who(who)
                 return barcode_name(d.get("ean"), d.get("name"))
             return {"unknown": scanner.unknown()}
@@ -1526,20 +1526,20 @@ class Handler(BaseHTTPRequestHandler):
         m = re.match(r"^/product/(\d+)$", p)
         if m:
             return pantry.product(m.group(1))
-        if p == "/bestand":
-            if methode == "POST":
+        if p == "/stock":
+            if method == "POST":
                 plan.check_who(who)
                 res = pantry.check_in(d, who)
                 res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
                 return res
             return dict(pantry.overview(), unknown=scanner.unknown())
-        if p == "/bestand/out" and methode == "POST":
+        if p == "/stock/out" and method == "POST":
             z = pantry.use_up(who, d.get("id"), d.get("ean"), d.get("ingredient"), d.get("amount"))
             return {"ingredient": z, "refilled": min_check()}
-        if p == "/min" and methode == "POST":
-            pantry.min_setzen(d.get("ingredient"), d.get("amount"), d.get("unit"), who)
+        if p == "/min" and method == "POST":
+            pantry.min_set(d.get("ingredient"), d.get("amount"), d.get("unit"), who)
             return {"ok": True, "refilled": min_check()}
-        if p == "/cooked" and methode == "POST":
+        if p == "/cooked" and method == "POST":
             res = pantry.cooked(d["date"], who)
             res["refilled"] = min_check()
             return res
@@ -1548,7 +1548,7 @@ class Handler(BaseHTTPRequestHandler):
             return {"recipes": pantry.recipes_for(urllib.parse.unquote(m.group(1)).lower())}
         if p == "/shopping/descriptions":
             return shopping.for_remembered()       # für das Druckskript: Eintrag -> „für …“
-        if p == "/shopping/preview" and methode == "POST":
+        if p == "/shopping/preview" and method == "POST":
             # Vorschau im Hintergrund mit Fortschritt (die KI-Einordnung kann dauern) -> {job}
             tw = d.get("days_choice")
             if tw is not None and not isinstance(tw, list):
@@ -1560,7 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
             if not j:
                 raise plan.Error(_('This calculation no longer exists – please tap “Next” again.'))
             return j
-        if p == "/shopping" and methode == "POST":
+        if p == "/shopping" and method == "POST":
             tw = d.get("days_choice")
             if tw is not None and not isinstance(tw, list):
                 raise plan.Error(_('tage_wahl must be a list of days.'))
@@ -1568,14 +1568,14 @@ class Handler(BaseHTTPRequestHandler):
                 return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
                                          remember=False, only_days=True)
             return shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
-                                     remember=not d.get("testlauf"), days_choice=tw)
+                                     remember=not d.get("test_run"), days_choice=tw)
         if p == "/pantry":
-            if methode == "POST":
+            if method == "POST":
                 plan.check_who(who)
                 if d.get("all"):
                     shopping.is_all(d["name"])
                 elif "staple" in d:
-                    shopping.pantry_setzen(d["name"], bool(d["staple"]))
+                    shopping.pantry_set(d["name"], bool(d["staple"]))
             return {"pantry": shopping.pantry_list()}
         return None
 
@@ -1590,8 +1590,8 @@ def main():
     db.con()
     pantry.setup()
     # mitten im Import abgebrochen (z. B. Absturz an einem riesigen Bild): nicht noch einmal versuchen
-    db.run("UPDATE imports SET status='error', error='Abgebrochen (Neustart der App)' WHERE status='runs'")
-    for j in db.all("SELECT id FROM imports WHERE status='wartet' ORDER BY id"):
+    db.run("UPDATE imports SET status='error', error='Abgebrochen (Neustart der App)' WHERE status='running'")
+    for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
         _imports.put(j["id"])            # nach Neustart weitermachen
     ai.own_lock_cleanup()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()

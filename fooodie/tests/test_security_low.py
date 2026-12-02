@@ -11,8 +11,8 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-NAMES = os.environ.get("WAEHLER") or "Alex Example,Sam Example,Kim Example"
-os.environ["WAEHLER"] = NAMES
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
 os.environ["FOOODIE_LOCAL_TEST"] = "1"
 
 import net  # noqa: E402

@@ -49,11 +49,11 @@ class Takeover(unittest.TestCase):
 
 class Device(unittest.TestCase):
     def test_key_stays_or_becomes_renewed(self):
-        os.environ.setdefault("WAEHLER", "Alex Example,Sam Example,Kim Example")
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
         import server
         import db as db
         db.reconnect(":memory:")
-        who = os.environ["WAEHLER"].split(",")[0]
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
         h = server.Handler.__new__(server.Handler)
         h._ingress_who, h._safe_who = who, who
         k1 = h._api("POST", "/device", {}, {"who": who})["key"]

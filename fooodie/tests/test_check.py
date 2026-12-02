@@ -33,7 +33,7 @@ class OnlyPost(unittest.TestCase):
         rid = db.run("INSERT INTO recipes (title, status) VALUES (?,?)", "Bleibt", "ok")
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
-        for act in ("delete", "verwerfen", "uebernehmen", "new_import"):
+        for act in ("delete", "discard", "accept", "new_import"):
             with self.assertRaises(plan.Error):
                 h._api("GET", "/recipe/%d/%s" % (rid, act), {"who": "Alex Example"}, {})
         self.assertIsNotNone(db.one("SELECT id FROM recipes WHERE id=?", rid))

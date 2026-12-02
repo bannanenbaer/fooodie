@@ -21,7 +21,7 @@ import recipe_import
 import db as db
 from i18n import _
 
-state = {"runs": False, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [], "text": ""}
+state = {"running": False, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [], "text": ""}
 _lock = threading.Lock()
 
 
@@ -139,10 +139,10 @@ def access(url, token):
 # ---------------------------------------------------------------- the run
 def launch(url, token, who):
     with _lock:
-        if state["runs"]:
+        if state["running"]:
             raise ValueError(_("The import from Mealie is already running."))
         z = access(url, token)
-        state.update(runs=True, done=False, total=0, completed=0, new=0, already=0, error=[], text=_("Reading the recipe list …"))
+        state.update(running=True, done=False, total=0, completed=0, new=0, already=0, error=[], text=_("Reading the recipe list …"))
     threading.Thread(target=_expiry, args=(z, who), daemon=True).start()
     return dict(state)
 
@@ -183,7 +183,7 @@ def _expiry(z, who):
         traceback.print_exc()
         state["text"] = _("Mealie could not be read: %s") % str(e)[:200]
     finally:
-        state.update(runs=False, done=True)
+        state.update(running=False, done=True)
         try:
             import classify
             classify.trigger()           # classify the new recipes (main dish, effort, cost)

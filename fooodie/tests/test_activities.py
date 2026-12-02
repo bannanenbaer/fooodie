@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import activities  # noqa: E402
 import shopping  # noqa: E402

@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import plan  # noqa: E402
 import recipe_import  # noqa: E402

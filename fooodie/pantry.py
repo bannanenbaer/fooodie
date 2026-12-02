@@ -197,7 +197,7 @@ def soon_expiring(days=SOON_DAYS):
     return db.all("SELECT * FROM bestand WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
 
 
-def min_setzen(ingredient, amount, unit, who):
+def min_set(ingredient, amount, unit, who):
     plan.check_who(who)
     ingredient = str(ingredient or "").lower().strip()[:80]
     if unit not in (None, "", "g", "ml", "stk"):

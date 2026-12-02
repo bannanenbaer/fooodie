@@ -49,7 +49,7 @@ def rate(recipe_id, who, date, stars):
 def rating(recipe_id):
     _tables()
     r = db.one("SELECT AVG(stars) s, COUNT(*) n FROM ratings WHERE recipe_id=?", recipe_id)
-    return {"schnitt": round(r["s"], 1) if r["s"] else None, "count": r["n"]}
+    return {"average": round(r["s"], 1) if r["s"] else None, "count": r["n"]}
 
 
 def sections():
@@ -182,4 +182,4 @@ def merge(keep, away):
         db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
     db.run("DELETE FROM ratings WHERE recipe_id=?", away)
     db.run("DELETE FROM recipes WHERE id=?", away)
-    return {"image_uebernehmen": (not a["image"]) and bool(b["image"])}
+    return {"image_accept": (not a["image"]) and bool(b["image"])}

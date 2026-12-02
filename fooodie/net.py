@@ -96,7 +96,7 @@ class _FixedHTTPS(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)    # Zertifikat für den Namen, nicht die Adresse
 
 
-def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, methode="GET", data=None):
+def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None):
     """Eine einzelne Anfrage ohne Umleitung, fest an die geprüfte Adresse gebunden. -> (status, kopfzeilen, bytes)"""
     u = urllib.parse.urlsplit(str(url))
     if u.scheme not in ("http", "https") or not u.hostname:
@@ -105,7 +105,7 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, methode="G
     kind = _FixedHTTPS if u.scheme == "https" else _FixedHTTP
     c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=timeout)
     try:
-        c.request(methode, (u.path or "/") + ("?" + u.query if u.query else ""), body=data,
+        c.request(method, (u.path or "/") + ("?" + u.query if u.query else ""), body=data,
                   headers={"User-Agent": UA, "Accept": "*/*", **(header or {})})
         r = c.getresponse()
         content = r.read(max_bytes + 1)

@@ -25,7 +25,7 @@ FEATURE_FACTOR = 0.35
 FEATURE_LIMITS = (-3.0, 1.5)
 
 REASONS = [   # (Muster im „Warum?“-Text, Merkmal-Präfix oder "rezept")
-    (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarisch|veggie|vegan", "fl:meat"),
+    (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarian|veggie|vegan", "fl:meat"),
     (r"(kein|keinen|ohne|weniger)\s+fisch", "fl:fish"),
     (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta", "bl:nudeln"),
     (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel", "bl:kartoffel"),
@@ -227,8 +227,8 @@ def overview():
     mm = sorted(g["feature"].items(), key=lambda x: x[1])
     rz = sorted(((names[k], round(v, 1)) for k, v in g["recipe"].items() if k in names and abs(v) >= 0.5), key=lambda x: x[1])
     return {"features_less": [(k, round(v, 1)) for k, v in mm if v <= -0.5][:10],
-            "features_mehr": [(k, round(v, 1)) for k, v in reversed(mm) if v >= 0.5][:10],
-            "recipes_less": [x for x in rz if x[1] < 0][:15], "recipes_mehr": [x for x in reversed(rz) if x[1] > 0][:15]}
+            "features_more": [(k, round(v, 1)) for k, v in reversed(mm) if v >= 0.5][:10],
+            "recipes_less": [x for x in rz if x[1] < 0][:15], "recipes_more": [x for x in reversed(rz) if x[1] > 0][:15]}
 
 
 def wish(text):
@@ -239,6 +239,6 @@ def wish(text):
     for pattern, target in REASONS[2:5]:
         if re.search(pattern, t):
             w["without_side"].add(target.split(":")[1])
-    if re.search(r"vegetarisch|veggie|vegan", t):
+    if re.search(r"vegetarian|veggie|vegan", t):
         w["without_fish"] = True
     return w

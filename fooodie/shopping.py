@@ -221,7 +221,7 @@ def pantry_list():
     return res
 
 
-def pantry_setzen(name, actual):
+def pantry_set(name, actual):
     n = ingredients.split(name)
     key = n[0]["name"] if n else name.lower()
     db.run("INSERT INTO pantry (name, staple, used_up) VALUES (?,?,0) ON CONFLICT(name) DO UPDATE SET staple=?",

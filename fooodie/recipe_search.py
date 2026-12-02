@@ -27,15 +27,15 @@ SKIP = ("chefkoch.", "rewe.de", "edeka.de", "youtube.", "pinterest.", "instagram
              "amazon.", "ebay.")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 IDEAS = {
-    "werktag": ['Vegetable stir-fry with rice', "Nudelauflauf", 'Lentil dal', 'Chicken and rice pan', "Kartoffelsuppe",
+    "weekday": ['Vegetable stir-fry with rice', "Nudelauflauf", 'Lentil dal', 'Chicken and rice pan', "Kartoffelsuppe",
                 "Gnocchi-Pfanne", "Shakshuka", 'Chili sin carne', 'Fried potatoes with fried egg', 'Tortellini in cream sauce',
                 'Minced meat and leek soup', 'Vegetable curry', 'Savoury pancakes', 'Potato and vegetable traybake',
                 "Spinat-Lasagne", 'Rice pan with vegetables', 'Pasta with broccoli', 'Chicken wraps'],
-    "vegetarisch": ['Vegetable curry', 'Lentil dal', 'Cheese spaetzle', 'Vegetable lasagne', 'Potato and spinach bake',
+    "vegetarian": ['Vegetable curry', 'Lentil dal', 'Cheese spaetzle', 'Vegetable lasagne', 'Potato and spinach bake',
                     'Pasta with tomato cream sauce', 'Vegetable soup', "Shakshuka", 'Chickpea curry', 'Roast vegetables with feta'],
     "fish": ['Homemade fish fingers', 'Salmon with roast vegetables', 'Pollock with potatoes', 'Fish pan with rice',
               'Pasta with tuna', 'Fried fish with potato salad'],
-    "wochenende": ["Schweinebraten", "Rinderrouladen", "Lasagne", 'Oven-baked chicken legs', 'Goulash',
+    "weekend": ["Schweinebraten", "Rinderrouladen", "Lasagne", 'Oven-baked chicken legs', 'Goulash',
                    'Schnitzel with potato salad', "Hackbraten", 'Baked potatoes with quark'],
 }
 import_recipe = None      # setzt essen.py: (url, wer) -> Import-Auftrag
@@ -45,17 +45,17 @@ _lock = threading.Lock()
 
 
 def _kind(b):
-    return "fish" if b.get("fish") else ("vegetarisch" if b.get("vegetarisch") else ("werktag" if b.get("werktag") else "wochenende"))
+    return "fish" if b.get("fish") else ("vegetarian" if b.get("vegetarian") else ("weekday" if b.get("weekday") else "weekend"))
 
 
 def ideas(b, n=4):
     """Gerichtsideen für einen Tag. Erst die KI, sonst die Liste. Bekannte Titel werden ausgelassen."""
     title = [r["title"] for r in db.all("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
-    if b.get("werktag"):
+    if b.get("weekday"):
         wish.append(_('everyday: at most 40 minutes, easy, inexpensive ingredients'))
-    if b.get("vegetarisch"):
-        wish.append("vegetarisch")
+    if b.get("vegetarian"):
+        wish.append("vegetarian")
     if b.get("fish"):
         wish.append(_('with fish'))
     if b.get("without"):
@@ -152,12 +152,12 @@ def fits(k, b):
     e = classify.estimate({"title": k["title"], "ingredients": k["ingredients"], "minutes": k["minutes"]})
     if e["kind"] != "main":
         return False
-    if b.get("werktag"):
+    if b.get("weekday"):
         if k["minutes"] and k["minutes"] > 50:
             return False
         if e["cost"] == "expensive":
             return False
-    if b.get("vegetarisch") and classify._MEAT.search(" ".join(k["ingredients"])):
+    if b.get("vegetarian") and classify._MEAT.search(" ".join(k["ingredients"])):
         return False
     return True
 

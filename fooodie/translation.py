@@ -215,8 +215,8 @@ def state(code):
     q = sources()
     done = len([t for t in q if t in texts(code)])
     s.update(total=len(q), done=done, name=name(code))
-    s.setdefault("runs", False)
-    if not s["runs"]:
+    s.setdefault("running", False)
+    if not s["running"]:
         s["hints"] = len(check(code))
     return s
 
@@ -227,12 +227,12 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     if not valid(code) or code in ("en", "de"):
         raise ValueError("Unknown language code.")
     with _lock:
-        if (_state.get(code) or {}).get("runs"):
+        if (_state.get(code) or {}).get("running"):
             return state(code)
-        _state[code] = {"runs": True, "error": None, "start": time.time()}
+        _state[code] = {"running": True, "error": None, "start": time.time()}
     all = sources(js_texts)
     if new:
-        for p in (_path(code), _path(code, ".begriffe")):
+        for p in (_path(code), _path(code, ".glossary")):
             if os.path.exists(p):
                 os.replace(p, p + ".alt")          # die alte Fassung bleibt als Sicherung liegen
         _write(_path(code), {})
@@ -260,7 +260,7 @@ def _run(code, all, question, retry=False):
     try:
         d = _read(_path(code))
         pending = [t for t in all if t not in d]
-        terms = _read(_path(code, ".begriffe"))
+        terms = _read(_path(code, ".glossary"))
         if pending and not terms:
             try:
                 answer, _source = question("Translate these terms of “Fooodie”, a family meal-planning app, from English into %s. "
@@ -271,7 +271,7 @@ def _run(code, all, question, retry=False):
                 answer = None
             if isinstance(answer, dict):
                 terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()}
-                _write(_path(code, ".begriffe"), terms)
+                _write(_path(code, ".glossary"), terms)
         glossary = "; ".join("%s = %s" % (k, v) for k, v in sorted(terms.items()))
         packages = [(pending[i:i + PACKAGE], retry) for i in range(0, len(pending), PACKAGE)]
         n = 0
@@ -303,7 +303,7 @@ def _run(code, all, question, retry=False):
     except Exception as e:  # noqa: BLE001 – bis hierher Übersetztes bleibt, nochmal starten macht weiter
         _state[code]["error"] = str(e)[:300]
     finally:
-        _state[code]["runs"] = False
+        _state[code]["running"] = False
 
 
 def edit(code, changes):

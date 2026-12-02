@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 os.environ["ADMINS"] = "Alex Example"
 
 import server  # noqa: E402
@@ -30,12 +30,12 @@ class Admin(unittest.TestCase):
 
     def test_sent_along_admin_name_enough_not(self):
         v = plan.suggest(self.d, self.rid, S)
-        plan.request_setzen(None)                 # e.g. dashboard via rest_command: name only claimed
+        plan.request_set(None)                 # e.g. dashboard via rest_command: name only claimed
         with self.assertRaises(plan.Error):
             plan.fix(v, B)
         with self.assertRaises(plan.Error):
             plan.day_empty(self.d, B)
-        plan.request_setzen(B)                    # sidebar: Alex is certainly Alex
+        plan.request_set(B)                    # sidebar: Alex is certainly Alex
         plan.fix(v, B)
         self.assertEqual(plan.day(self.d)["status"], "fixed")
 

@@ -262,83 +262,83 @@ def off_text_with_ai(text, title=None):
 # Seiten ohne Rezept-Daten (z. B. BR „Wir in Bayern“): Zutatenlisten und Zubereitungs-Absätze direkt aus der Seite lesen –
 # geht in Sekunden statt Minuten mit der KI. Eine Liste zählt als Zutatenliste, wenn die meisten Einträge wie Zutaten aussehen.
 HTML_RECIPE_JS = r"""() => {
-  const zutat = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/|Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
+  const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/|Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
   // Überschrift: die sichtbare h1, die nicht Navigation/Logo ist (sonst og:title ohne „Sendung | Rezept:“ und „| Seite“)
   const h1 = [...document.querySelectorAll("h1")].find((h) => h.offsetParent !== null && !h.closest("nav,header") && h.innerText.trim().length > 3 && !/navigation|logo/i.test(h.className + " " + h.innerText));
   const og = (document.querySelector('meta[property="og:title"]') || {}).content || "";
-  let titel = h1 ? h1.innerText.replace(/\s+/g, " ").trim() : og.split("|").map((x) => x.trim()).sort((a, b) => b.length - a.length)[0] || "";
-  titel = titel.replace(/^Rezept(\s+von\s+[^:]{2,60})?\s*:\s*/i, "");   // „Rezept:“ / „Rezept von Andreas Geitl :“ weg
-  let teil = "", teile = 0, zutaten = [], schritte = [], gesehen = false, letzter = "";
+  let title = h1 ? h1.innerText.replace(/\s+/g, " ").trim() : og.split("|").map((x) => x.trim()).sort((a, b) => b.length - a.length)[0] || "";
+  title = title.replace(/^Rezept(\s+von\s+[^:]{2,60})?\s*:\s*/i, "");   // „Rezept:“ / „Rezept von Andreas Geitl :“ weg
+  let part = "", parts = 0, ingredients = [], steps = [], seen = false, last = "";
   for (const e of document.querySelectorAll("h2,h3,h4,ul,ol,p")) {
     if (e.closest("nav,header,footer,aside,form,[role=navigation],[class*=comment],[class*=teaser]")) continue;
     const tag = e.tagName;
-    if (/^H[2-4]$/.test(tag)) { if (gesehen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break; teil = e.textContent.replace(/\s+/g, " ").trim(); continue; }   // textContent: ohne CSS-Großschrift
+    if (/^H[2-4]$/.test(tag)) { if (seen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break; part = e.textContent.replace(/\s+/g, " ").trim(); continue; }   // textContent: ohne CSS-Großschrift
     if (tag === "UL" || tag === "OL") {
       const li = [...e.querySelectorAll(":scope > li")].map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
-      if (li.length >= 2 && li.filter(zutat).length >= 0.6 * li.length) {
-        if (teil && teil !== titel && teil !== letzter) { teile++; zutaten.push("§" + teil); letzter = teil; }
-        zutaten.push(...li); gesehen = true; continue;
+      if (li.length >= 2 && li.filter(ingredient).length >= 0.6 * li.length) {
+        if (part && part !== title && part !== last) { parts++; ingredients.push("§" + part); last = part; }
+        ingredients.push(...li); seen = true; continue;
       }
-      if (tag === "OL" && gesehen) schritte.push(...li);
+      if (tag === "OL" && seen) steps.push(...li);
       continue;
     }
     // Kurzer Absatz direkt vor einer Liste („Für die Rösti:“, oft nur fett) = Überschrift dieser Liste
-    const nach = e.nextElementSibling;
-    if (tag === "P" && nach && /^(UL|OL)$/.test(nach.tagName) && !e.closest("li")) {
+    const after = e.nextElementSibling;
+    if (tag === "P" && after && /^(UL|OL)$/.test(after.tagName) && !e.closest("li")) {
       const t = e.textContent.replace(/\s+/g, " ").trim();
-      if (t && t.length <= 50 && !/^\d/.test(t)) { teil = t.replace(/:\s*$/, ""); continue; }
+      if (t && t.length <= 50 && !/^\d/.test(t)) { part = t.replace(/:\s*$/, ""); continue; }
     }
-    if (tag === "P" && gesehen && !e.closest("li")) {
+    if (tag === "P" && seen && !e.closest("li")) {
       let t = e.innerText.replace(/\s+/g, " ").trim();
       const m = t.match(/^(Zubereitung|Anrichten|Tipp)\s*:?\s*/i);
       if (m) t = t.slice(m[0].length);
       if (/^teilen sie|^share|datenverarbeitung|cookie|newsletter/i.test(t)) break;   // ab hier kein Rezept mehr
       if (t.length < 40 || /viel spaß|guten appetit|nachkochen wünscht/i.test(t)) continue;
       if (/^(sendung|quelle|stand|bildrechte|foto|rezept von)\s*:/i.test(t)) continue;   // Sendungs-/Quellenangaben sind keine Schritte
-      const vorsatz = m && /anrichten|tipp/i.test(m[1]) ? m[1] : (teile > 1 && teil && teil !== titel && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(teil) ? teil : "");
-      schritte.push(vorsatz ? vorsatz + ": " + t : t);
+      const prefix = m && /anrichten|tipp/i.test(m[1]) ? m[1] : (parts > 1 && part && part !== title && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(part) ? part : "");
+      steps.push(prefix ? prefix + ": " + t : t);
     }
   }
   // Abschnittsnamen nur bei mehreren Zutatenlisten behalten (als „## …“; Einkaufsliste und Mengen überspringen sie)
-  zutaten = teile > 1 ? zutaten.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z) : zutaten.filter((z) => !z.startsWith("§"));
-  return {titel, zutaten, schritte};
+  ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z) : ingredients.filter((z) => !z.startsWith("§"));
+  return {title, ingredients, steps};
 }"""
 
 
 # Schrittbilder direkt aus der Seite: zu jedem Schritt-Text das kleinste Element suchen, das ihn enthält, und darin
 # (oder ein paar Ebenen darüber, solange kein anderer Schritt mit drinsteht) ein großes Bild nehmen.
-STEP_IMAGE_JS = r"""(schritte) => {
+STEP_IMAGE_JS = r"""(steps) => {
   const norm = (t) => (t || "").replace(/\s+/g, " ").trim().toLowerCase();
-  const keys = schritte.map((s) => norm(s).slice(0, 40));
-  const quelle = (img) => {
+  const keys = steps.map((s) => norm(s).slice(0, 40));
+  const source = (img) => {
     // größte Fassung aus srcset (auch Lazy-Load-Attribute), sonst currentSrc/src – nicht das kleine Vorschaubild
     const ss = img.getAttribute("data-lazy-srcset") || img.getAttribute("data-srcset") || img.getAttribute("srcset") || "";
     const set = ss.split(/,\s+(?=\S)/).map((x) => { const [u, w] = x.trim().split(/\s+/); return { u, w: parseFloat(w) || 0 }; }).filter((x) => x.u && !x.u.startsWith("data:"));
     set.sort((a, b) => b.w - a.w);
-    const ausSet = set.length ? set[0].u : null;
+    const offSet = set.length ? set[0].u : null;
     const src = img.getAttribute("data-lazy-src") || img.getAttribute("data-src") || img.currentSrc || img.getAttribute("src") || "";
-    const u = ausSet || (src && !src.startsWith("data:") ? src : null);
+    const u = offSet || (src && !src.startsWith("data:") ? src : null);
     try { return u ? new URL(u, location.href).href : null; } catch (e) { return null; }
   };
-  const gross = (img) => {
+  const large = (img) => {
     const src = (img.getAttribute("src") || "") + (img.getAttribute("data-src") || "");
     if (/\.svg|icon|logo|avatar|emoji|gravatar/i.test(src + " " + img.className)) return false;
     const w = Math.max(img.naturalWidth || 0, Number(img.getAttribute("width")) || 0, img.getBoundingClientRect().width);
     return w >= 200 || (!!(img.getAttribute("srcset") || img.getAttribute("data-srcset")) && w === 0);
   };
-  const alle = [...document.querySelectorAll("li, div, section, p, article, figure")].filter((e) => !e.closest("nav,header,footer,aside,[class*=comment]"));
-  const texte = alle.map((e) => (e.childElementCount > 60 ? "" : norm(e.textContent)));
+  const all = [...document.querySelectorAll("li, div, section, p, article, figure")].filter((e) => !e.closest("nav,header,footer,aside,[class*=comment]"));
+  const texts = all.map((e) => (e.childElementCount > 60 ? "" : norm(e.textContent)));
   return keys.map((key, i) => {
     if (key.length < 15) return null;
     let el = null;
-    alle.forEach((e, j) => { if (texte[j].includes(key) && (!el || el.contains(e))) el = e; });
+    all.forEach((e, j) => { if (texts[j].includes(key) && (!el || el.contains(e))) el = e; });
     if (!el) return null;
-    const andere = keys.filter((k, j) => j !== i && k.length >= 15);
-    for (let c = el, tiefe = 0; c && tiefe < 4; c = c.parentElement, tiefe++) {
+    const other = keys.filter((k, j) => j !== i && k.length >= 15);
+    for (let c = el, depth = 0; c && depth < 4; c = c.parentElement, depth++) {
       const t = norm(c.textContent);
-      if (andere.some((k) => t.includes(k))) break;          // da steht schon ein anderer Schritt drin
-      const img = [...c.querySelectorAll("img")].find(gross);
-      if (img) return quelle(img);
+      if (other.some((k) => t.includes(k))) break;          // da steht schon ein anderer Schritt drin
+      const img = [...c.querySelectorAll("img")].find(large);
+      if (img) return source(img);
     }
     return null;
   });

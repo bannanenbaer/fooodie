@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 os.environ["OLLAMA_BUSY_FILE"] = os.path.join(os.path.dirname(__file__), "_gibtsnicht", ".ollama_busy")
 
 import shopping  # noqa: E402
@@ -213,7 +213,7 @@ class Shopping(unittest.TestCase):
 
     def test_list_off_plan_without_pantry_and_only_once(self):
         for n in ("Salz", "Pfeffer", "Zucker"):
-            shopping.pantry_setzen(n, True)            # „immer im Haus“ selbst markiert
+            shopping.pantry_set(n, True)            # „immer im Haus“ selbst markiert
         a = recipe("A", ["2 Zwiebeln", "150 ml Sahne", "Salz und Pfeffer", "2 TL Zucker"])
         b = recipe("B", ["1 Zwiebel", "200 ml Sahne", "1 Prise Salz"])
         plan.suggest(day_in(0), a, B)
@@ -243,7 +243,7 @@ class Shopping(unittest.TestCase):
         self.assertEqual(shopping.pantry_list(), [])
 
     def test_is_all(self):
-        shopping.pantry_setzen("Salz", True)
+        shopping.pantry_set("Salz", True)
         shopping.is_all("Salz")
         with NO_AI:
             self.assertEqual(shopping.compute([], days=0)["items"], ["Salz"])

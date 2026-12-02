@@ -40,7 +40,7 @@ class Error(Exception):
 
 
 def voters():
-    raw = os.environ.get("WAEHLER", "")
+    raw = os.environ.get("FOOODIE_VOTERS", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
@@ -50,8 +50,8 @@ def admins():
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
-def only_read():
-    raw = os.environ.get("ONLY_READ", "")
+def read_only():
+    raw = os.environ.get("FOOODIE_READ_ONLY", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
@@ -59,7 +59,7 @@ def access(who):
     """voll = planen und abstimmen (waehler), lesen = nur ansehen, kein = „Fooodie“ bleibt zu (nur wenn nur_eingetragene an ist)."""
     if who in voters():
         return "full"
-    if who in only_read() or os.environ.get("ONLY_LISTED_USERS", "false").lower() != "true":
+    if who in read_only() or os.environ.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":
         return "read"
     return "none"
 
@@ -68,7 +68,7 @@ _request = __import__("threading").local()
 MAX_DAYS = 31          # mehr Tage auf einmal gibt es nirgends (Plan, KI-Plan, Abstimmung, Einkauf) – schützt vor Lahmlegen
 
 
-def request_setzen(checked):
+def request_set(checked):
     """Für die laufende HTTP-Anfrage: geprüfte Person (Seitenleiste/API-Schlüssel) oder None (Name nur mitgeschickt)."""
     _request.active, _request.who = True, checked
 
@@ -393,7 +393,7 @@ def day(date):
             res["status"] = "rejected"
         return res
     draw_from = today() + dt.timedelta(days=int(settings.value("draw_days_before")))
-    if settings.value("entscheidung") == "all":
+    if settings.value("decision") == "all":
         # Alle müssen dafür sein – sonst bleibt es offen, bis kurz vorher gelost wird
         agreed = [v for v in cand if len(v["for_it"]) == len(W) and not v["against"]]
         if agreed:
@@ -657,7 +657,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     import classify
     if who != HOUSEHOLD:
         check_who(who)
-    do_search = (settings.value("recipes_search") if do_search is None else do_search) and SEARCH
+    do_search = (settings.value("search_recipes") if do_search is None else do_search) and SEARCH
     rnd = rnd or random.Random()
     start = _date(start) if start else today()
     data = [_iso(start + dt.timedelta(days=i)) for i in range(days)]
@@ -857,8 +857,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
             search(0, True, skip=True)
             free = [d for d in empty if not choice.get(d)]
             before = {d: meat_days(d) for d in free}
-            needed = [{"date": d, "werktag": _date(d).weekday() < 5,
-                       "vegetarisch": (veggie != "none" and settings.DAYS[_date(d).weekday()] == veggie) or before[d] >= max_meat
+            needed = [{"date": d, "weekday": _date(d).weekday() < 5,
+                       "vegetarian": (veggie != "none" and settings.DAYS[_date(d).weekday()] == veggie) or before[d] >= max_meat
                        or wish[d]["without_meat"], "replace": d in replace, "reason": reason,
                        "fish": bool(fish_fr and _date(d).weekday() == 4)} for d in free]
             searched = SEARCH(who, _iso(start), days, needed) if needed else []

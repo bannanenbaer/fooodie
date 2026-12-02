@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 os.environ["OLLAMA_BUSY_FILE"] = os.path.join(os.path.dirname(__file__), "_gibtsnicht", ".ollama_busy")
 
 import classify  # noqa: E402
@@ -114,7 +114,7 @@ class AiPlanRules(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         free = [b["date"] for b in calls[0]]
         self.assertTrue(free)
-        self.assertTrue(all(b["werktag"] for b in calls[0] if plan._date(b["date"]).weekday() < 5))
+        self.assertTrue(all(b["weekday"] for b in calls[0] if plan._date(b["date"]).weekday() < 5))
         self.assertEqual(sorted(free + [t["date"] for t in info["days"]]), [(mo + dt.timedelta(days=i)).isoformat() for i in range(7)])
         self.assertIn("suche im Netz", info["hints"][0]["text"])
 
@@ -186,7 +186,7 @@ class RecipeSearch(unittest.TestCase):
                   "https://c.de/4": ld("Nudelauflauf mit Garnelen", 4.9, 500), "https://d.de/5": "<html>kein Rezept</html>"}
         with mock.patch.object(recipe_search, "_fetch", side_effect=lambda u, timeout=20: (u, pages[u])), \
                 mock.patch.object(recipe_search, "do_search", return_value=list(pages)), NO_AI:
-            k = recipe_search.best_for({"date": "2026-11-23", "werktag": True}, tries=1)
+            k = recipe_search.best_for({"date": "2026-11-23", "weekday": True}, tries=1)
         self.assertEqual(k["url"], "https://b.de/2")       # viele gute Bewertungen schlagen drei sehr gute; Chefkoch/teuer raus
         self.assertEqual(k["votes"], 250)
 

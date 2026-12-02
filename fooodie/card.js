@@ -29,7 +29,7 @@ const FOOODIE_DE = {
 "0 of {0} done": "0 von {0} fertig",
 "1 day left": "noch 1 Tag",
 "500 g potatoes\n1 onion\n2 tbsp oil\nsalt, pepper\n## For the sauce   ← subheading (or “For the sauce:”)\n200 g cream": "500 g Kartoffeln\n1 Zwiebel\n2 EL Öl\nSalz, Pfeffer\n## Für die Soße   ← Zwischenüberschrift (oder „Für die Soße:“)\n200 g Sahne",
-"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .foto { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .spalten { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .fuss { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"spalten\"><div><h2>Ingredients</h2><ul>{4}</ul></div>\n      <div><h2>Method</h2><ol>{5}</ol></div></div>\n      <div class=\"fuss\">{6}Fooodie</div>\n    </body></html>": "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .foto { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .spalten { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .fuss { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"spalten\"><div><h2>Zutaten</h2><ul>{4}</ul></div>\n      <div><h2>Zubereitung</h2><ol>{5}</ol></div></div>\n      <div class=\"fuss\">{6}Fooodie</div>\n    </body></html>",
+"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .photo { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .columns { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"columns\"><div><h2>Ingredients</h2><ul>{4}</ul></div>\n      <div><h2>Method</h2><ol>{5}</ol></div></div>\n      <div class=\"footer\">{6}Fooodie</div>\n    </body></html>": "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .photo { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .columns { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"columns\"><div><h2>Zutaten</h2><ul>{4}</ul></div>\n      <div><h2>Zubereitung</h2><ol>{5}</ol></div></div>\n      <div class=\"footer\">{6}Fooodie</div>\n    </body></html>",
 "<b>Scan groceries in</b><small>goes on the shelf, gets ticked off the list</small>": "<b>Einkauf einscannen</b><small>kommt ins Regal, wird auf der Liste abgehakt</small>",
 "AI hasn't assigned yet": "KI hat noch nicht zugeordnet",
 "AI is still classifying “{0}”": "KI ordnet „{0}“ noch zu",
@@ -51,7 +51,7 @@ const FOOODIE_DE = {
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
 "Always at home, not on the list: ": "Immer im Haus, nicht auf der Liste: ",
-"An admin can add you in the app settings (waehler or nur_lesen).": "Ein Admin kann dich in den Einstellungen der App eintragen (waehler oder nur_lesen).",
+"An admin can add you in the app settings (voters or read_only).": "Ein Admin kann dich in den Einstellungen der App eintragen (voters oder read_only).",
 "App address for images (http)": "App-Adresse für Bilder (http)",
 "App not responding ({0})": "App antwortet nicht ({0})",
 "Applied (not saved permanently)": "Übernommen (nicht dauerhaft gespeichert)",
@@ -149,7 +149,7 @@ const FOOODIE_DE = {
 "Move {0} to …": "{0} verschieben auf …",
 "Moved": "Verschoben",
 "My allergies & preferences": "Meine Allergien & Vorlieben",
-"NAS: not set up (setting nas_ordner)": "NAS: nicht eingerichtet (Einstellung nas_ordner)",
+"NAS: not set up (setting nas_folder)": "NAS: nicht eingerichtet (Einstellung nas_folder)",
 "Name with emoji, e.g. “🎂 Kids' party”": "Name mit Emoji, z. B. „🎂 Kindergeburtstag“",
 "New": "Neu",
 "New filter": "Neuer Filter",
@@ -295,7 +295,7 @@ const FOOODIE_DE = {
 "What for? e.g. “iPhone shortcut Alex”": "Wofür? z. B. „iPhone-Kurzbefehl Alex“",
 "What is {0}? (e.g. dishwasher tabs)": "Was ist {0}? (z. B. Spülmaschinentabs)",
 "Which recipes match? e.g. “Dishes kids like: mild, not spicy, no mushrooms”": "Welche Rezepte passen? z. B. „Gerichte, die Kinder mögen: mild, nicht scharf, ohne Pilze“",
-"Who may vote (waehler), who may only view (nur_lesen; with “nur_eingetragene” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration.": "Wer abstimmen darf (waehler), wer nur ansehen darf (nur_lesen, mit „nur_eingetragene“ sehen alle anderen nichts), Admins, Planungszeitraum, KI und Fernseher stellst du in HA unter Einstellungen → Apps → Fooodie → Konfiguration ein.",
+"Who may vote (voters), who may only view (read_only; with “only_listed_users” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration.": "Wer abstimmen darf (voters), wer nur ansehen darf (read_only, mit „only_listed_users“ sehen alle anderen nichts), Admins, Planungszeitraum, KI und Fernseher stellst du in HA unter Einstellungen → Apps → Fooodie → Konfiguration ein.",
 "Whole week ›": "Ganze Woche ›",
 "With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.": "Mit KI kann es 1–2 Minuten dauern – mit „–“ oben kannst du das Fenster solange klein machen.",
 "With “–” at the top of the window the import keeps running in the background. “🔖 Set up the bookmarklet” gives you the bookmarklet for sites that block imports.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Unter „🔖 Lesezeichen einrichten“ gibt es das Lesezeichen für REWE, EDEKA & Co.",
@@ -584,7 +584,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   async _rememberLoad() {
     if (!this._who || window.__fooodieRemembered) return;
-    if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`merken?wer=${encodeURIComponent(this._who)}`).catch(() => null);
+    if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`merken?who=${encodeURIComponent(this._who)}`).catch(() => null);
     const s = await window.__fooodieMemLoad;
     if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
     // Erstes Mal: was nur lokal gemerkt war, auf den Server übernehmen
@@ -678,8 +678,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._h || this._loading) return;
     this._loading = true; this._ts = Date.now();
     try {
-      let [p, s, v] = await Promise.all([this._api(`plan?tage=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&wer=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
-        this._api("bestand").catch(() => null)]);
+      let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
+        this._api("stock").catch(() => null)]);
       if (s && s.pantry === false) v = null;      // Vorrat in den App-Einstellungen (HA) abgeschaltet
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // nicht this._stand – das ist die Import-Fortschrittsanzeige
@@ -717,7 +717,7 @@ class AppleFooodieCard extends HTMLElement {
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
     if (this.shadowRoot.querySelector(".level").children.length) return;   // Fenster oder Kochmodus offen – nicht dazwischenfunken
-    let r; try { r = await this._api(`abstimmung?wer=${encodeURIComponent(this._who)}`); } catch (e) { return; }
+    let r; try { r = await this._api(`abstimmung?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
     if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // inzwischen etwas anderes geöffnet
     const fresh = (r.cards || []).filter((k) => !(this._swipeSeen || new Set()).has(k.suggestion_id));
     if (fresh.length) this._show("swipe", { cards: r.cards, author: r.author });
@@ -735,64 +735,64 @@ class AppleFooodieCard extends HTMLElement {
     catch (e) { this._message(String(e.message || e), true); return null; }
   }
   _message(text, error) {
-    const m = this._tbsp("div", "toast" + (error ? " rot" : ""), text);
+    const m = this._el("div", "toast" + (error ? " red" : ""), text);
     this.shadowRoot.append(m); setTimeout(() => m.remove(), error ? 6000 : 3500);
   }
 
   // ---------- Bilder: Seitenleiste und http-Dashboard direkt von der App, sonst (https) über HA als data:-URL
-  _image(id, tbsp, large, v = 1) {
+  _image(id, el, large, v = 1) {
     const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = Bildversion: neues Bild -> neue Adresse
-    if (this._c.direct) { tbsp.src = `${this._c.direct}/image/${file}`; return; }
-    if (location.protocol === "http:" && this._c.base) { tbsp.src = `${this._c.base}/image/${file}`; return; }
+    if (this._c.direct) { el.src = `${this._c.direct}/image/${file}`; return; }
+    if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
-    if (this._images[key]) { tbsp.src = this._images[key]; return; }
+    if (this._images[key]) { el.src = this._images[key]; return; }
     const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};      // gleiches Bild nur einmal gleichzeitig holen
     if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
       .finally(() => { delete running[key]; });
-    running[key].then((b) => { if (b) tbsp.src = b; else tbsp.remove(); }).catch(() => tbsp.remove());
+    running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
-    if (v) { const b = this._tbsp("div", "s-image"); const img = this._tbsp("img"); img.old = ""; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
-    if (fallback && r.image) { const b = this._tbsp("div", "s-image recipe-photo"); const img = this._tbsp("img"); img.old = ""; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
+    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
+    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
     return null;
   }
   // ⭐ 1–5: eigene Bewertung für ein Gericht an einem Tag (nochmal auf denselben Stern = zurücknehmen)
   _stars(recipeId, date, my, afterwards) {
-    const w = this._tbsp("div", "stars");
+    const w = this._el("div", "stars");
     for (let n = 1; n <= 5; n++) {
       const b = this._button(n <= (my || 0) ? "★" : "☆", async () => {
         const fresh = n === my ? 0 : n;
         const r = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars: fresh }));
         if (r) { this._message(fresh ? T`${fresh} ★ saved` : T("Rating removed")); if (afterwards) afterwards(fresh); }
-      }, "star" + (n <= (my || 0) ? " an" : ""));
+      }, "star" + (n <= (my || 0) ? " on" : ""));
       b.title = `${n} Stern${n > 1 ? "e" : ""}`;
       w.append(b);
     }
     return w;
   }
   _imageBox(r, cls = "image", large = false) {
-    const b = this._tbsp("div", cls);
-    b.append(this._tbsp("span", "placeholder", (r && r.emoji) || "🍽"));
-    if (r && r.image) { const img = this._tbsp("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => img.remove(); this._image(r.recipe_id || r.id, img, large, r.image); b.append(img); }
+    const b = this._el("div", cls);
+    b.append(this._el("span", "placeholder", (r && r.emoji) || "🍽"));
+    if (r && r.image) { const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => img.remove(); this._image(r.recipe_id || r.id, img, large, r.image); b.append(img); }
     return b;
   }
 
   // Segment-Knöpfe im Glas-Stil statt <select>: liefert Element mit .wert, ruft beiAenderung(wert)
   _segment(options, value, atChange) {
-    const at = this._tbsp("div", "toggle");
+    const at = this._el("div", "toggle");
     at.value = value;
     const buttons = options.map(([w, text]) => {
-      const b = this._button(text, () => { at.value = w; buttons.forEach((k) => k.classList.toggle("on", k.dataset.w === w)); if (atChange) atChange(w); }, "seg" + (w === value ? " an" : ""));
+      const b = this._button(text, () => { at.value = w; buttons.forEach((k) => k.classList.toggle("on", k.dataset.w === w)); if (atChange) atChange(w); }, "seg" + (w === value ? " on" : ""));
       b.dataset.w = w;
       return b;
     });
     at.append(...buttons);
     return at;
   }
-  _tbsp(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+  _el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   _button(text, fn, cls = "button") {
-    const b = this._tbsp("button", cls, text); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+    const b = this._el("button", cls, text); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
     if (text === "✕" || text === "–") b.setAttribute("aria-label", text === "✕" ? T("Close") : T("Minimize"));   // Symbol ohne Namen für Vorlesehilfen
     return b;
   }
@@ -815,14 +815,14 @@ class AppleFooodieCard extends HTMLElement {
     const oldRight = k.querySelector(".column.right"), memTop = k.scrollTop;
     const memRight = oldRight && oldRight.dataset.date === String(this._pending) ? oldRight.scrollTop : 0;
     k.replaceChildren();
-    k.className = `card g-${this._c.size}${this._wide ? " breit" : ""}`;
+    k.className = `card g-${this._c.size}${this._wide ? " wide" : ""}`;
     if (this._error && !this._plan && /^Kein Zugriff/.test(this._error)) {
-      const b = this._tbsp("div", "empty closed"); b.append(this._tbsp("div", "i-symbol", "🔒"), this._tbsp("h3", null, T("No access to Fooodie")),
-        this._tbsp("div", "small", T("An admin can add you in the app settings (waehler or nur_lesen).")));
+      const b = this._el("div", "empty closed"); b.append(this._el("div", "i-symbol", "🔒"), this._el("h3", null, T("No access to Fooodie")),
+        this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")));
       k.append(b); return;
     }
-    if (this._error && !this._plan) { k.append(this._tbsp("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
-    if (!this._plan) { k.append(this._tbsp("div", "empty", T("Loading meal plan …"))); return; }
+    if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
+    if (!this._plan) { k.append(this._el("div", "empty", T("Loading meal plan …"))); return; }
     if (this._c.size === "calendar") { this._calendar(k); return; }
     if (this._c.size === "tv") { this._tvView(k); return; }
     const compact = this._c.size === "compact";
@@ -830,31 +830,31 @@ class AppleFooodieCard extends HTMLElement {
     if (!compact && this._view === "recipes") { k.append(this._recipesView()); return; }
     if (!compact && this._view === "pantry" && this._pantryOn()) { k.append(this._pantryView()); return; }
     if (!compact && this._roundActive) {
-      const b = this._tbsp("div", "banner tvbanner");
-      const z = this._tbsp("div", "row");
-      z.append(this._tbsp("span", null, T("📺 Planning on the TV – whatever you tap, everyone sees.")), this._button(T("End"), () => this._roundEnd(), "button"));
+      const b = this._el("div", "banner tvbanner");
+      const z = this._el("div", "row");
+      z.append(this._el("span", null, T("📺 Planning on the TV – whatever you tap, everyone sees.")), this._button(T("End"), () => this._roundEnd(), "button"));
       b.append(z); k.append(b);
     }
     if (!compact) k.append(this._tsBar());
     for (const p of this._plan.plans) {
       if (p.kind !== "manual" || p.approved) continue;
-      const b = this._tbsp("div", "banner");
-      b.append(this._tbsp("div", null, T`Plan by ${this._before(p.author)} is waiting for approval – in favour: ${p.approvals.map((x) => this._before(x)).join(", ")} (${p.approvals.length}/${this._plan.voters.length})`));
-      const z = this._tbsp("div", "row");
+      const b = this._el("div", "banner");
+      b.append(this._el("div", null, T`Plan by ${this._before(p.author)} is waiting for approval – in favour: ${p.approvals.map((x) => this._before(x)).join(", ")} (${p.approvals.length}/${this._plan.voters.length})`));
+      const z = this._el("div", "row");
       if (this._may && !p.approvals.includes(this._who)) {
         z.append(this._button(T("👍 Approve the whole plan"), () => this._run(() => this._api("plan/approve", { plan_id: p.id }))));
-        if (!compact) z.append(this._tbsp("span", "small", T("or tap a day and suggest something else")));
+        if (!compact) z.append(this._el("span", "small", T("or tap a day and suggest something else")));
       }
       if (this._admin) z.append(this._button(T("✅ Approve for everyone"), () => this._run(() => this._api("plan/for_all", { plan_id: p.id })), "button blue"));
       if (z.children.length) b.append(z);
       k.append(b);
     }
-    if (!compact) for (const h of this._plan.hints || []) k.append(this._tbsp("div", "hint", "⚠︎ " + h.text));
+    if (!compact) for (const h of this._plan.hints || []) k.append(this._el("div", "hint", "⚠︎ " + h.text));
 
     const days = compact ? this._plan.days.slice(0, 2) : this._plan.days;
     if (this._wide) {
       const choice = days.find((t) => t.date === this._pending) || days[0];
-      const grid = this._tbsp("div", "grid"), left = this._tbsp("div", "column"), right = this._tbsp("div", "column right");
+      const grid = this._el("div", "grid"), left = this._el("div", "column"), right = this._el("div", "column right");
       days.forEach((t, i) => left.append(i === 0 ? this._hero(t, t === choice) : this._day(t, t === choice)));
       right.append(this._detailColumn(choice));
       grid.append(left, right);
@@ -867,7 +867,7 @@ class AppleFooodieCard extends HTMLElement {
     } else {
       days.forEach((t, i) => k.append(i === 0 ? this._hero(t) : this._day(t)));
     }
-    if (this._error) k.append(this._tbsp("div", "small", T("Refresh failed: ") + this._error));
+    if (this._error) k.append(this._el("div", "small", T("Refresh failed: ") + this._error));
   }
 
   // ---------- Fernseh-Ansicht der Planungsrunde: Woche groß als Kalender, gewählter Tag hervorgehoben, gewähltes Rezept groß
@@ -875,38 +875,38 @@ class AppleFooodieCard extends HTMLElement {
     const a = this._round || {};
     const days = this._plan.days;
     const fmt = (iso) => new Date(iso + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "long" });
-    const header = this._tbsp("div", "tv-head");
-    header.append(this._tbsp("div", "tvtitel", T("Meal plan")), this._tbsp("div", "tv-time", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""));
-    if (a.who) header.append(this._tbsp("div", "tv-who", T`📺 Planning with ${this._before(a.who)}`));
+    const header = this._el("div", "tv-head");
+    header.append(this._el("div", "tvtitel", T("Meal plan")), this._el("div", "tv-time", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""));
+    if (a.who) header.append(this._el("div", "tv-who", T`📺 Planning with ${this._before(a.who)}`));
     k.append(header);
-    const rowEl = this._tbsp("div", "calendar tv-calendar");
+    const rowEl = this._el("div", "calendar tv-calendar");
     const today = this._iso(new Date());
     for (const t of days) {
       const d = new Date(t.date + "T12:00");
       const g = t.suggestions.find((v) => v.id === t.winner);
-      const z = this._tbsp("div", "c-day" + (t.date === today ? " heute" : "") + (t.date === a.date ? " fokus" : "") + (g ? "" : " frei"));
-      const abbr = this._tbsp("div", "c-day-head");
-      abbr.append(this._tbsp("b", null, t.date === today ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" })), this._tbsp("span", null, d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "numeric" })));
-      z.append(abbr, g ? this._imageBox(g, "c-image", true) : this._tbsp("div", "c-image empty-image", "–"));
-      z.append(this._tbsp("div", "kname", g ? g.title : t.searches ? T("🔎 searching") : T("still free")));
+      const z = this._el("div", "c-day" + (t.date === today ? " today" : "") + (t.date === a.date ? " focus" : "") + (g ? "" : " free"));
+      const abbr = this._el("div", "c-day-head");
+      abbr.append(this._el("b", null, t.date === today ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" })), this._el("span", null, d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "numeric" })));
+      z.append(abbr, g ? this._imageBox(g, "c-image", true) : this._el("div", "c-image empty-image", "–"));
+      z.append(this._el("div", "kname", g ? g.title : t.searches ? T("🔎 searching") : T("still free")));
       const n = t.suggestions.length;
       const st = { fixed: T("📌 fixed"), majority: T("✓ decided"), most: T("✓ decided"), drawn: T("🎲 drawn"), pending: T("⏳ open") }[t.status] || (n > 1 ? T`${n} suggestions` : "");
-      if (st) z.append(this._tbsp("div", "tvstatus", st));
+      if (st) z.append(this._el("div", "tvstatus", st));
       rowEl.append(z);
     }
     k.append(rowEl);
     if (a.recipe_id) {
-      const ov = this._tbsp("div", "tv-recipe");
+      const ov = this._el("div", "tv-recipe");
       k.append(ov);
       const reveal = (r) => {
         ov.replaceChildren();
         ov.append(this._imageBox(r, "tv-image", true));
-        const tx = this._tbsp("div", "tvtext");
-        tx.append(this._tbsp("div", "tv-rtitle", r.title));
+        const tx = this._el("div", "tvtext");
+        tx.append(this._el("div", "tv-rtitle", r.title));
         const meta = [r.servings && T`${r.servings} servings`, r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
-        if (meta) tx.append(this._tbsp("div", "tvmeta", meta));
+        if (meta) tx.append(this._el("div", "tvmeta", meta));
         if (r.ingredients.length) {
-          const ul = this._tbsp("ul"); for (const zz of r.ingredients.slice(0, 16)) ul.append(this._zLi(zz, 1));
+          const ul = this._el("ul"); for (const zz of r.ingredients.slice(0, 16)) ul.append(this._zLi(zz, 1));
           tx.append(ul);
         }
         ov.append(tx);
@@ -935,26 +935,26 @@ class AppleFooodieCard extends HTMLElement {
 
   // Kalender: nur die Woche im Überblick (fürs Dashboard). Antippen öffnet die Seitenleiste „Fooodie“.
   _calendar(k) {
-    const header = this._tbsp("div", "head");
-    header.append(this._tbsp("div", "title", T("Meal plan")));
+    const header = this._el("div", "head");
+    header.append(this._el("div", "title", T("Meal plan")));
     const scan = this._scanButton();             // nur am Wand-Tablet
     if (scan) header.append(scan);
     if (!this._c.direct) header.append(this._button(T("Open ›"), () => this._sidebar(), "button"));
     k.append(header);
-    const rowEl = this._tbsp("div", "calendar");
+    const rowEl = this._el("div", "calendar");
     const today = this._iso(new Date());
     for (const t of this._plan.days) {
       const d = new Date(t.date + "T12:00");
       const g = t.suggestions.find((v) => v.id === t.winner);
-      const z = this._tbsp("button", "c-day" + (t.date === today ? " heute" : "") + (g ? "" : " frei"));
-      const head_line = this._tbsp("div", "c-day-head");
-      head_line.append(this._tbsp("b", null, t.date === today ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" })),
-        this._tbsp("span", null, d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "numeric" })));
+      const z = this._el("button", "c-day" + (t.date === today ? " today" : "") + (g ? "" : " free"));
+      const head_line = this._el("div", "c-day-head");
+      head_line.append(this._el("b", null, t.date === today ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" })),
+        this._el("span", null, d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "numeric" })));
       z.append(head_line);
-      z.append(g ? this._imageBox(g, "c-image") : this._tbsp("div", "c-image empty-image", "–"));
+      z.append(g ? this._imageBox(g, "c-image") : this._el("div", "c-image empty-image", "–"));
       const chars = { fixed: "📌", majority: "✓", most: "✓", drawn: "🎲", pending: "⏳", listed: "" }[t.status] || "";
-      z.append(this._tbsp("div", "kname", g ? g.title : "free"));
-      if (chars) z.append(this._tbsp("div", "c-status", chars));
+      z.append(this._el("div", "kname", g ? g.title : "free"));
+      if (chars) z.append(this._el("div", "c-status", chars));
       z.addEventListener("click", () => {
         if (g && g.recipe_id) return this._show("recipe", { id: g.recipe_id });
         if (!this._c.direct) this._sidebar();
@@ -962,35 +962,35 @@ class AppleFooodieCard extends HTMLElement {
       rowEl.append(z);
     }
     k.append(rowEl);
-    if (this._error) k.append(this._tbsp("div", "small", T("Refresh failed: ") + this._error));
+    if (this._error) k.append(this._el("div", "small", T("Refresh failed: ") + this._error));
   }
 
   _header(compact) {
-    const header = this._tbsp("div", "head");
-    const left = this._tbsp("div", "head-left");
-    left.append(this._tbsp("div", "title", compact ? T("Meal plan") : ({ recipes: T("Recipes"), pantry: T("Pantry") })[this._view] || T("Meal plan")));
+    const header = this._el("div", "head");
+    const left = this._el("div", "head-left");
+    left.append(this._el("div", "title", compact ? T("Meal plan") : ({ recipes: T("Recipes"), pantry: T("Pantry") })[this._view] || T("Meal plan")));
     if (!compact) {
-      const at = this._tbsp("div", "toggle");
+      const at = this._el("div", "toggle");
       for (const [value, text] of [["week", T("Week")], ["recipes", T("Recipes")], ["pantry", T("Pantry")]].filter(([w]) => w !== "pantry" || this._pantryOn())) {
-        at.append(this._button(text, () => { this._view = value; this._mem("view", value); this._render(); }, "seg" + ((this._view || "week") === value ? " an" : "")));
+        at.append(this._button(text, () => { this._view = value; this._mem("view", value); this._render(); }, "seg" + ((this._view || "week") === value ? " on" : "")));
       }
       left.append(at);
     }
     header.append(left);
-    const strip = this._tbsp("div", "bar");
+    const strip = this._el("div", "bar");
     if (compact) {
       if (!this._c.direct) strip.append(this._button(T("Whole week ›"), () => this._sidebar(), "button"));
     } else if (this._may) {
       // Eine Glasleiste für alles: Planen | Werkzeuge | Hilfe – Hauptaktion farbig getönt statt eigener Knopf
       const s = this._status || {};
-      const bar = this._tbsp("div", "tool");
-      const group_name = () => { const g = this._tbsp("div", "wk-group"); bar.append(g); return g; };
+      const bar = this._el("div", "tool");
+      const group_name = () => { const g = this._el("div", "wk-group"); bar.append(g); return g; };
       const g1 = group_name();
       if (this._roundActive) g1.append(this._wk("tv", T("End TV"), () => this._roundEnd(), "red"));   // „Am Fernseher planen“ entfernt
       if ((this._view || "week") === "week" && this._plan.days.some((t) => t.suggestions.length))
         g1.append(this._wk("send", T("Send for vote"), () => this._pollSend()));
       if (!g1.children.length) g1.remove();
-      group_name().append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "lila"),
+      group_name().append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"),
         this._wk("plus", T("Recipe"), () => this._show("import")), this._wk("basket", T("Shopping"), () => this._show("shopping"), "green"));
       if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => this._show("review"), "orange"));
       const g3 = group_name();
@@ -999,7 +999,7 @@ class AppleFooodieCard extends HTMLElement {
       g3.lastChild.title = T("Help");
       if (this._status && this._status.configure && this._c.direct) { g3.append(this._wk("gear", "", () => this._show("settings"))); g3.lastChild.title = T("Settings"); }
       strip.append(bar);
-    } else strip.append(this._tbsp("span", "read-only", "nur ansehen"));
+    } else strip.append(this._el("span", "read-only", "nur ansehen"));
     // Wand-Tablet (Kiosk Satellite): leere Packung scannen -> Einkaufsliste (auch für den Kiosk-Benutzer, der sonst nur ansieht)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -1012,13 +1012,13 @@ class AppleFooodieCard extends HTMLElement {
     // cycles through English, German and the languages the AI translated
     const all = ["en", "de", ...Object.keys(window.__fooodieTr || {}).filter((c) => !["en", "de"].includes(c))];
     // shows the CURRENT language; tapping opens the list (each language in its own name)
-    const s = this._tbsp("select", "wk lang-choice");
+    const s = this._el("select", "wk lang-choice");
     s.title = T("Language");
     s.setAttribute("aria-label", T("Language"));
     const ownName = (c) => { try { const n = new Intl.DisplayNames([c], { type: "language" }).of(c); return n[0].toUpperCase() + n.slice(1); } catch (e) { return c; } };
     const short = () => { for (const o of s.options) o.textContent = o.value.toUpperCase(); };
     const long = () => { for (const o of s.options) o.textContent = `${o.value.toUpperCase()} · ${ownName(o.value)}`; };
-    for (const c of all) { const o = this._tbsp("option", null, c.toUpperCase()); o.value = c; s.append(o); }
+    for (const c of all) { const o = this._el("option", null, c.toUpperCase()); o.value = c; s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
     s.addEventListener("pointerdown", long); s.addEventListener("focus", long); s.addEventListener("keydown", long);
     s.addEventListener("blur", short);
@@ -1034,9 +1034,9 @@ class AppleFooodieCard extends HTMLElement {
     try { await this._load(); } catch (e) { /* stays as it is */ }
     this._render();
   }
-  _wk(icon, text, fn, farbe) {
-    const b = this._button("", fn, "wk" + (text ? "" : " rund") + (farbe ? " " + farbe : ""));
-    b.append(this._icon(icon)); if (text) b.append(this._tbsp("span", null, text));
+  _wk(icon, text, fn, color) {
+    const b = this._button("", fn, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
+    b.append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
     return b;
   }
   _icon(n) {
@@ -1052,14 +1052,14 @@ class AppleFooodieCard extends HTMLElement {
       gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
       camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     };
-    const i = this._tbsp("span", "ik");
+    const i = this._el("span", "ik");
     i.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[n] || ""}</svg>`;
     return i;
   }
   _scanButton() {
     const scan = this._scanKey();
     if (!scan) return null;
-    const bar = this._tbsp("div", "tool");
+    const bar = this._el("div", "tool");
     bar.append(this._wk("camera", T("Scan package"), async () => {
       try { await this._h.callService("button", "press", { entity_id: scan }); this._message(T("Hold the package in front of the camera …")); }
       catch (e) { this._message(T("Scanner won't start: ") + (e.message || e)); }
@@ -1102,23 +1102,23 @@ class AppleFooodieCard extends HTMLElement {
   // Großes Bild für den ersten Tag (meist heute)
   _hero(t, active) {
     const [name, date] = this._dayName(t.date);
-    const box = this._tbsp("div", "day");
+    const box = this._el("div", "day");
     const g = t.suggestions.find((v) => v.id === t.winner);
-    const h = this._tbsp("button", "hero" + (active ? " aktiv" : "") + (g ? "" : " frei"));
+    const h = this._el("button", "hero" + (active ? " active" : "") + (g ? "" : " free"));
     if (g) h.append(this._imageBox(g, "hero-image", true));
-    const about = this._tbsp("div", "about");
-    const line = this._tbsp("div", "hero-day"); line.append(this._tbsp("b", null, name), this._tbsp("span", null, date));
-    if (t.suggestions.length > 1) line.append(this._tbsp("span", "number", T`${t.suggestions.length} suggestions`));
+    const about = this._el("div", "about");
+    const line = this._el("div", "hero-day"); line.append(this._el("b", null, name), this._el("span", null, date));
+    if (t.suggestions.length > 1) line.append(this._el("span", "number", T`${t.suggestions.length} suggestions`));
     about.append(line);
     if (g) {
-      about.append(this._tbsp("div", "hero-name", g.title));
-      const bottom = this._tbsp("div", "bottom");
+      about.append(this._el("div", "hero-name", g.title));
+      const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       about.append(bottom);
     } else {
-      about.append(this._tbsp("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
-      if (this._may) about.append(this._tbsp("div", "hero-meta", T("Tap to suggest something")));
+      about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
+      if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
     }
     h.append(about);
     h.addEventListener("click", () => this._click(t));
@@ -1129,28 +1129,28 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _day(t, active) {
-    const box = this._tbsp("div", "day");
+    const box = this._el("div", "day");
     const g = t.suggestions.find((v) => v.id === t.winner);
     const pending = !this._wide && this._pending === t.date;
-    const z = this._tbsp("button", "entry new" + (g ? "" : " frei") + (active ? " aktiv" : ""));
+    const z = this._el("button", "entry new" + (g ? "" : " free") + (active ? " active" : ""));
     z.append(this._badge(t.date));
     if (g) {
       z.append(this._imageBox(g));
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "name", g.title));
-      if ((t.courses || []).length) tx.append(this._tbsp("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
-      const bottom = this._tbsp("div", "bottom");
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "name", g.title));
+      if ((t.courses || []).length) tx.append(this._el("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
+      const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
-      if (t.suggestions.length > 1) bottom.append(this._tbsp("span", "number-chip", T`${t.suggestions.length} suggestions`));
-      if ((t.missing || []).length && ["pending", "listed"].includes(t.status) && g.source !== "ai") bottom.append(this._tbsp("span", "meta", T("waiting for ") + t.missing.map((x) => this._before(x)).join(", ")));
+      if (t.suggestions.length > 1) bottom.append(this._el("span", "number-chip", T`${t.suggestions.length} suggestions`));
+      if ((t.missing || []).length && ["pending", "listed"].includes(t.status) && g.source !== "ai") bottom.append(this._el("span", "meta", T("waiting for ") + t.missing.map((x) => this._before(x)).join(", ")));
       tx.append(bottom);
-      z.append(tx, this._tbsp("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
+      z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
     } else {
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
-      if (this._may && !t.searches) tx.append(this._tbsp("div", "meta", T("Tap to suggest something")));
-      z.append(tx, this._tbsp("div", "arrow plus", this._may ? "＋" : ""));
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
+      if (this._may && !t.searches) tx.append(this._el("div", "meta", T("Tap to suggest something")));
+      z.append(tx, this._el("div", "arrow plus", this._may ? "＋" : ""));
     }
     z.addEventListener("click", () => this._click(t));
     this._draggable(z, t);
@@ -1162,17 +1162,17 @@ class AppleFooodieCard extends HTMLElement {
   // Datumsplakette wie im Kalender: Wochentag klein, Tag groß
   _badge(iso) {
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
-    const p = this._tbsp("div", "badge" + (iso === h ? " heute" : ""));
-    p.append(this._tbsp("span", null, iso === h ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" }).replace(".", "")), this._tbsp("b", null, String(d.getDate())));
+    const p = this._el("div", "badge" + (iso === h ? " today" : ""));
+    p.append(this._el("span", null, iso === h ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" }).replace(".", "")), this._el("b", null, String(d.getDate())));
     return p;
   }
   // Wer dafür ist – farbige Runden mit Anfangsbuchstaben (⭐ = unbedingt)
   _avatars(g) {
-    const w = this._tbsp("span", "avatars");
+    const w = this._el("span", "avatars");
     const colors = ["#0A84FF", "#FF375F", "#30D158", "#FF9F0A", "#BF5AF2", "#64D2FF", "#FFD60A"];
     const all = this._plan.voters || [];
     for (const n of g.for_it || []) {
-      const a = this._tbsp("i", (g.must || []).includes(n) ? "star" : null, this._before(n).slice(0, 1).toUpperCase());
+      const a = this._el("i", (g.must || []).includes(n) ? "star" : null, this._before(n).slice(0, 1).toUpperCase());
       a.style.background = colors[Math.max(0, all.indexOf(n)) % colors.length];
       const photo = this._photos()[n];
       if (photo) { a.textContent = ""; a.classList.add("photo"); a.style.backgroundImage = `url("${photo}")`; }
@@ -1198,74 +1198,74 @@ class AppleFooodieCard extends HTMLElement {
     return m;
   }
   _statusChip(t, g) {
-    const kind = { fixed: [T("📌 fixed"), "blue"], majority: [T("✓ majority"), "green"], most: [T("✓ most votes"), "green"], drawn: [T("🎲 drawn"), "lila"],
+    const kind = { fixed: [T("📌 fixed"), "blue"], majority: [T("✓ majority"), "green"], most: [T("✓ most votes"), "green"], drawn: [T("🎲 drawn"), "purple"],
       pending: [T("⏳ open"), "orange"], rejected: [T("✗ rejected"), "red"] }[t.status];
-    if (kind) return this._tbsp("span", "statuschip " + kind[1], kind[0]);
-    if (t.status === "listed") return this._tbsp("span", "status-chip grey", g.source === "ai" ? T("✨ AI plan") : T("Suggestion"));
+    if (kind) return this._el("span", "statuschip " + kind[1], kind[0]);
+    if (t.status === "listed") return this._el("span", "status-chip grey", g.source === "ai" ? T("✨ AI plan") : T("Suggestion"));
     return null;
   }
 
   // Rechte Spalte (breit): Gericht des gewählten Tages mit Zutaten und Abstimmung
   _detailColumn(t) {
-    const d = this._tbsp("div", "detail");
+    const d = this._el("div", "detail");
     const [name, date] = this._dayName(t.date);
-    const header = this._tbsp("div", "date large"); header.append(this._tbsp("b", null, name), this._tbsp("span", null, date));
+    const header = this._el("div", "date large"); header.append(this._el("b", null, name), this._el("span", null, date));
     d.append(header);
     const g = t.suggestions.find((v) => v.id === t.winner);
     if (g) {
       d.append(this._imageBox(g, "detail-image", true));
-      d.append(this._tbsp("div", "detail-name", g.title));
-      const bottom = this._tbsp("div", "bottom");
+      d.append(this._el("div", "detail-name", g.title));
+      const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
-      const st = this._statusText(t, g); if (st) bottom.append(this._tbsp("span", "meta", st.replace(/^[^·]*· ?/, "")));
+      const st = this._statusText(t, g); if (st) bottom.append(this._el("span", "meta", st.replace(/^[^·]*· ?/, "")));
       d.append(bottom);
-      const ingr = this._tbsp("div", "ingredients"); d.append(ingr);
+      const ingr = this._el("div", "ingredients"); d.append(ingr);
       if (!g.activity) d.append(this._cookedButton(t));
       const render_view = (r) => {
-        if (!r.ingredients.length) { ingr.replaceChildren(this._tbsp("div", "none-yet", r.status === "note" ? T("Note – no recipe") : T("No ingredients stored."))); return; }
-        ingr.replaceChildren(this._tbsp("h4", null, T("Ingredients") + (r.servings ? T` (${r.servings} servings)` : "")));
-        const ul = this._tbsp("ul"); for (const z of r.ingredients.slice(0, 14)) ul.append(this._zLi(z, 1)); ingr.append(ul);
-        if (r.ingredients.length > 14) ingr.append(this._tbsp("div", "small", T`… and ${r.ingredients.length - 14} more`));
-        const abbr = this._tbsp("div", "row");
+        if (!r.ingredients.length) { ingr.replaceChildren(this._el("div", "none-yet", r.status === "note" ? T("Note – no recipe") : T("No ingredients stored."))); return; }
+        ingr.replaceChildren(this._el("h4", null, T("Ingredients") + (r.servings ? T` (${r.servings} servings)` : "")));
+        const ul = this._el("ul"); for (const z of r.ingredients.slice(0, 14)) ul.append(this._zLi(z, 1)); ingr.append(ul);
+        if (r.ingredients.length > 14) ingr.append(this._el("div", "small", T`… and ${r.ingredients.length - 14} more`));
+        const abbr = this._el("div", "row");
         abbr.append(this._button(T("View full recipe"), () => this._show("recipe", { id: g.recipe_id }), "button"));
         if ((r.steps || []).length) abbr.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cooking_mode(r, t.date), "button blue"));
         ingr.append(abbr);
       };
-      if (g.activity) ingr.replaceChildren(this._tbsp("div", "none-yet", T("No cooking on this day – nothing to buy.")));
+      if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
-    } else d.append(this._tbsp("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
-    d.append(this._tbsp("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
+    } else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
+    d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
     d.append(this._details(t, true));
     return d;
   }
 
   _details(t, embedded) {
-    const d = this._tbsp("div", "details" + (embedded ? " eingebettet" : ""));
+    const d = this._el("div", "details" + (embedded ? " embedded" : ""));
     for (const v of t.suggestions) {
-      const r = this._tbsp("div", "suggestion" + (v.id === t.winner ? " sieger" : ""));
-      const header = this._tbsp("button", "v-head");
+      const r = this._el("div", "suggestion" + (v.id === t.winner ? " winner" : ""));
+      const header = this._el("button", "v-head");
       header.append(this._imageBox(v, "mini"));
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "v-name", v.title));
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "v-name", v.title));
       const author = v.source === "ai" ? T("AI plan") : v.source === "mealie" ? T("from Mealie") : T`by ${this._before(v.author)}${v.source === "change" ? T(" (change)") : v.source === "plan" ? T(" (plan)") : ""}`;
-      tx.append(this._tbsp("div", "meta", [author, v.stars ? `★ ${String(v.stars).replace(".", ",")}` : "", v.note].filter(Boolean).join(" · ")));
-      if (v.fits_not) tx.append(this._tbsp("div", "warning", T("⚠ not suitable for everyone (allergy)")));
+      tx.append(this._el("div", "meta", [author, v.stars ? `★ ${String(v.stars).replace(".", ",")}` : "", v.note].filter(Boolean).join(" · ")));
+      if (v.fits_not) tx.append(this._el("div", "warning", T("⚠ not suitable for everyone (allergy)")));
       header.append(tx);
       if (!v.activity) header.addEventListener("click", () => this._show("recipe", { id: v.recipe_id }));
       r.append(header);
-      const st = this._tbsp("div", "votes");
+      const st = this._el("div", "votes");
       const my = (v.votes.find((s) => s.who === this._who) || {}).value;
       for (const [value, sym, items] of [["yes", "👍", v.for_it.filter((n) => !v.must.includes(n))], ["must", "⭐", v.must], ["no", "👎", v.against]]) {
-        const b = this._tbsp("button", "vote" + (my === value ? " an" : ""), `${sym} ${items.length || ""}`);
+        const b = this._el("button", "vote" + (my === value ? " on" : ""), `${sym} ${items.length || ""}`);
         b.title = items.map((n) => this._before(n)).join(", ") || (value === "must" ? "must" : value);
         if (this._may) b.addEventListener("click", () => this._run(() => this._api("vote", { suggestion_id: v.id, value: my === value ? null : value })));
         else b.disabled = true;
         st.append(b);
       }
       const names = v.votes.map((s) => `${this._before(s.who)} ${({ yes: "👍", no: "👎", must: "⭐" })[s.value]}`).join("  ");
-      if (names) st.append(this._tbsp("span", "small", names));
+      if (names) st.append(this._el("span", "small", names));
       if (this._may && !this._admin && v.author === this._who && !v.votes.some((s) => s.who !== this._who && s.value !== "no"))
         st.append(this._button(T("withdraw"), () => this._run(() => this._api("suggestion/away", { id: v.id })), "link"));
       if (this._admin) st.append(v.fixed
@@ -1315,8 +1315,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (this._may && t.winner && !act && t.date <= this._iso(new Date())) {
       const g = t.suggestions.find((v) => v.id === t.winner);
-      const z = this._tbsp("div", "row rate");
-      z.append(this._tbsp("span", "small", T("How was it?")), this._stars(g.recipe_id, t.date, (t.my_stars || {})[g.recipe_id]));
+      const z = this._el("div", "row rate");
+      z.append(this._el("span", "small", T("How was it?")), this._stars(g.recipe_id, t.date, (t.my_stars || {})[g.recipe_id]));
       d.append(z);
     }
     if (!embedded && !act) d.append(this._cookedButton(t));
@@ -1330,18 +1330,18 @@ class AppleFooodieCard extends HTMLElement {
     if (!gg.length && !(this._may && t.suggestions.length)) return [];
     const NAME = { starter: T("🥗 Starter"), side: T("🍚 Side"), dessert: T("🍰 Dessert") };
     const BUTTON = { starter: T("＋ Starter"), side: T("＋ Side"), dessert: T("＋ Dessert") };
-    const m = this._tbsp("div", "menu");
-    m.append(this._tbsp("h4", null, T("Menu")));
+    const m = this._el("div", "menu");
+    m.append(this._el("h4", null, T("Menu")));
     for (const g of gg) {
-      const z = this._tbsp("div", "course");
-      const n = this._tbsp(g.recipe_id ? "button" : "span", "g-name", `${NAME[g.kind] || g.kind}: ${g.title}`);
+      const z = this._el("div", "course");
+      const n = this._el(g.recipe_id ? "button" : "span", "g-name", `${NAME[g.kind] || g.kind}: ${g.title}`);
       if (g.recipe_id) n.addEventListener("click", () => this._show("recipe", { id: g.recipe_id }));
       z.append(n);
       if (this._may) { const x = this._button("✕", () => this._run(() => this._api("course/away", { id: g.id }))); x.className = "g-away"; x.title = T("Remove"); z.append(x); }
       m.append(z);
     }
     if (this._may) {
-      const k = this._tbsp("div", "row course-buttons");
+      const k = this._el("div", "row course-buttons");
       for (const kind of ["starter", "side", "dessert"]) {
         if (kind !== "side" && gg.some((g) => g.kind === kind)) continue;
         k.append(this._button(BUTTON[kind], () => this._courseChoose(t, kind), "button small"));
@@ -1353,12 +1353,12 @@ class AppleFooodieCard extends HTMLElement {
   async _courseChoose(t, kind) {
     const title = { starter: T("Starter"), side: T("Side"), dessert: T("Dessert") }[kind];
     const f = this._window(T`${title} for ${this._courseDay(t.date)}`);
-    const search = Object.assign(this._tbsp("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
+    const search = Object.assign(this._el("input", "input"), { placeholder: kind === "side" ? T("Search recipes or just type, e.g. rice") : T("Search recipes …") });
     const free = this._button(T("✓ Add as text"), async () => {
       const v = search.value.trim(); if (!v) return;
       if (await this._run(() => this._api("course", { date: t.date, kind, text: v }))) this._to();
     }, "button blue");
-    const items = this._tbsp("div", "course-list");
+    const items = this._el("div", "course-list");
     f.append(search, free, items);
     const all = await this._recipes();
     // matching kind first: dessert -> cake/dessert, side -> sides, starter -> soups/salads/snacks
@@ -1370,8 +1370,8 @@ class AppleFooodieCard extends HTMLElement {
       const hits = all.filter((r) => !q || r.title.toLowerCase().includes(q))
         .sort((a, b) => (fits(b) - fits(a)) || a.title.localeCompare(b.title)).slice(0, 40);
       items.replaceChildren(...hits.map((r) => {
-        const b = this._tbsp("button", "course-hits" + (fits(r) ? " passt" : ""));
-        b.append(this._imageBox(r, "mini"), this._tbsp("span", null, r.title));
+        const b = this._el("button", "course-hits" + (fits(r) ? " fits" : ""));
+        b.append(this._imageBox(r, "mini"), this._el("span", null, r.title));
         b.addEventListener("click", async () => { if (await this._run(() => this._api("course", { date: t.date, kind, recipe_id: r.id }))) this._to(); });
         return b;
       }));
@@ -1387,9 +1387,9 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _cookedButton(t) {
-    const empty = this._tbsp("span");
+    const empty = this._el("span");
     if (!this._may || !t.winner || t.date > this._iso(new Date()) || !this._pantry || !this._pantry.pantry.length) return empty;
-    if ((this._pantry.cooked || []).includes(t.date)) return this._tbsp("div", "small", T("✓ Marked as cooked – ingredients deducted from the pantry"));
+    if ((this._pantry.cooked || []).includes(t.date)) return this._el("div", "small", T("✓ Marked as cooked – ingredients deducted from the pantry"));
     return this._button(T("✓ Cooked – deduct ingredients from the pantry"), async () => {
       const r = await this._run(() => this._api("cooked", { date: t.date }));
       if (r) this._message(r.deducted.length ? T("Deducted: ") + r.deducted.join(", ") : T("None of it was in the pantry"));
@@ -1398,31 +1398,31 @@ class AppleFooodieCard extends HTMLElement {
 
   // Zeitraum: blättern und Länge wählen
   _tsBar() {
-    const z = this._tbsp("div", "timeline");
+    const z = this._el("div", "timeline");
     const days = this._plan.days;
     const fmt = (iso) => new Date(iso + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short" });
     const back = this._button("‹", () => this._period(-1), "button round"); back.setAttribute("aria-label", T("Earlier period")); back.title = T("Earlier"); z.append(back);
-    z.append(this._tbsp("span", "time-text", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""));
+    z.append(this._el("span", "time-text", days.length ? `${fmt(days[0].date)} – ${fmt(days[days.length - 1].date)}` : ""));
     const before = this._button("›", () => this._period(1), "button round"); before.setAttribute("aria-label", T("Later period")); before.title = T("Later"); z.append(before);
     if (this._start) z.append(this._button(T("Today"), () => this._period(0), "button"));
-    const at = this._tbsp("div", "toggle");
-    for (const n of [3, 5, 7, 14]) at.append(this._button(T`${n} days`, () => this._period(null, n), "seg" + (this._days() === n ? " an" : "")));
+    const at = this._el("div", "toggle");
+    for (const n of [3, 5, 7, 14]) at.append(this._button(T`${n} days`, () => this._period(null, n), "seg" + (this._days() === n ? " on" : "")));
     z.append(at);
     return z;
   }
 
   // ---------- Rezepte-Seite: alle Rezepte zum Stöbern, zuletzt gekocht, direkt für den Plan vorschlagen
   _recipesView() {
-    const w = this._tbsp("div", "recipe-page");
-    const z = this._tbsp("div", "row");
-    const term = this._tbsp("input", "input"); term.placeholder = T("Search recipes …"); term.value = this._rsuche || "";
+    const w = this._el("div", "recipe-page");
+    const z = this._el("div", "row");
+    const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); term.value = this._rsuche || "";
     const sort = this._segment([["az", "A–Z"], ["long", T("Not cooked for a while")], ["oft", T("Cooked often")], ["new", T("New")]], this._rsort || "az",
       (w) => { this._rsort = w; this._mem("sorting", w); if (this._rz) fill(this._rz); });
     z.append(term, sort);
     const filter = this._filterBar("filter_recipes", false, () => { if (this._rz) fill(this._rz); });
-    const hint = this._tbsp("div", "small filter-hint");
-    const raster = this._tbsp("div", "raster");
-    w.append(z, filter.tbsp, hint, raster);
+    const hint = this._el("div", "small filter-hint");
+    const raster = this._el("div", "raster");
+    w.append(z, filter.el, hint, raster);
     const fill = (rz) => {
       raster.replaceChildren();
       const f = filter.apply_now(rz, term.value);
@@ -1440,23 +1440,23 @@ class AppleFooodieCard extends HTMLElement {
       this._rsuche = term.value; clearTimeout(wait);
       wait = setTimeout(() => { if (this._rz) fill(this._rz); }, 150);
     });
-    raster.append(this._tbsp("div", "small", T("Loading recipes …")));
-    this._recipes().then(fill).catch((e) => raster.replaceChildren(this._tbsp("div", "hint", e.message)));
+    raster.append(this._el("div", "small", T("Loading recipes …")));
+    this._recipes().then(fill).catch((e) => raster.replaceChildren(this._el("div", "hint", e.message)));
     return w;
   }
 
   _tile(r) {
     // (Antippen öffnet das Rezept – _f_rezept spiegelt es an den Fernseher)
-    const k = this._tbsp("div", "tile new");
-    const top = this._tbsp("button", "tile-button");
+    const k = this._el("div", "tile new");
+    const top = this._el("button", "tile-button");
     const image = this._imageBox(r, "tile-image");
-    if (r.stars) image.append(this._tbsp("span", "c-star", `★ ${String(r.stars).replace(".", ",")}`));
-    if (r.minutes) image.append(this._tbsp("span", "c-time", T`${r.minutes} min`));
+    if (r.stars) image.append(this._el("span", "c-star", `★ ${String(r.stars).replace(".", ",")}`));
+    if (r.minutes) image.append(this._el("span", "c-time", T`${r.minutes} min`));
     top.append(image);
-    top.append(this._tbsp("div", "kname", r.title));
+    top.append(this._el("div", "kname", r.title));
     const year = r.last_used && r.last_used.slice(0, 4) !== String(new Date().getFullYear()) ? "numeric" : undefined;
     const when = r.last_used ? T`last cooked ${new Date(r.last_used + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: year })}` + (r.times > 1 ? ` · ${r.times}×` : "") : T("never cooked");
-    top.append(this._tbsp("div", "meta", when + (r.status === "without_source" ? T(" · no source") : "")));
+    top.append(this._el("div", "meta", when + (r.status === "without_source" ? T(" · no source") : "")));
     top.addEventListener("click", () => this._show("recipe", { id: r.id }));
     k.append(top);
     if (this._may) { const p = this._button("", () => this._show("day_choice", { recipe: r }), "c-plus"); p.append(this._icon("plus")); p.title = T("Suggest for the plan"); k.append(p); }
@@ -1465,14 +1465,14 @@ class AppleFooodieCard extends HTMLElement {
 
   async _f_day_choice({ recipe }) {
     const f = this._window(T`Suggest “${recipe.title}” for …`);
-    const items = this._tbsp("div", "list");
+    const items = this._el("div", "list");
     for (const t of this._plan.days) {
       const [name, date] = this._dayName(t.date);
       const g = t.suggestions.find((v) => v.id === t.winner);
       const already = t.suggestions.some((v) => v.recipe_id === recipe.id);
-      const z = this._tbsp("button", "line");
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "v-name", `${name}, ${date}`), this._tbsp("div", "meta", already ? T("already suggested – tapping votes for it") : g ? T`so far: ${g.title}` : T("still free")));
+      const z = this._el("button", "line");
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "v-name", `${name}, ${date}`), this._el("div", "meta", already ? T("already suggested – tapping votes for it") : g ? T`so far: ${g.title}` : T("still free")));
       z.append(tx);
       z.addEventListener("click", async () => {
         const ok = await this._run(() => this._api("suggestion", { date: t.date, recipe_id: recipe.id, change: t.suggestions.length > 0 && !already }));
@@ -1484,20 +1484,20 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _searchLeft(q, filterOff) {
-    const w = this._tbsp("div", "nothing");
+    const w = this._el("div", "nothing");
     const empty = !q && !filterOff && this._status && this._status.recipes === 0;
-    w.append(this._tbsp("div", "v-name", empty ? T("No recipes yet") : q ? T`Nothing found for “${q}”` : T("Nothing found")));
-    if (empty) w.append(this._tbsp("div", "small", T("Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.")));
+    w.append(this._el("div", "v-name", empty ? T("No recipes yet") : q ? T`Nothing found for “${q}”` : T("Nothing found")));
+    if (empty) w.append(this._el("div", "small", T("Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.")));
     if (filterOff) w.append(this._button(T("Reset filters"), filterOff, "button"));
-    w.append(this._tbsp("div", "small", T("Search the web (opens in your own browser) and then import with “＋ Recipe”. For sites that block imports, copy and paste the recipe text.")));
-    const z = this._tbsp("div", "row");
+    w.append(this._el("div", "small", T("Search the web (opens in your own browser) and then import with “＋ Recipe”. For sites that block imports, copy and paste the recipe text.")));
+    const z = this._el("div", "row");
     const enc = encodeURIComponent;
     const targets = [["Google", `https://www.google.com/search?q=${enc((q || T("dinner")) + " " + T("recipe"))}`]];
     if (FOOODIE_LANGUAGE === "de") targets.push(["REWE", `https://www.google.com/search?q=${enc("site:rewe.de/rezepte " + (q || ""))}`],
       ["EDEKA", `https://www.google.com/search?q=${enc("site:edeka.de/rezepte " + (q || ""))}`]);
     else targets.push(["BBC Good Food", `https://www.bbcgoodfood.com/search?q=${enc(q || "")}`],
       ["RecipeTin Eats", `https://www.recipetineats.com/?s=${enc(q || "")}`]);
-    for (const [name, url] of targets) { const a = this._tbsp("a", "button", T`Search ${name} ↗`); a.href = url; a.target = "_blank"; a.rel = "noopener"; z.append(a); }
+    for (const [name, url] of targets) { const a = this._el("a", "button", T`Search ${name} ↗`); a.href = url; a.target = "_blank"; a.rel = "noopener"; z.append(a); }
     if (this._may) z.append(this._button(T("＋ Import recipe"), () => this._show("import"), "button blue"));
     w.append(z);
     return w;
@@ -1532,7 +1532,7 @@ class AppleFooodieCard extends HTMLElement {
   _filterBar(memName, withPreselection, atChange) {
     let defs = [];
     let isOn = new Set();
-    const tbsp = this._tbsp("div", "filter-bar");
+    const el = this._el("div", "filter-bar");
     const buttons = {};
     const paint = () => { for (const f of defs) buttons[f.id].classList.toggle("on", isOn.has(f.id)); };
     const remember = () => { if (memName) this._mem(memName, [...isOn]); };
@@ -1548,7 +1548,7 @@ class AppleFooodieCard extends HTMLElement {
           remember(); paint(); atChange();
         }, "chip filter-chip");
         buttons[f.id].title = f.description || "";
-        tbsp.append(buttons[f.id]);
+        el.append(buttons[f.id]);
       }
       paint(); atChange();
     }).catch(() => { /* ohne Filter weiter */ });
@@ -1570,7 +1570,7 @@ class AppleFooodieCard extends HTMLElement {
       return { items: l, hint: parts.join(" · "), terms: q.terms.join(" "), active: isOn.size > 0 || q.veggie || q.without.length > 0 || q.withoutFish };
     };
     const off = () => { isOn = new Set(); remember(); paint(); atChange(); };
-    return { tbsp, apply_now, off };
+    return { el, apply_now, off };
   }
 
   // ---------- Kochmodus: Vollbild, ein Schritt pro Seite, Timer, Bildschirm bleibt an
@@ -1579,7 +1579,7 @@ class AppleFooodieCard extends HTMLElement {
   // Zutatenzeile als <li>: Überschriften als eigene Zeile ohne Punkt, sonst skaliert
   _zLi(z, f, css_class) {
     const u = this._about(z);
-    return u ? this._tbsp("li", "zgruppe", u) : this._tbsp("li", css_class || null, this._scale(z, f));
+    return u ? this._el("li", "i-group", u) : this._el("li", css_class || null, this._scale(z, f));
   }
   // ---------- Portionen: Mengen am Zeilenanfang umrechnen („2 EL“, „½ Bund“, „2-3 Zwiebeln“, „1,5 l“)
   _scale(line, f) {
@@ -1616,12 +1616,12 @@ class AppleFooodieCard extends HTMLElement {
   _portionsChoice(r, atChange) {
     this._servings = this._servings || this._remembered("servings", {});
     const base = r.servings || 4;
-    const z = this._tbsp("div", "servings");
-    const number = this._tbsp("span", "p-number");
+    const z = this._el("div", "servings");
+    const number = this._el("span", "p-number");
     const reveal = () => { const n = this._servings[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
     const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); this._servings[r.id] = n; this._mem("servings", this._servings); reveal(); atChange(n / base); };
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
-    if (!r.servings) z.append(this._tbsp("span", "small", T("(recipe gives no number – 4 assumed)")));
+    if (!r.servings) z.append(this._el("span", "small", T("(recipe gives no number – 4 assumed)")));
     reveal();
     return z;
   }
@@ -1632,20 +1632,20 @@ class AppleFooodieCard extends HTMLElement {
 
   // Notizen (Kommentare) zum Rezept: Liste + Eingabe. schritt = Index oder null (ganzes Rezept)
   _notes(r, step, afterSave) {
-    const w = this._tbsp("div", "notes");
+    const w = this._el("div", "notes");
     const items = (r.comments || []).filter((k) => (step === undefined ? true : (k.step ?? null) === step));
     for (const k of items) {
-      const z = this._tbsp("div", "note");
+      const z = this._el("div", "note");
       const when = new Date(k.ts * 1000).toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: "2-digit" });
-      z.append(this._tbsp("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${k.step + 1}` : "")),
-        this._tbsp("div", "note-text", k.text));
+      z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${k.step + 1}` : "")),
+        this._el("div", "note-text", k.text));
       if (this._may && k.who === this._who) z.append(this._button(T("delete"), async () => {
         if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) { r.comments = r.comments.filter((x) => x.id !== k.id); afterSave(); }
       }, "link"));
       w.append(z);
     }
     if (this._may) {
-      const field = this._tbsp("textarea", "input"); field.rows = 2;
+      const field = this._el("textarea", "input"); field.rows = 2;
       field.placeholder = step == null ? T("Note on the recipe – e.g. “less salt next time”") : T("Note on this step …");
       const save = this._button(T("Save note"), async () => {
         const text = field.value.trim(); if (!text) return;
@@ -1701,7 +1701,7 @@ class AppleFooodieCard extends HTMLElement {
     let r = r0;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* mit dem nehmen, was da ist */ }
     const e = this.shadowRoot.querySelector(".level");
-    const k = this._tbsp("div", "cook");
+    const k = this._el("div", "cook");
     e.replaceChildren(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
     this._awakeOn(k);
@@ -1740,49 +1740,49 @@ class AppleFooodieCard extends HTMLElement {
     };
     const draw = () => {
       k.replaceChildren();
-      const header = this._tbsp("div", "c-head");
-      header.append(this._tbsp("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
+      const header = this._el("div", "c-head");
+      header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
         this._button(allIngredients ? T("Ingredients for this step") : T("All ingredients"), () => { allIngredients = !allIngredients; draw(); }, "button"));
       const hasImages = r.image || (r.step_images || []).some(Boolean);
       if (hasImages) {
         const isOn = this._remembered("cook_images", true);
-        const bk = this._button(isOn ? T("🖼 Pictures off") : T("🖼 Pictures on"), () => { this._mem("cook_images", !isOn); draw(); }, "button" + (isOn ? " an" : ""));
+        const bk = this._button(isOn ? T("🖼 Pictures off") : T("🖼 Pictures on"), () => { this._mem("cook_images", !isOn); draw(); }, "button" + (isOn ? " on" : ""));
         bk.title = T("Show or hide recipe and step pictures");
         header.append(bk);
       }
       // Quer drehen ohne das Handy zu drehen (für gesperrte Bildschirmdrehung) – nur auf schmalen Bildschirmen sichtbar
       const landscape = this._remembered("cook_landscape", false);
-      k.classList.toggle("gedreht", landscape);
-      const qk = this._button(landscape ? T("⟲ Portrait") : T("⟳ Landscape"), () => { this._mem("cook_landscape", !landscape); draw(); }, "button c-rotate" + (landscape ? " an" : ""));
+      k.classList.toggle("rotated", landscape);
+      const qk = this._button(landscape ? T("⟲ Portrait") : T("⟳ Landscape"), () => { this._mem("cook_landscape", !landscape); draw(); }, "button c-rotate" + (landscape ? " on" : ""));
       qk.title = T("Show cooking mode in landscape even if screen rotation is locked");
       header.append(qk, this._button("✕", end_date, "closed"));
       k.append(header);
-      const strip = this._tbsp("div", "c-progress");
-      for (let j = 0; j < n; j++) strip.append(this._tbsp("i", j < i ? "done" : j === i ? "now" : ""));
+      const strip = this._el("div", "c-progress");
+      for (let j = 0; j < n; j++) strip.append(this._el("i", j < i ? "done" : j === i ? "now" : ""));
       k.append(strip);
-      const middle = this._tbsp("div", "kmitte");
+      const middle = this._el("div", "c-middle");
       // Zutaten: für diesen Schritt (oder alle, der aktuelle Schritt hervorgehoben)
-      const box = this._tbsp("div", "c-ingr");
+      const box = this._el("div", "c-ingr");
       const here = i < n ? mapping[i] || [] : [];
       if (allIngredients || i >= n) {
-        box.append(this._tbsp("div", "c-ingr-head", T("All ingredients")));
-        const ul = this._tbsp("ul");
+        box.append(this._el("div", "c-ingr-head", T("All ingredients")));
+        const ul = this._el("ul");
         r.ingredients.forEach((z, j) => ul.append(this._zLi(z, factor, here.includes(j) ? "now" : "")));
         box.append(ul);
       } else {
-        box.append(this._tbsp("div", "c-ingr-head", T("For this step")));
+        box.append(this._el("div", "c-ingr-head", T("For this step")));
         if (here.length) {
-          const ul = this._tbsp("ul"); for (const j of here) ul.append(this._tbsp("li", null, this._scale(r.ingredients[j], factor))); box.append(ul);
-        } else box.append(this._tbsp("div", "small", T("No ingredients detected in this step.")));
+          const ul = this._el("ul"); for (const j of here) ul.append(this._el("li", null, this._scale(r.ingredients[j], factor))); box.append(ul);
+        } else box.append(this._el("div", "small", T("No ingredients detected in this step.")));
       }
       middle.append(box);
-      const sheet = this._tbsp("div", "c-sheet");
+      const sheet = this._el("div", "c-sheet");
       if (i < n) {
-        sheet.append(this._tbsp("div", "c-number", T`Step ${i + 1} of ${n}`));
+        sheet.append(this._el("div", "c-number", T`Step ${i + 1} of ${n}`));
         // Nur echte Schrittbilder – das Rezeptfoto (fertiges Gericht) gehört nicht zu einem Schritt, es kommt erst am Ende
         const sb = this._remembered("cook_images", true) && this._stepImage(r, i, false);
         if (sb) sheet.append(sb);
-        sheet.append(this._tbsp("div", "c-text" + (steps[i].length > 320 ? " lang" : ""), steps[i]));
+        sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
         const m = steps[i].match(/(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
         if (m) {
           const min = Number(m[2] || m[1]) * (/^st/i.test(m[3]) ? 60 : 1);
@@ -1791,16 +1791,16 @@ class AppleFooodieCard extends HTMLElement {
         }
         sheet.append(this._notes(r, i, draw));
       } else {
-        sheet.append(this._tbsp("div", "c-number", T("Done!")));
+        sheet.append(this._el("div", "c-number", T("Done!")));
         const fb = this._remembered("cook_images", true) && r.image && this._stepImage({ ...r, step_images: [] }, -1, true);
         if (fb) sheet.append(fb);
-        sheet.append(this._tbsp("div", "c-text", T("Enjoy your meal! 🍽")));
+        sheet.append(this._el("div", "c-text", T("Enjoy your meal! 🍽")));
         if (this._may && r.id) {
-          sheet.append(this._tbsp("div", "c-ingr-head", T("How was it?")));
+          sheet.append(this._el("div", "c-ingr-head", T("How was it?")));
           const dayMine = date && this._plan ? ((this._plan.days.find((x) => x.date === date) || {}).my_stars || {})[r.id] : null;
           sheet.append(this._stars(r.id, date || this._iso(new Date()), dayMine));
         }
-        sheet.append(this._tbsp("div", "c-ingr-head", T("Note on the recipe")), this._notes(r, null, draw));
+        sheet.append(this._el("div", "c-ingr-head", T("Note on the recipe")), this._notes(r, null, draw));
         const today = this._iso(new Date());
         if (this._may && date && date <= today && this._pantry && this._pantry.pantry.length && !(this._pantry.cooked || []).includes(date)) {
           sheet.append(this._button(T("✓ Done – deduct ingredients from the pantry"), async () => {
@@ -1814,7 +1814,7 @@ class AppleFooodieCard extends HTMLElement {
       // Nebeneinander (Tablet, PC, Handy quer): Schrittbild unter die Zutaten links – dort ist Platz, der Text rechts drückt es nicht klein
       const sbx = sheet.querySelector(":scope > .s-image");
       if (sbx && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
-      const bottom = this._tbsp("div", "c-bottom");
+      const bottom = this._el("div", "c-bottom");
       const to = this._button(T("‹ Back"), () => go_to(-1), "button c-large"); to.disabled = i === 0;
       const before = this._button(i < n - 1 ? T("Next ›") : i === n - 1 ? T("Done ✓") : T("Close"), () => (i < n ? go_to(1) : end_date()), "button c-large blue");
       bottom.append(to, before);
@@ -1826,18 +1826,18 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- Vorrat
   _pantryView() {
     // Vorrat – neu gestaltet: Überblick oben, Haltbarkeit als Farbbalken, Regale nach Abteilung als Glaskacheln
-    const w = this._tbsp("div", "vr");
+    const w = this._el("div", "vr");
     const v = this._pantry;
-    if (!v) { w.append(this._tbsp("div", "hint", T("Pantry not reachable."))); return w; }
+    if (!v) { w.append(this._el("div", "hint", T("Pantry not reachable."))); return w; }
     const all = v.pantry || [], soon = v.soon || [];
     const low = all.filter((g) => g.low);
     const filter = this._vfilter || "all";
 
     // 1) Überblick: drei Glaszahlen, gleichzeitig Filter
-    const header = this._tbsp("div", "vr-head");
-    const number = (kind, value, text, farbe) => {
-      const k = this._tbsp("button", "vr-number" + (filter === kind ? " an" : "")); k.style.setProperty("--vf", farbe);
-      k.append(this._tbsp("b", null, String(value)), this._tbsp("span", null, text));
+    const header = this._el("div", "vr-head");
+    const number = (kind, value, text, color) => {
+      const k = this._el("button", "vr-number" + (filter === kind ? " on" : "")); k.style.setProperty("--vf", color);
+      k.append(this._el("b", null, String(value)), this._el("span", null, text));
       k.addEventListener("click", () => { this._vfilter = filter === kind ? "all" : kind; this._render(); });
       return k;
     };
@@ -1848,9 +1848,9 @@ class AppleFooodieCard extends HTMLElement {
 
     // 2) Aktionen
     if (this._may) {
-      const ak = this._tbsp("div", "vr-actions");
+      const ak = this._el("div", "vr-actions");
       const large = this._button("", () => this._show("scan", { mode: "rein" }), "vr-scan");
-      large.append(this._tbsp("span", "vr-ic", "📷"), Object.assign(this._tbsp("span", "vr-tx"), { innerHTML: T("<b>Scan groceries in</b><small>goes on the shelf, gets ticked off the list</small>") }));
+      large.append(this._el("span", "vr-ic", "📷"), Object.assign(this._el("span", "vr-tx"), { innerHTML: T("<b>Scan groceries in</b><small>goes on the shelf, gets ticked off the list</small>") }));
       ak.append(large,
         this._button(T("➖ Used up"), () => this._show("scan", { mode: "out" }), "vr-side"),
         this._button(T("✍️ Without barcode"), () => this._show("check_in", { p: { name: "", ingredient: "", amount: 1, unit: "stk", shelf_life_days: 7 } }), "vr-side"));
@@ -1859,65 +1859,65 @@ class AppleFooodieCard extends HTMLElement {
 
     // 3) Unbekannte Strichcodes vom Wand-Tablet benennen
     if (this._may && (v.unknown || []).length) {
-      const b = this._tbsp("div", "vr-hint");
-      b.append(this._tbsp("b", null, T("Unknown barcodes from the scanner")));
+      const b = this._el("div", "vr-hint");
+      b.append(this._el("b", null, T("Unknown barcodes from the scanner")));
       for (const u of v.unknown) {
-        const line = this._tbsp("div", "row");
-        const field = Object.assign(this._tbsp("input", "input"), { placeholder: T`What is ${u.ean}? (e.g. dishwasher tabs)` });
+        const line = this._el("div", "row");
+        const field = Object.assign(this._el("input", "input"), { placeholder: T`What is ${u.ean}? (e.g. dishwasher tabs)` });
         const go = async () => {
           if (field.value.trim().length < 2) return;
-          const x = await this._run(() => this._api("produkte/unknown", { ean: u.ean, name: field.value.trim() }));
+          const x = await this._run(() => this._api("products/unknown", { ean: u.ean, name: field.value.trim() }));
           if (x) { v.unknown = x.unknown; this._message(`Gemerkt: ${x.text}`); this._render(); }
         };
         field.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
         line.append(field, this._button(T("Save"), go, "button blue"));
         b.append(line);
       }
-      b.append(this._tbsp("div", "small", T("Next time the app knows the code; the shopping list entry is renamed right away.")));
+      b.append(this._el("div", "small", T("Next time the app knows the code; the shopping list entry is renamed right away.")));
       w.append(b);
     }
 
     // 4) Läuft bald ab: waagerechtes Regal, Antippen zeigt passende Rezepte
     if (soon.length && filter !== "low") {
-      w.append(this._tbsp("div", "vr-title", T("Use up soon")));
-      const rowEl = this._tbsp("div", "vr-soon");
+      w.append(this._el("div", "vr-title", T("Use up soon")));
+      const rowEl = this._el("div", "vr-soon");
       for (const x of soon) {
-        const c = this._tbsp("button", "vr-soon-k"); c.style.setProperty("--vf", this._vFarbe(x.days));
-        c.append(this._tbsp("b", null, x.days < 0 ? "!" : String(x.days)), this._tbsp("span", "vr-bn", x.name),
-          this._tbsp("small", null, x.days < 0 ? "abgelaufen" : x.days === 0 ? T("today") : x.days === 1 ? T("tomorrow") : T`${x.days} days left`));
+        const c = this._el("button", "vr-soon-k"); c.style.setProperty("--vf", this._vColor(x.days));
+        c.append(this._el("b", null, x.days < 0 ? "!" : String(x.days)), this._el("span", "vr-bn", x.name),
+          this._el("small", null, x.days < 0 ? "expired" : x.days === 0 ? T("today") : x.days === 1 ? T("tomorrow") : T`${x.days} days left`));
         c.addEventListener("click", () => this._show("soon", { ingredient: x.ingredient, name: x.name }));
         rowEl.append(c);
       }
-      w.append(rowEl, this._tbsp("div", "small", T("Tap to see matching recipes – the AI plan uses these items first.")));
+      w.append(rowEl, this._el("div", "small", T("Tap to see matching recipes – the AI plan uses these items first.")));
     }
 
     if (!all.length) {
-      const l = this._tbsp("div", "vr-empty");
-      l.append(this._tbsp("div", "vr-empty-image", "🧺"), this._tbsp("b", null, T("The shelf is still empty")),
-        this._tbsp("div", "small", T("After shopping, use “Scan groceries in” – that also ticks the items off the shopping list.")));
+      const l = this._el("div", "vr-empty");
+      l.append(this._el("div", "vr-empty-image", "🧺"), this._el("b", null, T("The shelf is still empty")),
+        this._el("div", "small", T("After shopping, use “Scan groceries in” – that also ticks the items off the shopping list.")));
       w.append(l); return w;
     }
 
     // 5) Suche
-    const term = Object.assign(this._tbsp("input", "input vr-search"), { placeholder: T("🔍  Search the pantry …"), value: this._vsuche || "" });
+    const term = Object.assign(this._el("input", "input vr-search"), { placeholder: T("🔍  Search the pantry …"), value: this._vsuche || "" });
     w.append(term);
 
     // 6) Regale nach Abteilung
     let items = all;
     if (filter === "low") items = low;
     if (filter === "soon") { const z = new Set(soon.map((x) => x.ingredient)); items = all.filter((g) => z.has(g.ingredient) || (g.earliest !== null && g.earliest <= 3)); }
-    const shelves = this._tbsp("div", "vr-shelves");
+    const shelves = this._el("div", "vr-shelves");
     const groups = new Map();
     for (const g of items) { if (!groups.has(g.section)) groups.set(g.section, []); groups.get(g.section).push(g); }
     for (const [dept, gs] of groups) {
-      const reg = this._tbsp("section", "vr-shelf");
-      const h = this._tbsp("div", "vr-rhead");
-      h.append(this._tbsp("span", "vr-ric", this._vSymbol(dept)), this._tbsp("b", null, dept || T("Other")), this._tbsp("span", "small", String(gs.length)));
-      const raster = this._tbsp("div", "vr-raster");
+      const reg = this._el("section", "vr-shelf");
+      const h = this._el("div", "vr-rhead");
+      h.append(this._el("span", "vr-ric", this._vSymbol(dept)), this._el("b", null, dept || T("Other")), this._el("span", "small", String(gs.length)));
+      const raster = this._el("div", "vr-raster");
       for (const g of gs) raster.append(this._vTile(g));
       reg.append(h, raster); shelves.append(reg);
     }
-    if (!groups.size) shelves.append(this._tbsp("div", "nothing", filter === "low" ? T("Nothing is running low. 👍") : T("Nothing expires soon. 👍")));
+    if (!groups.size) shelves.append(this._el("div", "nothing", filter === "low" ? T("Nothing is running low. 👍") : T("Nothing expires soon. 👍")));
     w.append(shelves);
     const apply_filter = () => {
       const q = (this._vsuche = term.value).trim().toLowerCase();
@@ -1930,7 +1930,7 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _pantryOn() { return !(this._status && this._status.pantry === false); }
-  _vFarbe(t) { return t === null || t === undefined ? "#8E8E93" : t <= 0 ? "#FF453A" : t <= 2 ? "#FF9F0A" : t <= 6 ? "#FFD60A" : "#30D158"; }
+  _vColor(t) { return t === null || t === undefined ? "#8E8E93" : t <= 0 ? "#FF453A" : t <= 2 ? "#FF9F0A" : t <= 6 ? "#FFD60A" : "#30D158"; }
   _vSymbol(dept) {
     const a = String(dept || "").toLowerCase();
     const tab = [["tiefkühl", "❄️"], ["obst", "🍎"], ["gemüse", "🥦"], ["kühl", "🧊"], ["milch", "🥛"], ["käse", "🧀"], ["meat", "🥩"], ["wurst", "🥓"], ["fish", "🐟"], ["brot", "🍞"], ["back", "🥐"],
@@ -1939,27 +1939,27 @@ class AppleFooodieCard extends HTMLElement {
     return "📦";
   }
   _vTile(g) {
-    const k = this._tbsp("div", "vr-k" + (g.low ? " knapp" : "") + (!g.total ? " leer" : ""));
+    const k = this._el("div", "vr-k" + (g.low ? " low" : "") + (!g.total ? " empty" : ""));
     k.long = "de";
     k.dataset.q = `${g.display} ${g.ingredient || ""}`.toLowerCase();
     const t = g.earliest;
-    k.style.setProperty("--vf", this._vFarbe(t));
-    const top = this._tbsp("div", "vr-koben");
-    top.append(this._tbsp("div", "vr-kname", g.display));
-    if (g.low) top.append(this._tbsp("span", "vr-brand", "low"));
-    const amount = this._tbsp("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : "empty");
-    if (g.packages.length > 1) amount.append(this._tbsp("small", null, T` · ${g.packages.length} packages`));
+    k.style.setProperty("--vf", this._vColor(t));
+    const top = this._el("div", "vr-ktop");
+    top.append(this._el("div", "vr-kname", g.display));
+    if (g.low) top.append(this._el("span", "vr-brand", "low"));
+    const amount = this._el("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : "empty");
+    if (g.packages.length > 1) amount.append(this._el("small", null, T` · ${g.packages.length} packages`));
     // Haltbarkeit: Balken leert sich in 14 Tagen, Farbe von grün nach rot
-    const halt = this._tbsp("div", "vr-keep");
-    const bal = this._tbsp("i"); bal.style.width = t === null ? "100%" : `${Math.max(4, Math.min(100, (t / 14) * 100))}%`;
+    const halt = this._el("div", "vr-keep");
+    const bal = this._el("i"); bal.style.width = t === null ? "100%" : `${Math.max(4, Math.min(100, (t / 14) * 100))}%`;
     halt.append(bal);
-    const bottom = this._tbsp("div", "vr-kunten");
-    bottom.append(this._tbsp("span", "small", t === null ? T("no expiry date") : t < 0 ? T("expired!") : t === 0 ? T("expires today") : t === 1 ? T("1 day left") : T`${t} days left`));
-    if (g.min) bottom.append(this._tbsp("span", "small", `mind. ${this._amount(g.min.amount, g.min.unit)}`));
+    const bottom = this._el("div", "vr-kbottom");
+    bottom.append(this._el("span", "small", t === null ? T("no expiry date") : t < 0 ? T("expired!") : t === 0 ? T("expires today") : t === 1 ? T("1 day left") : T`${t} days left`));
+    if (g.min) bottom.append(this._el("span", "small", `mind. ${this._amount(g.min.amount, g.min.unit)}`));
     k.append(top, amount, halt, bottom);
     if (this._may) {
-      const kn = this._tbsp("div", "vr-kn");
-      if (g.packages.length) kn.append(this._button("−", () => this._run(async () => { await this._api("bestand/out", { id: g.packages[0].id }); }), "vr-round"));
+      const kn = this._el("div", "vr-kn");
+      if (g.packages.length) kn.append(this._button("−", () => this._run(async () => { await this._api("stock/out", { id: g.packages[0].id }); }), "vr-round"));
       kn.append(this._button("⚑", () => this._show("min", { g }), "vr-round vr-min"));
       kn.lastChild.title = T("Minimum stock");
       k.append(kn);
@@ -1993,13 +1993,13 @@ class AppleFooodieCard extends HTMLElement {
 
   async _f_scan({ mode }) {
     const f = this._window(mode === "rein" ? T("Scan groceries in") : T("Scan used-up items"));
-    f.append(this._tbsp("div", "small", mode === "rein"
+    f.append(this._el("div", "small", mode === "rein"
       ? T("Photograph the barcode (close and sharp). Then pick the expiry date – the item goes on the shelf and is ticked off the shopping list.")
       : T("Photograph the barcode – the oldest package is taken out.")));
-    const choice = this._tbsp("input"); choice.type = "file"; choice.accept = "image/*"; choice.setAttribute("capture", "environment"); choice.hidden = true;
-    const code = this._tbsp("input", "input"); code.placeholder = T("… or type the barcode number"); code.inputMode = "numeric";
-    const status = this._tbsp("div", "small");
-    const z = this._tbsp("div", "row");
+    const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*"; choice.setAttribute("capture", "environment"); choice.hidden = true;
+    const code = this._el("input", "input"); code.placeholder = T("… or type the barcode number"); code.inputMode = "numeric";
+    const status = this._el("div", "small");
+    const z = this._el("div", "row");
     z.append(choice, this._button(T("📷 Photograph barcode"), () => choice.click(), "button blue"));
     f.append(z, code, this._button(T("Next"), () => go(code.value), "button"), status);
     const go = async (ean) => {
@@ -2007,7 +2007,7 @@ class AppleFooodieCard extends HTMLElement {
       if (ean.length < 8) { status.textContent = T("Not a valid barcode."); return; }
       status.textContent = T("Looking up product …");
       if (mode === "out") {
-        const r = await this._run(() => this._api("bestand/out", { ean }));
+        const r = await this._run(() => this._api("stock/out", { ean }));
         status.textContent = r ? T`Taken out: ${r.ingredient}${r.refilled ? T(" – below minimum stock, now on the shopping list") : ""}` : "";
         code.value = ""; return;
       }
@@ -2026,25 +2026,25 @@ class AppleFooodieCard extends HTMLElement {
 
   _f_check_in({ p, next }) {
     const f = this._window(p.known ? T("Known product") : p.name ? T("New product") : T("Add without barcode"));
-    if (p.source === "openfoodfacts" && !p.known) f.append(this._tbsp("div", "small", T("Details from Open Food Facts – please check briefly, the app remembers them.")));
-    if (p.ean && !p.name) f.append(this._tbsp("div", "hint", T`Barcode ${p.ean} is unknown – please enter it once, then the app knows it.`));
-    const field = (label, tbsp) => { const l = this._tbsp("label", "plan-row"); l.append(this._tbsp("span", "p-name", label), tbsp); f.append(l); return tbsp; };
-    const name = field(T("Product"), Object.assign(this._tbsp("input", "input"), { value: [p.brand, p.name].filter(Boolean).join(" ") || p.name || "", placeholder: T("e.g. UHT milk 3.5 %") }));
-    const ingredient = field(T("Ingredient"), Object.assign(this._tbsp("input", "input"), { value: p.ingredient || "", placeholder: T("e.g. milk (for recipes/shopping)") }));
-    const mz = this._tbsp("div", "row");
-    const amount = Object.assign(this._tbsp("input", "input"), { type: "number", value: p.amount || 1, min: 0, step: "any" });
+    if (p.source === "openfoodfacts" && !p.known) f.append(this._el("div", "small", T("Details from Open Food Facts – please check briefly, the app remembers them.")));
+    if (p.ean && !p.name) f.append(this._el("div", "hint", T`Barcode ${p.ean} is unknown – please enter it once, then the app knows it.`));
+    const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); f.append(l); return el; };
+    const name = field(T("Product"), Object.assign(this._el("input", "input"), { value: [p.brand, p.name].filter(Boolean).join(" ") || p.name || "", placeholder: T("e.g. UHT milk 3.5 %") }));
+    const ingredient = field(T("Ingredient"), Object.assign(this._el("input", "input"), { value: p.ingredient || "", placeholder: T("e.g. milk (for recipes/shopping)") }));
+    const mz = this._el("div", "row");
+    const amount = Object.assign(this._el("input", "input"), { type: "number", value: p.amount || 1, min: 0, step: "any" });
     const unit = this._segment([["g", "g"], ["ml", "ml"], ["stk", T("pcs")]], p.unit || "stk");
-    const count = Object.assign(this._tbsp("input", "input"), { type: "number", value: 1, min: 1, max: 24 }); count.style.maxWidth = "80px";
-    mz.append(amount, unit, this._tbsp("span", "small", "×"), count);
+    const count = Object.assign(this._el("input", "input"), { type: "number", value: 1, min: 1, max: 24 }); count.style.maxWidth = "80px";
+    mz.append(amount, unit, this._el("span", "small", "×"), count);
     field(T("Quantity"), mz);
-    const expiry = Object.assign(this._tbsp("input", "input"), { type: "date" });
+    const expiry = Object.assign(this._el("input", "input"), { type: "date" });
     const plus = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return this._iso(d); };
     expiry.value = plus(p.shelf_life_days || 7);
-    const chips = this._tbsp("div", "chips");
+    const chips = this._el("div", "chips");
     for (const [t, n] of [[T("+3 days"), 3], [T("+1 week"), 7], [T("+2 weeks"), 14], [T("+1 month"), 30], [T("+3 months"), 90], [T("+1 year"), 365]]) chips.append(this._button(t, () => { expiry.value = plus(n); }, "chip"));
     field(T("Best before"), expiry); f.append(chips);
     f.append(this._button(T("Add to stock"), async () => {
-      const r = await this._run(() => this._api("bestand", { ean: p.ean, brand: p.brand, name: name.value.trim(), ingredient: ingredient.value.trim(), amount: Number(amount.value),
+      const r = await this._run(() => this._api("stock", { ean: p.ean, brand: p.brand, name: name.value.trim(), ingredient: ingredient.value.trim(), amount: Number(amount.value),
         unit: unit.value, count: Number(count.value), expiry: expiry.value || null }));
       if (!r) return;
       this._message(`Eingebucht: ${name.value || r.ingredient}` + (r.struck ? T` – ticked off the shopping list (“${r.struck}”)` : ""));
@@ -2054,10 +2054,10 @@ class AppleFooodieCard extends HTMLElement {
 
   _f_min({ g }) {
     const f = this._window(T`Minimum stock: ${g.display}`);
-    f.append(this._tbsp("div", "small", T("If the stock falls below this, it goes on the shopping list automatically. 0 = no minimum.")));
-    const z = this._tbsp("div", "row");
+    f.append(this._el("div", "small", T("If the stock falls below this, it goes on the shopping list automatically. 0 = no minimum.")));
+    const z = this._el("div", "row");
     const e0 = (g.min && g.min.unit) || (g.total && g.total.unit) || "stk";
-    const amount = Object.assign(this._tbsp("input", "input"), { type: "number", value: g.min ? g.min.amount : 0, min: 0, step: "any" });
+    const amount = Object.assign(this._el("input", "input"), { type: "number", value: g.min ? g.min.amount : 0, min: 0, step: "any" });
     const unit = this._segment([["g", "g"], ["ml", "ml"], ["stk", T("pcs")]], e0);
     z.append(amount, unit); f.append(z);
     f.append(this._button(T("Save"), async () => {
@@ -2070,26 +2070,26 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T`Recipes with ${name}`);
     const r = (await this._api(`recipes_with/${encodeURIComponent(ingredient)}`)).recipes;
     if (r.length) {
-      const raster = this._tbsp("div", "raster");
+      const raster = this._el("div", "raster");
       for (const x of r) raster.append(this._tile(x));
       f.append(raster);
-    } else f.append(this._tbsp("div", "small", T("No recipe of your own with it.")));
+    } else f.append(this._el("div", "small", T("No recipe of your own with it.")));
     f.append(this._searchLeft(name));
   }
 
   async _f_move({ date }) {
     const [name] = this._dayName(date);
     const f = this._window(T`Move ${name} to …`);
-    f.append(this._tbsp("div", "small", T("If the day is already taken, the two days are swapped. Suggestions and votes move along.")));
-    const items = this._tbsp("div", "list");
+    f.append(this._el("div", "small", T("If the day is already taken, the two days are swapped. Suggestions and votes move along.")));
+    const items = this._el("div", "list");
     for (const t of this._plan.days) {
       if (t.date === date) continue;
       const [n, dat] = this._dayName(t.date);
       const g = t.suggestions.find((v) => v.id === t.winner);
-      const z = this._tbsp("button", "line");
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "v-name", `${n}, ${dat}`), this._tbsp("div", "meta", g ? T`swap with: ${g.title}` : "free"));
-      z.append(g ? this._imageBox(g, "mini") : this._tbsp("div", "mini empty-image", "–"), tx);
+      const z = this._el("button", "line");
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "v-name", `${n}, ${dat}`), this._el("div", "meta", g ? T`swap with: ${g.title}` : "free"));
+      z.append(g ? this._imageBox(g, "mini") : this._el("div", "mini empty-image", "–"), tx);
       z.addEventListener("click", () => this._move(date, t.date, !!t.suggestions.length));
       items.append(z);
     }
@@ -2101,17 +2101,17 @@ class AppleFooodieCard extends HTMLElement {
     if (ok) { this._to(); this._pending = after; this._render(); this._message(swapped ? T("Days swapped") : T("Moved")); }
   }
   // Am PC: Gericht auf einen anderen Tag ziehen
-  _draggable(tbsp, t) {
+  _draggable(el, t) {
     if (!this._may || this._c.size === "tv" || this._c.size === "calendar") return;
     if (t.suggestions.length) {
-      tbsp.draggable = true;
-      tbsp.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/essen-day", t.date); e.dataTransfer.effectAllowed = "move"; tbsp.classList.add("pulling"); });
-      tbsp.addEventListener("dragend", () => tbsp.classList.remove("pulling"));
+      el.draggable = true;
+      el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/essen-day", t.date); e.dataTransfer.effectAllowed = "move"; el.classList.add("pulling"); });
+      el.addEventListener("dragend", () => el.classList.remove("pulling"));
     }
-    tbsp.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/essen-day")) { e.preventDefault(); tbsp.classList.add("target"); } });
-    tbsp.addEventListener("dragleave", () => tbsp.classList.remove("target"));
-    tbsp.addEventListener("drop", (e) => {
-      e.preventDefault(); tbsp.classList.remove("target");
+    el.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/essen-day")) { e.preventDefault(); el.classList.add("target"); } });
+    el.addEventListener("dragleave", () => el.classList.remove("target"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault(); el.classList.remove("target");
       const author = e.dataTransfer.getData("text/essen-day");
       if (author && author !== t.date) this._move(author, t.date, !!t.suggestions.length);
     });
@@ -2135,14 +2135,14 @@ class AppleFooodieCard extends HTMLElement {
   }
   _window(title, o = {}) {
     const e = this.shadowRoot.querySelector(".level"); e.replaceChildren();
-    const hg = this._tbsp("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
+    const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
     this._scrollLock(hg);
-    const f = this._tbsp("div", "dialog");
-    const k = this._tbsp("div", "f-head"); k.append(this._tbsp("b", null, title));
-    const kn = this._tbsp("div", "row f-buttons");
+    const f = this._el("div", "dialog");
+    const k = this._el("div", "f-head"); k.append(this._el("b", null, title));
+    const kn = this._el("div", "row f-buttons");
     if (o.minimize) kn.append(this._button("–", () => this._minimize(hg, title), "closed"));
     kn.append(this._button("✕", () => this._to(), "closed")); k.append(kn);
-    const content = this._tbsp("div", "f-content");
+    const content = this._el("div", "f-content");
     f.append(k, content); hg.append(f); e.append(hg);
     return content;
   }
@@ -2155,15 +2155,15 @@ class AppleFooodieCard extends HTMLElement {
       if (e.touches.length > 1) return;                       // Zoomen mit zwei Fingern nicht stören
       const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
       const landscape = Math.abs(dx) > Math.abs(dy);
-      for (let tbsp of e.composedPath()) {
-        if (tbsp === hg) break;
-        if (!(tbsp instanceof Element)) continue;
-        const st = getComputedStyle(tbsp);
-        if (landscape && /(auto|scroll)/.test(st.overflowX) && tbsp.scrollWidth > tbsp.clientWidth + 1) {
-          if ((dx > 0 && tbsp.scrollLeft > 0) || (dx < 0 && tbsp.scrollLeft + tbsp.clientWidth < tbsp.scrollWidth - 1)) return;
+      for (let el of e.composedPath()) {
+        if (el === hg) break;
+        if (!(el instanceof Element)) continue;
+        const st = getComputedStyle(el);
+        if (landscape && /(auto|scroll)/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1) {
+          if ((dx > 0 && el.scrollLeft > 0) || (dx < 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1)) return;
         }
-        if (!landscape && /(auto|scroll)/.test(st.overflowY) && tbsp.scrollHeight > tbsp.clientHeight + 1) {
-          if ((dy > 0 && tbsp.scrollTop > 0) || (dy < 0 && tbsp.scrollTop + tbsp.clientHeight < tbsp.scrollHeight - 1)) return;
+        if (!landscape && /(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+          if ((dy > 0 && el.scrollTop > 0) || (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return;
         }
       }
       if (e.cancelable) e.preventDefault();
@@ -2175,10 +2175,10 @@ class AppleFooodieCard extends HTMLElement {
     h.replaceChildren();
     this.shadowRoot.querySelector(".level").replaceChildren();
     hg.hidden = true; h.append(hg);
-    const pill = this._tbsp("button", "minipille");
+    const pill = this._el("button", "mini-pill");
     const b = this._meter(); this._miniBar = b;
     b.put(...(this._lastState || [0, T("Not started yet – tap")]));
-    pill.append(this._tbsp("b", null, title), b.tbsp);
+    pill.append(this._el("b", null, title), b.el);
     pill.addEventListener("click", () => this._restore());
     h.append(pill);
     this._back = hg;
@@ -2196,20 +2196,20 @@ class AppleFooodieCard extends HTMLElement {
   }
   // Fortschrittsbalken: setze(prozent, text). Zwischen den Abfragen schleicht er langsam weiter, damit man sieht, dass es läuft.
   _meter() {
-    const tbsp = this._tbsp("div", "f-bar");
-    const spur = this._tbsp("div", "f-track"); const fill_up = this._tbsp("div", "f-fill"); spur.append(fill_up);
-    const tx = this._tbsp("div", "f-text"); tbsp.append(spur, tx);
+    const el = this._el("div", "f-bar");
+    const spur = this._el("div", "f-track"); const fill_up = this._el("div", "f-fill"); spur.append(fill_up);
+    const tx = this._el("div", "f-text"); el.append(spur, tx);
     let target = 0, now = 0;
     const paint = () => { fill_up.style.width = now.toFixed(1) + "%"; };
     let was = false;
     const t = setInterval(() => {
-      if (tbsp.isConnected) was = true;
-      else if (was && !tbsp.parentNode) { clearInterval(t); return; }      // Fenster zu: aufhören (minimiert hängt er noch im DOM)
+      if (el.isConnected) was = true;
+      else if (was && !el.parentNode) { clearInterval(t); return; }      // Fenster zu: aufhören (minimiert hängt er noch im DOM)
       if (target > 0 && target < 100 && now < Math.min(target + 12, 97)) { now += 0.4; paint(); }      // 0 = noch nicht gestartet: steht still
     }, 500);
-    return { tbsp, put: (p, text, error) => {
+    return { el, put: (p, text, error) => {
       target = p; now = Math.max(now, p); if (p >= 100) clearInterval(t); paint();
-      tx.textContent = text || ""; tbsp.classList.toggle("red", !!error); tbsp.classList.toggle("green", p >= 100 && !error);
+      tx.textContent = text || ""; el.classList.toggle("red", !!error); el.classList.toggle("green", p >= 100 && !error);
     } };
   }
   _state(p, text, error) {
@@ -2225,14 +2225,14 @@ class AppleFooodieCard extends HTMLElement {
   async _f_choose({ date, change }) {
     const [name] = this._dayName(date);
     const f = this._window(T`${change ? T("Different dish") : T("Dish")} for ${name}`);
-    const note = this._tbsp("input", "input"); note.placeholder = T("Why? (optional)");
+    const note = this._el("input", "input"); note.placeholder = T("Why? (optional)");
     if (change) f.append(note);
-    const term = this._tbsp("input", "input"); term.placeholder = T("Search recipes …"); f.append(term);
+    const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); f.append(term);
     let sameFixed = this._admin;
     if (this._admin) {
-      const l = this._tbsp("label", "row admin-choice"); const c = this._tbsp("input"); c.type = "checkbox"; c.checked = true;
+      const l = this._el("label", "row admin-choice"); const c = this._el("input"); c.type = "checkbox"; c.checked = true;
       c.addEventListener("change", () => { sameFixed = c.checked; });
-      l.append(c, this._tbsp("span", "small", T("📌 Fix right away (admin – no vote)"))); f.append(l);
+      l.append(c, this._el("span", "small", T("📌 Fix right away (admin – no vote)"))); f.append(l);
     }
     // 🤖 Die KI sucht ein anderes Gericht aus – „Warum?“ gilt dabei als Wunsch („Kein Fleisch“, „zu aufwendig“) und sie lernt daraus
     f.append(this._button(change ? T("🤖 AI: suggest something else") : T("🤖 AI: suggest a dish"), async () => {
@@ -2254,7 +2254,7 @@ class AppleFooodieCard extends HTMLElement {
       if (ok) { this._pending = date; this._to(); this._render(); }
     };
     // Aktivitäten (Reste, Essen gehen …) mit einem Tipp eintragen
-    const actRow = this._tbsp("div", "row act-choice"); f.append(actRow);
+    const actRow = this._el("div", "row act-choice"); f.append(actRow);
     this._api("activities").then((x) => {
       for (const ak of x.activities || []) {
         const b = this._button(`${ak.emoji || "📅"} ${ak.name}`, () => choose(ak.recipe_id), "button");
@@ -2263,16 +2263,16 @@ class AppleFooodieCard extends HTMLElement {
     }).catch(() => actRow.remove());
     let rz = null;
     const filter = this._filterBar(null, true, () => { if (rz) render_view(); });
-    const hint = this._tbsp("div", "small filter-hint");
-    f.append(filter.tbsp, hint);
-    const items = this._tbsp("div", "list choice-grid"); f.append(items);
+    const hint = this._el("div", "small filter-hint");
+    f.append(filter.el, hint);
+    const items = this._el("div", "list choice-grid"); f.append(items);
     rz = await this._recipes();
     const render_view = () => {
       items.replaceChildren();
       const fl = filter.apply_now(rz, term.value);
       hint.textContent = [`${fl.items.length} ${fl.items.length === 1 ? T("Recipe") : T("Recipes")}`, fl.hint].filter(Boolean).join(" · ");
       for (const r of fl.items.slice(0, 80)) {
-        const z = this._tbsp("button", "line choice-k"); z.append(this._imageBox(r, "mini"), this._tbsp("div", "v-name", r.title));
+        const z = this._el("button", "line choice-k"); z.append(this._imageBox(r, "mini"), this._el("div", "v-name", r.title));
         z.addEventListener("click", () => choose(r.id));
         items.append(z);
       }
@@ -2286,19 +2286,19 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._manual || this._manual.start !== this._plan.days[0].date) this._manual = { start: this._plan.days[0].date, choice: {} };
     const choice = this._manual.choice;
     const f = this._window(T("Make the plan yourself"));
-    f.append(this._tbsp("div", "small", T("Tap a day and choose a dish. The others approve the plan or suggest something else for single days.")));
-    const tab = this._tbsp("div", "list");
+    f.append(this._el("div", "small", T("Tap a day and choose a dish. The others approve the plan or suggest something else for single days.")));
+    const tab = this._el("div", "list");
     for (const t of this._plan.days) {
       const [name, date] = this._dayName(t.date);
       const g = t.suggestions.find((v) => v.id === t.winner);
       const fresh = choice[t.date];
-      const z = this._tbsp("button", "entry manual-row" + (fresh ? " aktiv" : ""));
-      z.append(fresh ? this._imageBox(fresh, "mini") : g ? this._imageBox(g, "mini") : this._tbsp("div", "mini empty-image", "＋"));
-      const tx = this._tbsp("div", "text");
-      tx.append(this._tbsp("div", "meta", `${name}, ${date}`), this._tbsp("div", "v-name", fresh ? fresh.title : g ? g.title : "free"));
-      if (!fresh && g) tx.append(this._tbsp("div", "meta", T("stays as planned")));
-      if (fresh) tx.append(this._tbsp("div", "meta", T("newly chosen")));
-      z.append(tx, this._tbsp("div", "arrow", "›"));
+      const z = this._el("button", "entry manual-row" + (fresh ? " active" : ""));
+      z.append(fresh ? this._imageBox(fresh, "mini") : g ? this._imageBox(g, "mini") : this._el("div", "mini empty-image", "＋"));
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "meta", `${name}, ${date}`), this._el("div", "v-name", fresh ? fresh.title : g ? g.title : "free"));
+      if (!fresh && g) tx.append(this._el("div", "meta", T("stays as planned")));
+      if (fresh) tx.append(this._el("div", "meta", T("newly chosen")));
+      z.append(tx, this._el("div", "arrow", "›"));
       z.addEventListener("click", () => this._show("manual_choice", { date: t.date }));
       tab.append(z);
     }
@@ -2319,19 +2319,19 @@ class AppleFooodieCard extends HTMLElement {
     const g = t && t.suggestions.find((v) => v.id === t.winner);
     const back = () => this._show("manual");
     f.append(this._button(g ? T`Stays as planned: ${g.title}` : T("Leave free"), () => { delete this._manual.choice[date]; back(); }, "button wide"));
-    const term = this._tbsp("input", "input"); term.placeholder = T("Search recipes …"); f.append(term);
+    const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); f.append(term);
     let rz = null;
     const filter = this._filterBar(null, true, () => { if (rz) render_view(); });
-    const hint = this._tbsp("div", "small filter-hint");
-    const raster = this._tbsp("div", "raster small-grid"); f.append(filter.tbsp, hint, raster);
+    const hint = this._el("div", "small filter-hint");
+    const raster = this._el("div", "raster small-grid"); f.append(filter.el, hint, raster);
     rz = await this._recipes();
     const render_view = () => {
       raster.replaceChildren();
       const fl = filter.apply_now(rz, term.value);
       hint.textContent = [`${fl.items.length} ${fl.items.length === 1 ? T("Recipe") : T("Recipes")}`, fl.hint].filter(Boolean).join(" · ");
       for (const r of fl.items) {
-        const k = this._tbsp("button", "tile tile-button");
-        k.append(this._imageBox(r, "tile-image"), this._tbsp("div", "kname", r.title));
+        const k = this._el("button", "tile tile-button");
+        k.append(this._imageBox(r, "tile-image"), this._el("div", "kname", r.title));
         k.addEventListener("click", () => { this._manual.choice[date] = r; back(); });
         raster.append(k);
       }
@@ -2346,7 +2346,7 @@ class AppleFooodieCard extends HTMLElement {
     f.classList.add("import");
     this._lastState = null;
     // Link-Feld: einzeilig, wächst mit; „▾“ klappt es für viele Links auf (dann ein Link pro Zeile, Enter = neue Zeile)
-    const url = this._tbsp("textarea", "input link-field"); url.rows = 1; url.spellcheck = false;
+    const url = this._el("textarea", "input link-field"); url.rows = 1; url.spellcheck = false;
     url.placeholder = T("Paste a recipe link"); url.title = T("Separate several links with spaces, or use ▾ for one per line");
     let openEl = false;
     const fit = () => { url.style.height = "auto"; url.style.height = Math.min(url.scrollHeight + 2, 260) + "px"; };
@@ -2360,21 +2360,21 @@ class AppleFooodieCard extends HTMLElement {
     url.addEventListener("input", fit);
     url.addEventListener("paste", () => setTimeout(() => { if (/\s\S/.test(url.value.trim()) && !openEl) fold.click(); fit(); }, 0));
     const go = this._button(T("Import"), () => start(), "button blue");
-    const z = this._tbsp("div", "row link-row"); z.append(url, fold, go); f.append(z);
-    const self = this._tbsp("div", "row");
-    self.append(this._tbsp("span", "small", T("No link, no photo? Family recipe or from memory:")),
+    const z = this._el("div", "row link-row"); z.append(url, fold, go); f.append(z);
+    const self = this._el("div", "row");
+    self.append(this._el("span", "small", T("No link, no photo? Family recipe or from memory:")),
       this._button(T("✍️ Write it yourself"), () => this._show("self"), "button"));
-    const lz = this._tbsp("div", "row");
-    lz.append(this._tbsp("span", "small", T("Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.")));
+    const lz = this._el("div", "row");
+    lz.append(this._el("span", "small", T("Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.")));
     f.append(lz);
-    const text = this._tbsp("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
+    const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // Fotos (Kochbuch) und PDFs – Hochladen nur in der Seitenleiste (über das Dashboard wären die Dateien zu groß)
     let files = [];
-    const fz = this._tbsp("div", "row");
-    const dinfo = this._tbsp("span", "small");
+    const fz = this._el("div", "row");
+    const dinfo = this._el("span", "small");
     if (this._c.direct) {
-      const choice = this._tbsp("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
+      const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
         dinfo.textContent = T("Preparing …");
         try { files = await Promise.all([...choice.files].slice(0, 8).map((d) => this._fileRead(d))); }
@@ -2387,7 +2387,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     f.append(fz);
     f.append(self);
-    const off = this._tbsp("div"); f.append(off);
+    const off = this._el("div"); f.append(off);
     // Enter startet; aufgeklappt gibt Enter eine neue Zeile (Starten dann mit Strg+Enter oder dem Knopf)
     url.addEventListener("keydown", (e) => { if (e.key === "Enter" && (!openEl || e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } });
     url.focus();
@@ -2398,7 +2398,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!url.value.trim() && !t && !files.length) return;
       go.disabled = true;
       this._importBar = this._meter();
-      off.replaceChildren(this._importBar.tbsp, this._tbsp("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
+      off.replaceChildren(this._importBar.el, this._el("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
         : T("With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.")));
       this._state(files.length ? 3 : 2, files.length ? T("Uploading …") : T("Starting …"));
       let r = await this._run(() => this._api("import", { url: url.value.trim(), text: t, files, anyway }), false);
@@ -2406,8 +2406,8 @@ class AppleFooodieCard extends HTMLElement {
         const old = r.already_there; r = null;
         go.disabled = false; this._lastState = null; this._importBar = null;
         if (this._back) this._restore();
-        const z = this._tbsp("div", "row");
-        z.append(this._tbsp("span", null, T`Already there: “${old.title}”`),
+        const z = this._el("div", "row");
+        z.append(this._el("span", null, T`Already there: “${old.title}”`),
           this._button(T("View"), () => this._show("recipe", { id: old.id }), "button blue"),
           this._button(T("Import again anyway"), () => start(true), "button"));
         off.replaceChildren(z);
@@ -2423,7 +2423,7 @@ class AppleFooodieCard extends HTMLElement {
         let j; try { j = await this._api(`import/${r.job}`); } catch (e) { return; }
         if (j.status === "error") {
           clearInterval(this._ipoll); go.disabled = false; this._state(100, T("Didn't work – tap"), true);
-          off.replaceChildren(this._tbsp("div", "hint", T("Didn't work: ") + j.error));
+          off.replaceChildren(this._el("div", "hint", T("Didn't work: ") + j.error));
         } else if (j.status === "done") {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
@@ -2444,13 +2444,13 @@ class AppleFooodieCard extends HTMLElement {
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false }), false);
     if (!r) { go.disabled = false; return; }
     this._importBar = this._meter();
-    off.replaceChildren(this._tbsp("h4", null, T`${left.length} links`), this._importBar.tbsp);
+    off.replaceChildren(this._el("h4", null, T`${left.length} links`), this._importBar.el);
     this._state(1, T`0 of ${r.jobs.length} done`);
-    const items = this._tbsp("div", "list"); off.append(items);
-    for (const n of r.already_there) items.append(this._tbsp("div", "small", `↺ schon vorhanden: ${n}`));
-    for (const f of r.error) items.append(this._tbsp("div", "small", `✗ ${f}`));
+    const items = this._el("div", "list"); off.append(items);
+    for (const n of r.already_there) items.append(this._el("div", "small", `↺ schon vorhanden: ${n}`));
+    for (const f of r.error) items.append(this._el("div", "small", `✗ ${f}`));
     const lines = {};
-    for (const j of r.jobs) { lines[j] = this._tbsp("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
+    for (const j of r.jobs) { lines[j] = this._el("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
     if (!r.jobs.length) { go.disabled = false; return; }
     clearInterval(this._ipoll);
     this._ipoll = setInterval(async () => {
@@ -2461,7 +2461,7 @@ class AppleFooodieCard extends HTMLElement {
         total += x.status === "done" || x.status === "error" ? 100 : (x.progress || 0);
         if (x.status === "done") { ok++; z.textContent = `✓ ${(x.recipe && x.recipe.title) || x.url}`; z.className = "v-name"; }
         else if (x.status === "error") z.textContent = `✗ ${x.url} – ${x.error || T("Error")}`;
-        else { pending++; z.textContent = `${x.status === "runs" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
+        else { pending++; z.textContent = `${x.status === "running" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
       }
       const done = r.jobs.length - pending;
       this._state(Math.max(1, total / r.jobs.length), pending ? T`${done} of ${r.jobs.length} done` : T`${ok} of ${r.jobs.length} imported – tap`, !pending && ok < r.jobs.length);
@@ -2489,7 +2489,7 @@ class AppleFooodieCard extends HTMLElement {
 
   _recipeView(target, r, newDraw) {
     newDraw = newDraw || ((n) => { target.replaceChildren(); this._recipeView(target, n); });
-    const imageSpace = this._tbsp("div", "image-slot");
+    const imageSpace = this._el("div", "image-slot");
     const imageShow = () => {
       imageSpace.replaceChildren();
       if (r.image) imageSpace.append(this._imageBox(r, "detail-image", true));
@@ -2497,7 +2497,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     imageShow();
     target.append(imageSpace);
-    const buttons = this._tbsp("div", "row");
+    const buttons = this._el("div", "row");
     if ((r.steps || []).length && r.id && r.status !== "preview") buttons.append(this._button(T("👩‍🍳 Cooking mode – step by step"), () => this._cooking_mode(r), "button blue"));
     if (r.id && this._may) buttons.append(this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button"));
     if (r.id) buttons.append(this._button(T("🖨 Print"), () => this._print(r), "button"));
@@ -2520,24 +2520,24 @@ class AppleFooodieCard extends HTMLElement {
     const spr = r.id && this._may && r.status !== "preview" ? fooodieRecipeLanguage(r) : "";
     if (spr && spr !== FOOODIE_LANGUAGE) {
       // Rezept in einer anderen Sprache: Übersetzung anbieten (Editor – erst „Speichern“ übernimmt sie)
-      const h = this._tbsp("div", "small", T("This recipe looks like it is in {0}.", fooodieLanguageName(spr)) + " ");
+      const h = this._el("div", "small", T("This recipe looks like it is in {0}.", fooodieLanguageName(spr)) + " ");
       h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, newDraw, true), "button small ai"));
       target.append(h);
     }
     const meta = [r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
-    if (meta) target.append(this._tbsp("div", "small", meta));
+    if (meta) target.append(this._el("div", "small", meta));
     if (r.id && r.status !== "preview") target.append(this._classification(r));
     if (r.id && r.status !== "preview" && this._admin) target.append(this._filterTags(r));
-    if (r.hint) target.append(this._tbsp("div", "hint", r.hint));
-    const zkopf = this._tbsp("div", "row i-head"); zkopf.append(this._tbsp("h4", null, T("Ingredients")));
-    const ul = this._tbsp("ul");
+    if (r.hint) target.append(this._el("div", "hint", r.hint));
+    const zkopf = this._el("div", "row i-head"); zkopf.append(this._el("h4", null, T("Ingredients")));
+    const ul = this._el("ul");
     const fill = (f) => {
       ul.replaceChildren();
       for (const z of r.ingredients) {
         if (this._about(z)) { ul.append(this._zLi(z, f)); continue; }
-        const li = this._tbsp("li", null, this._scale(z, f));
+        const li = this._el("li", null, this._scale(z, f));
         const kind = this._myHits(z);
-        if (kind) { li.classList.add(kind === "allergy" ? "allergy" : "magnicht"); li.title = kind === "allergy" ? T("Your allergy/intolerance") : T("You don't like this"); li.append(this._tbsp("span", "brand", kind === "allergy" ? T(" ⚠ your allergy") : T(" · you don't like this"))); }
+        if (kind) { li.classList.add(kind === "allergy" ? "allergy" : "dislike"); li.title = kind === "allergy" ? T("Your allergy/intolerance") : T("You don't like this"); li.append(this._el("span", "brand", kind === "allergy" ? T(" ⚠ your allergy") : T(" · you don't like this"))); }
         ul.append(li);
       }
     };
@@ -2545,20 +2545,20 @@ class AppleFooodieCard extends HTMLElement {
     if (r.id && r.ingredients.length) zkopf.append(this._portionsChoice(r, fill));
     fill(r.id ? this._factor(r) : 1);
     target.append(zkopf, ul);
-    target.append(this._tbsp("h4", null, T("Method")));
-    const ol = this._tbsp("ol");
+    target.append(this._el("h4", null, T("Method")));
+    const ol = this._el("ol");
     r.steps.forEach((s, i) => {
-      const li = this._tbsp("li", null, s);
+      const li = this._el("li", null, s);
       const b = this._remembered("cook_images", true) && this._stepImage(r, i, false);
       if (b) { b.classList.add("small"); li.append(b); }
       ol.append(li);
     });
     target.append(ol);
-    if (r.source) { const a = this._tbsp("a", "link", T("Open original page ↗")); a.href = r.source; a.target = "_blank"; a.rel = "noopener"; target.append(a); }
+    if (r.source) { const a = this._el("a", "link", T("Open original page ↗")); a.href = r.source; a.target = "_blank"; a.rel = "noopener"; target.append(a); }
     if (r.id && r.status !== "preview") {
-      target.append(this._tbsp("h4", null, T("Notes & comments")));
-      const box = this._tbsp("div");
-      const reveal = () => { box.replaceChildren(this._notes(r, undefined, reveal)); if (!(r.comments || []).length && !this._may) box.append(this._tbsp("div", "small", T("No notes yet."))); };
+      target.append(this._el("h4", null, T("Notes & comments")));
+      const box = this._el("div");
+      const reveal = () => { box.replaceChildren(this._notes(r, undefined, reveal)); if (!(r.comments || []).length && !this._may) box.append(this._el("div", "small", T("No notes yet."))); };
       reveal();
       target.append(box);
     }
@@ -2569,12 +2569,12 @@ class AppleFooodieCard extends HTMLElement {
     const NAMES_E = { kind: { main: T("Main dish"), sweet: T("Cake/dessert"), side: T("Side/bread/dip"), breakfast: T("Breakfast"), snack: "Snack", other: T("Other") },
       effort: { simple: T("easy"), medium: T("medium"), elaborate: T("elaborate") }, cost: { cheap: T("cheap"), medium: T("medium"), expensive: T("expensive") } };
     const BEFORE = { kind: "", effort: T("Effort: "), cost: T("Cost: ") };
-    if (!this._may) return this._tbsp("div", "small", ["kind", "effort", "cost"].filter((k) => r[k]).map((k) => BEFORE[k] + NAMES_E[k][r[k]]).join(" · "));
-    const z = this._tbsp("div", "row classification");
+    if (!this._may) return this._el("div", "small", ["kind", "effort", "cost"].filter((k) => r[k]).map((k) => BEFORE[k] + NAMES_E[k][r[k]]).join(" · "));
+    const z = this._el("div", "row classification");
     for (const k of ["kind", "effort", "cost"]) {
-      const s = this._tbsp("select", "input");
+      const s = this._el("select", "input");
       s.title = T("For the AI plan – once set by hand, the AI won't change it");
-      for (const [w, n] of Object.entries(NAMES_E[k])) { const o = this._tbsp("option", null, BEFORE[k] + n); o.value = w; s.append(o); }
+      for (const [w, n] of Object.entries(NAMES_E[k])) { const o = this._el("option", null, BEFORE[k] + n); o.value = w; s.append(o); }
       s.value = r[k] || "";
       s.addEventListener("change", async () => {
         const x = await this._run(() => this._api("recipes/classification", { id: r.id, [k]: s.value }), false);
@@ -2588,29 +2588,29 @@ class AppleFooodieCard extends HTMLElement {
   // Rezept korrigieren: Titel, Portionen, Zeit, Quelle, Zutaten (eine pro Zeile), Schritte (einer pro Zeile)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
-    target.replaceChildren(this._tbsp("h3", null, newCreate ? T("New recipe") : T("Edit recipe")));
+    target.replaceChildren(this._el("h3", null, newCreate ? T("New recipe") : T("Edit recipe")));
     // 🌐 Übersetzen: die KI trägt die Übersetzung hier ein – gespeichert wird erst mit „Save“
-    const trLine = this._tbsp("div", "row");
+    const trLine = this._el("div", "row");
     const trButton = this._button(T("🌐 Translate into my language"), () => {}, "button ai"); trButton.type = "button";
     trButton.title = T("The AI translates title, ingredients and steps into {0}. Check it, then save.", fooodieLanguageName(FOOODIE_LANGUAGE));
-    const trStatus = this._tbsp("span", "small");
+    const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
-    const field = (label, tbsp) => { const l = this._tbsp("label", "plan-row"); l.append(this._tbsp("span", "p-name", label), tbsp); target.append(l); return tbsp; };
-    const title = field(T("Title"), Object.assign(this._tbsp("input", "input"), { value: r.title || "" }));
-    const numbers = this._tbsp("div", "row");
-    const servings = Object.assign(this._tbsp("input", "input"), { type: "number", min: 1, max: 40, value: r.servings || "", placeholder: T("Servings") });
-    const minutes = Object.assign(this._tbsp("input", "input"), { type: "number", min: 0, value: r.minutes || "", placeholder: T("Minutes") });
-    numbers.append(servings, this._tbsp("span", "small", T("Servings")), minutes, this._tbsp("span", "small", T("min")));
+    const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); target.append(l); return el; };
+    const title = field(T("Title"), Object.assign(this._el("input", "input"), { value: r.title || "" }));
+    const numbers = this._el("div", "row");
+    const servings = Object.assign(this._el("input", "input"), { type: "number", min: 1, max: 40, value: r.servings || "", placeholder: T("Servings") });
+    const minutes = Object.assign(this._el("input", "input"), { type: "number", min: 0, value: r.minutes || "", placeholder: T("Minutes") });
+    numbers.append(servings, this._el("span", "small", T("Servings")), minutes, this._el("span", "small", T("min")));
     field(T("Servings & time"), numbers);
-    const source = field(T("Source"), Object.assign(this._tbsp("input", "input"), { value: r.source || "", placeholder: newCreate ? T("e.g. Grandma's cookbook or https://… (optional)") : T("https://… (optional)") }));
+    const source = field(T("Source"), Object.assign(this._el("input", "input"), { value: r.source || "", placeholder: newCreate ? T("e.g. Grandma's cookbook or https://… (optional)") : T("https://… (optional)") }));
     // Zutaten einzeln: ein Feld je Zutat, Enter legt das nächste an, Einfügen mehrerer Zeilen verteilt sie auf Felder
-    target.append(this._tbsp("h4", null, T("Ingredients")));
-    target.append(this._tbsp("div", "small editor-help", T("One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.")));
-    const zliste = this._tbsp("div", "ingredient-list");
+    target.append(this._el("h4", null, T("Ingredients")));
+    target.append(this._el("div", "small editor-help", T("One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.")));
+    const zliste = this._el("div", "ingredient-list");
     const lineNew = (value, after) => {
-      const row = this._tbsp("div", "ingredient-row");
-      const inp = Object.assign(this._tbsp("input", "input"), { value: value || "", placeholder: T("e.g. 500 g potatoes") });
+      const row = this._el("div", "ingredient-row");
+      const inp = Object.assign(this._el("input", "input"), { value: value || "", placeholder: T("e.g. 500 g potatoes") });
       const away = this._button("✕", () => { row.remove(); if (!zliste.children.length) lineNew(""); });
       away.className = "g-away"; away.title = T("Remove ingredient"); away.type = "button";
       inp.addEventListener("keydown", (ev) => {
@@ -2638,12 +2638,12 @@ class AppleFooodieCard extends HTMLElement {
     zplus.type = "button";
     target.append(zliste, zplus);
     const ingredientsRead = () => [...zliste.querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
-    target.append(this._tbsp("h4", null, T("Method")));
-    target.append(this._tbsp("div", "small editor-help", T("Each step on its own line – press Enter for the next step.")));
-    const sch = this._tbsp("textarea", "input editor"); sch.value = (r.steps || []).join("\n");
+    target.append(this._el("h4", null, T("Method")));
+    target.append(this._el("div", "small editor-help", T("Each step on its own line – press Enter for the next step.")));
+    const sch = this._el("textarea", "input editor"); sch.value = (r.steps || []).join("\n");
     if (newCreate) sch.placeholder = T("Peel and dice the potatoes.\nSauté the onion in oil …"); sch.rows = Math.min(16, Math.max(6, (r.steps || []).length * 2));
     target.append(sch);
-    const z = this._tbsp("div", "row bottom");
+    const z = this._el("div", "row bottom");
     z.append(this._button(T("Save"), async () => {
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
@@ -2670,12 +2670,12 @@ class AppleFooodieCard extends HTMLElement {
 
   // Bild nachträglich setzen: Datei/Foto hochladen oder Bild-Link
   _imageField(r, done) {
-    const w = this._tbsp("div", "image-field");
+    const w = this._el("div", "image-field");
     const openEl = this._button(r.image ? T("🖼 Change picture") : T("🖼 Add picture"), () => { openEl.hidden = true; form.hidden = false; }, "button");
-    const form = this._tbsp("div", "bildform"); form.hidden = true;
-    const choice = this._tbsp("input"); choice.type = "file"; choice.accept = "image/*"; choice.hidden = true;
-    const link = this._tbsp("input", "input"); link.placeholder = T("… or paste an image link (right-click the image → copy image address)"); link.type = "url";
-    const status = this._tbsp("span", "small");
+    const form = this._el("div", "image-shape"); form.hidden = true;
+    const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*"; choice.hidden = true;
+    const link = this._el("input", "input"); link.placeholder = T("… or paste an image link (right-click the image → copy image address)"); link.type = "url";
+    const status = this._el("span", "small");
     const send = async (data) => {
       status.textContent = T("Loading picture …");
       const x = await this._run(() => this._api(`recipe/${r.id}/image`, data), false);
@@ -2691,7 +2691,7 @@ class AppleFooodieCard extends HTMLElement {
       try { send({ data: (await this._fileRead(choice.files[0])).data }); }
       catch (e) { this._message(T("Could not read the picture: ") + e.message, true); }
     });
-    const z = this._tbsp("div", "row");
+    const z = this._el("div", "row");
     z.append(choice, this._button(T("📷 Photo / file"), () => choice.click(), "button"), link,
       this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"), status);
     form.append(z);
@@ -2716,18 +2716,18 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _preview(target, r) {
-    target.replaceChildren(this._tbsp("h3", null, r.title));
+    target.replaceChildren(this._el("h3", null, r.title));
     this._recipeView(target, r, (fresh) => this._preview(target, fresh));
     const sp = fooodieRecipeLanguage(r);
     if (this._may && r.id && sp && sp !== FOOODIE_LANGUAGE) {
       // Rezept aus einer anderen Sprache importiert: Übersetzung anbieten (nur auf Wunsch)
-      const h = this._tbsp("div", "hint", T("This recipe looks like it is in {0}.", fooodieLanguageName(sp)) + " ");
+      const h = this._el("div", "hint", T("This recipe looks like it is in {0}.", fooodieLanguageName(sp)) + " ");
       h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, (fresh) => this._preview(target, fresh), true), "button ai"));
       target.firstChild.after(h);
     }
-    const z = this._tbsp("div", "row bottom");
-    z.append(this._button(T("✓ Accept"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/uebernehmen`, {}))) { this._rz = null; this._to(); this._message(T("Recipe saved")); } }, "button blue"),
-      this._button(T("Discard"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/verwerfen`, {}))) this._to(); }, "button"));
+    const z = this._el("div", "row bottom");
+    z.append(this._button(T("✓ Accept"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) { this._rz = null; this._to(); this._message(T("Recipe saved")); } }, "button blue"),
+      this._button(T("Discard"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/discard`, {}))) this._to(); }, "button"));
     target.append(z);
   }
 
@@ -2744,16 +2744,16 @@ class AppleFooodieCard extends HTMLElement {
     this._swipeOpen = true; this._swipeSeen = this._swipeSeen || new Set();
     const f = this._window(T("Vote on the meal plan"));
     f.classList.add("swipe");
-    const counter = this._tbsp("div", "small w-counter");
-    const stack = this._tbsp("div", "w-stack");
-    const buttons = this._tbsp("div", "w-buttons");
-    const help = this._tbsp("div", "small w-help", T("Swipe: right 👍 · left 👎 · up ⭐ must-have"));
+    const counter = this._el("div", "small w-counter");
+    const stack = this._el("div", "w-stack");
+    const buttons = this._el("div", "w-buttons");
+    const help = this._el("div", "small w-help", T("Swipe: right 👍 · left 👎 · up ⭐ must-have"));
     f.append(counter, stack, buttons, help);
     let i = 0, yes = 0;
     const done = () => {
       this._swipeOpen = false;
-      stack.replaceChildren(this._tbsp("div", "w-done", "🎉"), this._tbsp("h3", null, T("Done – thanks!")),
-        this._tbsp("div", "small", T`${cards.length} dishes rated, ${yes} of them 👍.`));
+      stack.replaceChildren(this._el("div", "w-done", "🎉"), this._el("h3", null, T("Done – thanks!")),
+        this._el("div", "small", T`${cards.length} dishes rated, ${yes} of them 👍.`));
       buttons.replaceChildren(this._button(T("To the plan"), () => { this._to(); this._ts = 0; this._load(); }, "button blue"));
       counter.textContent = ""; help.hidden = true;
     };
@@ -2762,15 +2762,15 @@ class AppleFooodieCard extends HTMLElement {
       const k = cards[i];
       counter.textContent = T`${i + 1} of ${cards.length}` + (author ? T` · sent by ${this._before(author)}` : "");
       const [day, date] = this._dayName(k.date);
-      const card = this._tbsp("div", "w-card");
+      const card = this._el("div", "w-card");
       const image = this._imageBox(k, "w-image", true);
-      const brand = { yes: this._tbsp("div", "w-brand yes", "👍"), no: this._tbsp("div", "w-brand no", "👎"), must: this._tbsp("div", "w-brand top", "⭐") };
-      const tx = this._tbsp("div", "w-text");
-      tx.append(this._tbsp("div", "w-day", `${day} · ${date}`), this._tbsp("div", "w-title", k.title));
+      const brand = { yes: this._el("div", "w-brand yes", "👍"), no: this._el("div", "w-brand no", "👎"), must: this._el("div", "w-brand top", "⭐") };
+      const tx = this._el("div", "w-text");
+      tx.append(this._el("div", "w-day", `${day} · ${date}`), this._el("div", "w-title", k.title));
       const meta = [k.minutes ? T`${k.minutes} min` : "", k.source === "ai" ? T("✨ AI plan") : T`by ${this._before(k.author || "")}`,
         k.for_it.length ? `👍 ${k.for_it.map((n) => this._before(n)).join(", ")}` : "", k.other ? T`+${k.other} other suggestions` : ""].filter(Boolean);
-      tx.append(this._tbsp("div", "small", meta.join(" · ")));
-      if (k.note) tx.append(this._tbsp("div", "small", `„${k.note}“`));
+      tx.append(this._el("div", "small", meta.join(" · ")));
+      if (k.note) tx.append(this._el("div", "small", `„${k.note}“`));
       const view = this._button(T("View recipe"), () => this._recipeShort(k.recipe_id), "link");
       tx.append(view);
       card.append(image, brand.yes, brand.no, brand.must, tx);
@@ -2813,9 +2813,9 @@ class AppleFooodieCard extends HTMLElement {
   // Rezept kurz über den Karten ansehen (Wisch-Fenster bleibt darunter erhalten)
   async _recipeShort(id) {
     const r = await this._api(`recipe/${id}`);
-    const h = this._tbsp("div", "hg top"); const f = this._tbsp("div", "dialog");
-    const k = this._tbsp("div", "f-head"); k.append(this._tbsp("b", null, r.title), this._button("✕", () => h.remove(), "closed"));
-    const content = this._tbsp("div", "f-content"); f.append(k, content); h.append(f);
+    const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
+    const k = this._el("div", "f-head"); k.append(this._el("b", null, r.title), this._button("✕", () => h.remove(), "closed"));
+    const content = this._el("div", "f-content"); f.append(k, content); h.append(f);
     h.addEventListener("click", (e) => { if (e.target === h) h.remove(); });
     this.shadowRoot.querySelector(".level").append(h);
     this._recipeView(content, r);
@@ -2883,16 +2883,16 @@ class AppleFooodieCard extends HTMLElement {
   async _f_review() {
     const f = this._window(T("To review"));
     const rz = (await this._api("rezepte?status=vorschau,ohne_quelle,import_fehler")).recipes;
-    f.append(this._tbsp("div", "small", T("Freshly imported (preview), without source, or re-import failed. Tap to view.")));
-    const items = this._tbsp("div", "list");
+    f.append(this._el("div", "small", T("Freshly imported (preview), without source, or re-import failed. Tap to view.")));
+    const items = this._el("div", "list");
     for (const r of rz) {
-      const z = this._tbsp("button", "line");
-      const tx = this._tbsp("div", "text"); tx.append(this._tbsp("div", "v-name", r.title), this._tbsp("div", "meta", r.hint || ({ preview: T("Preview") })[r.status] || ""));
+      const z = this._el("button", "line");
+      const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", r.title), this._el("div", "meta", r.hint || ({ preview: T("Preview") })[r.status] || ""));
       z.append(this._imageBox(r, "mini"), tx);
       z.addEventListener("click", async () => { const v = await this._run(() => this._api(`recipe/${r.id}`), false); if (!v) return; const ff = this._window(v.title); this._preview(ff, v); });
       items.append(z);
     }
-    if (!rz.length) items.append(this._tbsp("div", "small", T("All reviewed.")));
+    if (!rz.length) items.append(this._el("div", "small", T("All reviewed.")));
     f.append(items);
   }
 
@@ -2901,25 +2901,25 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T("Shopping list"));
     const z0 = { start: this._start || undefined, days: this._days() };
     const st = this._shoppingState = o.back && this._shoppingState ? this._shoppingState : { daysOff: new Set(), ingredientOff: new Set() };
-    f.append(this._tbsp("div", "small", T("Step 1 of 2: Which dishes should go on the shopping list? Deselected ones come back next time.")));
-    const items = this._tbsp("div", "einkaufwahl"); f.append(items);
-    items.append(this._tbsp("div", "small", T("Loading dishes …")));
+    f.append(this._el("div", "small", T("Step 1 of 2: Which dishes should go on the shopping list? Deselected ones come back next time.")));
+    const items = this._el("div", "shop-choice"); f.append(items);
+    items.append(this._el("div", "small", T("Loading dishes …")));
     const ans = await this._api("shopping", { present: [], ...z0, only_days: true });
     const k = ans.days, already = ans.already || [];
     if (!st.retry) st.retry = new Set();           // schon übernommene Tage, die trotzdem noch einmal drauf sollen
     const chosen = () => [...k.map((t) => t.date).filter((d) => !st.daysOff.has(d)), ...already.map((t) => t.date).filter((d) => st.retry.has(d))];
     const next = this._button(T("Next →"), () => this._show("shopping2", { days_choice: chosen() }), "button wide blue");
     const line = (t, isOn, apply) => {
-      const z = this._tbsp("label", "choice-row");
-      const cb = this._tbsp("input"); cb.type = "checkbox"; cb.checked = isOn;
+      const z = this._el("label", "choice-row");
+      const cb = this._el("input"); cb.type = "checkbox"; cb.checked = isOn;
       cb.addEventListener("change", () => { apply(cb.checked); paint(); });
       const [name, dat] = this._dayName(t.date);
-      z.append(cb, this._tbsp("span", "choice-text", t.title), this._tbsp("span", "small", `${name}, ${dat}`));
+      z.append(cb, this._el("span", "choice-text", t.title), this._el("span", "small", `${name}, ${dat}`));
       return z;
     };
     const paint = () => {
-      items.replaceChildren(this._tbsp("h4", null, T("Dishes")));
-      if (!k.length) { items.append(this._tbsp("div", "small", already.length ? T("No new dishes.") : T("No dishes in this period."))); }
+      items.replaceChildren(this._el("h4", null, T("Dishes")));
+      if (!k.length) { items.append(this._el("div", "small", already.length ? T("No new dishes.") : T("No dishes in this period."))); }
       else {
         const all = this._button(st.daysOff.size ? T("Select all") : T("None"), () => {
           if (st.daysOff.size) st.daysOff.clear(); else k.forEach((t) => st.daysOff.add(t.date));
@@ -2929,8 +2929,8 @@ class AppleFooodieCard extends HTMLElement {
         for (const t of k) items.append(line(t, !st.daysOff.has(t.date), (isOn) => { if (isOn) st.daysOff.delete(t.date); else st.daysOff.add(t.date); }));
       }
       if (already.length) {
-        items.append(this._tbsp("h4", null, T("Already put on the list once")));
-        items.append(this._tbsp("div", "small", T("List cleared or something missing? Tick it – then the dish goes on again.")));
+        items.append(this._el("h4", null, T("Already put on the list once")));
+        items.append(this._el("div", "small", T("List cleared or something missing? Tick it – then the dish goes on again.")));
         const allS = this._button(already.every((t) => st.retry.has(t.date)) ? T("None") : T("Select all"), () => {
           if (already.every((t) => st.retry.has(t.date))) st.retry.clear(); else already.forEach((t) => st.retry.add(t.date));
           paint();
@@ -2950,13 +2950,13 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T("Shopping list"));
     const st = this._shoppingState || { daysOff: new Set(), ingredientOff: new Set() };
     const z0 = { start: this._start || undefined, days: this._days() };
-    f.append(this._tbsp("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
-    const top = this._tbsp("div", "row");
+    f.append(this._el("div", "small", T("Step 2 of 2: Ingredients – added up and sorted by supermarket section. Untick = not this time. What's already on the list stays.")));
+    const top = this._el("div", "row");
     top.append(this._button(T("← Dishes"), () => this._show("shopping", { back: true }), "button"));
     f.append(top);
-    const before = this._tbsp("div", "einkaufwahl"); f.append(before);
-    const bottom = this._tbsp("div", "shop-bottom"); f.append(bottom);
-    const meter = this._meter(); bottom.append(meter.tbsp);
+    const before = this._el("div", "shop-choice"); f.append(before);
+    const bottom = this._el("div", "shop-bottom"); f.append(bottom);
+    const meter = this._meter(); bottom.append(meter.el);
     meter.put(2, T("Starting …"));
     let v = null;
     try {
@@ -2971,23 +2971,23 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { meter.put(100, T("Error: ") + (e.message || e), true); return; }
     if (!f.isConnected) return;
     bottom.replaceChildren();
-    if (!v.items.length) before.append(this._tbsp("div", "small", T("Nothing new for the shopping list.")));
+    if (!v.items.length) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
     for (const g of v.sections) {
-      before.append(this._tbsp("div", "section", g.name));
+      before.append(this._el("div", "section", g.name));
       for (const e of g.post) {
-        const line = this._tbsp("label", "choice-row");
-        const cb = this._tbsp("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(e.name); cb.value = e.name;
+        const line = this._el("label", "choice-row");
+        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(e.name); cb.value = e.name;
         cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(e.name); else st.ingredientOff.add(e.name); });
-        const tx = this._tbsp("span", "choice-text", e.text);
+        const tx = this._el("span", "choice-text", e.text);
         const short = (t) => t.split(/ – | - | \/ |: /)[0];          // „Kassler mit Sauerkraut – nach Hausfrauenart“ -> vorderer Teil
-        if ((e.recipes || []).length) tx.append(this._tbsp("span", "choice-for", T("for ") + e.recipes.map(short).join(" · ")));
+        if ((e.recipes || []).length) tx.append(this._el("span", "choice-for", T("for ") + e.recipes.map(short).join(" · ")));
         line.append(cb, tx);
         if (this._may) line.append(this._button(T("always at home"), async () => { if (await this._run(() => this._api("pantry", { name: e.name, staple: true }), false)) { line.remove(); pantryShow(); } }, "link"));
         before.append(line);
       }
     }
-    if (v.left_out.length) before.append(this._tbsp("div", "small", T("Always at home, not on the list: ") + v.left_out.join(", ")));
-    const z = this._tbsp("div", "row");
+    if (v.left_out.length) before.append(this._el("div", "small", T("Always at home, not on the list: ") + v.left_out.join(", ")));
+    const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
@@ -2996,39 +2996,39 @@ class AppleFooodieCard extends HTMLElement {
     go.disabled = !v.items.length;
     z.append(go, this._button(T("🖨 Print"), async () => { if (await this._run(() => this._api("print", {}), false)) this._message(T("Printing …")); }));
     bottom.append(z);
-    const chips = this._tbsp("div", "chips");
+    const chips = this._el("div", "chips");
     const pantryShow = async () => {
       const vr = (await this._api("pantry")).pantry;
       chips.replaceChildren();
-      if (!vr.length) chips.append(this._tbsp("span", "small", T("Nothing marked as “always at home” yet.")));
+      if (!vr.length) chips.append(this._el("span", "small", T("Nothing marked as “always at home” yet.")));
       for (const x of vr) {
-        const c = this._tbsp("button", "chip" + (x.all ? " an" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
+        const c = this._el("button", "chip" + (x.all ? " on" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
         c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
         const away = this._button("×", async () => { if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow(); }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
       }
     };
-    f.append(this._tbsp("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // Knöpfe bleiben unten sichtbar
+    f.append(this._el("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // Knöpfe bleiben unten sichtbar
     await pantryShow();
   }
 }
 AppleFooodieCard.prototype._f_admin = async function () {
   const f = this._window(T("Help"));
-  const part = (title, text) => f.append(this._tbsp("h4", null, title), this._tbsp("div", "small", text));
+  const part = (title, text) => f.append(this._el("h4", null, title), this._el("div", "small", text));
   part(T("Plan"), T("“AI plan” fills free days (no meat or the same side dish twice in a row). Tap a day to suggest something yourself ")
     + T("– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day."));
   part(T("Import recipes"), T("Via “Recipe” (＋): link (expand ▾ for several, one per line), recipe text/bookmarklet, photo/PDF – or “✍️ Write it yourself”. ")
     + T("With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Import."));
   part(T("Cooking"), T("In a recipe, “👩‍🍳 Cooking mode”: step by step with the ingredients of each step; adjust servings with − / +. Notes stay with the recipe, ✏️ Edit corrects it."));
   part(T("Shopping list"), T("Filled via “Shopping” (you choose what goes on it). Items you add yourself are sorted into sections after a minute."));
-  part(T("Settings"), T("Who may vote (waehler), who may only view (nur_lesen; with “nur_eingetragene” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration."));
+  part(T("Settings"), T("Who may vote (voters), who may only view (read_only; with “only_listed_users” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration."));
   if (this._c.direct && this._may) f.append(this._button(T("🥜 My allergies & preferences"), () => this._show("preferences"), "button wide"));
   if (false) {
     f.append(this._button(T("🔁 Find duplicate recipes"), () => this._show("duplicates"), "button wide"));
     f.append(this._button(T("🔑 Manage API keys"), () => this._show("key"), "button wide"));
     // Speicher: wie voll ist die VM, liegen Bilder schon auf dem NAS, wann war die letzte Sicherung
-    const sp = this._tbsp("div", "small"); f.append(this._tbsp("h4", null, T("Storage")), sp);
+    const sp = this._el("div", "small"); f.append(this._el("h4", null, T("Storage")), sp);
     this._api("db").then((x) => {
       const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
         : T("Offload storage: not set up");
@@ -3040,27 +3040,27 @@ AppleFooodieCard.prototype._f_admin = async function () {
 // Eigene Allergien/Unverträglichkeiten und „mag ich nicht“ – verschlüsselt gespeichert, nur für einen selbst sichtbar
 AppleFooodieCard.prototype._f_preferences = async function () {
   const f = this._window(T("My allergies & preferences"));
-  f.append(this._tbsp("div", "small", T("Only you see this list. It is stored encrypted. The AI plan never picks anything with your ")
+  f.append(this._el("div", "small", T("Only you see this list. It is stored encrypted. The AI plan never picks anything with your ")
     + T("allergies and less often what you don't like; the others only see “not suitable for everyone” – without names. It is highlighted for you in recipes.")));
-  const items = this._tbsp("div", "list"); f.append(items);
+  const items = this._el("div", "list"); f.append(items);
   const render_view = (owned) => {
     items.replaceChildren();
     for (const [kind, title] of [["allergy", T("⚠ Allergies & intolerances")], ["like_not", T("👎 I don't like")]]) {
-      items.append(this._tbsp("h4", null, title));
+      items.append(this._el("h4", null, title));
       const there = owned.filter((e) => e.kind === kind);
       for (const e of there) {
-        const z = this._tbsp("div", "line");
-        z.append(this._tbsp("div", "v-name", e.value), this._button(T("Remove"), async () => {
+        const z = this._el("div", "line");
+        z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
           const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._vl = r.owned; render_view(r.owned); }
         }, "button small"));
         items.append(z);
       }
-      if (!there.length) items.append(this._tbsp("div", "small", T("– nothing entered –")));
+      if (!there.length) items.append(this._el("div", "small", T("– nothing entered –")));
     }
   };
   render_view(await this._myPreferences(true));
-  const fresh = this._tbsp("div", "row");
-  const value = this._tbsp("input", "input"); value.placeholder = T("e.g. nuts, celery, coriander");
+  const fresh = this._el("div", "row");
+  const value = this._el("input", "input"); value.placeholder = T("e.g. nuts, celery, coriander");
   let kind = "allergy";
   const choice = this._segment([["allergy", T("Allergy")], ["like_not", T("I don't like")]], kind, (w) => { kind = w; });
   const extra = this._button(T("Add"), async () => {
@@ -3069,22 +3069,22 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   }, "button blue");
   value.addEventListener("keydown", (e) => { if (e.key === "Enter") extra.click(); });
   fresh.append(value, choice, extra);
-  f.append(this._tbsp("h4", null, T("New")), fresh, this._tbsp("div", "small", T("Tip: enter general terms and specifics, e.g. “nuts” and “almonds”, or “milk”, “cream”, “cheese” for lactose.")));
+  f.append(this._el("h4", null, T("New")), fresh, this._el("div", "small", T("Tip: enter general terms and specifics, e.g. “nuts” and “almonds”, or “milk”, “cream”, “cheese” for lactose.")));
 };
 
 // Doppelte Rezepte (Admins): Paare ansehen und zusammenführen – Plan, Notizen, Sterne ziehen mit
 AppleFooodieCard.prototype._f_duplicates = async function () {
   const f = this._window(T("Duplicate recipes"));
-  const items = this._tbsp("div", "list"); f.append(items);
+  const items = this._el("div", "list"); f.append(items);
   const render_view = (pairs) => {
     items.replaceChildren();
-    if (!pairs.length) { items.append(this._tbsp("div", "small", T("No duplicate recipes found. 👍"))); return; }
+    if (!pairs.length) { items.append(this._el("div", "small", T("No duplicate recipes found. 👍"))); return; }
     for (const p of pairs) {
-      const box = this._tbsp("div", "duplicate");
-      box.append(this._tbsp("div", "small", p.reason));
+      const box = this._el("div", "duplicate");
+      box.append(this._el("div", "small", p.reason));
       for (const [keep, away] of [[p.a, p.b], [p.b, p.a]]) {
-        const z = this._tbsp("div", "line");
-        const tx = this._tbsp("div", "text"); tx.append(this._tbsp("div", "v-name", keep.title), this._tbsp("div", "meta", keep.source || T("no source")));
+        const z = this._el("div", "line");
+        const tx = this._el("div", "text"); tx.append(this._el("div", "v-name", keep.title), this._el("div", "meta", keep.source || T("no source")));
         z.append(this._imageBox(keep, "mini"), tx, this._button(T("Keep"), async () => {
           if (!confirm(T`Keep “${keep.title}” and merge “${away.title}” into it? Plan, notes and stars move along.`)) return;
           const r = await this._run(() => this._api("duplicates/together", { keep: keep.id, away: away.id }));
@@ -3095,7 +3095,7 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
       items.append(box);
     }
   };
-  items.append(this._tbsp("div", "small", T("Searching …")));
+  items.append(this._el("div", "small", T("Searching …")));
   render_view((await this._api("duplicates")).duplicates);
 };
 
@@ -3108,70 +3108,70 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     home_assistant: "Home Assistant", pollinations: T("Free (Pollinations)"), off: T("Off"), on: T("On"), providers: T("AI provider"), custom: T("Own server"),
     a1111: "Automatic1111 / Forge", fooocus: "Fooocus-API", openai: T("OpenAI-compatible"),
     Mo: T("Mon"), Di: T("Tue"), Mi: T("Wed"), Do: T("Thu"), Fr: T("Fri"), Sa: T("Sat"), So: T("Sun") };
-  const z = this._tbsp("label", "sett-row"); z.append(this._tbsp("span", "sett-text", fd.text));
-  let tbsp;
+  const z = this._el("label", "sett-row"); z.append(this._el("span", "sett-text", fd.text));
+  let el;
   const selectionField = (pairs, empty) => {
-    const sel = this._tbsp("select", "input select-field");
+    const sel = this._el("select", "input select-field");
     const items = [["", empty], ...pairs];
     if (w && !items.some(([v]) => v === w)) items.push([w, w]);
-    for (const [v, n] of items) { const o = this._tbsp("option", null, n); o.value = v; sel.append(o); }
+    for (const [v, n] of items) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
     sel.value = w || "";
     sel.addEventListener("change", () => mem(fd.key, sel.value, true));
     return sel;
   };
-  if (fd.field_type === "geheim") {
-    tbsp = Object.assign(this._tbsp("input", "input"), { type: "password", autocomplete: "off",
+  if (fd.field_type === "secret") {
+    el = Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off",
       placeholder: fd.is_set ? T("•••••• stored – type to replace") : T("not set") });
-    tbsp.addEventListener("change", () => { if (tbsp.value.trim()) mem(fd.key, tbsp.value.trim(), true); });
+    el.addEventListener("change", () => { if (el.value.trim()) mem(fd.key, el.value.trim(), true); });
   } else if (fd.field_type === "ha_ai") {
     // AIs already set up in Home Assistant (Google, OpenAI, Anthropic, Ollama … integrations): Fooodie never sees their keys
     const found = fd.classify || [];
-    tbsp = this._tbsp("div", "ha-ai-box");
-    tbsp.append(selectionField(found, found.length ? T("– not used –") : T("– no AI set up in Home Assistant –")));
-    if (found.length && !w) tbsp.append(this._tbsp("div", "small ha-ai-hint", T`Found in Home Assistant: ${found.map((x) => x[1]).join(", ")} – pick one to use it.`));
+    el = this._el("div", "ha-ai-box");
+    el.append(selectionField(found, found.length ? T("– not used –") : T("– no AI set up in Home Assistant –")));
+    if (found.length && !w) el.append(this._el("div", "small ha-ai-hint", T`Found in Home Assistant: ${found.map((x) => x[1]).join(", ")} – pick one to use it.`));
   } else if (fd.field_type === "provider") {
-    tbsp = this._providersList(fd, w || [], mem);
+    el = this._providersList(fd, w || [], mem);
     z.classList.add("wide");
   } else if (fd.field_type === "todo") {
-    tbsp = selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –"));
-  } else if (fd.field_type === "speicherort") {
-    tbsp = selectionField(fd.classify || [], (fd.classify || []).length ? T("– keep everything here –") : T("– no network storage in Home Assistant yet –"));
+    el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –"));
+  } else if (fd.field_type === "storage_place") {
+    el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– keep everything here –") : T("– no network storage in Home Assistant yet –"));
   } else if (fd.field_type === "model") {
-    if ((fd.classify || []).length) tbsp = selectionField(fd.classify, T("– choose –"));
+    if ((fd.classify || []).length) el = selectionField(fd.classify, T("– choose –"));
     else {
-      tbsp = Object.assign(this._tbsp("input", "input"), { value: w || "", placeholder: T("e.g. gemma3:4b (list appears once Ollama is reachable)") });
-      tbsp.addEventListener("input", () => mem(fd.key, tbsp.value.trim()));
+      el = Object.assign(this._el("input", "input"), { value: w || "", placeholder: T("e.g. gemma3:4b (list appears once Ollama is reachable)") });
+      el.addEventListener("input", () => mem(fd.key, el.value.trim()));
     }
   } else if (fd.field_type === "phones") {
     const mapping = new Map((w || []).map((x) => { const [n, d] = String(x).split("="); return [(d || "").trim(), (n || "").trim()]; }));
     const devices = [...(fd.classify || [])];
     for (const d of mapping.keys()) if (d && !devices.some(([g]) => g === d)) devices.push([d, d]);
     const folks = (values && values.voters) || [];
-    tbsp = this._tbsp("div", "phone-list");
+    el = this._el("div", "phone-list");
     const write = () => mem(fd.key, [...mapping].filter(([d, n]) => d && n).map(([d, n]) => `${n}=${d}`), true);
-    if (!devices.length) tbsp.append(this._tbsp("div", "small", T("No phones found – install the Home Assistant companion app on the phones.")));
+    if (!devices.length) el.append(this._el("div", "small", T("No phones found – install the Home Assistant companion app on the phones.")));
     for (const [call_service, name] of devices) {
-      const line = this._tbsp("div", "phone-row");
-      const sel = this._tbsp("select", "input");
-      for (const [v, n] of [["", T("– nobody –")], ...folks.map((x) => [x, x])]) { const o = this._tbsp("option", null, n); o.value = v; sel.append(o); }
+      const line = this._el("div", "phone-row");
+      const sel = this._el("select", "input");
+      for (const [v, n] of [["", T("– nobody –")], ...folks.map((x) => [x, x])]) { const o = this._el("option", null, n); o.value = v; sel.append(o); }
       sel.value = mapping.get(call_service) || "";
       sel.addEventListener("change", () => { mapping.set(call_service, sel.value); write(); });
-      line.append(this._tbsp("span", null, "📱 " + name), sel);
-      tbsp.append(line);
+      line.append(this._el("span", null, "📱 " + name), sel);
+      el.append(line);
     }
     z.classList.add("wide");
   } else if (fd.field_type === "bool") {
-    tbsp = this._tbsp("input"); tbsp.type = "checkbox"; tbsp.checked = !!w; tbsp.className = "switch";
-    tbsp.addEventListener("change", () => mem(fd.key, tbsp.checked, true));
+    el = this._el("input"); el.type = "checkbox"; el.checked = !!w; el.className = "switch";
+    el.addEventListener("change", () => mem(fd.key, el.checked, true));
   } else if (fd.field_type === "number") {
-    tbsp = Object.assign(this._tbsp("input", "input number"), { type: "number", value: w });
-    if (fd.limits) { tbsp.min = fd.limits[0]; tbsp.max = fd.limits[1]; }
-    tbsp.addEventListener("input", () => { if (tbsp.value !== "") mem(fd.key, Number(tbsp.value)); });
+    el = Object.assign(this._el("input", "input number"), { type: "number", value: w });
+    if (fd.limits) { el.min = fd.limits[0]; el.max = fd.limits[1]; }
+    el.addEventListener("input", () => { if (el.value !== "") mem(fd.key, Number(el.value)); });
   } else if (fd.field_type === "clock") {
-    tbsp = Object.assign(this._tbsp("input", "input number"), { type: "time", value: w });
-    tbsp.addEventListener("change", () => mem(fd.key, tbsp.value, true));
+    el = Object.assign(this._el("input", "input number"), { type: "time", value: w });
+    el.addEventListener("change", () => mem(fd.key, el.value, true));
   } else if (fd.field_type === "choice") {
-    tbsp = this._segment(fd.classify.map((a) => [a, fd.key === "home_network_write" && a === "all" ? T("All") : fd.key === "ai_images" && a === "auto" ? T("Automatic") : NAMES[a] || a]), w,
+    el = this._segment(fd.classify.map((a) => [a, fd.key === "home_network_write" && a === "all" ? T("All") : fd.key === "ai_images" && a === "auto" ? T("Automatic") : NAMES[a] || a]), w,
       fd.key === "language" ? async (v) => {        // applies at once, no reload needed
         window.FOOODIE_LANGUAGE = v === "auto" ? undefined : v;
         this._mem("language", null);
@@ -3180,34 +3180,34 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
         await this._load(); this._render(); this._show("settings", { category: "Language" });
       } : (v) => mem(fd.key, v, true));
   } else if (fd.field_type === "days") {
-    tbsp = this._tbsp("div", "row"); const chosen = new Set(w || []);
+    el = this._el("div", "row"); const chosen = new Set(w || []);
     for (const t of DAYS) {
-      const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { chosen.has(t) ? chosen.delete(t) : chosen.add(t); b.classList.toggle("on"); mem(fd.key, DAYS.filter((x) => chosen.has(x)), true); }, "seg" + (chosen.has(t) ? " an" : ""));
-      b.type = "button"; tbsp.append(b);
+      const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { chosen.has(t) ? chosen.delete(t) : chosen.add(t); b.classList.toggle("on"); mem(fd.key, DAYS.filter((x) => chosen.has(x)), true); }, "seg" + (chosen.has(t) ? " on" : ""));
+      b.type = "button"; el.append(b);
     }
   } else if (fd.field_type === "people") {
     // people from Home Assistant as chips (names not in HA stay and can be removed)
     const wt = new Set(w || []);
     const names = [...new Set([...(fd.classify || []), ...(w || [])])];
-    tbsp = this._tbsp("div", "person-choice");
+    el = this._el("div", "person-choice");
     for (const n of names) {
       const b = this._button((wt.has(n) ? "✓ " : "") + n, () => {
         wt.has(n) ? wt.delete(n) : wt.add(n);
         b.classList.toggle("on", wt.has(n)); b.textContent = (wt.has(n) ? "✓ " : "") + n;
         mem(fd.key, names.filter((x) => wt.has(x)), true);
-      }, "seg" + (wt.has(n) ? " an" : ""));
-      b.type = "button"; tbsp.append(b);
+      }, "seg" + (wt.has(n) ? " on" : ""));
+      b.type = "button"; el.append(b);
     }
-    if (!names.length) tbsp.append(this._tbsp("span", "small", T("No people found in Home Assistant.")));
+    if (!names.length) el.append(this._el("span", "small", T("No people found in Home Assistant.")));
   } else if (fd.field_type === "list") {
-    tbsp = this._tbsp("textarea", "input sett-list"); tbsp.value = (w || []).join("\n"); tbsp.rows = Math.max(2, (w || []).length + 1);
-    tbsp.placeholder = T("one line per entry");
-    tbsp.addEventListener("input", () => mem(fd.key, tbsp.value.split("\n").map((x) => x.trim()).filter(Boolean)));
+    el = this._el("textarea", "input sett-list"); el.value = (w || []).join("\n"); el.rows = Math.max(2, (w || []).length + 1);
+    el.placeholder = T("one line per entry");
+    el.addEventListener("input", () => mem(fd.key, el.value.split("\n").map((x) => x.trim()).filter(Boolean)));
   } else {
-    tbsp = Object.assign(this._tbsp("input", "input"), { value: w || "" });
-    tbsp.addEventListener("input", () => mem(fd.key, tbsp.value.trim()));
+    el = Object.assign(this._el("input", "input"), { value: w || "" });
+    el.addEventListener("input", () => mem(fd.key, el.value.trim()));
   }
-  z.append(tbsp);
+  z.append(el);
   return z;
 };
 
@@ -3232,14 +3232,14 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
 
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
-  f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("breitfenster");
+  f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog");
   let e;
-  try { e = await this._api("settings"); } catch (x) { f.append(this._tbsp("div", "none-yet", String(x.message || x))); return; }
+  try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
   const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
   const kats = [...(e.categories || []), ["Tools", T("Tools")]];
-  const nav = this._tbsp("div", "sett-nav");
-  const content = this._tbsp("div", "einstinhalt");
-  const status = this._tbsp("div", "small sett-status");
+  const nav = this._el("div", "sett-nav");
+  const content = this._el("div", "sett-content");
+  const status = this._el("div", "small sett-status");
   f.append(nav, content);
   let mem = null;
   const render_view = (k) => {
@@ -3251,14 +3251,14 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     mem = this._settSaver(e.values, status);
     const fields = e.fields.filter((fd) => fd.category === k);
     if (fields.length) {
-      const box = this._tbsp("div", "sett-group");
+      const box = this._el("div", "sett-group");
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, mem));
       content.append(box, status);
     }
-    if (k === "People") content.append(this._tbsp("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
-    if (k === "Planning") { const b = this._tbsp("div"); content.append(b); this._activitiesConfigure(b); }
+    if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
+    if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
     if (k === "Reminders") {
-      const preview = this._tbsp("div", "small");
+      const preview = this._el("div", "small");
       content.append(this._button(T("View reminders"), async () => {
         const r = await this._run(() => this._api("reminders/test", {}), false);
         if (!r) return;
@@ -3269,7 +3269,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "Import") { this._bookmarkBox(content, true); this._mealieBox(content); }
     if (k === "AI") {
-      const res = this._tbsp("div", "small");
+      const res = this._el("div", "small");
       content.append(this._button(T("Test the AI"), async () => {
         await mem.now(); res.textContent = T("Asking the AI …");
         const r = await this._run(() => this._api("ai/test", {}), false);
@@ -3278,7 +3278,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "Language") this._languageConfigure(content);
     if (k === "Storage & security") {
-      const sp = this._tbsp("div", "small"); content.append(this._tbsp("h4", null, T("Storage")), sp);
+      const sp = this._el("div", "small"); content.append(this._el("h4", null, T("Storage")), sp);
       this._api("db").then((x) => {
         const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
           : T("Offload storage: not set up");
@@ -3287,7 +3287,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       }).catch(() => { sp.textContent = T("Storage status not available."); });
     }
     if (k === "Tools") {
-      const wz = this._tbsp("div", "row");
+      const wz = this._el("div", "row");
       wz.append(this._button(T("🏷 Manage filters"), () => this._show("filter"), "button"), this._button(T("🔁 Find duplicate recipes"), () => this._show("duplicates"), "button"),
         this._button(T("🔑 API keys"), () => this._show("key"), "button"), this._button(T("🧭 Run the setup again"), () => this._show("setup"), "button"));
       content.append(wz);
@@ -3304,44 +3304,44 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
 AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const kinds = fd.kinds || {};
   const items = start.map((a) => ({ ...a, key: "" }));
-  const box = this._tbsp("div", "provider-list");
+  const box = this._el("div", "provider-list");
   // only complete providers are saved (no error messages while still typing); new ones get their id at once
-  const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "kompatibel" || a.model); };
+  const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "compatible" || a.model); };
   const send = () => mem(fd.key, items.filter(done).map((a) => ({ id: a.id, kind: a.kind, url: a.url || "", model: a.model || "", key: a.key || "" })));
   const draw = () => {
     box.replaceChildren();
     items.forEach((a, i) => {
       const [name, withUrl, withKey, modelStd, urlStd] = kinds[a.kind] || [a.kind, false, false, "", ""];
-      const k = this._tbsp("div", "provider");
-      const header = this._tbsp("div", "provider-head");
-      const kind = this._tbsp("select", "input");
-      for (const [w, x] of Object.entries(kinds)) { const o = this._tbsp("option", null, T(x[0])); o.value = w; kind.append(o); }
+      const k = this._el("div", "provider");
+      const header = this._el("div", "provider-head");
+      const kind = this._el("select", "input");
+      for (const [w, x] of Object.entries(kinds)) { const o = this._el("option", null, T(x[0])); o.value = w; kind.append(o); }
       kind.value = a.kind;
       kind.addEventListener("change", () => { a.kind = kind.value; a.model = ""; a.url = ""; send(); draw(); });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
       const down = this._button("↓", () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; send(); draw(); }, "button small"); down.disabled = i === items.length - 1; down.title = T("Ask later");
       const away = this._button("✕", () => { items.splice(i, 1); send(); draw(); }, "button small"); away.title = T("Remove provider");
       for (const b of [up, down, away]) b.type = "button";
-      header.append(this._tbsp("span", "provider-no", String(i + 1)), kind, up, down, away);
+      header.append(this._el("span", "provider-no", String(i + 1)), kind, up, down, away);
       k.append(header);
-      const fields = this._tbsp("div", "provider-fields");
+      const fields = this._el("div", "provider-fields");
       if (withUrl) {
-        const u = Object.assign(this._tbsp("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
+        const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
         u.addEventListener("change", () => { a.url = u.value.trim(); send(); if (a.kind === "ollama") modelsLoad(); });
         fields.append(u);
       }
-      const m = Object.assign(this._tbsp("input", "input"), { value: a.model || "", placeholder: modelStd ? T("Model, e.g. ") + modelStd : T("Model name") });
-      m.setAttribute("list", "fooodie-modelle-" + i);
-      const dl = this._tbsp("datalist"); dl.id = "fooodie-modelle-" + i;
+      const m = Object.assign(this._el("input", "input"), { value: a.model || "", placeholder: modelStd ? T("Model, e.g. ") + modelStd : T("Model name") });
+      m.setAttribute("list", "fooodie-models-" + i);
+      const dl = this._el("datalist"); dl.id = "fooodie-models-" + i;
       m.addEventListener("change", () => { a.model = m.value.trim(); send(); });
       fields.append(m, dl);
       const modelsLoad = async () => {
         if (a.kind !== "ollama" || !/^https?:\/\//.test(a.url || "")) return;
-        try { const r = await this._api(`ai/models?url=${encodeURIComponent(a.url)}`); dl.replaceChildren(...(r.models || []).map((x) => Object.assign(this._tbsp("option"), { value: x }))); } catch (e) { /* not reachable */ }
+        try { const r = await this._api(`ai/models?url=${encodeURIComponent(a.url)}`); dl.replaceChildren(...(r.models || []).map((x) => Object.assign(this._el("option"), { value: x }))); } catch (e) { /* not reachable */ }
       };
       modelsLoad();
-      if (withKey || a.kind === "kompatibel") {
-        const s2 = Object.assign(this._tbsp("input", "input"), { type: "password", autocomplete: "off",
+      if (withKey || a.kind === "compatible") {
+        const s2 = Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off",
           placeholder: a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")) });
         s2.addEventListener("change", () => { a.key = s2.value.trim(); if (a.key) a.is_set = true; send(); a.key = ""; });
         fields.append(s2);
@@ -3349,7 +3349,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       k.append(fields);
       box.append(k);
     });
-    if (!items.length) box.append(this._tbsp("div", "small", T("No own providers – Fooodie uses the AI from Home Assistant above.")));
+    if (!items.length) box.append(this._el("div", "small", T("No own providers – Fooodie uses the AI from Home Assistant above.")));
     const plus = this._button(T("＋ Add provider"), () => { items.push({ id: "a" + Date.now().toString(36), kind: "ollama", url: "", model: "" }); draw(); }, "button small provider-plus");
     plus.type = "button";
     box.append(plus);
@@ -3360,41 +3360,41 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
 
 // ---------- Bookmarklet: for sites that block imports (setup and Settings → Import)
 AppleFooodieCard.prototype._bookmarkBox = function (f, withTitle) {
-  if (withTitle) f.append(this._tbsp("h4", null, T("Bookmarklet “To Fooodie”")));
-  f.append(this._tbsp("div", "small", T("Use it to get recipes from sites that block automatic downloads: open the recipe in your browser as usual, tap the bookmark – it copies the recipe data (with picture and source) – and paste it here under “＋ Recipe → Paste recipe text”. Works on any recipe page.")));
-  const a = this._tbsp("a", "button blue bm-link", T("🔖 To Fooodie"));
+  if (withTitle) f.append(this._el("h4", null, T("Bookmarklet “To Fooodie”")));
+  f.append(this._el("div", "small", T("Use it to get recipes from sites that block automatic downloads: open the recipe in your browser as usual, tap the bookmark – it copies the recipe data (with picture and source) – and paste it here under “＋ Recipe → Paste recipe text”. Works on any recipe page.")));
+  const a = this._el("a", "button blue bm-link", T("🔖 To Fooodie"));
   a.href = FOOODIE_BOOKMARK; a.title = T("Drag into the bookmarks bar");
   a.addEventListener("click", (x) => { x.preventDefault(); this._message(T("Don't tap here – drag it into the bookmarks or copy the code (see below).")); });
-  const code = this._tbsp("textarea", "input bm-code"); code.value = FOOODIE_BOOKMARK; code.rows = 3; code.readOnly = true; code.hidden = true;
-  const z = this._tbsp("div", "row"); z.append(a, this._button(T("Copy code"), () => {
-    const t = this._tbsp("textarea"); t.value = FOOODIE_BOOKMARK; this.shadowRoot.append(t); t.select();
+  const code = this._el("textarea", "input bm-code"); code.value = FOOODIE_BOOKMARK; code.rows = 3; code.readOnly = true; code.hidden = true;
+  const z = this._el("div", "row"); z.append(a, this._button(T("Copy code"), () => {
+    const t = this._el("textarea"); t.value = FOOODIE_BOOKMARK; this.shadowRoot.append(t); t.select();
     let ok = false; try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
     t.remove();
     if (ok) this._message(T("Code copied")); else { code.hidden = false; code.select(); }
   }));
   f.append(z, code);
-  const openEl = this._tbsp("details", "bm-help");
-  openEl.append(this._tbsp("summary", null, T("How do I set it up?")));
-  openEl.append(this._tbsp("b", null, T("On a PC (Chrome, Edge, Firefox)")));
-  const ol1 = this._tbsp("ol");
-  for (const t of [T("Show the bookmarks bar (Ctrl+Shift+B)."), T("Drag the blue “🔖 To Fooodie” button into the bar with the mouse."), T("On a recipe page, click the bookmark – done, the recipe is copied.")]) ol1.append(this._tbsp("li", null, t));
-  openEl.append(ol1, this._tbsp("b", null, T("On the phone (Chrome on Android, Safari on iPhone)")));
-  const ol2 = this._tbsp("ol");
+  const openEl = this._el("details", "bm-help");
+  openEl.append(this._el("summary", null, T("How do I set it up?")));
+  openEl.append(this._el("b", null, T("On a PC (Chrome, Edge, Firefox)")));
+  const ol1 = this._el("ol");
+  for (const t of [T("Show the bookmarks bar (Ctrl+Shift+B)."), T("Drag the blue “🔖 To Fooodie” button into the bar with the mouse."), T("On a recipe page, click the bookmark – done, the recipe is copied.")]) ol1.append(this._el("li", null, t));
+  openEl.append(ol1, this._el("b", null, T("On the phone (Chrome on Android, Safari on iPhone)")));
+  const ol2 = this._el("ol");
   for (const t of [T("Tap “Copy code”."), T("Bookmark any page (☆ or Share → Bookmark) and name it “To Fooodie”."),
     T("Edit the bookmark and paste the copied code as its address (delete the old address first)."),
-    T("On the recipe page, type “To Fooodie” into the address bar and tap the suggestion with the 🔖 star (Android). On iPhone: open bookmarks and tap it.")]) ol2.append(this._tbsp("li", null, t));
-  openEl.append(ol2, this._tbsp("div", "small", T("The bookmarklet only reads what the page already shows in your browser and sends nothing anywhere – it just puts the data on the clipboard.")));
+    T("On the recipe page, type “To Fooodie” into the address bar and tap the suggestion with the 🔖 star (Android). On iPhone: open bookmarks and tap it.")]) ol2.append(this._el("li", null, t));
+  openEl.append(ol2, this._el("div", "small", T("The bookmarklet only reads what the page already shows in your browser and sends nothing anywhere – it just puts the data on the clipboard.")));
   f.append(openEl);
 };
 
 // ---------- Switch from Mealie (setup and Settings → Import)
 AppleFooodieCard.prototype._mealieBox = function (f) {
-  f.append(this._tbsp("h4", null, T("Switch from Mealie")));
-  const mz = this._tbsp("div", "mealie");
-  const mtext = this._tbsp("div", "small", T("Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged."));
-  const murl = Object.assign(this._tbsp("input", "input"), { placeholder: T("Mealie address, e.g. http://192.168.1.10:9000"), autocomplete: "off" });
-  const mtoken = Object.assign(this._tbsp("input", "input"), { type: "password", placeholder: T("API token from Mealie (profile → API tokens)"), autocomplete: "off" });
-  const mstand = this._tbsp("div", "small");
+  f.append(this._el("h4", null, T("Switch from Mealie")));
+  const mz = this._el("div", "mealie");
+  const mtext = this._el("div", "small", T("Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged."));
+  const murl = Object.assign(this._el("input", "input"), { placeholder: T("Mealie address, e.g. http://192.168.1.10:9000"), autocomplete: "off" });
+  const mtoken = Object.assign(this._el("input", "input"), { type: "password", placeholder: T("API token from Mealie (profile → API tokens)"), autocomplete: "off" });
+  const mstand = this._el("div", "small");
   const mbutton = this._button(T("Copy recipes from Mealie"), async () => {
     const r = await this._run(() => this._api("mealie", { url: murl.value.trim(), token: mtoken.value.trim() }), false);
     mtoken.value = "";
@@ -3402,35 +3402,35 @@ AppleFooodieCard.prototype._mealieBox = function (f) {
   }, "button blue");
   const showState = (s) => {
     mstand.textContent = s.total ? T`${s.text} (${s.completed} of ${s.total})` + ((s.error || []).length ? T` · ${s.error.length} errors` : "") : (s.text || "");
-    mbutton.disabled = !!s.runs;
-    if (s.runs) setTimeout(async () => { try { showState(await this._api("mealie")); } catch (x) { /* later */ } }, 2000);
+    mbutton.disabled = !!s.running;
+    if (s.running) setTimeout(async () => { try { showState(await this._api("mealie")); } catch (x) { /* later */ } }, 2000);
     else if (s.done) { this._rz = null; this._ts = 0; this._load(); }
   };
   mz.append(mtext, murl, mtoken, mbutton, mstand);
   f.append(mz);
   this._api("mealie").then((s) => {
     if (s.ha_integration) { mtoken.style.display = "none"; murl.placeholder = T("Mealie address for pictures (optional) – the Mealie integration in HA is used"); }
-    if (s.runs || s.done) showState(s);
+    if (s.running || s.done) showState(s);
   }).catch(() => { /* older app */ });
 };
 
 // ---------- Language: the AI translates Fooodie into the Home Assistant language; translations can be edited
 AppleFooodieCard.prototype._languageConfigure = async function (f) {
-  f.append(this._tbsp("h4", null, T("Translation")));
-  const box = this._tbsp("div", "lang-box"); f.append(box);
+  f.append(this._el("h4", null, T("Translation")));
+  const box = this._el("div", "lang-box"); f.append(box);
   let s;
-  try { s = await this._api("languages"); } catch (x) { box.append(this._tbsp("div", "small", String(x.message || x))); return; }
+  try { s = await this._api("languages"); } catch (x) { box.append(this._el("div", "small", String(x.message || x))); return; }
   const name = (c) => fooodieLanguageName(c);
   const ha = String(s.ha || "").slice(0, 2).toLowerCase();
-  box.append(this._tbsp("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.`));
+  box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.`));
   const launch = async (code, button, line, fresh = false) => {
     button.disabled = true;
     const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), fresh }), false);
     if (!r) { button.disabled = false; return; }
     const check = async () => {
       let st; try { st = await this._api(`language/${code}/state`); } catch (x) { return; }
-      line.textContent = T`${name(code)}: ${st.done} of ${st.total} texts translated` + (st.runs ? " …" : "") + (st.error ? " · " + st.error : "");
-      if (st.runs && this.shadowRoot.contains(line)) setTimeout(check, 3000);
+      line.textContent = T`${name(code)}: ${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.error ? " · " + st.error : "");
+      if (st.running && this.shadowRoot.contains(line)) setTimeout(check, 3000);
       else { button.disabled = false; delete (window.__fooodieTr || {})[code]; await this._trLoad(true); }
     };
     check();
@@ -3438,34 +3438,34 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   // eingebaute Sprachen sind fertig – nur ein Hinweis; Bearbeiten/Neu-Übersetzen gibt es zugeklappt unter „Advanced“
   const with_ = s.bundled || [];
   const lineBuild = (code, target) => {
-    const line = this._tbsp("div", "small");
-    const rowEl = this._tbsp("div", "row");
+    const line = this._el("div", "small");
+    const rowEl = this._el("div", "row");
     const there = (s.present || []).includes(code);
     const go = this._button(there ? T("✨ Translate missing texts") : T`✨ Translate Fooodie into ${name(code)}`, () => launch(code, go, line), there ? "button" : "button blue");
-    rowEl.append(this._tbsp("b", null, name(code)), go);
+    rowEl.append(this._el("b", null, name(code)), go);
     if (there) rowEl.append(this._button(T("✏️ Edit translation"), () => this._show("translation", { code }), "button"),
       this._button(T("🔄 Translate everything again"), () => {
         if (confirm(T("Translate all texts again with the AI? Texts you changed by hand stay as they are."))) launch(code, go, line, true);
       }, "button"));
     target.append(rowEl, line);
-    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.runs ? " …" : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
+    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
   };
-  if (with_.length) box.append(this._tbsp("div", "small", T("✓ Built in, nothing to do:") + " " + ["en", "de", ...with_].map(name).join(", ")));
+  if (with_.length) box.append(this._el("div", "small", T("✓ Built in, nothing to do:") + " " + ["en", "de", ...with_].map(name).join(", ")));
   const languages = [...new Set([...(s.present || []), ...(ha && !["en", "de"].includes(ha) ? [ha] : [])])].filter((c) => !with_.includes(c));
   for (const code of languages) lineBuild(code, box);
   if (with_.length) {
-    const mehr = this._tbsp("details", "sett-more");
-    mehr.append(this._tbsp("summary", "small", T("Advanced: correct a built-in language")));
-    for (const code of with_) lineBuild(code, mehr);
-    box.append(mehr);
+    const more = this._el("details", "sett-more");
+    more.append(this._el("summary", "small", T("Advanced: correct a built-in language")));
+    for (const code of with_) lineBuild(code, more);
+    box.append(more);
   }
   // another language (e.g. for family members abroad)
-  const other = this._tbsp("div", "row");
-  const input_el = Object.assign(this._tbsp("input", "input short"), { placeholder: T("Language code, e.g. fr"), maxLength: 3 });
-  const z2 = this._tbsp("div", "small");
+  const other = this._el("div", "row");
+  const input_el = Object.assign(this._el("input", "input short"), { placeholder: T("Language code, e.g. fr"), maxLength: 3 });
+  const z2 = this._el("div", "small");
   const k2 = this._button(T("✨ Translate"), () => { const c = input_el.value.trim().toLowerCase(); if (/^[a-z]{2,3}$/.test(c) && !["en", "de"].includes(c)) launch(c, k2, z2); else this._message(T("Please enter a two-letter language code, e.g. fr, es, it, nl."), true); }, "button");
   other.append(input_el, k2);
-  box.append(this._tbsp("div", "small", T("Another language:")), other, z2);
+  box.append(this._el("div", "small", T("Another language:")), other, z2);
 };
 
 const TR_REASON = { empty: () => T("empty"), placeholder: () => T("placeholders differ"), font: () => T("wrong script"),
@@ -3473,30 +3473,30 @@ const TR_REASON = { empty: () => T("empty"), placeholder: () => T("placeholders 
   breaks: () => T("line breaks differ"), length: () => T("much longer than the original") };
 AppleFooodieCard.prototype._f_translation = async function ({ code }) {
   const f = this._window(T("Edit translation"));
-  (f.closest(".dialog") || f).classList.add("breitfenster");
+  (f.closest(".dialog") || f).classList.add("wide-dialog");
   let d, hints = {};
   try {
     const [l, p] = await Promise.all([this._api(`language/${code}/items`), this._api(`language/${code}/check`)]);
     d = l; for (const h of p.hints || []) hints[h.en] = h;
-  } catch (x) { f.append(this._tbsp("div", "none-yet", String(x.message || x))); return; }
-  f.append(this._tbsp("div", "small", d.name + ": " + T("change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.")));
-  const term = Object.assign(this._tbsp("input", "input"), { placeholder: T("Search …") });
-  const onlyMissing = this._tbsp("label", "row"); const cb = this._tbsp("input"); cb.type = "checkbox"; cb.className = "switch";
-  onlyMissing.append(cb, this._tbsp("span", "small", T("Only untranslated")));
+  } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  f.append(this._el("div", "small", d.name + ": " + T("change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.")));
+  const term = Object.assign(this._el("input", "input"), { placeholder: T("Search …") });
+  const onlyMissing = this._el("label", "row"); const cb = this._el("input"); cb.type = "checkbox"; cb.className = "switch";
+  onlyMissing.append(cb, this._el("span", "small", T("Only untranslated")));
   // Prüfung: Platzhalter, förmliche Anrede, nicht übersetzt, falsche Schrift, Emoji, Umbrüche, Länge
   const count = Object.keys(hints).length;
-  const checkLine = this._tbsp("div", "row");
-  checkLine.append(this._tbsp("b", count ? "small red" : "small green", count ? T`Check: ${count} hints` : T("Check: everything fits")));
-  const onlyHint = this._tbsp("label", "row"); const cb2 = this._tbsp("input"); cb2.type = "checkbox"; cb2.className = "switch";
-  onlyHint.append(cb2, this._tbsp("span", "small", T("Only with hints")));
+  const checkLine = this._el("div", "row");
+  checkLine.append(this._el("b", count ? "small red" : "small green", count ? T`Check: ${count} hints` : T("Check: everything fits")));
+  const onlyHint = this._el("label", "row"); const cb2 = this._el("input"); cb2.type = "checkbox"; cb2.className = "switch";
+  onlyHint.append(cb2, this._el("span", "small", T("Only with hints")));
   const newBar = Object.values(hints).filter((h) => !h.manual && !h.with_).length;
   if (newBar) checkLine.append(this._button(T`✨ Retranslate flagged texts (${newBar})`, async () => {
     if (await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), only_hints: true }), false)) {
       this._to(); this._message(T("Translation") + " …");
     }
   }, "button"));
-  if (count > newBar) checkLine.append(this._tbsp("div", "small", T("Texts you changed by hand or that come with Fooodie are not translated again – correct them here.")));
-  const items = this._tbsp("div", "tr-list");
+  if (count > newBar) checkLine.append(this._el("div", "small", T("Texts you changed by hand or that come with Fooodie are not translated again – correct them here.")));
+  const items = this._el("div", "tr-list");
   const changed = {};
   const save = this._button(T("Save"), async () => {
     const r = await this._run(() => this._api(`language/${code}/change`, { changes: changed }), false);
@@ -3508,20 +3508,20 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
     const q = term.value.trim().toLowerCase();
     const hits = d.texts.filter((t) => (!cb.checked || !t.text) && (!cb2.checked || hints[t.en]) && (!q || t.en.toLowerCase().includes(q) || (t.text || "").toLowerCase().includes(q)));
     for (const t of hits.slice(0, 120)) {
-      const z = this._tbsp("div", "tr-row" + (t.manual ? " hand" : ""));
-      const onEl = this._tbsp("textarea", "input"); onEl.value = changed[t.en] !== undefined ? changed[t.en] : t.text;
+      const z = this._el("div", "tr-row" + (t.manual ? " manual" : ""));
+      const onEl = this._el("textarea", "input"); onEl.value = changed[t.en] !== undefined ? changed[t.en] : t.text;
       onEl.rows = Math.max(t.en.length > 70 ? 3 : 1, (onEl.value.match(/\n/g) || []).length + 1);   // Texte mit Zeilenumbruch ganz zeigen
       onEl.placeholder = t.en;
       onEl.addEventListener("input", () => { changed[t.en] = onEl.value; save.disabled = false; });
-      z.append(this._tbsp("div", "small tr-source", t.en), onEl);
-      if (hints[t.en]) z.append(this._tbsp("div", "small red", "⚠ " + hints[t.en].reasons.map((g) => (TR_REASON[g] || (() => g))()).join(" · ")));
+      z.append(this._el("div", "small tr-source", t.en), onEl);
+      if (hints[t.en]) z.append(this._el("div", "small red", "⚠ " + hints[t.en].reasons.map((g) => (TR_REASON[g] || (() => g))()).join(" · ")));
       items.append(z);
     }
-    if (hits.length > 120) items.append(this._tbsp("div", "small", T`… ${hits.length - 120} more – narrow it down with the search.`));
-    if (!hits.length) items.append(this._tbsp("div", "none-yet", T("Nothing found")));
+    if (hits.length > 120) items.append(this._el("div", "small", T`… ${hits.length - 120} more – narrow it down with the search.`));
+    if (!hits.length) items.append(this._el("div", "none-yet", T("Nothing found")));
   };
   term.addEventListener("input", render_view); cb.addEventListener("change", render_view); cb2.addEventListener("change", render_view);
-  const bottom = this._tbsp("div", "row bottom"); bottom.append(save);
+  const bottom = this._el("div", "row bottom"); bottom.append(save);
   f.append(checkLine, term, onlyMissing, onlyHint, items, bottom);
   render_view();
 };
@@ -3529,62 +3529,62 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
 // ---------- First start: guided setup (HA administrators only)
 AppleFooodieCard.prototype._f_setup = async function () {
   const f = this._window(T("Welcome to Fooodie"));
-  f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("breitfenster");
+  f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("wide-dialog");
   let e, info;
-  try { [e, info] = await Promise.all([this._api("settings"), this._api("setup")]); } catch (x) { f.append(this._tbsp("div", "none-yet", String(x.message || x))); return; }
+  try { [e, info] = await Promise.all([this._api("settings"), this._api("setup")]); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
   const field = (k) => e.fields.find((fd) => fd.key === k);
-  const points = this._tbsp("div", "step-dots");
-  const content = this._tbsp("div", "setup-content");
-  const bottom = this._tbsp("div", "row bottom setup-buttons");
+  const points = this._el("div", "step-dots");
+  const content = this._el("div", "setup-content");
+  const bottom = this._el("div", "row bottom setup-buttons");
   f.append(points, content, bottom);
-  const status = this._tbsp("div", "small sett-status");
+  const status = this._el("div", "small sett-status");
   const mem = this._settSaver(e.values, status);
-  const fields = (target, keys) => { const box = this._tbsp("div", "sett-group"); for (const k of keys) if (field(k)) box.append(this._settField(field(k), e.values[k], e.values, mem)); target.append(box, status); };
+  const fields = (target, keys) => { const box = this._el("div", "sett-group"); for (const k of keys) if (field(k)) box.append(this._settField(field(k), e.values[k], e.values, mem)); target.append(box, status); };
   const steps = [
     [T("👥 People"), (z) => {
-      z.append(this._tbsp("p", null, T("Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.")));
-      z.append(this._tbsp("h4", null, T("Who plans and votes?")));
+      z.append(this._el("p", null, T("Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.")));
+      z.append(this._el("h4", null, T("Who plans and votes?")));
       const folks = [...new Set([...(info.people || []), ...(e.values.voters || [])])];
       const wt = new Set((e.values.voters || []).length ? e.values.voters : folks);
       const admins = new Set((e.values.admins || []).length ? e.values.admins : (info.admins_ha || []).filter((n) => folks.includes(n)));
-      const items = this._tbsp("div", "people-list");
+      const items = this._el("div", "people-list");
       const write = () => { const w = folks.filter((n) => wt.has(n)), a = w.filter((n) => admins.has(n)); if (w.length) mem("voters", w, true); if (a.length) mem("admins", a, true); };
       for (const n of folks) {
-        const line = this._tbsp("div", "person-row");
-        const c1 = this._tbsp("input"); c1.type = "checkbox"; c1.className = "switch"; c1.checked = wt.has(n); c1.setAttribute("aria-label", T`${n} plans and votes`);
+        const line = this._el("div", "person-row");
+        const c1 = this._el("input"); c1.type = "checkbox"; c1.className = "switch"; c1.checked = wt.has(n); c1.setAttribute("aria-label", T`${n} plans and votes`);
         c1.addEventListener("change", () => { c1.checked ? wt.add(n) : wt.delete(n); write(); });
-        const c2 = this._tbsp("input"); c2.type = "checkbox"; c2.checked = admins.has(n); c2.title = T("May fix dishes without a vote and clear days");
+        const c2 = this._el("input"); c2.type = "checkbox"; c2.checked = admins.has(n); c2.title = T("May fix dishes without a vote and clear days");
         c2.addEventListener("change", () => { c2.checked ? admins.add(n) : admins.delete(n); write(); });
-        const l2 = this._tbsp("label", "small"); l2.append(c2, document.createTextNode(" " + T("📌 decides")));
-        line.append(c1, this._tbsp("span", "p-name", n), l2);
+        const l2 = this._el("label", "small"); l2.append(c2, document.createTextNode(" " + T("📌 decides")));
+        line.append(c1, this._el("span", "p-name", n), l2);
         items.append(line);
       }
-      if (!folks.length) items.append(this._tbsp("div", "small", T("No people found in Home Assistant.")));
-      z.append(items, this._tbsp("div", "small editor-help", T("“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.")), status);
+      if (!folks.length) items.append(this._el("div", "small", T("No people found in Home Assistant.")));
+      z.append(items, this._el("div", "small editor-help", T("“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.")), status);
       write();
     }],
     [T("✨ AI"), (z) => {
-      z.append(this._tbsp("p", null, T("The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).")));
+      z.append(this._el("p", null, T("The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).")));
       fields(z, ["ai_ha", "ai_providers"]);
-      const res = this._tbsp("div", "small");
+      const res = this._el("div", "small");
       z.append(this._button(T("Test the AI"), async () => {
         await mem.now(); res.textContent = T("Asking the AI …");
         const r = await this._run(() => this._api("ai/test", {}), false);
         res.textContent = r && r.ok ? T`✓ The AI answers (${r.source}).` : T`✗ No answer: ${(r && r.error) || T("no AI set up")}`;
       }, "button"), res);
-      z.append(this._tbsp("div", "small editor-help", T("Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.")));
+      z.append(this._el("div", "small editor-help", T("Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.")));
     }],
     [T("🛒 Shopping list"), (z) => {
-      z.append(this._tbsp("p", null, T("Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.")));
-      fields(z, ["shopping_list", "none_shopping_days"]);
+      z.append(this._el("p", null, T("Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.")));
+      fields(z, ["shopping_list", "no_shopping_days"]);
     }],
     [T("📥 Recipes"), (z) => {
-      z.append(this._tbsp("p", null, T("Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).")));
+      z.append(this._el("p", null, T("Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).")));
       this._mealieBox(z);
       this._bookmarkBox(z, true);
     }],
     [T("💾 Storage"), (z) => {
-      z.append(this._tbsp("p", null, T("Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.")));
+      z.append(this._el("p", null, T("Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.")));
       fields(z, ["nas_folder", "nas_mode"]);
     }],
     [T("🌍 Language"), (z) => {
@@ -3592,13 +3592,13 @@ AppleFooodieCard.prototype._f_setup = async function () {
       this._languageConfigure(z);
     }],
     [T("✅ Done"), (z) => {
-      z.append(this._tbsp("p", null, T("Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.")));
+      z.append(this._el("p", null, T("Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.")));
     }],
   ];
   let i = 0;
   const render_view = async () => {
     await mem.now();
-    points.replaceChildren(...steps.map(([t], n) => this._tbsp("span", "dot" + (n === i ? " an" : n < i ? " fertig" : ""), t)));
+    points.replaceChildren(...steps.map(([t], n) => this._el("span", "dot" + (n === i ? " on" : n < i ? " done" : ""), t)));
     content.replaceChildren(); status.textContent = "";
     steps[i][1](content);
     bottom.replaceChildren();
@@ -3619,11 +3619,11 @@ AppleFooodieCard.prototype._f_setup = async function () {
 // Aktivitäten (Tage ohne Kochen): Name, Symbol, wie oft die KI sie vorschlägt, an welchen Tagen
 AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-  f.append(this._tbsp("h4", null, T("Activities")));
-  f.append(this._tbsp("div", "small editor-help", T("Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.")));
-  const box = this._tbsp("div", "act-list"); f.append(box);
+  f.append(this._el("h4", null, T("Activities")));
+  f.append(this._el("div", "small editor-help", T("Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.")));
+  const box = this._el("div", "act-list"); f.append(box);
   let data;
-  try { data = await this._api("activities"); } catch (e) { box.append(this._tbsp("div", "small", T("Could not load activities."))); return; }
+  try { data = await this._api("activities"); } catch (e) { box.append(this._el("div", "small", T("Could not load activities."))); return; }
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
   const items = data.activities.map((x) => ({ ...x }));
   const save = this._button(T("Save activities"), async () => {
@@ -3639,12 +3639,12 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const draw = () => {
     box.replaceChildren();
     items.forEach((a, i) => {
-      const k = this._tbsp("div", "act-row");
-      const top = this._tbsp("div", "act-top");
-      const emo = Object.assign(this._tbsp("input", "input act-emoji"), { value: a.emoji || "", placeholder: "🙂", maxLength: 8 });
+      const k = this._el("div", "act-row");
+      const top = this._el("div", "act-top");
+      const emo = Object.assign(this._el("input", "input act-emoji"), { value: a.emoji || "", placeholder: "🙂", maxLength: 8 });
       emo.setAttribute("aria-label", T("Icon"));
       emo.addEventListener("input", () => { a.emoji = emo.value.trim(); changed(); });
-      const nm = Object.assign(this._tbsp("input", "input act-name"), { value: a.name || "", placeholder: T("e.g. Order pizza"), maxLength: 60 });
+      const nm = Object.assign(this._el("input", "input act-name"), { value: a.name || "", placeholder: T("e.g. Order pizza"), maxLength: 60 });
       nm.setAttribute("aria-label", T("Name"));
       nm.addEventListener("input", () => { a.name = nm.value; changed(); });
       let sharp = null;
@@ -3658,25 +3658,25 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
       }, "button small");
       away.type = "button"; away.title = T("Remove activity – days already planned stay");
       top.append(emo, nm, away);
-      const sel = this._tbsp("select", "input act-freq");
+      const sel = this._el("select", "input act-freq");
       sel.setAttribute("aria-label", T("How often the AI suggests it"));
       for (const [value, text] of H) {
-        const o = this._tbsp("option", null, T(text)); o.value = value;
+        const o = this._el("option", null, T(text)); o.value = value;
         if (Math.abs(value - (a.frequency || 0)) < 0.01) o.selected = true;
         sel.append(o);
       }
       sel.addEventListener("change", () => { a.frequency = Number(sel.value); changed(); });
-      const days = this._tbsp("div", "row act-days");
+      const days = this._el("div", "row act-days");
       const wt = new Set(a.weekdays && a.weekdays.length ? a.weekdays : DAYS);
       for (const t of DAYS) {
-        const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { wt.has(t) ? wt.delete(t) : wt.add(t); b.classList.toggle("on"); a.weekdays = DAYS.filter((x) => wt.has(x)); changed(); }, "seg" + (wt.has(t) ? " an" : ""));
+        const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { wt.has(t) ? wt.delete(t) : wt.add(t); b.classList.toggle("on"); a.weekdays = DAYS.filter((x) => wt.has(x)); changed(); }, "seg" + (wt.has(t) ? " on" : ""));
         b.type = "button"; days.append(b);
       }
-      const bottom = this._tbsp("div", "act-bottom");
-      bottom.append(this._tbsp("span", "small", T("AI plans:")), sel, this._tbsp("span", "small", T("on")), days);
+      const bottom = this._el("div", "act-bottom");
+      bottom.append(this._el("span", "small", T("AI plans:")), sel, this._el("span", "small", T("on")), days);
       k.append(top, bottom); box.append(k);
     });
-    if (!items.length) box.append(this._tbsp("div", "small", T("No activities – the AI plans dishes only.")));
+    if (!items.length) box.append(this._el("div", "small", T("No activities – the AI plans dishes only.")));
   };
   draw();
   const plus = this._button(T("＋ Activity"), () => {
@@ -3684,17 +3684,17 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
     const n = box.querySelectorAll(".act-name"); if (n.length) n[n.length - 1].focus();
   }, "button small");
   plus.type = "button";
-  const rowEl = this._tbsp("div", "row"); rowEl.append(plus, save); f.append(rowEl);
+  const rowEl = this._el("div", "row"); rowEl.append(plus, save); f.append(rowEl);
 };
 
 // Filter für die Rezeptauswahl (nur Admins, Seitenleiste): anlegen, ändern, sortieren, löschen. Eigene Filter ordnet die KI zu.
 AppleFooodieCard.prototype._f_filter = async function (o = {}) {
   const f = this._window(T("Manage filters"));
-  f.append(this._tbsp("div", "small", T("Filters appear when adding dishes and on the recipes page. Describe your own filters in ")
+  f.append(this._el("div", "small", T("Filters appear when adding dishes and on the recipes page. Describe your own filters in ")
     + T("one sentence – the AI then reads every recipe and assigns it (takes a few minutes depending on the AI). Single recipes can be ")
     + T("corrected by hand in the recipe view.")));
-  const items = this._tbsp("div", "list"); f.append(items);
-  const form = this._tbsp("div", "filter-form"); f.append(this._tbsp("h4", null, o.edit ? T("Edit filter") : T("New filter")), form);
+  const items = this._el("div", "list"); f.append(items);
+  const form = this._el("div", "filter-form"); f.append(this._el("h4", null, o.edit ? T("Edit filter") : T("New filter")), form);
   const r = await this._api("filter");
   this._fl = r.filter; this._flTs = Date.now(); this._rz = null;
   const send = async (data, message) => {
@@ -3703,11 +3703,11 @@ AppleFooodieCard.prototype._f_filter = async function (o = {}) {
   };
   let away = null;
   r.filter.forEach((fi, i) => {
-    const z = this._tbsp("div", "line filter-row");
-    const tx = this._tbsp("div", "text");
+    const z = this._el("div", "line filter-row");
+    const tx = this._el("div", "text");
     const kind = fi.ai ? (fi.assigned < fi.total ? T`🤖 AI is assigning … ${fi.assigned} of ${fi.total}` : T`🤖 AI · ${fi.fit} of ${fi.total} recipes match`) : T("⚙︎ Rule");
-    tx.append(this._tbsp("div", "v-name", fi.name), this._tbsp("div", "meta", [kind, fi.group_name ? T`Group “${fi.group_name}”` : "", fi.preselected ? T("preselected") : "", fi.description].filter(Boolean).join(" · ")));
-    const kn = this._tbsp("div", "filter-buttons");
+    tx.append(this._el("div", "v-name", fi.name), this._el("div", "meta", [kind, fi.group_name ? T`Group “${fi.group_name}”` : "", fi.preselected ? T("preselected") : "", fi.description].filter(Boolean).join(" · ")));
+    const kn = this._el("div", "filter-buttons");
     const up = this._button("↑", () => send({ move: fi.id, direction: -1 }), "button small"); up.disabled = i === 0;
     const down = this._button("↓", () => send({ move: fi.id, direction: 1 }), "button small"); down.disabled = i === r.filter.length - 1;
     const del = this._button("🗑", () => {
@@ -3717,20 +3717,20 @@ AppleFooodieCard.prototype._f_filter = async function (o = {}) {
     kn.append(up, down, this._button("✎", () => this._show("filter", { edit: fi }), "button small"), del);
     z.append(tx, kn); items.append(z);
   });
-  if (!r.filter.length) items.append(this._tbsp("div", "small", T("No filters yet.")));
+  if (!r.filter.length) items.append(this._el("div", "small", T("No filters yet.")));
   const b = o.edit || {};
-  const name = Object.assign(this._tbsp("input", "input"), { value: b.name || "", placeholder: T("Name with emoji, e.g. “🎂 Kids' party”") });
-  const text = Object.assign(this._tbsp("textarea", "input"), { value: b.description || "", rows: 3,
+  const name = Object.assign(this._el("input", "input"), { value: b.name || "", placeholder: T("Name with emoji, e.g. “🎂 Kids' party”") });
+  const text = Object.assign(this._el("textarea", "input"), { value: b.description || "", rows: 3,
     placeholder: T("Which recipes match? e.g. “Dishes kids like: mild, not spicy, no mushrooms”") });
-  const group_name = Object.assign(this._tbsp("input", "input"), { value: b.group_name || "", placeholder: T("Group (optional) – only one filter of a group is on at a time") });
-  const line = (tbsp, t) => { const l = this._tbsp("label", "row admin-choice"); l.append(tbsp, this._tbsp("span", "small", t)); return l; };
-  const before = Object.assign(this._tbsp("input"), { type: "checkbox", checked: !!b.preselected });
-  const aiChoice = Object.assign(this._tbsp("input"), { type: "checkbox", checked: !!b.ai });
+  const group_name = Object.assign(this._el("input", "input"), { value: b.group_name || "", placeholder: T("Group (optional) – only one filter of a group is on at a time") });
+  const line = (el, t) => { const l = this._el("label", "row admin-choice"); l.append(el, this._el("span", "small", t)); return l; };
+  const before = Object.assign(this._el("input"), { type: "checkbox", checked: !!b.preselected });
+  const aiChoice = Object.assign(this._el("input"), { type: "checkbox", checked: !!b.ai });
   form.append(name, text, group_name, line(before, T("Already switched on when adding dishes")));
   if (b.id && b.rule) form.append(line(aiChoice, T("Let the AI decide instead of the built-in rule (based on the description)")));
-  const ruleChoice = Object.assign(this._tbsp("input"), { type: "checkbox", checked: false });
+  const ruleChoice = Object.assign(this._el("input"), { type: "checkbox", checked: false });
   if (b.id && !b.rule && b.rule_old) form.append(line(ruleChoice, T("Back to the built-in rule (instead of AI)")));
-  const bottom = this._tbsp("div", "row bottom");
+  const bottom = this._el("div", "row bottom");
   bottom.append(this._button(b.id ? T("Save") : T("＋ Create filter"), () => send({ id: b.id || null, name: name.value.trim(), description: text.value.trim(),
     group_name: group_name.value.trim(), preselected: before.checked, ai: b.id && b.rule ? aiChoice.checked : !(b.rule_old && ruleChoice.checked) },
   b.id ? T("Saved") : T("Filter created – the AI is now assigning the recipes")), "button blue"));
@@ -3741,11 +3741,11 @@ AppleFooodieCard.prototype._f_filter = async function (o = {}) {
 
 // Rezeptansicht (Admins): KI-Filter von Hand korrigieren – Antippen wechselt passt / passt nicht
 AppleFooodieCard.prototype._filterTags = function (r) {
-  const w = this._tbsp("div", "filter-tags");
+  const w = this._el("div", "filter-tags");
   this._filterLoad().then((fl) => {
     const ai = fl.filter((f) => f.ai);
     if (!ai.length) return;
-    w.append(this._tbsp("span", "small", T("🏷 AI filters:")));
+    w.append(this._el("span", "small", T("🏷 AI filters:")));
     const tags = r.filter_tags || {}, manual = new Set(r.filter_manual || []);
     for (const f of ai) {
       const k = String(f.id);
@@ -3753,8 +3753,8 @@ AppleFooodieCard.prototype._filterTags = function (r) {
       const c = this._button((fits ? "✓ " : "") + f.name + (manual.has(k) ? " ✎" : ""), async () => {
         const x = await this._run(() => this._api("filter/mapping", { recipe_id: r.id, filter_id: f.id, fits: !fits }), false);
         if (x) { r.filter_tags = x.tags; r.filter_manual = [...manual, k]; this._rz = null; if (this._rcache) delete this._rcache[r.id]; w.replaceWith(this._filterTags(r)); }
-      }, "chip filter-chip" + (fits ? " an" : ""));
-      c.title = tags[k] === undefined ? T("AI hasn't assigned yet") : manual.has(k) ? T("set by manual") : T("assigned by the AI – tap to correct");
+      }, "chip filter-chip" + (fits ? " on" : ""));
+      c.title = tags[k] === undefined ? T("AI hasn't assigned yet") : manual.has(k) ? T("set by hand") : T("assigned by the AI – tap to correct");
       w.append(c);
     }
   }).catch(() => {});
@@ -3764,19 +3764,19 @@ AppleFooodieCard.prototype._filterTags = function (r) {
 // API-Schlüssel (nur Admins, nur in der Seitenleiste): anlegen – der Schlüssel wird genau einmal angezeigt –, ansehen, löschen
 AppleFooodieCard.prototype._f_key = async function () {
   const f = this._window(T("API keys"));
-  f.append(this._tbsp("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
+  f.append(this._el("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
     + T("to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.")));
-  const items = this._tbsp("div", "list"); f.append(items);
-  const fresh = this._tbsp("div", "key-new");
-  f.append(this._tbsp("h4", null, T("New key")), fresh);
+  const items = this._el("div", "list"); f.append(items);
+  const fresh = this._el("div", "key-new");
+  f.append(this._el("h4", null, T("New key")), fresh);
   const load = async () => {
     const r = await this._api("key");
     items.replaceChildren();
     for (const k of r.key) {
-      const z = this._tbsp("div", "line");
-      const tx = this._tbsp("div", "text");
+      const z = this._el("div", "line");
+      const tx = this._el("div", "text");
       const when = (t) => (t ? new Date(t * 1000).toLocaleDateString(fooodieLocale()) : "never");
-      tx.append(this._tbsp("div", "v-name", k.name), this._tbsp("div", "meta",
+      tx.append(this._el("div", "v-name", k.name), this._el("div", "meta",
         T`${k.permission === "full" ? "voll, als " + this._before(k.who) : T("read only")} · created ${when(k.created)} · last used ${when(k.last_used)}`));
       z.append(tx, this._button(T("Delete"), async () => {
         if (!confirm(T`Delete key “${k.name}”? Whatever uses it will lose access.`)) return;
@@ -3784,22 +3784,22 @@ AppleFooodieCard.prototype._f_key = async function () {
       }, "button small red"));
       items.append(z);
     }
-    if (!r.key.length) items.append(this._tbsp("div", "small", T("No keys yet.")));
+    if (!r.key.length) items.append(this._el("div", "small", T("No keys yet.")));
   };
-  const name = this._tbsp("input", "input"); name.placeholder = T("What for? e.g. “iPhone shortcut Alex”");
+  const name = this._el("input", "input"); name.placeholder = T("What for? e.g. “iPhone shortcut Alex”");
   let permission = "read";
   const kind = this._segment([["read", T("Read only")], ["full", T("Full")]], permission, (w) => { permission = w; });
   const as_ = this._segment(this._plan.voters.map((w) => [w, this._before(w)]), this._who, () => {}); as_.hidden = true;
-  const off = this._tbsp("div");
+  const off = this._el("div");
   fresh.append(name, kind, as_, this._button(T("Create key"), async () => {
     const r = await this._run(() => this._api("key", { name: name.value.trim(), permission, as_: as_.value }), false);
     if (!r) return;
-    const field = this._tbsp("input", "input key-field"); field.value = r.key; field.readOnly = true;
+    const field = this._el("input", "input key-field"); field.value = r.key; field.readOnly = true;
     const copy = this._button(T("Copy"), () => { field.select(); try { document.execCommand("copy"); this._message(T("Key copied")); } catch (e) { /* markiert */ } }, "button");
-    off.replaceChildren(this._tbsp("div", "hint", T("Copy it now – the key is shown only this once.")), field, copy);
+    off.replaceChildren(this._el("div", "hint", T("Copy it now – the key is shown only this once.")), field, copy);
     name.value = ""; load().catch(() => {});
   }, "button blue"), off);
-  load().catch((e) => items.replaceChildren(this._tbsp("div", "hint", String(e.message || e))));
+  load().catch((e) => items.replaceChildren(this._el("div", "hint", String(e.message || e))));
 };
 
 AppleFooodieCard.css = `
@@ -3825,7 +3825,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .button { padding:8px 14px; border-radius:999px; background: var(--ef-surface2); font-size:14px; font-weight:600; white-space:nowrap; transition: background .2s, transform .15s; }
 .button:hover { background: rgba(120,120,128,.34); } .button:active { transform: scale(.97); }
 .button.round { padding:8px 11px; }
-.button.blue { background: var(--ef-accent); color:#fff; } .button.gelb { background: rgba(255,159,10,.28); }
+.button.blue { background: var(--ef-accent); color:#fff; } .button.yellow { background: rgba(255,159,10,.28); }
 .button.wide { display:block; text-align:center; margin-top:4px; }
 .button:disabled { opacity:.5; }
 .read-only { font-size:12.5px; color: var(--ef-muted); }
@@ -3899,7 +3899,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .seg { padding:6px 14px; border-radius:999px; font-size:13.5px; font-weight:600; color: var(--ef-muted); }
 .seg.on { background: var(--ef-surface2); color: var(--ef-text); }
 .recipe-page { display:flex; flex-direction:column; gap:14px; }
-.input.sortwahl { flex:0 0 auto; width:auto; }
+.input.sort-choice { flex:0 0 auto; width:auto; }
 .raster { display:grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap:12px; }
 .g-large .raster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
 .tile { display:flex; flex-direction:column; gap:8px; padding:8px; border-radius:18px; background: var(--ef-surface); }
@@ -3909,7 +3909,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .tile-image .placeholder { font-size:36px; }
 .kname { font-weight:650; font-size:15px; line-height:1.25; padding:2px 2px 0; }
 .tile .meta { padding:0 2px; }
-.button.klein2 { padding:6px 10px; font-size:13px; text-align:center; }
+.button.small2 { padding:6px 10px; font-size:13px; text-align:center; }
 a.button { color: inherit; text-decoration:none; display:inline-block; }
 .nothing { grid-column: 1 / -1; display:flex; flex-direction:column; gap:8px; padding:14px; border-radius:16px; background: var(--ef-surface); }
 .timeline { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -3926,7 +3926,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-head { display:flex; align-items:center; gap:10px; } .c-title { flex:1; font-size:18px; font-weight:700; }
 .c-progress { display:flex; gap:5px; } .c-progress i { flex:1; height:5px; border-radius:3px; background: var(--ef-surface2); }
 .c-progress i.done { background: var(--ef-good); } .c-progress i.now { background: var(--ef-accent); }
-.kmitte { flex:1; min-height:0; display:flex; gap:18px; overflow:auto; }
+.c-middle { flex:1; min-height:0; display:flex; gap:18px; overflow:auto; }
 .c-ingr { flex:0 0 min(320px, 40%); margin:0; padding:14px 14px 14px 32px; border-radius:20px; line-height:1.7; font-size:17px;
   background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); overflow:auto; }
 .s-image { flex-shrink:0; }
@@ -3935,7 +3935,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-sheet { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; justify-content:flex-start; align-items:flex-start; gap:20px; padding:10px clamp(0px, 3vw, 40px); }
 /* mittig, solange es passt – bei langem Text oben anfangen und scrollen statt oben abschneiden (justify-content:center schneidet ab) */
 .c-sheet > :first-child { margin-top:auto; } .c-sheet > :last-child { margin-bottom:auto; }
-.cook, .kmitte, .c-sheet, .c-ingr { overscroll-behavior:contain; }      /* Wischen am Ende nicht an die Seite dahinter weitergeben */
+.cook, .c-middle, .c-sheet, .c-ingr { overscroll-behavior:contain; }      /* Wischen am Ende nicht an die Seite dahinter weitergeben */
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
@@ -3943,13 +3943,13 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
 .c-large:disabled { opacity:.35; }
-@media (max-width: 700px) { .kmitte { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
+@media (max-width: 700px) { .c-middle { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
 /* Handy hochkant: Kopf umbrechen (Titel eigene Zeile), Zutaten/Bild kleiner, damit der Schritttext sichtbar bleibt */
 @media (max-width: 600px) and (orientation: portrait) {
   .cook { gap:10px; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
   .c-head { flex-wrap:wrap; gap:8px; } .c-title { flex:1 1 calc(100% - 52px); order:-2; font-size:19px; line-height:1.2; }
   .c-head .closed { order:-1; } .c-head .button { padding:8px 12px; font-size:14px; } .c-head .p-number { min-width:84px; }
-  .kmitte { gap:12px; } .c-ingr { max-height:24vh; font-size:15px; line-height:1.5; padding:10px 10px 10px 28px; }
+  .c-middle { gap:12px; } .c-ingr { max-height:24vh; font-size:15px; line-height:1.5; padding:10px 10px 10px 28px; }
   .c-sheet { justify-content:flex-start; gap:12px; padding:0 2px; }
   .c-text { font-size:21px; } .s-image img { max-height:24vh; } .s-image.recipe-photo img { max-height:20vh; }
   .c-large { padding:14px; font-size:18px; }
@@ -3959,7 +3959,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   .cook { gap:8px; padding:8px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .c-head { flex-wrap:nowrap; gap:8px; } .c-title { order:0; flex:1 1 auto; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .c-head .closed { order:0; } .c-head .button { padding:6px 10px; font-size:13px; } .c-head .p-number { min-width:76px; font-size:14px; }
-  .kmitte { flex-direction:row; gap:14px; overflow:hidden; }
+  .c-middle { flex-direction:row; gap:14px; overflow:hidden; }
   .c-ingr { flex:0 0 34%; max-height:none; font-size:15px; line-height:1.5; padding:8px 8px 8px 26px; }
   .c-sheet { overflow:auto; justify-content:flex-start; gap:10px; padding:0 4px; }
   .c-text { font-size:20px; } .s-image img { max-height:38vh; } .s-image.recipe-photo img { max-height:34vh; }
@@ -3969,18 +3969,18 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-rotate { display:none; }
 @media (max-width: 600px) and (orientation: portrait) {
   .c-rotate { display:inline-block; }
-  .cook.gedreht { inset:auto; top:0; left:0; width:100vh; width:100dvh; height:100vw; box-sizing:border-box;
+  .cook.rotated { inset:auto; top:0; left:0; width:100vh; width:100dvh; height:100vw; box-sizing:border-box;
     transform-origin: top left; transform: translateX(100vw) rotate(90deg);
     gap:8px; padding:8px 14px 10px; }
-  .cook.gedreht .c-head { flex-wrap:nowrap; gap:8px; }
-  .cook.gedreht .c-title { order:0; flex:1 1 auto; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .cook.gedreht .c-head .closed { order:0; } .cook.gedreht .c-head .button { padding:6px 10px; font-size:13px; }
-  .cook.gedreht .c-head .p-number { min-width:76px; font-size:14px; }
-  .cook.gedreht .kmitte { flex-direction:row; gap:14px; overflow:hidden; }
-  .cook.gedreht .c-ingr { flex:0 0 34%; max-height:none; font-size:15px; line-height:1.5; padding:8px 8px 8px 26px; }
-  .cook.gedreht .c-sheet { overflow:auto; justify-content:flex-start; gap:10px; padding:0 4px; }
-  .cook.gedreht .c-text { font-size:20px; } .cook.gedreht .s-image img { max-height:38vw; }
-  .cook.gedreht .c-large { padding:10px; font-size:17px; }
+  .cook.rotated .c-head { flex-wrap:nowrap; gap:8px; }
+  .cook.rotated .c-title { order:0; flex:1 1 auto; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .cook.rotated .c-head .closed { order:0; } .cook.rotated .c-head .button { padding:6px 10px; font-size:13px; }
+  .cook.rotated .c-head .p-number { min-width:76px; font-size:14px; }
+  .cook.rotated .c-middle { flex-direction:row; gap:14px; overflow:hidden; }
+  .cook.rotated .c-ingr { flex:0 0 34%; max-height:none; font-size:15px; line-height:1.5; padding:8px 8px 8px 26px; }
+  .cook.rotated .c-sheet { overflow:auto; justify-content:flex-start; gap:10px; padding:0 4px; }
+  .cook.rotated .c-text { font-size:20px; } .cook.rotated .s-image img { max-height:38vw; }
+  .cook.rotated .c-large { padding:10px; font-size:17px; }
 }
 .choice-row { display:flex; align-items:center; gap:10px; padding:5px 4px; border-radius:10px; cursor:pointer; }
 .choice-row:hover { background: var(--ef-surface); }
@@ -3997,8 +3997,8 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .note { padding:8px 12px; border-radius:12px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .note-text { white-space:pre-wrap; margin-top:2px; }
 .c-ingr-head { font-size:13px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color: var(--ef-muted); margin-bottom:6px; }
-li.zgruppe { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:.85; }
-li.zgruppe:first-child { margin-top:0; }
+li.i-group { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:.85; }
+li.i-group:first-child { margin-top:0; }
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
 .c-sheet .notes { margin-top:6px; }
 .bm-link { cursor:grab; }
@@ -4033,7 +4033,7 @@ li.zgruppe:first-child { margin-top:0; }
 .tv-calendar .c-day-head b { font-size: 1.25vw; } .tv-calendar .c-day-head span { font-size: 1vw; }
 .tv-calendar .kname { font-size: 1.25vw; -webkit-line-clamp: 3; }
 .tv-calendar .c-image { border-radius: 1vw; }
-.tv-calendar .c-day.fokus { transform: scale(1.06); box-shadow: 0 0 0 .3vw var(--ef-accent), 0 1.5vw 3vw rgba(0,0,0,.45); z-index:1; }
+.tv-calendar .c-day.focus { transform: scale(1.06); box-shadow: 0 0 0 .3vw var(--ef-accent), 0 1.5vw 3vw rgba(0,0,0,.45); z-index:1; }
 .tvstatus { font-size: 1vw; color: rgba(235,235,245,.7); padding: 0 .2vw; }
 .tv-recipe { position:absolute; left: 6vw; right: 6vw; bottom: 3vw; display:flex; gap: 2vw; padding: 1.6vw; border-radius: 2vw;
   background: rgba(28,28,30,.78); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
@@ -4111,11 +4111,11 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .f-bar.green .f-fill { background: linear-gradient(90deg, #30D158, #34C759); }
 .f-bar.red .f-fill { background: linear-gradient(90deg, #FF453A, #FF375F); }
 .f-text { font-size:13px; color: var(--ef-muted); }
-.minipille { position:fixed; right:20px; bottom:20px; z-index:15; width:min(300px, calc(100vw - 40px)); box-sizing:border-box; padding:12px 14px;
+.mini-pill { position:fixed; right:20px; bottom:20px; z-index:15; width:min(300px, calc(100vw - 40px)); box-sizing:border-box; padding:12px 14px;
   border-radius:18px; display:flex; flex-direction:column; gap:6px; background: rgba(40,40,42,.72); color: var(--ef-text, #fff);
   border:.5px solid rgba(255,255,255,.14); box-shadow: 0 10px 34px rgba(0,0,0,.45);
   -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); font-family: var(--ef-font); font-size:14px; cursor:pointer; }
-.minipille .f-bar { margin:0; }
+.mini-pill .f-bar { margin:0; }
 /* ---------- Liquid Glass (wie die anderen Apple-Karten): durchscheinend, Glasrand, Lichtkante.
    Echte Unschärfe nur auf großen Flächen (Karte, Heute-Blase, Fenster) – schont den Fernseher. */
 :host { --ef-glass: var(--apple-glanz-top, rgba(255,255,255,.075)); --ef-glass2: color-mix(in srgb, var(--primary-text-color, #fff) 13%, transparent); --ef-glass-edge: var(--apple-glas-rand, rgba(255,255,255,.14));
@@ -4138,7 +4138,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .button:hover, .vote:hover, .chip:hover { background-color: color-mix(in srgb, var(--primary-text-color, #fff) 20%, transparent); }
 .button.blue, .vote.on { background-color: var(--ef-accent); color:#fff; border-color: rgba(255,255,255,.35);
   background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%); box-shadow: var(--ef-gloss), 0 4px 14px rgba(10,132,255,.35); }
-.button.gelb { background-color: rgba(255,159,10,.30); border-color: rgba(255,159,10,.5); }
+.button.yellow { background-color: rgba(255,159,10,.30); border-color: rgba(255,159,10,.5); }
 .f-content.swipe { align-items:center; gap:12px; overflow:hidden; }
 .w-counter { align-self:stretch; text-align:center; }
 .w-stack { position:relative; width:min(360px, 100%); min-height:440px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; }
@@ -4208,7 +4208,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .course-hits .mini { width:44px; height:44px; flex:none; }
 .classification select.input { width:auto; padding:4px 8px; }
 .warning { font-size:12.5px; color:#FF9F0A; margin-top:2px; }
-li.allergy { color:#FF6961; font-weight:600; } li.magnicht { color: var(--ef-muted); }
+li.allergy { color:#FF6961; font-weight:600; } li.dislike { color: var(--ef-muted); }
 li .brand { font-size:12px; font-weight:500; }
 .duplicate { border:.5px solid var(--ef-line); border-radius:14px; padding:8px 10px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
 .button.small { padding:4px 10px; font-size:12.5px; }
@@ -4277,13 +4277,13 @@ li .brand { font-size:12px; font-weight:500; }
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss), 0 1px 3px rgba(0,0,0,.12); }
 .vr-k.low { border-color: rgba(255,69,58,.6); box-shadow: var(--ef-gloss), 0 0 0 1px rgba(255,69,58,.35); }
 .vr-k.empty { opacity:.6; }
-.vr-koben { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding-right:62px; min-height:22px; }
+.vr-ktop { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding-right:62px; min-height:22px; }
 .vr-kname { font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; overflow-wrap:break-word; -webkit-hyphens:auto; hyphens:auto; }
 .vr-brand { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:#FF453A; color:#fff; white-space:nowrap; }
 .vr-amount { font-size:20px; font-weight:750; letter-spacing:-.01em; } .vr-amount small { font-size:12px; font-weight:500; color: var(--ef-muted); }
 .vr-keep { height:6px; border-radius:3px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); overflow:hidden; }
 .vr-keep i { display:block; height:100%; border-radius:3px; background: var(--vf); box-shadow: 0 0 10px color-mix(in srgb, var(--vf) 60%, transparent); transition: width .6s ease; }
-.vr-kunten { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.vr-kbottom { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; }
 .vr-kn { position:absolute; top:8px; right:8px; display:flex; gap:6px; }
 .vr-round { all:unset; cursor:pointer; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:17px; font-weight:700;
   background-color: var(--ef-glass2); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); transition: transform .12s; }
@@ -4338,7 +4338,7 @@ li .brand { font-size:12px; font-weight:500; }
 .status-chip.green { background: rgba(48,209,88,.20); color:#30D158; border-color: rgba(48,209,88,.35); }
 .status-chip.blue { background: rgba(10,132,255,.20); color:#409CFF; border-color: rgba(10,132,255,.35); }
 .status-chip.orange { background: rgba(255,159,10,.20); color:#FF9F0A; border-color: rgba(255,159,10,.35); }
-.status-chip.lila { background: rgba(191,90,242,.20); color:#BF5AF2; border-color: rgba(191,90,242,.35); }
+.status-chip.purple { background: rgba(191,90,242,.20); color:#BF5AF2; border-color: rgba(191,90,242,.35); }
 .status-chip.red { background: rgba(255,69,58,.20); color:#FF453A; border-color: rgba(255,69,58,.35); }
 .status-chip.grey, .number-chip { background: color-mix(in srgb, var(--ef-text) 10%, transparent); color: var(--ef-muted); }
 .avatars { display:inline-flex; }
@@ -4352,8 +4352,8 @@ li .brand { font-size:12px; font-weight:500; }
 .hero .bottom { margin-top:8px; }
 .hero .status-chip.grey, .hero .number-chip { color: rgba(255,255,255,.85); background: rgba(255,255,255,.18); }
 .hero .status-chip:not(.grey) { background: rgba(0,0,0,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.hero .status-chip.green { color:#5BE584; } .hero .status-chip.blue { color:#7AB8FF; } .hero .status-chip.lila { color:#D69BFF; } .hero .status-chip.orange { color:#FFC25C; } .hero .status-chip.red { color:#FF7A70; }
-.dialog.breitfenster { width:min(880px, 96vw); max-width:96vw; }
+.hero .status-chip.green { color:#5BE584; } .hero .status-chip.blue { color:#7AB8FF; } .hero .status-chip.purple { color:#D69BFF; } .hero .status-chip.orange { color:#FFC25C; } .hero .status-chip.red { color:#FF7A70; }
+.dialog.wide-dialog { width:min(880px, 96vw); max-width:96vw; }
 .sett-window .sett-row { gap:12px; } .sett-window .sett-row > .sett-text { flex:1; min-width:0; }
 .person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:60%; }
 .person-choice .seg { min-height:34px; }
@@ -4423,7 +4423,7 @@ li .brand { font-size:12px; font-weight:500; }
 .detail-image { border-radius:20px; overflow:hidden; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
 .detail-name { font-size:24px; font-weight:800; letter-spacing:-.015em; line-height:1.2; }
 .ingredients ul { align-self:stretch; width:100%; box-sizing:border-box; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap:6px 14px; padding:0; list-style:none; }
-.ingredients li.zgruppe { grid-column:1 / -1; background:none; padding:6px 2px 0; font-weight:700; }
+.ingredients li.i-group { grid-column:1 / -1; background:none; padding:6px 2px 0; font-weight:700; }
 .ingredients li { padding:7px 10px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); font-size:14px; }
 .suggestion { border-radius:20px; }
 .votes { gap:6px; }
@@ -4464,9 +4464,9 @@ li .brand { font-size:12px; font-weight:500; }
 .wk .ik svg { width:18px; height:18px; }
 .wk.round { width:36px; height:36px; padding:0; justify-content:center; }
 .wk.round .ik, .wk.round .ik svg { width:19px; height:19px; }
-.wk.blue, .wk.red, .wk.lila, .wk.green, .wk.orange { --wf: var(--ef-accent); }
-.wk.red { --wf:#FF453A; } .wk.lila { --wf:#BF5AF2; } .wk.green { --wf:#30D158; } .wk.orange { --wf:#FF9F0A; }
-.wk.blue .ik, .wk.red .ik, .wk.lila .ik, .wk.green .ik, .wk.orange .ik { color: var(--wf); }
+.wk.blue, .wk.red, .wk.purple, .wk.green, .wk.orange { --wf: var(--ef-accent); }
+.wk.red { --wf:#FF453A; } .wk.purple { --wf:#BF5AF2; } .wk.green { --wf:#30D158; } .wk.orange { --wf:#FF9F0A; }
+.wk.blue .ik, .wk.red .ik, .wk.purple .ik, .wk.green .ik, .wk.orange .ik { color: var(--wf); }
 .wk.blue, .wk.red { background-color: color-mix(in srgb, var(--wf) 20%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--wf) 55%, transparent), inset 0 1px 0 rgba(255,255,255,.18); }
 .wk.blue:hover, .wk.red:hover { background-color: color-mix(in srgb, var(--wf) 30%, transparent); }
 .bar { justify-content:flex-end; }
@@ -4516,8 +4516,8 @@ li .brand { font-size:12px; font-weight:500; }
 .i-head h4 { margin:0; }
 .i-head + ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
 .i-head + ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
-.i-head + ul li.zgruppe { grid-column: 1 / -1; background:none; padding:8px 2px 0; font-weight:700; }
-.i-head + ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head + ul li.magnicht { background-color: rgba(255,159,10,.14); }
+.i-head + ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 2px 0; font-weight:700; }
+.i-head + ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head + ul li.dislike { background-color: rgba(255,159,10,.14); }
 .i-head ~ ol { list-style:none; padding:0; margin:0; counter-reset: schritt; display:flex; flex-direction:column; gap:10px; line-height:1.5; }
 .i-head ~ ol > li { counter-increment: schritt; position:relative; padding:12px 14px 12px 54px; border-radius:18px;
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); }

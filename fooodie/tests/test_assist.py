@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("WAEHLER", "Alex Example,Sam Example,Kim Example")
+os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
 
 import assist as A  # noqa: E402
 import assist_sentences as S  # noqa: E402
@@ -15,7 +15,7 @@ import i18n  # noqa: E402
 import plan  # noqa: E402
 import db as db  # noqa: E402
 
-P = os.environ["WAEHLER"].split(",")[0]
+P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
 
 def day_in(n):
@@ -102,11 +102,11 @@ class Answer(Reason):
     def test_rights_the_person(self):
         self.run.return_value = {"user_id": "g1"}
         with mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}]), \
-                mock.patch.dict(os.environ, {"ONLY_READ": "Guest", "ONLY_LISTED_USERS": "true"}):
+                mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Guest", "FOOODIE_ONLY_LISTED_USERS": "true"}):
             self.assertIn("Today there is", self.ask(intent="meal", day="today", language="en"))       # lesen darf fragen
             self.assertIn("only look things up", self.ask(intent="plan_days", dish="curry", day="tomorrow", language="en"))
         with mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Stranger"}]), \
-                mock.patch.dict(os.environ, {"ONLY_LISTED_USERS": "true"}):
+                mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
             self.assertIn("only answers", self.ask(intent="meal", day="today", language="en"))         # kein Zugriff
 
     def test_shopping_and_unknown(self):

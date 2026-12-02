@@ -25,16 +25,16 @@ class Providers(unittest.TestCase):
         settings._values.update(self.old)
 
     def test_key_leave_the_app_not(self):
-        settings._values["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-geheim", "model": "gpt-4.1-mini"}]
+        settings._values["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-secret", "model": "gpt-4.1-mini"}]
         a = settings.all()
-        self.assertNotIn("sk-geheim", json.dumps(a))
+        self.assertNotIn("sk-secret", json.dumps(a))
         self.assertEqual(a["values"]["ai_providers"][0]["is_set"], True)
         f = next(x for x in a["fields"] if x["key"] == "ai_providers")
         self.assertIn("openai", f["kinds"])
 
     def test_empty_key_stays(self):
         settings._values["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
-        new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "kompatibel", "url": "http://lm:1234/v1", "model": "qwen"}])
+        new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen"}])
         self.assertEqual(new[0]["key"], "sk-alt")
         self.assertEqual(new[0]["model"], "claude-haiku-5-5")
         self.assertEqual(new[1]["url"], "http://lm:1234/v1")
@@ -52,7 +52,7 @@ class Providers(unittest.TestCase):
     def test_order_and_kinds(self):
         settings._values["ai_providers"] = [
             {"id": "1", "kind": "openai", "key": "sk-1", "model": "gpt-4.1-mini"},
-            {"id": "2", "kind": "kompatibel", "url": "http://lm:1234/v1", "model": "qwen", "key": ""}]
+            {"id": "2", "kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen", "key": ""}]
         calls = []
 
         def post(url, data, header=None, timeout=0):
@@ -61,7 +61,7 @@ class Providers(unittest.TestCase):
                 raise RuntimeError("HTTP 429")
             return {"choices": [{"message": {"content": '{"ok": true}'}}]}
         with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}), mock.patch.object(providers, "_post", side_effect=post):
-            self.assertEqual(ai.question_json("x"), ({"ok": True}, "kompatibel"))
+            self.assertEqual(ai.question_json("x"), ({"ok": True}, "compatible"))
         self.assertEqual(calls[0][1]["Authorization"], "Bearer sk-1")
         self.assertEqual(calls[1][0], "http://lm:1234/v1/chat/completions")
         self.assertEqual(calls[1][1], {})

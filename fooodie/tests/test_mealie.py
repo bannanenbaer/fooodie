@@ -15,7 +15,7 @@ os.environ["FOOODIE_IMAGES"] = os.path.join(os.path.dirname(__file__), "_images_
 import mealie  # noqa: E402
 import db as db  # noqa: E402
 
-TOKEN = "geheim"
+TOKEN = "secret"
 RECIPES = {
     "linsen-dal": {"id": "a1", "name": "Linsen-Dal", "orgURL": "https://example.org/dal", "recipeServings": 4, "totalTime": "45 min",
                    "recipeIngredient": [{"originalText": "200 g rote Linsen"}, {"quantity": 1.0, "unit": {"name": "Dose"},
@@ -76,7 +76,7 @@ class Switch(unittest.TestCase):
 
     def setUp(self):
         db.reconnect(":memory:")
-        mealie.state.update(runs=False, done=False)
+        mealie.state.update(running=False, done=False)
 
     def _wait(self):
         for _i in range(100):

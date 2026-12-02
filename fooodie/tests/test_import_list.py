@@ -2,7 +2,7 @@ import os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 import db as db  # noqa: E402
 import server  # noqa: E402
 
@@ -11,7 +11,7 @@ class ImportList(unittest.TestCase):
     def test_list(self):
         db.reconnect(":memory:")
         db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", "https://a", "Alex Example", "done", 1.0, 0)
-        db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", "https://b", "Alex Example", "wartet", 2.0, 0)
+        db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", "https://b", "Alex Example", "waiting", 2.0, 0)
         h = server.Handler.__new__(server.Handler) if hasattr(server, "Handler") else None
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)

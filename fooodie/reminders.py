@@ -62,7 +62,7 @@ def thaw(tomorrow):
 
 def to_to_check_days(today):
     """Morgen – und solange morgen ein Tag ohne Einkauf ist, auch der Tag danach (Sa: So und Mo)."""
-    none = settings.value("none_shopping_days") or []
+    none = settings.value("no_shopping_days") or []
     days, d = [], today + dt.timedelta(days=1)
     while True:
         days.append(d)
@@ -120,7 +120,7 @@ def check(now, send, open_list):
     if _due("shopping", now):
         missing = missing_shopping(today, open_list())
         if missing:
-            none = settings.value("none_shopping_days") or []
+            none = settings.value("no_shopping_days") or []
             tomorrow_to = settings.DAYS[(today + dt.timedelta(days=1)).weekday()] in none
             lines = []
             for f in missing:

@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import plan  # noqa: E402
 import db as db  # noqa: E402
@@ -35,7 +35,7 @@ class Rating(unittest.TestCase):
         r = recipe("Gulasch", ["1 kg Rind"])
         preferences.rate(r, B, "2026-11-18", 5)
         preferences.rate(r, S, "2026-11-18", 3)
-        self.assertEqual(preferences.rating(r), {"schnitt": 4.0, "count": 2})
+        self.assertEqual(preferences.rating(r), {"average": 4.0, "count": 2})
         preferences.rate(r, B, "2026-11-18", 0)                 # zurücknehmen
         self.assertEqual(preferences.sections(), {r: 3.0})
         with self.assertRaises(ValueError):

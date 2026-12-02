@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-os.environ.setdefault("WAEHLER", "Anna Test,Bert Test")
+os.environ.setdefault("FOOODIE_VOTERS", "Anna Test,Bert Test")
 
 import server  # noqa: E402
 import net  # noqa: E402
@@ -81,8 +81,8 @@ class Identity(unittest.TestCase):
         self.h._safe_who = None
 
     def test_name_send_along_enough_not(self):
-        for p, d in (("/plan/approve", {"plan_id": 1}), ("/recipe/new", {"title": "X"}), ("/bestand", {"name": "Milch"}),
-                     ("/suggestion/delete", {"id": 1}), ("/produkte/unknown", {"ean": "4001", "name": "X"}), ("/remember", {"name": "view"})):
+        for p, d in (("/plan/approve", {"plan_id": 1}), ("/recipe/new", {"title": "X"}), ("/stock", {"name": "Milch"}),
+                     ("/suggestion/delete", {"id": 1}), ("/products/unknown", {"ean": "4001", "name": "X"}), ("/remember", {"name": "view"})):
             with self.assertRaises(plan.Error, msg=p):
                 self.h._api("POST", p, {}, dict(d, who=self.who))
 
@@ -115,7 +115,7 @@ class Limits(unittest.TestCase):
         w = plan.voters()[0]
         for m in ("inf", "nan", "1e400", -1):
             with self.assertRaises(plan.Error):
-                pantry.min_setzen("milch", m, "ml", w)
+                pantry.min_set("milch", m, "ml", w)
 
     def test_date_far_away(self):
         with self.assertRaises(plan.Error):

@@ -66,7 +66,7 @@ def pdf_image(path):
     Kleine Bildchen (Logos, Symbole) und sehr schmale Streifen werden übergangen."""
     import shutil
     from PIL import Image
-    folder = tempfile.mkdtemp(prefix="pdfbild_")
+    folder = tempfile.mkdtemp(prefix="pdfimage_")
     try:
         best = _pdf_image(path, folder, Image)
         if not best:

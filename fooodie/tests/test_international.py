@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import ha_users  # noqa: E402
 import i18n  # noqa: E402
@@ -126,7 +126,7 @@ class Translation(unittest.TestCase):
                 return {t: "Bonjour {0}" for t in texts}, "t"
             return {"Hello {0}": "Bonjour", "Save your recipe": "Enregistrez votre recette"}, "t"
         with mock.patch.object(translation, "sources", return_value=["Hello {0}", "Save your recipe"]):
-            translation._state["fr"] = {"runs": True}
+            translation._state["fr"] = {"running": True}
             translation._run("fr", ["Hello {0}", "Save your recipe"], question)
             self.assertEqual(translation.texts("fr")["Hello {0}"], "Bonjour {0}")
             self.assertTrue(any("failed a check" in x for x in ask))
@@ -170,7 +170,7 @@ class Translation(unittest.TestCase):
             texts = json.loads(prompt.split("Texts:\n", 1)[1])
             return {t: ("FR " + t if "%s" not in t else "FR sans placeholder") for t in texts}, "test"
         with mock.patch.object(translation, "sources", return_value=["Save", "Hello %s", "Week"]):
-            translation._state["fr"] = {"runs": True}
+            translation._state["fr"] = {"running": True}
             translation._run("fr", ["Save", "Hello %s", "Week"], question)
             t = translation.texts("fr")
             self.assertEqual(t["Save"], "FR Save")
@@ -234,13 +234,13 @@ class HaAdmins(unittest.TestCase):
         c.close()
 
     def test_admin_off_ha(self):
-        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "geheim"}):
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "secret"}):
             self.assertTrue(ha_users.is_ha_admin("u1"))
             self.assertFalse(ha_users.is_ha_admin("u2"))
             self.assertFalse(ha_users.is_ha_admin("unknown"))
             self.assertEqual(ha_users.people(), ["Alex Example", "Sam Example"])
             self.assertEqual(ha_users.admins(), ["Alex Example"])
-        self.assertEqual(self.auth, {"type": "auth", "access_token": "geheim"})
+        self.assertEqual(self.auth, {"type": "auth", "access_token": "secret"})
 
     def test_without_ha_no_statement(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": ""}):

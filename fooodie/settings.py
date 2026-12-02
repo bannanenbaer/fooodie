@@ -14,9 +14,9 @@ DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 # (Schlüssel, Typ, Standard, Gruppe, Beschriftung, Auswahl/Grenzen, Umgebungsvariable für den alten Code)
 LIST = [
     ("language", "choice", "auto", "Language", 'Language', ["auto", "en", "de", "es", "fr", "nl", "it"], None),
-    ("voters", "people", [], "People", 'May plan and vote', None, "WAEHLER"),
-    ("only_read", "people", [], "People", 'May only view', None, "ONLY_READ"),
-    ("only_listed_users", "bool", False, "People", 'Everyone else sees “No access”', None, "ONLY_LISTED_USERS"),
+    ("voters", "people", [], "People", 'May plan and vote', None, "FOOODIE_VOTERS"),
+    ("read_only", "people", [], "People", 'May only view', None, "FOOODIE_READ_ONLY"),
+    ("only_listed_users", "bool", False, "People", 'Everyone else sees “No access”', None, "FOOODIE_ONLY_LISTED_USERS"),
     ("admins", "people", [], "People", '📌 May decide (fix dishes without a vote, clear days)', None, "ADMINS"),
     ("days", "number", 7, 'Planning', 'Days in the plan (default)', (1, 14), "FOOODIE_DAYS"),
     ("max_meat_days", "number", 7, 'Planning', 'At most this many meat days per week (AI plan)', (0, 7), None),
@@ -29,8 +29,8 @@ LIST = [
     ("only_main_dishes", "bool", True, 'Planning', 'AI plan only with main dishes (no cakes, desserts, sides)', None, None),
     ("weekday_effort", "choice", "medium", 'Planning', 'Mon–Fri at most this much effort (AI plan)', ["simple", "medium", "any"], None),
     ("weekday_cost", "choice", "medium", 'Planning', 'Mon–Fri at most this expensive (AI plan)', ["cheap", "medium", "any"], None),
-    ("recipes_search", "bool", True, 'Import', 'No matching recipe: search the web and import the best-rated one', None, None),
-    ("entscheidung", "choice", "majority", 'Voting', 'A dish is decided when …', ["majority", "all"], None),
+    ("search_recipes", "bool", True, 'Import', 'No matching recipe: search the web and import the best-rated one', None, None),
+    ("decision", "choice", "majority", 'Voting', 'A dish is decided when …', ["majority", "all"], None),
     ("draw_days_before", "number", 1, 'Voting', 'Without a decision, draw lots this many days before', (0, 7), None),
     ("vote_remind", "bool", True, 'Reminders', 'Remind about open votes', None, None),
     ("vote_time", "clock", "18:00", 'Reminders', "… at", None, None),
@@ -39,14 +39,14 @@ LIST = [
     ("shopping_check", "bool", True, 'Reminders', "Notify when something for the next day hasn't been bought yet", None, None),
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
-    ("none_shopping_days", "days", ["So"], 'Shopping', 'Shopping is not possible on these days', None, None),
-    ("benachrichtigen", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
+    ("no_shopping_days", "days", ["So"], 'Shopping', 'Shopping is not possible on these days', None, None),
+    ("notify", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
     ("print_script", "text", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', None, "FOOODIE_PRINT_SCRIPT"),
     ("tv_cast", "text", "", 'Planning', 'TV for the planning round (media player, optional)', None, "FOOODIE_TV_CAST"),
-    ("tv_einschalten", "text", "", 'Planning', 'Switch the TV on with (entity, optional)', None, "FOOODIE_TV_ON"),
+    ("tv_switch_on", "text", "", 'Planning', 'Switch the TV on with (entity, optional)', None, "FOOODIE_TV_ON"),
     ("pantry", "bool", False, 'Shopping', 'Show pantry (stock, scanning, minimum stock)', None, "FOOODIE_PANTRY"),
     ("home_network_write", "choice", "only_with_key", 'Storage & security', 'Changes from the home network (without HA)', ["all", "only_with_key"], None),
-    ("nas_folder", "speicherort", "", "Storage & security", 'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
+    ("nas_folder", "storage_place", "", "Storage & security", 'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
     ("nas_mode", "choice", "if_full", "Storage & security", 'Move pictures there', ["never", "if_full", "always"], "FOOODIE_NAS_MODE"),
     ("nas_from_mb", "number", 1024, "Storage & security", '“when full” = less than this many MB free', (100, 100000), "FOOODIE_NAS_FROM_MB"),
     ("ai_ha", "ha_ai", "", "AI", 'AI from Home Assistant (uses the keys stored in HA – Fooodie never sees them)', None, "AI_HA_ENTITY"),
@@ -143,7 +143,7 @@ def _people():
     return ha_users.people()
 
 
-_SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "speicherort": _storage_places, "model": _ollama_models}
+_SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "storage_place": _storage_places, "model": _ollama_models}
 
 
 def all():
@@ -162,7 +162,7 @@ def all():
             values[k] = providers.for_browser()
             fields.append(f)
             continue
-        if t == "geheim":                       # keys never leave the app – only whether one is stored
+        if t == "secret":                       # keys never leave the app – only whether one is stored
             f["is_set"] = bool(value(k))
             values[k] = ""
         else:

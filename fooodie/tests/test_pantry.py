@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 
 import shopping  # noqa: E402
 import plan  # noqa: E402
@@ -72,7 +72,7 @@ class Pantry(unittest.TestCase):
 
     def test_min_stock_comes_on_the_list(self):
         pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, B)
-        pantry.min_setzen("milch", 2000, "ml", B)
+        pantry.min_set("milch", 2000, "ml", B)
         self.assertEqual(pantry.low(), [{"ingredient": "milch", "missing": 1000, "unit": "ml"}])
         with NO_AI:
             self.assertEqual(shopping.compute([], days=0)["items"], ["Milch: 1 l"])

@@ -29,7 +29,7 @@ HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
 _cook = {}
 _lock = threading.Lock()
-_state = {"runs": False, "message": "", "languages": []}
+_state = {"running": False, "message": "", "languages": []}
 
 
 class Error(Exception):
@@ -526,9 +526,9 @@ def setup(on=True, ai=True):
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
     missing = [c for c in languages() if not sentences(c)]
-    if ai and missing and not _state["runs"]:
+    if ai and missing and not _state["running"]:
         def go():
-            _state["runs"] = True
+            _state["running"] = True
             try:
                 for c in missing:
                     try:
@@ -537,7 +537,7 @@ def setup(on=True, ai=True):
                         print("Voice assistant: no sentences for %s: %s" % (c, e), flush=True)
                 setup(True, ai=False)
             finally:
-                _state["runs"] = False
+                _state["running"] = False
         threading.Thread(target=go, daemon=True).start()
     return dict(_state)
 

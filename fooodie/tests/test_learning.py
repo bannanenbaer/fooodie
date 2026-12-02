@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
 os.environ["ADMINS"] = "Alex Example"
 
 import learning  # noqa: E402
@@ -196,7 +196,7 @@ class AiDay(Base):
         self.assertTrue(w["without_meat"] and w["simple"])
         self.assertFalse(w["without_fish"] or w["cheap"])
         self.assertEqual(learning.wish("keine Nudeln")["without_side"], {"nudeln"})
-        self.assertTrue(learning.wish("vegetarisch")["without_fish"])
+        self.assertTrue(learning.wish("vegetarian")["without_fish"])
         self.assertFalse(learning.wish("Fleischkäse wäre toll")["without_meat"])
         self.assertFalse(any([learning.wish("")["without_meat"], learning.wish(None)["simple"]]))
 
