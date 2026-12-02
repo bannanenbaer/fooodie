@@ -8,6 +8,8 @@
   browser (the page as delivered and the bookmarklet instead), text recognition without AI, the network storage and the
   direct port – the settings and the import window say so. It warns when the app runs on the same Home Assistant. Runs
   inside Home Assistant without blocking its event loop (executor, small worker pool, timers; checked by a test).
+- Settings: on wider screens the category bar wraps instead of hiding tabs off to the side (phones keep the sideways
+  scrolling); categories without a setting are left out.
 - Inside the app: the API moved from `server.py` into `api.py` (shared with the integration), settings and background work
   go through `runtime.py`. No change for the app itself.
 - Settings look the same everywhere: the dialog keeps a fixed height and stays at the top, the category bar stays in one

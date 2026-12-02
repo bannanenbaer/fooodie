@@ -206,7 +206,8 @@ def all():  # noqa: A001 – module API, always called as settings.all()
         else:
             values[k] = value(k)
         fields.append(f)
-    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES]}
+    used = {f["category"] for f in fields}             # no empty tab (the integration has no storage settings)
+    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES if k in used]}
 
 
 def _check(k, v):

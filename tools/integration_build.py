@@ -76,9 +76,9 @@ def build(target=INTEGRATION):
             head += 1
         text = "\n".join(lines[:head]) + "\n" + STAMP % f + "\n".join(lines[head:])
         _write(os.path.join(core, f), relative_imports(text, names))
-    _write(os.path.join(core, "__init__.py"), "# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>\n#\n"
-           "# SPDX-License-Identifier: AGPL-3.0-or-later\n\n\"\"\"The shared Fooodie core, bundled from fooodie/ by "
-           "tools/integration_build.py.\"\"\"\n")
+    with open(os.path.join(APP, "runtime.py"), encoding="utf-8") as src:      # the same copyright header as the core files
+        header = "".join(src.readlines()[:3])
+    _write(os.path.join(core, "__init__.py"), header + '\n"""The shared Fooodie core, bundled from fooodie/ by tools/integration_build.py."""\n')
     shutil.copyfile(os.path.join(APP, "de.json"), os.path.join(core, "de.json"))
     shutil.copytree(os.path.join(APP, "languages"), os.path.join(core, "languages"))
     os.makedirs(www, exist_ok=True)
