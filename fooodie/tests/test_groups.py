@@ -33,7 +33,7 @@ class Groups(unittest.TestCase):
 
 class Uppercase(unittest.TestCase):
     def test_new_fetch(self):
-        import json, threading
+        import json
         import db as db
         import server
         db.reconnect(":memory:")
