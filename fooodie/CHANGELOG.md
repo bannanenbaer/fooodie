@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 – security updates
+- Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the
+  app now builds on the Playwright image for Ubuntu 24.04 (Python 3.12) instead of 22.04 (Python 3.10). Playwright stays 1.65.3.
+
 ## 0.8.0 – everything in English
 - **Breaking: API keys must be created again.** API keys and device keys are now stored as PBKDF2 hashes (200 000
   iterations, app-wide random pepper in `/data/key_pepper`) instead of SHA-256. Old hashes cannot be converted: existing API
