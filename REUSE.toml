@@ -6,3 +6,10 @@ path = ["**/*.json", "**/*.png", "**/*.md", "**/requirements*.txt", "fuzz/recipe
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# README screenshots and GIF, made by tools/screenshots.py from the online demo (made-up data, pictures drawn by tools/demo.py)
+[[annotations]]
+path = ["images/screenshots/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
