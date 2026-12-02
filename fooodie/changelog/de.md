@@ -1,0 +1,98 @@
+# Änderungsprotokoll
+
+[English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
+
+## 0.9.0 – auch als Home-Assistant-Integration (HACS), neue Einstellungen, Allergie-Begrüßung
+- **Auch als Integration über HACS** – für Home Assistant Container und Core, wo es keine Apps gibt. Gleiche Oberfläche, Karte und Funktionen; die Person kommt aus der Home-Assistant-Anmeldung. Ein paar Dinge kann nur die App (Import-Browser, Texterkennung ohne KI, Netzwerkspeicher, direkter Port); die Einstellungen sagen das. Entweder die App oder die Integration nutzen, nicht beides (die Integration warnt, wenn die App auf demselben Home Assistant läuft).
+- **Allergie-Begrüßung:** Wenn eine Person Fooodie zum ersten Mal öffnet, fragt es einmal nach Allergien und Unverträglichkeiten (häufige mit einem Tipp). Pro Person gemerkt, kommt also auf einem anderen Gerät nicht wieder; wer schon Allergien eingetragen hat, wird nicht gefragt.
+- **Einstellungen sehen überall gleich aus:** ein Fenster mit fester Größe, Beschriftung links und Eingabe rechts, Auswahllisten im Fooodie-Stil mit Tastatur- und Screenreader-Unterstützung, −/＋ für Zahlen und Uhrzeiten. Fernseher, „Fernseher einschalten mit“ und das Druck-Skript wählst du mit ihrem Namen aus Home Assistant aus. Auf breiten Bildschirmen sind alle Kategorien auf einmal zu sehen.
+- **Was ist neu:** Nach einem Update sehen Admins einmal, was neu ist – in ihrer Sprache. Wieder öffnen unter ⚙ Einstellungen → Werkzeuge → 📰 Was ist neu. README und dieses Änderungsprotokoll gibt es in allen sechs eingebauten Sprachen.
+- Rezept-Import und Einkaufsvorschau zeigen ihren Fortschritt wieder in deiner Sprache.
+- Geöffnete Auswahllisten (z. B. die Rezept-Einordnung) nutzen die Farben deines Home-Assistant-Designs.
+- Intern: Die API liegt jetzt in `api.py`, gemeinsam für App und Integration; die Online-Demo kann die Einstellungen öffnen; Pillow 13 auch in den Integrationstests. Am Verhalten ändert sich nichts.
+
+## 0.8.2 – Dashboard-Karten bestätigen ihr Gerät ohne Anmelde-Token
+- Die Dashboard-Karte schickt das Home-Assistant-Anmelde-Token des Browsers nicht mehr. Sie schickt mit ihrem `rest_command.fooodie_post`-Aufruf einen einmaligen Zufallswert (192 Bit, eine Minute gültig, nur einmal verwendbar); Home Assistant hält fest, welche angemeldete Person diesen Dienstaufruf gemacht hat, und Fooodie liest das über seine eigene Supervisor-Verbindung aus dem `call_service`-Ereignis. Es zählen nur direkte Aufrufe einer Person (keine Automationen oder Skripte, kein übergeordneter Kontext). Ohne das Ereignis wird die Karte nicht bestätigt – es gibt keinen Ausweichweg. Fooodie verbindet sich gar nicht mehr mit `homeassistant:8123`, es gibt also keine Verbindung mit ungeprüftem Zertifikat mehr.
+- Tests: etwa 190 neue Tests für die HTTP-Endpunkte (wer was darf: bestätigtes Gerät, API-Schlüssel, Seitenleiste, Home Assistant selbst), die Hintergrundaufgaben, den Import-Browser, die KI-Anbieter, PDF-/Foto-Lesen, den Sprachassistenten, Übersetzungen, Planung, Vorrat, Filter, Zutaten, Datenumzug, Mealie, Erinnerungen und den WebSocket-Client für Home Assistant. Testabdeckung 97,7 % der Zeilen und 93,5 % der Zweige; CI schlägt unter 95 % / 85 % fehl.
+- Strengerer Linter: ruff prüft jetzt auch pycodestyle-Warnungen, bugbear, builtins, comprehensions und bandit-Regeln (Sicherheit); alle Funde behoben (Ausnahmen werden mit `raise … from` verkettet, keine überdeckten Builtins, kürzere Zeilen). Die wenigen bewussten Ausnahmen sind in `ruff.toml` begründet. Am Verhalten ändert sich nichts.
+- Reproduzierbarer Image-Bau: Ubuntu-Pakete aus einem festen Archiv-Schnappschuss (amd64), Zeitstempel aus `SOURCE_DATE_EPOCH`, keine Bauspuren im Image. Ein neuer Workflow baut das Image zweimal und prüft, dass die Digests gleich sind (docs/reproducible-build.md, mit den Grenzen auf aarch64). Die App selbst ändert sich nicht.
+
+## 0.8.1 – Sicherheitsupdates
+- Pillow 13.0.0 (behebt alle bekannten Pillow-Schwachstellen; 12.x bleibt betroffen). Pillow 13 braucht Python 3.11 oder neuer, daher baut die App jetzt auf dem Playwright-Image für Ubuntu 24.04 (Python 3.12) statt 22.04 (Python 3.10). Playwright bleibt bei 1.65.3.
+
+## 0.8.0 – alles auf Englisch
+- **Wichtig: API-Schlüssel müssen neu angelegt werden.** API- und Geräteschlüssel werden jetzt als PBKDF2-Hashes gespeichert (200 000 Durchläufe, app-weiter zufälliger Pepper in `/data/key_pepper`) statt SHA-256. Alte Hashes lassen sich nicht umwandeln: Vorhandene API-Schlüssel sind als „seit 0.8.0 ungültig, bitte neu anlegen“ markiert (ein Admin legt unter ⚙ Einstellungen → Werkzeuge → API-Schlüssel neue an und löscht die alten Einträge); Dashboard-Karten bekommen über die Home-Assistant-Anmeldung automatisch einen neuen Geräteschlüssel.
+- Code, Kommentare, Dateinamen, Datenbanktabellen und -spalten, Namen der Einstellungen, API-Pfade und JSON-Felder sind jetzt englisch (z. B. `essen.py` -> `server.py`, `karte.js` -> `card.js`, `rezepte` -> `recipes`, `waehler` -> `voters`, `/api/rezept/<id>` -> `/api/recipe/<id>`).
+- Vorhandene Daten werden beim ersten Start übernommen: die Datenbank (eine Kopie bleibt als `/data/fooodie.db.before-0.8.0`; nichts wird gelöscht), die Einstellungen (auch alte Namen aus den Supervisor-Optionen), Bilder, Übersetzungen, der Verschlüsselungsschlüssel, die Sätze des Sprachassistenten und die Sicherungen auf dem Netzwerkspeicher. Dashboard-Karten behalten ihre Konfiguration (`groesse`, `tage` …), und Geräte bleiben bestätigt.
+- `rest_command`: Die Variablen heißen jetzt `path` und `data` (README). Die alten Namen `pfad` und `daten` funktionieren weiter – Karte und Sprachassistent schicken beide.
+- Die Automation des Sprachassistenten wird bei jedem Start neu geschrieben, solange der Sprachassistent an ist.
+- Skripte und Automationen mit den alten API-Pfaden für Barcodes, die Einkaufsliste und den Sammelimport funktionieren weiter.
+- Wochentage werden als Mon … Sun gespeichert.
+
+## 0.7.0 – KI-Anbieter, eigener Bildserver, Einstellungen nur in der App, Sicherheit
+- Sprachassistent (Einstellungen → Sprache → Sprachassistent): Fooodie legt die Automation „Fooodie – voice assistant“ in Home Assistant selbst an und antwortet in der Sprache, in der du sprichst – Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch eingebaut; für KI-übersetzte Sprachen schreibt die KI die Sätze und Tageswörter (vor der Nutzung geprüft). „Was gibt's heute/am Freitag zu essen?“, „Lies mir den Essensplan vor“, „Was brauche ich für Lasagne?“, Kochen per Sprache („Kochmodus starten“, „nächster Schritt“, „Schritt zurück“, „Schritt wiederholen“), „Setz die Zutaten für morgen auf die Einkaufsliste“, „Haben wir noch Reis?“, „Plane Lasagne für Samstag“, „Am Freitag möchte ich was anderes“, „Ich stimme für/gegen …“. Ein Lautsprecher zählt als Haushalt (darf vorschlagen, tauschen und die Einkaufsliste füllen, stimmt nie ab); abstimmen nur, wenn Home Assistant die Person kennt. Fooodie liest die Person aus dem eigenen Lauf der Automation und beantwortet nur Anfragen aus einem echten Lauf.
+- Dashboard-Karten bestätigen das Gerät selbst mit der Home-Assistant-Anmeldung (Home Assistant sagt Fooodie, wessen Anmeldung das ist; sie wird nicht gespeichert, Fehlversuche werden gebremst) – niemand muss vorher die Seitenleiste öffnen.
+- 🌐 Rezept in deine Sprache übersetzen (Rezept-Editor; importierte oder angezeigte Rezepte in einer anderen Sprache bieten es an). Die KI füllt Titel, Zutaten und Schritte aus; gespeichert wird erst, wenn du auf Speichern tippst. Mengen und Zeilenzahl müssen gleich bleiben.
+- Der Sprach-Knopf zeigt die aktuelle Sprache und öffnet eine Liste aller Sprachen.
+- Einstellungen gibt es nur noch in Fooodie (⚙), nicht mehr doppelt in Home Assistant (Apps → Fooodie → Konfiguration). Beim ersten Start werden alle bisherigen Werte (auch Schlüssel) übernommen.
+- KI-Anbieter als Liste: Ollama, Google Gemini, Anthropic Claude, OpenAI und jeder OpenAI-kompatible Dienst (OpenRouter, LM Studio, LocalAI …), jeweils mit Adresse/Modell/Schlüssel; die Reihenfolge ist die Reihenfolge der Anfragen. Schlüssel werden nie wieder angezeigt. Die in Home Assistant eingerichtete KI steht mit einem Hinweis dabei, welche gefunden wurden.
+- KI-Bilder: Bild-KI in Home Assistant, ein KI-Anbieter (OpenAI, Gemini), dein eigener Bildserver (Automatic1111/Forge, Fooocus-API oder OpenAI-kompatibel) oder der kostenlose Dienst Pollinations.
+- Abstimmen, Bewerten und Vorschlagen von einer Dashboard-Karte nur als bestätigte Person (einmal Fooodie in der Seitenleiste öffnen bestätigt das Gerät). Feste Tage können nur Admins verschieben. Der Import-Browser läuft ohne Root-Rechte in einem eigenen Prozess. CORS nur für das eigene Home Assistant, Größenbegrenzungen vor dem Lesen, Uploads nach dem Import entfernt, Rezepttitel aus dem Netz ohne Links in Benachrichtigungen, Barcode-Bibliothek mit Integritätsprüfung.
+- Änderungen nur als bestätigte Person (Seitenleiste, API-Schlüssel oder bestätigtes Gerät) – ein mitgeschickter Name zählt nirgends mehr. Ohne Person darf Home Assistant nur die Einkaufsliste füllen/sortieren und Barcodes buchen (Automationen). Mit „nur registrierte“ zeigen Dashboard-Karten auf unbestätigten Geräten nur Plan und Abstimmung. Die Seitenleiste ist jetzt für alle Benutzer offen (die Einstellungen bleiben bei den Home-Assistant-Administratoren), damit jeder sein Gerät bestätigen kann. API-Schlüssel handeln nur als die Person, die sie anlegt.
+- Import und Bilder: Jede Weiterleitung wird geprüft und nur die geprüfte Adresse verbunden (nichts im Heimnetz, auch nicht über einen umgebogenen Namen), keine WebSockets im Import-Browser, Bilder in reduzierter Größe dekodiert, PDFs begrenzt und alle temporären Dateien entfernt. Auf dem direkten Port nur eigene Servernamen und JSON von der eigenen Seite.
+- Grenzen gegen Überlastung: Mengen, Daten, Listenlängen, gleichzeitige große Uploads, wartende Uploads; Mealie nur auf seinem eigenen Server.
+- Die Übersetzung läuft in kleineren Paketen und nutzt zuerst die KI in Home Assistant.
+- Spanisch, Französisch, Niederländisch und Italienisch sind eingebaut (sprachen/*.json, gehen ohne KI; sie gehen vor einem KI-Lauf, Korrekturen im Übersetzungs-Editor kommen obendrauf). Die Spracheinstellung bietet sie direkt an.
+- Jede Übersetzung wird geprüft (Platzhalter und Emoji erhalten, nichts mehr auf Englisch, richtige Schrift, Du-Form, Zeilenumbrüche, Länge): Ein KI-Lauf nimmt nur Texte, die bestehen, und fragt für den Rest noch einmal; der Übersetzungs-Editor zeigt die Hinweise mit einem Filter und „✨ Markierte Texte neu übersetzen“. Werkzeug für die eingebauten Sprachen: `werkzeuge/sprachen.py` (prüfen, Lücken mit einer KI oder von Hand füllen), läuft auch auf GitHub bei jedem Push.
+- Einkaufsliste auf Spanisch, Französisch, Niederländisch und Italienisch: Zutaten, Einheiten („2 cucharadas“, „3 gousses“, „1 blik“, „2 spicchi“) und Mehrzahlformen werden verstanden und zusammengerechnet; Einheiten, Packungen und Abteilungen werden in dieser Sprache geschrieben (vorher kamen sie auf Englisch heraus). Zeilen in einer anderen Sprache schreibt die KI in die Sprache der Liste um.
+- Erinnerungstext korrigiert: „1 dish“ / „3 dishes“ (dort stand „dishen“).
+- Übrig gebliebenes Deutsch korrigiert: Wochentage und „zweimal Fleisch“ in Plan-Hinweisen, „zuletzt“ auf Rezeptkarten; die Filter-Chips wechseln die Sprache sofort.
+- Übersetzungen: Leerzeichen und Zeilenumbrüche an den Rändern bleiben erhalten (keine zusammengeklebten Wörter mehr), die KI nutzt immer die Du-Form und dieselben Kernbegriffe (einmal übersetzt und jedem Paket mitgegeben); „🔄 Alles neu übersetzen“ behält von Hand bearbeitete Texte.
+- KI in Home Assistant: Eine kurze Überlastung oder ein Minutenlimit pausiert sie für eine Minute (nicht eine Stunde); dringende Aufgaben warten auf sie, statt auf ein langsames lokales Modell auszuweichen.
+- Seiten, die mit HTTP 402 sperren (z. B. Allrecipes), sagen das jetzt statt „Seite nicht gefunden“.
+
+## 0.6.0 – Einrichtung, Sprachen, internationale Einkaufsliste
+- Erster Start: eine geführte Einrichtung für Home-Assistant-Administratoren – Personen (aus Home Assistant), KI (mit Test), Einkaufsliste (jede To-do-Liste), Rezepte (Mealie, Lesezeichen), Netzwerkspeicher, Sprache. Lässt sich unter Einstellungen → Werkzeuge erneut starten.
+- Einstellungen in Kategorien (Personen, Planung, Abstimmung, Erinnerungen, Einkauf, KI, Import, Sprache, Speicher & Sicherheit, Werkzeuge), sofort gespeichert. Nur Home-Assistant-Administratoren können sie öffnen (mit Home Assistant geprüft).
+- Jede Sprache: Die angebundene KI übersetzt Fooodie in die Sprache von Home Assistant; ein eingebauter Editor korrigiert einzelne Texte (bleibt beim erneuten Übersetzen erhalten). Der EN/DE-Knopf schaltet auch durch übersetzte Sprachen.
+- Die Einkaufsliste versteht Englisch: Einheiten (lb, oz, tbsp, tsp, cup, clove, can, tin, bunch …), Mehrzahl, Synonyme (cilantro = coriander, beef mince = ground beef …), englische Namen und Abteilungen, „1 can chopped tomatoes (400 g each)“. Zeilen in anderen Sprachen schreibt die KI einmal um, danach werden sie zusammengerechnet.
+- Das Lesezeichen ist vom Import-Fenster nach Einstellungen → Import und in die Einrichtung umgezogen.
+- Eine leere Rezeptliste zeigt eine Begrüßung statt „Nichts gefunden“; die Websuche bietet englische Rezeptseiten statt deutscher Shops an.
+
+## 0.5.0 – Aktivitäten, KI-Bilder, neues Logo
+- Aktivitäten: Tage ohne Kochen wie „🍲 Reste“ und „🍽️ Essen gehen“ sind eingebaut. In den Einstellungen änderbar und erweiterbar (Name, Symbol), mit wie oft die KI sie planen darf (nie, etwa einmal im Monat, alle 2 Wochen, 1–3-mal pro Woche) und erlaubten Wochentagen. Der KI-Plan verteilt sie, nie zwei hintereinander; beim Vorschlagen sind sie einen Tipp entfernt. Vorhandene Rezepte namens „Leftovers“/„Reste“ werden übernommen. Aktivitäten landen nie auf der Einkaufsliste.
+- ✨ KI-Bild mit einem Klick für Rezepte ohne Foto: über eine bildfähige KI in Home Assistant oder den kostenlosen Dienst Pollinations (bekommt nur den Namen des Gerichts und die Hauptzutaten). Einstellungen → Funktionen → KI-Bilder.
+- Neues Logo und App-Symbol.
+- Design: Status-Chips auf dem Foto besser lesbar, Import-Linkfeld ohne abgeschnittenen Hinweis, beschriftete Pfeile, größere Tippflächen auf dem Handy.
+
+## 0.4.0 – Einfachere Einstellungen
+- Handys für Erinnerungen: Die Handys mit der Home-Assistant-App werden aufgelistet; einfach für jedes eine Person wählen.
+- „Speicher auslagern“ (vorher NAS): einen in Home Assistant eingerichteten Netzwerkspeicher aus einer Liste wählen.
+- KI-Bereich: Ollama-Adresse und -Modell (aus einer Liste gewählt, sobald Ollama antwortet), Gemini- und Claude-Schlüssel (werden nie wieder angezeigt) und „KI aus Home Assistant“: eine in HA eingerichtete KI wählen (Google, OpenAI, Claude, Ollama …) – Fooodie nutzt sie über HA und sieht die Schlüssel nie.
+- Rezept schreiben: ein Feld pro Zutat (Enter fügt die nächste hinzu, ✕ entfernt, mehrere eingefügte Zeilen werden aufgeteilt); Hinweise für die Schritte.
+- Import von Seiten ohne Rezeptdaten: Werbung, FAQ, Shop-Hinweise, Links zu anderen Rezepten und Geschichten werden nicht mehr als Schritte übernommen.
+
+## 0.3.1
+- „Heute“ in der großen Karte und im Tagesbereich stand senkrecht als „H e“ – behoben, breit und auf dem Handy.
+
+## 0.3.0 – Umstieg von Mealie
+- Einstellungen → „Umstieg von Mealie“: kopiert alle Rezepte (Zutaten, Schritte, Portionen, Zeit, Bild, Quelle) in einem Rutsch. Mit der Mealie-Integration in Home Assistant muss nichts eingegeben werden; sonst die Mealie-Adresse und ein API-Token (nur für diesen Lauf genutzt, nie gespeichert). Ein erneuter Lauf überspringt schon kopierte Rezepte; Mealie bleibt unverändert.
+
+## 0.2.0 – Fooodie
+- Die App heißt jetzt **Fooodie** (Slug `fooodie`, Karte `custom:fooodie-card`).
+- EN/DE-Knopf in der Werkzeugleiste: wechselt die Sprache sofort, ohne Speichern oder Neuladen; pro Person gemerkt. Die Spracheinstellung gilt ebenfalls sofort.
+
+## 0.1.2 – Menüs
+- Ein ganzes Menü pro Tag planen: „＋ Vorspeise“, „＋ Beilage“, „＋ Nachtisch“ unter dem Gericht – ein Rezept (passende zuerst) oder freier Text („Reis“). Eine Vorspeise und ein Nachtisch pro Tag, beliebig viele Beilagen; klein in der Wochenliste angezeigt.
+- Die Einkaufsliste enthält die Zutaten der Gänge; später hinzugefügte Gänge kommen beim nächsten Mal noch auf die Liste.
+- Admin-Knöpfe erscheinen nur in der Seitenleiste (Admin-Aktionen brauchen eine geprüfte Person).
+
+## 0.1.1 – Sicherheitskorrekturen
+- Admin-Aktionen nur mit geprüfter Person (Seitenleiste über Ingress oder ein API-Schlüssel); ein von der Dashboard-Karte geschickter Name reicht nicht.
+- Import-Browser: aktuelles Chromium (Playwright 1.65.2), kein Zugriff auf Adressen im Heimnetz, keine Zugangsdaten in seiner Umgebung. Bilder nur von öffentlichen http(s)-Adressen, höchstens 15 MB / 40 Megapixel.
+- Grenzen gegen Überlastung: höchstens 31 Tage pro Plan/KI-Plan/Abstimmung/Einkaufslauf, Größengrenzen für Rezepte, schnellerer Schrittabgleich, Größengrenze für Anfragen, höchstens 3 Einkaufsvorschauen gleichzeitig; abgestürzte Importe werden nach einem Neustart nicht wiederholt.
+- Typprüfungen beim Speichern von Rezepten, temporäre PDF-Bilder entfernt, interne Dateimarke im Rezepttext abgelehnt.
+
+## 0.1.0
+- Erste öffentliche Version: standardmäßig Englisch, Deutsch wählbar (folgt der Sprache des Home-Assistant-Benutzers).
+- Essensplan mit Abstimmung, KI-Plan mit Abwechslungsregeln, Rezept-Import (Link, Text, Foto/PDF, Lesezeichen), Kochmodus, Einkaufsliste, optionaler Vorrat mit Barcode-Scan, Bewertungen, verschlüsselte Allergien/Vorlieben, Erinnerungen.
