@@ -14,6 +14,9 @@
 - Stricter linter: ruff now also checks pycodestyle warnings, bugbear, builtins, comprehensions and bandit (security)
   rules; all findings fixed (exceptions are chained with `raise … from`, no shadowed builtins, shorter lines). The few
   deliberate exceptions are explained in `ruff.toml`. No change in behaviour.
+- Reproducible image build: Ubuntu packages from a fixed archive snapshot (amd64), timestamps from `SOURCE_DATE_EPOCH`,
+  no build traces in the image. A new workflow builds the image twice and checks that the digests are equal
+  (docs/reproducible-build.md, including the limits on aarch64). The app itself does not change.
 
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the
