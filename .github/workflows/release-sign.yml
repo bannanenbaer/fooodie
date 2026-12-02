@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 name: Sign release
-# When a GitHub release is published: attach the source archive and a Sigstore signature bundle (Cosign, keyless).
+# When a GitHub release is published: attach the source archive, a Sigstore signature bundle (Cosign, keyless)
+# and SLSA build provenance (GitHub artifact attestation; also: gh attestation verify <file> -R bannanenbaer/fooodie).
 # Verify with: cosign verify-blob --bundle fooodie-<tag>.tar.gz.sigstore.json \
 #   --certificate-identity-regexp '^https://github.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
 #   --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie-<tag>.tar.gz
@@ -18,8 +19,9 @@ jobs:
   sign:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # upload the release assets
-      id-token: write   # keyless signing (OIDC token)
+      contents: write       # upload the release assets
+      id-token: write       # keyless signing (OIDC token)
+      attestations: write   # SLSA build provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +36,16 @@ jobs:
           sha256sum "$name" > "$name.sha256"
           cosign sign-blob --yes --bundle "$name.sigstore.json" "$name"
           cp "$name.sigstore.json" "$name.sigstore"
+      - name: SLSA build provenance
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: fooodie-${{ github.event.release.tag_name }}.tar.gz
+      - name: Provenance as a release asset
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp "$BUNDLE" "fooodie-${TAG}.tar.gz.intoto.jsonl"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
