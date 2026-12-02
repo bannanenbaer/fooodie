@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- **Fooodie as a Home Assistant integration (HACS)**, also for Home Assistant Container and Core: the same panel, card and
+  features, installed through HACS (`custom_components/fooodie`, release asset `fooodie.zip`). Who is asking is the Home
+  Assistant login (no device keys); AI through `ai_task`, shopping list through the to-do services, reminders through
+  `notify`, voice assistant as Assist sentence triggers; data in `/config/fooodie`. Not in the integration: the import
+  browser (the page as delivered and the bookmarklet instead), text recognition without AI, the network storage and the
+  direct port – the settings and the import window say so. It warns when the app runs on the same Home Assistant. Runs
+  inside Home Assistant without blocking its event loop (executor, small worker pool, timers; checked by a test).
+- Inside the app: the API moved from `server.py` into `api.py` (shared with the integration), settings and background work
+  go through `runtime.py`. No change for the app itself.
 - Settings look the same everywhere: the dialog keeps a fixed height and stays at the top, the category bar stays in one
   line above the content (scrolls sideways when there is no room); every row has the label on the left and the control in a
   column of the same width on the right. Glass drop-down lists instead of the browser's own (AI from Home Assistant, AI
