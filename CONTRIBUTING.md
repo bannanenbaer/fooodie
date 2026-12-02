@@ -33,6 +33,17 @@ Every pull request is checked automatically: tests, linter (ruff), language file
 image build for amd64 and aarch64, and a review by CodeRabbit. A pull request is merged when all checks pass and the
 maintainer agrees with the change.
 
+## Dependencies
+
+- **Selection:** a new dependency must be necessary, actively maintained, widely used and under a license compatible with the
+  AGPL. Prefer the Python standard library.
+- **Obtaining:** Python packages come from PyPI and are pinned with hashes in `fooodie/requirements.txt` (app),
+  `tools/requirements-ci.txt` (checks) and `fuzz/requirements.txt`, generated with
+  `uv pip compile --universal --python-version 3.12 --generate-hashes`. The base image is pinned by digest in
+  `fooodie/Dockerfile`, GitHub Actions by commit hash.
+- **Tracking:** Dependabot proposes updates weekly and reports known vulnerabilities; OpenSSF Scorecard checks the pinning
+  and known vulnerabilities; GitHub's dependency graph lists everything in use.
+
 ## License
 
 Fooodie is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). By submitting a pull request

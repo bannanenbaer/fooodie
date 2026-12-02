@@ -15,6 +15,17 @@ automatic checks pass and the maintainer agrees with it after the review describ
 | Contributor | anyone | Reports bugs, proposes features, sends pull requests following [CONTRIBUTING.md](CONTRIBUTING.md). |
 | Automated reviewers | CodeQL, ruff, fuzz tests, app lint, CodeRabbit, Dependabot, OpenSSF Scorecard | Check every pull request and the repository; their findings must be resolved or explained before a merge. |
 
+### Access to sensitive resources
+
+| Resource | Who has access |
+| --- | --- |
+| Repository administration, merging to `main`, releases | @bannanenbaer (owner, the only member with write access) |
+| Package registry `ghcr.io/bannanenbaer/*-fooodie` | @bannanenbaer; images are pushed only by GitHub Actions with the automatic `GITHUB_TOKEN` |
+| Private vulnerability reports | @bannanenbaer |
+| GitHub Apps on the repository | Dependabot (opens update pull requests), CodeRabbit (reads code, comments on pull requests), Claude (AI assistant used by the maintainer; pushes branches, changes reach `main` only through pull requests the maintainer merges) |
+
+This list is updated whenever access changes.
+
 Fooodie is looking for a second maintainer. Anyone who has contributed regularly can ask in an issue.
 
 ## Code review
