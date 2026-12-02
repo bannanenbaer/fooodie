@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2 – dashboard cards confirm their device without a login token
+- The dashboard card no longer sends the Home Assistant login token of the browser. It sends a one-time random value
+  (192 bit, valid for one minute, used once) with its `rest_command.fooodie_post` call; Home Assistant records which
+  logged-in person made that service call, and Fooodie reads it from the `call_service` event over its own Supervisor
+  connection. Only direct calls of a person count (no automations or scripts, no parent context). Without the event the
+  card is not confirmed – there is no fallback. Fooodie no longer connects to `homeassistant:8123` at all, so there is no
+  connection with an unverified certificate anymore.
+
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the
   app now builds on the Playwright image for Ubuntu 24.04 (Python 3.12) instead of 22.04 (Python 3.10). Playwright stays 1.65.3.
