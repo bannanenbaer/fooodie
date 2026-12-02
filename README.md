@@ -2,7 +2,11 @@
 
 # Fooodie for Home Assistant
 
-[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+**App** (Home Assistant OS / Supervised):
+[![Add the Fooodie app repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+&nbsp; **Integration via HACS** (also Container / Core):
+[![Open Fooodie in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+&nbsp; – which one? See [App or integration?](#app-or-integration)
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17396/badge)](https://www.bestpractices.dev/projects/17396)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
@@ -109,8 +113,10 @@ a custom integration through [HACS](https://hacs.xyz). Read [App or integration?
 [![Open the Fooodie repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
 
 1. Install HACS if you have not yet ([instructions](https://hacs.xyz/docs/use/)).
-2. Click the button above – or in HACS: **⋮ → Custom repositories**, add `https://github.com/bannanenbaer/fooodie` with
-   the type **Integration**.
+2. Click the button above (it opens Fooodie directly in the HACS of your Home Assistant and adds it as a custom
+   repository) – or in HACS: **⋮ → Custom repositories**, add `https://github.com/bannanenbaer/fooodie` with the type
+   **Integration**. HACS installs the `fooodie.zip` of the latest release (the integration is part of every release from
+   the first one that contains it).
 3. Download **Fooodie** in HACS and **restart Home Assistant**.
 4. **Settings → Devices & services → Add integration → Fooodie** and confirm.
    [![Add the Fooodie integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
