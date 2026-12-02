@@ -157,4 +157,11 @@ final. Right after such a merge the update can fail for the few minutes the buil
 The images are signed with Cosign (keyless, GitHub OIDC). Home Assistant's security rating does not count that today.
 
 ## License
-Fooodie is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not permitted.
+Copyright (c) 2026 bannanenbaer (https://github.com/bannanenbaer/fooodie)
+
+From the next release after 0.8.0 on, Fooodie is free software under the
+[GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later). Anyone who distributes Fooodie, or a
+changed version of it, or offers a changed version as a service over a network, must make the complete source code
+available under the same license.
+
+Versions up to and including 0.8.0 (and their published images) remain under the PolyForm Noncommercial License 1.0.0.
