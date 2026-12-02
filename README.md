@@ -2,8 +2,11 @@
 
 # Fooodie for Home Assistant
 
+[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17396/badge)](https://www.bestpractices.dev/projects/17396)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
+[![REUSE status](https://api.reuse.software/badge/github.com/bannanenbaer/fooodie)](https://api.reuse.software/info/github.com/bannanenbaer/fooodie)
 
 A Home Assistant app (add-on) for planning the family's meals together: import recipes, plan the week, let everyone vote,
 cook step by step and fill the shopping list – all inside Home Assistant.
@@ -44,7 +47,10 @@ used once and not stored. Recipes come over with ingredients, steps, servings, t
 skips what is already there. Mealie itself is not changed.
 
 ## Installation
-1. In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add `https://github.com/bannanenbaer/fooodie`.
+[![Add the Fooodie repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+
+1. Click the button above, or in Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add
+   `https://github.com/bannanenbaer/fooodie`.
 2. Install and start **Fooodie**, then open it in the sidebar.
 3. A Home Assistant administrator gets a short **setup**: who plans and votes (people from Home Assistant), which AI to use,
    which to-do list is the shopping list, recipes from Mealie and the bookmarklet, network storage for pictures, and the
