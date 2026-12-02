@@ -17,12 +17,17 @@ COPY requirements.txt /tmp/requirements.txt
 # Text recognition (Tesseract, English + German) and PDF tools (pdftotext, pdftoppm) for photo/PDF import.
 # Package sources: only the archive snapshot (the base image may point to a mirror, e.g. azure.ports.ubuntu.com on arm64).
 # Afterwards remove what records the time of the build (apt/dpkg logs and caches, ldconfig cache, backup files).
-RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then repo=ubuntu; else repo=ubuntu-ports; fi  && rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*  && printf 'Types: deb
-URIs: https://snapshot.ubuntu.com/%s/%s/
-Suites: noble noble-updates noble-security
-Components: main universe
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-'       "${repo}" "${UBUNTU_SNAPSHOT}" > /etc/apt/sources.list.d/ubuntu.sources  && apt-get update  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu poppler-utils  && rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt/* /var/log/dpkg.log /var/log/alternatives.log            /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old  && pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt  && PYTHONDONTWRITEBYTECODE=1 python3 -c "import os; from playwright.sync_api import sync_playwright; p = sync_playwright().start(); assert os.path.exists(p.chromium.executable_path), 'Playwright package does not match the browsers of the base image'; p.stop()"  && rm -rf /root/.cache /tmp/requirements.txt
+RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then repo=ubuntu; else repo=ubuntu-ports; fi \
+ && rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
+ && printf 'Types: deb\nURIs: https://snapshot.ubuntu.com/%s/%s/\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+      "${repo}" "${UBUNTU_SNAPSHOT}" > /etc/apt/sources.list.d/ubuntu.sources \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu poppler-utils \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt/* /var/log/dpkg.log /var/log/alternatives.log \
+           /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old \
+ && pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \
+ && PYTHONDONTWRITEBYTECODE=1 python3 -c "import os; from playwright.sync_api import sync_playwright; p = sync_playwright().start(); assert os.path.exists(p.chromium.executable_path), 'Playwright package does not match the browsers of the base image'; p.stop()" \
+ && rm -rf /root/.cache /tmp/requirements.txt
 WORKDIR /app
 COPY *.py card.js panel.html de.json /app/
 COPY languages /app/languages
