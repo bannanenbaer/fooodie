@@ -7,6 +7,7 @@
   python tools/screenshots.py                      build the demo, take the pictures into images/screenshots/
   python tools/screenshots.py --channel msedge     use an installed browser instead of Playwright's Chromium
   python tools/screenshots.py --no-build           use the demo already built in _site/
+  python tools/screenshots.py --settings DIR       instead: the settings dialog (some categories, desktop and phone) into DIR
 
 Week plan, voting, cooking mode and shopping list – each on a desktop (1280×800) and a phone (390×844) – plus a short GIF:
 plan → vote → cooking mode. Needs Playwright (pip install playwright; python -m playwright install chromium) and Pillow.
@@ -26,6 +27,7 @@ SITE = os.path.join(ROOT, "_site")
 VIEWS = {"desktop": {"viewport": {"width": 1280, "height": 800}, "device_scale_factor": 1},
          "phone": {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}}
 SHOTS = ("plan", "vote", "cooking", "shopping")
+SETTINGS = ("People", "Planning", "Reminders", "Shopping", "AI", "Storage & security")
 
 
 def serve(folder):
@@ -68,6 +70,9 @@ class Tour:
                                     " return c && c.shadowRoot && c.shadowRoot.querySelector('.tool') && c._plan; }")
         self.page.evaluate("() => { const b = document.getElementById('demo-banner'); if (b) b.remove(); }")   # only the app
         self.settle(1200)
+        if self.has("I have no allergies"):           # the welcome of a first start – not part of the pictures
+            self.press("I have no allergies")
+            self.settle(500)
 
     def vote(self):
         self.press("Send for vote")
@@ -156,9 +161,23 @@ def gif(browser, url, width=800):
     return buf.getvalue()
 
 
-def write(name, data):
-    os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, name), "wb") as f:
+def settings(browser, url, view):
+    """The settings dialog, one picture per category -> {name: png bytes}."""
+    ctx = browser.new_context(locale="en-GB", color_scheme="dark", reduced_motion="reduce", **VIEWS[view])
+    page = ctx.new_page()
+    t, out = Tour(page, url), {}
+    t.plan()
+    for k in SETTINGS:
+        page.evaluate("(k) => document.querySelector('fooodie-card')._show('settings', {category: k})", k)
+        t.settle(1200)
+        out["settings-" + k.split(" ")[0].lower()] = page.screenshot()
+    ctx.close()
+    return out
+
+
+def write(name, data, folder=None):
+    os.makedirs(folder or OUT, exist_ok=True)
+    with open(os.path.join(folder or OUT, name), "wb") as f:
         f.write(data)
     print("  %-22s %4d KB" % (name, len(data) // 1024))
 
@@ -175,6 +194,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--no-build", action="store_true", help="use the demo already built in _site/")
     ap.add_argument("--channel", help="installed browser, e.g. chrome or msedge (default: Playwright's Chromium)")
+    ap.add_argument("--settings", metavar="DIR", help="only the settings dialog, into DIR (for before/after pictures)")
     args = ap.parse_args(argv)
     if not args.no_build:
         spec = importlib.util.spec_from_file_location("demo_build", os.path.join(ROOT, "tools", "demo.py"))
@@ -186,10 +206,15 @@ def main(argv=None):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel=args.channel) if args.channel else p.chromium.launch()
-            for view in VIEWS:
-                for name, data in take(browser, url, view).items():
-                    write("%s-%s.png" % (name, view), png(data))
-            write("demo.gif", gif(browser, url))
+            if args.settings:
+                for view in VIEWS:
+                    for name, data in settings(browser, url, view).items():
+                        write("%s-%s.png" % (name, view), png(data), args.settings)
+            else:
+                for view in VIEWS:
+                    for name, data in take(browser, url, view).items():
+                        write("%s-%s.png" % (name, view), png(data))
+                write("demo.gif", gif(browser, url))
             browser.close()
     finally:
         srv.shutdown()
