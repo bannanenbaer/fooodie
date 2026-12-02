@@ -43,7 +43,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </style>
 </head>
 <body>
-<!-- Sidebar panel (Ingress). The logged-in HA user comes from the Supervisor (/api/ich).
+<!-- Sidebar panel: app (Ingress – the logged-in HA user comes from the Supervisor, /api/me) or integration (?integration:
+     Home Assistant's own hass object of the surrounding page talks to /api/fooodie/…).
      Colours come from the HA theme of the surrounding page (same origin), otherwise light/dark from the system. -->
 <div class="glow"><i class="a"></i><i class="b"></i><i class="c"></i></div>
 <div class="frame"><fooodie-card id="card"></fooodie-card></div>
@@ -73,6 +74,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   setInterval(() => { colorsByHA(); mode(); }, 30000);
   (async () => {
     const k = document.getElementById("card");
+    if (new URLSearchParams(location.search).has("integration")) {
+      // Home Assistant integration (HACS): this page is a same-origin panel of Home Assistant. Its own hass object makes
+      // the API calls to /api/fooodie/… with the login of the person – no Ingress, no keys.
+      const ha = () => { try { return window.parent.document.querySelector("home-assistant").hass || null; } catch (e) { return null; } };
+      let h = ha();
+      for (let n = 0; !h && n < 100; n++) { await new Promise((r) => setTimeout(r, 100)); h = ha(); }
+      if (!h) { k.textContent = "Fooodie: please open it from the Home Assistant sidebar."; return; }
+      let d = 7;
+      try {
+        const st = await h.callApi("GET", "fooodie/status");
+        d = st.days || 7;
+        if (st.language === "de" || st.language === "en") window.FOOODIE_LANGUAGE = st.language;
+      } catch (e) { /* defaults */ }
+      k.setConfig({ direct: ".", integration: true, days: d, size: "large" });
+      k.hass = h;
+      setInterval(() => { const x = ha(); if (x && x !== k.hass) k.hass = x; }, 60000);    // fresh login after HA renews it
+      return;
+    }
     let who = "", days = 7;
     try { who = (await (await fetch("api/me", { cache: "no-store" })).json()).who || ""; } catch (e) { /* without Ingress: view only */ }
     try {

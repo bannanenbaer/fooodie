@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fooodie toevoegen",
+        "description": "Fooodie – maaltijdplan met stemmen in het gezin, recepten, kookmodus en boodschappenlijst – draait binnen Home Assistant. De gegevens (database, afbeeldingen, instellingen) staan in {folder}. Open daarna „Fooodie” in de zijbalk: de begeleide eerste start vraagt naar de personen, de AI en de boodschappenlijst."
+      }
+    },
+    "error": {
+      "app_running": "De Fooodie-app ({app}) draait op deze Home Assistant. Gebruik er maar één: stop en verwijder eerst de app – of houd de app en voeg de integratie niet toe."
+    },
+    "abort": {
+      "single_instance_allowed": "Fooodie is al ingesteld."
+    }
+  },
+  "issues": {
+    "app_and_integration": {
+      "title": "Fooodie-app en -integratie tegelijk",
+      "description": "Op deze Home Assistant draaien de Fooodie-app ({app}) en ook de Fooodie-integratie. Elk heeft een eigen database, dus plannen, herinneringen en de boodschappenlijst zouden dubbel worden verwerkt. Houd er maar één: stop de app (Instellingen → Apps) of verwijder de integratie."
+    }
+  }
+}

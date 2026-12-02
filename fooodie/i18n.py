@@ -10,6 +10,7 @@ The language is chosen per request (header X-Language from the card, else Accept
 import json
 import os
 import threading
+import runtime
 
 _DE = {}
 try:
@@ -20,7 +21,7 @@ _local = threading.local()
 
 
 def default():
-    fixed = os.environ.get("FOOODIE_LANGUAGE")
+    fixed = runtime.get("FOOODIE_LANGUAGE")
     if fixed:
         return "de" if fixed.lower().startswith("de") else "en"
     import settings

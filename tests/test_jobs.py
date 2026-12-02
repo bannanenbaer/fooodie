@@ -1,0 +1,170 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Background jobs on timers, the bridge into Home Assistant, the voice assistant."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+
+from homeassistant.components import conversation
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
+from homeassistant.setup import async_setup_component
+import homeassistant.util.dt as dt_util
+
+from custom_components.fooodie.bridge import Bridge, BridgeError
+from custom_components.fooodie.const import DOMAIN
+
+from .conftest import ADMIN
+
+RECIPE = {"title": "Pasta", "ingredients": ["200 g Nudeln", "Salz"], "steps": ["Kochen."], "image": None}
+
+
+async def _idle(hass: HomeAssistant, fooodie) -> None:
+    for _n in range(200):
+        await hass.async_block_till_done()
+        if not fooodie._running:  # noqa: SLF001
+            return
+        await asyncio.sleep(0.02)
+
+
+async def test_import_runs_in_the_pool_right_away(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    fooodie = hass.data[DOMAIN]
+    c = await hass_client()
+    with patch("custom_components.fooodie.core.recipe_import.off_pasted", return_value=dict(RECIPE)) as off:
+        r = await c.post("/api/fooodie/import", json={"text": "Pasta\n200 g Nudeln"})
+        job = (await r.json())["job"]
+        await _idle(hass, fooodie)
+    off.assert_called_once()
+    j = await (await c.get("/api/fooodie/import/%d" % job)).json()
+    assert j["status"] == "done"
+    assert j["recipe"]["title"] == "Pasta"
+
+
+async def test_timers_start_rounds_once(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    fooodie = hass.data[DOMAIN]
+    core = fooodie.core
+    core.classify._run.clear()  # noqa: SLF001 – the trigger events live as long as the process
+    core.filters._run.clear()  # noqa: SLF001
+    with patch.object(core.reminders, "check") as check, patch.object(core.api, "step_images_once", side_effect=[5, None, 3600]) as step, \
+            patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi:
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+        await _idle(hass, fooodie)
+        assert check.called
+        assert step.call_count == 3
+        assert not cl.called                    # nothing triggered yet
+        core.classify.trigger()
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=8))
+        await _idle(hass, fooodie)
+        assert cl.call_count == 1 and not fi.called
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=7))
+        await _idle(hass, fooodie)
+        assert cl.call_count == 2 and fi.call_count == 1
+        assert core.filters.works[0] is False
+
+
+async def test_a_running_job_is_not_started_twice(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    fooodie = hass.data[DOMAIN]
+    gate = asyncio.Event()
+    calls = []
+
+    def slow() -> None:
+        calls.append(1)
+        asyncio.run_coroutine_threadsafe(gate.wait(), hass.loop).result(5)
+    first = fooodie.job("x", slow)
+    assert fooodie.job("x", slow) is None
+    gate.set()
+    await first
+    assert calls == [1]
+    fooodie.spawn(lambda: 1 / 0)                 # a failing job is logged, the worker lives on
+    assert await fooodie.job("y", lambda: 42) == 42
+
+
+async def test_bridge_answers_the_rest_paths(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    bridge: Bridge = hass.data[DOMAIN].core.ha.bridge
+    calls = async_mock_service(hass, "notify", "mobile_app_alex")
+    hass.services.async_register("todo", "get_items", lambda call: {"todo.list": {"items": [{"summary": "Milch", "uid": "1"}]}},
+                                 supports_response=SupportsResponse.ONLY)
+    hass.states.async_set("todo.list", "1", {"friendly_name": "Liste"})
+
+    def work() -> list:
+        res = [bridge.call("/services/notify/mobile_app_alex", {"message": "hi"})]
+        res.append(bridge.call("/services/todo/get_items?return_response", {"entity_id": "todo.list"}))
+        res.append(bridge.call("/states/todo.list"))
+        res.append(bridge.call("/states/sensor.none"))
+        res.append(bridge.call("/states/sensor.fooodie_round", {"state": "active", "attributes": {"x": 1}}))
+        res.append([s["entity_id"] for s in bridge.call("/states")])
+        res.append(bridge.call("/config")["version"])
+        res.append({d["domain"] for d in bridge.call("/services")})
+        res.append([u["name"] for u in bridge.users()])
+        try:
+            bridge.call("/config/automation/config/x", {})
+        except BridgeError as e:
+            res.append(str(e))
+        return res
+    r = await hass.async_add_executor_job(work)
+    assert len(calls) == 1 and calls[0].data == {"message": "hi"}
+    assert r[1]["service_response"]["todo.list"]["items"][0]["summary"] == "Milch"
+    assert r[2]["attributes"]["friendly_name"] == "Liste"
+    assert r[3] is None
+    assert r[4]["state"] == "active"
+    assert "todo.list" in r[5]
+    assert r[6]
+    assert {"notify", "todo"} <= r[7]
+    assert ADMIN in r[8]
+    assert "Not available" in r[9]
+    assert bridge.versions()["version"] == hass.data[DOMAIN].version
+    with pytest.raises(RuntimeError):                # never from the event loop – it would wait for itself
+        bridge.call("/config")
+
+
+async def test_shopping_list_and_notification_through_home_assistant(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    core = hass.data[DOMAIN].core
+    sent = async_mock_service(hass, "notify", "mobile_app_alex")
+    await hass.async_add_executor_job(core.settings.apply, {"notify": ["%s=mobile_app_alex" % ADMIN]})
+    reached = await hass.async_add_executor_job(core.api.message, [ADMIN], "Titel", "Text")
+    assert reached == [ADMIN]
+    assert sent[0].data["title"] == "Titel"
+
+
+async def test_voice_assistant_answers_through_assist(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    fooodie = hass.data[DOMAIN]
+    await hass.async_add_executor_job(fooodie.core.settings.apply, {"voice_assistant": "on"})
+    await hass.async_add_executor_job(fooodie.core.assist.setup, True, False)
+    await hass.async_block_till_done()
+    assert fooodie._voice._unsubs  # noqa: SLF001
+    with patch.object(fooodie.core.api, "assist_answer", return_value={"answer": "Heute gibt es Pasta."}) as answer:
+        r = await conversation.async_converse(hass, "what's for dinner today", None, Context(), language="en")
+    assert r.response.speech["plain"]["speech"] == "Heute gibt es Pasta."
+    assert answer.call_args[0][0]["intent"] == "meal"
+    assert answer.call_args[0][1] == ("household", None)
+    # a logged-in person: who speaks comes from the conversation
+    admin = next(u for u in await hass.auth.async_get_users() if u.name == ADMIN)
+    with patch.object(fooodie.core.api, "assist_answer", return_value={"answer": "ok"}) as answer:
+        await conversation.async_converse(hass, "what's on the meal plan", None, Context(user_id=admin.id), language="en")
+    assert answer.call_args[0][1] == ("person", ADMIN)
+    with patch.object(fooodie.core.api, "assist_answer", return_value={"answer": "ok"}) as answer:
+        await conversation.async_converse(hass, "what's on the meal plan", None, Context(user_id="nobody"), language="en")
+    assert answer.call_args[0][1] == ("no", None)
+    await hass.async_add_executor_job(fooodie.core.assist.setup, False)
+    await hass.async_block_till_done()
+    assert not fooodie._voice._unsubs  # noqa: SLF001
+
+
+async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    fooodie = hass.data[DOMAIN]
+    with patch("homeassistant.components.conversation.agent_manager.get_agent_manager", side_effect=KeyError):
+        fooodie._voice.set({"meal": ["what's for dinner"]})  # noqa: SLF001
+    assert not fooodie._voice._unsubs  # noqa: SLF001
+    with patch.object(fooodie, "job", return_value=None):
+        cb = fooodie._voice._callback("meal")  # noqa: SLF001
+        ui = MagicMock(language="en", satellite_id=None, device_id=None, context=None)
+        assert await cb(ui, MagicMock(entities={})) == "Fooodie is not answering right now."

@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi Fooodie",
+        "description": "Fooodie – piano dei pasti con voto in famiglia, ricette, modalità cucina e lista della spesa – funziona dentro Home Assistant. I suoi dati (database, immagini, impostazioni) sono in {folder}. Poi apri «Fooodie» nella barra laterale: il primo avvio guidato chiede le persone, l'IA e la lista della spesa."
+      }
+    },
+    "error": {
+      "app_running": "L'app Fooodie ({app}) è in esecuzione su questo Home Assistant. Usane solo una: prima ferma e disinstalla l'app, oppure tieni l'app e non aggiungere l'integrazione."
+    },
+    "abort": {
+      "single_instance_allowed": "Fooodie è già configurato."
+    }
+  },
+  "issues": {
+    "app_and_integration": {
+      "title": "App e integrazione Fooodie insieme",
+      "description": "Su questo Home Assistant sono in esecuzione l'app Fooodie ({app}) e anche l'integrazione Fooodie. Ognuna ha il proprio database: piani, promemoria e lista della spesa verrebbero gestiti due volte. Tienine solo una: ferma l'app (Impostazioni → App) o rimuovi l'integrazione."
+    }
+  }
+}

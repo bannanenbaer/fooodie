@@ -15,8 +15,9 @@ import urllib.parse
 
 import ai
 from i18n import _
+import runtime
 
-IMAGES = os.environ.get("FOOODIE_IMAGES", "/data/images")
+IMAGES = runtime.get("FOOODIE_IMAGES", "/data/images")
 
 try:      # do not unpack huge pictures (decompression bomb)
     from PIL import Image as _Image
@@ -28,7 +29,7 @@ except ImportError:
 # ---------------------------------------------------------------- pictures on the NAS if needed (setting nas_folder)
 def nas_images():
     """Picture folder on the NAS or None (not set, or the share is not there right now)."""
-    n = (os.environ.get("FOOODIE_NAS") or "").strip()
+    n = (runtime.get("FOOODIE_NAS") or "").strip()
     return os.path.join(n, "images") if n and os.path.isdir(n) else None
 
 
@@ -41,10 +42,10 @@ def free_mb(path):
 
 
 def nas_needed():
-    mode = os.environ.get("FOOODIE_NAS_MODE", "if_full")
+    mode = runtime.get("FOOODIE_NAS_MODE", "if_full")
     if not nas_images() or mode == "never":
         return False
-    return mode == "always" or free_mb(os.path.dirname(IMAGES) or "/") < int(os.environ.get("FOOODIE_NAS_FROM_MB") or 1024)
+    return mode == "always" or free_mb(os.path.dirname(IMAGES) or "/") < int(runtime.get("FOOODIE_NAS_FROM_MB") or 1024)
 
 
 def write_folder():
@@ -507,7 +508,7 @@ def _as_json(js, with_argument=False):
 
 def _separated():
     """In the container the app runs as root – the browser for foreign pages must not: its own process as pwuser."""
-    if os.name != "posix" or os.environ.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
+    if os.name != "posix" or runtime.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
         return False
     try:
         import pwd
@@ -518,7 +519,10 @@ def _separated():
 
 
 def page_load(url, steps=None, still=False, only_page=False):
-    """Load the page with Chromium – in the container in its own process without root rights (browser_run.py)."""
+    """Load the page with Chromium – in the container in its own process without root rights (browser_run.py).
+    The integration has no browser: there the page is fetched as delivered (page_load_plain)."""
+    if runtime.integration():
+        return page_load_plain(url, steps, still, only_page)
     if not _separated():
         return _page_load_direct(url, steps, still, only_page)
     import base64
@@ -684,6 +688,78 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             b.close()
 
 
+_SCRIPT_LD = re.compile(r"<script[^>]*type=[\"']?application/ld\+json[\"']?[^>]*>(.*?)</script>", re.S | re.I)
+_OG_IMAGE = re.compile(r"<meta[^>]+(?:property|name)=[\"']og:image[\"'][^>]*>", re.I)
+_CONTENT = re.compile(r"content=[\"']([^\"']+)[\"']", re.I)
+
+
+def _html_text(h):
+    """Visible text of an HTML page (rough, for the AI): no scripts, styles or tags."""
+    h = re.sub(r"(?is)<(script|style|noscript|template|svg)[^>]*>.*?</\1>", " ", h)
+    h = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", h)
+    t = html.unescape(re.sub(r"<[^>]+>", " ", h))
+    return "\n".join(z for z in (re.sub(r"[ \t\xa0]+", " ", x).strip() for x in t.splitlines()) if z)
+
+
+def page_load_plain(url, steps=None, still=False, only_page=False):
+    """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
+    the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
+    are not found this way; then the bookmarklet or “Paste text” remain."""
+    if net.internal(url):
+        raise RuntimeError(_('Addresses in the local network are not imported.'))
+    if only_page:
+        return {"page": {}}              # subheadings come from the page's DOM – only the import browser sees that
+    if not still:
+        report(15, _('Loading page …'))
+    import urllib.error
+    try:
+        raw, field_type, final = net.fetch(url, {"Accept": "text/html,application/xhtml+xml"}, timeout=30, max_bytes=8 * 1024 * 1024)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 402, 403, 429):
+            raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, '
+                           'copy and paste it under “Paste text”.')) from None
+        raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
+    m = re.search(r"charset=([\w-]+)", field_type or "")
+    try:
+        page = raw.decode(m.group(1) if m else "utf-8", "replace")
+    except LookupError:
+        page = raw.decode("utf-8", "replace")
+    t = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    title = html.unescape(t.group(1)).strip() if t else ""
+    text = _html_text(page)
+    if any(w in (title + " " + text[:600]).lower() for w in LOCK):
+        raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, copy '
+                       'and paste it under “Paste text”.'))
+    if not still:
+        report(40, _('Reading recipe …'))
+    r = off_jsonld([b[:2000000] for b in _SCRIPT_LD.findall(page)[:50]])
+    og = [c.group(1) for c in (_CONTENT.search(x) for x in _OG_IMAGE.findall(page)) if c]
+    image_url = (r or {}).get("image_url") or (html.unescape(og[0]) if og else None)
+    if image_url:
+        image_url = urllib.parse.urljoin(final, image_url)
+    base = steps or ((r or {}).get("steps") if complete(r) else None) or []
+    step_images = []
+    if base:
+        ld_pairs = list(zip((r or {}).get("steps") or [], (r or {}).get("step_image_urls") or [], strict=False))
+        urls = step_image_urls(base, ld_pairs, None, image_url)
+        if any(urls):
+            if not still:
+                report(46, _('Loading step pictures …'))
+            step_images = _step_images_load(None, urls, final)
+    if still:
+        return {"step_images": step_images, "steps_base": base}
+    image = None
+    if image_url:
+        report(48, _('Loading picture …'))
+        try:
+            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
+        except Exception:  # noqa: BLE001
+            image = None
+    return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
+            "step_images": step_images, "steps_base": base}
+
+
+
 _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
@@ -727,7 +803,7 @@ def _off_source(r, text, title):
 
 def import_recipe(url):
     """-> dict(title, ingredients, steps, servings, minutes, source, image(bytes|None), hint)."""
-    report(5, _('Starting browser …'))
+    report(5, _('Loading page …') if runtime.integration() else _('Starting browser …'))
     s = page_load(url)
     r, hint = s["recipe"], None
     h = s.get("page") or {}
@@ -848,7 +924,8 @@ def _off_files(paths, url, away):
                 if pdf_photo:
                     away.append(pdf_photo)
         else:
-            texts.append(read.ocr_image(p))
+            if read.ocr_available():          # without Tesseract (integration) the image model reads the photo
+                texts.append(read.ocr_image(p))
             images.append(p)
             photo = photo or p
     text = "\n\n".join(texts)

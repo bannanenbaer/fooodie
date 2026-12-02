@@ -10,8 +10,9 @@ import threading
 import time
 
 import migrate
+import runtime
 
-PATH = os.environ.get("FOOODIE_DB", "/data/fooodie.db")
+PATH = runtime.get("FOOODIE_DB", "/data/fooodie.db")
 _lock = threading.RLock()
 _con = None
 

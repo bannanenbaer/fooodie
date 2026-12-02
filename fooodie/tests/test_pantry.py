@@ -231,20 +231,20 @@ class BatchImport(unittest.TestCase):
         import server
         db.reconnect(":memory:")
         db.save_recipe({"title": "Schon da", "source": "https://x.de/a", "ingredients": ["1 Ei"], "steps": ["x"]})
-        with mock.patch("server._imports") as q:
-            res = server.batch_import(["https://x.de/a", "https://x.de/b", "kein-link"], B)
+        with mock.patch("server.api._imports") as q:
+            res = server.api.batch_import(["https://x.de/a", "https://x.de/b", "kein-link"], B)
         self.assertEqual((res["imports"], res["already_there"], len(res["error"])), (1, ["Schon da"], 1))
         jid = q.put.call_args[0][0]
         rid = db.save_recipe({"title": "Neu B", "source": "https://x.de/b", "ingredients": ["1 Ei"], "steps": ["x"]})
         db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
         with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service") as d:
-            server._batch_check(jid)
+            server.api._batch_check(jid)
         data = d.call_args[0][2]
         self.assertEqual(data["title"], "Fooodie: 1 Rezepte importiert, 1 Fehler")
         self.assertIn("- Neu B", data["message"])
         self.assertIn("Schon vorhanden", data["message"])
         with self.assertRaises(plan.Error):
-            server.batch_import(["https://x.de/c"], "Kiosk")
+            server.api.batch_import(["https://x.de/c"], "Kiosk")
 
 
 class Classification(unittest.TestCase):

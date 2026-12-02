@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fooodie hinzufügen",
+        "description": "Fooodie – Essensplan mit Familien-Abstimmung, Rezepten, Kochmodus und Einkaufsliste – läuft direkt in Home Assistant. Die Daten (Datenbank, Bilder, Einstellungen) liegen in {folder}. Öffne danach „Fooodie“ in der Seitenleiste: Der geführte erste Start fragt nach Personen, KI und Einkaufsliste."
+      }
+    },
+    "error": {
+      "app_running": "Die Fooodie-App ({app}) läuft auf diesem Home Assistant. Nutze nur eines von beiden: Beende und deinstalliere zuerst die App – oder behalte die App und füge die Integration nicht hinzu."
+    },
+    "abort": {
+      "single_instance_allowed": "Fooodie ist bereits eingerichtet."
+    }
+  },
+  "issues": {
+    "app_and_integration": {
+      "title": "Fooodie-App und -Integration gleichzeitig",
+      "description": "Auf diesem Home Assistant läuft die Fooodie-App ({app}) und zusätzlich die Fooodie-Integration. Beide haben eine eigene Datenbank – Pläne, Erinnerungen und die Einkaufsliste würden doppelt bearbeitet. Behalte nur eines von beiden: Beende die App (Einstellungen → Apps) oder entferne die Integration."
+    }
+  }
+}

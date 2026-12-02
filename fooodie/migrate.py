@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sqlite3
+import runtime
 
 BACKUP_SUFFIX = ".before-0.8.0"
 
@@ -295,7 +296,7 @@ def _rewrite_json(path, convert):
 def files(data=None):
     """Old file and folder names under /data. Only inside the Home Assistant app (or for an explicitly given folder)."""
     if data is None:
-        if not os.environ.get("SUPERVISOR_TOKEN"):
+        if not runtime.get("SUPERVISOR_TOKEN"):
             return                     # tests and development on a PC: never touch a local /data
         data = "/data"
     if not os.path.isdir(data):
