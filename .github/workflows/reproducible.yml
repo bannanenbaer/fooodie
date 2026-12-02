@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Reproducible build
+
+# Builds the app image twice from scratch (no cache, separate builders) and checks that both builds give the same
+# image digest. See docs/reproducible-build.md for what is fixed and what is not.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fooodie/**"
+      - ".github/workflows/reproducible.yml"
+  pull_request:
+    paths:
+      - "fooodie/**"
+      - ".github/workflows/reproducible.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  twice:
+    name: Build twice, compare (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+
+      - name: Build twice and compare
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          echo "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}"
+          for n in 1 2; do
+            docker buildx create --name "repro${n}" --driver docker-container >/dev/null
+            docker buildx build --builder "repro${n}" --no-cache --pull --platform linux/amd64 \
+              --build-arg SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}" \
+              --output "type=oci,dest=build${n}.tar,rewrite-timestamp=true" fooodie
+            docker buildx rm "repro${n}"
+            mkdir "build${n}" && tar -xf "build${n}.tar" -C "build${n}"
+            digest=$(python3 -c "import json; print(json.load(open('build${n}/index.json'))['manifests'][0]['digest'])")
+            echo "Build ${n}: ${digest}"
+            echo "${digest}" > "digest${n}.txt"
+          done
+          if cmp -s digest1.txt digest2.txt; then
+            echo "Both builds are identical: $(cat digest1.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::The two builds differ"
+            echo "Blobs that only one build has:"
+            diff <(ls build1/blobs/sha256) <(ls build2/blobs/sha256) || true
+            exit 1
+          fi
