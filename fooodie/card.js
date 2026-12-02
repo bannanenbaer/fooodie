@@ -4485,7 +4485,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .star.on { color:#FFD60A; }
 .rate { align-items:center; gap:10px; margin-top:6px; }
 .wk.lang-choice { font-weight:700; font-size:12px; letter-spacing:.04em; min-width:34px; -webkit-appearance:none; appearance:none; text-align:center; text-align-last:center; cursor:pointer; color:inherit; font-family:inherit; }
-.wk.lang-choice option { color:#111; background:#fff; font-weight:500; text-align:left; }
+.wk.lang-choice option { font-weight:500; text-align:left; }
 .sett-row.wide { flex-wrap:wrap; } .sett-row.wide .sett-text { flex-basis:100%; }
 .phone-list { display:flex; flex-direction:column; gap:6px; width:100%; }
 .phone-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
@@ -4848,7 +4848,7 @@ select { appearance:none; -webkit-appearance:none; font:inherit; font-size:14px;
   border:.5px solid var(--ef-glass-edge); background-color: color-mix(in srgb, var(--ef-text) 7%, transparent);
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 16px center, right 11px center; background-size:5px 5px; background-repeat:no-repeat; }
-select option { color:#1c1c1e; }
+select option, .wk.lang-choice option { color: var(--ef-text); background: var(--card-background-color, #1c1c1e); }   /* the open list follows the theme instead of a white box */
 /* ---------- cooking mode (1.20.3): glass over moving light ---------- */
 .cook { background: var(--apple-glas-hg, var(--ha-card-background, rgba(28,28,30,.85))); -webkit-backdrop-filter: blur(50px) saturate(190%); backdrop-filter: blur(50px) saturate(190%); }
 .c-progress i { height:6px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
