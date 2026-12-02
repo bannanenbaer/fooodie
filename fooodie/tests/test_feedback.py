@@ -95,6 +95,15 @@ class Versions(unittest.TestCase):
             self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": "2026.12.0"})
         self.assertEqual(get.call_count, 1)
 
+    def test_ha_version_retried_on_its_own(self):
+        answer = lambda *a, **k: io.BytesIO(json.dumps({"data": {"version": "0.8.2"}}).encode())  # noqa: E731
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", side_effect=answer) as get:
+            with mock.patch("ha._call", side_effect=OSError("HA starting")):
+                self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": ""})
+            with mock.patch("ha._call", return_value={"version": "2026.12.0"}):
+                self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": "2026.12.0"})
+        self.assertEqual(get.call_count, 1)
+
     def test_only_plain_version_numbers(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch("urllib.request.urlopen", side_effect=OSError("down")), \
