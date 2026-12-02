@@ -15,6 +15,8 @@
 
 <p align="center">
 
+**English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Nederlands](README.nl.md)
+
 **[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
 
 </p>
@@ -252,6 +254,10 @@ python tools/languages.py new pt --ai claude     # add a new built-in language
 Every translation is checked: placeholders and emoji kept, nothing left in English, the right script, informal address,
 line breaks, length. The same check runs inside the app after an AI translation (Settings → Language → Edit translation)
 and on GitHub for every push ([`.github/workflows/check.yml`](.github/workflows/check.yml)).
+
+This README and the changelog are available in every built-in language: `README.<code>.md` and
+`fooodie/changelog/<code>.md` (English: `README.md` and `fooodie/CHANGELOG.md`, which Home Assistant shows). A test checks
+that every language has the same versions in its changelog.
 
 ### Shopping list languages
 The shopping list understands ingredients, units and plurals in German, English, Spanish, French, Dutch and Italian

@@ -1,0 +1,316 @@
+<p align="center"><img src="images/logo.png" alt="Fooodie" width="420"></p>
+
+<h1 align="center">Fooodie voor Home Assistant</h1>
+
+<p align="center">
+  Plan samen de maaltijden van het gezin – recepten importeren, de week plannen, iedereen laten stemmen,<br>
+  stap voor stap koken en de boodschappenlijst vullen, allemaal in Home Assistant.
+</p>
+
+<p align="center">
+  <a href="https://www.bestpractices.dev/projects/17396"><img src="https://www.bestpractices.dev/projects/17396/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie"><img src="https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://api.reuse.software/info/github.com/bannanenbaer/fooodie"><img src="https://api.reuse.software/badge/github.com/bannanenbaer/fooodie" alt="REUSE status"></a>
+</p>
+
+<p align="center">
+
+[English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · **Nederlands**
+
+**[▶ Probeer de live demo](https://bannanenbaer.github.io/fooodie/?lang=nl)** – draait in je browser met een verzonnen gezin, er wordt niets opgeslagen.
+
+</p>
+
+<table align="center">
+  <tr><th>Home Assistant OS / Supervised</th><th>Home Assistant Container / Core</th></tr>
+  <tr><td align="center"><b>App</b> (aanbevolen)</td><td align="center"><b>Integratie</b> via HACS</td></tr>
+  <tr>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="De repository van de Fooodie-app aan Home Assistant toevoegen"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie openen in HACS"></a></td>
+  </tr>
+</table>
+
+<p align="center">Twijfel je? Zie <a href="#app-of-integratie">App of integratie?</a></p>
+
+**Talen:** Engels, Duits, Spaans, Frans, Nederlands en Italiaans zijn ingebouwd. Voor elke andere taal vertaalt de AI die je
+koppelt de hele app naar de taal die in Home Assistant is ingesteld (Instellingen → Taal) – elke tekst kun je daarna in een
+ingebouwde editor verbeteren.
+
+**Inhoud:** [Functies](#functies) · [App of integratie?](#app-of-integratie) · [Installeren als app](#installeren-als-app) ·
+[Installeren via HACS](#installeren-via-hacs-integratie) · [Overstappen van Mealie](#overstappen-van-mealie) ·
+[Opties](#opties-selectie) · [Beveiliging](#beveiliging) · [Ontwikkeling](#ontwikkeling) · [Licentie](#licentie)
+
+## Functies
+<p align="center"><img src="images/screenshots/demo.gif" alt="Fooodie-demo: het weekplan, stemmen door te vegen, daarna de kookmodus" width="800"></p>
+
+| Weekplan | Stemmen | Kookmodus | Boodschappenlijst |
+|---|---|---|---|
+| [<img src="images/screenshots/plan-phone.png" alt="Weekplan op een telefoon" width="190">](images/screenshots/plan-desktop.png) | [<img src="images/screenshots/vote-phone.png" alt="Stemmen door te vegen op een telefoon" width="190">](images/screenshots/vote-desktop.png) | [<img src="images/screenshots/cooking-phone.png" alt="Kookmodus op een telefoon" width="190">](images/screenshots/cooking-desktop.png) | [<img src="images/screenshots/shopping-phone.png" alt="Boodschappenlijst op een telefoon" width="190">](images/screenshots/shopping-desktop.png) |
+
+<sub>Telefoonafbeeldingen – tik erop voor de desktopweergave. Gemaakt met [`tools/screenshots.py`](tools/screenshots.py) uit de [online demo](https://bannanenbaer.github.io/fooodie/) (verzonnen gezin en recepten, getekende afbeeldingen).</sub>
+
+- **Recepten** – importeren via een link (schema.org-receptgegevens, ook afbeeldingen van de stappen), uit geplakte tekst,
+  uit foto's of PDF's (tekstherkenning plus optioneel AI), via een bladwijzer voor sites die downloads blokkeren, of zelf
+  schrijven.
+- **Maaltijdplan met stemmen** – stel gerechten per dag voor, iedereen stemt (👍 / 👎 / ⭐), de meerderheid beslist;
+  beheerders kunnen een dag vastleggen. Stemmen door te vegen vanuit een melding op de telefoon.
+- **AI-plan** – vult vrije dagen met afwisselingsregels: alleen hoofdgerechten, door de week eenvoudig en goedkoop, geen
+  vlees of hetzelfde bijgerecht twee keer achter elkaar, hetzelfde soort gerecht (burger, soep, curry …) hoogstens één keer
+  per week, hetzelfde recept hoogstens om de 4 weken. Allergieën worden nooit ingepland, gerechten die niet in de smaak
+  vallen minder vaak. Past er niets, dan kan het op het web het best beoordeelde recept zoeken en importeren.
+- **Menu's** – voorgerecht, bijgerechten en nagerecht bij het gerecht van elke dag (recept of vrije tekst), opgenomen in de
+  boodschappenlijst.
+- **Kookmodus** – stap voor stap met de ingrediënten van elke stap, timers, porties omrekenen, liggende weergave.
+- **Boodschappenlijst** – telt de ingrediënten van de gekozen gerechten op en vult een takenlijst in Home Assistant
+  (ingebouwde boodschappenlijst, Bring!, Todoist …), gesorteerd op afdeling in de supermarkt. Begrijpt eenheden en namen in
+  het Engels, Duits, Spaans, Frans, Nederlands en Italiaans („2 uien” + „1 ui”, „1 lb ground beef” + „500 g gehakt”,
+  „2 cucharadas”, „3 gousses d'ail”); regels in een andere taal dan de lijst herschrijft de AI één keer, daarna worden ook
+  die opgeteld.
+- **Activiteiten** – dagen zonder koken (restjes, uit eten …) met een eigen frequentie en eigen weekdagen.
+- **AI-afbeeldingen** – één klik schildert een foto voor recepten zonder afbeelding (afbeeldings-AI in Home Assistant, een
+  AI-aanbieder zoals OpenAI of Gemini, je eigen afbeeldingsserver – Automatic1111/Forge, Fooocus of compatibel met OpenAI –
+  of een gratis dienst).
+- **Voorraad** (optioneel) – barcodes scannen (Open Food Facts), houdbaarheidsdatums, minimumvoorraad.
+- **Beoordelingen, allergieën en voorkeuren** – voorkeuren worden versleuteld opgeslagen en alleen aan de eigenaar getoond.
+- **Herinneringen** via de Home Assistant-app (stemmen, ontdooien, ontbrekende boodschappen).
+- **Spraakassistent** – „Wat eten we vandaag?”, stap voor stap koken met je stem, boodschappenlijst, plannen en stemmen via
+  Home Assistant Assist, in elke taal die Fooodie spreekt.
+- **Talen** – Engels, Duits, Spaans, Frans, Nederlands en Italiaans ingebouwd, elke andere taal vertaald door de AI;
+  recepten kun je op verzoek laten vertalen.
+
+## App of integratie?
+| | App (add-on) | Integratie (HACS) |
+| --- | --- | --- |
+| Home Assistant OS / Supervised | ✅ | ✅ |
+| Home Assistant Container / Core | – (geen apps) | ✅ |
+| Maaltijdplan, stemmen, AI-plan, kookmodus, boodschappenlijst, voorraad, herinneringen, spraakassistent, vertalingen | ✅ | ✅ |
+| Zijbalkpaneel en dashboardkaart | ✅ (dashboardkaart via `rest_command`) | ✅ (ingebouwd, niets in te stellen) |
+| Wie is wie | Ingress-gebruiker; dashboardapparaten één keer bevestigd (apparaatsleutel) | de aanmelding bij Home Assistant van elk verzoek |
+| Importeren van webpagina's | importbrowser (Chromium) – ook pagina's die hun recept met JavaScript opbouwen | de pagina zoals geleverd (schema.org-receptgegevens); anders de bladwijzer of „Tekst plakken” |
+| Foto's en PDF's | tekstherkenning (Tesseract, poppler) plus AI | alleen AI (PDF-tekst wordt zonder AI gelezen) |
+| Afbeeldingen op een netwerkopslag (NAS), databaseback-up naar de NAS | ✅ | – (afbeeldingen in `/config/fooodie`, onderdeel van de HA-back-up) |
+| Directe poort met API-sleutels | ✅ (optioneel) | – (langlevend toegangstoken op `/api/fooodie/…`) |
+| Draait | in een eigen container | in het proces van Home Assistant |
+
+**Welke kiezen?** Home Assistant OS of Supervised: de **app** – die kan alles en draait gescheiden van Home Assistant. Home
+Assistant Container of Core: de **integratie**. Gebruik op dezelfde Home Assistant **maar één van de twee** – elk heeft een
+eigen database, dus plannen, herinneringen en de boodschappenlijst zouden dubbel afgehandeld worden. De integratie
+waarschuwt als ze de app ziet draaien (bij het toevoegen en als reparatie onder Instellingen → Systeem → Reparaties). Voor
+een overstap is er nog geen automatische gegevensoverdracht: recepten komen mee via hun links (bulkimport) of Mealie.
+
+## Installeren als app
+[![De Fooodie-repository aan je Home Assistant toevoegen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+
+1. Klik op de knop hierboven, of in Home Assistant: **Instellingen → Apps → App-winkel → ⋮ → Repository's**, voeg
+   `https://github.com/bannanenbaer/fooodie` toe.
+2. Installeer en start **Fooodie** en open het daarna in de zijbalk.
+3. Een beheerder van Home Assistant krijgt een korte **inrichting**: wie plant en stemt (personen uit Home Assistant),
+   welke AI gebruikt wordt, welke takenlijst de boodschappenlijst is, recepten uit Mealie en de bladwijzer, netwerkopslag
+   voor afbeeldingen en de taal. Alles is later te wijzigen onder ⚙ Instellingen, en de inrichting kun je opnieuw starten
+   via Instellingen → Gereedschap.
+
+### AI (optioneel)
+Kies er een in de inrichting of onder Instellingen → AI:
+- **Een AI die al in Home Assistant is ingesteld** (integraties van Google, OpenAI, Anthropic, Ollama …) – het eenvoudigst;
+  Fooodie ziet de sleutel nooit.
+- **AI-aanbieders** als lijst, gevraagd in de volgorde die je instelt: **Ollama** (lokaal: adres, bijv.
+  `http://192.168.1.10:11434`, en model), **Google Gemini**, **Anthropic Claude**, **OpenAI** en elke **met OpenAI
+  compatibele** dienst (OpenRouter, LM Studio, LocalAI …). Sleutels worden in de app opgeslagen en nooit meer getoond.
+
+Zonder AI werkt alles behalve: recepten lezen uit tekst/foto's, het voorstel van het AI-plan, AI-afbeeldingen, de app of
+een recept vertalen, spraakzinnen voor door AI vertaalde talen en het begrijpen van regels op de boodschappenlijst in andere
+talen.
+
+### Dashboardkaart en spraakassistent
+De dashboardkaart (`type: custom:fooodie-card`) en de spraakassistent praten met Fooodie via twee REST-commando's. Voeg ze
+toe aan `configuration.yaml` (of een pakket) en herstart Home Assistant één keer. De hostnaam staat onder
+**Instellingen → Apps → Fooodie** („Hostnaam”, bijv. `a1b2c3d4-fooodie`):
+
+```yaml
+rest_command:
+  fooodie_get:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: get
+    timeout: 20
+  fooodie_post:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+Tot versie 0.7.0 heetten deze variabelen `pfad` en `daten`. De kaart en de spraakassistent sturen beide namen mee, dus een
+oudere configuratie blijft werken – maar stap over op `path` en `data` als je er toch mee bezig bent.
+
+Zet daarna **Instellingen → Taal → Spraakassistent** aan. Fooodie maakt zelf de automatisering „Fooodie – voice assistant”
+aan (zinnen in al zijn talen); uitzetten verwijdert haar weer.
+
+## Installeren via HACS (integratie)
+Voor **Home Assistant Container of Core** (daar zijn geen apps) – of als je liever een integratie hebt – is Fooodie ook
+beschikbaar als aangepaste integratie via [HACS](https://hacs.xyz). Lees eerst [App of integratie?](#app-of-integratie).
+
+[![De Fooodie-repository openen in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+
+1. Installeer HACS als je dat nog niet hebt gedaan ([instructies](https://hacs.xyz/docs/use/)).
+2. Klik op de knop hierboven (die opent Fooodie direct in de HACS van je Home Assistant en voegt het toe als aangepaste
+   repository) – of in HACS: **⋮ → Aangepaste repository's**, voeg `https://github.com/bannanenbaer/fooodie` toe met het
+   type **Integratie**. HACS installeert de `fooodie.zip` van de nieuwste release (de integratie zit in elke release vanaf
+   de eerste die haar bevat).
+3. Download **Fooodie** in HACS en **herstart Home Assistant**.
+4. **Instellingen → Apparaten & diensten → Integratie toevoegen → Fooodie** en bevestig.
+   [![De Fooodie-integratie toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
+5. Open **Fooodie** in de zijbalk. Een beheerder van Home Assistant krijgt dezelfde begeleide inrichting als in de app.
+6. De dashboardkaart is er meteen: voeg een kaart van het type **Fooodie** toe (`type: custom:fooodie-card`) – geen bron en
+   geen `rest_command` nodig.
+
+De gegevens staan in `/config/fooodie` (database, afbeeldingen, instellingen, talen) en zitten in elke back-up van Home
+Assistant. Scripts en automatiseringen bereiken de API op `/api/fooodie/…` met een [langlevend
+toegangstoken](https://www.home-assistant.io/docs/authentication/#your-account-profile) van de persoon voor wie ze handelen
+(dezelfde paden als `/api/…` van de app).
+
+**Prestaties:** de integratie draait *in* het proces van Home Assistant. Ze blokkeert nooit de event-loop van Home
+Assistant – elke database-, afbeeldings-, PDF- en netwerktaak draait in de executor of in een eigen kleine worker-pool
+(3 threads), achtergrondtaken draaien op timers, grote uploads zijn begrensd (64 MB) en afbeeldingen worden vanaf de schijf
+gestreamd. De start blijft kort: de databasemigraties draaien na de inrichting op de achtergrond. Gemeten met de tests (zie
+de pull request die de integratie toevoegde): inrichting ≈ 0,2 s, typische API-antwoorden 5–15 ms. Toch gebruiken
+AI-verzoeken, imports en vertalingen processor en geheugen van de machine waarop Home Assistant draait – voelt Home
+Assistant traag aan, of zie je „Detected blocking call” of andere fouten van `custom_components.fooodie` in het logboek,
+[open dan een issue](https://github.com/bannanenbaer/fooodie/issues) met de logregels (Instellingen → Systeem → Logboeken)
+en je versie van Home Assistant.
+
+## Overstappen van Mealie
+Instellingen (⚙ in de zijbalk) → **Importeren** → **Overstappen van Mealie** (ook aangeboden in de inrichting) → „Recepten
+uit Mealie kopiëren”. Is de Mealie-integratie in Home Assistant ingesteld, dan is dat alles. Anders vul je het adres van
+Mealie en een API-token in (Mealie → profiel → API-tokens); het token wordt één keer gebruikt en niet opgeslagen. Recepten
+komen mee met ingrediënten, stappen, porties, tijd, afbeelding en bronlink; opnieuw uitvoeren slaat over wat er al is.
+Mealie zelf wordt niet gewijzigd.
+
+## Opties (selectie)
+| Optie | Betekenis |
+|---|---|
+| `language` | `auto` (taal van de HA-gebruiker, anders Engels), `en`, `de`, `es`, `fr`, `nl`, `it` – of elke door AI vertaalde taal |
+| `voters`, `admins`, `read_only` | wie mag plannen/stemmen, wie beheerder is, wie alleen mag kijken (weergavenamen in HA) |
+| `shopping_list` | takenentiteit die de app vult (standaard `todo.shopping_list`, leeg = uit) |
+| `print_script` | optioneel script dat de boodschappenlijst afdrukt |
+| `notify` | telefoons voor herinneringen: `Naam=mobile_app_xyz`, één per regel |
+| `home_network_write` | wijzigingen uit het thuisnetwerk zonder HA alleen met een API-sleutel (standaard) |
+| `voice_assistant` | `on` maakt de Home Assistant-automatisering voor Assist aan, `off` verwijdert haar |
+| `ai_providers` | AI-aanbieders in de volgorde waarin ze gevraagd worden (ingesteld onder ⚙ Instellingen → AI) |
+
+De instellingen worden in de app gewijzigd (⚙ Instellingen); de namen hierboven zijn de sleutels in haar
+instellingenbestand en de API. Instellingen, database en bestanden van versie 0.7.0 (met Duitse namen) worden bij de eerste
+start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bewaard als `/data/fooodie.db.before-0.8.0`.
+
+## Beveiliging
+- Alleen **beheerders van Home Assistant** kunnen de instellingen van Fooodie openen en wijzigen (bij Home Assistant
+  gecontroleerd voor de aangemelde gebruiker). Kan Home Assistant dat niet zeggen, dan geldt de eigen `admins`-lijst van de app.
+- Beheeracties (een dag vastleggen, een dag leegmaken, voor iedereen goedkeuren, verwijderen) hebben een gecontroleerde
+  persoon nodig: de zijbalk (Ingress) of een API-sleutel.
+- Dashboardkaarten bevestigen hun apparaat zonder een aanmelding mee te sturen: de kaart roept `rest_command.fooodie_post`
+  aan met een eenmalige willekeurige waarde (192 bit, één minuut geldig, één keer bruikbaar); Home Assistant legt vast welke
+  aangemelde persoon die serviceaanroep deed, en Fooodie leest dat via zijn Supervisor-verbinding uit het event van Home
+  Assistant. Aanroepen uit automatiseringen of scripts tellen nooit. Komt het event niet aan, dan wordt de kaart gewoon niet
+  bevestigd – er is geen terugvaloptie.
+- De spraakassistent beantwoordt alleen verzoeken uit een echte run van zijn eigen automatisering (Fooodie zoekt de run op
+  in Home Assistant) en gebruikt de rechten van de persoon die sprak; spraaksatellieten tellen als het huishouden en stemmen nooit.
+- Home Assistant slaat serviceaanroepen (`call_service`) op in zijn database. Aanmeldtokens komen daar nooit in voor (ze
+  worden niet meer verstuurd), maar de apparaatsleutel die een kaart met elk verzoek meestuurt wel. Voeg
+  `recorder: exclude: event_types: [call_service]` toe om die buiten de database en de back-ups te houden.
+- De importbrowser voor recepten kan geen adressen in het lokale netwerk bereiken en krijgt geen inloggegevens.
+- De zijbalk gebruikt Home Assistant Ingress; de aangemelde HA-gebruiker komt van de Supervisor.
+- De directe poort staat standaard uit. Zet je hem aan, dan is voor schrijven een API-sleutel nodig (aangemaakt in de
+  instellingen van de app).
+- API- en apparaatsleutels worden alleen als PBKDF2-hashes opgeslagen, met een app-brede pepper (`/data/key_pepper`). Sinds
+  0.8.0 zijn met 0.7.0 aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen
+  hun apparaatsleutel zelf.
+- Allergieën en voorkeuren zijn versleuteld (Fernet); de sleutel blijft in de `/data` van de app.
+- De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
+  ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
+
+## Ontwikkeling
+HTTP-server uit de standaardbibliotheek van Python ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)),
+één enkele webcomponent ([`card.js`](fooodie/card.js)) voor zijbalk en dashboard.
+```bash
+cd fooodie
+python -m unittest discover -s tests
+```
+De tests draaien in Duitse modus (`FOOODIE_LANGUAGE=de`) en controleren de Duitse teksten.
+
+### Integratie
+De Home Assistant-integratie ([`custom_components/fooodie`](custom_components/fooodie)) is een dunne adapter rond dezelfde
+kern: [`api.py`](fooodie/api.py) beantwoordt de API voor beide, [`runtime.py`](fooodie/runtime.py) bepaalt waar
+instellingen en achtergrondwerk naartoe gaan. [`tools/integration_build.py`](tools/integration_build.py) bundelt de kern in
+de integratie (gegenereerd, niet in git) en maakt het releasepakket voor HACS; de tests ervan gebruiken
+pytest-homeassistant-custom-component (Python 3.14):
+```bash
+pip install --require-hashes --no-deps -r tools/requirements-integration.txt
+python tools/integration_build.py
+python -m pytest --cov --cov-config=tests/coverage.ini
+```
+App en integratie hebben altijd dezelfde versie (`config.yaml` en `manifest.json`, gecontroleerd door
+`integration_build.py --check`).
+
+### Vertalingen
+De code bevat de Engelse teksten; Duits staat in [`de.json`](fooodie/de.json) (server) en `FOOODIE_DE` (kaart). Code,
+opmerkingen en gegevensnamen zijn Engels; Duits blijft alleen waar het gegevens zijn – de Duitse receptenwoordenschat
+(ingrediëntencatalogus, indelingspatronen, spraakzinnen). [`migrate.py`](fooodie/migrate.py) zet gegevens die door 0.7.0
+geschreven zijn (Duitse namen van tabellen, kolommen, instellingen en bestanden) om naar de huidige namen.
+
+De ingebouwde talen staan in `fooodie/languages/<code>.json`. Als je een Engelse tekst toevoegt of wijzigt, houd ze dan
+volledig:
+```bash
+python tools/languages.py check                  # missing, extra and suspicious texts (exit code 1 on errors)
+python tools/languages.py backfill --ai claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
+                                                 # also openai, gemini, ollama), check and add them
+python tools/languages.py pending                # or: export missing texts to tools/pending/ to translate by hand,
+python tools/languages.py apply                  #     then check and add them
+python tools/languages.py new pt --ai claude     # add a new built-in language
+```
+Elke vertaling wordt gecontroleerd: plaatshouders en emoji behouden, niets meer in het Engels, het juiste schrift, de
+informele aanspreekvorm, regeleinden, lengte. Dezelfde controle draait in de app na een AI-vertaling (Instellingen → Taal →
+Vertaling bewerken) en op GitHub bij elke push ([`.github/workflows/check.yml`](.github/workflows/check.yml)).
+
+Deze README en het wijzigingslogboek zijn beschikbaar in alle ingebouwde talen: `README.<code>.md` en
+`fooodie/changelog/<code>.md` (Engels: `README.md` en `fooodie/CHANGELOG.md`, dat Home Assistant toont). Een test
+controleert dat elke taal dezelfde versies in het logboek heeft.
+
+### Talen van de boodschappenlijst
+De boodschappenlijst begrijpt ingrediënten, eenheden en meervouden in het Duits, Engels, Spaans, Frans, Nederlands en
+Italiaans ([`ingredients.py`](fooodie/ingredients.py), [`ingredients_en.py`](fooodie/ingredients_en.py),
+[`ingredients_world.py`](fooodie/ingredients_world.py)) en schrijft eenheden, verpakkingen en afdelingen in die taal.
+Regels in andere talen herschrijft de AI één keer naar de taal van de lijst. Optellen werkt het best met metrische eenheden.
+
+### Online demo
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) publiceert bij elke push naar `main` een demo op GitHub Pages.
+Die draait de ongewijzigde [`panel.html`](fooodie/panel.html) en [`card.js`](fooodie/card.js) met een nagebootste laag
+([`demo/mock.js`](demo/mock.js)) die de API in de browser beantwoordt – geen Home Assistant, geen netwerk, er wordt niets
+opgeslagen. Het verzonnen gezin en de recepten staan in [`demo/recipes.json`](demo/recipes.json); de afbeeldingen worden
+getekend door [`tools/demo.py`](tools/demo.py), dat ook één keer de echte app op een tijdelijke database draait om
+receptdetails, filters, voorraad en boodschappenlijst te berekenen. Lokaal bouwen en bekijken:
+```bash
+python tools/demo.py build _site
+python -m http.server -d _site 8000     # then open http://localhost:8000 (?lang=de for German)
+```
+
+### Kant-en-klare images
+[`.github/workflows/images.yml`](.github/workflows/images.yml) bouwt de image voor amd64 en aarch64 bij elke push naar
+`main` die `fooodie/` raakt, en publiceert haar als `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (pull requests bouwen
+alleen). [`config.yaml`](fooodie/config.yaml) wijst Home Assistant ernaar (`image:`), dus installeren en bijwerken is een
+download in plaats van een build op het apparaat. Een gepubliceerde versie wordt nooit overschreven: verhoog voor een nieuwe
+image `version` in [`config.yaml`](fooodie/config.yaml) en merge die verhoging pas als de code klaar is. Vlak na zo'n merge
+kan de update mislukken gedurende de paar minuten dat de build duurt. Om een lokale kopie onder `/addons` te testen,
+verwijder je daar de regel `image:`; dan bouwt Home Assistant vanuit het Dockerfile. De images zijn ondertekend met Cosign
+(zonder sleutel, GitHub OIDC). De beveiligingsbeoordeling van Home Assistant telt dat vandaag niet mee.
+
+## Licentie
+Copyright (c) 2026 bannanenbaer (https://github.com/bannanenbaer/fooodie)
+
+Vanaf de eerstvolgende release na 0.8.0 is Fooodie vrije software onder de
+[GNU Affero General Public License v3.0 of later](LICENSE) (AGPL-3.0-or-later). Wie Fooodie of een gewijzigde versie
+verspreidt, of een gewijzigde versie als dienst via een netwerk aanbiedt, moet de volledige broncode onder dezelfde licentie
+beschikbaar stellen.
+
+Versies tot en met 0.8.0 (en hun gepubliceerde images) blijven onder de PolyForm Noncommercial License 1.0.0.
+
+<sub>Deze vertaling is ter informatie; de Engelse [README](README.md) en de tekst van de [licentie](LICENSE) zijn bindend.</sub>
