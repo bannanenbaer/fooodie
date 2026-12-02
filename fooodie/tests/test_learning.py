@@ -323,7 +323,7 @@ class MeatDetection(unittest.TestCase):
 class Filter(Base):
     def test_recipe_list_has_features(self):
         import server
-        rz = {r["id"]: r for r in server.recipes()}
+        rz = {r["id"]: r for r in server.api.recipes()}
         self.assertEqual(rz[self.r["gulasch"]]["meat"], "meat")
         self.assertEqual(rz[self.r["lachs"]]["meat"], "fish")
         self.assertIsNone(rz[self.r["suppe"]]["meat"])

@@ -37,11 +37,23 @@ jobs:
           sha256sum "$name" > "$name.sha256"
           cosign sign-blob --yes --bundle "$name.sigstore.json" "$name"
           cp "$name.sigstore.json" "$name.sigstore"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Home Assistant integration: HACS installs this asset (hacs.json: zip_release) – the integration with the core bundled
+      - name: Integration for HACS (fooodie.zip) and signature
+        run: |
+          python tools/integration_build.py --check
+          python tools/integration_build.py --zip fooodie.zip
+          sha256sum fooodie.zip > fooodie.zip.sha256
+          cosign sign-blob --yes --bundle fooodie.zip.sigstore.json fooodie.zip
       - name: SLSA build provenance
         id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: fooodie-${{ github.event.release.tag_name }}.tar.gz
+          subject-path: |
+            fooodie-${{ github.event.release.tag_name }}.tar.gz
+            fooodie.zip
       - name: Provenance as a release asset
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -79,4 +91,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json --repo "${{ github.repository }}" --clobber
+        run: gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json --repo "${{ github.repository }}" --clobber

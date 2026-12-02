@@ -446,6 +446,7 @@ const FOOODIE_DE = {
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
+Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "Not in the integration: the import browser for sites that build their recipe with JavaScript (use the bookmarklet), text recognition without AI (photos and PDFs need an AI), moving pictures to a network storage (they stay in /config/fooodie), and the direct port with API keys (scripts use a Home Assistant access token on /api/fooodie/…).": "Nicht in der Integration: der Import-Browser für Seiten, die ihr Rezept per JavaScript aufbauen (nimm das Lesezeichen), Texterkennung ohne KI (Fotos und PDFs brauchen eine KI), das Auslagern der Bilder auf einen Netzwerkspeicher (sie bleiben in /config/fooodie) und der direkte Port mit API-Schlüsseln (Skripte nutzen ein Home-Assistant-Zugriffstoken auf /api/fooodie/…)."});
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://192.168.1.10:9000": "Mealie-Adresse, z. B. http://192.168.1.10:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
 Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
@@ -674,6 +675,13 @@ class AppleFooodieCard extends HTMLElement {
     this._focus({ start: this._start, days: this._days(), date: null });
   }
   get _who() { return (this._h && this._h.user && this._h.user.name) || ""; }
+  // Home Assistant integration (HACS): the API is /api/fooodie/… of Home Assistant itself, every request carries the HA login
+  get _int() {
+    if (!this._c) return false;
+    if (this._c.integration) return true;
+    const comps = (this._h && this._h.config && this._h.config.components) || [];
+    return !this._c.direct && !this._c.get && !this._c.post && comps.includes("fooodie") && !!(this._h && this._h.callApi);
+  }
   get _may() { return !!(this._plan && this._plan.voters.includes(this._who)); }
   // admin buttons only in the sidebar: there the HA user is verified (the app rejects admin actions from the dashboard)
   get _admin() { return !!(this._c && this._c.direct && this._plan && (this._plan.admins || []).includes(this._who)); }
@@ -681,6 +689,15 @@ class AppleFooodieCard extends HTMLElement {
 
   async _api(path, data) {
     const post = data !== undefined;
+    if (this._int) {
+      const url = "fooodie/" + path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE;
+      try {
+        return await this._h.callApi(post ? "POST" : "GET", url, post ? { who: this._who, ...data } : undefined, { "X-Language": FOOODIE_LANGUAGE });
+      } catch (e) {
+        const b = e && e.body;
+        throw new Error((b && b.error) || (e && e.error) || T`App not responding (${(e && e.status_code) || T("no response")})`);
+      }
+    }
     if (this._c.direct) {
       const r = await fetch(`${this._c.direct}/api/${path}`, post ? { method: "POST", headers: { "Content-Type": "application/json", "X-Language": FOOODIE_LANGUAGE },
         body: JSON.stringify({ who: this._who, ...data }) } : { cache: "no-store", headers: { "X-Language": FOOODIE_LANGUAGE } });
@@ -707,7 +724,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   _personKey() { try { return localStorage.getItem("fooodie_person:" + this._who) || undefined; } catch (e) { return undefined; } }
   async _deviceConfirm() {
-    if (!this._who || this._deviceRuns) return;
+    if (!this._who || this._deviceRuns || this._int) return;      // the integration knows the HA user of every request
     this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
       const old = this._personKey() || "";
@@ -794,7 +811,7 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- pictures: sidebar and http dashboard directly from the app, otherwise (https) via HA as data: URL
   _image(id, el, large, v = 1) {
     const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = picture version: new picture -> new address
-    if (this._c.direct) { el.src = `${this._c.direct}/image/${file}`; return; }
+    if (this._c.direct && !this._int) { el.src = `${this._c.direct}/image/${file}`; return; }
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }
@@ -2543,6 +2560,9 @@ class AppleFooodieCard extends HTMLElement {
     const lz = this._el("div", "row");
     lz.append(this._el("span", "small", T("Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.")));
     f.append(lz);
+    if (this._status && this._status.variant === "integration") {
+      f.append(this._el("div", "small hint", T("Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.")));
+    }
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
@@ -3029,8 +3049,9 @@ class AppleFooodieCard extends HTMLElement {
   _print(r) {
     const f = this._factor(r), port = Math.round((r.servings || 4) * f);
     const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-    const base = this._c.direct || (location.protocol === "http:" ? this._c.base : "");
-    const image = r.image && base ? `<img class="photo" src="${base}/image/${r.id}.jpg?v=${r.image}">` : "";
+    const base = this._int ? "" : this._c.direct || (location.protocol === "http:" ? this._c.base : "");
+    const cached = this._int && r.image ? this._images[`${r.id}:${r.image}`] : "";      // integration: the picture as already loaded
+    const image = r.image && (base || cached) ? `<img class="photo" src="${cached || `${base}/image/${r.id}.jpg?v=${r.image}`}">` : "";
     const html = T`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
       @page { size: A4; margin: 16mm 15mm; }
       :root { color-scheme: light; } html, body { background:#fff; }
@@ -3499,6 +3520,12 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+  if (this._status && this._status.variant === "integration") {
+    const box = this._el("details", "small hint");
+    box.append(this._el("summary", null, T("Fooodie runs as a Home Assistant integration – what only the app has")),
+      this._el("div", null, T("Not in the integration: the import browser for sites that build their recipe with JavaScript (use the bookmarklet), text recognition without AI (photos and PDFs need an AI), moving pictures to a network storage (they stay in /config/fooodie), and the direct port with API keys (scripts use a Home Assistant access token on /api/fooodie/…).")));
+    f.before(box);
+  }
   const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
   const kats = [...(e.categories || []), ["Tools", T("Tools")]];
   const nav = this._el("div", "sett-nav");
@@ -3862,7 +3889,7 @@ AppleFooodieCard.prototype._f_setup = async function () {
     [T("✅ Done"), (z) => {
       z.append(this._el("p", null, T("Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.")));
     }],
-  ];
+  ].filter(([t]) => !(t === T("💾 Storage") && this._status && this._status.variant === "integration"));   // integration: no network storage
   let i = 0;
   const render_view = async () => {
     await mem.now();
@@ -4660,7 +4687,7 @@ li .brand { font-size:12px; font-weight:500; }
 .sett-window .sett-row { gap:12px; } .sett-window .sett-row > .sett-text { flex:1; min-width:0; }
 .person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start; align-content:flex-start; }
 .person-choice .seg { min-height:34px; }
-.sett-nav { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; scrollbar-width:none; padding:4px 18px 12px; margin:0; flex:none; overscroll-behavior-x:contain; }
+.sett-nav { display:flex; flex-wrap:wrap; gap:6px; overflow-x:auto; scrollbar-width:none; padding:4px 18px 12px; margin:0; flex:none; overscroll-behavior-x:contain; }   /* every category visible (wraps); phones: one line, sideways */
 .sett-nav::-webkit-scrollbar { display:none; }
 .sett-nav .sett-cat { flex:none; white-space:nowrap; }
 .dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }

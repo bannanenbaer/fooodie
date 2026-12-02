@@ -15,7 +15,6 @@ Rules:
   (potatoes, pasta, rice); recently eaten dishes come up less often.
 """
 import datetime as dt
-import os
 import random
 import time
 
@@ -23,6 +22,7 @@ import settings
 import db as db
 import ingredients
 from i18n import _
+import runtime
 
 VALUES = ("yes", "no", "must")
 HOUSEHOLD = "Voice assistant"     # speaker without a known person: may suggest and swap, never votes
@@ -44,18 +44,18 @@ class Error(Exception):
 
 
 def voters():
-    raw = os.environ.get("FOOODIE_VOTERS", "")
+    raw = runtime.get("FOOODIE_VOTERS", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
 def admins():
     """Admins (app setting “admins”) may fix dishes without a vote, clear days and approve plans for everyone."""
-    raw = os.environ.get("ADMINS", "")
+    raw = runtime.get("ADMINS", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
 def read_only():
-    raw = os.environ.get("FOOODIE_READ_ONLY", "")
+    raw = runtime.get("FOOODIE_READ_ONLY", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
 
@@ -63,7 +63,7 @@ def access(who):
     """full = plan and vote (voters), read = view only, none = “Fooodie” stays closed (only if only_listed_users is on)."""
     if who in voters():
         return "full"
-    if who in read_only() or os.environ.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":
+    if who in read_only() or runtime.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":
         return "read"
     return "none"
 

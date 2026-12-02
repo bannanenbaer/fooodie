@@ -114,19 +114,19 @@ class Http(unittest.TestCase):
             pass                    # the server refuses before the body is sent completely – also correct
 
     def test_uploads_become_deleted(self):
-        old = self.server.UPLOADS
-        self.server.UPLOADS = tempfile.mkdtemp()
+        old = self.server.api.UPLOADS
+        self.server.api.UPLOADS = tempfile.mkdtemp()
         try:
-            folder = os.path.join(self.server.UPLOADS, "1_2")
+            folder = os.path.join(self.server.api.UPLOADS, "1_2")
             os.makedirs(folder)
             file = os.path.join(folder, "00.jpg")
             open(file, "wb").write(b"x")
             jid = db.run("INSERT INTO imports (url, status, text) VALUES (?,?,?)", None, "done", "@@FILES@@" + json.dumps([file]))
-            self.server._uploads_cleanup()
+            self.server.api._uploads_cleanup()
             self.assertFalse(os.path.exists(folder))
             self.assertEqual(db.one("SELECT text FROM imports WHERE id=?", jid)["text"], "@@FILES_GONE@@")
         finally:
-            self.server.UPLOADS = old
+            self.server.api.UPLOADS = old
 
 
 class Barcode(unittest.TestCase):

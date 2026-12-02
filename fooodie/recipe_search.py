@@ -14,6 +14,7 @@ import html
 import json
 import random
 import re
+import runtime
 import threading
 import time
 import traceback
@@ -192,7 +193,7 @@ def launch(who, start, days, needed):
         for b in needed:
             running[b["date"]] = time.time()
     if needed:
-        threading.Thread(target=_expiry, args=(who, start, days, needed), daemon=True).start()
+        runtime.spawn(_expiry, who, start, days, needed)
     return [b["date"] for b in needed]
 
 

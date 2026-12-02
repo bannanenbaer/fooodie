@@ -92,10 +92,10 @@ class Scanner(unittest.TestCase):
     def test_scan_whole_without_ha_and_duplicate(self):
         search, _ = off({MILK: "H-Milch"})
         with mock.patch.object(pantry, "product", search), mock.patch.object(server.ha, "available", return_value=False):
-            r = server.barcode_scan(MILK, "kueche")
+            r = server.api.barcode_scan(MILK, "kueche")
             self.assertEqual(r["text"], "Milch")
             self.assertIn("Milch", r["message"])
-            self.assertTrue(server.barcode_scan(MILK, "kueche")["duplicate"])
+            self.assertTrue(server.api.barcode_scan(MILK, "kueche")["duplicate"])
 
 
 if __name__ == "__main__":

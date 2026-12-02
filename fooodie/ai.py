@@ -9,15 +9,16 @@ import threading
 import time
 import urllib.request
 from i18n import _
+import runtime
 
 def _env(name, default=""):
     """Settings are read on every call, so changes in the app's settings apply at once."""
-    return (os.environ.get(name) or default).strip()
+    return (runtime.get(name) or default).strip()
 
 
 CLAUDE_MODEL = "claude-haiku-5-5"
-BUSY = os.environ.get("OLLAMA_BUSY_FILE", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
+GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
 on__wait = lambda: None  # noqa: E731 – set by server.py (progress display “waiting for the AI”)
 
