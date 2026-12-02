@@ -200,6 +200,24 @@ def database(con, path=None):
     return True
 
 
+def old_key_hashes(con):
+    """API and device keys of 0.7.0 were stored as SHA-256 (64 hex characters); since 0.8.0 they are PBKDF2 hashes with
+    a pepper (keys.py). The old hashes cannot be converted without the keys: device keys are removed (the card gets a new
+    one through the Home Assistant login), API keys stay visible but invalid until an admin creates them again."""
+    if "api_keys" not in _tables(con):
+        return 0
+    rows = con.execute("SELECT id, name, permission FROM api_keys WHERE length(hash) = 64").fetchall()
+    for rid, name, permission in rows:
+        if permission == "person":
+            con.execute("DELETE FROM api_keys WHERE id=?", (rid,))
+        else:
+            con.execute("UPDATE api_keys SET hash=?, name=? WHERE id=?",
+                        ("invalid-%d" % rid, ("⚠ %s – invalid since 0.8.0, please create again" % (name or "?"))[:200], rid))
+    if rows:
+        _log("%d old API/device keys invalidated (they have to be created again)" % len(rows))
+    return len(rows)
+
+
 # ---------------------------------------------------------------- settings
 def settings_dict(d):
     """Settings as stored by 0.7.0 (German names/values) -> current names. Already current entries stay as they are."""

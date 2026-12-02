@@ -1,6 +1,5 @@
 """Settings in the app: one-time takeover from the HA configuration – never persist empty values if HA does not answer.
 Confirming a device: the old key stays if it is valid, otherwise there is a new one."""
-import hashlib
 import json
 import os
 import sys
@@ -10,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+import keys  # noqa: E402
 import options  # noqa: E402
 
 
@@ -58,7 +58,7 @@ class Device(unittest.TestCase):
         h._ingress_who, h._safe_who = who, who
         k1 = h._api("POST", "/device", {}, {"who": who})["key"]
         self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": k1})["key"], k1)
-        db.run("DELETE FROM api_keys WHERE hash=?", hashlib.sha256(k1.encode()).hexdigest())     # deleted by the admin
+        db.run("DELETE FROM api_keys WHERE hash=?", keys.key_hash(k1))     # deleted by the admin
         k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
         self.assertNotEqual(k1, k2)
 

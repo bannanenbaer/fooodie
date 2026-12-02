@@ -6,12 +6,12 @@ the sidebar directly (there the logged-in HA user comes from the Supervisor). En
 import base64
 import datetime as dt
 import glob
-import hashlib
 import secrets
 import shutil
 import json
 import os
 
+import keys
 import migrate
 
 
@@ -936,7 +936,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": _("JSON only.")}, 415)
                 if self.headers.get("Origin") and not self._cors_origin():
                     return self._json({"error": _("Foreign origin.")}, 403)
-            if raw0 and not db.one("SELECT 1 FROM api_keys WHERE hash=?", hashlib.sha256(raw0.strip().encode()).hexdigest()):
+            if raw0 and not db.one("SELECT 1 FROM api_keys WHERE hash=?", keys.key_hash(raw0)):
                 return self._json({"error": _("Invalid API key.")}, 401)
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -976,7 +976,7 @@ class Handler(BaseHTTPRequestHandler):
         internal = ip in (SUPERVISOR, HA_CORE)
         raw = self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
         if raw and not (internal and not self.headers.get("X-Api-Key")):
-            k = db.one("SELECT * FROM api_keys WHERE hash=?", hashlib.sha256(raw.strip().encode()).hexdigest())
+            k = db.one("SELECT * FROM api_keys WHERE hash=?", keys.key_hash(raw))
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
             if method == "POST" and k["permission"] not in ("full", "person"):
@@ -992,7 +992,7 @@ class Handler(BaseHTTPRequestHandler):
         pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # device (card), also when reading
         if pk and not self._safe_who and not self._ingress_who:
             k = db.one("SELECT * FROM api_keys WHERE hash=? AND permission='person'",
-                        hashlib.sha256(str(pk).strip().encode()).hexdigest())
+                        keys.key_hash(pk))
             if k:
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
                 data["who"] = q["who"] = self._safe_who = k["who"]
@@ -1084,13 +1084,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise plan.Error(_("No access to Fooodie – please ask an admin."))
             old = str(d.get("old") or "").strip()
             if old and db.one("SELECT 1 FROM api_keys WHERE hash=? AND permission='person' AND who=?",
-                               hashlib.sha256(old.encode()).hexdigest(), person):
+                               keys.key_hash(old), person):
                 return {"key": old, "who": person}             # still valid
             raw = "fp_" + secrets.token_urlsafe(32)
             db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                  _("Device (dashboard)"), hashlib.sha256(raw.encode()).hexdigest(), person, "person", time.time())
+                  _("Device (dashboard)"), keys.key_hash(raw), person, "person", time.time())
             for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
                 db.run("DELETE FROM api_keys WHERE id=?", old["id"])
+                keys.forget()
             return {"key": raw, "who": person}
         if p == "/assist" and method == "POST":
             # HA voice assistant (automation “Fooodie – voice assistant” via rest_command.fooodie_post): only from HA itself
@@ -1135,10 +1136,11 @@ class Handler(BaseHTTPRequestHandler):
                     plan.check_who(as_person)
                 raw = "fe_" + secrets.token_urlsafe(32)
                 db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                      name, hashlib.sha256(raw.encode()).hexdigest(), as_person if permission == "full" else "", permission, time.time())
+                      name, keys.key_hash(raw), as_person if permission == "full" else "", permission, time.time())
                 return {"key": raw, "name": name, "permission": permission, "as_person": as_person if permission == "full" else None}
             if p == "/key/away" and method == "POST":
                 db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
+                keys.forget()
                 return {"ok": True}
             return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
         # ---- ratings, preferences (allergies, dislikes), duplicate recipes

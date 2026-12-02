@@ -108,6 +108,8 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
 - The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).
+- API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
+  created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
 
 ## Development

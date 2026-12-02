@@ -76,6 +76,7 @@ def con():
         migrate.database(_con, PATH)
         _con.executescript(SCHEMA)
         _upgrade(_con)
+        migrate.old_key_hashes(_con)
     return _con
 
 

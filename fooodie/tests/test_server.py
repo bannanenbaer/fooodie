@@ -19,6 +19,7 @@ import shopping  # noqa: E402
 import plan  # noqa: E402
 import recipe_import  # noqa: E402
 import db as db  # noqa: E402
+import keys  # noqa: E402
 import ingredients  # noqa: E402
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
@@ -43,11 +44,11 @@ def day_in(n):
 
 def device(who):
     """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
-    import hashlib, secrets, time
+    import secrets, time
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
     db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                "Test", hashlib.sha256(raw.encode()).hexdigest(), who, "person", time.time())
+                "Test", keys.key_hash(raw), who, "person", time.time())
     return raw
 
 class Amounts(unittest.TestCase):

@@ -39,6 +39,11 @@ editor first – nothing is saved until you press Save.
 Only Home Assistant administrators see ⚙. The settings are grouped: People, Planning (incl. activities), Voting, Reminders,
 Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools. Changes are saved immediately.
 
+## API keys
+Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
+0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries. Dashboard cards
+get a new device key on their own.
+
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). On a dashboard it needs two REST commands
 in Home Assistant that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the README on GitHub).

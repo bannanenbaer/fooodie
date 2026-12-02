@@ -1,6 +1,10 @@
 # Changelog
 
 ## 0.8.0 – everything in English
+- **Breaking: API keys must be created again.** API keys and device keys are now stored as PBKDF2 hashes (200 000
+  iterations, app-wide random pepper in `/data/key_pepper`) instead of SHA-256. Old hashes cannot be converted: existing API
+  keys are marked “invalid since 0.8.0, please create again” (an admin creates new ones under ⚙ Settings → Tools → API
+  keys and deletes the old entries); dashboard cards get a new device key through the Home Assistant login automatically.
 - Code, comments, file names, database tables and columns, setting names, API paths and JSON fields are English now
   (e.g. `essen.py` -> `server.py`, `karte.js` -> `card.js`, `rezepte` -> `recipes`, `waehler` -> `voters`,
   `/api/rezept/<id>` -> `/api/recipe/<id>`).
