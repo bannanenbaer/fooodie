@@ -1,24 +1,38 @@
 <p align="center"><img src="images/logo.png" alt="Fooodie" width="420"></p>
 
-# Fooodie for Home Assistant
+<h1 align="center">Fooodie for Home Assistant</h1>
 
-**App** (Home Assistant OS / Supervised):
-[![Add the Fooodie app repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
-&nbsp; **Integration via HACS** (also Container / Core):
-[![Open Fooodie in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
-&nbsp; – which one? See [App or integration?](#app-or-integration)
+<p align="center">
+  Plan the family's meals together – import recipes, plan the week, let everyone vote,<br>
+  cook step by step and fill the shopping list, all inside Home Assistant.
+</p>
 
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17396/badge)](https://www.bestpractices.dev/projects/17396)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
-[![REUSE status](https://api.reuse.software/badge/github.com/bannanenbaer/fooodie)](https://api.reuse.software/info/github.com/bannanenbaer/fooodie)
+<p align="center">
+  <a href="https://www.bestpractices.dev/projects/17396"><img src="https://www.bestpractices.dev/projects/17396/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie"><img src="https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://api.reuse.software/info/github.com/bannanenbaer/fooodie"><img src="https://api.reuse.software/badge/github.com/bannanenbaer/fooodie" alt="REUSE status"></a>
+</p>
 
-**[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
+<p align="center"><b><a href="https://bannanenbaer.github.io/fooodie/">▶ Try the live demo</a></b> – runs in your browser with a made-up family, nothing is saved.</p>
 
-A Home Assistant app (add-on) – or, for Home Assistant Container/Core, an [integration via HACS](#installation-via-hacs-integration) – for planning the family's meals together: import recipes, plan the week, let everyone vote,
-cook step by step and fill the shopping list – all inside Home Assistant.
+<table align="center">
+  <tr><th>Home Assistant OS / Supervised</th><th>Home Assistant Container / Core</th></tr>
+  <tr><td align="center"><b>App</b> (recommended)</td><td align="center"><b>Integration</b> via HACS</td></tr>
+  <tr>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add the Fooodie app repository to Home Assistant"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open Fooodie in HACS"></a></td>
+  </tr>
+</table>
 
-**Languages:** English, German, Spanish, French, Dutch and Italian are built in. For any other language, the AI you connect translates the whole app into the
-language set in Home Assistant (Settings → Language) – every text can be corrected afterwards in a built-in editor.
+<p align="center">Not sure which one? See <a href="#app-or-integration">App or integration?</a></p>
+
+**Languages:** English, German, Spanish, French, Dutch and Italian are built in. For any other language, the AI you
+connect translates the whole app into the language set in Home Assistant (Settings → Language) – every text can be
+corrected afterwards in a built-in editor.
+
+**Contents:** [Features](#features) · [App or integration?](#app-or-integration) · [Installation as an app](#installation-as-an-app) ·
+[Installation via HACS](#installation-via-hacs-integration) · [Switching from Mealie](#switching-from-mealie) ·
+[Options](#options-selection) · [Security notes](#security-notes) · [Development](#development) · [License](#license)
 
 ## Features
 <p align="center"><img src="images/screenshots/demo.gif" alt="Fooodie demo: the week plan, voting by swiping, then the cooking mode" width="800"></p>
@@ -54,13 +68,27 @@ language set in Home Assistant (Settings → Language) – every text can be cor
 - **Languages** – English, German, Spanish, French, Dutch and Italian built in, any other language translated by the AI;
   recipes can be translated on request.
 
-## Switching from Mealie
-Settings (⚙ in the sidebar) → **Import** → **Switch from Mealie** (also offered in the setup) → “Copy recipes from Mealie”. If the Mealie integration is set up in
-Home Assistant, that is all. Otherwise enter the Mealie address and an API token (Mealie → profile → API tokens); the token is
-used once and not stored. Recipes come over with ingredients, steps, servings, time, picture and source link; running it again
-skips what is already there. Mealie itself is not changed.
+## App or integration?
+| | App (add-on) | Integration (HACS) |
+| --- | --- | --- |
+| Home Assistant OS / Supervised | ✅ | ✅ |
+| Home Assistant Container / Core | – (no apps) | ✅ |
+| Meal plan, voting, AI plan, cooking mode, shopping list, pantry, reminders, voice assistant, translations | ✅ | ✅ |
+| Sidebar panel and dashboard card | ✅ (dashboard card via `rest_command`) | ✅ (built in, nothing to configure) |
+| Who is who | Ingress user; dashboard devices confirmed once (device key) | the Home Assistant login of every request |
+| Import from web pages | Import browser (Chromium) – also pages that build their recipe with JavaScript | Page as delivered (schema.org recipe data); otherwise the bookmarklet or “Paste text” |
+| Photos and PDFs | Text recognition (Tesseract, poppler) plus AI | AI only (PDF text is read without AI) |
+| Pictures on a network storage (NAS), database backup to the NAS | ✅ | – (pictures in `/config/fooodie`, part of the HA backup) |
+| Direct port with API keys | ✅ (optional) | – (long-lived access token on `/api/fooodie/…`) |
+| Runs | in its own container | inside the Home Assistant process |
 
-## Installation
+**Which one?** Home Assistant OS or Supervised: the **app** – it can do everything and is kept apart from Home Assistant.
+Home Assistant Container or Core: the **integration**. Use **only one of the two** on the same Home Assistant – each keeps
+its own database, so plans, reminders and the shopping list would be handled twice. The integration warns when it finds
+the app running (when adding it and as a repair under Settings → System → Repairs). To switch, there is no automatic
+data transfer yet: recipes come along via their links (batch import) or Mealie.
+
+## Installation as an app
 [![Add the Fooodie repository to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
 
 1. Click the button above, or in Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add
@@ -138,25 +166,11 @@ the machine Home Assistant runs on – if Home Assistant feels slow, or you see 
 from `custom_components.fooodie` in the log, please [open an issue](https://github.com/bannanenbaer/fooodie/issues) with
 the log lines (Settings → System → Logs) and your Home Assistant version.
 
-## App or integration?
-| | App (add-on) | Integration (HACS) |
-| --- | --- | --- |
-| Home Assistant OS / Supervised | ✅ | ✅ |
-| Home Assistant Container / Core | – (no apps) | ✅ |
-| Meal plan, voting, AI plan, cooking mode, shopping list, pantry, reminders, voice assistant, translations | ✅ | ✅ |
-| Sidebar panel and dashboard card | ✅ (dashboard card via `rest_command`) | ✅ (built in, nothing to configure) |
-| Who is who | Ingress user; dashboard devices confirmed once (device key) | the Home Assistant login of every request |
-| Import from web pages | Import browser (Chromium) – also pages that build their recipe with JavaScript | Page as delivered (schema.org recipe data); otherwise the bookmarklet or “Paste text” |
-| Photos and PDFs | Text recognition (Tesseract, poppler) plus AI | AI only (PDF text is read without AI) |
-| Pictures on a network storage (NAS), database backup to the NAS | ✅ | – (pictures in `/config/fooodie`, part of the HA backup) |
-| Direct port with API keys | ✅ (optional) | – (long-lived access token on `/api/fooodie/…`) |
-| Runs | in its own container | inside the Home Assistant process |
-
-**Which one?** Home Assistant OS or Supervised: the **app** – it can do everything and is kept apart from Home Assistant.
-Home Assistant Container or Core: the **integration**. Use **only one of the two** on the same Home Assistant – each keeps
-its own database, so plans, reminders and the shopping list would be handled twice. The integration warns when it finds
-the app running (when adding it and as a repair under Settings → System → Repairs). To switch, there is no automatic
-data transfer yet: recipes come along via their links (batch import) or Mealie.
+## Switching from Mealie
+Settings (⚙ in the sidebar) → **Import** → **Switch from Mealie** (also offered in the setup) → “Copy recipes from Mealie”. If the Mealie integration is set up in
+Home Assistant, that is all. Otherwise enter the Mealie address and an API token (Mealie → profile → API tokens); the token is
+used once and not stored. Recipes come over with ingredients, steps, servings, time, picture and source link; running it again
+skips what is already there. Mealie itself is not changed.
 
 ## Options (selection)
 | Option | Meaning |
@@ -199,28 +213,31 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 ## Development
 Python standard library HTTP server ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), a single web component ([`card.js`](fooodie/card.js)) for sidebar and
 dashboard.
-```
+```bash
 cd fooodie
 python -m unittest discover -s tests
 ```
 The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts.
 
+### Integration
 The Home Assistant integration ([`custom_components/fooodie`](custom_components/fooodie)) is a thin adapter around the same
 core: [`api.py`](fooodie/api.py) answers the API for both, [`runtime.py`](fooodie/runtime.py) decides where settings and
 background work go. [`tools/integration_build.py`](tools/integration_build.py) bundles the core into the integration
 (generated, not in git) and packs the HACS release asset; its tests use pytest-homeassistant-custom-component (Python 3.14):
-```
+```bash
 pip install --require-hashes -r tools/requirements-integration.txt
 python tools/integration_build.py
 python -m pytest --cov --cov-config=tests/coverage.ini
 ```
-App and integration always have the same version (`config.yaml` and `manifest.json`, checked by `integration_build.py --check`). Translations: the code contains English
-texts; German lives in [`de.json`](fooodie/de.json) (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
+App and integration always have the same version (`config.yaml` and `manifest.json`, checked by `integration_build.py --check`).
+
+### Translations
+The code contains English texts; German lives in [`de.json`](fooodie/de.json) (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
 only where it is data – the German recipe vocabulary (ingredient catalogue, classification patterns, voice sentences).
 [`migrate.py`](fooodie/migrate.py) moves data written by 0.7.0 (German table, column, setting and file names) to the current names.
 
 Built-in languages live in `fooodie/languages/<code>.json`. When you add or change an English text, keep them complete:
-```
+```bash
 python tools/languages.py check                  # missing, extra and suspicious texts (exit code 1 on errors)
 python tools/languages.py backfill --ai claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
                                                  # also openai, gemini, ollama), check and add them
@@ -232,6 +249,7 @@ Every translation is checked: placeholders and emoji kept, nothing left in Engli
 line breaks, length. The same check runs inside the app after an AI translation (Settings → Language → Edit translation)
 and on GitHub for every push ([`.github/workflows/check.yml`](.github/workflows/check.yml)).
 
+### Shopping list languages
 The shopping list understands ingredients, units and plurals in German, English, Spanish, French, Dutch and Italian
 ([`ingredients.py`](fooodie/ingredients.py), [`ingredients_en.py`](fooodie/ingredients_en.py), [`ingredients_world.py`](fooodie/ingredients_world.py)) and writes units, packs and shop sections in that language. Lines in other
 languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
@@ -242,7 +260,7 @@ languages are rewritten once by the AI into the language of the list. Adding up 
 no network, nothing is stored. The made-up family and recipes are in [`demo/recipes.json`](demo/recipes.json); the pictures are drawn
 by [`tools/demo.py`](tools/demo.py), which also runs the real app once on a temporary database to compute recipe details, filters,
 pantry and shopping list. Build and look at it locally:
-```
+```bash
 python tools/demo.py build _site
 python -m http.server -d _site 8000     # then open http://localhost:8000 (?lang=de for German)
 ```
