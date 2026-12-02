@@ -21,6 +21,11 @@ class OddRecipeData(unittest.TestCase):
         ok = json.dumps({"@type": "Recipe", "name": "Y", "recipeIngredient": ["1 Ei"]})
         self.assertEqual(ri.off_jsonld([deep, ok])["title"], "Y")
 
+    def test_deeply_nested_field_is_skipped(self):
+        nested = json.dumps({"@type": "Recipe", "name": json.loads("[" * 900 + "\"x\"" + "]" * 900)})
+        ok = json.dumps({"@type": "Recipe", "name": "Z", "recipeIngredient": ["1 Ei"]})
+        self.assertEqual(ri.off_jsonld([nested, ok])["title"], "Z")
+
 
 if __name__ == "__main__":
     unittest.main()
