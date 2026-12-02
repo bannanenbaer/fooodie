@@ -20,11 +20,12 @@ language set in Home Assistant (Settings → Language) – every text can be cor
 - **Menus** – starter, sides and dessert for each day's dish (recipe or free text), included in the shopping list.
 - **Cooking mode** – step by step with the ingredients of each step, timers, servings scaling, landscape mode.
 - **Shopping list** – adds up the ingredients of the chosen dishes and fills a Home Assistant to-do list (built-in shopping
-  list, Bring!, Todoist …), sorted by supermarket section. Understands English and German units and names (“2 onions” +
-  “1 onion”, “1 lb ground beef” + “500 g beef mince”, “1 x 400g tin …”); lines in other languages (“2 oignons”,
-  “1 cucharada de aceite”) are rewritten once by the AI and then added up as well.
+  list, Bring!, Todoist …), sorted by supermarket section. Understands units and names in English, German, Spanish, French,
+  Dutch and Italian (“2 onions” + “1 onion”, “1 lb ground beef” + “500 g beef mince”, “2 cucharadas”, “3 gousses d'ail”);
+  lines in another language than the list are rewritten once by the AI and then added up as well.
 - **Activities** – days without cooking (leftovers, eating out …) with their own frequency and weekdays.
-- **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant or a free service).
+- **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant, an AI provider such as
+  OpenAI or Gemini, your own image server – Automatic1111/Forge, Fooocus or OpenAI-compatible – or a free service).
 - **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
 - **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner.
 - **Reminders** via the Home Assistant companion app (vote, thaw, missing groceries).
@@ -50,11 +51,12 @@ skips what is already there. Mealie itself is not changed.
 Pick one in the setup or under Settings → AI:
 - **An AI already set up in Home Assistant** (Google, OpenAI, Anthropic, Ollama … integrations) – easiest; Fooodie never sees
   the key.
-- **Ollama** (local): address (e.g. `http://192.168.1.10:11434`) and model (the list appears once Ollama answers).
-- **Google Gemini** or **Anthropic Claude** with your own API key (stored in the app options, never shown again).
+- **AI providers** as a list, asked in the order you set: **Ollama** (local: address, e.g. `http://192.168.1.10:11434`, and
+  model), **Google Gemini**, **Anthropic Claude**, **OpenAI** and any **OpenAI-compatible** service (OpenRouter, LM Studio,
+  LocalAI …). Keys are stored in the app and never shown again.
 
-Without AI everything works except reading recipes from text/photos, the AI suggestion, translating the app and
-understanding shopping-list lines in other languages.
+Without AI everything works except reading recipes from text/photos, the AI plan suggestion, AI pictures, translating the
+app or a recipe, voice sentences for AI-translated languages and understanding shopping-list lines in other languages.
 
 ### Dashboard card and voice assistant
 The dashboard card (`type: custom:fooodie-card`) and the voice assistant talk to Fooodie through two REST commands. Add them to
@@ -84,12 +86,14 @@ Then switch on **Settings → Language → Voice assistant**. Fooodie creates th
 ## Options (selection)
 | Option | Meaning |
 |---|---|
-| `language` | `auto` (HA user language, otherwise English), `en`, `de` |
+| `language` | `auto` (HA user language, otherwise English), `en`, `de`, `es`, `fr`, `nl`, `it` – or any AI-translated language |
 | `voters`, `admins`, `read_only` | who may plan/vote, who is admin, who may only view (HA display names) |
 | `shopping_list` | to-do entity the app fills (default `todo.shopping_list`, empty = off) |
 | `print_script` | optional script that prints the shopping list |
 | `notify` | phones for reminders: `Name=mobile_app_xyz`, one per line |
 | `home_network_write` | changes from the home network without HA only with an API key (default) |
+| `voice_assistant` | `on` creates the Home Assistant automation for Assist, `off` removes it |
+| `ai_providers` | AI providers in the order they are asked (set up under ⚙ Settings → AI) |
 
 The settings are changed in the app (⚙ Settings); the names above are the keys in its settings file and the API.
 Settings, database and files of version 0.7.0 (which used German names) are moved over automatically on the first start
@@ -111,6 +115,8 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
   created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
+- The app runs under its own AppArmor profile (`fooodie/apparmor.txt`), which only allows what it needs; Home Assistant
+  therefore rates it 8 instead of 7.
 
 ## Development
 Python standard library HTTP server (`server.py`), SQLite (`db.py`), a single web component (`card.js`) for sidebar and
