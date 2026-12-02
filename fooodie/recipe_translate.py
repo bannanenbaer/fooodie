@@ -1,7 +1,7 @@
-"""Ein Rezept auf Wunsch in eine andere Sprache übersetzen (KI).
+"""Translate a recipe into another language on request (AI).
 
-Gespeichert wird hier nichts: die Karte trägt die Übersetzung in den Rezept-Editor ein, man sieht sie an und speichert selbst.
-Mengen und Zahlen müssen dabei erhalten bleiben – sonst gilt die Antwort als unbrauchbar.
+Nothing is saved here: the card puts the translation into the recipe editor, you look at it and save yourself.
+Amounts and numbers must be kept – otherwise the answer counts as unusable.
 """
 import json
 import re
@@ -23,7 +23,7 @@ def _numbers(text):
 
 
 def _fits(old, new):
-    """Jede Zahl der Vorlage steht auch in der Übersetzung (Mengen, Grad, Minuten)."""
+    """Every number of the original is also in the translation (amounts, degrees, minutes)."""
     rest = _numbers(new)
     for z in _numbers(old):
         if z not in rest:
@@ -33,7 +33,7 @@ def _fits(old, new):
 
 
 def verify(r, a):
-    """-> Liste der Mängel einer KI-Antwort (leer = brauchbar)."""
+    """-> list of defects of an AI answer (empty = usable)."""
     if not isinstance(a, dict):
         return ["form"]
     defects = []
@@ -63,7 +63,7 @@ def _prompt(r, target, retry):
 
 
 def translate(r, target, question=None):
-    """-> {"titel", "zutaten", "schritte", "sprache"} in der Zielsprache, ohne zu speichern."""
+    """-> {"title", "ingredients", "steps", "language"} in the target language, without saving."""
     target = str(target or "").lower()
     if target not in LANGUAGES:
         raise Error(_("This language is not available."))

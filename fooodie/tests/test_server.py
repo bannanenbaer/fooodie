@@ -1,4 +1,4 @@
-"""Tests ohne Netz und ohne Browser:  python -m unittest discover -s tests  (im Ordner dienst/)"""
+"""Tests without network and without browser:  python -m unittest discover -s tests  (in the folder fooodie/)"""
 import datetime as dt
 import json
 import os
@@ -42,7 +42,7 @@ def day_in(n):
 
 
 def device(who):
-    """Personenschlüssel wie für ein bestätigtes Gerät (die Seitenleiste legt ihn an) – für Tests über HTTP."""
+    """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
     import hashlib, secrets, time
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
@@ -139,7 +139,7 @@ class Poll(unittest.TestCase):
         plan.suggest(d, self.a, B)
         plan.suggest(d, self.b, S)
         self.assertEqual(plan.day(d)["status"], "pending")
-        # spätestens morgen wird gelost
+        # lots are drawn tomorrow at the latest
         d2 = day_in(1)
         plan.suggest(d2, self.a, B)
         plan.suggest(d2, self.b, S)
@@ -148,7 +148,7 @@ class Poll(unittest.TestCase):
     def test_majority_against_drops_out(self):
         d = day_in(5)
         v1 = plan.suggest(d, self.a, B)
-        with mock.patch("plan.fallback"):          # ohne automatischen KI-Ersatz (eigener Test in test_lernen.py)
+        with mock.patch("plan.fallback"):          # without the automatic AI replacement (own test in test_learning.py)
             plan.vote(v1, S, "no")
             plan.vote(v1, W, "no")
         self.assertEqual(plan.day(d)["status"], "rejected")
@@ -176,7 +176,7 @@ class Plans(unittest.TestCase):
 
     def test_ai_plan_without_repeat(self):
         import activities
-        activities.save([])          # hier nur Rezepte (Aktivitäten: test_aktivitaeten)
+        activities.save([])          # only recipes here (activities: test_activities)
         for seed in range(30):
             db.run("DELETE FROM suggestions")
             info = plan.ai_plan(B, days=7, rnd=random.Random(seed))
@@ -195,13 +195,13 @@ class Plans(unittest.TestCase):
         p = plan.manual_plan(B, {day_in(2): self.r["gulasch"], day_in(3): self.r["schnitzel"], day_in(4): self.r["suppe"]})
         self.assertFalse(p["approved"])
         self.assertEqual(p["hints"][0]["text"].split(": ")[1], "zweimal Fleisch hintereinander")
-        # Sam schlägt für Tag 3 etwas anderes vor und genehmigt den Rest
+        # Sam suggests something else for day 3 and approves the rest
         plan.change(day_in(3), self.r["pasta"], S)
         p = plan.approve(p["id"], S)
         self.assertTrue(p["approved"])
         self.assertEqual(plan.day(day_in(2))["status"], "majority")
         t3 = plan.day(day_in(3))
-        self.assertEqual(t3["status"], "pending")          # 1:1, Kim fehlt noch
+        self.assertEqual(t3["status"], "pending")          # 1:1, Kim is still missing
         v_pasta = next(v["id"] for v in t3["suggestions"] if v["recipe_id"] == self.r["pasta"])
         plan.vote(v_pasta, W, "yes")
         self.assertEqual(plan.day(day_in(3))["winner"], v_pasta)
@@ -213,7 +213,7 @@ class Shopping(unittest.TestCase):
 
     def test_list_off_plan_without_pantry_and_only_once(self):
         for n in ("Salz", "Pfeffer", "Zucker"):
-            shopping.pantry_set(n, True)            # „immer im Haus“ selbst markiert
+            shopping.pantry_set(n, True)            # marked “always at home” yourself
         a = recipe("A", ["2 Zwiebeln", "150 ml Sahne", "Salz und Pfeffer", "2 TL Zucker"])
         b = recipe("B", ["1 Zwiebel", "200 ml Sahne", "1 Prise Salz"])
         plan.suggest(day_in(0), a, B)
@@ -222,10 +222,10 @@ class Shopping(unittest.TestCase):
             e = shopping.compute(["Milch", "Geschenk für Oma"], days=2)
             self.assertEqual(e["items"], ["3 Zwiebeln", "2 Becher Sahne (je 200 ml)", "Milch", "Geschenk für Oma"])
             self.assertIn("Salz", e["left_out"])
-            # zweiter Lauf: Tage sind schon übernommen, nur die offenen Einträge bleiben
+            # second run: the days are already taken over, only the open entries stay
             e2 = shopping.compute(e["items"], days=2)
             self.assertEqual(e2["items"], e["items"])
-            # Liste geleert: übernommene Tage erscheinen in Schritt 1 als „schon“ und kommen nur ausdrücklich gewählt wieder
+            # list emptied: days already taken over appear in step 1 as “already” and only come back when chosen explicitly
             t = shopping.compute([], days=2, remember=False, only_days=True)
             self.assertEqual((t["days"], [x["title"] for x in t["already"]]), ([], ["A", "B"]))
             e3 = shopping.compute([], days=2, days_choice=[day_in(1)])
@@ -236,10 +236,10 @@ class Shopping(unittest.TestCase):
         plan.suggest(day_in(0), a, B)
         with NO_AI:
             preview = shopping.compute([], days=1, remember=False)
-            self.assertEqual(preview["items"], ["2 Zwiebeln", "1 Becher Sahne (je 200 ml)", "Salz"])   # nichts versteckt
+            self.assertEqual(preview["items"], ["2 Zwiebeln", "1 Becher Sahne (je 200 ml)", "Salz"])   # nothing hidden
             self.assertEqual([p["name"] for g in preview["sections"] for p in g["post"]], ["zwiebel", "sahne", "salz"])
             e = shopping.compute(["Brot"], days=1, classify=["zwiebel"])
-            self.assertEqual(e["items"], ["2 Zwiebeln", "Brot"])        # Selbsteingetragenes bleibt immer
+            self.assertEqual(e["items"], ["2 Zwiebeln", "Brot"])        # entries added by hand always stay
         self.assertEqual(shopping.pantry_list(), [])
 
     def test_is_all(self):
@@ -254,7 +254,7 @@ class Shopping(unittest.TestCase):
             e = shopping.compute(["Tahin"], days=0)
             shopping.compute(["Tahin"], days=0)
         self.assertEqual(e["sections"][0]["name"], "Nudeln, Reis & Konserven")
-        self.assertEqual(k.call_count, 2)          # einmal die Zeile verstehen, einmal die Abteilung – beim zweiten Mal nichts mehr
+        self.assertEqual(k.call_count, 2)          # understand the line once, the section once – nothing more the second time
 
 
 class Import(unittest.TestCase):
@@ -322,7 +322,7 @@ class Http(unittest.TestCase):
         cls.srv.shutdown()
 
     def call(self, path, data=None, without_key=False):
-        if data and data.get("who") and not without_key:          # wie ein bestätigtes Gerät
+        if data and data.get("who") and not without_key:          # like a confirmed device
             data = dict(data, key=device(data["who"]))
         req = urllib.request.Request(self.url + path, json.dumps(data).encode() if data is not None else None,
                                      {"Content-Type": "application/json"})
@@ -339,11 +339,11 @@ class Http(unittest.TestCase):
         self.assertIn("Seitenleiste", v["error"])
         code, v = self.call("/suggestion", {"who": B, "date": day_in(3), "recipe_id": rid})
         self.assertEqual(code, 200)
-        # fremder Name mit eigenem Schlüssel: zählt als der Schlüsselinhaber, nicht als der angegebene Name
+        # foreign name with own key: counts as the key owner, not as the given name
         code, t = self.call("/vote", {"who": B, "suggestion_id": v["id"], "value": "no", "key": device(S)}, without_key=True)
         self.assertEqual(code, 200)
         self.assertEqual([s["who"] for s in t["day"]["suggestions"][0]["votes"] if s["value"] == "no"], [S])
-        # ungültiger Schlüssel: wie ohne
+        # invalid key: as without
         code, _ = self.call("/vote", {"who": B, "suggestion_id": v["id"], "value": "yes", "key": "fp_wrong"}, without_key=True)
         self.assertEqual(code, 400)
 
@@ -380,7 +380,7 @@ class ShoppingSelection(unittest.TestCase):
             e = shopping.compute([], days=2, days_choice=[day_in(1)])
             self.assertEqual(e["items"], ["1 Packung Penne (je 500 g)"])
             self.assertEqual([t["title"] for t in e["days"]], ["B"])
-            later = shopping.compute([], days=2, remember=False)          # A kommt beim nächsten Mal noch
+            later = shopping.compute([], days=2, remember=False)          # A still comes next time
             self.assertEqual([t["title"] for t in later["days"]], ["A"])
             empty = shopping.compute([], days=2, days_choice=[], remember=False)
             self.assertEqual(empty["items"], [])

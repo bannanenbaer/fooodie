@@ -1,4 +1,4 @@
-"""Filter verwalten (Admin) und Zuordnung durch die KI."""
+"""Managing filters (admin) and assignment by the AI."""
 import os
 import sys
 import unittest
@@ -27,7 +27,7 @@ class Filter(unittest.TestCase):
         n = len(filters.all())
         self.assertEqual(n, len(filters.DEFAULT))
         filters.delete(filters.all()[0]["id"])
-        self.assertEqual(len(filters.all()), n - 1)          # gelöschte Standardfilter kommen nicht zurück
+        self.assertEqual(len(filters.all()), n - 1)          # deleted default filters do not come back
 
     def test_rules(self):
         import server
@@ -54,7 +54,7 @@ class Filter(unittest.TestCase):
         self.assertNotIn(fid, rz[self.b]["f"])
         st = next(x for x in filters.items()["filter"] if x["id"] == fid)
         self.assertEqual((st["assigned"], st["fit"], st["total"]), (3, 2, 3))
-        # Hand-Korrektur bleibt, auch wenn die KI neu zuordnet
+        # a correction by hand stays, even when the AI assigns again
         filters.mapping_set(self.b, fid, True)
         filters.save({"id": fid, "name": "🎂 Kindergeburtstag", "description": "Kinder mögen es, mild"})
         self.assertEqual(filters.pending(next(x for x in filters.all() if x["id"] == fid)), [self.a, self.c])
@@ -78,7 +78,7 @@ class Filter(unittest.TestCase):
         with self.assertRaises(filters.Error):
             filters.save({"name": ""})
         with self.assertRaises(filters.Error):
-            filters.save({"name": "Ohne Text"})          # KI braucht eine Beschreibung
+            filters.save({"name": "Ohne Text"})          # the AI needs a description
         with self.assertRaises(filters.Error):
             filters.save({"name": "🍝 pasta", "description": "x"})   # already exists
         rule = next(x for x in filters.all() if x["rule"] == "nudeln")
@@ -87,7 +87,7 @@ class Filter(unittest.TestCase):
         filters.save({"id": rule["id"], "name": "🍝 Pasta", "description": "Nudelgerichte", "ai": True})
         self.assertIsNone(next(x for x in filters.all() if x["id"] == rule["id"])["rule"])
         filters.save({"id": rule["id"], "name": "🍝 Pasta", "description": "Nudelgerichte", "ai": False})
-        self.assertEqual(next(x for x in filters.all() if x["id"] == rule["id"])["rule"], "nudeln")     # zurück zur Regel
+        self.assertEqual(next(x for x in filters.all() if x["id"] == rule["id"])["rule"], "nudeln")     # back to the rule
 
     def test_ai_away_breaks_from(self):
         filters.save({"name": "Herbst", "description": "herbstlich"})
@@ -98,7 +98,7 @@ class Filter(unittest.TestCase):
         ids = [f["id"] for f in filters.all()]
         filters.move(ids[1], -1)
         self.assertEqual([f["id"] for f in filters.all()][:2], [ids[1], ids[0]])
-        filters.move(ids[1], -1)                         # schon oben: bleibt
+        filters.move(ids[1], -1)                         # already at the top: stays
         self.assertEqual(filters.all()[0]["id"], ids[1])
 
 

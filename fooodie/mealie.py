@@ -32,7 +32,7 @@ class _Rest:
 
     def _get(self, path, raw=False):
         req = urllib.request.Request(self.url + path, headers={"Authorization": "Bearer " + self.token, "Accept": "application/json"})
-        with net.opener_same_host().open(req, timeout=30) as r:      # der Schlüssel geht nie an einen anderen Server
+        with net.opener_same_host().open(req, timeout=30) as r:      # the key never goes to another server
             data = r.read(20 * 1024 * 1024)
         return data if raw else json.loads(data.decode("utf-8"))
 

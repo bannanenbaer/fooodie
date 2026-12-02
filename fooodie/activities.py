@@ -1,8 +1,8 @@
-"""Aktivitäten statt Kochen: Reste essen, Essen gehen … – in den Einstellungen änderbar und erweiterbar.
+"""Activities instead of cooking: leftovers, eating out … – changeable and extendable in the settings.
 
-Jede Aktivität hat ein Platzhalter-Rezept (status 'aktivitaet'), damit sie wie ein Gericht im Plan stehen, abgestimmt und
-festgelegt werden kann. Diese Rezepte erscheinen nicht in der Rezeptliste, nicht im KI-Pool und nicht auf der Einkaufsliste.
-Der KI-Plan verteilt die Aktivitäten nach ihrer Häufigkeit auf erlaubte Wochentage (siehe verteilen()).
+Every activity has a placeholder recipe (status 'activity') so that it can be in the plan, voted on and fixed like a
+dish. These recipes do not appear in the recipe list, in the AI pool or on the shopping list.
+The AI plan distributes the activities by their frequency over the allowed weekdays (see distribute()).
 """
 import datetime as dt
 import re
@@ -13,7 +13,7 @@ import i18n
 from i18n import _
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-# Häufigkeit pro Woche -> Beschriftung (0 = die KI schlägt sie nie von selbst vor, man kann sie aber selbst eintragen)
+# frequency per week -> label (0 = the AI never suggests it on its own, but you can enter it yourself)
 FREQUENCY = {0: "never (only add yourself)", 0.25: "about once a month", 0.5: "every 2 weeks", 1: "once a week",
                2: "twice a week", 3: "3 times a week"}
 DEFAULT = [
@@ -27,7 +27,7 @@ _lock = threading.Lock()
 
 
 def _placeholder(name, rid=None):
-    """Platzhalter-Rezept anlegen oder umbenennen (bleibt beim Löschen der Aktivität erhalten: alte Pläne zeigen sie weiter)."""
+    """Create or rename the placeholder recipe (it stays when the activity is deleted: old plans keep showing it)."""
     if rid:
         db.run("UPDATE recipes SET title=?, status='activity', kind='activity', classification='manual' WHERE id=?", name, rid)
         return rid
@@ -37,7 +37,7 @@ def _placeholder(name, rid=None):
 
 
 def setup():
-    """Einmalig: Standard-Aktivitäten anlegen. Gibt es schon Rezepte wie „Reste“, werden sie übernommen (Bild und Plan bleiben)."""
+    """Once: create the default activities. If recipes like “Reste” already exist, they are taken over (picture and plan stay)."""
     with _lock:
         if db.one("SELECT 1 FROM remembered WHERE who=? AND name=?", *_BRAND):
             return
@@ -48,7 +48,7 @@ def setup():
                    if re.fullmatch(s["pattern"], r["title"].strip().lower())]
             rid = None
             if old:
-                # das am häufigsten geplante behalten, die anderen zeigen auf dieses (nichts wird gelöscht)
+                # keep the one planned most often, the others point to it (nothing is deleted)
                 old.sort(key=lambda r: -db.one("SELECT COUNT(*) n FROM suggestions WHERE recipe_id=?", r["id"])["n"])
                 rid = old[0]["id"]
                 for r in old[1:]:
@@ -76,7 +76,7 @@ def items():
 
 
 def recipe_ids():
-    """Alle Platzhalter-Rezepte (auch die von gelöschten Aktivitäten)."""
+    """All placeholder recipes (also those of deleted activities)."""
     return {r["id"] for r in db.all("SELECT id FROM recipes WHERE status='activity'")}
 
 
@@ -89,8 +89,8 @@ def _frequency(x):
 
 
 def save(entries):
-    """Ganze Liste speichern (Reihenfolge wie übergeben). Fehlende Aktivitäten werden aus der Liste genommen;
-    ihr Platzhalter bleibt, damit alte Tage im Plan weiter richtig angezeigt werden."""
+    """Save the whole list (order as given). Missing activities are taken off the list;
+    their placeholder stays so that old days in the plan are still shown correctly."""
     if not isinstance(entries, list) or len(entries) > 20:
         raise ValueError(_("At most 20 activities."))
     setup()
@@ -117,7 +117,7 @@ def save(entries):
                   name, emoji, rid, h, ",".join(days), i, aid)
             keep.add(aid)
         else:
-            # Gleichnamiger Platzhalter einer früher gelöschten Aktivität: wiederverwenden (Bild, alte Pläne)
+            # placeholder with the same name of an activity deleted earlier: reuse it (picture, old plans)
             old = db.one("SELECT id FROM recipes WHERE status='activity' AND lower(title)=lower(?) AND id NOT IN "
                           "(SELECT recipe_id FROM activities WHERE recipe_id IS NOT NULL)", name)
             rid = _placeholder(name, old["id"] if old else None)
@@ -134,12 +134,12 @@ def frequency_names():
 
 
 def distribute(days, taken, rnd):
-    """Aktivitäten für den KI-Plan auf freie Tage legen.
+    """Put activities for the AI plan on free days.
 
-    tage: freie Tage (ISO), die neu geplant werden. belegt(iso) -> Rezept-ID des Tages (für alle anderen Tage).
-    Regeln: nur erlaubte Wochentage; nie zwei Aktivitäten direkt hintereinander; ab 1× pro Woche höchstens so oft in
-    der Kalenderwoche (Mo–So, schon Geplantes zählt mit); seltener als wöchentlich: Mindestabstand 14 bzw. 28 Tage.
-    -> {iso: rezept_id}"""
+    days: free days (ISO) that are planned anew. taken(iso) -> recipe id of the day (for all other days).
+    Rules: only allowed weekdays; never two activities directly after each other; from once a week on at most that often in
+    the calendar week (Mon–Sun, already planned ones count); rarer than weekly: a gap of at least 14 or 28 days.
+    -> {iso: recipe_id}"""
     all = items()
     ids = recipe_ids()
     free = set(days)

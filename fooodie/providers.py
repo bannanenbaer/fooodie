@@ -18,9 +18,9 @@ KINDS = {   # art: (name, needs url, needs key, default model, default url)
 
 
 def items():
-    """Gespeicherte Anbieter (mit Schlüsseln – nur für den Server)."""
+    """Stored providers (with keys – for the server only)."""
     import settings
-    if "ai_providers" in settings._values:           # einmal gespeichert (auch leer): die Liste gilt
+    if "ai_providers" in settings._values:           # saved once (even empty): the list applies
         raw = settings._values.get("ai_providers") or []
     else:
         raw = _off_old_fields()
@@ -28,7 +28,7 @@ def items():
 
 
 def _off_old_fields():
-    """Bis 0.6: einzelne Felder (Ollama-Adresse, Gemini- und Claude-Schlüssel) -> Liste."""
+    """Up to 0.6: single fields (Ollama address, Gemini and Claude keys) -> list."""
     import settings
     w = settings._values
     res = []
@@ -42,12 +42,12 @@ def _off_old_fields():
 
 
 def for_browser(raw=None):
-    """Ohne Schlüssel: nur, ob einer hinterlegt ist."""
+    """Without keys: only whether one is stored."""
     return [{k: v for k, v in dict(a, is_set=bool(a.get("key"))).items() if k != "key"} for a in (raw if raw is not None else items())]
 
 
 def merge(new, old):
-    """Liste aus dem Browser prüfen; leerer Schlüssel = bisherigen behalten."""
+    """Check the list from the browser; an empty key = keep the previous one."""
     if not isinstance(new, list) or len(new) > 10:
         raise ValueError("At most 10 AI providers.")
     old_ids = {a.get("id"): a for a in old}
@@ -92,7 +92,7 @@ def _json_off(text):
 
 
 def question(a, prompt, images=None, timeout=300):
-    """Einen Anbieter fragen; Antwort als JSON-Objekt. bilder: JPEG/PNG als base64 (für Fotos von Rezepten)."""
+    """Ask one provider; answer as a JSON object. images: JPEG/PNG as base64 (for photos of recipes)."""
     kind, model = a["kind"], a.get("model") or KINDS[a["kind"]][3]
     if kind == "ollama":
         import ai
@@ -114,7 +114,7 @@ def question(a, prompt, images=None, timeout=300):
         r = _post("https://api.anthropic.com/v1/messages", {"model": model, "max_tokens": 8000, "messages": [{"role": "user", "content": content}]},
                   {"x-api-key": a["key"], "anthropic-version": "2023-06-01"}, timeout=timeout)
         return _json_off("".join(t.get("text", "") for t in r.get("content") or []))
-    # OpenAI und kompatible Dienste (Chat Completions)
+    # OpenAI and compatible services (Chat Completions)
     base = "https://api.openai.com/v1" if kind == "openai" else a["url"]
     content = [{"type": "text", "text": prompt}] + [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b}} for b in (images or [])]
     data = {"model": model, "messages": [{"role": "user", "content": content if images else prompt}], "temperature": 0.1}
@@ -126,7 +126,7 @@ def question(a, prompt, images=None, timeout=300):
 
 
 def image(a, text):
-    """Bild erzeugen mit einem Anbieter, der das kann (OpenAI, Gemini). -> bytes"""
+    """Generate an image with a provider that can do it (OpenAI, Gemini). -> bytes"""
     if a["kind"] == "openai":
         r = _post("https://api.openai.com/v1/images/generations",
                   {"model": "gpt-image-1", "prompt": text, "size": "1536x1024", "n": 1},
@@ -144,7 +144,7 @@ def image(a, text):
 
 
 def models(url):
-    """Modelle eines Ollama-Servers (für die Auswahl). Nur die Adresse, die ein Admin eingetragen hat."""
+    """Models of an Ollama server (for the choice). Only the address an admin entered."""
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=5) as r:
             return [m["name"] for m in json.loads(r.read()).get("models") or []]

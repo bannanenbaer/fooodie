@@ -1,4 +1,4 @@
-"""Rezept-Import: Seite mit Chromium laden (oder eingefügten Text nehmen), schema.org-Recipe auslesen, sonst KI, Bild lokal speichern."""
+"""Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import net
 import html
 import io
@@ -14,16 +14,16 @@ from i18n import _
 
 IMAGES = os.environ.get("FOOODIE_IMAGES", "/data/images")
 
-try:      # riesige Bilder (Dekompressionsbombe) nicht entpacken
+try:      # do not unpack huge pictures (decompression bomb)
     from PIL import Image as _Image
-    _Image.MAX_IMAGE_PIXELS = 30_000_000          # über 60 MP bricht PIL ab
+    _Image.MAX_IMAGE_PIXELS = 30_000_000          # PIL gives up above 60 MP
 except ImportError:
     pass
 
 
-# ---------------------------------------------------------------- Bilder notfalls aufs NAS (Einstellung nas_ordner)
+# ---------------------------------------------------------------- pictures on the NAS if needed (setting nas_folder)
 def nas_images():
-    """Bilder-Ordner auf dem NAS oder None (nicht eingestellt bzw. Freigabe gerade nicht da)."""
+    """Picture folder on the NAS or None (not set, or the share is not there right now)."""
     n = (os.environ.get("FOOODIE_NAS") or "").strip()
     return os.path.join(n, "images") if n and os.path.isdir(n) else None
 
@@ -32,7 +32,7 @@ def free_mb(path):
     try:
         st = os.statvfs(path)
         return st.f_bavail * st.f_frsize // (1024 * 1024)
-    except (AttributeError, OSError):          # Windows (Tests) oder Ordner fehlt
+    except (AttributeError, OSError):          # Windows (tests) or folder missing
         return 10 ** 9
 
 
@@ -50,7 +50,7 @@ def write_folder():
 
 
 def image_find(name):
-    """Bilddatei suchen – erst auf der VM, dann auf dem NAS. Gibt es sie nirgends: Pfad auf der VM."""
+    """Find a picture file – first on the VM, then on the NAS. If it is nowhere: path on the VM."""
     for d in (IMAGES, nas_images()):
         if d and os.path.exists(os.path.join(d, name)):
             return os.path.join(d, name)
@@ -58,7 +58,7 @@ def image_find(name):
 
 
 def _save(in_, name, **kw):
-    """Bild ablegen und eine ältere Fassung am anderen Ort entfernen (sonst würde die alte zuerst gefunden)."""
+    """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
     target = write_folder()
     in_.save(os.path.join(target, name), "JPEG", **kw)
     for d in (IMAGES, nas_images()):
@@ -67,7 +67,7 @@ def _save(in_, name, **kw):
                 os.remove(os.path.join(d, name))
             except OSError:
                 pass
-BROWSER = threading.Lock()      # Import und Nachholen der Schrittbilder nie gleichzeitig mit Chromium
+BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
 
 
 def _text(x):
@@ -79,7 +79,7 @@ def _text(x):
         return _text(x.get("text") or x.get("name") or "")
     if isinstance(x, list):
         return " ".join(_text(y) for y in x)
-    t = re.sub(r"<[^>]+>", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(x))))     # auch &lt;img&gt; nach dem Entschlüsseln
+    t = re.sub(r"<[^>]+>", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(x))))     # also &lt;img&gt; after decoding
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -103,7 +103,7 @@ def _search_recipe(o):
 
 
 def _step_pairs(x):
-    """recipeInstructions -> [(Schritt-Text, Bild-URL oder None)]"""
+    """recipeInstructions -> [(step text, picture URL or None)]"""
     if not x:
         return []
     if isinstance(x, str):
@@ -157,7 +157,7 @@ def _servings(x):
 
 
 def off_jsonld(blocks):
-    """bloecke: Liste der Texte aus <script type="application/ld+json">. -> dict oder None."""
+    """blocks: list of texts from <script type="application/ld+json">. -> dict or None."""
     for b in blocks:
         try:
             o = json.loads(b, strict=False)
@@ -181,8 +181,8 @@ def off_jsonld(blocks):
     return None
 
 
-# Schritte, die direkt aus einer Seite gelesen wurden (ohne Rezeptdaten), enthalten oft Werbung, FAQ, Links zu anderen Rezepten
-# und den Shop-Fußbereich („Bestellwert“, „Versand“ …). Die echten Schritte stehen vorne.
+# Steps read directly from a page (without recipe data) often contain ads, FAQ, links to other recipes
+# and the shop footer (“order value”, “shipping” …). The real steps come first.
 _STOP = re.compile(r"offene fragen|bestellwert|warenkorb|kostenlose[nr]? versand|zurück ?senden|recycelten|newsletter|cookie|"
                     r"^fazit|^❓|^faq|alles was du brauchst|wusstest du|wie kann man|^häufige fragen|^das könnte dich", re.I)
 _TELLS = re.compile(r"ursprünglich|stammt|einfachheit|geschmackserlebnis|nächste[ns]? level|unglaublich lecker|perfekte[n]? einstieg|"
@@ -190,7 +190,7 @@ _TELLS = re.compile(r"ursprünglich|stammt|einfachheit|geschmackserlebnis|nächs
 
 
 def steps_clean(steps):
-    """Werbung, FAQ, Links und Shop-Text aus aus der Seite gelesenen Schritten entfernen."""
+    """Remove ads, FAQ, links and shop text from steps read from the page."""
     number = {}
     for x in steps:
         number[x] = number.get(x, 0) + 1
@@ -198,11 +198,11 @@ def steps_clean(steps):
     for x in steps:
         t = re.sub(r"^\s*(schritt|step)\s*\d+\s*[:.)-]\s*", "", x, flags=re.I).strip()
         if _STOP.search(t):
-            break                                  # ab hier kommt nur noch Seitenrest
+            break                                  # from here on only the rest of the page follows
         if number[x] > 1 or not t:
-            continue                               # mehrfach = Linkliste („Cremige Tomaten Pasta …“ ×7)
+            continue                               # several times = list of links (“Cremige Tomaten Pasta …” ×7)
         if len(res) >= 2 and len(t) > 150 and _TELLS.search(t):
-            break                                  # nach den Schritten: Werbe-/Erzähltext über das Gericht
+            break                                  # after the steps: advertising/story text about the dish
         res.append(t)
     return res
 
@@ -223,7 +223,7 @@ class Locked(RuntimeError):
 
 
 def plausible(r, source_text):
-    """Stehen die Zutaten wirklich im Text? Schützt vor erfundenen KI-Rezepten."""
+    """Are the ingredients really in the text? Protects against invented AI recipes."""
     import ingredients
     text = source_text.lower()
     hits = 0
@@ -237,7 +237,7 @@ def plausible(r, source_text):
     return n >= 2 and hits >= max(2, 0.7 * n)
 
 
-# Fortschritt des laufenden Imports (setzt essen.py pro Auftrag; der Import-Arbeiter läuft allein)
+# progress of the running import (set by server.py per job; the import worker runs alone)
 report = lambda percent, text: None  # noqa: E731
 
 
@@ -259,8 +259,8 @@ def off_text_with_ai(text, title=None):
     return r
 
 
-# Seiten ohne Rezept-Daten (z. B. BR „Wir in Bayern“): Zutatenlisten und Zubereitungs-Absätze direkt aus der Seite lesen –
-# geht in Sekunden statt Minuten mit der KI. Eine Liste zählt als Zutatenliste, wenn die meisten Einträge wie Zutaten aussehen.
+# Pages without recipe data (e.g. BR “Wir in Bayern”): read ingredient lists and method paragraphs directly from the page –
+# takes seconds instead of minutes with the AI. A list counts as an ingredient list if most entries look like ingredients.
 HTML_RECIPE_JS = r"""() => {
   const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/|Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
   // Überschrift: die sichtbare h1, die nicht Navigation/Logo ist (sonst og:title ohne „Sendung | Rezept:“ und „| Seite“)
@@ -305,8 +305,8 @@ HTML_RECIPE_JS = r"""() => {
 }"""
 
 
-# Schrittbilder direkt aus der Seite: zu jedem Schritt-Text das kleinste Element suchen, das ihn enthält, und darin
-# (oder ein paar Ebenen darüber, solange kein anderer Schritt mit drinsteht) ein großes Bild nehmen.
+# Step pictures directly from the page: for every step text find the smallest element containing it, and in it
+# (or a few levels above, as long as no other step is inside) take a large picture.
 STEP_IMAGE_JS = r"""(steps) => {
   const norm = (t) => (t || "").replace(/\s+/g, " ").trim().toLowerCase();
   const keys = steps.map((s) => norm(s).slice(0, 40));
@@ -350,8 +350,8 @@ def _norm(t):
 
 
 def step_image_urls(steps, ld_pairs=None, dom_urls=None, main_image=None):
-    """Bild-URLs je Schritt: zuerst aus den Rezept-Daten (über den Text zugeordnet), sonst aus der Seite.
-    Ein Bild, das bei (fast) allen Schritten gleich ist oder das Rezeptbild selbst ist, zählt nicht."""
+    """Picture URLs per step: first from the recipe data (matched via the text), otherwise from the page.
+    A picture that is the same for (almost) all steps or is the recipe picture itself does not count."""
     ld = {_norm(t)[:40]: b for t, b in (ld_pairs or []) if b}
     urls = []
     for i, s in enumerate(steps):
@@ -360,7 +360,7 @@ def step_image_urls(steps, ld_pairs=None, dom_urls=None, main_image=None):
     is_set = [u for u in urls if u]
     if len(is_set) >= 3 and len(set(is_set)) == 1:
         return [None] * len(steps)
-    seen = set()                              # dasselbe Bild bei mehreren Schritten: nur beim ersten (linear, auch bei 1000 Schritten)
+    seen = set()                              # the same picture for several steps: only for the first (linear, also for 1000 steps)
     for j, x in enumerate(urls):
         if x in seen:
             urls[j] = None
@@ -370,13 +370,13 @@ def step_image_urls(steps, ld_pairs=None, dom_urls=None, main_image=None):
 
 
 def _large_url(u):
-    """WordPress & Co.: „bild-225x150.jpg“ ist ein Vorschaubild – zuerst das Original „bild.jpg“ versuchen."""
+    """WordPress & co.: “bild-225x150.jpg” is a thumbnail – try the original “bild.jpg” first."""
     m = re.match(r"^(.*)-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$", u or "", re.I)
     return [m.group(1) + m.group(2), u] if m else [u]
 
 
 def _step_images_load(ctx, urls, referer):
-    """Schrittbilder über den Netz-Schutz holen (jede Umleitung geprüft), zusammen höchstens 30 MB."""
+    """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together."""
     res, total = [], 0
     for u in urls[:20]:
         b = None
@@ -396,7 +396,7 @@ def _step_images_load(ctx, urls, referer):
 
 
 def step_images_save(rid, images):
-    """Liste (bytes|None) je Schritt -> Dateien <rid>_s<i>.jpg; Rückgabe: Liste mit Bildversion oder None (für die DB)."""
+    """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
     from PIL import Image, ImageOps
     v = int(time.time()) % 100000
     res = []
@@ -413,20 +413,20 @@ def step_images_save(rid, images):
             in_.thumbnail((1200, 1200))
             _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
             res.append(v)
-        except Exception:  # noqa: BLE001 – kaputtes Bild: Schritt eben ohne
+        except Exception:  # noqa: BLE001 – broken picture: the step just goes without
             res.append(None)
     return res
 
 
 def groups_by_page(url, ingr):
-    """Zwischenüberschriften der Zutaten von der Quelle in eine gespeicherte Liste einsetzen (zum Nachholen)."""
+    """Insert the ingredient subheadings from the source into a stored list (for catching up)."""
     import ingredients
     s = page_load(url, still=True, only_page=True)
     return ingredients.groups_insert(ingr, [_text(z) for z in (s["page"].get("ingredients") or []) if _text(z)])
 
 
 def step_images_by_page(url, steps, main_image_present=False):
-    """Für ein schon gespeichertes Rezept die Schrittbilder von der Quelle holen (zum Nachholen). -> Liste bytes|None."""
+    """For a recipe already stored, fetch the step pictures from the source (for catching up). -> list bytes|None."""
     s = page_load(url, steps=steps, still=True)
     return s.get("step_images") or [None] * len(steps)
 
@@ -435,8 +435,8 @@ _BROWSER_INFO = []
 
 
 def _awake(route):
-    """Jede Anfrage der Seite im Import-Browser: nur öffentliche Ziele. Umleitungen prüft die App selbst (Chromium folgt
-    ihnen sonst ungeprüft), einfache http-Abrufe holt sie selbst an die geprüfte Adresse (kein DNS-Rebinding)."""
+    """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
+    otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
     req = route.request
     u = req.url
     if u.startswith(("data:", "blob:")):
@@ -453,13 +453,13 @@ def _awake(route):
             answer = {"status": status, "body": content,
                        "headers": {a: b for a, b in abbr if a.lower() not in ("content-encoding", "transfer-encoding", "content-length")}}
         else:
-            a = route.fetch(max_redirects=0, timeout=30000)        # https: das Zertifikat schützt vor umgebundenen Namen
+            a = route.fetch(max_redirects=0, timeout=30000)        # https: the certificate protects against rebound names
             target = a.headers.get("location")
             answer = {"response": a}
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
-    except Exception:  # noqa: BLE001 – im Zweifel nicht laden
+    except Exception:  # noqa: BLE001 – when in doubt, do not load
         try:
             route.abort()
         except Exception:  # noqa: BLE001
@@ -467,7 +467,7 @@ def _awake(route):
 
 
 def _small(json_text):
-    """Ergebnis aus der Seite (dort schon als JSON-Text, höchstens 3 MB) – große oder verschachtelte Gebilde kommen nicht durch."""
+    """Result from the page (already JSON text there, at most 3 MB) – large or deeply nested structures do not get through."""
     try:
         return json.loads(json_text) if isinstance(json_text, str) else None
     except ValueError:
@@ -480,7 +480,7 @@ def _as_json(js, with_argument=False):
 
 
 def _separated():
-    """Im Container läuft die App als root – der Browser für fremde Seiten soll das nicht: eigener Prozess als pwuser."""
+    """In the container the app runs as root – the browser for foreign pages must not: its own process as pwuser."""
     if os.name != "posix" or os.environ.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
         return False
     try:
@@ -492,7 +492,7 @@ def _separated():
 
 
 def page_load(url, steps=None, still=False, only_page=False):
-    """Seite mit Chromium laden – im Container in einem eigenen Prozess ohne Root-Rechte (browser_lauf.py)."""
+    """Load the page with Chromium – in the container in its own process without root rights (browser_run.py)."""
     if not _separated():
         return _page_load_direct(url, steps, still, only_page)
     import base64
@@ -560,8 +560,8 @@ def page_load(url, steps=None, still=False, only_page=False):
 
 
 def _page_load_direct(url, steps=None, still=False, only_page=False):
-    """Mit Chromium laden (für Seiten, die ihr Rezept erst per JavaScript zeigen). Keine Tarnung:
-    Seiten mit Bot-Schutz (z. B. REWE, EDEKA) sperren das – dann bleibt „Rezepttext einfügen“."""
+    """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
+    pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
     from playwright.sync_api import sync_playwright
     with BROWSER, sync_playwright() as pw:
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
@@ -570,7 +570,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
         if os.name == "posix" and os.geteuid() != 0:
             import sys
             try:
-                b = pw.chromium.launch(chromium_sandbox=True, **kw)        # ohne Root: mit Chromium-Sandbox, wenn der Kernel sie erlaubt
+                b = pw.chromium.launch(chromium_sandbox=True, **kw)        # without root: with the Chromium sandbox if the kernel allows it
                 print("#I sandbox=1", file=sys.stderr, flush=True)
             except Exception:  # noqa: BLE001
                 b = pw.chromium.launch(**kw)
@@ -579,11 +579,11 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             b = pw.chromium.launch(**kw)
         try:
             ctx = b.new_context(locale="de-DE", timezone_id="Europe/Berlin", viewport={"width": 1366, "height": 900},
-                                service_workers="block")      # Service Worker liefen an der Prüfung vorbei
-            # Die Seite (und ihr JavaScript) darf nichts im eigenen Netz erreichen: nicht die App selbst, nicht HA,
-            # nicht den Supervisor, keine anderen Geräte – nur öffentliche Adressen
+                                service_workers="block")      # service workers bypassed the check
+            # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
+            # not the Supervisor, no other devices – only public addresses
             ctx.route("**/*", _awake)
-            ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # WebSockets nie (gingen an der Prüfung vorbei)
+            ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):
                 raise RuntimeError(_('Addresses in the local network are not imported.'))
@@ -592,14 +592,14 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
                 report(15, _('Loading page …'))
             try:
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            except Exception as e:  # noqa: BLE001 – z. B. net::ERR_NETWORK_CHANGED: einmal neu versuchen
+            except Exception as e:  # noqa: BLE001 – e.g. net::ERR_NETWORK_CHANGED: try once more
                 if "net::" not in str(e):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
             try:
                 p.wait_for_load_state("networkidle", timeout=12000)
-            except Exception:  # noqa: BLE001 – manche Seiten laden ewig nach
+            except Exception:  # noqa: BLE001 – some pages keep loading forever
                 pass
             title = p.title()
             text = p.inner_text("body")
@@ -622,7 +622,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             if only_page:
                 return {"page": page or {}}
             image_url = (r or {}).get("image_url") or (og[0] if og else None)
-            # Schrittbilder: zu den Schritten aus den Rezept-Daten bzw. der Seite (oder den gespeicherten beim Nachholen)
+            # step pictures: for the steps from the recipe data or the page (or the stored ones when catching up)
             base = steps or ((r or {}).get("steps") if complete(r) else None) or (page or {}).get("steps") or []
             step_images = []
             if base:
@@ -630,7 +630,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
                 dom = None
                 if sum(1 for _x, b in ld_pairs if b) < len(base):
                     try:
-                        p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # Bilder, die erst beim Scrollen laden
+                        p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # pictures that only load when scrolling
                         p.wait_for_timeout(1200)
                         dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base))
                     except Exception:  # noqa: BLE001
@@ -659,7 +659,7 @@ _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
 def image_open(data, size=2400):
-    """Bild öffnen, ohne es in voller Größe im Speicher auszupacken (JPEG wird gleich verkleinert gelesen)."""
+    """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down)."""
     from PIL import Image
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
     if in_.width * in_.height > 60_000_000:
@@ -669,7 +669,7 @@ def image_open(data, size=2400):
 
 
 def image_save(rid, data):
-    """Bild als JPEG (max. 1200 px) und Vorschaubild 480x360 speichern."""
+    """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
     with _IMAGE_LOCK:
         in_ = ImageOps.exif_transpose(image_open(data)).convert("RGB")
@@ -681,7 +681,7 @@ def image_save(rid, data):
 
 
 def _off_source(r, text, title):
-    """Strukturierte Daten ergänzen oder ersetzen durch KI aus dem Text."""
+    """Complete or replace the structured data with the AI from the text."""
     if complete(r):
         return r, None
     if len(text or "") < 150:
@@ -697,7 +697,7 @@ def _off_source(r, text, title):
 
 
 def import_recipe(url):
-    """-> dict(titel, zutaten, schritte, portionen, minuten, quelle, bild(bytes|None), hinweis)."""
+    """-> dict(title, ingredients, steps, servings, minutes, source, image(bytes|None), hint)."""
     report(5, _('Starting browser …'))
     s = page_load(url)
     r, hint = s["recipe"], None
@@ -710,10 +710,10 @@ def import_recipe(url):
             r, hint = k, _('Ingredients and steps read directly from the page – please check briefly.')
     r, hint2 = _off_source(r, s["text"], s["title"])
     hint = hint or hint2
-    if h.get("ingredients"):      # Rezept-Daten kennen keine Zwischenüberschriften – aus der Seite übernehmen
+    if h.get("ingredients"):      # recipe data know no subheadings – take them from the page
         import ingredients
         r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
-    # Schrittbilder nur, wenn die Schritte die von der Seite sind (nicht von der KI umformuliert)
+    # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None
     r["source"] = url
     r["image"] = s["image"]
@@ -722,8 +722,8 @@ def import_recipe(url):
 
 
 def image_load(url):
-    """Rezeptbild von der Bild-Adresse holen (öffentliche Bilder-Server); klappt es nicht, eben ohne Bild.
-    Über den Netz-Schutz: jede Umleitung wird geprüft, nichts im eigenen Netz."""
+    """Fetch the recipe picture from the picture address (public picture servers); if that fails, go without a picture.
+    Through the network guard: every redirect is checked, nothing in the local network."""
     try:
         data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024)[0]
         return data or None
@@ -732,8 +732,8 @@ def image_load(url):
 
 
 def off_pasted(text, url=None):
-    """Vom Benutzer eingefügter Rezepttext oder die Rezeptdaten (JSON-LD), die das Lesezeichen
-    „Zu Fooodie“ im eigenen Browser kopiert hat (dann mit Seitenadresse und Bild)."""
+    """Recipe text pasted by the user, or the recipe data (JSON-LD) that the bookmarklet
+    “To Fooodie” copied in the user's own browser (then with page address and picture)."""
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
@@ -746,7 +746,7 @@ def off_pasted(text, url=None):
     if image_url:
         report(85, _('Loading picture …'))
     r["image"] = image_load(image_url) if image_url else None
-    if r.get("step_image_urls") and any(r["step_image_urls"]):          # Lesezeichen: Schrittbilder aus den Rezept-Daten
+    if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
         urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"])), None, image_url)
         r["step_images"] = [image_load(u) if u else None for u in urls[:20]]
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
@@ -757,7 +757,7 @@ IMAGE_PROMPT = 'The picture (or pictures) shows a page from a cookbook or a reci
 
 
 def off_images_with_ai(image_paths):
-    """Zweiter Versuch: das Bildmodell liest das Foto selbst (wenn die Texterkennung zu wenig liefert)."""
+    """Second try: the image model reads the photo itself (if text recognition delivers too little)."""
     import read
     report(70, _('Image model is reading the photo …'))
     res, source = ai.question_json(IMAGE_PROMPT, images=[read.jpeg_b64(p) for p in image_paths[:4]])
@@ -771,7 +771,7 @@ def off_images_with_ai(image_paths):
 
 
 def ocr_correction(z):
-    """Typische Lesefehler der Texterkennung in Zutaten: „1,2 1 Brühe“ -> „1,2 l Brühe“, „2ELÖl“ -> „2 EL Öl“."""
+    """Typical text recognition errors in ingredients: “1,2 1 Brühe” -> “1,2 l Brühe”, “2ELÖl” -> “2 EL Öl”."""
     z = re.sub(r"^(\d+(?:[.,]\d+)?)\s+1\s+(?=[A-ZÄÖÜ])", r"\1 l ", z)
     z = re.sub(r"(\d)(EL|TL|kg|g|ml|l)(?=[A-ZÄÖÜ])", r"\1 \2 ", z)
     z = re.sub(r"\b(EL|TL)(?=[A-ZÄÖÜ])", r"\1 ", z)
@@ -779,7 +779,7 @@ def ocr_correction(z):
 
 
 def off_files(paths, url=None):
-    """Wie _aus_dateien – danach bleiben keine Zwischendateien in /tmp liegen."""
+    """Like _from_files – afterwards no temporary files stay in /tmp."""
     import shutil
     away = []
     try:
@@ -796,7 +796,7 @@ def off_files(paths, url=None):
 
 
 def _off_files(paths, url, away):
-    """Fotos (Kochbuch) und/oder PDFs -> Rezept. Erst Texterkennung + KI, dann Bildmodell als zweiter Versuch."""
+    """Photos (cookbook) and/or PDFs -> recipe. First text recognition + AI, then the image model as a second try."""
     import read
     texts, images, photo, pdf_photo = [], [], None, None
     for i, p in enumerate(paths):

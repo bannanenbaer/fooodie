@@ -1,4 +1,4 @@
-"""Strichcode-Scanner am Wand-Tablet (1.15.0): Zuordnung, unbekannter Code, doppelter Scan, Vorrat, Liste."""
+"""Barcode scanner on the wall tablet (1.15.0): mapping, unknown code, double scan, pantry, list."""
 import os
 import sys
 import unittest
@@ -17,7 +17,7 @@ MILK, BISCUIT, NOTHING = "4008452011003", "4000000000017", "4000000000024"
 
 
 def off(answer):
-    """Ersatz für Open Food Facts: zählt die Abrufe."""
+    """Stand-in for Open Food Facts: counts the requests."""
     fetches = []
 
     def search(ean):
@@ -38,9 +38,9 @@ class Scanner(unittest.TestCase):
     def test_mapping_becomes_remembered(self):
         search, fetches = off({MILK: "Weihenstephan H-Milch 3,5 %"})
         a = scanner.detect(MILK, search)
-        self.assertEqual(a["text"], "Milch")          # Zutat aus dem Katalog statt Markenname
+        self.assertEqual(a["text"], "Milch")          # ingredient from the catalogue instead of the brand name
         self.assertTrue(a["known"])
-        b = scanner.detect(MILK, search)            # zweites Mal: aus der eigenen Datenbank, ohne Internet
+        b = scanner.detect(MILK, search)            # second time: from our own database, without internet
         self.assertEqual(b["text"], "Milch")
         self.assertEqual(fetches, [MILK])
 

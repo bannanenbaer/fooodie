@@ -1,7 +1,7 @@
-"""Erinnerungen aufs Handy: offene Abstimmung, Auftauen am Vorabend, für den nächsten Tag noch nicht Eingekauftes.
+"""Reminders on the phone: open vote, thawing the evening before, things for the next day not bought yet.
 
-Läuft als eigener Faden, schaut jede Minute auf die Uhr. Was an einem Tag schon verschickt wurde, steht in der Tabelle
-„erinnert“ – so kommt nach einem Neustart nichts doppelt.
+Runs as its own thread and looks at the clock every minute. What was already sent on a day is in the table
+“reminded” – so nothing comes twice after a restart.
 """
 import datetime as dt
 import time
@@ -25,7 +25,7 @@ def _made(kind, date):
 
 
 def _due(kind, now):
-    """True genau einmal am Tag, sobald die eingestellte Uhrzeit erreicht ist (und die Erinnerung an ist)."""
+    """True exactly once a day, as soon as the set time is reached (and the reminder is on)."""
     if not settings.value(kind + ("_remind" if kind != "shopping" else "_check")):
         return False
     h, m = (int(x) for x in settings.value(kind + "_time").split(":"))
@@ -35,9 +35,9 @@ def _due(kind, now):
     return True
 
 
-# ---------------------------------------------------------------- die drei Prüfungen (ohne Versand – gut zu testen)
+# ---------------------------------------------------------------- the three checks (without sending – easy to test)
 def open_poll():
-    """{Name: Anzahl offener Karten}"""
+    """{name: number of open cards}"""
     res = {}
     for w in plan.voters():
         n = len(plan.open_cards(w)["cards"])
@@ -47,7 +47,7 @@ def open_poll():
 
 
 def thaw(tomorrow):
-    """Steht morgen Fleisch oder Fisch an? -> {titel, zutaten:[…]} oder None"""
+    """Is meat or fish due tomorrow? -> {title, ingredients:[…]} or None"""
     rid = plan.winner_recipe(tomorrow.isoformat())
     if not rid:
         return None
@@ -61,7 +61,7 @@ def thaw(tomorrow):
 
 
 def to_to_check_days(today):
-    """Morgen – und solange morgen ein Tag ohne Einkauf ist, auch der Tag danach (Sa: So und Mo)."""
+    """Tomorrow – and as long as tomorrow is a day without shopping, also the day after (Sat: Sun and Mon)."""
     none = settings.value("no_shopping_days") or []
     days, d = [], today + dt.timedelta(days=1)
     while True:
@@ -69,12 +69,12 @@ def to_to_check_days(today):
         if settings.DAYS[d.weekday()] not in none or len(days) >= 7:
             break
         d += dt.timedelta(days=1)
-    # Ist morgen selbst kein Einkaufstag, muss das, was danach kommt, auch heute besorgt sein (siehe Schleife)
+    # If tomorrow itself is no shopping day, what comes after it must also be bought today (see the loop)
     return days
 
 
 def missing_shopping(today, open_entries):
-    """-> Liste {datum, titel, art: 'nicht_auf_liste'|'offen', zutaten:[…]} für die zu prüfenden Tage."""
+    """-> list {date, title, kind: 'not_on_list'|'pending', ingredients:[…]} for the days to check."""
     pantry = {r["name"]: r["staple"] for r in db.all("SELECT name, staple FROM pantry")}
     open_names = {}
     for e in open_entries:
@@ -104,7 +104,7 @@ def missing_shopping(today, open_entries):
 
 # ---------------------------------------------------------------- Versand
 def check(now, send, open_list):
-    """Eine Runde: alles Fällige verschicken. senden(namen, titel, text, ziel) ; offene_liste() -> offene Texte der Einkaufsliste."""
+    """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list."""
     today = now.date()
     if _due("vote", now):
         for w, n in open_poll().items():
@@ -114,7 +114,7 @@ def check(now, send, open_list):
     if _due("thaw", now):
         a = thaw(today + dt.timedelta(days=1))
         if a:
-            send(plan.voters(), "🧊 Ans Auftauen denken", _("Tomorrow it's %s – take %s out of the freezer if frozen.")
+            send(plan.voters(), _("🧊 Remember to thaw"), _("Tomorrow it's %s – take %s out of the freezer if frozen.")
                    % (a["title"], ", ".join(a["ingredients"])), "plan")
         _made("thaw", today.isoformat())
     if _due("shopping", now):
@@ -129,7 +129,7 @@ def check(now, send, open_list):
                     lines.append(_('%s (%s): not on the shopping list yet') % (f["title"], day))
                 else:
                     lines.append(_('%s (%s): still open – %s') % (f["title"], day, ", ".join(f["ingredients"][:8])))
-            send(plan.voters(), "🛒 Noch einkaufen" + (_(' – no shopping possible tomorrow!') if tomorrow_to else ""), "\n".join(lines), "shopping")
+            send(plan.voters(), _("🛒 Still to buy") + (_(' – no shopping possible tomorrow!') if tomorrow_to else ""), "\n".join(lines), "shopping")
         _made("shopping", today.isoformat())
 
 

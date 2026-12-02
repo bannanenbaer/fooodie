@@ -12,7 +12,7 @@ import db  # noqa: E402
 import migrate  # noqa: E402
 import options  # noqa: E402
 
-# Database schema of 0.7.0, exactly as it was created then (including the columns added later by _nachruesten).
+# Database schema of 0.7.0, exactly as it was created then (including the columns added later by its upgrade function).
 OLD_SCHEMA = """
 CREATE TABLE rezepte (
   id INTEGER PRIMARY KEY, titel TEXT NOT NULL, quelle TEXT, bild INTEGER DEFAULT 0, portionen INTEGER,
@@ -74,6 +74,7 @@ OLD_ROWS = [
     ("INSERT INTO kommentare VALUES (1, 1, 'Anna', 'Weniger Salz', 0, 14.0)"),
     ("INSERT INTO lern_log VALUES (1, 15.0, '2026-11-03', 1, 'abgelehnt_hand', 'Anna', 'zu teuer')"),
     ("INSERT INTO filter VALUES (1, 'Schnell', 'unter 30 Minuten', '{\"max_minuten\": 30}', 'Zeit', 0, 1, 16.0, NULL)"),
+    ("INSERT INTO filter VALUES (2, '🕰 Lange nicht', NULL, 'lange', '', 1, 0, 16.5, NULL)"),
     ("INSERT INTO rezept_tags VALUES (1, 1, 1, 'hand', 17.0)"),
     ("INSERT INTO importe VALUES (1, NULL, 'Anna', 'fertig', 1, NULL, 18.0, 0, '@@DATEIEN@@[\"/data/uploads/1/00.jpg\"]')"),
     ("INSERT INTO importe VALUES (2, 'https://example.org/x', 'Anna', 'fehler', NULL, 'kaputt', 19.0, 1, NULL)"),
@@ -149,6 +150,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(db.one("SELECT description, rule, group_name, position, preselected FROM filter"),
                          {"description": "unter 30 Minuten", "rule": '{"max_minuten": 30}', "group_name": "Zeit", "position": 0,
                           "preselected": 1})
+        self.assertEqual(db.one("SELECT rule FROM filter WHERE id=2")["rule"], "long")
         self.assertEqual(db.one("SELECT fits, source FROM recipe_tags"), {"fits": 1, "source": "manual"})
         self.assertEqual(db.one("SELECT section FROM section_memory")["section"], "Kühlregal")
         imports = db.all("SELECT status, text, error FROM imports ORDER BY id")

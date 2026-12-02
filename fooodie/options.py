@@ -1,8 +1,8 @@
-"""Einstellungen der App in einer eigenen Datei unter /data (nur root lesbar) – nicht mehr in der HA-App-Konfiguration,
-damit es sie nicht doppelt gibt (HA-Seite „Konfiguration“ und Fooodie → Einstellungen).
+"""Settings of the app in a file of its own under /data (readable by root only) – no longer in the HA app configuration,
+so that they do not exist twice (HA page “Configuration” and Fooodie → Settings).
 
-Beim ersten Start mit dieser Datei werden die bisherigen Werte einmal übernommen: vom Supervisor (der kennt die gespeicherten
-Optionen auch, wenn das Schema in config.yaml leer ist – samt Schlüsseln) und aus /data/options.json.
+On the first start with this file the previous values are taken over once: from the Supervisor (which knows the stored
+options even when the schema in config.yaml is empty – including keys) and from /data/options.json.
 """
 import json
 import os
@@ -16,21 +16,21 @@ _lock = threading.Lock()
 
 
 def _may_write():
-    """Nur in der HA-App (Supervisor) oder mit ausdrücklich gesetztem Pfad – Tests auf dem PC legen nichts unter /data an."""
+    """Only in the HA app (Supervisor) or with an explicitly set path – tests on the PC create nothing under /data."""
     return bool(os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("FOOODIE_SETTINGS"))
 
 
 def _from_supervisor():
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
-        return {}                      # nicht in HA (Tests, lokal): nichts zu übernehmen
+        return {}                      # not in HA (tests, local): nothing to take over
     try:
         req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + token})
         with urllib.request.urlopen(req, timeout=15) as r:
             return dict(json.loads(r.read())["data"].get("options") or {})
     except Exception as e:  # noqa: BLE001
         print("Supervisor options not readable: %s" % e, flush=True)
-        return None                    # unbekannt – dann nichts festschreiben, beim nächsten Start nochmal
+        return None                    # unknown – then do not persist anything, try again at the next start
 
 
 def _write(data):
@@ -43,7 +43,7 @@ def _write(data):
 
 
 def read(old="/data/options.json"):
-    """Alle gespeicherten Einstellungen (dict). Beim ersten Mal: aus Supervisor/options.json übernehmen und ablegen."""
+    """All stored settings (dict). The first time: take them over from Supervisor/options.json and store them."""
     with _lock:
         try:
             with open(PATH, encoding="utf-8") as f:
@@ -73,7 +73,7 @@ def read(old="/data/options.json"):
 
 
 def save(new):
-    """Geänderte Werte dauerhaft ablegen. -> True, wenn gespeichert."""
+    """Store changed values permanently. -> True if saved."""
     with _lock:
         try:
             with open(PATH, encoding="utf-8") as f:

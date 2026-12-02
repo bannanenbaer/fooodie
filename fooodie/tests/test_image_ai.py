@@ -1,4 +1,4 @@
-"""KI-Bild per Klick: Beschreibung, Reihenfolge der Wege, Abschalten, Tagesgrenze."""
+"""AI picture on request: description, order of the ways, switching off, daily limit."""
 import os
 import sys
 import unittest

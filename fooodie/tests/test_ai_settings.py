@@ -39,14 +39,14 @@ class Providers(unittest.TestCase):
         self.assertEqual(new[0]["model"], "claude-haiku-5-5")
         self.assertEqual(new[1]["url"], "http://lm:1234/v1")
         with self.assertRaises(ValueError):
-            settings._check("ai_providers", [{"kind": "openai"}])                  # OpenAI ohne Schlüssel
+            settings._check("ai_providers", [{"kind": "openai"}])                  # OpenAI without a key
         with self.assertRaises(ValueError):
             settings._check("ai_providers", [{"kind": "ollama", "url": "ftp://x"}])
 
     def test_old_fields_become_shopped(self):
         settings._values.update(ollama_url="http://nas:11434", ollama_model="gemma3:4b", gemini_key="AIza-x")
         self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini"])
-        settings._values["ai_providers"] = []            # alle bewusst entfernt: bleibt leer
+        settings._values["ai_providers"] = []            # all removed on purpose: stays empty
         self.assertEqual(providers.items(), [])
 
     def test_order_and_kinds(self):

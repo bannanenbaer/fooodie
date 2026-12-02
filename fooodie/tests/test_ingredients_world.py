@@ -1,4 +1,4 @@
-"""Einkaufsliste auf Spanisch, Französisch, Niederländisch und Italienisch: erkennen, zusammenrechnen, richtig schreiben."""
+"""Shopping list in Spanish, French, Dutch and Italian: recognise, add up, write correctly."""
 import os
 import sys
 import unittest
@@ -43,7 +43,7 @@ class Languages(unittest.TestCase):
         self.assertIn("Huile d’olive: 2 c. à s.", t)
         self.assertIn("4 œufs", t)
         self.assertIn("2 poivrons", t)
-        self.assertIn("Paprika", t)                    # Gewürz, keine Schote
+        self.assertIn("Paprika", t)                    # spice, not a pod
         self.assertIn("Sel", t)
         self.assertIn("Poivre", t)
         self.assertIn("Fruits et légumes", a)
@@ -55,7 +55,7 @@ class Languages(unittest.TestCase):
         self.assertIn("Knoflook: 3 teentjes", t)
         self.assertIn("1 blik tomatenblokjes (à 400 g)", t)
         self.assertIn("3 eieren", t)
-        self.assertIn("2 paprika's", t)                # auf Niederländisch ist „paprika“ die Schote
+        self.assertIn("2 paprika's", t)                # in Dutch “paprika” is the pod
         self.assertIn("Paprikapoeder", t)
         self.assertIn("Groente en fruit", a)
 
@@ -100,7 +100,7 @@ class ForeignLinesNewLanguages(unittest.TestCase):
         i18n.apply("es")
         with mock.patch("ai.question_json", return_value=({"2 onions": "2 cebollas"}, "test")) as k:
             ingredients_ai.prepare(["2 onions", "1 cebolla"])
-        self.assertEqual(k.call_count, 1)              # die englische Zeile, nicht die spanische
+        self.assertEqual(k.call_count, 1)              # the English line, not the Spanish one
         self.assertIn("Spanish", k.call_args[0][0])
         self.assertIn("cucharada", k.call_args[0][0])
         self.assertNotIn("- 1 cebolla", k.call_args[0][0])

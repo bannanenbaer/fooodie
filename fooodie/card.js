@@ -479,7 +479,7 @@ function fooodieHaLanguage(h) {
 }
 function fooodieLocale() { return FOOODIE_LANGUAGE === "de" ? "de-DE" : FOOODIE_LANGUAGE === "en" ? "en-GB" : FOOODIE_LANGUAGE; }
 function fooodieLanguageName(c) { try { return new Intl.DisplayNames([fooodieLocale()], { type: "language" }).of(c) || c; } catch (e) { return c; } }
-// Grob erkennen, in welcher Sprache ein Rezept geschrieben ist (häufige Wörter zählen) – nur für den Übersetzungs-Hinweis
+// Roughly detect the language a recipe is written in (counting common words) – only for the translation hint
 const FOOODIE_LANGUAGE_WORDS = {
   en: "the and with until into add stir minutes then heat over cook",
   de: "und die der das mit bis dann minuten zugeben etwas den im",
@@ -504,7 +504,7 @@ function T(s, ...values) {
 }
 
 const FOOODIE_BOOKMARK = T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
-// 2 s schwarzes, stummes Mini-Video (16×16) – hält iPads/iPhones ohne Wake-Lock wach
+// 2 s black, silent mini video (16×16) – keeps iPads/iPhones awake without wake lock
 const AWAKE_VIDEO = "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAXCbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAlt0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHTbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT5zdGJsAAAAunN0c2QAAAAAAAAAAQAAAKphdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMGF2Y0MBQsAK/+EAF2dCwAqmEXsBEAAAAwAQAAADACDxImEYAQAGaMhCDxMgAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAClgAAApYAAAAGHN0dHMAAAAAAAAAAQAAAAIAAEAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAKLAAAACwAAABhzdGNvAAAAAAAAAAIAAAYHAAAIsgAAApF0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAACAAAAAAAAB9AAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAEAAABAAAAAAIJbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAfQAAAQoBVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAABtG1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABeHN0YmwAAAB+c3RzZAAAAAAAAAABAAAAbm1wNGEAAAAAAAAAAQAAAAAAAAAAAAEAEAAAAAAfQAAAAAAANmVzZHMAAAAAA4CAgCUAAgAEgICAF0AVAAAAAAAfQAAAAT8FgICABRWIVuUABoCAgAECAAAAFGJ0cnQAAAAAAAAfQAAAAT8AAAAgc3R0cwAAAAAAAAACAAAAEAAABAAAAAABAAACgAAAAChzdHNjAAAAAAAAAAIAAAABAAAAAQAAAAEAAAACAAAACAAAAAEAAABYc3RzegAAAAAAAAAAAAAAEQAAABUAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAHHN0Y28AAAAAAAAAAwAABfIAAAiSAAAIvQAAABpzZ3BkAQAAAHJvbGwAAAACAAAAAf//AAAAHHNiZ3AAAAAAcm9sbAAAAAEAAAARAAAAAQAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAALzbWRhdN4CAExhdmM2MC4zMS4xMDIAAjBADgAAAnQGBf//cNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xNiBkZWJsb2NrPTE6LTM6LTMgYW5hbHlzZT0weDE6MHgxMzEgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0yLjAwOjAuNzAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
 
 // Card configuration and device settings written by Fooodie 0.7.0 used German names – take them over.
@@ -547,14 +547,14 @@ class AppleFooodieCard extends HTMLElement {
   static getStubConfig() { return { size: "week", days: 7 }; }
   setConfig(c) {
     this._c = { days: 7, size: "week", ...legacyCardConfig(c) };
-    // alte Mealie-Kartenkonfiguration (basis auf Port 9000, config_entry_id, gruppe) wird übernommen: Bilder kommen jetzt von der App
+    // old Mealie card configuration (base on port 9000, config_entry_id, group) is taken over: pictures now come from the app
     if (this._c.base && /:9000/.test(this._c.base)) this._c.base = "";   // old setting
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" }).innerHTML = `<style>${AppleFooodieCard.css}</style><div class="card"></div><div class="level"></div><div class="back"></div>`;
       this._ro = new ResizeObserver(() => this._measure());
       if (this.isConnected) this._ro.observe(this);
     }
-    // Bilder (https: als data:-URL über HA) für alle Essen-Karten auf dem Gerät gemeinsam merken – beim Seitenwechsel nicht neu holen
+    // remember pictures (https: as data: URL via HA) for all Fooodie cards on the device together – do not fetch again when switching pages
     this._images = window.__fooodieImages = window.__fooodieImages || {};
     this._rcache = this._rcache || {};
     this._pending = this._pending || null;
@@ -566,7 +566,7 @@ class AppleFooodieCard extends HTMLElement {
     const first = !this._h; this._h = h;
     FOOODIE_LANGUAGE = fooodieLanguage(h);
     if (this._c && this._c.size === "tv") {
-      // Fernseh-Ansicht folgt der Planungsrunde (sensor.fooodie_round) – sofort, ohne Nachfragen
+      // the TV view follows the planning round (sensor.fooodie_round) – immediately, without asking
       const st = h.states && h.states["sensor.fooodie_round"];
       const a = (st && st.attributes) || {};
       if (a.state !== this._tvState) {
@@ -591,29 +591,29 @@ class AppleFooodieCard extends HTMLElement {
     if (wide !== this._wide) { this._wide = wide; this._render(); }
   }
 
-  // Merken: Sortierung, letzte Ansicht, Portionen je Rezept, Kochmodus-Bilder/Quer – pro Person auf dem Server (gilt auf allen
-  // Geräten, auch wenn die HA-App zwischen Heim- und Nabu-Casa-Adresse wechselt), dazu lokal als schneller Zwischenstand.
+  // Remember: sorting, last view, servings per recipe, cooking mode pictures/landscape – per person on the server (applies on all
+  // devices, also when the HA app switches between home and Nabu Casa address), plus locally as a quick interim state.
   _remembered(name, dflt) {
     const s = window.__fooodieRemembered;
     if (s && name in s) return s[name];
     try { const v = localStorage.getItem("fooodie_" + name); return v === null ? dflt : JSON.parse(v); } catch (e) { return dflt; }
   }
   _mem(name, value) {
-    try { localStorage.setItem("fooodie_" + name, JSON.stringify(value)); } catch (e) { /* egal */ }
+    try { localStorage.setItem("fooodie_" + name, JSON.stringify(value)); } catch (e) { /* never mind */ }
     if (window.__fooodieRemembered) window.__fooodieRemembered[name] = value;
     if (!this._who) return;
     const z = (window.__fooodieMemTs = window.__fooodieMemTs || {});
     clearTimeout(z[name]);
-    z[name] = setTimeout(() => this._api("remember", { name, value }).catch(() => { /* nächstes Mal */ }), 600);
+    z[name] = setTimeout(() => this._api("remember", { name, value }).catch(() => { /* next time */ }), 600);
   }
   async _rememberLoad() {
     if (!this._who || window.__fooodieRemembered) return;
     if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`remember?who=${encodeURIComponent(this._who)}`).catch(() => null);
     const s = await window.__fooodieMemLoad;
     if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
-    // Erstes Mal: was nur lokal gemerkt war, auf den Server übernehmen
+    // First time: take over what was only remembered locally to the server
     for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings"]) {
-      if (!(n in s)) { try { const v = localStorage.getItem("fooodie_" + n); if (v !== null) { s[n] = JSON.parse(v); this._api("remember", { name: n, value: s[n] }).catch(() => {}); } } catch (e) { /* egal */ } }
+      if (!(n in s)) { try { const v = localStorage.getItem("fooodie_" + n); if (v !== null) { s[n] = JSON.parse(v); this._api("remember", { name: n, value: s[n] }).catch(() => {}); } } catch (e) { /* never mind */ } }
     }
     window.__fooodieRemembered = s;
     this._rememberApply();
@@ -621,7 +621,7 @@ class AppleFooodieCard extends HTMLElement {
   _rememberApply() {
     const s = window.__fooodieRemembered || {};
     let fresh = false;
-    const sp = fooodieLanguage(this._h);           // Sprache dieser Person (auf einem anderen Gerät gewählt) kam erst jetzt an
+    const sp = fooodieLanguage(this._h);           // the language of this person (chosen on another device) only arrived now
     if (sp !== FOOODIE_LANGUAGE) { FOOODIE_LANGUAGE = sp; this._rz = null; this._rcache = {}; this._fl = null; this._ts = 0; this._load(); fresh = true; }
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
     if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
@@ -638,7 +638,7 @@ class AppleFooodieCard extends HTMLElement {
     return this._daysChoice || this._c.days;
   }
   _period(delta, days) {
-    if (days) { this._daysChoice = days; try { localStorage.setItem("fooodie_days", String(days)); } catch (e) { /* egal */ } }
+    if (days) { this._daysChoice = days; try { localStorage.setItem("fooodie_days", String(days)); } catch (e) { /* never mind */ } }
     if (delta === 0) this._start = null;
     else if (delta) {
       const base = new Date((this._start || this._iso(new Date())) + "T12:00");
@@ -646,7 +646,7 @@ class AppleFooodieCard extends HTMLElement {
       this._start = this._iso(base) === this._iso(new Date()) ? null : this._iso(base);
     }
     this._pending = null; this._ts = 0; this._load();
-    this._fokus({ start: this._start, days: this._days(), date: null });
+    this._focus({ start: this._start, days: this._days(), date: null });
   }
   get _who() { return (this._h && this._h.user && this._h.user.name) || ""; }
   get _may() { return !!(this._plan && this._plan.voters.includes(this._who)); }
@@ -659,7 +659,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._c.direct) {
       const r = await fetch(`${this._c.direct}/api/${path}`, post ? { method: "POST", headers: { "Content-Type": "application/json", "X-Language": FOOODIE_LANGUAGE },
         body: JSON.stringify({ who: this._who, ...data }) } : { cache: "no-store", headers: { "X-Language": FOOODIE_LANGUAGE } });
-      let content = null; try { content = await r.json(); } catch (e) { /* leer */ }
+      let content = null; try { content = await r.json(); } catch (e) { /* empty */ }
       if (!r.ok) throw new Error((content && content.error) || T`App not responding (${r.status})`);
       return content;
     }
@@ -671,11 +671,11 @@ class AppleFooodieCard extends HTMLElement {
       service_data: sd, return_response: true });
     const a = (r && r.response) || {};
     let content = a.content;
-    if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* bleibt Text */ } }
+    if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     return content;
   }
-  // Dashboard-Karten: dieses Gerät gehört dieser Person (Schlüssel bekommt die Seitenleiste, wo HA sicher sagt, wer man ist)
+  // Dashboard cards: this device belongs to this person (the sidebar gets the key, where HA says for sure who you are)
   _withKey(path) {          // reading via rest_command (GET): send the device key (for "registered only")
     const k = this._personKey();
     return k ? `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(k)}` : path;
@@ -683,13 +683,13 @@ class AppleFooodieCard extends HTMLElement {
   _personKey() { try { return localStorage.getItem("fooodie_person:" + this._who) || undefined; } catch (e) { return undefined; } }
   async _deviceConfirm() {
     if (!this._who || this._deviceRuns) return;
-    this._deviceRuns = true;            // einmal je Sitzung: gilt der Schlüssel noch (gelöscht, ersetzt)? sonst neuer
+    this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
       const old = this._personKey() || "";
       const data = { old };
       if (!this._c.direct) {
-        // Dashboard-Karte: die HA-Anmeldung dieses Geräts mitschicken – die App fragt HA, wem sie gehört, und speichert sie nicht.
-        // So muss niemand erst die Seitenleiste öffnen.
+        // Dashboard card: send the HA login of this device along – the app asks HA whom it belongs to and does not store it.
+        // So nobody has to open the sidebar first.
         const auth = this._h && this._h.auth;
         if (!auth || !auth.data) return;
         if (auth.expired && auth.refreshAccessToken) await auth.refreshAccessToken();
@@ -698,9 +698,9 @@ class AppleFooodieCard extends HTMLElement {
       const r = await this._api("device", data);
       if (r && r.key && (!r.who || r.who === this._who)) {
         localStorage.setItem("fooodie_person:" + this._who, r.key);
-        if (r.key !== old && !this._c.direct) { this._rz = null; this._dataState = null; this._ts = 0; this._load(); }    // jetzt mit Rezepten & Ändern
+        if (r.key !== old && !this._c.direct) { this._rz = null; this._dataState = null; this._ts = 0; this._load(); }    // now with recipes & changing
       }
-    } catch (e) { /* nächstes Mal */ }
+    } catch (e) { /* next time */ }
   }
   async _load() {
     if (!this._h || this._loading) return;
@@ -708,9 +708,9 @@ class AppleFooodieCard extends HTMLElement {
     try {
       let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
         this._api("stock").catch(() => null)]);
-      if (s && s.pantry === false) v = null;      // Vorrat in den App-Einstellungen (HA) abgeschaltet
+      if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
       const state = JSON.stringify([p, s, v]);
-      const same = state === this._dataState && !this._error;      // nicht this._stand – das ist die Import-Fortschrittsanzeige
+      const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
       this._loading = false;
       if (!same) this._render();
@@ -727,7 +727,7 @@ class AppleFooodieCard extends HTMLElement {
     this._loading = false;
     this._render();
   }
-  // ---------- Wisch-Abstimmung: Karten, zu denen man noch nichts gesagt hat
+  // ---------- swipe vote: cards you have not said anything about yet
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
   async _trLoad(fresh) {
     const there = (this._status && this._status.languages) || [];
@@ -744,9 +744,9 @@ class AppleFooodieCard extends HTMLElement {
   }
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
-    if (this.shadowRoot.querySelector(".level").children.length) return;   // Fenster oder Kochmodus offen – nicht dazwischenfunken
+    if (this.shadowRoot.querySelector(".level").children.length) return;   // a dialog or the cooking mode is open – do not interfere
     let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
-    if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // inzwischen etwas anderes geöffnet
+    if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // something else was opened in the meantime
     const fresh = (r.cards || []).filter((k) => !(this._swipeSeen || new Set()).has(k.suggestion_id));
     if (fresh.length) this._show("swipe", { cards: r.cards, author: r.author });
   }
@@ -767,14 +767,14 @@ class AppleFooodieCard extends HTMLElement {
     this.shadowRoot.append(m); setTimeout(() => m.remove(), error ? 6000 : 3500);
   }
 
-  // ---------- Bilder: Seitenleiste und http-Dashboard direkt von der App, sonst (https) über HA als data:-URL
+  // ---------- pictures: sidebar and http dashboard directly from the app, otherwise (https) via HA as data: URL
   _image(id, el, large, v = 1) {
-    const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = Bildversion: neues Bild -> neue Adresse
+    const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = picture version: new picture -> new address
     if (this._c.direct) { el.src = `${this._c.direct}/image/${file}`; return; }
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }
-    const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};      // gleiches Bild nur einmal gleichzeitig holen
+    const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};      // fetch the same picture only once at a time
     if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
       .finally(() => { delete running[key]; });
     running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
@@ -785,7 +785,7 @@ class AppleFooodieCard extends HTMLElement {
     if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
     return null;
   }
-  // ⭐ 1–5: eigene Bewertung für ein Gericht an einem Tag (nochmal auf denselben Stern = zurücknehmen)
+  // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)
   _stars(recipeId, date, my, afterwards) {
     const w = this._el("div", "stars");
     for (let n = 1; n <= 5; n++) {
@@ -806,7 +806,7 @@ class AppleFooodieCard extends HTMLElement {
     return b;
   }
 
-  // Segment-Knöpfe im Glas-Stil statt <select>: liefert Element mit .wert, ruft beiAenderung(wert)
+  // segment buttons in glass style instead of <select>: returns an element with .value, calls onChange(value)
   _segment(options, value, atChange) {
     const at = this._el("div", "toggle");
     at.value = value;
@@ -821,7 +821,7 @@ class AppleFooodieCard extends HTMLElement {
   _el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   _button(text, fn, cls = "button") {
     const b = this._el("button", cls, text); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
-    if (text === "✕" || text === "–") b.setAttribute("aria-label", text === "✕" ? T("Close") : T("Minimize"));   // Symbol ohne Namen für Vorlesehilfen
+    if (text === "✕" || text === "–") b.setAttribute("aria-label", text === "✕" ? T("Close") : T("Minimize"));   // symbol without a name for screen readers
     return b;
   }
   _iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
@@ -835,7 +835,7 @@ class AppleFooodieCard extends HTMLElement {
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
-  // ---------- Hauptansicht
+  // ---------- main view
   _render() {
     if (this._view === "pantry" && !this._pantryOn()) this._view = "week";
     if (!this.shadowRoot) return;
@@ -887,9 +887,9 @@ class AppleFooodieCard extends HTMLElement {
       right.append(this._detailColumn(choice));
       grid.append(left, right);
       k.append(grid);
-      // Rechte Spalte klebt oben und scrollt für sich – nie höher als der sichtbare Bereich, sonst kommt man nicht ans Ende
+      // the right column sticks to the top and scrolls on its own – never higher than the visible area, otherwise you cannot reach the end
       right.dataset.date = String(this._pending);
-      const visibility = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.clientHeight, window.innerHeight) : window.innerHeight - 70;      // Karte scrollt selbst / ganze Seite scrollt (HA-Kopfleiste)
+      const visibility = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.clientHeight, window.innerHeight) : window.innerHeight - 70;      // the card scrolls itself / the whole page scrolls (HA header)
       right.style.maxHeight = Math.max(320, visibility - 32) + "px";
       k.scrollTop = memTop; right.scrollTop = memRight;
     } else {
@@ -898,7 +898,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._error) k.append(this._el("div", "small", T("Refresh failed: ") + this._error));
   }
 
-  // ---------- Fernseh-Ansicht der Planungsrunde: Woche groß als Kalender, gewählter Tag hervorgehoben, gewähltes Rezept groß
+  // ---------- TV view of the planning round: the week large as a calendar, chosen day highlighted, chosen recipe large
   _tvView(k) {
     const a = this._round || {};
     const days = this._plan.days;
@@ -945,9 +945,9 @@ class AppleFooodieCard extends HTMLElement {
     }
   }
 
-  // ---------- Steuerung der Planungsrunde (Seitenleiste)
+  // ---------- controlling the planning round (sidebar)
   get _roundActive() { return !!(this._status && this._status.round && this._status.round.active); }
-  _fokus(d) {
+  _focus(d) {
     if (!this._roundActive || this._c.size === "tv") return;
     Object.assign(this._status.round, d);
     this._api("round", d).catch(() => {});
@@ -961,11 +961,11 @@ class AppleFooodieCard extends HTMLElement {
     if (r) { this._status.round = r; this._render(); }
   }
 
-  // Kalender: nur die Woche im Überblick (fürs Dashboard). Antippen öffnet die Seitenleiste „Fooodie“.
+  // calendar: just the week at a glance (for the dashboard). Tapping opens the “Fooodie” sidebar.
   _calendar(k) {
     const header = this._el("div", "head");
     header.append(this._el("div", "title", T("Meal plan")));
-    const scan = this._scanButton();             // nur am Wand-Tablet
+    const scan = this._scanButton();             // only on the wall tablet
     if (scan) header.append(scan);
     if (!this._c.direct) header.append(this._button(T("Open ›"), () => this._sidebar(), "button"));
     k.append(header);
@@ -1009,12 +1009,12 @@ class AppleFooodieCard extends HTMLElement {
     if (compact) {
       if (!this._c.direct) strip.append(this._button(T("Whole week ›"), () => this._sidebar(), "button"));
     } else if (this._may) {
-      // Eine Glasleiste für alles: Planen | Werkzeuge | Hilfe – Hauptaktion farbig getönt statt eigener Knopf
+      // One glass bar for everything: plan | tools | help – main action tinted in colour instead of a button of its own
       const s = this._status || {};
       const bar = this._el("div", "tool");
       const group_name = () => { const g = this._el("div", "wk-group"); bar.append(g); return g; };
       const g1 = group_name();
-      if (this._roundActive) g1.append(this._wk("tv", T("End TV"), () => this._roundEnd(), "red"));   // „Am Fernseher planen“ entfernt
+      if (this._roundActive) g1.append(this._wk("tv", T("End TV"), () => this._roundEnd(), "red"));   // “plan on the TV” removed
       if ((this._view || "week") === "week" && this._plan.days.some((t) => t.suggestions.length))
         g1.append(this._wk("send", T("Send for vote"), () => this._pollSend()));
       if (!g1.children.length) g1.remove();
@@ -1028,13 +1028,13 @@ class AppleFooodieCard extends HTMLElement {
       if (this._status && this._status.configure && this._c.direct) { g3.append(this._wk("gear", "", () => this._show("settings"))); g3.lastChild.title = T("Settings"); }
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", "nur ansehen"));
-    // Wand-Tablet (Kiosk Satellite): leere Packung scannen -> Einkaufsliste (auch für den Kiosk-Benutzer, der sonst nur ansieht)
+    // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
     header.append(strip);
     return header;
   }
-  // Knopf der Glasleiste: Linien-Symbol (wie SF Symbols) + Text, optional farbig getönt
+  // button of the glass bar: line icon (like SF Symbols) + text, optionally tinted
   // EN/DE: switches at once – no saving, no page reload; remembered per person
   _languageButton() {
     // cycles through English, German and the languages the AI translated
@@ -1094,10 +1094,10 @@ class AppleFooodieCard extends HTMLElement {
     }, "blue"));
     return bar;
   }
-  // Scan-Taste des Plugins „Barcode Scanner“ – nur auf dem Wand-Tablet (Kiosk Satellite) und nur, wenn HA sie kennt
+  // scan button of the “Barcode Scanner” plugin – only on the wall tablet (Kiosk Satellite) and only if HA knows it
   _scanKey() {
     let kiosk = false;
-    try { kiosk = !!(window.kioskSatellite || (window.parent && window.parent.kioskSatellite)); } catch (e) { /* anderer Ursprung */ }
+    try { kiosk = !!(window.kioskSatellite || (window.parent && window.parent.kioskSatellite)); } catch (e) { /* other origin */ }
     if (!kiosk || !this._h || !this._h.states || !this._h.callService) return null;
     return Object.keys(this._h.states).find((id) => /^button\..*barcode_scanner_scan_barcode$/.test(id)) || null;
   }
@@ -1120,14 +1120,14 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _click(t) {
-    this._fokus({ date: t.date, recipe_id: null });
+    this._focus({ date: t.date, recipe_id: null });
     if (!t.suggestions.length && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
     this._render();
   }
 
-  // Großes Bild für den ersten Tag (meist heute)
+  // large picture for the first day (mostly today)
   _hero(t, active) {
     const [name, date] = this._dayName(t.date);
     const box = this._el("div", "day");
@@ -1187,14 +1187,14 @@ class AppleFooodieCard extends HTMLElement {
     return box;
   }
 
-  // Datumsplakette wie im Kalender: Wochentag klein, Tag groß
+  // date badge like in the calendar: weekday small, day large
   _badge(iso) {
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
     const p = this._el("div", "badge" + (iso === h ? " today" : ""));
     p.append(this._el("span", null, iso === h ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" }).replace(".", "")), this._el("b", null, String(d.getDate())));
     return p;
   }
-  // Wer dafür ist – farbige Runden mit Anfangsbuchstaben (⭐ = unbedingt)
+  // who is in favour – coloured circles with initials (⭐ = must)
   _avatars(g) {
     const w = this._el("span", "avatars");
     const colors = ["#0A84FF", "#FF375F", "#30D158", "#FF9F0A", "#BF5AF2", "#64D2FF", "#FFD60A"];
@@ -1209,11 +1209,11 @@ class AppleFooodieCard extends HTMLElement {
     }
     return w;
   }
-  // Profilbilder aus HA (Personen): Name der Person = Name in „waehler“ (oder gleicher Vorname). Ohne Bild bleibt der farbige Kreis.
+  // profile pictures from HA (people): name of the person = name in “voters” (or the same first name). Without a picture the coloured circle stays.
   _photos() {
     if (this._photoCache && Date.now() - this._photoTs < 60000) return this._photoCache;
     let st = this._h && this._h.states;
-    if (!st) { try { const ha = window.parent && window.parent !== window && window.parent.document.querySelector("home-assistant"); st = ha && ha.hass && ha.hass.states; } catch (e) { /* anderer Ursprung */ } }
+    if (!st) { try { const ha = window.parent && window.parent !== window && window.parent.document.querySelector("home-assistant"); st = ha && ha.hass && ha.hass.states; } catch (e) { /* other origin */ } }
     const m = {};
     if (st) {
       const people = Object.values(st).filter((x) => x.entity_id.startsWith("person.") && x.attributes.entity_picture);
@@ -1233,7 +1233,7 @@ class AppleFooodieCard extends HTMLElement {
     return null;
   }
 
-  // Rechte Spalte (breit): Gericht des gewählten Tages mit Zutaten und Abstimmung
+  // right column (wide): dish of the chosen day with ingredients and vote
   _detailColumn(t) {
     const d = this._el("div", "detail");
     const [name, date] = this._dayName(t.date);
@@ -1300,7 +1300,7 @@ class AppleFooodieCard extends HTMLElement {
         ? this._button(T("📌 fixed – release"), () => this._run(() => this._api("suggestion/fixed", { id: v.id, fixed: false })), "button small fixed on")
         : this._button(T("📌 Fix"), () => this._run(() => this._api("suggestion/fixed", { id: v.id })), "button small fixed"));
       if (this._admin) {
-        // einzelnen Vorschlag löschen – zweimal tippen statt Browser-Dialog (Kiosk-Apps unterdrücken Dialoge)
+        // delete a single suggestion – tap twice instead of a browser dialog (kiosk apps suppress dialogs)
         let sharp = null;
         const away = this._button(T("🗑 Delete"), async () => {
           if (!sharp) {
@@ -1318,7 +1318,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     const act = (t.suggestions.find((v) => v.id === t.winner) || {}).activity;
     if (!act) d.append(...this._menu(t));
-    // Handy (aufgeklappt): Kochmodus direkt – wie in der rechten Spalte am Tablet
+    // phone (expanded): cooking mode directly – like in the right column on the tablet
     const winner = t.suggestions.find((v) => v.id === t.winner);
     if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), async () => {
       const rz = this._rcache[winner.recipe_id] || await this._run(() => this._api(`recipe/${winner.recipe_id}`), false);
@@ -1327,7 +1327,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
     if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
     if (this._admin && t.suggestions.length) {
-      // zweimal tippen statt Browser-Dialog (den unterdrücken manche Kiosk-Apps – dann ging der Knopf nie)
+      // tap twice instead of a browser dialog (some kiosk apps suppress it – then the button never worked)
       let sharp = null;
       const empty = this._button(T("🗑 Remove from plan"), async () => {
         const [name] = this._dayName(t.date);
@@ -1351,7 +1351,7 @@ class AppleFooodieCard extends HTMLElement {
     return d;
   }
 
-  // „Gekocht“: zieht die Zutaten des Gerichts vom Vorrat ab (nur heute oder vergangene Tage, nur wenn Vorrat geführt wird)
+  // “Cooked”: subtracts the ingredients of the dish from the pantry (only today or past days, only if a pantry is kept)
   // Menu: starter, sides, dessert for the day's dish – a recipe or free text ("rice")
   _menu(t) {
     const gg = t.courses || [];
@@ -1409,7 +1409,7 @@ class AppleFooodieCard extends HTMLElement {
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") free.click(); });
     render_view(); search.focus();
   }
-  _courseDay(iso) {         // „heute“ bzw. „Dienstag, 2.12.“ für den Titel des Gang-Fensters (nicht _tagName: das liefert [Name, Datum])
+  _courseDay(iso) {         // “today” or “Tuesday, 2.12.” for the title of the course dialog (not _dayName: that returns [name, date])
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
     return iso === h ? T("today") : d.toLocaleDateString(fooodieLocale(), { weekday: "long", day: "numeric", month: "numeric" });
   }
@@ -1424,7 +1424,7 @@ class AppleFooodieCard extends HTMLElement {
     }, "button wide");
   }
 
-  // Zeitraum: blättern und Länge wählen
+  // period: page through and choose the length
   _tsBar() {
     const z = this._el("div", "timeline");
     const days = this._plan.days;
@@ -1439,7 +1439,7 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
 
-  // ---------- Rezepte-Seite: alle Rezepte zum Stöbern, zuletzt gekocht, direkt für den Plan vorschlagen
+  // ---------- recipes page: all recipes to browse, last cooked, suggest directly for the plan
   _recipesView() {
     const w = this._el("div", "recipe-page");
     const z = this._el("div", "row");
@@ -1474,7 +1474,7 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   _tile(r) {
-    // (Antippen öffnet das Rezept – _f_rezept spiegelt es an den Fernseher)
+    // (tapping opens the recipe – it is mirrored to the TV)
     const k = this._el("div", "tile new");
     const top = this._el("button", "tile-button");
     const image = this._imageBox(r, "tile-image");
@@ -1531,8 +1531,8 @@ class AppleFooodieCard extends HTMLElement {
     return w;
   }
 
-  // ---------- Rezepte filtern (Hinzufügen, Plan selbst machen, Rezepte-Seite)
-  // Suchtext versteht „kein Fleisch“/„vegetarisch“ und „ohne Pilze“; sucht in Titel und Zutaten.
+  // ---------- filtering recipes (adding, making the plan yourself, recipes page)
+  // the search text understands “kein Fleisch”/“vegetarisch” and “ohne Pilze”; searches title and ingredients.
   _searchUnderstand(text) {
     let t = ` ${(text || "").toLowerCase()} `;
     const res = { veggie: false, withoutFish: false, without: [], terms: [], understood: [] };
@@ -1540,7 +1540,7 @@ class AppleFooodieCard extends HTMLElement {
     if (veg.test(t)) { res.veggie = true; res.understood.push(T("without meat")); t = t.replace(veg, " "); }
     if (/\s(?:vegetarisch|veggie|vegan)/.test(` ${(text || "").toLowerCase()}`)) res.withoutFish = true;
     t = t.replace(/\s(?:kein|keine|keinen|ohne)\s+([^\s,]+)/g, (_, w) => {
-      if (w === "fish") res.withoutFish = true; else res.without.push(w.length > 4 ? w.replace(/(en|n|e)$/, "") : w);      // „Pilze“ -> „pilz“, „Reis“ bleibt
+      if (w === "fish") res.withoutFish = true; else res.without.push(w.length > 4 ? w.replace(/(en|n|e)$/, "") : w);      // “Pilze” -> “pilz”, “Reis” stays
       res.understood.push("ohne " + w); return " ";
     });
     res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
@@ -1550,13 +1550,13 @@ class AppleFooodieCard extends HTMLElement {
     return new Set(["mit", "und", "oder", "für", "rezept", "rezepte", "heute", "morgen", "bitte", "mal", "was", "etwas", "anderes", "andere",
       "gericht", "essen", "lust", "auf", "mir", "wir", "uns", "mag", "gerne", "gern", "lieber", "eher", "wieder", "schon", "zu", "sehr", "nicht", "kein", "keine"]);
   }
-  // Filter kommen vom Server (Admins verwalten sie in den Einstellungen, die KI ordnet eigene Filter zu)
+  // filters come from the server (admins manage them in the settings, the AI assigns own filters)
   async _filterLoad(fresh) {
     if (!this._fl || fresh || Date.now() - this._flTs > 60e3) { this._fl = (await this._api("filter")).filter; this._flTs = Date.now(); }
     return this._fl;
   }
-  // -> { el, anwenden(liste, suchtext) -> {liste, hinweis, worte, aktiv}, aus() }
-  // merkName: Auswahl pro Person merken (Rezepte-Seite); ohne: jedes Mal mit den vorausgewählten Filtern beginnen
+  // -> { el, apply(items, search text) -> {items, hint, words, active}, off() }
+  // memName: remember the choice per person (recipes page); without: start with the preselected filters every time
   _filterBar(memName, withPreselection, atChange) {
     let defs = [];
     let isOn = new Set();
@@ -1579,14 +1579,14 @@ class AppleFooodieCard extends HTMLElement {
         el.append(buttons[f.id]);
       }
       paint(); atChange();
-    }).catch(() => { /* ohne Filter weiter */ });
+    }).catch(() => { /* continue without filters */ });
     const apply_now = (items, text) => {
       const q = this._searchUnderstand(text);
       const has = (r, w) => r.title.toLowerCase().includes(w) || (r.zt || "").includes(w);
       let l = items.filter((r) => [...isOn].every((id) => (r.f || []).includes(id))
         && (!q.veggie || !r.meat) && (!q.withoutFish || r.meat !== "fish")
         && q.without.every((w) => !has(r, w)) && q.terms.every((w) => has(r, w)));
-      if (q.terms.length) {          // Treffer im Titel zuerst, dann nur in den Zutaten
+      if (q.terms.length) {          // hits in the title first, then only in the ingredients
         const inTitle = (r) => q.terms.every((w) => r.title.toLowerCase().includes(w));
         l = [...l.filter(inTitle), ...l.filter((r) => !inTitle(r))];
       }
@@ -1601,27 +1601,27 @@ class AppleFooodieCard extends HTMLElement {
     return { el, apply_now, off };
   }
 
-  // ---------- Kochmodus: Vollbild, ein Schritt pro Seite, Timer, Bildschirm bleibt an
-  // Zwischenüberschrift in der Zutatenliste („## Für die Rösti“) -> Text, sonst null
+  // ---------- cooking mode: full screen, one step per page, timer, screen stays on
+  // subheading in the ingredient list (“## Für die Rösti”) -> text, otherwise null
   _about(z) { const m = /^\s*##\s*(.+)$/.exec(z || ""); return m ? m[1] : null; }
-  // Zutatenzeile als <li>: Überschriften als eigene Zeile ohne Punkt, sonst skaliert
+  // ingredient line as <li>: headings as their own line without a dot, otherwise scaled
   _zLi(z, f, css_class) {
     const u = this._about(z);
     return u ? this._el("li", "i-group", u) : this._el("li", css_class || null, this._scale(z, f));
   }
-  // ---------- Portionen: Mengen am Zeilenanfang umrechnen („2 EL“, „½ Bund“, „2-3 Zwiebeln“, „1,5 l“)
+  // ---------- servings: convert amounts at the start of the line (“2 EL”, “½ Bund”, “2-3 Zwiebeln”, “1,5 l”)
   _scale(line, f) {
     const same = !f || Math.abs(f - 1) < 1e-9;
-    if (same && !/^\s*(?:ca\.\s*)?\d+\.\d/i.test(line)) return line;      // ungeändert – außer „0.5 Bund“ aus dem Import: deutsch als „½ Bund“
+    if (same && !/^\s*(?:ca\.\s*)?\d+\.\d/i.test(line)) return line;      // unchanged – except “0.5 Bund” from the import: in German as “½ Bund”
     if (same) f = 1;
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
-    // gemischte Brüche („1 1/2“) vor einfachen Zahlen; „ca.“/„etwa“ davor bleibt stehen
+    // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis)\\s*" + number + ")?", "i"));
     if (!m) return line;
     const value = (t) => {
       t = t.trim();
-      if (/^\d{1,3}\.\d{3}$/.test(t)) t = t.replace(".", "");      // „1.000 g“ = tausend
+      if (/^\d{1,3}\.\d{3}$/.test(t)) t = t.replace(".", "");      // “1.000 g” = a thousand
       t = t.replace(",", ".");
       const mm = t.match(/^(\d+)\s*([½⅓⅔¼¾⅛])$/); if (mm) return Number(mm[1]) + BR[mm[2]];
       const gb = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/); if (gb) return Number(gb[1]) + Number(gb[2]) / Number(gb[3]);
@@ -1658,7 +1658,7 @@ class AppleFooodieCard extends HTMLElement {
     return (this._servings[r.id] || r.servings || 4) / (r.servings || 4);
   }
 
-  // Notizen (Kommentare) zum Rezept: Liste + Eingabe. schritt = Index oder null (ganzes Rezept)
+  // notes (comments) on the recipe: list + input. step = index or null (whole recipe)
   _notes(r, step, afterSave) {
     const w = this._el("div", "notes");
     const items = (r.comments || []).filter((k) => (step === undefined ? true : (k.step ?? null) === step));
@@ -1685,11 +1685,11 @@ class AppleFooodieCard extends HTMLElement {
     return w;
   }
 
-  // ---------- Kochmodus: Vollbild, Schritt für Schritt, Zutaten je Schritt, Portionen, Notizen, Timer
-  // Bildschirm im Kochmodus anlassen – auf jedem Gerät:
-  // Wake-Lock (Chrome, Edge, Safari ab iOS 16.4, Android) und nach dem Zurückkehren in die App neu anfordern
-  // (der Browser gibt die Sperre beim Wechseln ab); wo es das nicht gibt (ältere iPads, manche App-Ansichten):
-  // stummes Mini-Video in Endlosschleife, das hält den Bildschirm ebenfalls wach.
+  // ---------- cooking mode: full screen, step by step, ingredients per step, servings, notes, timer
+  // keep the screen on in cooking mode – on every device:
+  // wake lock (Chrome, Edge, Safari from iOS 16.4, Android) and request it again after returning to the app
+  // (the browser releases the lock when switching); where that does not exist (older iPads, some app views):
+  // a silent mini video in an endless loop also keeps the screen awake.
   _awakeOn(k) {
     this._awakeOff();
     this._awake = true;
@@ -1700,7 +1700,7 @@ class AppleFooodieCard extends HTMLElement {
           if (!this._lock || this._lock.released) this._lock = await navigator.wakeLock.request("screen");
           return;
         }
-      } catch (x) { /* abgelehnt -> Ersatz */ }
+      } catch (x) { /* refused -> fallback */ }
       if (!this._awakeVideo) {
         const v = document.createElement("video");
         v.muted = true; v.loop = true; v.playsInline = true;
@@ -1710,30 +1710,30 @@ class AppleFooodieCard extends HTMLElement {
         this.shadowRoot.append(v);
         this._awakeVideo = v;
       }
-      if (this._awakeVideo.paused) this._awakeVideo.play().catch(() => { /* klappt beim nächsten Antippen */ });
+      if (this._awakeVideo.paused) this._awakeVideo.play().catch(() => { /* works on the next tap */ });
     };
     this._awakeFetch = grab;
     document.addEventListener("visibilitychange", grab);
-    k.addEventListener("pointerdown", grab);      // iOS erlaubt manches erst nach einer Berührung
+    k.addEventListener("pointerdown", grab);      // iOS allows some things only after a touch
     grab();
   }
   _awakeOff() {
     this._awake = false;
     if (this._awakeFetch) document.removeEventListener("visibilitychange", this._awakeFetch);
-    try { if (this._lock) this._lock.release(); } catch (x) { /* egal */ }
+    try { if (this._lock) this._lock.release(); } catch (x) { /* never mind */ }
     this._lock = null;
     if (this._awakeVideo) { this._awakeVideo.pause(); this._awakeVideo.remove(); this._awakeVideo = null; }
   }
   async _cooking_mode(r0, date) {
     this._to();
     let r = r0;
-    try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* mit dem nehmen, was da ist */ }
+    try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
     const e = this.shadowRoot.querySelector(".level");
     const k = this._el("div", "cook");
     e.replaceChildren(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
     this._awakeOn(k);
-    // Seite dahinter festhalten, solange der Kochmodus offen ist (sonst scrollt man am iPad den Plan mit)
+    // hold the page behind while the cooking mode is open (otherwise the plan scrolls along on the iPad)
     const roots = [document.documentElement, document.body];
     const previous = roots.map((w) => w.style.overflow);
     roots.forEach((w) => { w.style.overflow = "hidden"; });
@@ -1744,7 +1744,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     const keyBtn = (ev) => {
       const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
-      if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // beim Tippen einer Notiz nicht blättern
+      if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // do not page while typing a note
       if (ev.key === "ArrowRight" || ev.key === "PageDown") { ev.preventDefault(); go_to(1); }
       if (ev.key === "ArrowLeft" || ev.key === "PageUp") { ev.preventDefault(); go_to(-1); }
       if (ev.key === "Escape") { ev.preventDefault(); end_date(); }
@@ -1762,7 +1762,7 @@ class AppleFooodieCard extends HTMLElement {
         rest -= 1; reveal();
         if (rest <= 0) {
           clearInterval(clock); button.textContent = T("⏰ Time's up!"); button.classList.add("alarm");
-          try { const a = new AudioContext(); for (let t = 0; t < 3; t++) { const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(a.currentTime + t * 0.5); o.stop(a.currentTime + t * 0.5 + 0.25); } } catch (x) { /* ohne Ton */ }
+          try { const a = new AudioContext(); for (let t = 0; t < 3; t++) { const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(a.currentTime + t * 0.5); o.stop(a.currentTime + t * 0.5 + 0.25); } } catch (x) { /* without sound */ }
         }
       }, 1000);
     };
@@ -1778,7 +1778,7 @@ class AppleFooodieCard extends HTMLElement {
         bk.title = T("Show or hide recipe and step pictures");
         header.append(bk);
       }
-      // Quer drehen ohne das Handy zu drehen (für gesperrte Bildschirmdrehung) – nur auf schmalen Bildschirmen sichtbar
+      // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
       k.classList.toggle("rotated", landscape);
       const qk = this._button(landscape ? T("⟲ Portrait") : T("⟳ Landscape"), () => { this._mem("cook_landscape", !landscape); draw(); }, "button c-rotate" + (landscape ? " on" : ""));
@@ -1789,7 +1789,7 @@ class AppleFooodieCard extends HTMLElement {
       for (let j = 0; j < n; j++) strip.append(this._el("i", j < i ? "done" : j === i ? "now" : ""));
       k.append(strip);
       const middle = this._el("div", "c-middle");
-      // Zutaten: für diesen Schritt (oder alle, der aktuelle Schritt hervorgehoben)
+      // ingredients: for this step (or all, with the current step highlighted)
       const box = this._el("div", "c-ingr");
       const here = i < n ? mapping[i] || [] : [];
       if (allIngredients || i >= n) {
@@ -1807,7 +1807,7 @@ class AppleFooodieCard extends HTMLElement {
       const sheet = this._el("div", "c-sheet");
       if (i < n) {
         sheet.append(this._el("div", "c-number", T`Step ${i + 1} of ${n}`));
-        // Nur echte Schrittbilder – das Rezeptfoto (fertiges Gericht) gehört nicht zu einem Schritt, es kommt erst am Ende
+        // only real step pictures – the recipe photo (finished dish) does not belong to a step, it comes at the end
         const sb = this._remembered("cook_images", true) && this._stepImage(r, i, false);
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
@@ -1839,7 +1839,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       middle.append(sheet);
       k.append(middle);
-      // Nebeneinander (Tablet, PC, Handy quer): Schrittbild unter die Zutaten links – dort ist Platz, der Text rechts drückt es nicht klein
+      // side by side (tablet, PC, phone in landscape): step picture below the ingredients on the left – there is room, the text on the right does not squeeze it
       const sbx = sheet.querySelector(":scope > .s-image");
       if (sbx && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
       const bottom = this._el("div", "c-bottom");
@@ -1851,9 +1851,9 @@ class AppleFooodieCard extends HTMLElement {
     draw();
   }
 
-  // ---------- Vorrat
+  // ---------- pantry
   _pantryView() {
-    // Vorrat – neu gestaltet: Überblick oben, Haltbarkeit als Farbbalken, Regale nach Abteilung als Glaskacheln
+    // pantry: overview at the top, shelf life as a colour bar, shelves by section as glass tiles
     const w = this._el("div", "vr");
     const v = this._pantry;
     if (!v) { w.append(this._el("div", "hint", T("Pantry not reachable."))); return w; }
@@ -1861,7 +1861,7 @@ class AppleFooodieCard extends HTMLElement {
     const low = all.filter((g) => g.low);
     const filter = this._vfilter || "all";
 
-    // 1) Überblick: drei Glaszahlen, gleichzeitig Filter
+    // 1) overview: three glass numbers, at the same time filters
     const header = this._el("div", "vr-head");
     const number = (kind, value, text, color) => {
       const k = this._el("button", "vr-number" + (filter === kind ? " on" : "")); k.style.setProperty("--vf", color);
@@ -1874,7 +1874,7 @@ class AppleFooodieCard extends HTMLElement {
       number("low", low.length, low.length === 1 ? T("is running low") : T("are running low"), "#FF453A"));
     w.append(header);
 
-    // 2) Aktionen
+    // 2) actions
     if (this._may) {
       const ak = this._el("div", "vr-actions");
       const large = this._button("", () => this._show("scan", { mode: "rein" }), "vr-scan");
@@ -1885,7 +1885,7 @@ class AppleFooodieCard extends HTMLElement {
       w.append(ak);
     }
 
-    // 3) Unbekannte Strichcodes vom Wand-Tablet benennen
+    // 3) name unknown barcodes from the wall tablet
     if (this._may && (v.unknown || []).length) {
       const b = this._el("div", "vr-hint");
       b.append(this._el("b", null, T("Unknown barcodes from the scanner")));
@@ -1905,14 +1905,14 @@ class AppleFooodieCard extends HTMLElement {
       w.append(b);
     }
 
-    // 4) Läuft bald ab: waagerechtes Regal, Antippen zeigt passende Rezepte
+    // 4) expires soon: horizontal shelf, tapping shows matching recipes
     if (soon.length && filter !== "low") {
       w.append(this._el("div", "vr-title", T("Use up soon")));
       const rowEl = this._el("div", "vr-soon");
       for (const x of soon) {
         const c = this._el("button", "vr-soon-k"); c.style.setProperty("--vf", this._vColor(x.days));
         c.append(this._el("b", null, x.days < 0 ? "!" : String(x.days)), this._el("span", "vr-bn", x.name),
-          this._el("small", null, x.days < 0 ? "expired" : x.days === 0 ? T("today") : x.days === 1 ? T("tomorrow") : T`${x.days} days left`));
+          this._el("small", null, x.days < 0 ? T("expired!") : x.days === 0 ? T("today") : x.days === 1 ? T("tomorrow") : T`${x.days} days left`));
         c.addEventListener("click", () => this._show("soon", { ingredient: x.ingredient, name: x.name }));
         rowEl.append(c);
       }
@@ -1926,11 +1926,11 @@ class AppleFooodieCard extends HTMLElement {
       w.append(l); return w;
     }
 
-    // 5) Suche
+    // 5) search
     const term = Object.assign(this._el("input", "input vr-search"), { placeholder: T("🔍  Search the pantry …"), value: this._vsuche || "" });
     w.append(term);
 
-    // 6) Regale nach Abteilung
+    // 6) shelves by section
     let items = all;
     if (filter === "low") items = low;
     if (filter === "soon") { const z = new Set(soon.map((x) => x.ingredient)); items = all.filter((g) => z.has(g.ingredient) || (g.earliest !== null && g.earliest <= 3)); }
@@ -1977,7 +1977,7 @@ class AppleFooodieCard extends HTMLElement {
     if (g.low) top.append(this._el("span", "vr-brand", "low"));
     const amount = this._el("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : "empty");
     if (g.packages.length > 1) amount.append(this._el("small", null, T` · ${g.packages.length} packages`));
-    // Haltbarkeit: Balken leert sich in 14 Tagen, Farbe von grün nach rot
+    // shelf life: the bar empties in 14 days, colour from green to red
     const halt = this._el("div", "vr-keep");
     const bal = this._el("i"); bal.style.width = t === null ? "100%" : `${Math.max(4, Math.min(100, (t / 14) * 100))}%`;
     halt.append(bal);
@@ -2007,7 +2007,7 @@ class AppleFooodieCard extends HTMLElement {
       try {
         const codes = await new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] }).detect(image);
         if (codes.length) return codes[0].rawValue;
-      } catch (e) { /* weiter mit ZXing */ }
+      } catch (e) { /* continue with ZXing */ }
     }
     if (!window.ZXing) {
       await new Promise((ok, f) => { const sc = document.createElement("script"); sc.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"; sc.integrity = "sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB"; sc.crossOrigin = "anonymous"; sc.onload = ok; sc.onerror = () => f(new Error(T("Barcode reader could not be loaded"))); document.head.append(sc); });
@@ -2128,7 +2128,7 @@ class AppleFooodieCard extends HTMLElement {
     const ok = await this._run(() => this._api("plan/move", { author, after }));
     if (ok) { this._to(); this._pending = after; this._render(); this._message(swapped ? T("Days swapped") : T("Moved")); }
   }
-  // Am PC: Gericht auf einen anderen Tag ziehen
+  // on the PC: drag a dish to another day
   _draggable(el, t) {
     if (!this._may || this._c.size === "tv" || this._c.size === "calendar") return;
     if (t.suggestions.length) {
@@ -2150,7 +2150,7 @@ class AppleFooodieCard extends HTMLElement {
     if (r) this._message(T`AI plan: ${r.days.length} days filled` + ((r.hints || []).length ? " – " + r.hints.map((h) => h.text).join("; ") : ""));
   }
 
-  // ---------- Ebenen (Fenster über der Karte)
+  // ---------- levels (dialogs above the card)
   async _recipes(all) {
     if (!this._rz || all || Date.now() - this._rzTs > 60e3) { this._rz = (await this._api("recipes")).recipes; this._rzTs = Date.now(); }
     return this._rz;
@@ -2159,7 +2159,7 @@ class AppleFooodieCard extends HTMLElement {
     this._swipeOpen = false;
     this.shadowRoot.querySelector(".level").replaceChildren(); clearInterval(this._poll);
     if (!this._back) clearInterval(this._ipoll);
-    if (this._roundActive && this._status.round.recipe_id) this._fokus({ recipe_id: null });
+    if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
   }
   _window(title, o = {}) {
     const e = this.shadowRoot.querySelector(".level"); e.replaceChildren();
@@ -2174,13 +2174,13 @@ class AppleFooodieCard extends HTMLElement {
     f.append(k, content); hg.append(f); e.append(hg);
     return content;
   }
-  // iPad/iPhone: Wischen im Fenster nie an die Seite dahinter weitergeben. Gescrollt wird nur ein Bereich, der in die
-  // Wischrichtung noch Platz hat (Liste, Filterleiste quer); am Anfang/Ende oder außerhalb wird die Bewegung geschluckt.
+  // iPad/iPhone: never pass swiping in a dialog on to the page behind. Only an area that still has room in the
+  // swipe direction scrolls (list, filter bar sideways); at the start/end or outside, the movement is swallowed.
   _scrollLock(hg) {
     let x0 = 0, y0 = 0;
     hg.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
     hg.addEventListener("touchmove", (e) => {
-      if (e.touches.length > 1) return;                       // Zoomen mit zwei Fingern nicht stören
+      if (e.touches.length > 1) return;                       // do not disturb two-finger zoom
       const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
       const landscape = Math.abs(dx) > Math.abs(dy);
       for (let el of e.composedPath()) {
@@ -2197,7 +2197,7 @@ class AppleFooodieCard extends HTMLElement {
       if (e.cancelable) e.preventDefault();
     }, { passive: false });
   }
-  // Fenster (Import) klein machen: läuft weiter, unten rechts als Pille mit Fortschritt; Antippen holt es zurück
+  // minimise a dialog (import): it keeps running, bottom right as a pill with progress; tapping brings it back
   _minimize(hg, title) {
     const h = this.shadowRoot.querySelector(".back");
     h.replaceChildren();
@@ -2222,7 +2222,7 @@ class AppleFooodieCard extends HTMLElement {
     this.shadowRoot.querySelector(".back").replaceChildren();
     if (this.shadowRoot.querySelector(".level .import")) this._to();
   }
-  // Fortschrittsbalken: setze(prozent, text). Zwischen den Abfragen schleicht er langsam weiter, damit man sieht, dass es läuft.
+  // progress bar: put(percent, text). Between the requests it creeps on slowly so that you see it is running.
   _meter() {
     const el = this._el("div", "f-bar");
     const spur = this._el("div", "f-track"); const fill_up = this._el("div", "f-fill"); spur.append(fill_up);
@@ -2232,8 +2232,8 @@ class AppleFooodieCard extends HTMLElement {
     let was = false;
     const t = setInterval(() => {
       if (el.isConnected) was = true;
-      else if (was && !el.parentNode) { clearInterval(t); return; }      // Fenster zu: aufhören (minimiert hängt er noch im DOM)
-      if (target > 0 && target < 100 && now < Math.min(target + 12, 97)) { now += 0.4; paint(); }      // 0 = noch nicht gestartet: steht still
+      else if (was && !el.parentNode) { clearInterval(t); return; }      // dialog closed: stop (minimised it is still in the DOM)
+      if (target > 0 && target < 100 && now < Math.min(target + 12, 97)) { now += 0.4; paint(); }      // 0 = not started yet: stands still
     }, 500);
     return { el, put: (p, text, error) => {
       target = p; now = Math.max(now, p); if (p >= 100) clearInterval(t); paint();
@@ -2262,7 +2262,7 @@ class AppleFooodieCard extends HTMLElement {
       c.addEventListener("change", () => { sameFixed = c.checked; });
       l.append(c, this._el("span", "small", T("📌 Fix right away (admin – no vote)"))); f.append(l);
     }
-    // 🤖 Die KI sucht ein anderes Gericht aus – „Warum?“ gilt dabei als Wunsch („Kein Fleisch“, „zu aufwendig“) und sie lernt daraus
+    // 🤖 the AI picks another dish – “Why?” counts as a wish (“No meat”, “too elaborate”) and it learns from it
     f.append(this._button(change ? T("🤖 AI: suggest something else") : T("🤖 AI: suggest a dish"), async () => {
       const reason = (note.value.trim() || this._searchUnderstand(term.value).understood.join(", ")) || null;
       const r = await this._run(() => this._api("plan/ai_day", { date, reason, fixed: sameFixed }));
@@ -2281,7 +2281,7 @@ class AppleFooodieCard extends HTMLElement {
       });
       if (ok) { this._pending = date; this._to(); this._render(); }
     };
-    // Aktivitäten (Reste, Essen gehen …) mit einem Tipp eintragen
+    // enter activities (leftovers, eating out …) with one tap
     const actRow = this._el("div", "row act-choice"); f.append(actRow);
     this._api("activities").then((x) => {
       for (const ak of x.activities || []) {
@@ -2310,7 +2310,7 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _f_manual() {
-    // Auswahl bleibt erhalten, während man zwischen Plan und Rezeptauswahl wechselt
+    // the selection stays while switching between plan and recipe choice
     if (!this._manual || this._manual.start !== this._plan.days[0].date) this._manual = { start: this._plan.days[0].date, choice: {} };
     const choice = this._manual.choice;
     const f = this._window(T("Make the plan yourself"));
@@ -2369,11 +2369,11 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _f_import() {
-    if (this._back) return this._restore();     // läuft schon ein Import: den zurückholen
+    if (this._back) return this._restore();     // an import is already running: bring it back
     const f = this._window(T("Import recipe"), { minimize: true });
     f.classList.add("import");
     this._lastState = null;
-    // Link-Feld: einzeilig, wächst mit; „▾“ klappt es für viele Links auf (dann ein Link pro Zeile, Enter = neue Zeile)
+    // link field: one line, grows with the text; “▾” expands it for many links (then one link per line, Enter = new line)
     const url = this._el("textarea", "input link-field"); url.rows = 1; url.spellcheck = false;
     url.placeholder = T("Paste a recipe link"); url.title = T("Separate several links with spaces, or use ▾ for one per line");
     let openEl = false;
@@ -2397,7 +2397,7 @@ class AppleFooodieCard extends HTMLElement {
     f.append(lz);
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
-    // Fotos (Kochbuch) und PDFs – Hochladen nur in der Seitenleiste (über das Dashboard wären die Dateien zu groß)
+    // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
     let files = [];
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
@@ -2416,7 +2416,7 @@ class AppleFooodieCard extends HTMLElement {
     f.append(fz);
     f.append(self);
     const off = this._el("div"); f.append(off);
-    // Enter startet; aufgeklappt gibt Enter eine neue Zeile (Starten dann mit Strg+Enter oder dem Knopf)
+    // Enter starts; expanded, Enter gives a new line (then start with Ctrl+Enter or the button)
     url.addEventListener("keydown", (e) => { if (e.key === "Enter" && (!openEl || e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } });
     url.focus();
     const start = async (anyway = false) => {
@@ -2466,7 +2466,7 @@ class AppleFooodieCard extends HTMLElement {
     this._bookmarkBox(f, false);
   }
 
-  // Mehrere Links: nacheinander importieren und direkt übernehmen, Fortschritt pro Link
+  // several links: import one after the other and take them over directly, progress per link
   async _batchImport(left, off, go) {
     go.disabled = true;
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false }), false);
@@ -2475,7 +2475,7 @@ class AppleFooodieCard extends HTMLElement {
     off.replaceChildren(this._el("h4", null, T`${left.length} links`), this._importBar.el);
     this._state(1, T`0 of ${r.jobs.length} done`);
     const items = this._el("div", "list"); off.append(items);
-    for (const n of r.already_there) items.append(this._el("div", "small", `↺ schon vorhanden: ${n}`));
+    for (const n of r.already_there) items.append(this._el("div", "small", "↺ " + T`Already there: “${n}”`));
     for (const f of r.error) items.append(this._el("div", "small", `✗ ${f}`));
     const lines = {};
     for (const j of r.jobs) { lines[j] = this._el("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
@@ -2497,13 +2497,13 @@ class AppleFooodieCard extends HTMLElement {
         clearInterval(this._ipoll); go.disabled = false; this._rz = null;
         const all = ok === r.jobs.length && !r.error.length;
         this._message(all ? T`All ${ok} recipes imported` : T`${ok} of ${r.jobs.length} recipes imported`);
-        if (all) this._importTo();   // bei Fehlern offen lassen, damit man sieht, welcher Link nicht ging
+        if (all) this._importTo();   // leave it open on errors so that you see which link did not work
         this._ts = 0; this._load();
       }
     }, 2500);
   }
 
-  // Foto verkleinern (max. 2400 px, JPEG) bzw. PDF unverändert -> {name, daten: base64}
+  // shrink a photo (max. 2400 px, JPEG) or keep a PDF unchanged -> {name, data: base64}
   async _fileRead(d) {
     const b64 = (blob) => new Promise((ok, f) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = f; r.readAsDataURL(blob); });
     if (d.type === "application/pdf" || /\.pdf$/i.test(d.name)) return { name: d.name, data: await b64(d) };
@@ -2530,7 +2530,7 @@ class AppleFooodieCard extends HTMLElement {
     if (r.id && this._may) buttons.append(this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button"));
     if (r.id) buttons.append(this._button(T("🖨 Print"), () => this._print(r), "button"));
     if (r.id && this._admin && r.status !== "preview") {
-      // Löschen in zwei Schritten (ohne Browser-Dialog): erst „Wirklich löschen?“, dann innerhalb von 5 s nochmal tippen
+      // delete in two steps (without a browser dialog): first “Really delete?”, then tap again within 5 s
       let sharp = null;
       const away = this._button(T("🗑 Delete"), async () => {
         if (!sharp) {
@@ -2547,7 +2547,7 @@ class AppleFooodieCard extends HTMLElement {
     if (buttons.children.length) target.append(buttons);
     const spr = r.id && this._may && r.status !== "preview" ? fooodieRecipeLanguage(r) : "";
     if (spr && spr !== FOOODIE_LANGUAGE) {
-      // Rezept in einer anderen Sprache: Übersetzung anbieten (Editor – erst „Speichern“ übernimmt sie)
+      // recipe in another language: offer a translation (editor – only “Save” takes it over)
       const h = this._el("div", "small", T("This recipe looks like it is in {0}.", fooodieLanguageName(spr)) + " ");
       h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, newDraw, true), "button small ai"));
       target.append(h);
@@ -2592,7 +2592,7 @@ class AppleFooodieCard extends HTMLElement {
     }
   }
 
-  // Art / Aufwand / Kosten – danach richtet sich der KI-Plan (nur Mittagsgerichte, werktags nichts Aufwendiges/Teures)
+  // kind / effort / cost – the AI plan follows them (only main dishes, nothing elaborate/expensive on weekdays)
   _classification(r) {
     const NAMES_E = { kind: { main: T("Main dish"), sweet: T("Cake/dessert"), side: T("Side/bread/dip"), breakfast: T("Breakfast"), snack: "Snack", other: T("Other") },
       effort: { simple: T("easy"), medium: T("medium"), elaborate: T("elaborate") }, cost: { cheap: T("cheap"), medium: T("medium"), expensive: T("expensive") } };
@@ -2613,11 +2613,11 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
 
-  // Rezept korrigieren: Titel, Portionen, Zeit, Quelle, Zutaten (eine pro Zeile), Schritte (einer pro Zeile)
+  // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
     target.replaceChildren(this._el("h3", null, newCreate ? T("New recipe") : T("Edit recipe")));
-    // 🌐 Übersetzen: die KI trägt die Übersetzung hier ein – gespeichert wird erst mit „Save“
+    // 🌐 translate: the AI puts the translation in here – it is only saved with “Save”
     const trLine = this._el("div", "row");
     const trButton = this._button(T("🌐 Translate into my language"), () => {}, "button ai"); trButton.type = "button";
     trButton.title = T("The AI translates title, ingredients and steps into {0}. Check it, then save.", fooodieLanguageName(FOOODIE_LANGUAGE));
@@ -2632,7 +2632,7 @@ class AppleFooodieCard extends HTMLElement {
     numbers.append(servings, this._el("span", "small", T("Servings")), minutes, this._el("span", "small", T("min")));
     field(T("Servings & time"), numbers);
     const source = field(T("Source"), Object.assign(this._el("input", "input"), { value: r.source || "", placeholder: newCreate ? T("e.g. Grandma's cookbook or https://… (optional)") : T("https://… (optional)") }));
-    // Zutaten einzeln: ein Feld je Zutat, Enter legt das nächste an, Einfügen mehrerer Zeilen verteilt sie auf Felder
+    // ingredients one by one: one field per ingredient, Enter creates the next one, pasting several lines spreads them over fields
     target.append(this._el("h4", null, T("Ingredients")));
     target.append(this._el("div", "small editor-help", T("One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.")));
     const zliste = this._el("div", "ingredient-list");
@@ -2696,7 +2696,7 @@ class AppleFooodieCard extends HTMLElement {
     if (sameTranslate && !newCreate) translate(); else title.focus();
   }
 
-  // Bild nachträglich setzen: Datei/Foto hochladen oder Bild-Link
+  // set a picture afterwards: upload a file/photo or a picture link
   _imageField(r, done) {
     const w = this._el("div", "image-field");
     const openEl = this._button(r.image ? T("🖼 Change picture") : T("🖼 Add picture"), () => { openEl.hidden = true; form.hidden = false; }, "button");
@@ -2723,7 +2723,7 @@ class AppleFooodieCard extends HTMLElement {
     z.append(choice, this._button(T("📷 Photo / file"), () => choice.click(), "button"), link,
       this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"), status);
     form.append(z);
-    // ✨ KI-Bild per Klick: vor allem für selbst geschriebene Rezepte (ohne Foto aus dem Netz)
+    // ✨ AI picture on request: mainly for recipes written by hand (without a photo from the web)
     const aiOn = !this._status || this._status.ai_images !== false;
     if (aiOn && (!r.image || r.origin === "self")) {
       const ai = this._button(T("✨ AI image"), async () => {
@@ -2748,7 +2748,7 @@ class AppleFooodieCard extends HTMLElement {
     this._recipeView(target, r, (fresh) => this._preview(target, fresh));
     const sp = fooodieRecipeLanguage(r);
     if (this._may && r.id && sp && sp !== FOOODIE_LANGUAGE) {
-      // Rezept aus einer anderen Sprache importiert: Übersetzung anbieten (nur auf Wunsch)
+      // recipe imported from another language: offer a translation (only on request)
       const h = this._el("div", "hint", T("This recipe looks like it is in {0}.", fooodieLanguageName(sp)) + " ");
       h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, (fresh) => this._preview(target, fresh), true), "button ai"));
       target.firstChild.after(h);
@@ -2767,7 +2767,7 @@ class AppleFooodieCard extends HTMLElement {
     });
   }
 
-  // Tinder-artig: rechts = 👍, links = 👎, hoch = ⭐ unbedingt. Knöpfe darunter für alle, die nicht wischen mögen.
+  // Tinder-like: right = 👍, left = 👎, up = ⭐ must. Buttons below for everyone who does not like swiping.
   _f_swipe({ cards, author }) {
     this._swipeOpen = true; this._swipeSeen = this._swipeSeen || new Set();
     const f = this._window(T("Vote on the meal plan"));
@@ -2803,7 +2803,7 @@ class AppleFooodieCard extends HTMLElement {
       tx.append(view);
       card.append(image, brand.yes, brand.no, brand.must, tx);
       stack.replaceChildren(card);
-      // Ziehen mit Finger oder Maus
+      // drag with a finger or the mouse
       let x0 = null, y0 = 0, dx = 0, dy = 0;
       const value = () => (dy < -90 && Math.abs(dy) > Math.abs(dx) ? "must" : dx > 90 ? "yes" : dx < -90 ? "no" : null);
       const male = () => {
@@ -2838,7 +2838,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
     show();
   }
-  // Rezept kurz über den Karten ansehen (Wisch-Fenster bleibt darunter erhalten)
+  // look at a recipe briefly above the cards (the swipe dialog stays underneath)
   async _recipeShort(id) {
     const r = await this._api(`recipe/${id}`);
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
@@ -2850,7 +2850,7 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _myPreferences(fresh) {
-    if (!this._c.direct) { this._vl = []; return []; }                // nur in der Seitenleiste – dort ist sicher, wer man ist
+    if (!this._c.direct) { this._vl = []; return []; }                // only in the sidebar – there it is certain who you are
     if (!this._vl || fresh) { try { this._vl = (await this._api("preferences")).owned; } catch (e) { this._vl = []; } }
     return this._vl;
   }
@@ -2864,7 +2864,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     return kind;
   }
-  // Rezept drucken bzw. als PDF sichern: sauberes Blatt (A4) mit Bild, Zutaten in der gewählten Portion, Schritten
+  // print a recipe or save it as PDF: a clean sheet (A4) with picture, ingredients in the chosen servings, steps
   _print(r) {
     const f = this._factor(r), port = Math.round((r.servings || 4) * f);
     const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -2901,8 +2901,8 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _f_recipe({ id }) {
-    // (Bearbeiten zeichnet die Ansicht im selben Fenster neu)
-    this._fokus({ recipe_id: id });
+    // (editing redraws the view in the same dialog)
+    this._focus({ recipe_id: id });
     const r = await this._api(`recipe/${id}`);
     const f = this._window(r.title);
     this._recipeView(f, r);
@@ -2924,7 +2924,7 @@ class AppleFooodieCard extends HTMLElement {
     f.append(items);
   }
 
-  // Einkaufsliste in zwei Schritten: 1. Gerichte wählen, 2. „Weiter“ rechnet (mit Balken) und zeigt die Zutaten zum Abhaken
+  // shopping list in two steps: 1. choose dishes, 2. “Next” computes (with a bar) and shows the ingredients to tick off
   async _f_shopping(o = {}) {
     const f = this._window(T("Shopping list"));
     const z0 = { start: this._start || undefined, days: this._days() };
@@ -2934,7 +2934,7 @@ class AppleFooodieCard extends HTMLElement {
     items.append(this._el("div", "small", T("Loading dishes …")));
     const ans = await this._api("shopping", { present: [], ...z0, only_days: true });
     const k = ans.days, already = ans.already || [];
-    if (!st.retry) st.retry = new Set();           // schon übernommene Tage, die trotzdem noch einmal drauf sollen
+    if (!st.retry) st.retry = new Set();           // days already taken over that should go on the list once more anyway
     const chosen = () => [...k.map((t) => t.date).filter((d) => !st.daysOff.has(d)), ...already.map((t) => t.date).filter((d) => st.retry.has(d))];
     const next = this._button(T("Next →"), () => this._show("shopping2", { days_choice: chosen() }), "button wide blue");
     const line = (t, isOn, apply) => {
@@ -3007,7 +3007,7 @@ class AppleFooodieCard extends HTMLElement {
         const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(e.name); cb.value = e.name;
         cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(e.name); else st.ingredientOff.add(e.name); });
         const tx = this._el("span", "choice-text", e.text);
-        const short = (t) => t.split(/ – | - | \/ |: /)[0];          // „Kassler mit Sauerkraut – nach Hausfrauenart“ -> vorderer Teil
+        const short = (t) => t.split(/ – | - | \/ |: /)[0];          // “Kassler mit Sauerkraut – nach Hausfrauenart” -> front part
         if ((e.recipes || []).length) tx.append(this._el("span", "choice-for", T("for ") + e.recipes.map(short).join(" · ")));
         line.append(cb, tx);
         if (this._may) line.append(this._button(T("always at home"), async () => { if (await this._run(() => this._api("pantry", { name: e.name, staple: true }), false)) { line.remove(); pantryShow(); } }, "link"));
@@ -3037,7 +3037,7 @@ class AppleFooodieCard extends HTMLElement {
         chips.append(c, away);
       }
     };
-    f.append(this._el("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // Knöpfe bleiben unten sichtbar
+    f.append(this._el("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // buttons stay visible at the bottom
     await pantryShow();
   }
 }
@@ -3055,7 +3055,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
   if (false) {
     f.append(this._button(T("🔁 Find duplicate recipes"), () => this._show("duplicates"), "button wide"));
     f.append(this._button(T("🔑 Manage API keys"), () => this._show("key"), "button wide"));
-    // Speicher: wie voll ist die VM, liegen Bilder schon auf dem NAS, wann war die letzte Sicherung
+    // storage: how full is the VM, are pictures already on the NAS, when was the last backup
     const sp = this._el("div", "small"); f.append(this._el("h4", null, T("Storage")), sp);
     this._api("db").then((x) => {
       const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
@@ -3065,7 +3065,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
     }).catch(() => { sp.textContent = T("Storage status not available."); });
   }
 };
-// Eigene Allergien/Unverträglichkeiten und „mag ich nicht“ – verschlüsselt gespeichert, nur für einen selbst sichtbar
+// own allergies/intolerances and “I don't like” – stored encrypted, visible only to yourself
 AppleFooodieCard.prototype._f_preferences = async function () {
   const f = this._window(T("My allergies & preferences"));
   f.append(this._el("div", "small", T("Only you see this list. It is stored encrypted. The AI plan never picks anything with your ")
@@ -3100,7 +3100,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   f.append(this._el("h4", null, T("New")), fresh, this._el("div", "small", T("Tip: enter general terms and specifics, e.g. “nuts” and “almonds”, or “milk”, “cream”, “cheese” for lactose.")));
 };
 
-// Doppelte Rezepte (Admins): Paare ansehen und zusammenführen – Plan, Notizen, Sterne ziehen mit
+// duplicate recipes (admins): look at pairs and merge them – plan, notes, stars move along
 AppleFooodieCard.prototype._f_duplicates = async function () {
   const f = this._window(T("Duplicate recipes"));
   const items = this._el("div", "list"); f.append(items);
@@ -3127,7 +3127,7 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
   render_view((await this._api("duplicates")).duplicates);
 };
 
-// Einstellungen (nur Admins, nur in der Seitenleiste): alles aus der App-Konfiguration, nach Gruppen
+// settings (admins only, sidebar only): everything of the app configuration, by group
 // ---------- Settings: one field (shared by the settings window and the first-start setup)
 AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -3463,7 +3463,7 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
     };
     check();
   };
-  // eingebaute Sprachen sind fertig – nur ein Hinweis; Bearbeiten/Neu-Übersetzen gibt es zugeklappt unter „Advanced“
+  // built-in languages are complete – just a hint; editing/translating again is folded away under “Advanced”
   const with_ = s.bundled || [];
   const lineBuild = (code, target) => {
     const line = this._el("div", "small");
@@ -3511,7 +3511,7 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
   const term = Object.assign(this._el("input", "input"), { placeholder: T("Search …") });
   const onlyMissing = this._el("label", "row"); const cb = this._el("input"); cb.type = "checkbox"; cb.className = "switch";
   onlyMissing.append(cb, this._el("span", "small", T("Only untranslated")));
-  // Prüfung: Platzhalter, förmliche Anrede, nicht übersetzt, falsche Schrift, Emoji, Umbrüche, Länge
+  // check: placeholders, formal address, not translated, wrong script, emoji, line breaks, length
   const count = Object.keys(hints).length;
   const checkLine = this._el("div", "row");
   checkLine.append(this._el("b", count ? "small red" : "small green", count ? T`Check: ${count} hints` : T("Check: everything fits")));
@@ -3538,7 +3538,7 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
     for (const t of hits.slice(0, 120)) {
       const z = this._el("div", "tr-row" + (t.manual ? " manual" : ""));
       const onEl = this._el("textarea", "input"); onEl.value = changed[t.en] !== undefined ? changed[t.en] : t.text;
-      onEl.rows = Math.max(t.en.length > 70 ? 3 : 1, (onEl.value.match(/\n/g) || []).length + 1);   // Texte mit Zeilenumbruch ganz zeigen
+      onEl.rows = Math.max(t.en.length > 70 ? 3 : 1, (onEl.value.match(/\n/g) || []).length + 1);   // show texts with line breaks completely
       onEl.placeholder = t.en;
       onEl.addEventListener("input", () => { changed[t.en] = onEl.value; save.disabled = false; });
       z.append(this._el("div", "small tr-source", t.en), onEl);
@@ -3644,7 +3644,7 @@ AppleFooodieCard.prototype._f_setup = async function () {
   render_view();
 };
 
-// Aktivitäten (Tage ohne Kochen): Name, Symbol, wie oft die KI sie vorschlägt, an welchen Tagen
+// activities (days without cooking): name, icon, how often the AI suggests them, on which days
 AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   f.append(this._el("h4", null, T("Activities")));
@@ -3656,11 +3656,11 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const items = data.activities.map((x) => ({ ...x }));
   const save = this._button(T("Save activities"), async () => {
     const r = await this._run(() => this._api("activities", { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
-    if (r) { r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); }); save.disabled = true;   /* nicht neu aufbauen: wer gerade tippt, behält den Cursor */ this._message(T("Activities saved")); }
+    if (r) { r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); }); save.disabled = true;   /* do not rebuild: whoever is typing keeps the cursor */ this._message(T("Activities saved")); }
   }, "button blue");
   save.disabled = true;
   let clock = null;
-  const changed = () => {            // wie die übrigen Einstellungen: sofort speichern (kurz nach dem Tippen), Knopf bleibt als Rückfall
+  const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
     save.disabled = false; clearTimeout(clock);
     clock = setTimeout(() => { if (items.every((x) => (x.name || "").trim())) save.click(); }, 1200);
   };
@@ -3715,7 +3715,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const rowEl = this._el("div", "row"); rowEl.append(plus, save); f.append(rowEl);
 };
 
-// Filter für die Rezeptauswahl (nur Admins, Seitenleiste): anlegen, ändern, sortieren, löschen. Eigene Filter ordnet die KI zu.
+// filters for choosing recipes (admins only, sidebar): create, change, sort, delete. The AI assigns own filters.
 AppleFooodieCard.prototype._f_filter = async function (o = {}) {
   const f = this._window(T("Manage filters"));
   f.append(this._el("div", "small", T("Filters appear when adding dishes and on the recipes page. Describe your own filters in ")
@@ -3767,7 +3767,7 @@ AppleFooodieCard.prototype._f_filter = async function (o = {}) {
   if (r.filter.some((x) => x.ai && x.assigned < x.total)) setTimeout(() => { if (f.isConnected && !o.edit && !name.value && !text.value && !group_name.value) this._show("filter"); }, 20e3);
 };
 
-// Rezeptansicht (Admins): KI-Filter von Hand korrigieren – Antippen wechselt passt / passt nicht
+// recipe view (admins): correct AI filters by hand – tapping toggles fits / does not fit
 AppleFooodieCard.prototype._filterTags = function (r) {
   const w = this._el("div", "filter-tags");
   this._filterLoad().then((fl) => {
@@ -3789,7 +3789,7 @@ AppleFooodieCard.prototype._filterTags = function (r) {
   return w;
 };
 
-// API-Schlüssel (nur Admins, nur in der Seitenleiste): anlegen – der Schlüssel wird genau einmal angezeigt –, ansehen, löschen
+// API keys (admins only, sidebar only): create – the key is shown exactly once –, view, delete
 AppleFooodieCard.prototype._f_key = async function () {
   const f = this._window(T("API keys"));
   f.append(this._el("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
@@ -3823,7 +3823,7 @@ AppleFooodieCard.prototype._f_key = async function () {
     const r = await this._run(() => this._api("key", { name: name.value.trim(), permission, as_person: asPerson.value }), false);
     if (!r) return;
     const field = this._el("input", "input key-field"); field.value = r.key; field.readOnly = true;
-    const copy = this._button(T("Copy"), () => { field.select(); try { document.execCommand("copy"); this._message(T("Key copied")); } catch (e) { /* markiert */ } }, "button");
+    const copy = this._button(T("Copy"), () => { field.select(); try { document.execCommand("copy"); this._message(T("Key copied")); } catch (e) { /* marked */ } }, "button");
     off.replaceChildren(this._el("div", "hint", T("Copy it now – the key is shown only this once.")), field, copy);
     name.value = ""; load().catch(() => {});
   }, "button blue"), off);
@@ -3861,7 +3861,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .row.bottom { margin-top:12px; }
 .hint { padding:9px 12px; border-radius:12px; background: rgba(255,159,10,.16); font-size:13.5px; }
 .small { font-size:12.5px; color: var(--ef-muted); }
-/* Held: erster Tag groß mit Bild */
+/* hero: first day large with picture */
 .day { display:flex; flex-direction:column; gap:6px; }
 .hero { position:relative; display:flex; align-items:flex-end; min-height:190px; border-radius:20px; overflow:hidden;
   background: linear-gradient(135deg, #FFD60A, #FF9500); color:#fff; transition: transform .15s, box-shadow .2s; }
@@ -3882,7 +3882,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .hero.free .hero-name { font-size:18px; text-shadow:none; }
 .hero-meta { font-size:13.5px; opacity:.9; margin-top:4px; }
 .g-large .hero-name { font-size:30px; }
-/* Wochentage */
+/* weekdays */
 .date { display:flex; align-items:baseline; gap:8px; padding:0 4px; }
 .date b { font-size:15px; font-weight:700; text-transform:capitalize; } .date span { font-size:13px; color: var(--ef-muted); }
 .date .number { margin-left:auto; font-size:12px; }
@@ -3901,7 +3901,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .meta { font-size:12.5px; color: var(--ef-muted); margin-top:3px; }
 .arrow { font-size:20px; color: var(--ef-muted); }
 .none-yet { font-size:14px; color: var(--ef-muted); font-style:italic; }
-/* Zweispaltig (breit) */
+/* two columns (wide) */
 .grid { display:grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.15fr); gap:18px; align-items:start; }
 .column { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .column.right { position:sticky; top:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
@@ -3910,7 +3910,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .detail h4, .f-content h4 { margin:8px 0 2px; font-size:14px; }
 .detail ul { margin:0; padding-left:20px; line-height:1.55; }
 .ingredients { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
-/* Abstimmung */
+/* voting */
 .details { display:flex; flex-direction:column; gap:8px; padding:4px 0 6px 12px; border-left:2px solid var(--ef-line); margin-left:8px; }
 .details.embedded { padding:0; border:0; margin:0; }
 .suggestion { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:14px; background: var(--ef-surface); }
@@ -3961,9 +3961,9 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-ingr .s-image.left { margin:16px 0 0 -18px; width:calc(100% + 18px); }
 .c-ingr .s-image.left img { width:100%; max-width:none; max-height:none; }
 .c-sheet { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; justify-content:flex-start; align-items:flex-start; gap:20px; padding:10px clamp(0px, 3vw, 40px); }
-/* mittig, solange es passt – bei langem Text oben anfangen und scrollen statt oben abschneiden (justify-content:center schneidet ab) */
+/* centred while it fits – with long text start at the top and scroll instead of cutting off at the top (justify-content:center cuts off) */
 .c-sheet > :first-child { margin-top:auto; } .c-sheet > :last-child { margin-bottom:auto; }
-.cook, .c-middle, .c-sheet, .c-ingr { overscroll-behavior:contain; }      /* Wischen am Ende nicht an die Seite dahinter weitergeben */
+.cook, .c-middle, .c-sheet, .c-ingr { overscroll-behavior:contain; }      /* do not pass swiping at the end on to the page behind */
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
@@ -3972,7 +3972,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
 .c-large:disabled { opacity:.35; }
 @media (max-width: 700px) { .c-middle { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
-/* Handy hochkant: Kopf umbrechen (Titel eigene Zeile), Zutaten/Bild kleiner, damit der Schritttext sichtbar bleibt */
+/* phone in portrait: wrap the header (title on its own line), ingredients/picture smaller, so that the step text stays visible */
 @media (max-width: 600px) and (orientation: portrait) {
   .cook { gap:10px; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
   .c-head { flex-wrap:wrap; gap:8px; } .c-title { flex:1 1 calc(100% - 52px); order:-2; font-size:19px; line-height:1.2; }
@@ -3982,7 +3982,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   .c-text { font-size:21px; } .s-image img { max-height:24vh; } .s-image.recipe-photo img { max-height:20vh; }
   .c-large { padding:14px; font-size:18px; }
 }
-/* Handy quer (gedreht oder per Knopf „Quer“): kompakter Kopf in einer Zeile, Zutaten links, Schritt rechts (scrollt für sich) */
+/* phone in landscape (turned or via the “Landscape” button): compact header in one line, ingredients left, step right (scrolls on its own) */
 @media (orientation: landscape) and (max-height: 520px) {
   .cook { gap:8px; padding:8px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .c-head { flex-wrap:nowrap; gap:8px; } .c-title { order:0; flex:1 1 auto; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
@@ -3993,7 +3993,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   .c-text { font-size:20px; } .s-image img { max-height:38vh; } .s-image.recipe-photo img { max-height:34vh; }
   .c-large { padding:10px; font-size:17px; }
 }
-/* Knopf „Quer“: nur auf Handys hochkant – dreht den ganzen Kochmodus um 90° (Bildschirmdrehung kann gesperrt bleiben) */
+/* “Landscape” button: only on phones in portrait – rotates the whole cooking mode by 90° (screen rotation can stay locked) */
 .c-rotate { display:none; }
 @media (max-width: 600px) and (orientation: portrait) {
   .c-rotate { display:inline-block; }
@@ -4085,7 +4085,7 @@ textarea.input.link-field::placeholder { white-space:nowrap; overflow:hidden; te
 .pulling { opacity:.45; }
 .target { box-shadow: inset 0 0 0 2px var(--ef-accent), 0 0 0 3px rgba(10,132,255,.25) !important; }
 .empty { margin:auto; color: var(--ef-muted); text-align:center; }
-/* Fenster */
+/* dialog */
 .level .hg { position:fixed; inset:0; z-index:10; background: rgba(0,0,0,.5); display:grid; place-items:center; padding:16px;
   overscroll-behavior:contain; }
 .dialog { width:min(620px, 100%); max-height:90vh; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
@@ -4093,14 +4093,14 @@ textarea.input.link-field::placeholder { white-space:nowrap; overflow:hidden; te
 .f-head { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:.5px solid var(--ef-line); font-size:17px; }
 .closed { font-size:18px; color: var(--ef-muted); padding:2px 6px; }
 .f-content { overflow:auto; padding:16px 18px 20px; display:flex; flex-direction:column; gap:10px; font-size:14.5px;
-  min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }   /* iPad: scrollt im Fenster, nicht die Seite dahinter */
+  min-height:0; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }   /* iPad: scrolls inside the dialog, not the page behind */
 .f-content > * { flex-shrink:0; }
 .f-content h3 { margin:0; }
 .f-content ul, .f-content ol { margin:0; padding-left:20px; line-height:1.55; }
 .input { box-sizing:border-box; width:100%; flex:1; min-width:0; padding:10px 12px; border-radius:12px; border:1px solid var(--ef-line);
   background: var(--ef-surface); color:inherit; font:inherit; }
-textarea.input { resize:vertical; flex:none; min-height:5.5em; }   /* sonst drückt die Spalte das Feld auf einen Strich zusammen */
-select.input option, select.input optgroup { color:#1c1c1e; background-color:#fff; }   /* natives Ausklappmenü: immer lesbar */
+textarea.input { resize:vertical; flex:none; min-height:5.5em; }   /* otherwise the column squeezes the field into a line */
+select.input option, select.input optgroup { color:#1c1c1e; background-color:#fff; }   /* native dropdown: always readable */
 .list { display:flex; flex-direction:column; gap:6px; }
 .line { padding:6px; border-radius:12px; } .line:hover { background: var(--ef-surface); }
 .plan-row { display:grid; grid-template-columns: 130px 1fr; align-items:center; gap:8px; }
@@ -4144,8 +4144,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
   border:.5px solid rgba(255,255,255,.14); box-shadow: 0 10px 34px rgba(0,0,0,.45);
   -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); font-family: var(--ef-font); font-size:14px; cursor:pointer; }
 .mini-pill .f-bar { margin:0; }
-/* ---------- Liquid Glass (wie die anderen Apple-Karten): durchscheinend, Glasrand, Lichtkante.
-   Echte Unschärfe nur auf großen Flächen (Karte, Heute-Blase, Fenster) – schont den Fernseher. */
+/* ---------- Liquid Glass (like the other Apple cards): translucent, glass edge, light edge.
+   Real blur only on large areas (card, today bubble, dialogs) – spares the TV. */
 :host { --ef-glass: var(--apple-glanz-top, rgba(255,255,255,.075)); --ef-glass2: color-mix(in srgb, var(--primary-text-color, #fff) 13%, transparent); --ef-glass-edge: var(--apple-glas-rand, rgba(255,255,255,.14));
   --ef-gloss: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.10);
   --ef-shadow: 0 1px 2px rgba(0,0,0,.18), 0 8px 24px rgba(0,0,0,.18);
@@ -4247,7 +4247,7 @@ li .brand { font-size:12px; font-weight:500; }
 .seg { border:.5px solid transparent; }
 .closed { border-radius:999px; width:30px; height:30px; display:grid; place-items:center; padding:0; font-size:15px; }
 .input { background: rgba(255,255,255,.06); border:.5px solid var(--ef-glass-edge); box-shadow: inset 0 1px 2px rgba(0,0,0,.15); }
-/* Heute-Kachel: Text in einer schwebenden Glasblase über dem Bild */
+/* today tile: text in a floating glass bubble above the picture */
 .hero { box-shadow: var(--ef-shadow); border:.5px solid var(--ef-glass-edge); }
 .hero:not(.free) .about { margin:10px; width:calc(100% - 20px); box-sizing:border-box; padding:12px 16px 14px; border-radius:18px;
   background: rgba(20,20,22,.32); background-image: var(--ef-sheen); border:.5px solid rgba(255,255,255,.22);
@@ -4256,7 +4256,7 @@ li .brand { font-size:12px; font-weight:500; }
 .hero.active { box-shadow: var(--ef-shadow), 0 0 0 3px var(--ef-accent); }
 .hero:not(.free) .hero-day b { color:#FFD27A; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .image, .mini, .detail-image, .tile-image { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.25); }
-/* Fenster: Glas */
+/* dialog: glass */
 .level .hg { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: rgba(0,0,0,.35); }
 .dialog { background: var(--apple-glas-hg, var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.72))));
   -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
@@ -4265,7 +4265,7 @@ li .brand { font-size:12px; font-weight:500; }
   border:.5px solid rgba(255,255,255,.18); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 10px 30px rgba(0,0,0,.35); border-radius:999px; }
 .toast.red { background: rgba(160,30,30,.78); }
 
-/* ---------- Vorrat (neu): Überblick, Bald-Regal, Abteilungs-Regale mit Glaskacheln ---------- */
+/* ---------- pantry: overview, expiring-soon shelf, section shelves with glass tiles ---------- */
 .vr { display:flex; flex-direction:column; gap:14px; }
 .vr-head { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:12px; }
 .vr-number { all:unset; box-sizing:border-box; cursor:pointer; padding:14px 16px; border-radius:20px; display:flex; flex-direction:column; gap:2px;
@@ -4322,7 +4322,7 @@ li .brand { font-size:12px; font-weight:500; }
 .vr-empty-image { font-size:54px; }
 @media (max-width: 640px) { .vr-actions { grid-template-columns: 1fr 1fr; } .vr-scan { grid-column: 1 / -1; } .vr-number b { font-size:28px; } .vr-raster { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 @media (max-width: 520px) { .hero-name { font-size:21px; } .plan-row { grid-template-columns: 1fr; } }
-/* ====================== Neugestaltung 2.0 – Liquid Glass ====================== */
+/* ====================== redesign 2.0 – Liquid Glass ====================== */
 .card { gap:16px; padding:20px; }
 .head { padding:2px 2px 0; gap:14px; }
 .head-left { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
@@ -4343,7 +4343,7 @@ li .brand { font-size:12px; font-weight:500; }
 .timeline { padding:6px; border-radius:999px; width:fit-content; max-width:100%;
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); }
 .time-text { font-weight:700; padding:0 6px; }
-/* Tage */
+/* days */
 .column { gap:10px; }
 .entry.new { grid-template-columns: auto auto 1fr auto; gap:14px; padding:10px 16px 10px 10px; border-radius:22px;
   box-shadow: var(--ef-gloss), 0 2px 10px rgba(0,0,0,.12); }
@@ -4374,7 +4374,7 @@ li .brand { font-size:12px; font-weight:500; }
   margin-left:-6px; border:2px solid color-mix(in srgb, var(--ef-text) 25%, transparent); box-shadow: 0 1px 3px rgba(0,0,0,.25); position:relative; }
 .avatars i:first-child { margin-left:0; }
 .avatars i.star::after { content:"⭐"; position:absolute; font-size:9px; right:-5px; top:-6px; }
-/* Heute groß */
+/* today large */
 .hero { border-radius:26px; min-height:240px; }
 .hero:not(.free) .about { border-radius:20px; padding:14px 18px 16px; }
 .hero .bottom { margin-top:8px; }
@@ -4446,7 +4446,7 @@ li .brand { font-size:12px; font-weight:500; }
 @media (max-width: 520px) { .button.small { min-height:36px; padding:6px 12px; } .timeline .button.round { min-width:40px; min-height:40px; } }
 .hero-name { font-size:26px; letter-spacing:-.015em; }
 .g-large .hero-name { font-size:32px; }
-/* Detail rechts */
+/* detail on the right */
 .detail { border-radius:26px; padding:16px; gap:12px; }
 .detail-image { border-radius:20px; overflow:hidden; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
 .detail-name { font-size:24px; font-weight:800; letter-spacing:-.015em; line-height:1.2; }
@@ -4461,20 +4461,20 @@ li .brand { font-size:12px; font-weight:500; }
 .hint, .banner { border-radius:18px; padding:12px 16px; }
 @media (max-width: 520px) {
   .title { font-size:24px; } .card { padding:14px; }
-  /* Handy: Datumsplakette bleibt sichtbar (vorher ausgeblendet – man sah nicht mehr, welcher Tag welcher ist), alles etwas kompakter */
+  /* phone: the date badge stays visible (it was hidden before – you could no longer see which day is which), everything a bit more compact */
   .entry.new { grid-template-columns: auto auto 1fr auto; gap:10px; padding:8px 12px 8px 8px; }
   .entry.new.free { grid-template-columns: auto 1fr auto; }
   .entry.new .badge { width:42px; height:50px; border-radius:13px; }
   .entry.new .badge span { font-size:10px; } .entry.new .badge b { font-size:19px; }
   .entry.new .image { width:62px; height:62px; border-radius:14px; }
   .entry.new .name { font-size:15.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .entry.new:not(.free) { min-height:104px; box-sizing:border-box; align-items:center; }   /* alle Tage gleich hoch */
+  .entry.new:not(.free) { min-height:104px; box-sizing:border-box; align-items:center; }   /* all days the same height */
   .entry.new .bottom { gap:6px; }
   .entry.new .status-chip, .entry.new .number-chip { font-size:11px; padding:2px 7px; }
   .entry.new .avatars i { width:20px; height:20px; font-size:10px; }
-  .entry.new .bottom .meta { flex-basis:100%; font-size:12px; }   /* „wartet auf …“ in eigener Zeile */
+  .entry.new .bottom .meta { flex-basis:100%; font-size:12px; }   /* “waiting for …” on its own line */
   .tool { flex-wrap:wrap; border-radius:22px; }
-  /* Handy (1.20.8): Leiste, Zeitraum und Umschalter volle Breite und gleich breit – nichts bricht mehr um */
+  /* phone (1.20.8): bar, period and toggle full width and equally wide – nothing wraps any more */
   .head { align-self:stretch; } .head > .bar, .head > .head-left { width:100%; }
   .head-left > .toggle { display:flex; flex:1 1 100%; box-sizing:border-box; } .head-left > .toggle .seg { flex:1; text-align:center; }
   .timeline { width:100%; box-sizing:border-box; border-radius:22px; gap:6px; }
@@ -4483,7 +4483,7 @@ li .brand { font-size:12px; font-weight:500; }
   .timeline .toggle .seg { flex:1; padding:7px 4px; white-space:nowrap; text-align:center; }
 }
 
-/* ---------- Glasleiste oben (1.20.1): ein Werkstück mit Gruppen, Linien-Symbole, getönte Hauptaktionen ---------- */
+/* ---------- glass bar at the top (1.20.1): one piece with groups, line icons, tinted main actions ---------- */
 .tool { gap:0; padding:5px; }
 .wk-group { display:flex; align-items:center; gap:2px; }
 .wk-group + .wk-group { margin-left:6px; padding-left:6px; border-left:1px solid color-mix(in srgb, var(--ef-text) 14%, transparent); }
@@ -4498,14 +4498,14 @@ li .brand { font-size:12px; font-weight:500; }
 .wk.blue, .wk.red { background-color: color-mix(in srgb, var(--wf) 20%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--wf) 55%, transparent), inset 0 1px 0 rgba(255,255,255,.18); }
 .wk.blue:hover, .wk.red:hover { background-color: color-mix(in srgb, var(--wf) 30%, transparent); }
 .bar { justify-content:flex-end; }
-@media (max-width: 520px) {   /* Handy: Glasleiste in einer Zeile über die volle Breite */
+@media (max-width: 520px) {   /* phone: glass bar in one line across the full width */
   .tool { flex-wrap:nowrap; width:100%; max-width:100%; box-sizing:border-box; justify-content:space-between; overflow-x:auto; scrollbar-width:none; }
   .wk.round { width:32px; height:32px; }
   .wk-group { flex:1; justify-content:space-around; }
   .wk-group + .wk-group { margin-left:3px; padding-left:3px; }
 }
 
-/* ---------- Rezepte (1.20.1): Bildkarten mit schwebenden Glas-Schildern ---------- */
+/* ---------- recipes (1.20.1): picture cards with floating glass labels ---------- */
 .raster { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap:14px; }
 .tile.new { position:relative; padding:0; gap:0; border-radius:22px; overflow:hidden; box-shadow: var(--ef-gloss), var(--ef-shadow); }
 .tile.new .tile-button { gap:4px; padding-bottom:12px; }
@@ -4521,7 +4521,7 @@ li .brand { font-size:12px; font-weight:500; }
 .c-plus:hover { background: var(--ef-accent); } .c-plus:active { transform: scale(.9); }
 .c-plus .ik svg { width:18px; height:18px; }
 .recipe-page > .row .input { border-radius:999px; padding:11px 16px; }
-/* ---------- Fenster (1.20.1): Glas-Blatt mit großem Titel ---------- */
+/* ---------- dialogs (1.20.1): glass sheet with a large title ---------- */
 .level .hg { background: rgba(0,0,0,.22); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .dialog { border-radius:30px; border:.5px solid var(--ef-glass-edge); box-shadow: var(--apple-glas-schatten, 0 30px 80px rgba(0,0,0,.45)), 0 30px 80px rgba(0,0,0,.35); }
 .f-head { padding:18px 20px 12px; border-bottom:0; font-size:21px; letter-spacing:-.01em; }
@@ -4536,7 +4536,7 @@ li .brand { font-size:12px; font-weight:500; }
 .chip { border-radius:999px; padding:7px 13px; }
 .toast { border-radius:999px; padding:12px 20px; border:.5px solid var(--ef-glass-edge); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 
-/* ---------- Fenster-Inhalte (1.20.3): Rezept, Einkauf, Auswahl ---------- */
+/* ---------- dialog contents (1.20.3): recipe, shopping, choice ---------- */
 .dialog:has(.image-slot) { width:min(880px, 100%); }
 .image-slot .detail-image { border-radius:22px; aspect-ratio: 16 / 9; height:auto; box-shadow: 0 12px 34px rgba(0,0,0,.3); }
 .f-content h4 { margin:8px 2px 0; font-size:17px; font-weight:800; letter-spacing:-.01em; }
@@ -4553,7 +4553,7 @@ li .brand { font-size:12px; font-weight:500; }
   display:grid; place-items:center; font-weight:800; font-size:14px; color:#fff; background: linear-gradient(160deg, #FF9F0A, #FF375F);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 10px rgba(255,55,95,.3); }
 .i-head ~ ol > li img { border-radius:12px; margin-top:8px; }
-/* Häkchen-Zeilen (Einkauf, Auswahl) */
+/* tick rows (shopping, choice) */
 .choice-row { gap:12px; padding:10px 12px; border-radius:14px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); margin-bottom:6px; }
 .choice-row:hover { background-color: var(--ef-glass2); }
 .choice-row input { appearance:none; -webkit-appearance:none; width:24px; height:24px; border-radius:50%; margin:0; cursor:pointer;
@@ -4568,7 +4568,7 @@ select { appearance:none; -webkit-appearance:none; font:inherit; font-size:14px;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 16px center, right 11px center; background-size:5px 5px; background-repeat:no-repeat; }
 select option { color:#1c1c1e; }
-/* ---------- Kochmodus (1.20.3): Glas über bewegtem Licht ---------- */
+/* ---------- cooking mode (1.20.3): glass over moving light ---------- */
 .cook { background: var(--apple-glas-hg, var(--ha-card-background, rgba(28,28,30,.85))); -webkit-backdrop-filter: blur(50px) saturate(190%); backdrop-filter: blur(50px) saturate(190%); }
 .c-progress i { height:6px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
 .c-progress i.done { background: linear-gradient(90deg, #30D158, #34C759); }
@@ -4580,7 +4580,7 @@ select option { color:#1c1c1e; }
 .c-sheet .button:not(.c-timer) { width:auto; }
 .c-timer { padding:12px 20px; font-size:17px; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
 .c-large { border-radius:20px; }
-/* ---------- Gericht wählen, Abstimmen (1.20.4) ---------- */
+/* ---------- choosing a dish, voting (1.20.4) ---------- */
 .dialog:has(.choice-grid) { width:min(860px, 100%); }
 .choice-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
 .line.choice-k { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:0; border-radius:18px; overflow:hidden;
@@ -4589,7 +4589,7 @@ select option { color:#1c1c1e; }
 .line.choice-k:hover { box-shadow: var(--ef-gloss), 0 0 0 2px var(--ef-accent); } .line.choice-k:active { transform: scale(.97); }
 .line.choice-k .mini { width:100%; height:auto; aspect-ratio: 4 / 3; border-radius:0; }
 .line.choice-k .v-name { padding:9px 11px 11px; font-size:13.5px; font-weight:650; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-/* Schalter statt Kästchen (z. B. „Gleich festlegen“) */
+/* switches instead of boxes (e.g. “Fix right away”) */
 .admin-choice { gap:10px; padding:10px 12px; border-radius:14px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .admin-choice input, .sett-row input[type=checkbox] { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:999px; margin:0; position:relative; cursor:pointer; flex:none;
   background: color-mix(in srgb, var(--ef-text) 22%, transparent); transition: background .2s; }
@@ -4597,7 +4597,7 @@ select option { color:#1c1c1e; }
   box-shadow: 0 2px 5px rgba(0,0,0,.3); transition: transform .2s cubic-bezier(.3,1.3,.5,1); }
 .admin-choice input:checked, .sett-row input[type=checkbox]:checked { background:#30D158; }
 .admin-choice input:checked::after, .sett-row input[type=checkbox]:checked::after { transform: translateX(18px); }
-/* Wisch-Abstimmung */
+/* swipe vote */
 .w-card { background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss), 0 20px 50px rgba(0,0,0,.35); border-radius:28px; }
 .w-image { aspect-ratio: 4 / 3; }
 .w-button { -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border:.5px solid var(--ef-glass-edge);

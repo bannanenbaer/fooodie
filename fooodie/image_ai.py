@@ -1,11 +1,11 @@
-"""KI-Bild per Klick für Rezepte ohne Foto (vor allem selbst geschriebene).
+"""AI picture on request for recipes without a photo (mainly those written by hand).
 
-Wege (Einstellung ki_bilder):
-- home_assistant: ai_task.generate_image über eine KI-Integration in HA, die Bilder kann (z. B. Google mit Abrechnung, OpenAI)
-- pollinations:   kostenloser Dienst ohne Konto (image.pollinations.ai); bekommt nur die Bildbeschreibung (Gericht und
-                  Hauptzutaten), kleines Wasserzeichen im Bild
-- auto:           erst Home Assistant, klappt das nicht: Pollinations
-- aus:            kein KI-Knopf
+Ways (setting ai_images):
+- home_assistant: ai_task.generate_image via an AI integration in HA that can create images (e.g. Google with billing, OpenAI)
+- pollinations:   free service without an account (image.pollinations.ai); only gets the picture description (dish and
+                  main ingredients), small watermark in the picture
+- auto:           Home Assistant first, if that does not work: Pollinations
+- off:            no AI button
 """
 import json
 import os
@@ -21,7 +21,7 @@ import urllib.request
 import ha
 from i18n import _
 
-PRO_DAY = 40                  # höchstens so viele Bilder am Tag
+PRO_DAY = 40                  # at most this many pictures per day
 _lock = threading.Lock()
 _counter = {"day": "", "n": 0}
 _AMOUNT = re.compile(r"^[\d\s.,/½¼¾⅓⅔-]*(?:(?:g|kg|mg|ml|cl|dl|l|el|tl|msp|stk|stück|prise[n]?|dose[n]?|bund|pck|package(?:en)?|"
@@ -37,7 +37,7 @@ def away():
 
 
 def description(r):
-    """Englische Bildbeschreibung (die Bild-KIs verstehen Englisch am besten); Zutaten ohne Mengen."""
+    """English picture description (the image AIs understand English best); ingredients without amounts."""
     ingr = []
     for z in r.get("ingredients") or []:
         if str(z).startswith("##"):
@@ -111,7 +111,7 @@ def _about_providers(text):
 
 
 def _own_server(text):
-    """Eigener Bildserver im Heimnetz: Automatic1111/Forge/SD.Next, Fooocus-API oder OpenAI-kompatibel (LocalAI …)."""
+    """Own image server in the home network: Automatic1111/Forge/SD.Next, Fooocus API or OpenAI-compatible (LocalAI …)."""
     import base64
     url = os.environ.get("IMAGE_SERVER", "").strip().rstrip("/")
     if not url.startswith(("http://", "https://")):
@@ -144,7 +144,7 @@ def _own_server(text):
 
 
 def generate(r):
-    """-> (bytes, weg). Wirft Fehler mit verständlichem Text."""
+    """-> (bytes, way). Raises errors with an understandable text."""
     w = away()
     if w == "off":
         raise Error(_("AI images are switched off in the settings."))
@@ -177,6 +177,6 @@ def generate(r):
     raise Error(_("No AI image possible: ") + "; ".join(reasons))
 
 
-if __name__ == "__main__":         # Probe: python bildki.py "Titel"
+if __name__ == "__main__":         # try it: python image_ai.py "Title"
     import sys
     print(json.dumps(description({"title": sys.argv[1], "ingredients": ["500 g Kartoffeln", "2 EL Öl", "1 Zwiebel, gewürfelt"]})))

@@ -1,4 +1,4 @@
-"""Zugriff auf Home Assistant über den Supervisor (nur in der HA-App, homeassistant_api: true)."""
+"""Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
 import json
 import os
 import time
@@ -39,7 +39,7 @@ def shopping_list_new(entity, items):
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
     import shopping
-    old = dict(shopping.for_remembered())                      # „für …“ der Einträge, die schon drauf sind, nicht verlieren
+    old = dict(shopping.for_remembered())                      # do not lose the “for …” of entries that are already on it
     old.update({e["summary"]: e.get("description") for e in pending if e.get("description")})
     z = state(entity) or {}
     can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
@@ -51,9 +51,9 @@ def shopping_list_new(entity, items):
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
-                d["description"] = desc          # „für Kassler mit Sauerkraut“ – klein unter dem Eintrag (nur wenn die Liste das kann)
+                d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
             call_service("todo", "add_item", d)
-        # Für den Ausdruck merkt sich die App die Zuordnung selbst (die einfache HA-Einkaufsliste kann keine Beschreibung)
+        # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
                              if (new.get("descriptions") or {}).get(t) or old.get(t)})
         time.sleep(2)
@@ -63,7 +63,7 @@ def shopping_list_new(entity, items):
 
 
 def shopping_tick_off(entity, ingredient, name=None):
-    """Ersten offenen Eintrag, der zur Zutat passt, abhaken. -> abgehakter Text oder None."""
+    """Tick off the first open entry that matches the ingredient. -> ticked text or None."""
     import ingredients
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])

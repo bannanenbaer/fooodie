@@ -1,10 +1,10 @@
-"""Fehlen dem KI-Plan passende Rezepte: im Netz suchen und das am besten bewertete importieren.
+"""When the AI plan lacks matching recipes: search the web and import the best-rated one.
 
-Ablauf (eigener Faden, dauert ein paar Minuten):
-1. Gerichtsideen von der KI (passend zum Tag: werktags einfach/günstig, vegetarisch, Fisch …), sonst aus einer Liste.
-2. Suche: Google über Gemini (wenn ein Gemini-Schlüssel eingetragen ist), sonst DuckDuckGo.
-3. Jede Trefferseite lesen: nur echte Rezepte (schema.org/Recipe) mit Bewertung; Chefkoch, REWE, EDEKA nicht.
-4. Das am besten bewertete importieren (Sterne, gewichtet nach Anzahl der Bewertungen), dann die leeren Tage füllen.
+Flow (own thread, takes a few minutes):
+1. Dish ideas from the AI (matching the day: simple/cheap on weekdays, vegetarian, fish …), otherwise from a list.
+2. Search: Google via Gemini (if a Gemini key is set), otherwise DuckDuckGo.
+3. Read every result page: only real recipes (schema.org/Recipe) with a rating; not Chefkoch, REWE, EDEKA.
+4. Import the best-rated one (stars, weighted by the number of ratings), then fill the empty days.
 """
 import html
 import json
@@ -38,9 +38,9 @@ IDEAS = {
     "weekend": ["Schweinebraten", "Rinderrouladen", "Lasagne", 'Oven-baked chicken legs', 'Goulash',
                    'Schnitzel with potato salad', "Hackbraten", 'Baked potatoes with quark'],
 }
-import_recipe = None      # setzt essen.py: (url, wer) -> Import-Auftrag
+import_recipe = None      # set by server.py: (url, who) -> import job
 report = None           # setzt essen.py: (titel, text) -> Nachricht an HA
-running = {}            # datum -> Startzeit (für die Anzeige „sucht …“)
+running = {}            # date -> start time (for the display “searching …”)
 _lock = threading.Lock()
 
 
@@ -49,7 +49,7 @@ def _kind(b):
 
 
 def ideas(b, n=4):
-    """Gerichtsideen für einen Tag. Erst die KI, sonst die Liste. Bekannte Titel werden ausgelassen."""
+    """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out."""
     title = [r["title"] for r in db.all("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
     if b.get("weekday"):
@@ -75,7 +75,7 @@ def ideas(b, n=4):
 
 
 def _fetch(url, timeout=20):
-    """Seite holen – über den Netz-Schutz: nichts im eigenen Netz, auch nicht über eine Umleitung."""
+    """Fetch a page – through the network guard: nothing in the local network, not even via a redirect."""
     import net
     content, _field_type, end_date = net.fetch(url, {"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=timeout, max_bytes=3_000_000)
     return end_date, content.decode("utf-8", "replace")
@@ -94,7 +94,7 @@ def ddg_left(question):
 
 
 def do_search(dish):
-    """-> Links zu Rezeptseiten (Google über Gemini, sonst DuckDuckGo)."""
+    """-> links to recipe pages (Google via Gemini, otherwise DuckDuckGo)."""
     left = []
     if ai.gemini_key():
         try:
@@ -107,7 +107,7 @@ def do_search(dish):
 
 
 def rating(url):
-    """Rezeptseite lesen -> {url, titel, sterne, stimmen, minuten, zutaten} oder None (kein Rezept / gesperrt)."""
+    """Read a recipe page -> {url, title, stars, votes, minutes, ingredients} or None (no recipe / blocked)."""
     if any(a in url for a in SKIP) and "vertexaisearch" not in url:
         return None
     try:
@@ -140,7 +140,7 @@ def rating(url):
 
 
 def points(k):
-    """Sterne, gewichtet nach Anzahl der Bewertungen (wenige Stimmen zählen weniger)."""
+    """Stars, weighted by the number of ratings (few votes count less)."""
     return (k["votes"] * k["stars"] + 10 * 3.5) / (k["votes"] + 10)
 
 
@@ -163,7 +163,7 @@ def fits(k, b):
 
 
 def best_for(b, tries=3):
-    """Ein Rezept für den Bedarf b finden -> bester Treffer oder None."""
+    """Find a recipe for the need b -> best hit or None."""
     seen = set()
     for dish in ideas(b, tries):
         hits = []
@@ -180,7 +180,7 @@ def best_for(b, tries=3):
 
 
 def launch(who, start, days, needed):
-    """bedarf: [{datum, werktag, vegetarisch, fisch}] für die Tage, an denen nichts Passendes da war."""
+    """needed: [{date, weekday, vegetarian, fish}] for the days on which nothing suitable was there."""
     with _lock:
         needed = [b for b in needed if b["date"] not in running]
         for b in needed:
@@ -212,7 +212,7 @@ def _expiry(who, start, days, needed):
                 new.append(k)
                 jobs.append(import_recipe(k["url"], who))
         rids = _wait(jobs, time.time() + 30 * 60) if jobs else []
-        for rid in rids:          # gezielt als Mittagsgericht gesucht – Aufwand/Kosten schätzen, die KI verfeinert später
+        for rid in rids:          # searched specifically as a main dish – estimate effort/cost, the AI refines it later
             e = classify.estimate(db.recipe(rid))
             e["kind"] = "main"
             classify.save(rid, e, "rule")
@@ -223,7 +223,7 @@ def _expiry(who, start, days, needed):
         except Exception:  # noqa: BLE001
             pass
         info = None
-        for b in needed:              # „🤖 KI: etwas anderes“ für einen schon belegten Tag
+        for b in needed:              # “🤖 AI: something else” for a day that is already taken
             if b.get("replace"):
                 try:
                     plan.ai_day(who, b["date"], b.get("reason"), do_search=False)

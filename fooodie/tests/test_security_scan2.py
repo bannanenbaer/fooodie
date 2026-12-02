@@ -1,4 +1,4 @@
-"""Sicherheitsscan 2: Netz-Schutz (Umleitungen, Rebinding, CGNAT), Identität beim Ändern, Grenzen für Mengen, Daten, Listen."""
+"""Security scan 2: network guard (redirects, rebinding, CGNAT), identity when changing, limits for amounts, dates, lists."""
 import os
 import sys
 import time
@@ -34,7 +34,7 @@ class NetGuard(unittest.TestCase):
             self.assertFalse(net.internal("https://a.example/"))
         net._cache["a.example"] = (time.time() - 3600, ["93.184.216.34"])
         with mock.patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.5", 0))]):
-            self.assertTrue(net.internal("https://a.example/"))        # umgebunden: neu geprüft
+            self.assertTrue(net.internal("https://a.example/"))        # rebound: checked again
 
     def test_redirect_into_home_network(self):
         answer = [(302, [("Location", "http://192.168.1.20/kamera.jpg")], b""), (200, [("Content-Type", "image/jpeg")], b"GEHEIM")]
@@ -94,7 +94,7 @@ class Identity(unittest.TestCase):
     def test_remember_only_own(self):
         self.assertEqual(self.h._api("GET", "/remember", {"who": self.who}, {}), {})
         self.h._safe_who = self.who
-        if "language" not in server.REMEMBERABLE:          # deutsche App: keine Sprachwahl
+        if "language" not in server.REMEMBERABLE:          # German app: no language choice
             return
         with self.assertRaises(plan.Error):
             self.h._api("POST", "/remember", {}, {"name": "language", "value": "__proto__"})

@@ -1,4 +1,4 @@
-"""Befunde aus der Komplettprüfung (1.17.8) – damit sie nicht wiederkommen."""
+"""Findings of the full review (1.17.8) – so that they do not come back."""
 import os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
@@ -16,7 +16,7 @@ class Amounts(unittest.TestCase):
 
 class DishKinds(unittest.TestCase):
     def test_word_bounds(self):
-        # früher stand hier ein unsichtbares Rückschritt-Zeichen statt \\b – „Dal“ und „Wok“ wurden nie erkannt
+        # there used to be an invisible backspace character instead of \\b here – “Dal” and “Wok” were never recognised
         pattern = dict(plan.DISH_KINDS)
         import re
         self.assertTrue(re.search(pattern["Curry"], "linsen-dal", re.I))

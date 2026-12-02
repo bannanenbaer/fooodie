@@ -1,16 +1,16 @@
-"""Die KI lernt aus Ablehnungen und Änderungen am Plan .
+"""The AI learns from rejections and changes to the plan.
 
-Signale (je Rezept und je Merkmal wie Gerichtsart, Fleisch/Fisch/vegetarisch, Beilage, Aufwand, Kosten):
-- Die Mehrheit ist gegen einen Vorschlag (👎)            -> abgelehnt (stark negativ)
-- Ein KI-Vorschlag verliert gegen ein anderes Gericht    -> ersetzt (negativ), das gewählte Gericht -> gewählt (positiv)
-  (Abstimmung, „Etwas anderes vorschlagen“, Admin „Festlegen“)
-- Ein KI-Tag wird „Aus dem Plan genommen“                 -> entfernt (negativ)
-- Ein KI-Vorschlag bleibt und wird gegessen              -> angenommen (leicht positiv)
-- „Warum?“-Text bei einer Änderung („kein Fleisch“, „zu aufwendig“, „zu teuer“, „schon wieder“ …) verstärkt das passende Merkmal.
+Signals (per recipe and per feature such as kind of dish, meat/fish/vegetarian, side, effort, cost):
+- The majority is against a suggestion (👎)              -> rejected (strongly negative)
+- An AI suggestion loses against another dish             -> replaced (negative), the chosen dish -> chosen (positive)
+  (vote, “Suggest something else”, admin “Fix”)
+- An AI day is “taken out of the plan”                     -> removed (negative)
+- An AI suggestion stays and is eaten                       -> accepted (slightly positive)
+- “Why?” text with a change (“no meat”, “too elaborate”, “too expensive”, “again already” …) strengthens the matching feature.
 
-Die meisten Signale werden bei jedem Planen aus dem aktuellen Stand der Datenbank abgeleitet (ändert sich eine Stimme,
-ändert sich das Gelernte mit). Nur was beim Löschen eines Tages verloren ginge, wird vorher in `lern_log` gesichert.
-Ältere Signale zählen weniger (Halbwertszeit 90 Tage).
+Most signals are derived from the current state of the database on every planning run (if a vote changes,
+what was learned changes with it). Only what would be lost when a day is deleted is saved beforehand in `learn_log`.
+Older signals count less (half-life 90 days).
 """
 import re
 import time
@@ -24,7 +24,7 @@ RECIPE_LIMITS = (-8.0, 3.0)
 FEATURE_FACTOR = 0.35
 FEATURE_LIMITS = (-3.0, 1.5)
 
-REASONS = [   # (Muster im „Warum?“-Text, Merkmal-Präfix oder "rezept")
+REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
     (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarian|veggie|vegan", "fl:meat"),
     (r"(kein|keinen|ohne|weniger)\s+fisch", "fl:fish"),
     (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta", "bl:nudeln"),
@@ -38,11 +38,11 @@ REASONS = [   # (Muster im „Warum?“-Text, Merkmal-Präfix oder "rezept")
 
 
 def _table():
-    """lern_log steht in speicher.SCHEMA (hier nichts mehr zu tun)."""
+    """learn_log is in db.SCHEMA (nothing left to do here)."""
 
 
 def features(recipe):
-    """Merkmale eines Rezepts als Liste von Schlüsseln („art:Curry“, „fl:veggie“, „bl:nudeln“, „auf:einfach“, „kost:mittel“)."""
+    """Features of a recipe as a list of keys (“kind:Curry”, “fl:veggie”, “bl:nudeln”, “eff:simple”, “cost:medium”)."""
     import classify
     import plan
     if not recipe:
@@ -59,7 +59,7 @@ def features(recipe):
 
 
 def _reason_features(text, mm):
-    """„Warum?“-Text -> zusätzliche Merkmale (nur solche, die das abgelehnte Rezept auch hat) bzw. "rezept"."""
+    """“Why?” text -> additional features (only those the rejected recipe has as well) or "recipe"."""
     res = []
     t = (text or "").lower()
     if not t.strip():
@@ -77,7 +77,7 @@ def _reason_features(text, mm):
 
 
 def signals():
-    """Alle Signale: [{zeit, rezept_id, art, gewicht, extra: [merkmale aus dem Grund], grund_rezept: bool}]."""
+    """All signals: [{ts, recipe_id, kind, weight, extra: [features from the reason], reason_recipe: bool}]."""
     import plan
     _table()
     res = []
@@ -113,7 +113,7 @@ def _day_signals(t, today, half):
         res.append({"ts": g["ts"] or 0, "recipe_id": g["recipe_id"], "kind": "accepted", "weight": WEIGHT["accepted"]})
     if not ai_away:
         return res
-    # Ein anderes Gericht hat KI-Vorschläge verdrängt (Abstimmung, Änderung, Festlegen, „KI: etwas anderes“)
+    # Another dish pushed AI suggestions aside (vote, change, fix, “AI: something else”)
     reason = plan._wish_text(t["date"])
     for v in ai_away:
         if v["id"] not in rejected:
@@ -127,7 +127,7 @@ def _day_signals(t, today, half):
 
 
 def backup_before_delete(date, who):
-    """Vor „Aus dem Plan nehmen“: Signale des Tages festhalten, die sonst mit den Vorschlägen verschwinden."""
+    """Before “Take out of the plan”: keep the signals of the day that would otherwise disappear with the suggestions."""
     import plan
     _table()
     t = plan.day(date)
@@ -137,17 +137,17 @@ def backup_before_delete(date, who):
             db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",
                   s["ts"] or now, date, s["recipe_id"], s["kind"], who, s.get("reason"))
     if date < plan._iso(plan.today()):
-        return          # alte Tage aufräumen ist keine Ablehnung
+        return          # cleaning up old days is no rejection
     half = len(plan.voters()) / 2
     for v in t["suggestions"]:
-        # Ein abgelehnter KI-Vorschlag ist oben schon gesichert; sonst zählt nur der KI-Vorschlag, der an dem Tag galt
+        # A rejected AI suggestion is already saved above; otherwise only the AI suggestion valid on that day counts
         if v["source"] == "ai" and len(v["against"]) <= half and t["winner"] in (None, v["id"]):
             db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",
                   now, date, v["recipe_id"], "removed", who, None)
 
 
 def backup_suggestion(v, who):
-    """Vor dem Löschen eines einzelnen Vorschlags: Ablehnung bzw. Entfernen eines KI-Vorschlags festhalten."""
+    """Before deleting a single suggestion: keep the rejection or removal of an AI suggestion."""
     import plan
     t = plan.day(v["date"])
     x = next((y for y in t["suggestions"] if y["id"] == v["id"]), None)
@@ -170,7 +170,7 @@ def _decay(ts, now):
 
 
 def learned(recipes=None, now=None):
-    """-> {"rezept": {id: punkte}, "merkmal": {merkmal: punkte}}. rezepte: {id: rezept_dict} (sonst aus der Datenbank)."""
+    """-> {"recipe": {id: points}, "feature": {feature: points}}. recipes: {id: recipe_dict} (otherwise from the database)."""
     now = now or time.time()
     if not recipes:
         recipes = {r["id"]: db.recipe(r["id"]) for r in db.all("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")}
@@ -183,8 +183,8 @@ def learned(recipes=None, now=None):
             mm_cache[rid] = features(r) if r else None
         return mm_cache[rid]
 
-    # Wie häufig ist ein Merkmal überhaupt? Ein Merkmal, das fast jedes Rezept hat („einfach“), sagt über eine Ablehnung
-    # wenig – gelernt wird nur, was am abgelehnten Rezept besonders ist (Merkmal minus seine Häufigkeit).
+    # How common is a feature at all? A feature almost every recipe has (“simple”) says little about a rejection
+    # – only what is special about the rejected recipe is learned (feature minus its frequency).
     frequent = {}
     for rid in recipes:
         for m in mm_by(rid) or []:
@@ -193,7 +193,7 @@ def learned(recipes=None, now=None):
 
     for s in signals():
         mm = mm_by(s["recipe_id"])
-        if mm is None:              # Rezept gelöscht
+        if mm is None:              # recipe deleted
             continue
         f = _decay(s["ts"], now)
         w = s["weight"] * f
@@ -213,7 +213,7 @@ def learned(recipes=None, now=None):
 
 
 def points(recipe, g):
-    """Zusatzpunkte für den KI-Plan aus dem Gelernten (g = gelernt())."""
+    """Extra points for the AI plan from what was learned (g = learned())."""
     p = g["recipe"].get(recipe["id"], 0)
     for m in features(recipe):
         p += g["feature"].get(m, 0)
@@ -221,7 +221,7 @@ def points(recipe, g):
 
 
 def overview():
-    """Für Admins: was die KI bisher gelernt hat (die deutlichsten Merkmale und Rezepte)."""
+    """For admins: what the AI has learned so far (the clearest features and recipes)."""
     g = learned()
     names = {r["id"]: r["title"] for r in db.all("SELECT id, title FROM recipes")}
     mm = sorted(g["feature"].items(), key=lambda x: x[1])
@@ -232,7 +232,7 @@ def overview():
 
 
 def wish(text):
-    """„Warum?“-Text eines Tages -> Vorgaben für den Ersatz an genau diesem Tag (z. B. „Kein Fleisch“ -> ohne Fleisch)."""
+    """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
     t = (text or "").lower()
     w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": set(),
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}

@@ -1,8 +1,8 @@
-"""Vorratsregal: Produkte per Strichcode einbuchen (mit Ablaufdatum), verbrauchen, Mindestbestand, bald ablaufend.
+"""Pantry shelf: check in products by barcode (with expiry date), use them up, minimum stock, expiring soon.
 
-Mengen im Bestand stehen in Grundeinheiten (g, ml oder stk), zugeordnet einer Zutat aus dem Katalog
-(„Weihenstephan H-Milch 3,5 %“ -> milch), damit Rezepte, Einkaufsliste und Plan damit rechnen können.
-Produktdaten kommen von Open Food Facts (nur der Strichcode wird abgefragt) und werden gemerkt.
+Amounts in stock are in base units (g, ml or stk), assigned to an ingredient from the catalogue
+(“Weihenstephan H-Milch 3,5 %” -> milch), so that recipes, shopping list and plan can compute with them.
+Product data come from Open Food Facts (only the barcode is queried) and are remembered.
 """
 import datetime as dt
 import json
@@ -45,8 +45,8 @@ def _ingredient_by(text):
 
 
 def _amount_off(text):
-    """„500 g“, „1,5 l“, „6 x 0,33 l“ -> (menge, einheit) in g/ml/stk."""
-    t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts liefert mal sehr lange Angaben
+    """“500 g”, “1,5 l”, “6 x 0,33 l” -> (amount, unit) in g/ml/stk."""
+    t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
     m = re.search(r"(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
     factor = 1
     if m:
@@ -59,7 +59,7 @@ def _amount_off(text):
 
 
 def product(ean):
-    """Bekanntes Produkt oder Vorschlag aus Open Food Facts. -> dict mit name, zutat, menge, einheit, haltbar_tage."""
+    """Known product or suggestion from Open Food Facts. -> dict with name, ingredient, amount, unit, shelf_life_days."""
     ean = re.sub(r"\D", "", str(ean or ""))
     if len(ean) < 8:
         raise plan.Error(_('Not a valid barcode.'))
@@ -81,7 +81,7 @@ def product(ean):
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
             source = "openfoodfacts"
-    except Exception:  # noqa: BLE001 – ohne Netz: von Hand eingeben
+    except Exception:  # noqa: BLE001 – without network: enter by hand
         pass
     ingredient = _ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"
@@ -90,7 +90,7 @@ def product(ean):
 
 
 def check_in(d, who):
-    """d: ean?, name, zutat, menge, einheit, ablauf (YYYY-MM-DD), anzahl. Merkt Produkt und Haltbarkeit."""
+    """d: ean?, name, ingredient, amount, unit, expiry (YYYY-MM-DD), count. Remembers product and shelf life."""
     plan.check_who(who)
     name = str(d.get("name") or "").strip()[:120]
     ingredient = (str(d.get("ingredient") or "").strip().lower() or _ingredient_by(name))[:80]
@@ -117,7 +117,7 @@ def check_in(d, who):
 
 
 def use_up(who, id=None, ean=None, ingredient=None, amount=None):
-    """Eine Packung (älteste zuerst) oder eine Teilmenge austragen. -> betroffene Zutat."""
+    """Take out one package (oldest first) or a partial amount. -> affected ingredient."""
     plan.check_who(who)
     if id:
         rows = db.all("SELECT * FROM bestand WHERE id=?", int(id))
@@ -136,7 +136,7 @@ def use_up(who, id=None, ean=None, ingredient=None, amount=None):
 
 
 def deduct(ingredient_list):
-    """Rezeptzutaten (Texte) vom Bestand abziehen, älteste Packung zuerst. Nur passende Einheiten."""
+    """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
     for text in ingredient_list:
         for z in ingredients.split(text):
@@ -173,7 +173,7 @@ def cooked(date, who):
 
 
 def sums():
-    """zutat -> {menge, einheit} (nur gleiche Einheit wird addiert, sonst die häufigste)."""
+    """ingredient -> {amount, unit} (only the same unit is added up, otherwise the most common one)."""
     s = {}
     for r in db.all("SELECT ingredient, unit, SUM(amount) m FROM bestand GROUP BY ingredient, unit"):
         if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
@@ -182,7 +182,7 @@ def sums():
 
 
 def low():
-    """Zutaten unter Mindestbestand -> [{zutat, fehlt, einheit}]."""
+    """Ingredients below minimum stock -> [{ingredient, missing, unit}]."""
     s = sums()
     res = []
     for m in db.all("SELECT * FROM min"):
@@ -209,7 +209,7 @@ def min_set(ingredient, amount, unit, who):
 
 
 def _amount_check(x):
-    """Endliche Zahl zwischen 0 und 1 000 000 (keine „inf“, kein „nan“)."""
+    """Finite number between 0 and 1 000 000 (no “inf”, no “nan”)."""
     import math
     try:
         m = float(x)
@@ -249,7 +249,7 @@ def overview():
 
 
 def recipes_for(ingredient):
-    """Eigene Rezepte, die diese Zutat verwenden (für „läuft bald ab“)."""
+    """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.all("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
         if any(t["name"] == ingredient for z in json.loads(r["ingredients"] or "[]") for t in ingredients.split(z)):

@@ -1,4 +1,4 @@
-"""Lokale KI (Ollama auf dem NAS) mit Rücksicht auf andere Nutzer, Gemini als Ausweichlösung."""
+"""Local AI (Ollama on the NAS) with consideration for other users, Gemini as a fallback."""
 import json
 import os
 import threading
@@ -15,11 +15,11 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = os.environ.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
-on__wait = lambda: None  # noqa: E731 – setzt essen.py (Fortschrittsanzeige „wartet auf die KI“)
+on__wait = lambda: None  # noqa: E731 – set by server.py (progress display “waiting for the AI”)
 
 
 def own_lock_cleanup():
-    """Beim Start: eine Busy-Datei mit unserem Namen ist von einem abgebrochenen Lauf liegengeblieben (z. B. Update mitten im Import)."""
+    """At start: a busy file with our name was left behind by an interrupted run (e.g. an update in the middle of an import)."""
     try:
         if os.path.exists(BUSY) and open(BUSY).read().strip() == "fooodie":
             os.remove(BUSY)
@@ -39,7 +39,7 @@ class _Lock:
             try:
                 if time.time() - os.path.getmtime(BUSY) > 900:   # liegengeblieben
                     break
-                if open(BUSY).read().strip() == "fooodie":   # unsere eigene – wir halten _lock, also liegengeblieben
+                if open(BUSY).read().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
                     os.remove(BUSY)
                     break
             except OSError:
@@ -70,7 +70,7 @@ def _post(url, data, header=None, timeout=300):
 
 
 def ollama_json(prompt, timeout=300, images=None):
-    """bilder: Liste von JPEG/PNG als base64 (gemma3 kann Bilder lesen)."""
+    """images: list of JPEG/PNG as base64 (gemma3 can read images)."""
     if not _env("OLLAMA_URL"):
         raise RuntimeError("no Ollama address set")
     data = {"model": _env("OLLAMA_MODEL", "gemma3:4b"), "prompt": prompt, "format": "json", "stream": False,
@@ -105,18 +105,18 @@ def claude_json(prompt, images=None):
     return _json_off("".join(t.get("text", "") for t in r.get("content") or [] if t.get("type") == "text"))
 
 
-# ---- Gemini über Home Assistant (Integration „Google Generative AI“, ai_task) – kein eigener Schlüssel in der App nötig.
-# Kostenloser Zugang: sparsam abfragen – Abstand zwischen Anfragen, Tageslimit, nach „zu viele Anfragen“ eine Stunde Pause.
+# ---- Gemini via Home Assistant (integration “Google Generative AI”, ai_task) – no key of its own needed in the app.
+# Free access: ask sparingly – gap between requests, daily limit, an hour's pause after “too many requests”.
 def _ha_ai():
     return _env("AI_HA_ENTITY")
-GEMINI_GAP = 8            # Sekunden zwischen zwei Anfragen
-GEMINI_PRO_DAY = 120          # höchstens so viele Anfragen am Tag (von dieser App)
+GEMINI_GAP = 8            # seconds between two requests
+GEMINI_PRO_DAY = 120          # at most this many requests per day (from this app)
 _gemini = {"last_used": 0.0, "day": "", "count": 0, "pause_until": 0.0}
 _gemini_lock = threading.Lock()
 
 
 def gemini_free():
-    """Darf die App gerade Gemini fragen? (Tageslimit, Pause nach Fehler)"""
+    """May the app ask Gemini right now? (daily limit, pause after an error)"""
     today = time.strftime("%Y-%m-%d")
     if _gemini["day"] != today:
         _gemini.update(day=today, count=0)
@@ -147,11 +147,11 @@ def ha_gemini_json(prompt):
         try:
             r = ha.call_service("ai_task", "generate_data", {"task_name": "fooodie", "entity_id": _ha_ai(),
                                                         "instructions": prompt}, answer=True)
-        except Exception as e:  # noqa: BLE001 – z. B. Kontingent erschöpft: eine Stunde Ruhe
+        except Exception as e:  # noqa: BLE001 – e.g. quota used up: an hour of rest
             _gemini["sequence"] = _gemini.get("sequence", 0) + 1
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))
-            _gemini["pause_until"] = time.time() + (65 if short else 3600)     # Minutengrenze/überlastet: 1 Minute, sonst 1 Stunde
+            _gemini["pause_until"] = time.time() + (65 if short else 3600)     # minute limit/overloaded: 1 minute, otherwise 1 hour
             raise RuntimeError(_('Gemini via HA: %s') % e)
     _gemini["sequence"] = 0
     data = ((r or {}).get("service_response") or {}).get("data")
@@ -159,26 +159,26 @@ def ha_gemini_json(prompt):
 
 
 def question_json(prompt, images=None, urgent=False):
-    """Erst Ollama (lokal), dann Gemini über HA, dann Gemini mit eigenem Schlüssel. -> (antwort, quelle).
-    eilig: jemand wartet auf das Ergebnis (z. B. Einkaufsliste) – dann zuerst Gemini über HA, solange das Kontingent reicht,
-    weil Ollama auf der NAS-CPU Minuten brauchen kann. Bilder gehen nur an Ollama bzw. den eigenen Schlüssel."""
+    """Ollama (local) first, then Gemini via HA, then Gemini with our own key. -> (answer, source).
+    urgent: someone is waiting for the result (e.g. shopping list) – then Gemini via HA first while the quota lasts,
+    because Ollama on the NAS CPU can take minutes. Images only go to Ollama or our own key."""
     import providers
     ways = [("%s" % x["kind"], (lambda p, images=None, x=x: providers.question(x, p, images))) for x in providers.items()]
     if not images and _ha_ai():
-        # KI aus Home Assistant: wenn jemand wartet zuerst (schnell), sonst nach den eigenen Anbietern
+        # AI from Home Assistant: first if someone is waiting (fast), otherwise after our own providers
         ways = ([("ha", ha_gemini_json)] + ways) if (urgent and gemini_free()) or not ways else (ways + [("ha", ha_gemini_json)])
     rest = _gemini["pause_until"] - time.time()
     if urgent and not images and _ha_ai() and 0 < rest <= 90 and _gemini["count"] < GEMINI_PRO_DAY:
-        time.sleep(rest)                  # nur kurz gesperrt: lieber warten als die langsame lokale KI
+        time.sleep(rest)                  # only locked briefly: rather wait than use the slow local AI
         ways = [("ha", ha_gemini_json)] + [w for w in ways if w[0] != "ha"]
     error = []
     for name, f in ways:
         try:
             return (f(prompt, images=images) if images else f(prompt)), name
-        except Exception as e:  # noqa: BLE001 – jede Störung heißt: nächste Möglichkeit
+        except Exception as e:  # noqa: BLE001 – every failure means: next option
             error.append("%s: %s" % (name, e))
             rest = _gemini["pause_until"] - time.time()
-            if urgent and f is ha_gemini_json and 0 < rest <= 90:      # kurz überlastet: einmal warten und nochmal
+            if urgent and f is ha_gemini_json and 0 < rest <= 90:      # briefly overloaded: wait once and try again
                 time.sleep(rest)
                 try:
                     return f(prompt), name
@@ -193,7 +193,7 @@ def gemini_key():
 
 
 def google_left(question):
-    """Google-Suche über Gemini („Grounding mit Google Search“). -> Liste von Links (Weiterleitungen von Google)."""
+    """Google search via Gemini (“grounding with Google Search”). -> list of links (redirects from Google)."""
     if not gemini_key():
         raise RuntimeError(_('no GEMINI_KEY set'))
     url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % GEMINI_MODEL

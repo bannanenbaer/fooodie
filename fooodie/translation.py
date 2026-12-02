@@ -1,10 +1,10 @@
 """Fooodie in further languages: the AI configured in the app translates all interface texts from English.
 
-Files under /data/sprachen/:
+Files under /data/languages/:
   <code>.json       translated by the AI   {english: translation}
   <code>.hand.json  changed by hand        (wins over the AI and survives a new AI run)
   _js.json          texts of the card (sent by the card, the server cannot read them itself)
-Shipped with the app: sprachen/<code>.json (works without any AI; fills gaps of an AI run, hand edits go on top).
+Shipped with the app: languages/<code>.json (works without any AI; fills gaps of an AI run, hand edits go on top).
 Placeholders ({0}, %s, %d, %(name)s) must survive, otherwise the English text is kept.
 """
 import json
@@ -22,7 +22,7 @@ NAMES = {"fr": "French", "es": "Spanish", "it": "Italian", "nl": "Dutch", "pl": 
          "uk": "Ukrainian", "ru": "Russian", "bg": "Bulgarian", "lt": "Lithuanian", "lv": "Latvian", "et": "Estonian",
          "ca": "Catalan", "is": "Icelandic", "yes": "Japanese", "zh": "Chinese (simplified)", "ko": "Korean", "he": "Hebrew",
          "ar": "Arabic", "hi": "Hindi", "id": "Indonesian", "vi": "Vietnamese", "th": "Thai", "de": "German", "en": "English"}
-# Kernbegriffe: zuerst einmal übersetzt und dann jedem Paket mitgegeben – so heißt „plan“ überall gleich
+# key terms: translated once first and then given to every package – so “plan” is called the same everywhere
 TERMS = ["plan", "week", "vote", "voting", "suggestion", "recipe", "recipes", "shopping list", "pantry", "ingredients", "steps",
             "servings", "AI", "AI plan", "settings", "sidebar", "admin", "device", "dish", "starter", "side dish", "dessert",
             "activity", "leftovers", "eating out", "rating", "import", "preview", "bookmarklet", "network storage", "API key"]
@@ -31,7 +31,7 @@ SALUTATION = ("Address the user informally and ALWAYS the same way: the informal
           "Short button texts use the infinitive or imperative in the same informal form.")
 _SPACE = re.compile(r"\{\d+\}|%\(\w+\)[sd]|%[sd]")
 _lock = threading.Lock()
-_state = {}            # code -> {laeuft, fertig, gesamt, fehler}
+_state = {}            # code -> {running, done, total, error}
 _cache = {}            # code -> (mtime, dict)
 
 
@@ -72,17 +72,17 @@ def _codes(folder):
 
 
 def present():
-    """Sprachen mit Übersetzung (außer en/de, die eingebaut sind): mitgelieferte und von der KI übersetzte."""
+    """Languages with a translation (except en/de, which are built in): shipped ones and those translated by the AI."""
     return sorted(_codes(FOLDER) | _codes(WITH))
 
 
 def bundled(code):
-    """Die mit der App ausgelieferte Übersetzung (z. B. Spanisch) – {englisch: text}."""
+    """The translation shipped with the app (e.g. Spanish) – {english: text}."""
     return _read(os.path.join(WITH, "%s.json" % code)) if valid(code) else {}
 
 
 def texts(code):
-    """Übersetzung (KI + von Hand) – für die Karte und für _()."""
+    """Translation (AI + by hand) – for the card and for _()."""
     if not valid(code) or code in ("en", "de"):
         return {}
     try:
@@ -94,7 +94,7 @@ def texts(code):
     if old and old[0] == stamp:
         return old[1]
     d = _read(_path(code))
-    d.update(bundled(code))          # die mitgelieferte (geprüfte) Übersetzung geht vor einer KI-Runde
+    d.update(bundled(code))          # the shipped (checked) translation comes before an AI run
     d.update({k: v for k, v in _read(_path(code, ".hand")).items() if v})
     d = {k: _edge(k, v) for k, v in d.items() if v}
     _cache[code] = (stamp, d)
@@ -106,7 +106,7 @@ _card = {"ts": None, "texts": set()}
 
 
 def cards_texts(path=None):
-    """Die Texte der Karte (Schlüssel von ESSEN_DE in karte.js) – liest der Server selbst, damit nichts veraltet."""
+    """The texts of the card (keys of FOOODIE_DE in card.js) – read by the server itself so that nothing gets outdated."""
     path = path or CARD
     try:
         ts = os.path.getmtime(path)
@@ -128,8 +128,8 @@ def cards_texts(path=None):
 
 
 def sources(js_texts=None):
-    """Alle englischen Texte: die des Servers (Schlüssel von de.json) und die der Karte (aus karte.js; sonst die zuletzt
-    von der Karte geschickten)."""
+    """All English texts: those of the server (keys of de.json) and those of the card (from card.js; otherwise the ones
+    last sent by the card)."""
     from i18n import _DE
     if js_texts:
         _write(os.path.join(FOLDER, "_js.json"), {str(t)[:2000]: "" for t in js_texts if isinstance(t, str) and t.strip()})
@@ -138,7 +138,7 @@ def sources(js_texts=None):
 
 
 def _edge(en, t):
-    """Leerzeichen und Zeilenumbrüche am Anfang und Ende wie im Original (Texte werden aneinandergehängt)."""
+    """Spaces and line breaks at the beginning and end as in the original (texts are joined together)."""
     return re.match(r"^\s*", en).group() + t.strip() + re.search(r"\s*$", en).group()
 
 
@@ -146,33 +146,33 @@ def _fits(en, tr):
     return isinstance(tr, str) and tr.strip() and sorted(_SPACE.findall(en)) == sorted(_SPACE.findall(tr))
 
 
-# ---------------------------------------------------------------- Prüfung: passt die Übersetzung?
-# Förmliche Anrede (die App duzt): ein Treffer ist ein Hinweis, kein Fehler
+# ---------------------------------------------------------------- check: does the translation fit?
+# formal address (the app uses the informal one): a hit is a hint, not an error
 FORMAL = {"fr": r"\b(?:vous|votre|vos)\b", "es": r"\b(?:usted|ustedes|su receta)\b", "it": r"(?<=\w )\b(?:Lei|Suo|Sua|Suoi|Sue)\b",
            "nl": r"\b(?:u|uw)\b", "pt": r"\b(?:o senhor|a senhora|vocês)\b", "pl": r"\b(?:Pan|Pani|Państwo)\b",
            "cs": r"\b(?:Vy|Vás|Vám|Váš)\b", "sv": r"\bNi\b", "there": r"\bDe\b(?= )", "nb": r"\bDem\b", "ru": r"\b(?:Вы|Вас|Вам|Ваш)\b",
            "uk": r"\b(?:Ви|Вас|Вам|Ваш)\b", "tr": r"\b(?:Siz|Sizin)\b", "el": r"\bΕσείς\b"}
-# Sprachen mit eigener Schrift: ohne ein einziges Zeichen dieser Schrift ist der Text nicht übersetzt
+# languages with their own script: without a single character of that script the text is not translated
 FONT = {"yes": "[\u3040-\u30ff\u4e00-\u9fff]", "zh": "[\u4e00-\u9fff]", "ko": "[\uac00-\ud7af]", "ru": "[\u0400-\u04ff]",
            "uk": "[\u0400-\u04ff]", "bg": "[\u0400-\u04ff]", "sr": "[\u0400-\u04ffa-z]", "el": "[\u0370-\u03ff]",
            "he": "[\u0590-\u05ff]", "ar": "[\u0600-\u06ff]", "fa": "[\u0600-\u06ff]", "ur": "[\u0600-\u06ff]",
            "hi": "[\u0900-\u097f]", "bn": "[\u0980-\u09ff]", "ta": "[\u0b80-\u0bff]", "te": "[\u0c00-\u0c7f]", "th": "[\u0e00-\u0e7f]",
            "ka": "[\u10a0-\u10ff]", "hy": "[\u0530-\u058f]"}
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u23F0-\u23FF]")
-# Eigennamen dürfen gleich bleiben (Produkte, Gerichte)
+# proper names may stay the same (products, dishes)
 NAMES_RE = re.compile(r"Home Assistant|Fooodie|Google Gemini|Gemini|Google|Anthropic|Claude|OpenAI|OpenRouter|Ollama|Mealie|"
                       r"Pollinations|Open Food Facts|Chili sin carne|LM Studio|LocalAI|Bring!|Todoist|HA|API|via")
-HARD = ("empty", "placeholder", "font")          # so etwas wird gar nicht erst übernommen
+HARD = ("empty", "placeholder", "font")          # such a thing is not taken over at all
 REASONS = ("empty", "placeholder", "font", "untranslated", "salutation", "emoji", "breaks", "length")
 
 
 def technical(en):
-    """Anweisungen an die KI, HTML, Lesezeichen-Code: bleiben absichtlich (fast) englisch."""
+    """Instructions to the AI, HTML, bookmarklet code: deliberately stay (almost) English."""
     return bool(re.search(r"javascript:|<!doctype|Answer ONLY|answer only as|^fooodie[ /]|\{\"", en))
 
 
 def verify(code, en, text):
-    """Gründe, warum eine Übersetzung nicht passt (leer = passt)."""
+    """Reasons why a translation does not fit (empty = fits)."""
     if technical(en):
         return []
     t = str(text or "")
@@ -197,7 +197,7 @@ def verify(code, en, text):
 
 
 def check(code):
-    """Alle Texte einer Sprache prüfen -> [{en, text, gruende, hand, mit}] (nur die mit Hinweis)."""
+    """Check all texts of a language -> [{en, text, reasons, manual, with}] (only those with a hint)."""
     t = texts(code)
     manual, with_ = _read(_path(code, ".hand")), bundled(code)
     res = []
@@ -222,8 +222,8 @@ def state(code):
 
 
 def launch(code, js_texts=None, question=None, new=False, only_hints=False):
-    """Übersetzung im Hintergrund starten (nur Fehlendes; neu=True: alles außer den von Hand geänderten Texten).
-    frage(prompt) -> (dict, quelle) – Standard: ki.frage_json."""
+    """Start the translation in the background (only what is missing; new=True: everything except texts changed by hand).
+    ask(prompt) -> (dict, source) – default: ai.question_json."""
     if not valid(code) or code in ("en", "de"):
         raise ValueError("Unknown language code.")
     with _lock:
@@ -234,14 +234,14 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     if new:
         for p in (_path(code), _path(code, ".glossary")):
             if os.path.exists(p):
-                os.replace(p, p + ".alt")          # die alte Fassung bleibt als Sicherung liegen
+                os.replace(p, p + ".alt")          # the old version stays as a backup
         _write(_path(code), {})
         _cache.pop(code, None)
-    if not new:                       # mitgelieferte Texte gelten schon – nur, was dort fehlt
+    if not new:                       # shipped texts already apply – only what is missing there
         with_ = bundled(code)
         all = [t for t in all if t not in with_]
     retry = False
-    if only_hints:                  # nur die Texte mit Hinweis (nicht die von Hand geänderten) neu übersetzen
+    if only_hints:                  # translate again only the texts with a hint (not those changed by hand)
         retry = True
         all = [h["en"] for h in check(code) if not h["manual"] and not h["with_"]]
         d = _read(_path(code))
@@ -256,7 +256,7 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
 def _run(code, all, question, retry=False):
     if question is None:
         import ai
-        question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – KI in HA zuerst (schneller als ein kleines lokales Modell)
+        question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
         pending = [t for t in all if t not in d]
@@ -267,7 +267,7 @@ def _run(code, all, question, retry=False):
                                      "Pick the most natural everyday word for a family app and keep it short.\n"
                                      "Answer ONLY as a JSON object {\"English term\": \"translation\"}.\nTerms:\n%s"
                                      % (name(code), json.dumps(TERMS, ensure_ascii=False)))
-            except Exception:  # noqa: BLE001 – ohne Begriffsliste geht es auch
+            except Exception:  # noqa: BLE001 – it also works without a glossary
                 answer = None
             if isinstance(answer, dict):
                 terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()}
@@ -296,18 +296,18 @@ def _run(code, all, question, retry=False):
                         d[en] = t.strip()
                     else:
                         bad.append(en)
-            if bad and not again:          # was die Prüfung nicht besteht, bekommt die KI einmal mit Hinweis zurück
+            if bad and not again:          # what fails the check goes back to the AI once with a hint
                 packages.append((bad, True))
             _write(_path(code), d)
             _state[code]["done_packages"] = n
-    except Exception as e:  # noqa: BLE001 – bis hierher Übersetztes bleibt, nochmal starten macht weiter
+    except Exception as e:  # noqa: BLE001 – what was translated so far stays, starting again continues
         _state[code]["error"] = str(e)[:300]
     finally:
         _state[code]["running"] = False
 
 
 def edit(code, changes):
-    """Von Hand geändert: {englisch: text} (leer = wieder die KI-Übersetzung)."""
+    """Changed by hand: {english: text} (empty = the AI translation again)."""
     if not valid(code) or code in ("en", "de") or not isinstance(changes, dict):
         raise ValueError("Invalid change.")
     manual = _read(_path(code, ".hand"))
@@ -327,7 +327,7 @@ def edit(code, changes):
 
 
 def items(code):
-    """Für die Bearbeitung: alle Texte mit Übersetzung und ob von Hand."""
+    """For editing: all texts with translation and whether changed by hand."""
     ai_d, manual, with_ = _read(_path(code)), _read(_path(code, ".hand")), bundled(code)
     return {"code": code, "name": name(code), "state": state(code), "bundled": bool(with_),
             "texts": [{"en": t, "text": manual.get(t) or with_.get(t) or ai_d.get(t) or "", "manual": t in manual} for t in sources()]}

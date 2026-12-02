@@ -1,4 +1,4 @@
-"""Aktivitäten (Reste, Essen gehen …): Übernahme alter Rezepte, Bearbeiten, Verteilung im KI-Plan, nicht auf der Einkaufsliste."""
+"""Activities (leftovers, eating out …): taking over old recipes, editing, distribution in the AI plan, not on the shopping list."""
 import datetime as dt
 import os
 import random
@@ -39,12 +39,12 @@ class Activities(unittest.TestCase):
         self.assertEqual([x["name"] for x in a], ["Reste", "Essen gehen"])
         leftovers = a[0]
         self.assertIn(leftovers["recipe_id"], (old, duplicate))
-        # Plan zeigt weiter Reste, Rezepte sind aus der Liste verschwunden (nichts gelöscht)
+        # the plan still shows leftovers, the recipes are gone from the list (nothing deleted)
         self.assertEqual(plan.winner_recipe(d), leftovers["recipe_id"])
         self.assertTrue(plan.day(d)["suggestions"][0]["activity"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes WHERE status='activity'")["n"], 3)
         self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"], 0)
-        # nur einmal einrichten
+        # set up only once
         activities.save([])
         self.assertEqual(activities.items(), [])
 
@@ -73,8 +73,8 @@ class Activities(unittest.TestCase):
         leftovers = [i for i, r in enumerate(week) if r == ids["Reste"]]
         self.assertEqual(len(leftovers), 2, week)
         self.assertTrue(all(i < 5 for i in leftovers))
-        self.assertGreater(leftovers[1] - leftovers[0], 1)               # nicht direkt hintereinander
-        self.assertNotIn(ids["Essen gehen"], week)               # „nie“ – nur von Hand
+        self.assertGreater(leftovers[1] - leftovers[0], 1)               # not directly after each other
+        self.assertNotIn(ids["Essen gehen"], week)               # “never” – only by hand
         self.assertEqual(len([r for r in week if r]), 7)
 
     def test_rare(self):

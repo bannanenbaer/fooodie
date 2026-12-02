@@ -1,4 +1,4 @@
-"""KI-Ersatz bei Ablehnung, „KI: etwas anderes“ mit Wunsch, Lernen aus Ablehnungen/Änderungen, Filter-Merkmale."""
+"""AI replacement on rejection, “AI: something else” with a wish, learning from rejections/changes, filter features."""
 import datetime as dt
 import os
 import random
@@ -51,7 +51,7 @@ class Fallback(Base):
         d = day_in(3)
         v = ai_suggestion(d, self.r["gulasch"])
         plan.vote(v, S, "no")
-        self.assertEqual(plan.day(d)["status"], "listed")       # eine Gegenstimme reicht nicht – kein Ersatz
+        self.assertEqual(plan.day(d)["status"], "listed")       # one vote against is not enough – no replacement
         self.assertEqual(len(plan.day(d)["suggestions"]), 1)
         plan.vote(v, W, "no")
         t = plan.day(d)
@@ -64,7 +64,7 @@ class Fallback(Base):
         self.assertIn("Statt „Gulasch mit Kartoffeln“", new[0]["note"])
 
     def test_none_duplicate_dish_one_week_before(self):
-        # Samstag A steht fest, eine Woche später wird ein Tag abgelehnt -> A darf nicht der Ersatz sein (Alex, 26.11.2026)
+        # Saturday A is fixed, a week later a day is rejected -> A must not be the replacement (Alex, 26.11.2026)
         for n in range(8):
             recipe("Gemüsegericht %d" % n, ["300 g Zucchini", "2 Möhren"])
         for seed in range(15):
@@ -153,15 +153,15 @@ class AiDay(Base):
         self.assertEqual(info["day"]["status"], "fixed")
         self.assertEqual(info["day"]["winner"], info["days"][0]["suggestion_id"])
         with self.assertRaises(plan.Error):
-            plan.ai_day(S, d, None, fixed=True)          # nur Admins
+            plan.ai_day(S, d, None, fixed=True)          # admins only
 
     def test_fixed_day(self):
         d = day_in(2)
         v = ai_suggestion(d, self.r["gulasch"])
         plan.fix(v, B)
         with self.assertRaises(plan.Error):
-            plan.ai_day(S, d, "Kein Fleisch")                 # nur ein Admin darf den festgelegten Tag ändern
-        info = plan.ai_day(B, d, None, fixed=False)            # Admin ohne Festlegen: Festlegung fällt, es wird abgestimmt
+            plan.ai_day(S, d, "Kein Fleisch")                 # only an admin may change the fixed day
+        info = plan.ai_day(B, d, None, fixed=False)            # admin without fixing: the fix is dropped, there is a vote
         self.assertNotEqual(info["day"]["status"], "fixed")
 
     def test_concurrent_only_on_fallback(self):
@@ -169,7 +169,7 @@ class AiDay(Base):
         d = day_in(3)
         v = ai_suggestion(d, self.r["gulasch"])
         plan.vote(v, S, "no")
-        db.run("INSERT INTO votes VALUES (?,?,?,?)", v, W, "no", 0)      # zweite Gegenstimme ohne Auslöser
+        db.run("INSERT INTO votes VALUES (?,?,?,?)", v, W, "no", 0)      # second vote against without a trigger
         ts = [threading.Thread(target=plan.fallback, args=(d, S)) for _ in range(4)]
         [t.start() for t in ts]
         [t.join() for t in ts]
@@ -212,7 +212,7 @@ class Learn(Base):
         self.assertLess(g["recipe"][self.r["gulasch"]], -2.5)
         self.assertLess(g["feature"]["fl:meat"], 0)
         self.assertLess(g["feature"]["bl:kartoffel"], 0)
-        self.assertLess(learning.points(db.recipe(self.r["bolo"]), g), 0)            # auch Fleisch -> etwas weniger
+        self.assertLess(learning.points(db.recipe(self.r["bolo"]), g), 0)            # meat as well -> a bit less
         self.assertAlmostEqual(learning.points(db.recipe(self.r["suppe"]), g), g["feature"].get("fl:veggie", 0)
                          + sum(g["feature"].get(m, 0) for m in learning.features(db.recipe(self.r["suppe"])) if m != "fl:veggie"))
 
@@ -227,7 +227,7 @@ class Learn(Base):
         g = learning.learned()
         self.assertGreater(g["recipe"][self.r["suppe"]], 0)
         self.assertLess(g["recipe"][self.r["curry"]], 0)
-        # Grund verstärkt Fleisch (nicht Fisch – Curry hat keinen)
+        # the reason strengthens meat (not fish – the curry has none)
         self.assertLess(g["feature"]["fl:meat"], -learning.WEIGHT["replaced"] * -learning.FEATURE_FACTOR - 1)
         self.assertGreaterEqual(g["feature"].get("fl:fish", 0), 0)
 
@@ -277,7 +277,7 @@ class Learn(Base):
         self.assertNotIn(self.r["lachs"], learning.learned()["recipe"])
 
     def test_ai_plan_avoids_rejected(self):
-        # Gulasch wurde mehrfach abgelehnt -> taucht im neuen Plan (fast) nie auf
+        # goulash was rejected several times -> (almost) never appears in the new plan
         for i in range(3):
             v = ai_suggestion(day_in(-10 - i), self.r["gulasch"])
             plan.vote(v, S, "no")
@@ -301,7 +301,7 @@ class Learn(Base):
 
 
 class MeatDetection(unittest.TestCase):
-    """Echte Zutaten aus der Rezeptsammlung, die der Katalog nicht kennt (26.11.2026)."""
+    """Real ingredients from the recipe collection that the catalogue does not know (26.11.2026)."""
     def test_meat(self):
         for z in ["600 g Rinderfilet", "600 g Hähnchenbrüste", "300 g Salsiccia", "1,3 kg Ochsenbacken", "Hirschschulter ohne Knochen",
                   "250 g Speckstreifen", "1 kg Rinderbraten", "500 g Rinderbeinscheibe", "1,5 l Fleischbrühe", "4 Bratwürste",

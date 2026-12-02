@@ -1,4 +1,4 @@
-"""Niedrige Funde der Sicherheitsprüfung (F23–F30): Verschieben, CORS, Größen, Benachrichtigungstext, Uploads, Sortenmerker."""
+"""Low findings of the security review (F23–F30): moving, CORS, sizes, notification text, uploads, variety memory."""
 import datetime as dt
 import json
 import os
@@ -28,7 +28,7 @@ def day_in(n):
 
 
 class Move(unittest.TestCase):
-    """F23: festgelegte Tage und vergangene Tage nur für Admins."""
+    """F23: fixed days and past days only for admins."""
 
     def setUp(self):
         db.reconnect(":memory:")
@@ -41,17 +41,17 @@ class Move(unittest.TestCase):
         v = plan.suggest(day_in(2), self.r, A)
         plan.fix(v, A)
         with self.assertRaises(plan.Error):
-            plan.move(day_in(2), day_in(4), B)               # festgelegt: nur Admin
+            plan.move(day_in(2), day_in(4), B)               # fixed: admin only
         plan.suggest(day_in(5), self.r, B)
         with self.assertRaises(plan.Error):
-            plan.move(day_in(5), day_in(-30), B)             # in die Vergangenheit: nein
-        plan.move(day_in(5), day_in(6), B)                   # normal: ja
-        plan.move(day_in(2), day_in(3), A)                   # Admin darf
+            plan.move(day_in(5), day_in(-30), B)             # into the past: no
+        plan.move(day_in(5), day_in(6), B)                   # normal: yes
+        plan.move(day_in(2), day_in(3), A)                   # admin may
         self.assertEqual(plan.day(day_in(3))["status"], "fixed")
 
 
 class NetText(unittest.TestCase):
-    """F28: Titel aus dem Netz ohne Links, Bilder, HTML."""
+    """F28: titles from the web without links, images, HTML."""
 
     def test_md_text(self):
         t = net.md_text('Lentil dal [Session expired](https://evil.example/x) ![](https://evil.example/t.png) <img src=x>' * 3)
@@ -65,7 +65,7 @@ class NetText(unittest.TestCase):
 
 
 class Varieties(unittest.TestCase):
-    """F29: Merker bleibt begrenzt."""
+    """F29: the memory stays limited."""
 
     def test_short_key(self):
         ingredients.split("200 g " + "x" * 300 + "chilibohnen")
@@ -74,7 +74,7 @@ class Varieties(unittest.TestCase):
 
 
 class Http(unittest.TestCase):
-    """F24 Größe, F26 CORS, F25 Uploads aufräumen."""
+    """F24 size, F26 CORS, F25 cleaning up uploads."""
 
     @classmethod
     def setUpClass(cls):
@@ -107,7 +107,7 @@ class Http(unittest.TestCase):
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 413)
         except (ConnectionError, urllib.error.URLError):
-            pass                    # Server lehnt ab, bevor der Körper ganz gesendet ist – auch richtig
+            pass                    # the server refuses before the body is sent completely – also correct
 
     def test_uploads_become_deleted(self):
         old = self.server.UPLOADS
@@ -126,7 +126,7 @@ class Http(unittest.TestCase):
 
 
 class Barcode(unittest.TestCase):
-    """F30: Bibliothek nur mit Prüfsumme."""
+    """F30: library only with a checksum."""
 
     def test_integrity(self):
         s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()

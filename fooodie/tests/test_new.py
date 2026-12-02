@@ -1,4 +1,4 @@
-"""Tests für Foto/PDF-Import (ohne Tesseract – alles nachgebildet)."""
+"""Tests for the photo/PDF import (without Tesseract – everything simulated)."""
 import datetime as dt
 import os
 import sys

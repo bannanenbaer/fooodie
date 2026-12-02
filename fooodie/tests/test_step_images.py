@@ -1,4 +1,4 @@
-"""Schrittbilder (1.10.0): Zuordnung aus Rezept-Daten und Seite, Doppelte und Rezeptbild aussortieren."""
+"""Step pictures (1.10.0): mapping from recipe data and page, sorting out duplicates and the recipe picture."""
 import json
 import os
 import sys
@@ -25,8 +25,8 @@ class StepImages(unittest.TestCase):
         self.assertEqual(r["step_image_urls"], ["https://x.de/1.jpg", None, "https://x.de/3.jpg"])
 
     def test_mapping_about_text_and_page(self):
-        ld = [(S[2], "https://x.de/3.jpg")]                       # Daten nur für Schritt 3
-        dom = ["https://x.de/a.jpg", None, "https://x.de/b.jpg"]  # Seite für 1 (und 3)
+        ld = [(S[2], "https://x.de/3.jpg")]                       # data only for step 3
+        dom = ["https://x.de/a.jpg", None, "https://x.de/b.jpg"]  # page for 1 (and 3)
         self.assertEqual(ri.step_image_urls(S, ld, dom, None), ["https://x.de/a.jpg", None, "https://x.de/3.jpg"])
 
     def test_recipe_image_and_same_images_out(self):

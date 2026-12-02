@@ -28,7 +28,7 @@ def default():
     if w.startswith("de"):
         return "de"
     if w not in ("auto", "en", "") and _translated(w[:2]):
-        return w[:2]                       # eine von der KI übersetzte Sprache
+        return w[:2]                       # a language translated by the AI
     return "en"     # auto/en -> English
 
 

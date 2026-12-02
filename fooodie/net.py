@@ -17,25 +17,25 @@ import urllib.request
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 _NAMES = ("localhost", "supervisor", "homeassistant")
 _END = (".local", ".internal", ".hass.io", ".lan", ".home", ".localhost", ".home.arpa", ".fritz.box", ".intranet", ".corp")
-_CACHE_S = 60                                   # kurz: ein Name kann später auf eine andere Adresse zeigen
+_CACHE_S = 60                                   # short: a name can point to another address later
 _cache = {}
 _lock = threading.Lock()
 
 
 class Internal(ValueError):
-    """Ziel liegt im eigenen Netz, ist kein http(s) oder lässt sich nicht auflösen."""
+    """Target is in the local network, is not http(s) or cannot be resolved."""
 
 
 def _ip_internal(a):
     ip = ipaddress.ip_address(str(a).split("%")[0])
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
-    # nur weltweit erreichbare Adressen: kein privates Netz, Loopback, Link-Local, CGNAT/Tailscale (100.64/10), reserviert …
+    # only addresses reachable worldwide: no private network, loopback, link-local, CGNAT/Tailscale (100.64/10), reserved …
     return not ip.is_global or ip.is_multicast
 
 
 def resolve(host):
-    """Öffentliche Adressen eines Namens. Intern, wenn auch nur eine Adresse intern ist oder der Name nicht auflösbar ist."""
+    """Public addresses of a name. Internal if even one address is internal or the name cannot be resolved."""
     host = (host or "").strip("[]").lower().rstrip(".")
     if not host or host in _NAMES or host.endswith(_END) or "." not in host and ":" not in host:
         raise Internal(host)
@@ -54,7 +54,7 @@ def resolve(host):
                 _cache.clear()
             _cache[host] = (now, addresses)
     if not addresses or any(_ip_internal(a) for a in addresses):
-        raise Internal(host)                       # nicht auflösbar zählt wie intern (Chromium löst z. B. *.localhost selbst auf)
+        raise Internal(host)                       # not resolvable counts as internal (Chromium resolves e.g. *.localhost itself)
     return addresses
 
 
@@ -67,7 +67,7 @@ def _host_internal(host):
 
 
 def internal(url):
-    """True, wenn die Adresse kein öffentliches http(s)-Ziel ist (file://, data:, eigenes Netz, nicht auflösbar …)."""
+    """True if the address is not a public http(s) target (file://, data:, local network, not resolvable …)."""
     try:
         u = urllib.parse.urlsplit(str(url or ""))
         if u.scheme not in ("http", "https"):
@@ -93,11 +93,11 @@ class _FixedHTTPS(http.client.HTTPSConnection):
 
     def connect(self):
         raw = socket.create_connection((self._ip, self.port), self.timeout)
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)    # Zertifikat für den Namen, nicht die Adresse
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)    # certificate for the name, not the address
 
 
 def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None):
-    """Eine einzelne Anfrage ohne Umleitung, fest an die geprüfte Adresse gebunden. -> (status, kopfzeilen, bytes)"""
+    """A single request without redirect, bound firmly to the checked address. -> (status, headers, bytes)"""
     u = urllib.parse.urlsplit(str(url))
     if u.scheme not in ("http", "https") or not u.hostname:
         raise Internal(url)
@@ -117,7 +117,7 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
 
 
 def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5):
-    """GET mit Prüfung jeder Station (auch Umleitungen). -> (bytes, content_type, end_url). Fehler: Intern, HTTPError …"""
+    """GET with a check of every hop (also redirects). -> (bytes, content_type, end_url). Errors: Internal, HTTPError …"""
     for _ in range(redirects + 1):
         status, abbr, content = request(url, header, timeout, max_bytes)
         k = {a.lower(): b for a, b in abbr}
@@ -141,7 +141,7 @@ class _OnlySameHost(urllib.request.HTTPRedirectHandler):
 
 
 def opener_same_host():
-    """Für Dienste im eigenen Netz, die ein Admin eingetragen hat (Mealie): Umleitungen nur auf denselben Server."""
+    """For services in the local network entered by an admin (Mealie): redirects only to the same server."""
     return urllib.request.build_opener(_OnlySameHost())
 
 
@@ -149,13 +149,13 @@ _LOCAL_END = (".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box"
 
 
 def host_local(host_header, more=()):
-    """Direkter Port: nur Aufrufe an eine IP, einen Namen ohne Punkt, einen Heimnetz-Namen oder einen eingetragenen
-    HA-Namen – eine fremde Domain, die auf das Heimnetz umgebunden wurde (DNS-Rebinding), kommt nicht durch."""
+    """Direct port: only requests to an IP, a name without a dot, a home network name or a registered
+    HA name – a foreign domain rebound to the home network (DNS rebinding) does not get through."""
     h = (host_header or "").strip().lower()
     h = h[1:].split("]")[0] if h.startswith("[") else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
     h = h.rstrip(".")
     if not h:
-        return True                     # HTTP/1.0 ohne Host-Kopf (kein Browser)
+        return True                     # HTTP/1.0 without a Host header (no browser)
     try:
         ipaddress.ip_address(h)
         return True
@@ -165,7 +165,7 @@ def host_local(host_header, more=()):
 
 
 def md_text(t, length=120):
-    """Fremden Text (z. B. Rezepttitel aus dem Netz) sicher in eine HA-Benachrichtigung setzen (HA zeigt sie als Markdown):
-    keine Links, Bilder, HTML oder Hervorhebungen."""
+    """Put foreign text (e.g. a recipe title from the web) safely into an HA notification (HA shows it as Markdown):
+    no links, images, HTML or emphasis."""
     t = re.sub(r"[<>\[\]()!*_`#|\\~]", " ", str(t or ""))
     return re.sub(r"\s+", " ", t).strip()[:length]

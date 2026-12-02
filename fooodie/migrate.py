@@ -46,10 +46,14 @@ TABLES = {
 
 DAYS = {"Mo": "Mon", "Di": "Tue", "Mi": "Wed", "Do": "Thu", "Fr": "Fri", "Sa": "Sat", "So": "Sun"}
 
+# rules of the built-in filters
+FILTER_RULES = {"mittag": "main_dish", "fleisch": "meat", "fisch": "fish", "schnell": "fast", "einfach": "simple",
+                "guenstig": "cheap", "gut": "good", "lange": "long"}
+
 # stored values (new table, new column) -> {old value: new value}
 VALUES = {
     ("recipes", "status"): {"vorschau": "preview", "ohne_quelle": "without_source", "import_fehler": "import_error",
-                            "aktivitaet": "activity"},
+                            "aktivitaet": "activity", "uebernahme": "takeover"},
     ("recipes", "origin"): {"aktivitaet": "activity", "selbst": "self"},
     ("recipes", "kind"): {"haupt": "main", "suess": "sweet", "beilage": "side", "fruehstueck": "breakfast", "sonstiges": "other",
                           "aktivitaet": "activity"},
@@ -65,6 +69,8 @@ VALUES = {
     ("plans", "kind"): {"hand": "manual", "ki": "ai"},
     ("learn_log", "kind"): {"abgelehnt": "rejected", "abgelehnt_hand": "rejected_manual", "ersetzt": "replaced",
                             "entfernt": "removed", "gewaehlt": "chosen", "angenommen": "accepted", "grund": "reason"},
+    ("filter", "rule"): FILTER_RULES,
+    ("filter", "rule_old"): FILTER_RULES,
     ("recipe_tags", "source"): {"ki": "ai", "hand": "manual", "regel": "rule"},
     ("imports", "status"): {"wartet": "waiting", "laeuft": "running", "fertig": "done", "fehler": "error"},
     ("api_keys", "permission"): {"voll": "full", "lesen": "read"},

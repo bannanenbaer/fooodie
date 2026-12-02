@@ -1,7 +1,7 @@
-"""Rezepte einstufen: Art (Mittagsgericht, Kuchen/Dessert …), Aufwand und Kosten – damit der KI-Plan passend wählt.
+"""Classify recipes: kind (main dish, cake/dessert …), effort and cost – so that the AI plan chooses well.
 
-Erst eine schnelle Schätzung nach Regeln (Titel, Zeit, teure Zutaten), danach im Hintergrund die KI (genauer).
-Von Hand gesetzte Werte (einstufung='hand') überschreibt niemand.
+First a fast estimate by rules (title, time, expensive ingredients), then the AI in the background (more exact).
+Values set by hand (classification='manual') are never overwritten.
 """
 import re
 import threading
@@ -18,7 +18,7 @@ EFFORT = {"simple": "simple", "medium": "medium", "elaborate": "elaborate"}
 COST = {"cheap": 'cheap', "medium": "medium", "expensive": "expensive"}
 LEVEL = {"simple": 0, "cheap": 0, "medium": 1, "elaborate": 2, "expensive": 2, "any": 9}
 
-# herzhafte „…kuchen“ und süße Hauptgerichte bleiben Mittagessen
+# savoury “…kuchen” and sweet main dishes stay main dishes
 _NONE_SWEET = r"(eier|pfann|flamm|zwiebel|kartoffel|reibe|fleisch|quiche|gemüse|lauch)kuchen"
 _SWEET = re.compile(r"(kuchen|torte|brownie|muffin|cupcake|cookie|keks|plätzchen|tiramisu|mousse|pudding|dessert|"
                     r"nachtisch|\beis\b|crumble|mutzen|krapfen|berliner|waffel|kompott|panna cotta|cheesecake|"
@@ -38,20 +38,20 @@ _run = threading.Event()
 
 
 def plausible(kind, r):
-    """KI-Urteil zur Art prüfen (die kleine KI irrt sich gern): offensichtlich Falsches durch die Regel ersetzen."""
+    """Check the AI's verdict on the kind (the small AI often errs): replace obviously wrong ones by the rule."""
     title, ingr = r.get("title") or "", " ".join(r.get("ingredients") or [])
     rule = estimate(r)["kind"]
     if _SWEET_MAIN.search(title) and rule == "main":
-        return "main"                                   # süße Hauptgerichte sind Mittagessen
+        return "main"                                   # sweet main dishes are main dishes
     if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and _MEAT.search(title + " " + ingr):
-        return "main"                                   # Burger, Sandwich, Nuggets … mit Fleisch: Mittagessen
+        return "main"                                   # burger, sandwich, nuggets … with meat: main dish
     if kind == "sweet" and rule != "sweet" and (_MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
-        return rule                                     # „Dessert“ mit Fleisch oder ohne Zucker: nein
+        return rule                                     # “dessert” with meat or without sugar: no
     return kind
 
 
 def estimate(r):
-    """Regel-Schätzung -> {art, aufwand, kosten}."""
+    """Rule estimate -> {kind, effort, cost}."""
     title = (r.get("title") or "").strip()
     ingr = " ".join(r.get("ingredients") or [])
     if re.fullmatch(r"reste.*", title, re.I):
@@ -83,7 +83,7 @@ def estimate(r):
 
 
 def author(r):
-    """Einstufung eines Rezepts (aus der Datenbank, sonst geschätzt)."""
+    """Classification of a recipe (from the database, otherwise estimated)."""
     if r.get("kind") and r.get("effort") and r.get("cost"):
         return {"kind": r["kind"], "effort": r["effort"], "cost": r["cost"]}
     return estimate(r)
@@ -107,7 +107,7 @@ def by_manual(rid, values):
 
 
 def recheck():
-    """Schon von der KI Eingestuftes noch einmal auf Plausibilität prüfen (z. B. nach besseren Regeln)."""
+    """Check what the AI classified once more for plausibility (e.g. after better rules)."""
     n = 0
     for x in db.all("SELECT id, kind FROM recipes WHERE classification='ai'"):
         new = plausible(x["kind"], db.recipe(x["id"]))
@@ -118,7 +118,7 @@ def recheck():
 
 
 def rules_catch_up():
-    """Alles ohne Einstufung sofort schätzen (schnell) – die KI verfeinert danach."""
+    """Estimate everything without a classification right away (fast) – the AI refines it afterwards."""
     for r in db.all("SELECT id FROM recipes WHERE classification IS NULL"):
         save(r["id"], estimate(db.recipe(r["id"])), "rule")
 
@@ -156,7 +156,7 @@ def trigger():
 
 
 def background():
-    """Läuft in einem eigenen Faden: neue Rezepte schätzen, dann nach und nach von der KI einstufen lassen."""
+    """Runs in its own thread: estimate new recipes, then let the AI classify them bit by bit."""
     time.sleep(60)
     while True:
         try:
@@ -166,7 +166,7 @@ def background():
             for i in range(0, len(pending), 8):
                 try:
                     ai_classify(pending[i:i + 8])
-                except Exception:  # noqa: BLE001 – KI weg: später noch mal
+                except Exception:  # noqa: BLE001 – AI gone: try again later
                     traceback.print_exc()
                     error += 1
                     if error >= 2:

@@ -1,6 +1,6 @@
-"""Import-Browser als eigener Prozess ohne Root-Rechte (gestartet von rezeptimport.seite_laden als pwuser).
-Liest {url, schritte, still, nur_seite, sprache} von stdin, schreibt das Ergebnis als JSON (Bilder base64) nach stdout,
-den Fortschritt als „##<prozent> <text>“ nach stderr. Keine Zugangsdaten, kein Zugriff auf /data."""
+"""Import browser as its own process without root rights (started by recipe_import.page_load as pwuser).
+Reads {url, steps, still, only_page, language} from stdin, writes the result as JSON (images base64) to stdout,
+the progress as “##<percent> <text>” to stderr. No credentials, no access to /data."""
 import base64
 import json
 import os

@@ -1,4 +1,4 @@
-"""SQLite-Datenbank des Dienstes (eine Datei unter /data)."""
+"""SQLite database of the service (one file under /data)."""
 import json
 import os
 import sqlite3
@@ -20,12 +20,12 @@ CREATE TABLE IF NOT EXISTS recipes (
 );
 CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, stars INTEGER, ts REAL,
                                         PRIMARY KEY (recipe_id, who, date));
-CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value verschlüsselt
+CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,
-                                         frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- Reste, Essen gehen …
+                                         frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS plans (
 );
 CREATE TABLE IF NOT EXISTS suggestions (
   id INTEGER PRIMARY KEY, date TEXT NOT NULL, recipe_id INTEGER NOT NULL, author TEXT, ts REAL,
-  source TEXT,                         -- manual | ai | plan | change | mealie
+  source TEXT,                         -- manual | ai | plan | change | mealie | voice | search
   plan_id INTEGER, note TEXT
 );
 CREATE TABLE IF NOT EXISTS votes (
@@ -80,26 +80,26 @@ def con():
 
 
 def _upgrade(c):
-    """Spalten, die nach Version 1.0.0 dazugekommen sind."""
+    """Columns added after version 1.0.0."""
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
     if "text" not in columns:
         c.execute("ALTER TABLE imports ADD COLUMN text TEXT")
-    if "fixed" not in {r[1] for r in c.execute("PRAGMA table_info(suggestions)")}:      # 1.8.0: vom Admin festgelegt
+    if "fixed" not in {r[1] for r in c.execute("PRAGMA table_info(suggestions)")}:      # 1.8.0: fixed by an admin
         c.execute("ALTER TABLE suggestions ADD COLUMN fixed TEXT")
-    if "step_images" not in {r[1] for r in c.execute("PRAGMA table_info(recipes)")}:   # 1.10.0: Bilder je Schritt
-        c.execute("ALTER TABLE recipes ADD COLUMN step_images TEXT")   # NULL = noch nicht nachgesehen, "[]" = keine
-    if "only" not in {r[1] for r in c.execute("PRAGMA table_info(polls)")}:     # 1.9.1: Test nur für eine Person
+    if "step_images" not in {r[1] for r in c.execute("PRAGMA table_info(recipes)")}:   # 1.10.0: pictures per step
+        c.execute("ALTER TABLE recipes ADD COLUMN step_images TEXT")   # NULL = not checked yet, "[]" = none
+    if "only" not in {r[1] for r in c.execute("PRAGMA table_info(polls)")}:     # 1.9.1: test for one person only
         c.execute("ALTER TABLE polls ADD COLUMN only TEXT")
     columns = {r[1] for r in c.execute("PRAGMA table_info(recipes)")}
-    for s in ("kind", "effort", "cost", "classification"):        # 1.16.0: Einstufung für den KI-Plan
+    for s in ("kind", "effort", "cost", "classification"):        # 1.16.0: classification for the AI plan
         if s not in columns:
-            c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # einstufung: regel | ki | hand | suche
-    if "groups_checked" not in columns:                       # 1.17.0: Zwischenüberschriften von der Quelle nachgeholt
+            c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
+    if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
 
 
 def reconnect(path):
-    """Für Tests: andere Datei (oder ':memory:') benutzen."""
+    """For tests: use another file (or ':memory:')."""
     global _con, PATH
     with _lock:
         if _con:
@@ -139,7 +139,7 @@ def recipe(rid, full=True):
 
 
 def _text_list(x, count, length):
-    """Liste von Texten erzwingen und begrenzen (schützt vor riesigen oder kaputten Rezepten)."""
+    """Force a list of texts and limit it (protects against huge or broken recipes)."""
     if not isinstance(x, (list, tuple)):
         return []
     return [str(t)[:length] for t in x if t is not None and str(t).strip()][:count]
@@ -153,7 +153,7 @@ def _number(x):
 
 
 def save_recipe(d, rid=None):
-    import ingredients as _z      # Überschriften einheitlich („Für die Soße:“ -> „## Für die Soße“)
+    import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
     fields = dict(title=str(d.get("title") or "Ohne Titel")[:200], source=(str(d["source"])[:1000] if d.get("source") else None),
                   servings=_number(d.get("servings")), minutes=_number(d.get("minutes")),
                   ingredients=json.dumps(_z.groups_normal(_text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),

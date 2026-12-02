@@ -449,6 +449,7 @@
 "No ingredients stored.": "Geen ingrediënten opgeslagen.",
 "No keys yet.": "Nog geen sleutels.",
 "No link, no photo? Family recipe or from memory:": "Geen link, geen foto? Familierecept of uit het hoofd:",
+"No links given.": "Geen links opgegeven.",
 "No matching recipe (allergies, main dishes only).": "Geen passend recept (allergieën, alleen hoofdgerechten).",
 "No matching recipe for %s": "Geen passend recept voor %s",
 "No matching recipe found": "Geen passend recept gevonden",
@@ -501,6 +502,7 @@
 "Nothing is running low. 👍": "Er raakt niets op. 👍",
 "Nothing marked as “always at home” yet.": "Nog niets gemarkeerd als „altijd in huis”.",
 "Nothing new for the shopping list.": "Niets nieuws voor het boodschappenlijstje.",
+"Nothing new.": "Niets nieuws.",
 "Nothing planned yet": "Nog niets gepland",
 "Nothing planned yet.": "Nog niets gepland.",
 "Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes": "Niets passends voor %s – ik zoek op het web naar goed beoordeelde recepten en voeg ze over een paar minuten toe",
@@ -1154,6 +1156,7 @@
 "🗑 Remove from plan": "🗑 Uit het plan halen",
 "🛒 Put ticked items on the shopping list": "🛒 Aangevinkte artikelen op het boodschappenlijstje zetten",
 "🛒 Shopping list": "🛒 Boodschappenlijstje",
+"🛒 Still to buy": "🛒 Nog te kopen",
 "🤖 AI is assigning … {0} of {1}": "🤖 AI deelt in … {0} van {1}",
 "🤖 AI · {0} of {1} recipes match": "🤖 AI · {0} van {1} recepten passen",
 "🤖 AI: suggest a dish": "🤖 AI: gerecht voorstellen",
@@ -1163,5 +1166,6 @@
 "🥗 Starter": "🥗 Voorgerecht",
 "🥜 My allergies & preferences": "🥜 Mijn allergieën en voorkeuren",
 "🥦 Vegetarian": "🥦 Vegetarisch",
+"🧊 Remember to thaw": "🧊 Denk aan ontdooien",
 "🧭 Run the setup again": "🧭 Instellen opnieuw doorlopen"
 }

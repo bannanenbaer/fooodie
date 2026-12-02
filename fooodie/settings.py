@@ -1,7 +1,7 @@
-"""Einstellungen der App an einer Stelle: Liste mit Typ, Standard und Beschriftung.
+"""Settings of the app in one place: list with type, default and label.
 
-Die gleichen Schlüssel stehen in config.yaml (HA-Konfiguration der App). Admins können sie auch in „Fooodie“ ändern –
-dann schreibt die App sie über den Supervisor zurück (bleibt nach Neustart) und übernimmt sie sofort (ohne Neustart).
+Admins change them in “Fooodie” → Settings; the app stores them in its own settings file (see options.py) and applies
+them right away (without a restart).
 """
 import json
 import os
@@ -11,7 +11,7 @@ from i18n import _
 OPTIONS = os.environ.get("FOOODIE_OPTIONS", "/data/options.json")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-# (Schlüssel, Typ, Standard, Gruppe, Beschriftung, Auswahl/Grenzen, Umgebungsvariable für den alten Code)
+# (key, field type, default, group, label, choices/limits, environment variable for older code)
 LIST = [
     ("language", "choice", "auto", "Language", 'Language', ["auto", "en", "de", "es", "fr", "nl", "it"], None),
     ("voters", "people", [], "People", 'May plan and vote', None, "FOOODIE_VOTERS"),
@@ -73,7 +73,7 @@ def _set_env(key, value):
 
 
 def load():
-    """Beim Start: die Einstellungen der App lesen (eigene Datei; beim ersten Mal aus der HA-App-Konfiguration übernommen)."""
+    """At start: read the settings of the app (own file; the first time taken over from the HA app configuration)."""
     import options
     _values.clear()
     _values.update(options.read(OPTIONS))
@@ -203,7 +203,7 @@ def _check(k, v):
 
 
 def apply(new):
-    """Admin-Änderung: prüfen, sofort übernehmen und in der Einstellungsdatei der App ablegen."""
+    """Admin change: check, apply right away and store in the app's settings file."""
     checked = {k: _check(k, v) for k, v in (new or {}).items()}
     if "voters" in checked and not checked["voters"]:
         raise ValueError(_('At least one person must be allowed to plan.'))
@@ -218,7 +218,7 @@ def apply(new):
 
 
 def _supervisor_save(checked):
-    """Optionen dauerhaft in die App-Konfiguration schreiben (braucht hassio_api). Ohne Supervisor (Tests): nur im Speicher."""
+    """Write options permanently into the app configuration (needs hassio_api). Without Supervisor (tests): only in memory."""
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         return False

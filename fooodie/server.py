@@ -1,7 +1,7 @@
-"""Fooodie: HA-App für Rezepte, Mittagsplan mit Abstimmung und Einkaufsliste.
+"""Fooodie: Home Assistant app for recipes, a meal plan with voting and the shopping list.
 
-Läuft als HA-App (Port 8098, Ingress-Seitenleiste „Fooodie“). Die Dashboard-Karte spricht über rest_command mit ihr,
-die Seitenleiste direkt (dort kommt der angemeldete HA-Benutzer vom Supervisor). Endpunkte: siehe README.md.
+Runs as a Home Assistant app (port 8098, Ingress sidebar “Fooodie”). Dashboard cards talk to it through rest_command,
+the sidebar directly (there the logged-in HA user comes from the Supervisor). Endpoints: see README.md.
 """
 import base64
 import datetime as dt
@@ -16,7 +16,7 @@ import migrate
 
 
 def _options_load(path="/data/options.json"):
-    """Einstellungen aus der HA-App-Oberfläche als Umgebungsvariablen (vor dem Import der anderen Module)."""
+    """Settings of the app as environment variables (before the other modules are imported)."""
     import options
     o = options.read(path)
     if not o:
@@ -75,26 +75,26 @@ import db as db
 from i18n import _
 
 PORT = int(os.environ.get("PORT", "8098"))
-POLL_PATH = "/essen-abstimmen/abstimmen"   # verstecktes Dashboard mit der großen Essen-Karte: bleibt beim Antippen in der HA-App
-# (ein Link auf die Seitenleiste „Fooodie“ öffnet die iPhone-App im Browser – getestet 18.11.2026)
-MAX_REQUEST = 200 * 1024 * 1024      # 8 Fotos/PDFs à 20 MB als base64 passen hinein, mehr nicht
-REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes")   # was /merken pro Person speichern darf
+POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
+# (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
+MAX_REQUEST = 200 * 1024 * 1024      # 8 photos/PDFs of 20 MB each as base64 fit, no more
+REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes")   # what /remember may store per person
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUPERVISOR = "172.30.32.2"       # Ingress-Anfragen kommen von hier, mit dem angemeldeten HA-Benutzer im Kopf
-HA_CORE = "172.30.32.1"          # HA selbst (rest_command der Dashboard-Karten, Automationen) – andere Apps im Netz 172.30.x nicht
-# Ohne bestätigte Person nur, was HA ohnehin jedem Benutzer erlaubt: die Einkaufsliste füllen/sortieren, Strichcode-Scan (Automationen)
+SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
+HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
+# Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
-# Admin-Bereiche prüfen selbst (Seitenleiste + Admin)
+# Admin areas check for themselves (sidebar + admin)
 ADMIN_PATH = re.compile(r"^/(?:settings|setup|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
-FREE = {"/device", "/remember", "/preferences", "/preferences/away"}      # jede bestätigte Person, nicht nur wer abstimmt
-# „Nur Eingetragene“: ohne bestätigtes Gerät nur das, was ohnehin im Haus angezeigt wird (Plan, Abstimmung, Bilder)
+FREE = {"/device", "/remember", "/preferences", "/preferences/away"}      # every confirmed person, not only those who vote
+# “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
-_LARGE = threading.BoundedSemaphore(2)          # große Uploads: höchstens zwei gleichzeitig im Speicher
+_LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in memory at the same time
 _ha_names_cache = {"ts": 0.0, "names": ()}
 
 
 def _ha_names():
-    """Namen, unter denen HA erreichbar ist (interne/externe Adresse aus HA) – für die Host-Prüfung am direkten Port."""
+    """Names under which HA can be reached (internal/external address from HA) – for the host check on the direct port."""
     if time.time() - _ha_names_cache["ts"] > 600:
         _ha_names_cache["ts"] = time.time()
         try:
@@ -115,11 +115,11 @@ def _uploads_size():
                 pass
     return n
 _imports = queue.Queue()
-_state = {}       # Import-Auftrag -> (prozent, text) solange er läuft
+_state = {}       # import job -> (percent, text) while it runs
 
 
 def _items():
-    """Entity of the HA to-do list the app fills (app option einkaufsliste); empty = shopping list switched off."""
+    """Entity of the HA to-do list the app fills (app option shopping_list); empty = shopping list switched off."""
     return (os.environ.get("FOOODIE_LIST") or "").strip() or None
 
 
@@ -135,7 +135,7 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 
-_previews = {}       # Job -> {fortschritt, schritt, fertig, ergebnis, fehler} (nur im Speicher, die letzten 20)
+_previews = {}       # job -> {progress, step, done, result, error} (in memory only, the last 20)
 
 
 def preview_start(start, days, days_choice):
@@ -160,32 +160,32 @@ def preview_start(start, days, days_choice):
 
 
 def shopping_tick_off(ingredient, name=None):
-    """Nach dem Einscannen: passenden offenen Eintrag auf der HA-Einkaufsliste abhaken. -> Text oder None."""
+    """After scanning: tick off the matching open entry on the HA shopping list. -> text or None."""
     if not ha.available():
         return None
     try:
         if not _items():
             return None
         return ha.shopping_tick_off(_items(), ingredient, name)
-    except Exception:  # noqa: BLE001 – Einbuchen klappt trotzdem
+    except Exception:  # noqa: BLE001 – checking in works anyway
         traceback.print_exc()
         return None
 
 
 def min_check():
-    """Fällt etwas unter den Mindestbestand, kommt es auf die Einkaufsliste (nur wenn umgeschaltet)."""
+    """If something falls below its minimum stock, it goes on the shopping list (only when switched on)."""
     if not pantry.low():
         return False
     try:
         shopping_fill(only_sort=True)
         return True
-    except Exception:  # noqa: BLE001 – nicht umgeschaltet oder HA nicht erreichbar
+    except Exception:  # noqa: BLE001 – not switched on or HA not reachable
         return False
 
 
-# ---------------------------------------------------------------- Strichcode-Scanner (Wand-Tablet)
+# ---------------------------------------------------------------- barcode scanner (wall tablet)
 def barcode_scan(code, source=""):
-    """Leere Packung gescannt: auf die Einkaufsliste, eine Packung aus dem Vorrat. -> Ergebnis mit „meldung“."""
+    """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”."""
     try:
         ean = scanner._code(code)
     except ValueError as e:
@@ -201,8 +201,8 @@ def barcode_scan(code, source=""):
             if scanner.already_on_it(_open_shopping_list(), info["text"]):
                 info["already_on_it"] = True
             else:
-                # Sofort eintragen (Rückmeldung am Tablet ohne Warten), das Einsortieren in die Abteilung
-                # (fragt bei Neuem die KI – dauert) läuft danach im Hintergrund.
+                # Add it right away (instant feedback on the tablet); sorting it into its shop section
+                # (asks the AI for new items – takes a while) runs in the background afterwards.
                 ha.call_service("todo", "add_item", {"entity_id": entity, "item": info["text"]})
                 info["on_list"] = True
                 threading.Thread(target=_resort, daemon=True).start()
@@ -220,7 +220,7 @@ def barcode_scan(code, source=""):
 def _resort():
     try:
         shopping_fill(only_sort=True)
-    except Exception:  # noqa: BLE001 – sortiert sonst die Automation „Nachsortieren“ nach einer Minute
+    except Exception:  # noqa: BLE001 – otherwise the “resort” automation sorts after a minute
         traceback.print_exc()
 
 
@@ -235,13 +235,13 @@ def barcode_name(ean, name):
             if t["old"] in _open_shopping_list():
                 ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
                                                             or [o for o in pending if o != t["old"]]})
-        except Exception:  # noqa: BLE001 – Name ist trotzdem gemerkt
+        except Exception:  # noqa: BLE001 – the name is remembered anyway
             traceback.print_exc()
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
 
 
-# ---------------------------------------------------------------- Planungsrunde am Fernseher
-# Der Stand liegt in sensor.familien_essen_runde; die Fernseh-Ansicht (Dashboard „Essen TV“, per Cast) reagiert darauf sofort.
+# ---------------------------------------------------------------- planning round on the TV
+# The state lives in sensor.fooodie_round; the TV view (dashboard “Meals TV”, via Cast) reacts to it immediately.
 ROUND_SENSOR = "sensor.fooodie_round"
 TV_DASHBOARD, TV_VIEW = os.environ.get("FOOODIE_TV_DASHBOARD", "meals-tv"), os.environ.get("FOOODIE_TV_VIEW", "planning")
 _round = {"active": False, "start": None, "days": 7, "date": None, "recipe_id": None, "who": None, "state": 0}
@@ -255,7 +255,7 @@ def round_send():
         ha._call("/states/" + ROUND_SENSOR, {"state": "active" if _round["active"] else "off",
                                             "attributes": dict(_round, friendly_name="Fooodie Planungsrunde",
                                                                icon="mdi:television-play")})
-    except Exception:  # noqa: BLE001 – Fernseher zeigt dann eben nichts Neues
+    except Exception:  # noqa: BLE001 – then the TV just shows nothing new
         traceback.print_exc()
 
 
@@ -273,7 +273,7 @@ def round_start(who, start=None, days=None):
         try:
             ha.call_service("media_player", "turn_on", {"entity_id": uom})
             time.sleep(4)
-        except Exception:  # noqa: BLE001 – vielleicht schon an
+        except Exception:  # noqa: BLE001 – maybe already on
             pass
     try:
         ha.call_service("cast", "show_lovelace_view", {"entity_id": cast, "dashboard_path": TV_DASHBOARD, "view_path": TV_VIEW})
@@ -282,7 +282,7 @@ def round_start(who, start=None, days=None):
     return dict(_round)
 
 
-def round_fokus(d):
+def round_focus(d):
     if not _round["active"]:
         return dict(_round)
     for k in ("date", "recipe_id", "start", "days"):
@@ -299,19 +299,19 @@ def round_end(who):
     cast = os.environ.get("FOOODIE_TV_CAST")
     if cast and ha.available():
         try:
-            ha.call_service("media_player", "turn_off", {"entity_id": cast})   # beendet nur das Casting, nicht den Fernseher
+            ha.call_service("media_player", "turn_off", {"entity_id": cast})   # only ends casting, does not switch the TV off
         except Exception:  # noqa: BLE001
             pass
     return dict(_round)
 
 
-# ---------------------------------------------------------------- Import im Hintergrund (einer nach dem anderen)
+# ---------------------------------------------------------------- import in the background (one after the other)
 UPLOADS = os.path.join(os.path.dirname(os.environ.get("FOOODIE_DB", "/data/fooodie.db")), "uploads")
 MAX_FILE = 20 * 1024 * 1024
 
 
 def files_save(files):
-    """[{name, daten(base64)}] -> Pfade unter /data/uploads (Fotos/PDFs für den Import)."""
+    """[{name, data(base64)}] -> paths under /data/uploads (photos/PDFs for the import)."""
     if not isinstance(files, list) or not files:
         return []
     if _uploads_size() > 300 * 1024 * 1024:
@@ -335,7 +335,7 @@ def files_save(files):
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
     text = (text or "").strip() or None
-    if text and text.startswith("@@FILES@@"):          # interner Marker für hochgeladene Dateien – nicht von außen
+    if text and text.startswith("@@FILES@@"):          # internal marker for uploaded files – never from outside
         raise plan.Error(_('Invalid recipe text.'))
     paths = files_save(files)
     if paths:
@@ -350,15 +350,15 @@ def import_trigger(url, who, auto=False, text=None, files=None):
     return jid
 
 
-# Sammel-Import (z. B. vom HA-Skript „Rezepte importieren“): mehrere Links, direkt übernommen, Meldung am Ende
-_batch = {}      # sammel_id -> {"jobs": [...], "schon": [...], "fehler": [...]}
+# Batch import (e.g. from the HA script “Import recipes”): several links, taken over directly, message at the end
+_batch = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
 def batch_import(urls, who, report=True):
     plan.check_who(who)
     urls = [u.strip() for u in (urls if isinstance(urls, list) else str(urls or "").split()) if str(u).strip()]
     if not urls:
-        raise plan.Error("Keine Links angegeben.")
+        raise plan.Error(_("No links given."))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not re.match(r"^https?://", u):
@@ -397,7 +397,7 @@ def _batch_report(sid):
         ha.call_service("persistent_notification", "create", {
             "notification_id": "fooodie_import",
             "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % len(error)) if error else ""),
-            "message": "\n".join(lines) or "Nichts Neues."})
+            "message": "\n".join(lines) or _("Nothing new.")})
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 
@@ -420,7 +420,7 @@ def _batch_check(jid):
 
 
 def pdf_images_catch_up():
-    """Einmal beim Start: Rezepte aus PDFs ohne Bild bekommen das größte Foto aus dem PDF (gab es vor 1.6.2 nicht)."""
+    """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
     try:
         for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND text LIKE '@@FILES@@%'"):
@@ -440,7 +440,7 @@ def pdf_images_catch_up():
 
 
 def _phones():
-    """Einstellung „benachrichtigen“: ["Alex Example=mobile_app_alex_phone", …] -> {Name: [notify-Dienste]}"""
+    """Setting “notify”: ["Alex Example=mobile_app_alex_phone", …] -> {name: [notify services]}"""
     res = {}
     for entry in (os.environ.get("FOOODIE_PHONES") or "").split(","):
         if "=" in entry:
@@ -451,8 +451,8 @@ def _phones():
 
 
 def message(names, title, text, target="vote"):
-    """Handy-Nachricht an die genannten Personen (Einstellung benachrichtigen). Antippen öffnet das Abstimm-Dashboard
-    (Dashboard-Links bleiben in der HA-App, Links auf die Seitenleiste nicht). -> Liste der Erreichten."""
+    """Phone notification to the given people (setting notify). Tapping opens the voting dashboard
+    (dashboard links stay inside the HA app, links to the sidebar do not). -> list of people reached."""
     if not ha.available():
         return []
     phones, reached = _phones(), []
@@ -492,15 +492,15 @@ def _ha_language():
 
 def _open_shopping_list():
     entity = _items()
-    if not entity:                 # shopping list switched off (option einkaufsliste empty)
+    if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
 
 
 def poll_send(who, start, days, test=False):
-    """Plan zur Abstimmung schicken: alle anderen bekommen eine Nachricht aufs Handy; Antippen öffnet „Fooodie“ mit den Wisch-Karten."""
-    a = plan.poll_create(who, start, days, only=who if test else None)   # Test: nur man selbst sieht und bekommt sie
+    """Send the plan for voting: everyone else gets a phone notification; tapping opens “Fooodie” with the swipe cards."""
+    a = plan.poll_create(who, start, days, only=who if test else None)   # test: only you see and get it
     s, e = dt.date.fromisoformat(a["start"]), dt.date.fromisoformat(a["end_date"])
     period = "%d.%d.–%d.%d." % (s.day, s.month, e.day, e.month)
     phones, sent = _phones(), []
@@ -517,14 +517,14 @@ def poll_send(who, start, days, test=False):
                         "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
                                  "tag": "fooodie-poll", "push": {"interruption-level": "active"}}})
                     sent.append(name)
-                except Exception:  # noqa: BLE001 – ein Handy nicht erreichbar: die anderen trotzdem
+                except Exception:  # noqa: BLE001 – one phone not reachable: the others anyway
                     traceback.print_exc()
     a["notified"] = sorted(set(sent))
     return a
 
 
 def recipe_new(d):
-    """Selbst geschriebenes Rezept (Familienrezept, aus dem Kopf …) – gleich übernommen."""
+    """Recipe written by hand (family recipe, from memory …) – accepted right away."""
     title = str(d.get("title") or "").strip()
     if not title:
         raise plan.Error("Bitte einen Titel eingeben.")
@@ -545,9 +545,9 @@ def recipe_new(d):
 
 
 def nas_care():
-    """Stündlich: (1) ist der Platz auf der VM knapp, Bilder aufs NAS verschieben; (2) einmal am Tag eine Sicherung der
-    Datenbank aufs NAS (die letzten 7 bleiben). Die Datenbank selbst bleibt auf der VM – SQLite auf einer Netzfreigabe
-    kann bei Aussetzern kaputtgehen."""
+    """Hourly: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
+    database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
+    can break when the connection drops."""
     import shutil
     import sqlite3
     while True:
@@ -575,13 +575,13 @@ def nas_care():
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
                     print(_('Database backup to the NAS: %s') % today, flush=True)
-        except Exception:  # noqa: BLE001 – NAS gerade weg: nächste Stunde wieder
+        except Exception:  # noqa: BLE001 – NAS gone right now: try again next hour
             traceback.print_exc()
         time.sleep(3600)
 
 
 def db_state():
-    """Für Admins in der Hilfe: wie voll, wo liegen die Bilder."""
+    """For admins in the help: how full, where the pictures are."""
     def size(d):
         return sum(os.path.getsize(f) for f in glob.glob(os.path.join(d, "*.jpg"))) // (1024 * 1024) if d and os.path.isdir(d) else 0
     nas = recipe_import.nas_images()
@@ -594,12 +594,12 @@ def db_state():
             "mode": os.environ.get("FOOODIE_NAS_MODE", "if_full"), "from_mb": int(os.environ.get("FOOODIE_NAS_FROM_MB") or 1024), "last_backup": os.path.basename(last[-1]) if last else None}
 
 
-LOCKED = ("rewe.de", "edeka.de")     # Bot-Schutz: automatische Abrufe zwecklos
+LOCKED = ("rewe.de", "edeka.de")     # bot protection: automatic fetches are pointless
 
 
 def _small_step_images_new():
-    """Einmalig (1.17.2): Rezepte, deren Schrittbilder nur Vorschaubilder sind (schmaler als 400 px), neu holen lassen –
-    jetzt wird die größte Fassung der Seite genommen."""
+    """Once (1.17.2): recipes whose step pictures are only thumbnails (narrower than 400 px) are fetched again –
+    now the largest version on the page is taken."""
     brand = os.path.join(recipe_import.IMAGES, ".schrittbilder_large")
     if os.path.exists(brand):
         return
@@ -625,8 +625,8 @@ def _small_step_images_new():
 
 
 def step_images_catch_up():
-    """Im Hintergrund, einmal je Rezept: Schrittbilder von der Quelle holen. Importe haben Vorrang (gleiche Browser-Sperre,
-    und zwischen zwei Rezepten wird gewartet, solange Importe in der Warteschlange sind)."""
+    """In the background, once per recipe: fetch step pictures from the source. Imports come first (same browser lock,
+    and between two recipes it waits as long as imports are queued)."""
     _small_step_images_new()
     time.sleep(60)
     while True:
@@ -644,7 +644,7 @@ def step_images_catch_up():
             steps = json.loads(r["steps"])
             try:
                 images = recipe_import.step_images_by_page(r["source"], steps)
-            except Exception as e:  # noqa: BLE001 – Seite weg/gesperrt: als erledigt merken
+            except Exception as e:  # noqa: BLE001 – page gone/blocked: remember as done
                 print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
                 images = []
             items = recipe_import.step_images_save(r["id"], images) if any(images) else []
@@ -658,10 +658,10 @@ def step_images_catch_up():
 
 
 def groups_catch_up():
-    """Im Hintergrund, einmal je Rezept: Zwischenüberschriften der Zutaten („Für die Rösti“) von der Quelle holen.
-    Importe haben Vorrang; geändert wird nur, wenn die Zutaten eindeutig zur Seite passen.
-    gruppen_geprueft: NULL = offen, 1 = mit 1.17.0 geholt, 2 = geholt (Schreibweise wie im Seitentext, nicht CSS-Großschrift)."""
-    # 1.17.0 hat Überschriften in CSS-Großschrift übernommen („HEFETEIG“): diese einmal neu holen
+    """In the background, once per recipe: fetch the subheadings of the ingredients (“For the rösti”) from the source.
+    Imports come first; only changed if the ingredients clearly match the page.
+    groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase)."""
+    # 1.17.0 took over headings in CSS uppercase (“HEFETEIG”): fetch these once more
     for r in db.all("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
         ingr = json.loads(r["ingredients"] or "[]")
         header = [re.sub(r"[^A-Za-zÄÖÜäöüß]", "", z.lstrip("# ")) for z in ingr if ingredients.is_heading(z)]
@@ -684,10 +684,10 @@ def groups_catch_up():
                 time.sleep(15)
             try:
                 new = recipe_import.groups_by_page(r["source"], ingr)
-            except Exception as e:  # noqa: BLE001 – Seite weg/gesperrt: als erledigt merken
+            except Exception as e:  # noqa: BLE001 – page gone/blocked: remember as done
                 print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
                 new = ingr
-            # nur einsetzen, wenn sich seit dem Lesen nichts geändert hat (z. B. gerade bearbeitet)
+            # only insert if nothing changed since reading (e.g. being edited right now)
             if new != ingr:
                 db.run("UPDATE recipes SET ingredients=?, groups_checked=2 WHERE id=? AND ingredients=?",
                       json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"])
@@ -700,7 +700,7 @@ def groups_catch_up():
 
 
 def _uploads_cleanup():
-    """Hochgeladene Fotos/PDFs löschen, sobald ihr Import fertig ist – das Rezeptbild ist dann schon gespeichert (F25)."""
+    """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     try:
         for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND text LIKE '@@FILES@@%'"):
             try:
@@ -719,7 +719,7 @@ def _import_worker():
         _uploads_cleanup()
         try:
             jid = _imports.get(timeout=30)
-        except queue.Empty:      # Aufträge, die nur in der Datenbank stehen
+        except queue.Empty:      # jobs that are only in the database
             j = db.one("SELECT id FROM imports WHERE status='waiting' ORDER BY id")
             if not j:
                 continue
@@ -742,7 +742,7 @@ def _import_worker():
             _state[jid] = (95, _('Saving …'))
             target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
             data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
-            if target:      # Mealie-Übernahme: vorläufigen Eintrag mit den frischen Daten ersetzen
+            if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
                 old = db.recipe(target["id"])
                 data["mealie_slug"] = old["mealie_slug"]
                 data["image"] = bool(r["image"]) or bool(old["image"])
@@ -755,11 +755,11 @@ def _import_worker():
                     recipe_import.image_save(rid, r["image"])
                 except Exception:  # noqa: BLE001
                     db.run("UPDATE recipes SET image=0 WHERE id=?", rid)
-            if r.get("step_images") is not None:     # Schrittbilder (auch „keine“ merken, dann wird nicht nachgeholt)
+            if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
                 db.run("UPDATE recipes SET step_images=? WHERE id=?",
                       json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
             if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
-                classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # KI verfeinert später
+                classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
                 classify.trigger()
                 filters.trigger()
             db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
@@ -767,7 +767,7 @@ def _import_worker():
             _batch_check(jid)
         except Exception as e:  # noqa: BLE001
             if isinstance(e, recipe_import.Locked) or (type(e) is RuntimeError and len(str(e)) < 300):
-                print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # erwartbar: kurz, ohne Traceback
+                print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # expected: short, without traceback
             else:
                 traceback.print_exc()
             db.run("UPDATE imports SET status='error', error=? WHERE id=?", str(e)[:500], jid)
@@ -778,16 +778,16 @@ def _import_worker():
                       _('Re-import failed: %s') % str(e)[:200], j["url"])
 
 
-# ---------------------------------------------------------------- Rezepte
+# ---------------------------------------------------------------- recipes
 def recipe_short(r):
     return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
 
 
-_filter_cache = {}       # rezept_id -> (zutaten-JSON, Merkmale) – Einordnung kostet Zeit, ändert sich nur mit den Zutaten
+_filter_cache = {}       # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
 
 
 def _filter_features(r):
-    """Für die Filter beim Hinzufügen: Fleisch/Fisch/vegetarisch, Beilage, Gerichtsart und Zutaten-Namen zum Suchen."""
+    """For the filters when adding dishes: meat/fish/vegetarian, side, kind of dish and ingredient names to search for."""
     raw = r.get("ingredients") or "[]"
     key = (raw, r.get("title"), r.get("kind"), r.get("effort"), r.get("cost"), r.get("minutes"), len(r.get("steps") or ""))
     old = _filter_cache.get(r["id"])
@@ -798,7 +798,7 @@ def _filter_features(r):
     names = []
     for z in full["ingredients"]:
         if z and not re.match(r"^\s*##", z):
-            names += [z] + [t["name"] for t in ingredients.split(z) if t.get("name")]   # Originalzeile + Grundname („Champignon“)
+            names += [z] + [t["name"] for t in ingredients.split(z) if t.get("name")]   # original line + base name (“Champignon”)
     m = {"meat": e["meat"], "side": e["side"], "dish_kind": plan.dish_kind(full),
          "zt": " ".join(dict.fromkeys(n.lower() for n in names))}
     if not r.get("effort") or not r.get("cost") or not r.get("kind"):
@@ -819,7 +819,7 @@ def recipes(search="", status="ok"):
         r["last_used"], r["times"] = (g["last_used"], g["times"]) if g else (None, 0)
         try:
             r.update(_filter_features(r))
-        except Exception:  # noqa: BLE001 – Filter sind nur Hilfe
+        except Exception:  # noqa: BLE001 – filters are only a help
             traceback.print_exc()
         r.pop("ingredients", None)
         r.pop("steps", None)
@@ -840,13 +840,13 @@ def _image_path(rid, small, step=None):
 
 
 # ---------------------------------------------------------------- HTTP
-# Aktionen im Namen einer Person: nur, wenn sicher ist, wer das ist (Seitenleiste, API-Schlüssel oder bestätigtes Gerät)
+# actions on behalf of a person: only if it is certain who that is (sidebar, API key or confirmed device)
 PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day", "/plan/ai", "/plan/manual", "/plan/move",
                "/poll", "/course", "/course/away"}
 
 
 class Handler(BaseHTTPRequestHandler):
-    timeout = 120                 # hängende Verbindungen nicht ewig offen halten (F24)
+    timeout = 120                 # do not keep hanging connections open forever (F24)
     server_version = "fooodie/1"
 
     def log_message(self, fmt, *a):
@@ -857,7 +857,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", field_type)
         self.send_header("Content-Length", str(length))
-        origin = self._cors_origin()      # nur die eigene HA-Oberfläche, keine fremde Webseite (F26)
+        origin = self._cors_origin()      # only our own HA frontend, no foreign web page (F26)
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
@@ -902,14 +902,14 @@ class Handler(BaseHTTPRequestHandler):
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
         if method == "POST":
-            # erst prüfen, dann lesen (F24): aus dem Heimnetz ohne Schlüssel gar nicht erst annehmen; große Körper nur für Uploads
+            # check first, then read (F24): from the home network without a key do not even accept it; large bodies only for uploads
             internal0 = ip in (SUPERVISOR, HA_CORE)
             if not internal0 and not self.headers.get("X-Api-Key") and not self.headers.get("Authorization") \
                     and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
                     and settings.value("home_network_write") == "only_with_key":
                 return self._json({"error": _("Changes from the home network need an API key (setting home_network_write).")}, 403)
             raw0 = self.headers.get("X-Api-Key") or ("" if internal0 else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
-            if not internal0 and not raw0:          # ohne Schlüssel: nur JSON und nur von der eigenen Seite (keine fremde Webseite)
+            if not internal0 and not raw0:          # without a key: JSON only and only from our own page (no foreign web page)
                 if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
                     return self._json({"error": _("JSON only.")}, 415)
                 if self.headers.get("Origin") and not self._cors_origin():
@@ -922,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("Invalid length.")}, 400)
             safe_header = bool(raw0) or (ip == SUPERVISOR and bool(self.headers.get("X-Remote-User-Display-Name")))
             limit = 4 * 1024 * 1024
-            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):      # große Uploads nur mit bekannter Person im Kopf
+            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):      # large uploads only with a known person in the header
                 limit = MAX_REQUEST if safe_header else 25 * 1024 * 1024 if ip == HA_CORE else limit
             if n > limit or n < 0:
                 return self._json({"error": _('Request too large.')}, 413)
@@ -937,7 +937,7 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     if large:
                         _LARGE.release()
-            if isinstance(data, str):          # rest_command schickt manchmal JSON als Text
+            if isinstance(data, str):          # rest_command sometimes sends JSON as text
                 data = json.loads(data or "{}")
             data = migrate.legacy_fields(data)
         self._ingress_who = None
@@ -947,10 +947,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0] == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
             self._ingress_who = self.headers.get("X-Remote-User-Display-Name")
             self._ingress_id = self.headers.get("X-Remote-User-Id")
-            data["who"] = self._ingress_who          # in der Seitenleiste zählt nur der echte HA-Benutzer
-        # API-Schlüssel (für Kurzbefehle, Skripte …): „X-Api-Key: …“ oder „Authorization: Bearer …“ – handelt als die hinterlegte Person
-        # Achtung: Über die Seitenleiste (Supervisor) und von HA selbst kommt eine eigene „Authorization“ mit – die ist kein
-        # API-Schlüssel der App. „Bearer“ zählt deshalb nur von außerhalb des HA-internen Netzes (172.30.x).
+            data["who"] = self._ingress_who          # in the sidebar only the real HA user counts
+        # API keys (for shortcuts, scripts …): “X-Api-Key: …” or “Authorization: Bearer …” – act as the stored person
+        # Careful: the sidebar (Supervisor) and HA itself send their own “Authorization” – that is not an
+        # API key of the app. “Bearer” therefore only counts from outside the HA-internal network (172.30.x).
         internal = ip in (SUPERVISOR, HA_CORE)
         raw = self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
         if raw and not (internal and not self.headers.get("X-Api-Key")):
@@ -967,7 +967,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and not raw and not internal and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
                 and settings.value("home_network_write") == "only_with_key":
             return self._json({"error": _('Changes from the home network only with an API key (setting home_network_write).')}, 403)
-        pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # Gerät (Karte), auch beim Lesen
+        pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # device (card), also when reading
         if pk and not self._safe_who and not self._ingress_who:
             k = db.one("SELECT * FROM api_keys WHERE hash=? AND permission='person'",
                         hashlib.sha256(str(pk).strip().encode()).hexdigest())
@@ -980,12 +980,12 @@ class Handler(BaseHTTPRequestHandler):
         plan.request_set(self._safe_who)
         try:
             path = u.path.rstrip("/")
-            # Seitenleiste „Fooodie“: wer weder planen noch lesen darf (Einstellung nur_eingetragene), bekommt nur die Seite
-            # selbst (zeigt dann „Kein Zugriff“) – alle Daten bleiben zu
+            # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
+            # itself (which then shows “No access”) – all data stays closed
             if self._ingress_who is not None and plan.access(self._ingress_who) == "none" \
                     and path not in ("", "/index.html", "/card.js", "/api/status", "/status", "/api/me", "/me"):
                 return self._json({"error": _('No access to Fooodie – please ask an admin.')}, 403)
-            # „Nur Eingetragene“ gilt auch für Dashboard-Karten und Skripte: ohne bestätigtes Gerät nur Plan & Co. (F16)
+            # “Listed users only” also applies to dashboard cards and scripts: without a confirmed device only the plan & co. (F16)
             if self._ingress_who is None and not self._read and plan.access(None) == "none" \
                     and path not in ("", "/index.html", "/card.js") and not re.match(r"^/(?:api/)?image/", path):
                 if (self._safe_who and plan.access(self._safe_who) == "none") or \
@@ -1008,11 +1008,11 @@ class Handler(BaseHTTPRequestHandler):
             if res is None:
                 return self._json({"error": _('Does not exist: %s') % path}, 404)
             if method == "POST" and _round["active"] and not path.endswith("/round") and res is not None:
-                round_send()      # Stimmen, Vorschläge, Pläne: Fernseher lädt neu
+                round_send()      # votes, suggestions, plans: the TV reloads
             return self._json(res)
         except plan.Error as e:
             return self._json({"error": str(e)}, 400)
-        except KeyError as e:          # Pflichtangabe fehlt in der Anfrage (z. B. Skript/Kurzbefehl) – kein Absturz, sondern Hinweis
+        except KeyError as e:          # a required field is missing in the request (e.g. script/shortcut) – no crash, but a hint
             traceback.print_exc()
             return self._json({"error": _('Missing: %s') % e}, 400)
         except (ValueError, TypeError) as e:
@@ -1025,7 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
             plan.request_end()
 
     def _may_configure(self):
-        """Einstellungen ändern: nur HA-Administratoren in der Seitenleiste. Verrät HA das nicht, zählt die Admin-Liste der App."""
+        """Changing settings: only HA administrators in the sidebar. If HA does not tell, the app's admin list counts."""
         if not self._ingress_who:
             return False
         a = ha_users.is_ha_admin(self._ingress_id, self._ingress_who)
@@ -1050,10 +1050,10 @@ class Handler(BaseHTTPRequestHandler):
             if p not in FREE:
                 plan.check_who(safe)
         elif method == "POST" and p in SYSTEM and not safe:
-            d["who"] = who = ""            # nur mitgeschickt: zählt nicht
+            d["who"] = who = ""            # only sent along: does not count
         if p == "/device" and method == "POST":
-            # Seitenleiste: HA sagt per Ingress, wer es ist. Dashboard-Karte: sie schickt das Token ihrer HA-Anmeldung,
-            # HA selbst sagt dazu, wem es gehört (wird nicht gespeichert).
+            # Sidebar: HA says via Ingress who it is. Dashboard card: it sends the token of its HA login,
+            # HA itself says whom it belongs to (not stored).
             token = d.pop("ha_token", None)
             person = self._ingress_who or (ha_users.who_off_token(token) if token else None)
             if not person:
@@ -1063,7 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
             old = str(d.get("old") or "").strip()
             if old and db.one("SELECT 1 FROM api_keys WHERE hash=? AND permission='person' AND who=?",
                                hashlib.sha256(old.encode()).hexdigest(), person):
-                return {"key": old, "who": person}             # gilt noch
+                return {"key": old, "who": person}             # still valid
             raw = "fp_" + secrets.token_urlsafe(32)
             db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
                   _("Device (dashboard)"), hashlib.sha256(raw.encode()).hexdigest(), person, "person", time.time())
@@ -1071,7 +1071,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             return {"key": raw, "who": person}
         if p == "/assist" and method == "POST":
-            # HA-Sprachassistent (Automation „Fooodie – voice assistant“ über rest_command.fooodie_post): nur von HA selbst
+            # HA voice assistant (automation “Fooodie – voice assistant” via rest_command.fooodie_post): only from HA itself
             if self.client_address[0] not in (HA_CORE, "127.0.0.1"):
                 raise plan.Error(_("Only for the Home Assistant voice assistant."))
             return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]))
@@ -1098,15 +1098,15 @@ class Handler(BaseHTTPRequestHandler):
             return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), who)
         if p == "/recipes":
             return {"recipes": recipes(d.get("search") or q.get("search", ""), d.get("status") or q.get("status", "ok,uebernahme,import_fehler,ohne_quelle"))}
-        # ---- API-Schlüssel verwalten: nur Admins, und nur aus der Seitenleiste (dort ist der HA-Benutzer sicher bekannt)
+        # ---- managing API keys: admins only, and only from the sidebar (the HA user is known for sure there)
         if p.startswith("/key"):
             if not self._ingress_who:
                 raise plan.Error(_('API keys can only be managed in the Fooodie sidebar.'))
-            self._configure_check()          # API-Schlüssel: nur HA-Administratoren (F18)
+            self._configure_check()          # API keys: HA administrators only (F18)
             if p == "/key" and method == "POST":
                 name = str(d.get("name") or "").strip()[:60]
                 permission = "full" if d.get("permission") == "full" else "read"
-                as_person = self._ingress_who          # ein Schlüssel handelt nur als die Person, die ihn anlegt
+                as_person = self._ingress_who          # a key only acts as the person who creates it
                 if not name:
                     raise plan.Error(_('Please give the key a name (what is it for?).'))
                 if permission == "full":
@@ -1119,10 +1119,10 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
                 return {"ok": True}
             return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
-        # ---- Bewertungen, Vorlieben (Allergien, mag nicht), doppelte Rezepte
+        # ---- ratings, preferences (allergies, dislikes), duplicate recipes
         if p == "/remember":
-            # Ansichts-Einstellungen pro Person (Sortierung, Ansicht, Kochmodus …) – gelten auf allen Geräten und Adressen
-            if not safe:                 # nur die eigenen (bestätigt), nie die einer anderen Person
+            # view settings per person (sorting, view, cooking mode …) – apply on all devices and addresses
+            if not safe:                 # only your own (confirmed), never those of another person
                 return {}
             if method == "POST":
                 name = str(d.get("name") or "")
@@ -1135,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
                 return {"ok": True}
             return {r["name"]: json.loads(r["value"]) for r in db.all("SELECT name, value FROM remembered WHERE who=?", who)}
         if p == "/activities":
-            # Reste, Essen gehen …: lesen darf jeder, ändern nur Admins in der Seitenleiste
+            # leftovers, eating out …: everyone may read, only admins in the sidebar may change
             if method == "POST":
                 self._configure_check()
                 try:
@@ -1194,7 +1194,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/course/away" and method == "POST":
             return plan.course_remove(d.get("id"), who)
         if p == "/recipes/classification" and method == "POST":
-            # Art (Mittagsgericht/Kuchen …), Aufwand, Kosten von Hand korrigieren – die KI ändert das dann nicht mehr
+            # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
             plan.check_who(who)
             try:
                 return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
@@ -1253,7 +1253,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     res = settings.apply(d.get("values") or {})
                     if "voice_assistant" in (d.get("values") or {}):
-                        # Sprachassistent an/aus: Automation in HA gleich anlegen bzw. entfernen
+                        # voice assistant on/off: create or remove the automation in HA right away
                         try:
                             res["voice_assistant"] = assist.setup(settings.value("voice_assistant") == "on")
                         except Exception as e:  # noqa: BLE001
@@ -1261,7 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
                     return res
                 except (ValueError, KeyError) as e:
                     raise plan.Error(str(e))
-                except Exception as e:  # noqa: BLE001 – Supervisor nicht erreichbar
+                except Exception as e:  # noqa: BLE001 – Supervisor not reachable
                     raise plan.Error(_('Could not save the settings: %s') % e)
             return settings.all()
         if p == "/reminders/test" and method == "POST":
@@ -1308,7 +1308,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise plan.Error(_('Only your own notes can be deleted.'))
                 db.run("DELETE FROM comments WHERE id=?", k["id"])
                 return {"ok": True}
-            if method != "POST":      # Aktionen ändern etwas – nie per GET (Vorabladen, Link-Vorschau, essen_get …)
+            if method != "POST":      # actions change something – never via GET (prefetching, link previews, fooodie_get …)
                 raise plan.Error(_('Only via POST.'))
             plan.check_who(who)
             if act == "accept":
@@ -1323,7 +1323,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "discard" and r["status"] != "preview":
                     raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
                 if act == "delete":
-                    # Endgültig löschen: nur Admins; nicht, solange es heute oder später im Plan steht
+                    # delete for good: admins only; not while it is in the plan today or later
                     plan.check_admin(who)
                     planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()))
                     if planned:
@@ -1340,7 +1340,7 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 return {"ok": True}
             if act == "edit" and method == "POST":
-                # Rezept nachträglich korrigieren – Status (z. B. Vorschau) bleibt, wie er ist
+                # correct a recipe afterwards – the status (e.g. preview) stays as it is
                 if "title" in d and not str(d["title"]).strip():
                     raise plan.Error(_('The title must not be empty.'))
                 for k in ("title", "source"):
@@ -1356,12 +1356,12 @@ class Handler(BaseHTTPRequestHandler):
                     if k in d:
                         r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
                 db.save_recipe(dict(r, image=r.get("image")), rid)
-                if r.get("image", 0) > 1:      # Bildversion behalten
+                if r.get("image", 0) > 1:      # keep the picture version
                     db.run("UPDATE recipes SET image=? WHERE id=?", r["image"], rid)
                 return db.recipe(rid)
             if act == "image" and method == "POST":
-                # Bild nachträglich setzen: hochgeladene Datei (base64) oder Bild-Link. „bild“ wird zur Versionsnummer,
-                # damit Browser das neue Bild laden statt des alten aus dem Zwischenspeicher.
+                # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
+                # so that browsers load the new picture instead of the old one from their cache.
                 if d.get("data"):
                     raw = base64.b64decode(str(d["data"]).split(",")[-1])
                 elif d.get("url"):
@@ -1382,7 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
                 return {"image": version}
             if act == "ai_image" and method == "POST":
-                # ✨ KI-Bild per Klick (vor allem für selbst geschriebene Rezepte)
+                # ✨ AI picture on request (mainly for recipes written by hand)
                 plan.check_who(who)
                 try:
                     raw, whence = image_ai.generate(r)
@@ -1396,7 +1396,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
                 return {"image": version, "away": whence}
             if act == "translate":
-                # nur übersetzen und zurückgeben – gespeichert wird erst im Editor
+                # only translate and return – it is saved in the editor
                 try:
                     return recipe_translate.translate(r, d.get("target"))
                 except recipe_translate.Error as e:
@@ -1416,12 +1416,12 @@ class Handler(BaseHTTPRequestHandler):
             plan.check_who(who)
             u = (d.get("url") or "").strip()
             if u and not (d.get("text") or "").strip() and not d.get("files") and not d.get("anyway"):
-                old = db.one("SELECT id, title FROM recipes WHERE source=? AND status NOT IN ('import_error','preview')", u)      # gleicher Link schon da: nicht doppelt anlegen
+                old = db.one("SELECT id, title FROM recipes WHERE source=? AND status NOT IN ('import_error','preview')", u)      # same link already there: do not create it twice
                 if old:
                     return {"already_there": old}
             return {"job": import_trigger(d.get("url"), who, text=d.get("text"), files=d.get("files"))}
         if p == "/import" and method == "GET":
-            # Übersicht der letzten Importe (auch laufende) – für Fehlersuche ohne Job-Nummer
+            # overview of the last imports (also running ones) – for troubleshooting without a job number
             items = db.all("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports ORDER BY id DESC LIMIT 20")
             for j in items:
                 j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
@@ -1518,9 +1518,9 @@ class Handler(BaseHTTPRequestHandler):
                     return round_start(who, d.get("start"), d.get("days"))
                 if action == "end":
                     return round_end(who)
-                return round_fokus(d)
+                return round_focus(d)
             return dict(_round)
-        # ---- Strichcode-Scanner am Wand-Tablet
+        # ---- barcode scanner on the wall tablet
         if p == "/shopping/barcode" and method == "POST":
             return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
         if p == "/products/unknown":
@@ -1528,7 +1528,7 @@ class Handler(BaseHTTPRequestHandler):
                 plan.check_who(who)
                 return barcode_name(d.get("ean"), d.get("name"))
             return {"unknown": scanner.unknown()}
-        # ---- Vorrat
+        # ---- pantry
         m = re.match(r"^/product/(\d+)$", p)
         if m:
             return pantry.product(m.group(1))
@@ -1553,9 +1553,9 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return {"recipes": pantry.recipes_for(urllib.parse.unquote(m.group(1)).lower())}
         if p == "/shopping/descriptions":
-            return shopping.for_remembered()       # für das Druckskript: Eintrag -> „für …“
+            return shopping.for_remembered()       # for the print script: entry -> “for …”
         if p == "/shopping/preview" and method == "POST":
-            # Vorschau im Hintergrund mit Fortschritt (die KI-Einordnung kann dauern) -> {job}
+            # preview in the background with progress (the AI classification can take a while) -> {job}
             tw = d.get("days_choice")
             if tw is not None and not isinstance(tw, list):
                 raise plan.Error(_('tage_wahl must be a list of days.'))
@@ -1596,7 +1596,7 @@ def _assist_refresh():
 
 
 def main():
-    # Der Import-Browser läuft als pwuser: er soll Datenbank, Einstellungen und Schlüssel unter /data nicht lesen können
+    # The import browser runs as pwuser: it must not be able to read the database, settings and keys under /data
     if os.name == "posix" and os.geteuid() == 0 and os.path.isdir("/data"):
         try:
             os.chmod("/data", 0o700)
@@ -1604,10 +1604,10 @@ def main():
             pass
     db.con()
     pantry.setup()
-    # mitten im Import abgebrochen (z. B. Absturz an einem riesigen Bild): nicht noch einmal versuchen
-    db.run("UPDATE imports SET status='error', error='Abgebrochen (Neustart der App)' WHERE status='running'")
+    # interrupted in the middle of an import (e.g. crash on a huge picture): do not try again
+    db.run("UPDATE imports SET status='error', error='Interrupted (app restarted)' WHERE status='running'")
     for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
-        _imports.put(j["id"])            # nach Neustart weitermachen
+        _imports.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=step_images_catch_up, daemon=True).start()

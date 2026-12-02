@@ -1,4 +1,4 @@
-"""Bilder notfalls aufs NAS (1.12.0): Schreibort nach Modus, Suchen an beiden Orten, keine alte Fassung am anderen Ort."""
+"""Pictures on the NAS if needed (1.12.0): where to write by mode, searching both places, no old version at the other place."""
 import io
 import os
 import sys
@@ -43,7 +43,7 @@ class Nas(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(self.nas, "images", "7.jpg")))
             self.assertEqual(ri.image_find("7_small.jpg"), os.path.join(self.nas, "images", "7_small.jpg"))
         with self.env("never"):
-            ri.image_save(7, jpeg())                      # neue Fassung auf der VM, alte auf dem NAS weg
+            ri.image_save(7, jpeg())                      # new version on the VM, the old one on the NAS gone
             self.assertEqual(ri.image_find("7.jpg"), os.path.join(ri.IMAGES, "7.jpg"))
             self.assertFalse(os.path.exists(os.path.join(self.nas, "images", "7.jpg")))
 

@@ -34,7 +34,7 @@ class Menu(unittest.TestCase):
         plan.course_add(self.d, "starter", B, text="Salat")
         g = plan.day(self.d)["courses"]
         self.assertEqual([(x["kind"], x["title"]) for x in g], [("starter", "Salat"), ("side", "Reis"), ("dessert", "Tiramisu")])
-        plan.course_add(self.d, "dessert", B, text="Obst")        # Nachtisch: nur einer, wird ersetzt
+        plan.course_add(self.d, "dessert", B, text="Obst")        # dessert: only one, it is replaced
         self.assertEqual([x["title"] for x in plan.courses(self.d) if x["kind"] == "dessert"], ["Obst"])
         plan.course_remove(plan.courses(self.d)[0]["id"], B)
         self.assertEqual(len(plan.courses(self.d)), 2)
@@ -53,7 +53,7 @@ class Menu(unittest.TestCase):
         l = shopping.compute([], days=3)["items"]
         self.assertTrue(any("Mascarpone" in x for x in l), l)
         self.assertTrue(any("Reis" in x for x in l), l)
-        # später dazugekommen: kommt beim nächsten Mal noch drauf, Bekanntes nicht doppelt
+        # added later: goes on next time, known items not twice
         plan.course_add(self.d, "starter", B, text="1 Gurke")
         l2 = shopping.compute([], days=3)["items"]
         self.assertTrue(any("Gurke" in x for x in l2), l2)

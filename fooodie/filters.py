@@ -1,11 +1,11 @@
-"""Filter für die Rezeptauswahl – Admins legen sie in den Einstellungen an, ändern und löschen sie .
+"""Filters for choosing recipes – admins create, change and delete them in the settings.
 
-- Jeder Filter hat Name (mit Emoji), Beschreibung und optional eine Gruppe (aus einer Gruppe ist immer nur einer an).
-- Die mitgelieferten Filter (Fleisch, Nudeln, Bis 30 Min. …) entscheiden per Regel – sofort und genau. Auf Wunsch lässt sich
-  jede Regel durch die KI ersetzen.
-- Eigene Filter („Kindergeburtstag“, „Herbstlich“, „Ofengericht“ …) ordnet die KI im Hintergrund zu: sie liest Titel und Zutaten
-  und vergibt je Rezept „passt“/„passt nicht“. Ändert sich die Beschreibung, ordnet sie neu zu.
-- Von Hand gesetzte Zuordnungen (Rezeptansicht) überschreibt die KI nicht.
+- Every filter has a name (with emoji), a description and optionally a group (only one filter of a group is on at a time).
+- The built-in filters (meat, pasta, up to 30 min …) decide by rule – instantly and exactly. On request every rule
+  can be replaced by the AI.
+- Own filters (“Kids' party”, “Autumnal”, “Oven dish” …) are assigned by the AI in the background: it reads title and
+  ingredients and marks every recipe as “fits”/“does not fit”. If the description changes, it assigns again.
+- Assignments set by hand (recipe view) are never overwritten by the AI.
 """
 import datetime as dt
 import threading
@@ -17,8 +17,8 @@ import db as db
 from i18n import _
 
 STATUS = ("ok", "takeover", "import_error", "without_source")
-DEFAULT = [   # (regel, name, beschreibung, gruppe, vorausgewählt)
-    ("mittag", '🍽 Main dish', 'Main dish (no cake, dessert, dip or breakfast)', "", 1),
+DEFAULT = [   # (rule, name, description, group, preselected)
+    ("main_dish", '🍽 Main dish', 'Main dish (no cake, dessert, dip or breakfast)', "", 1),
     ("veggie", "🥦 Vegetarian", 'Vegetarian: no meat and no fish', "Meat", 0),
     ("meat", "🍗 Meat", 'With meat (beef, pork, poultry, sausage …)', "Meat", 0),
     ("fish", '🐟 Fish', 'With fish or seafood', "Meat", 0),
@@ -34,11 +34,11 @@ DEFAULT = [   # (regel, name, beschreibung, gruppe, vorausgewählt)
 RULES = {r[0] for r in DEFAULT}
 _run = threading.Event()
 _lock = threading.Lock()
-works = [False]       # KI ordnet gerade zu (für die Anzeige in den Einstellungen)
+works = [False]       # the AI is assigning right now (for the display in the settings)
 
 
 def _tables():
-    """Tabellen stehen in speicher.SCHEMA; hier nur beim ersten Mal die mitgelieferten Filter anlegen."""
+    """Tables are in db.SCHEMA; here only the built-in filters are created the first time."""
     with _lock:
         if not db.one("SELECT 1 FROM remembered WHERE who='_system' AND name='filter_created'"):
             for i, (rule, name, text, group_name, before) in enumerate(DEFAULT):
@@ -53,7 +53,7 @@ def all():
 
 
 def items():
-    """Für Oberfläche und Einstellungen: Filter mit Stand der KI-Zuordnung."""
+    """For the UI and the settings: filters with the state of the AI assignment."""
     fs = all()
     total = db.one("SELECT COUNT(*) n FROM recipes WHERE status IN (%s)" % ",".join("?" * len(STATUS)), *STATUS)["n"]
     for f in fs:
@@ -73,7 +73,7 @@ class Error(Exception):
 
 
 def save(d):
-    """d: {id?, name, beschreibung, gruppe, vorausgewaehlt, ki} -> Filter-id. Neue Filter entscheidet immer die KI."""
+    """d: {id?, name, description, group_name, preselected, ai} -> filter id. New filters are always decided by the AI."""
     _tables()
     name = (d.get("name") or "").strip()[:40]
     text = (d.get("description") or "").strip()[:400]
@@ -89,9 +89,9 @@ def save(d):
     rule = old["rule"] if old else None
     rule_old = old["rule_old"] if old else None
     if d.get("ai") is True and rule:
-        rule_old, rule = rule, None               # eingebaute Regel merken, falls man zurück will
+        rule_old, rule = rule, None               # remember the built-in rule in case one wants to go back
     elif d.get("ai") is False and old and not rule and rule_old in RULES:
-        rule = rule_old                            # zurück zur eingebauten Regel
+        rule = rule_old                            # back to the built-in rule
     if not rule and not text:
         raise Error(_('Please describe which recipes should match – the AI goes by that.'))
     before = 1 if d.get("preselected") else 0
@@ -132,7 +132,7 @@ def move(fid, direction):
 
 
 def mapping_set(rid, fid, fits):
-    """Von Hand (Rezeptansicht): passt=True/False, None = wieder der KI überlassen."""
+    """By hand (recipe view): fits=True/False, None = leave it to the AI again."""
     _tables()
     f = db.one("SELECT * FROM filter WHERE id=?", int(fid))
     if not f or not db.one("SELECT 1 FROM recipes WHERE id=?", int(rid)):
@@ -150,9 +150,9 @@ def tags_by(rid):
     return {t["filter_id"]: t for t in db.all("SELECT * FROM recipe_tags WHERE recipe_id=?", int(rid))}
 
 
-# ---------------------------------------------------------------- Welche Filter passen zu einem Rezept?
+# ---------------------------------------------------------------- which filters fit a recipe?
 def _rule_fits(rule, r, today):
-    if rule == "mittag":
+    if rule == "main_dish":
         return not r.get("kind") or r["kind"] == "main"
     if rule == "veggie":
         return not r.get("meat")
@@ -174,7 +174,7 @@ def _rule_fits(rule, r, today):
 
 
 def matching(recipes):
-    """rezepte: Liste aus der Rezeptliste (mit fleisch, beilage, art, aufwand, kosten, sterne, zuletzt) -> setzt r["f"] = [Filter-ids]."""
+    """recipes: list from the recipe list (with meat, side, kind, effort, cost, stars, last_used) -> sets r["f"] = [filter ids]."""
     fs = all()
     tags = {}
     for t in db.all("SELECT recipe_id, filter_id FROM recipe_tags WHERE fits=1"):
@@ -185,7 +185,7 @@ def matching(recipes):
     return recipes
 
 
-# ---------------------------------------------------------------- KI ordnet zu (Hintergrund)
+# ---------------------------------------------------------------- the AI assigns (background)
 PROMPT = 'You assign recipes to a filter of a family recipe app.\nFilter “%s”: %s\n\nCheck every recipe individually by title, preparation time and ingredients. Only take recipes that really match.\nAnswer only as JSON: {"fits": [ids of the matching recipes]} – if none match: {"fits": []}\n\nRecipes:\n%s'
 
 
@@ -204,7 +204,7 @@ def ai_assign(f, rids):
         except (TypeError, ValueError):
             continue
     if not db.one("SELECT 1 FROM filter WHERE id=? AND rule IS NULL AND changed=?", f["id"], f["changed"]):
-        return 0           # während die KI dachte, wurde der Filter geändert oder gelöscht – Antwort verwerfen
+        return 0           # the filter was changed or deleted while the AI was thinking – discard the answer
     now = time.time()
     for rid in rids:
         db.run("""INSERT INTO recipe_tags VALUES (?,?,?,?,?) ON CONFLICT(recipe_id, filter_id) DO UPDATE SET
@@ -220,14 +220,14 @@ def pending(f):
 
 
 def once(stack=12):
-    """Ein Durchlauf über alle KI-Filter. -> Anzahl zugeordneter Rezepte."""
+    """One run over all AI filters. -> number of recipes assigned."""
     n, error = 0, 0
     for f in [f for f in all() if not f["rule"]]:
         rids = pending(f)
         for i in range(0, len(rids), stack):
             try:
                 n += ai_assign(f, rids[i:i + stack])
-            except Exception:  # noqa: BLE001 – KI weg: später noch mal
+            except Exception:  # noqa: BLE001 – AI gone: try again later
                 traceback.print_exc()
                 error += 1
                 if error >= 2:
@@ -241,7 +241,7 @@ def trigger():
 
 
 def background():
-    """Eigener Faden: ordnet neue Rezepte und neue/geänderte Filter zu (alle 6 Std. oder wenn angestoßen)."""
+    """Own thread: assigns new recipes and new/changed filters (every 6 hours or when triggered)."""
     time.sleep(90)
     while True:
         _run.clear()

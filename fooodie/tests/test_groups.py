@@ -42,7 +42,7 @@ class Uppercase(unittest.TestCase):
         b = db.run("INSERT INTO recipes (title, ingredients, status, groups_checked) VALUES (?,?,?,?)", "B",
                   json.dumps(["## Für die Soße", "200 g Sahne", "## Rösti", "2 Eier"]), "ok", 1)
         old = server.time.sleep
-        server.time.sleep = lambda s: (_ for _ in ()).throw(SystemExit)      # nach der Bereinigung anhalten
+        server.time.sleep = lambda s: (_ for _ in ()).throw(SystemExit)      # stop after the clean-up
         try:
             with self.assertRaises(SystemExit):
                 server.groups_catch_up()

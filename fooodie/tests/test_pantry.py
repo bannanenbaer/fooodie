@@ -1,4 +1,4 @@
-"""Tests für Vorrat, Mindestbestand, „gekocht“, Ablauf-Bonus im KI-Plan und die Einordnung (ohne Netz)."""
+"""Tests for the pantry, minimum stock, “cooked”, the expiry bonus in the AI plan and the classification (without network)."""
 import datetime as dt
 import os
 import random
@@ -30,7 +30,7 @@ def recipe(title, ingr):
 
 
 def device(who):
-    """Personenschlüssel wie für ein bestätigtes Gerät (die Seitenleiste legt ihn an) – für Tests über HTTP."""
+    """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
     import hashlib, secrets, time
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
@@ -76,7 +76,7 @@ class Pantry(unittest.TestCase):
         self.assertEqual(pantry.low(), [{"ingredient": "milch", "missing": 1000, "unit": "ml"}])
         with NO_AI:
             self.assertEqual(shopping.compute([], days=0)["items"], ["Milch: 1 l"])
-            # steht schon drauf -> nicht doppelt
+            # already on it -> not twice
             self.assertEqual(shopping.compute(["Milch: 1 l"], days=0)["items"], ["Milch: 1 l"])
 
     def test_cooked_pulls_from(self):
@@ -89,7 +89,7 @@ class Pantry(unittest.TestCase):
         s = pantry.sums()
         self.assertEqual((s["zwiebel"]["amount"], s["sahne"]["amount"]), (1, 100))
         with self.assertRaises(plan.Error):
-            pantry.cooked(day(0), B)          # nicht doppelt
+            pantry.cooked(day(0), B)          # not twice
 
     def test_ai_plan_takes_soon_expiring(self):
         for i in range(8):
@@ -144,7 +144,7 @@ class ImageLater(unittest.TestCase):
         url = "http://127.0.0.1:%d/api/recipe/%d/image" % (srv.server_address[1], rid)
 
         def post(d):
-            if d.get("who"):                    # als bestätigtes Gerät dieser Person
+            if d.get("who"):                    # as a confirmed device of this person
                 d = dict(d, key=device(d["who"]))
             req = urllib.request.Request(url, js.dumps(d).encode(), {"Content-Type": "application/json"})
             try:
@@ -173,14 +173,14 @@ class PlanMove(unittest.TestCase):
         va = plan.suggest(day(2), a, B)
         plan.vote(va, "Sam Example", "yes")
         plan.suggest(day(3), b, B)
-        plan.move(day(2), day(3), B)                 # belegt -> tauschen
+        plan.move(day(2), day(3), B)                 # taken -> swap
         self.assertEqual(plan.winner_recipe(day(3)), a)
         self.assertEqual(plan.winner_recipe(day(2)), b)
-        self.assertEqual(plan.day(day(3))["status"], "majority")   # Stimmen ziehen mit
-        plan.move(day(3), day(5), B)                 # frei -> verschieben
+        self.assertEqual(plan.day(day(3))["status"], "majority")   # votes move along
+        plan.move(day(3), day(5), B)                 # free -> move
         self.assertEqual((plan.winner_recipe(day(5)), plan.winner_recipe(day(3))), (a, None))
         with self.assertRaises(plan.Error):
-            plan.move(day(3), day(4), B)             # leerer Tag
+            plan.move(day(3), day(4), B)             # empty day
         with self.assertRaises(plan.Error):
             plan.move(day(5), day(6), "Kiosk")
 
@@ -195,7 +195,7 @@ class RecipeEdit(unittest.TestCase):
         url = "http://127.0.0.1:%d/api/recipe/%d/edit" % (srv.server_address[1], rid)
 
         def post(d):
-            if d.get("who"):                    # als bestätigtes Gerät dieser Person
+            if d.get("who"):                    # as a confirmed device of this person
                 d = dict(d, key=device(d["who"]))
             req = urllib.request.Request(url, js.dumps(d).encode(), {"Content-Type": "application/json"})
             try:

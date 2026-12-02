@@ -1,11 +1,11 @@
-"""Fooodie am HA-Sprachassistenten (Assist): „What's for dinner today?“, Kochen per Stimme, Einkaufsliste, Plan, Abstimmen.
+"""Fooodie on the HA voice assistant (Assist): “What's for dinner today?”, cooking by voice, shopping list, plan, voting.
 
-Die App legt in HA selbst die Automation „Fooodie – voice assistant“ an (Einstellung „sprachassistent“), mit Satz-Auslösern in allen
-mitgelieferten Sprachen und – von der KI erzeugt und geprüft – in den KI-übersetzten. HA erkennt den Satz und schickt Absicht,
-Platzhalter, Sprache und die Lauf-Kennung per rest_command.fooodie_post an /assist; die Antwort liest HA vor.
+The app creates the automation “Fooodie – voice assistant” in HA itself (setting “voice_assistant”), with sentence triggers in all
+built-in languages and – written and checked by the AI – in the AI-translated ones. HA recognises the sentence and sends intent,
+slots, language and the run id via rest_command.fooodie_post to /assist; HA reads the answer aloud.
 
-Wer spricht: Ein Lautsprecher kennt die Person nicht – er gilt als Haushalt (darf vorschlagen, tauschen, Einkaufsliste füllen).
-Die Person zählt nur, wenn HA sie im Ablauf (Trace) dieser Automation festhält; eine mitgeschickte Benutzer-ID wäre fälschbar.
+Who is speaking: a speaker does not know the person – it counts as the household (may suggest, swap, fill the shopping list).
+The person only counts if HA records it in the trace of this automation; a user id sent along could be forged.
 """
 import datetime as dt
 import difflib
@@ -36,7 +36,7 @@ class Error(Exception):
     pass
 
 
-# ---------------------------------------------------------------- Sprachen (mitgeliefert + KI)
+# ---------------------------------------------------------------- languages (built in + AI)
 def _ai_file(code):
     import translation
     return os.path.join(translation.FOLDER, "%s_assist.json" % code)
@@ -65,15 +65,15 @@ def _flat(s):
 
 
 def date_off(text, code=None, today=None):
-    """„today“, „morgen“, „mañana“, „le vendredi“, „next Monday“ … -> Datum (None = nicht erkannt)."""
+    """“today”, “morgen”, “mañana”, “le vendredi”, “next Monday” … -> date (None = not recognised)."""
     today = today or plan.today()
     t = _flat(text)
     if not t:
         return today
     row = [code] if code else []
     row += [c for c in list(S.DAYS) if c != code]
-    word = lambda w: bool(w) and re.search(r"(^|\s)%s(\s|$)" % re.escape(w), t)       # ganzes Wort
-    stem = lambda w: bool(w) and re.search(r"(^|\s)%s" % re.escape(w), t)            # Wortanfang („nächst“, „próxim“)
+    word = lambda w: bool(w) and re.search(r"(^|\s)%s(\s|$)" % re.escape(w), t)       # whole word
+    stem = lambda w: bool(w) and re.search(r"(^|\s)%s" % re.escape(w), t)            # beginning of a word (“nächst”, “próxim”)
     for c in row:
         w = [_flat(x) for x in days(c)[:5]]
         days_w = [_flat(x) for x in days(c)[5]]
@@ -95,7 +95,7 @@ def date_off(text, code=None, today=None):
 
 
 def _day_text(d, after_prep=False):
-    """„today“, „tomorrow“, „on Saturday“ – nach einer Präposition („for …“) ohne „on“: „for Saturday“."""
+    """“today”, “tomorrow”, “on Saturday” – after a preposition (“for …”) without “on”: “for Saturday”."""
     diff = (d - plan.today()).days
     if diff == 0:
         return _("today")
@@ -112,7 +112,7 @@ def _day_text(d, after_prep=False):
 def _weekday(d):
     code = i18n.language()
     name = days(code)[5][d.weekday()]
-    return name[:1].upper() + name[1:] if code in ("en", "de") else name      # nur EN/DE schreiben Wochentage groß
+    return name[:1].upper() + name[1:] if code in ("en", "de") else name      # only EN/DE write weekdays with a capital letter
 
 
 def _large(s):
@@ -130,7 +130,7 @@ def _enumerate(parts):
     return ", ".join(parts[:-1]) + _(" and ") + parts[-1]
 
 
-# ---------------------------------------------------------------- Rezepte finden
+# ---------------------------------------------------------------- finding recipes
 def recipe_find(text):
     t = _flat(text)
     if not t:
@@ -208,7 +208,7 @@ def _ingredient_speak(z):
     if z.startswith("##"):
         return None
     old = None
-    while old != z:                                   # Klammer-Notizen („(Note 1)“, „(, minced)“) liest niemand gern vor
+    while old != z:                                   # nobody likes to read out notes in brackets (“(Note 1)”, “(, minced)”)
         old, z = z, re.sub(r"\s*\([^()]*\)", "", z)
     z = " ".join(z.replace(" ,", ",").split()).strip(" ,")
     if not z:
@@ -352,8 +352,8 @@ def ballot(person, dish, day, value, code):
 
 
 def who_speaks(d):
-    """-> ("haushalt", None) Lautsprecher | ("person", Name) darf planen | ("lesen", Name) nur abfragen | ("nein", None) kein Zugriff
-    oder kein echter Lauf der Sprach-Automation (z. B. rest_command von Hand aufgerufen)."""
+    """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
+    or no real run of the voice automation (e.g. rest_command called by hand)."""
     try:
         import ha_users
         l = ha_users.run(AUTOMATION, d.get("run"))
@@ -374,13 +374,13 @@ CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 
 
 def answer(d, fill):
-    """d = {absicht, tag, gericht, zutat, geraet, sprache, lauf} -> {"antwort": Satz in der Sprache des Gesprächs}"""
+    """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}"""
     code = str(d.get("language") or "").lower()[:2]
     if code:
         i18n.apply(code)
     a = str(d.get("intent") or "").strip()
     day, dish = str(d.get("day") or "").strip(), str(d.get("dish") or "").strip()
-    if dish and not day:                         # „I vote for lasagne on Friday“ -> Gericht + Tag
+    if dish and not day:                         # “I vote for lasagne on Friday” -> dish + day
         words = dish.split()
         for n in range(min(3, len(words) - 1), 0, -1):
             end_date = " ".join(words[-n:])
@@ -425,7 +425,7 @@ def answer(d, fill):
 
 # ---------------------------------------------------------------- Automation in HA anlegen
 def automation(codes):
-    """Konfiguration der Automation: je Absicht ein Satz-Auslöser mit den Sätzen aller Sprachen."""
+    """Configuration of the automation: per intent one sentence trigger with the sentences of all languages."""
     trigger = []
     for a in S.INTENTS:
         commands = []
@@ -460,13 +460,13 @@ def automation(codes):
 
 
 def languages():
-    """Alle Sprachen, die Fooodie kann: mitgelieferte Sätze + KI-übersetzte (mit oder ohne fertige Sätze)."""
+    """All languages Fooodie knows: built-in sentences + AI-translated ones (with or without finished sentences)."""
     import translation
     return sorted(set(S.SENTENCES) | set(translation.present()))
 
 
 def _ai_generate(code, question=None):
-    """Sätze und Tageswörter für eine KI-Sprache erzeugen; nur Geprüftes wird gespeichert."""
+    """Create sentences and day words for an AI language; only what passed the check is saved."""
     import ai
     import translation
     question = question or (lambda p: ai.question_json(p)[0])
@@ -509,7 +509,7 @@ def _rest_command_there():
 
 
 def setup(on=True, ai=True):
-    """Automation in HA anlegen/aktualisieren (an) oder entfernen. KI-Sprachen ohne Sätze werden im Hintergrund nachgeholt."""
+    """Create/update the automation in HA (on) or remove it. AI languages without sentences are caught up in the background."""
     import ha
     if not ha.available():
         raise Error(_("Only possible in the Home Assistant app."))
@@ -518,7 +518,7 @@ def setup(on=True, ai=True):
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
                                                                 headers={"Authorization": "Bearer " + ha._token()}, method="DELETE")
             __import__("urllib.request").request.urlopen(req, timeout=30).read()
-        except Exception:  # noqa: BLE001 – gibt es schon nicht
+        except Exception:  # noqa: BLE001 – does not exist anyway
             pass
         _state.update(message=_("Voice assistant switched off."), languages=[])
         return dict(_state)

@@ -1,4 +1,4 @@
-"""Einkaufsliste: Fehler aus Alexs Screenshots vom 26.11.2026."""
+"""Shopping list: bugs from Alex's screenshots of 26.11.2026."""
 import os
 import sys
 import unittest
@@ -125,7 +125,7 @@ class Description(unittest.TestCase):
         self.assertEqual(new, [{"entity_id": "todo.x", "item": "Milch", "description": "für Kaffee"},
                                {"entity_id": "todo.x", "item": "2 Zwiebeln", "description": "für Gulasch"}])
         self.assertEqual(shopping.for_remembered(), {"Milch": "für Kaffee", "2 Zwiebeln": "für Gulasch"})
-        # einfache HA-Einkaufsliste (ohne Beschreibung, Features 15): keine description schicken, aber merken
+        # simple HA shopping list (no description, features 15): do not send a description, but remember it
         calls.clear()
         with mock.patch("ha.call_service", side_effect=call_service), mock.patch("ha.state", return_value={"attributes": {"supported_features": 15}}), \
                 mock.patch("time.sleep"):
@@ -143,8 +143,8 @@ class NewCompute(unittest.TestCase):
         a = db.save_recipe({"title": "Chili sin carne", "ingredients": ["420 g Chili Bohnen", "1 Zwiebel"]})
         plan.suggest(plan.today().isoformat(), a, "Alex Example")
         with mock.patch("ai.question_json", side_effect=RuntimeError("off")):
-            e1 = shopping.compute(["Geschenk für Oma"], days=1)              # übernimmt den Tag
-            old = ["1 Dose Bohnen (je 400 g)", "1 Zwiebel", "Geschenk für Oma"]    # so stand es vorher auf der Liste
+            e1 = shopping.compute(["Geschenk für Oma"], days=1)              # takes over the day
+            old = ["1 Dose Bohnen (je 400 g)", "1 Zwiebel", "Geschenk für Oma"]    # this is how it was on the list before
             e2 = shopping.new_compute(old, days=1)
         self.assertIn("Chili-Bohnen: 450 g", e2["items"])
         self.assertNotIn("1 Dose Bohnen (je 400 g)", e2["items"])
@@ -163,7 +163,7 @@ class AiSections(unittest.TestCase):
             g = shopping.sections_learn(["brezelstangen", "hähnchenbrüste"])
         self.assertEqual(g["brezelstangen"], ingredients.BREAD)
         self.assertTrue(k.call_args.kwargs.get("urgent"))
-        self.assertNotIn("hähnchenbrüste", k.call_args[0][0].split("Artikel:")[-1])     # Katalog weiß es selbst
+        self.assertNotIn("hähnchenbrüste", k.call_args[0][0].split("Artikel:")[-1])     # the catalogue knows it itself
 
 
 class GeminiGentle(unittest.TestCase):
@@ -180,7 +180,7 @@ class GeminiGentle(unittest.TestCase):
                 mock.patch("ha.call_service", side_effect=RuntimeError("429 quota")):
             with self.assertRaises(RuntimeError):
                 ai.ha_gemini_json("x")
-        self.assertFalse(ai.gemini_free())          # eine Stunde Pause
+        self.assertFalse(ai.gemini_free())          # an hour's pause
         ai._gemini.update(pause_until=0.0, count=ai.GEMINI_PRO_DAY)
         self.assertFalse(ai.gemini_free())          # Tageslimit
         ai._gemini.update(count=0)

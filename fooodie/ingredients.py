@@ -1,8 +1,8 @@
-"""Zutaten: Zeilen zerlegen, gleiche Zutaten zusammenrechnen, in einkaufbare Mengen umrechnen,
-Supermarkt-Abteilung zuordnen und Vorrat erkennen.
+"""Ingredients: split lines, add up equal ingredients, convert into amounts you can buy,
+assign the supermarket section and recognise pantry items.
 
-Eine Zeile wie "2 EL Zucker" wird zu {"menge": 2, "einheit": "EL", "name": "zucker"}.
-Der Katalog unten kennt typische Zutaten mit Abteilung, Vorrat-Kennung, Löffelgewicht und Packungsgröße.
+A line like "2 EL Zucker" becomes {"amount": 2, "unit": "EL", "name": "zucker"}.
+The catalogue below knows typical ingredients with section, pantry flag, spoon weight and package size.
 """
 import functools
 import os
@@ -15,8 +15,8 @@ SECTIONS = [
 ]
 OG, BREAD, CHILLED, MEAT, DRY, SPICE, GETR, TK, DRUGSTORE, ELSE = SECTIONS
 
-# name: dict(a=Abteilung, w=weitere Wörter, v=Vorrat, el=Gramm je EL (sonst ml), st=Gramm je Stück,
-#            p=(Packungsmenge, Basiseinheit g/ml, Packungswort), mz=Mehrzahl, art=fleisch/fisch/kartoffel/nudeln/reis)
+# name: dict(a=section, w=more words, v=pantry, tbsp=grams per tablespoon (otherwise ml), st=grams per piece,
+#            p=(package amount, base unit g/ml, package word), mz=plural, kind=meat/fish/kartoffel/nudeln/reis)
 K = {}
 
 
@@ -25,7 +25,7 @@ def _k(names, a, **x):
     K[names[0]] = dict(a=a, w=names, **x)
 
 
-# Obst & Gemüse
+# fruit & vegetables
 _k("zwiebel|zwiebeln|schalotte|schalotten|gemüsezwiebel", OG, st=80, mz="Zwiebeln")
 _k("rote zwiebel|rote zwiebeln", OG, st=80, mz="rote Zwiebeln")
 _k("frühlingszwiebel|frühlingszwiebeln|lauchzwiebel|lauchzwiebeln", OG, st=20, mz="Frühlingszwiebeln")
@@ -59,17 +59,17 @@ _k("petersilie|schnittlauch|basilikum|dill|koriander|minze|thymian frisch|rosmar
    "zitronenmelisse|liebstöckel|bärlauch|kresse", OG, st=1, mz="Bund")
 _k("radieschen", OG, st=1, mz="Bund Radieschen")
 _k("mais", DRY, p=(285, "g", "Dose"), round=True)
-# Brot & Backwaren
+# bread & bakery
 _k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Stück")
 _k("semmelbrösel|paniermehl", SPICE, tbsp=8)
-# Kühlregal
+# chilled
 _k("milch|vollmilch", CHILLED, p=(1000, "ml", "Liter"), round=True)
 _k("sahne|schlagsahne|kochsahne|schmand|crème fraîche|creme fraiche|saure sahne", CHILLED, p=(200, "ml", "Becher"), round=True)
 _k("butter", CHILLED, tbsp=15, p=(250, "g", "Stück"), round=True)
 _k("joghurt|naturjoghurt|griechischer joghurt", CHILLED, p=(500, "g", "Becher"), round=True)
 _k("quark|magerquark|speisequark", CHILLED, p=(250, "g", "Becher"), round=True)
 _k("frischkäse", CHILLED, p=(200, "g", "Packung"), round=True)
-_k("ziegenfrischkäse|ziegenkäse|ziegenkäserolle", CHILLED, one=True, mz="Ziegenfrischkäse")    # eigene Ware, nicht „Frischkäse“
+_k("ziegenfrischkäse|ziegenkäse|ziegenkäserolle", CHILLED, one=True, mz="Ziegenfrischkäse")    # its own product, not “Frischkäse”
 _k("kräuterfrischkäse", CHILLED, p=(200, "g", "Packung"), round=True)
 _k("yufkateig|yufka|filoteig|blätterteig|pizzateig|strudelteig|quicheteig|mürbeteig", CHILLED)
 _k("ei|eier", CHILLED, st=1, mz="Eier")
@@ -80,17 +80,17 @@ _k("feta|schafskäse|hirtenkäse", CHILLED, p=(200, "g", "Packung"), round=True)
 _k("schinken|kochschinken|speck|bacon|schinkenwürfel|speckwürfel|salami|chorizo", CHILLED, kind="meat")
 _k("tofu", CHILLED)
 _k("hefe|frischhefe", CHILLED)
-# Fleisch & Fisch
+# meat & fish
 _k("hackfleisch|hack|rinderhack|gemischtes hack|gehacktes", MEAT, kind="meat", one=True)
 _k("hähnchenbrust|hähnchenbrüste|hähnchenbrustfilet|hähnchenbrustfilets|hühnerbrust|hühnerbrüste|hähnchenfilet|hähnchenfilets",
-   MEAT, kind="meat", one=True, mz="Hähnchenbrust")      # alles dieselbe Ware
+   MEAT, kind="meat", one=True, mz="Hähnchenbrust")      # all the same product
 _k("hähnchen|hähnchenschenkel|hähnchenkeulen|hühnchen|huhn|suppenhuhn|pute|putenbrust|putenschnitzel|geflügel", MEAT, kind="meat")
 _k("rind|rindfleisch|rindergulasch|gulasch|rinderhüfte|steak|roastbeef|rinderbrust", MEAT, kind="meat")
 _k("schwein|schweinefleisch|schweinenacken|schnitzel|kotelett|schweinefilet|schweinebauch|kasseler|kassler|gyros", MEAT, kind="meat")
 _k("wurst|würstchen|bratwurst|currywurst|wiener|bockwurst|mettwurst", MEAT, kind="meat")
 _k("lamm|lammfleisch|wild|ente|entenbrust", MEAT, kind="meat")
 _k("lachs|lachsfilet|fisch|fischfilet|seelachs|kabeljau|thunfisch|garnelen|shrimps|forelle", MEAT, kind="fish")
-# Nudeln, Reis, Konserven
+# pasta, rice, canned goods
 _k("nudeln|spaghetti|penne|fusilli|tagliatelle|lasagneplatten|makkaroni|spätzle|gnocchi|bandnudeln|farfalle|rigatoni|eiernudeln|mie-nudeln|glasnudeln|reisnudeln", DRY, p=(500, "g", "Packung"), round=True, kind="nudeln")
 _k("reis|basmatireis|jasminreis|risottoreis|langkornreis|milchreis", DRY, kind="reis")
 _k("couscous|bulgur|quinoa|linsen|rote linsen", DRY)
@@ -102,17 +102,17 @@ _k("brühe|gemüsebrühe|hühnerbrühe|rinderbrühe|fond|brühwürfel", SPICE, v
 _k("sojasauce|sojasoße|ketchup|senf|mayonnaise|worcestersauce", DRY, tbsp=15)
 _k("essig|balsamico|weißweinessig|apfelessig", SPICE, v=True)
 _k("honig|marmelade|ahornsirup", DRY, tbsp=20)
-# Backen & Gewürze (meist Vorrat)
+# baking & spices (mostly pantry)
 _k("salz|meersalz|jodsalz", SPICE, v=True, tbsp=18, one=True, spice=True, mz="Salz")
 _k("pfeffer|schwarzer pfeffer", SPICE, v=True, tbsp=7, one=True, spice=True, mz="Pfeffer")
 _k("zucker|brauner zucker|puderzucker|rohrzucker", SPICE, v=True, tbsp=12)
 _k("vanillezucker", SPICE, v=True)
 _k("mehl|weizenmehl|dinkelmehl|speisestärke|stärke|maisstärke", SPICE, v=True, tbsp=10)
-_k("öl|rapsöl|sonnenblumenöl|pflanzenöl|bratöl|speiseöl", SPICE, v=True, one=True)     # alles „Öl“
+_k("öl|rapsöl|sonnenblumenöl|pflanzenöl|bratöl|speiseöl", SPICE, v=True, one=True)     # all “oil”
 _k("olivenöl", SPICE, v=True)
 _k("sesamöl", SPICE, v=True)
 _k("backpulver|natron", SPICE, v=True)
-# Gewürze: auf der Liste ohne Menge (man kauft eine Packung, keine „10 g“) – gewuerz=True
+# spices: on the list without an amount (you buy a package, not “10 g”) – spice=True
 _k("paprikapulver|rosenpaprika|edelsüß|rosenscharf|paprika edelsüß|paprika rosenscharf|geräuchertes paprikapulver|smoked paprika",
    SPICE, v=True, tbsp=7, one=True, spice=True, mz="Paprikapulver")
 _k("lorbeer|lorbeerblatt|lorbeerblätter", SPICE, v=True, one=True, spice=True, mz="Lorbeerblätter")
@@ -128,9 +128,9 @@ _k("curry|currypulver|kreuzkümmel|kümmel|cumin|zimt|oregano|thymian|"
 _k("schokolade|kakao|nüsse|mandeln|haselnüsse|walnüsse|walnusskerne|walnuss|pinienkerne|cashewkerne|cashews|erdnüsse|"
    "kürbiskerne|sonnenblumenkerne|sesam|rosinen|cranberrys|cranberries|getrocknete cranberries", SPICE)
 _k("cornflakes|haferflocken|müsli|cerealien", DRY)
-# Getränke
+# drinks
 _k("wein|weißwein|rotwein|bier|wasser|mineralwasser|saft|orangensaft|apfelsaft", GETR)
-# Tiefkühl
+# frozen
 _k("erbsen|tk-erbsen|tiefkühlerbsen|tk-gemüse|rahmspinat|pommes|fischstäbchen|tk-beeren|beeren", TK)
 # Drogerie
 _k("backpapier|alufolie|frischhaltefolie|spülmittel|küchenrolle|toilettenpapier|müllbeutel|zahnpasta|shampoo|duschgel", DRUGSTORE)
@@ -150,7 +150,7 @@ def _language():
 
 
 def _cat():
-    """Sprache, in der die Einkaufsliste rechnet und schreibt (Sprachen ohne eigenen Katalog: englisch)."""
+    """Language in which the shopping list computes and writes (languages without their own catalogue: English)."""
     s = _language()
     return s if s in CATALOG_LANGUAGES else "en"
 
@@ -160,7 +160,7 @@ def _long(e):
 
 
 def _t(de, en):
-    """Text in der Sprache der Anfrage: deutsch, englisch oder (über die Übersetzung) eine andere Sprache."""
+    """Text in the language of the request: German, English or (via the translation) another language."""
     if _language() == "de":
         return de
     import i18n
@@ -168,7 +168,7 @@ def _t(de, en):
 
 
 def _word(de, n=1):
-    """Einheit/Packungswort in der Sprache der Anfrage („Dose“ -> „can“/„cans“, „lata“/„latas“)."""
+    """Unit/package word in the language of the request (“Dose” -> “can”/“cans”, “lata”/“latas”)."""
     if _language() == "de":
         return de
     w = _world.WORDS.get(_cat(), {}).get(de)
@@ -182,7 +182,7 @@ def _word(de, n=1):
 
 
 def section_display(a):
-    """Name der Abteilung für die Anzeige (intern bleiben die deutschen Namen)."""
+    """Name of the section for display (internally the German names stay)."""
     if _language() == "de":
         return a
     if a in _world.SECTIONS.get(_cat(), {}):
@@ -196,7 +196,7 @@ def section_display(a):
 for _de, _words, _mz, _extra in _en.ENTRIES:
     _base = dict(K[_de])
     _w = _words.split("|")
-    if _w[0] in K:                     # gleiches Wort in beiden Sprachen („zucchini“, „butter“): nur Wörter ergänzen
+    if _w[0] in K:                     # same word in both languages (“zucchini”, “butter”): only add words
         K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]
         continue
     _base.update(w=_w, whole=True, en=True, **_extra)
@@ -205,11 +205,11 @@ for _de, _words, _mz, _extra in _en.ENTRIES:
         _base["mz"] = _mz
     K[_w[0]] = _base
 
-for _code, _items in _world.LANGUAGES.items():          # Spanisch, Französisch, Niederländisch, Italienisch
+for _code, _items in _world.LANGUAGES.items():          # Spanish, French, Dutch, Italian
     for _de, _words, _mz, _extra in _items:
         _w = _words.split("|")
-        if _w[0] in K:                 # gleiches Wort wie in einer anderen Sprache („tomate“, „pasta“): Wörter ergänzen,
-            K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]     # Mehrzahl je Sprache merken
+        if _w[0] in K:                 # same word as in another language (“tomate”, “pasta”): add words,
+            K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]     # remember the plural per language
             K[_w[0]].setdefault("spr", {})[_code] = (_w[0], _mz)
             continue
         _base = dict(K[_de])
@@ -250,7 +250,7 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 def _number(t):
     t = t.strip()
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t):       # „1.000 g“ = tausend (deutscher Tausenderpunkt)
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t):       # “1.000 g” = a thousand (German thousands separator)
         t = t.replace(".", "")
     t = t.replace(",", ".")
     m = re.match(r"^(\d+)\s*([½⅓⅔¼¾⅛])$", t)
@@ -272,13 +272,13 @@ WORD_TO_KEY = {}
 
 
 def _canon(key, w):
-    """Gruppenname für ein Katalogwort: Mehrzahl-Formen auf die Grundform ("zwiebeln" -> "zwiebel")."""
+    """Group name for a catalogue word: plural forms to the base form ("zwiebeln" -> "zwiebel")."""
     e = K[key]
-    if e.get("clove") or e.get("one"):   # alles dieselbe Ware (Knoblauch, Dosentomaten, Paprika, Hack)
+    if e.get("clove") or e.get("one"):   # all the same product (garlic, canned tomatoes, paprika, mince)
         return key
     if e.get("sp") and " " not in w and " " not in key and abs(len(w) - len(key)) <= 3 \
             and len(os.path.commonprefix([w, key])) >= max(3, len(key) - 2):
-        return key                       # „cipolle“ -> „cipolla“, „uova“ -> „uovo“ (die Endung ändert sich)
+        return key                       # “cipolle” -> “cipolla”, “uova” -> “uovo” (the ending changes)
     short = [x for x in e["w"] if w.startswith(x) and len(w) - len(x) <= 2]
     return min(short, key=len) if short else w
 
@@ -305,8 +305,8 @@ def catalog_hits(name):
 
 @functools.lru_cache(maxsize=8192)
 def _catalog_hits(name, _german):
-    """Längstes Katalogwort im Text -> (Gruppenname, Katalogeintrag, Wortform im Text) oder None.
-    Ganzes Wort oder Wortende ("Knoblauchzehen", "Hähnchenbrustfilets", "Bio-Eier")."""
+    """Longest catalogue word in the text -> (group name, catalogue entry, word form in the text) or None.
+    Whole word or word ending ("Knoblauchzehen", "Hähnchenbrustfilets", "Bio-Eier")."""
     n = re.sub(r"\s+", " ", " " + re.sub(r"[^a-zäöüßàâáãçéèêëíìîïñóòôõúùûœæ\- ]", " ", name.lower()) + " ")
     for _, key, canon, whole, end_date in _pattern():
         t = whole.search(n) or (end_date.search(n) if end_date else None)
@@ -325,7 +325,7 @@ def entry(name):
     return K.get(name) or K.get(WORD_TO_KEY.get(name, ""))
 
 
-# Zwischenüberschriften in der Zutatenliste („## Für die Rösti“) – gliedern nur, sind keine Zutaten
+# subheadings in the ingredient list (“## Für die Rösti”) – only structure, they are no ingredients
 ABOUT = "## "
 
 
@@ -334,8 +334,8 @@ def is_heading(line):
 
 
 def groups_normal(items):
-    """Zeilen wie „Für die Soße:“ / „Rösti:“ (ohne Zahl, mit Doppelpunkt am Ende) und „## …“ einheitlich als Überschrift.
-    Überschriften ohne folgende Zutat fallen weg."""
+    """Lines like “Für die Soße:” / “Rösti:” (no number, colon at the end) and “## …” uniformly as a heading.
+    Headings without a following ingredient are dropped."""
     off = []
     for z in items or []:
         t = re.sub(r"\s+", " ", str(z or "")).strip()
@@ -361,14 +361,14 @@ def _cmp(z):
 
 
 def groups_insert(ingr, page):
-    """Überschriften aus der Seite (seite: Liste mit „## …“) in die Zutaten aus den Rezept-Daten übernehmen,
-    die selbst keine Gruppen kennen. Klappt es nicht eindeutig, bleibt die Liste, wie sie ist."""
+    """Take the headings from the page (page: list with “## …”) over into the ingredients from the recipe data,
+    which know no groups themselves. If it does not work out unambiguously, the list stays as it is."""
     if not page or any(is_heading(z) for z in ingr or []):
         return ingr
     header = [(i, z) for i, z in enumerate(page) if is_heading(z)]
     if len(header) < 2 or len({z for _, z in header}) < len(header):
         return ingr
-    if len(page) > 300 or len(ingr) > 300 or len(header) > 60:     # so lange Listen gibt es in echten Rezepten nicht
+    if len(page) > 300 or len(ingr) > 300 or len(header) > 60:     # real recipes have no lists this long
         return ingr
     simple = [z for z in page if not is_heading(z)]
     if len(simple) == len(ingr):
@@ -397,57 +397,57 @@ def groups_insert(ingr, page):
     return off
 
 
-# Steht eine dieser Angaben direkt vor der erkannten Zutat („Chili Bohnen“, „Chilibohnen“, „Kräuterbutter“), ist es ein
-# anderer Artikel – dann nicht auf die Grundzutat (Bohnen, Butter) zusammenfassen, sondern den ganzen Namen behalten.
+# If one of these words is right in front of the recognised ingredient (“Chili Bohnen”, “Chilibohnen”, “Kräuterbutter”), it is
+# another product – then do not merge it into the base ingredient (beans, butter) but keep the whole name.
 _VARIETY = ("chili", "curry", "kräuter", "knoblauch", "ziegen", "schafs", "büffel", "trüffel", "räucher", "rauch", "schoko",
           "vanille", "zimt", "honig", "senf", "pfeffer", "sesam", "mohn", "grill", "barbecue", "bbq", "teriyaki", "kokos",
           "nuss", "mandel", "zitronen", "limetten", "orangen", "erdbeer", "himbeer", "kirsch", "pilz", "tomaten", "paprika",
           "jalapeño", "jalapeno", "salsa", "pesto", "spinat", "gemüse", "veggie", "vegane", "veganer", "vegetarische")
 
 
-VARIETY_BASE = {}      # „chili bohnen“ -> „bohnen“: Abteilung der Grundzutat (Konserven), aber eigener Artikel
+VARIETY_BASE = {}      # “chili bohnen” -> “bohnen”: section of the base ingredient (canned goods), but its own product
 
 
 def _variety_before(text, word):
-    """Angabe direkt vor dem Katalogwort im Text (zusammengeschrieben oder als Wort davor) -> (Sorte, Gesamtname) oder None."""
+    """Word right in front of the catalogue word in the text (written together or as a word before) -> (variety, full name) or None."""
     t = re.sub(r"[^a-zäöüßñ\- ]", " ", text.lower())
     m = re.search(r"([a-zäöüßñ]*)" + re.escape(word.lower()), t)
     if not m:
         return None
     front = m.group(1)
-    if front:                                       # „chilibohnen“
+    if front:                                       # “chilibohnen”
         variety = next((x for x in _VARIETY if front.endswith(x)), None)
         return (variety, front + word.lower()) if variety else None
     preceding = t[:m.start()].rstrip(" -").split()
-    if preceding and preceding[-1] in _VARIETY:              # „chili bohnen“
+    if preceding and preceding[-1] in _VARIETY:              # “chili bohnen”
         return preceding[-1], preceding[-1] + " " + word.lower()
     return None
 
 
 def split(line):
-    """Eine Zutatenzeile in Menge, Einheit und Name. Gibt eine Liste zurück ("Salz und Pfeffer" = zwei)."""
+    """Split an ingredient line into amount, unit and name. Returns a list ("Salz und Pfeffer" = two)."""
     if is_heading(line):
         return []
-    raw = re.sub(r"\s+", " ", str(line or "")[:400]).strip()      # längere Zeilen gibt es in Rezepten nicht (Regex-Laufzeit)
+    raw = re.sub(r"\s+", " ", str(line or "")[:400]).strip()      # recipes have no longer lines (regex run time)
     s = raw.lstrip("-•* ").strip()
     if not s:
         return []
-    # eigene Ausgabeform "Zucker: 40 g" wieder einlesen
+    # read our own output form "Zucker: 40 g" back in
     m = re.match(r"^([^:\d]+):\s*(.+)$", s)
     if m and _AMOUNT_RE.match(m.group(2)):
         s = m.group(2) + " " + m.group(1)
     amount, unit = None, None
-    # „1 lb / 500g beef mince“, „800g / 28 oz can …“: die zweite Angabe ist dieselbe Menge
+    # “1 lb / 500g beef mince”, “800g / 28 oz can …”: the second value is the same amount
     s = re.sub(r"^([\d.,½¼¾⅓⅔ ]*\d\s*[a-zA-Z]+\.?)\s*/\s*[\d.,½¼¾⅓⅔ ]+\s*[a-zA-Z]+\.?\s+", r"\1 ", s)
-    s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # „ca. 200 g“: Menge zählt trotzdem
-    times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # „2 x 200 g“ = 400 g
+    s = re.sub(r"^(?:ca\.?|circa|etwa|ungefähr)\s+(?=\d|[½⅓⅔¼¾⅛])", "", s, flags=re.I)   # “ca. 200 g”: the amount counts anyway
+    times = re.match(r"^(\d+)\s*[x×]\s*(?=\d)", s)                                        # “2 x 200 g” = 400 g
     factor_times = int(times.group(1)) if times else 1
     if times:
         s = s[times.end():]
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            amount = _number(m.group(2) or m.group(1))   # Spanne "2-3": obere Zahl
+            amount = _number(m.group(2) or m.group(1))   # range "2-3": the upper number
             if amount is not None:
                 amount *= factor_times
         except (ValueError, ZeroDivisionError):
@@ -464,12 +464,12 @@ def split(line):
                     amount *= factor
                 break
         s = s[m.end():].lstrip(". ")
-    if unit in ("g", "ml"):           # „400 g can chopped tomatoes“, „1 x 400g tin …“
+    if unit in ("g", "ml"):           # “400 g can chopped tomatoes”, “1 x 400g tin …”
         s = re.sub(r"^(?:cans?|tins?|jars?|packs?|packets?|bags?|tubs?|cartons?)\s+", "", s, flags=re.I)
     s = re.sub(r"^(?:of|a|an|the|some)\s+", "", s, flags=re.I)
-    for _x in range(2):                   # „de la“, „d’“, „di“, „een“ … vor dem Produkt
+    for _x in range(2):                   # “de la”, “d’”, “di”, “een” … in front of the product
         s = BEFORE_WORLD.sub("", s.strip())
-    # Klammern und Zusätze weg
+    # remove brackets and additions
     s = re.sub(r"\([^)]*\)", " ", s)
     s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "| para | pour | per servire| voor ", s)[0]
     s = re.sub(r"^(?:von|vom|der|die|das)\s+", "", s.strip(), flags=re.I)
@@ -478,7 +478,7 @@ def split(line):
     previous = s
     s = re.sub(r"\s+", " ", AWAY_EN.sub(" ", AWAY.sub(" ", s))).strip(" .-")
     if catalog_search(previous) and catalog_search(previous) != catalog_search(s):
-        s = previous          # "gehackte Tomaten" ist eine eigene Zutat
+        s = previous          # "gehackte Tomaten" is an ingredient of its own
     parts = [s]
     if re.search(r"\s(?:und|and|&|" + _world.AND + r")\s", s, re.I):
         t = [x.strip() for x in re.split(r"\s+(?:und|and|&|" + _world.AND + r")\s+", s, flags=re.I)]
@@ -489,28 +489,28 @@ def split(line):
         tr = catalog_hits(t)
         key, mz = (tr[0], tr[2] if len(tr[2]) > len(tr[0]) else None) if tr else (None, None)
         if key == "paprika" and (unit in ("EL", "TL", "Prise", "Msp") or re.search(r"edelsüß|rosenscharf|pulver|geräuchert|scharf", raw, re.I)):
-            key, mz = "paprikapulver", None          # Paprika im Teelöffel ist Gewürz, keine Schote
+            key, mz = "paprikapulver", None          # paprika by the teaspoon is a spice, not a pod
         if key in ("paprika", "paprikapulver") and _cat() not in ("de", "nl") and not re.search(r"schote", raw, re.I):
-            key, mz = _world.PAPRIKA_SPICE.get(_cat(), "ground paprika"), None     # englisch & Co. ist „paprika“ das Gewürz
+            key, mz = _world.PAPRIKA_SPICE.get(_cat(), "ground paprika"), None     # in English & co. “paprika” is the spice
         if key and tr and key not in ("paprikapulver", "ground paprika"):
             sd = _variety_before(t, tr[2])
             tr2 = catalog_hits(sd[1]) if sd else None
-            if sd and not (tr2 and sd[0] in tr2[2]):   # kennt der Katalog die Sorte selbst (Kräuterfrischkäse), bleibt es dabei
+            if sd and not (tr2 and sd[0] in tr2[2]):   # if the catalogue knows the variety itself (Kräuterfrischkäse), keep it
                 base = key
-                key, mz = None, None                # „Chili Bohnen“ sind keine Kidneybohnen
-                t = "-".join(w[:1].upper() + w[1:] for w in sd[1].split())     # „Chili-Bohnen“
+                key, mz = None, None                # “Chili Bohnen” are not kidney beans
+                t = "-".join(w[:1].upper() + w[1:] for w in sd[1].split())     # “Chili-Bohnen”
                 if len(VARIETY_BASE) > 5000:
                     VARIETY_BASE.clear()
                 VARIETY_BASE[t.lower()[:80]] = base
         if key in _en.SYNONYMS:
             key, mz = _en.SYNONYMS[key], None
-        if key in _world.SYNONYMS.get(_cat(), {}):   # nur die der Sprache der Liste (deutsche Gruppen bleiben, wie sie sind)
+        if key in _world.SYNONYMS.get(_cat(), {}):   # only those of the language of the list (German groups stay as they are)
             key, mz = _world.SYNONYMS[_cat()][key], None
         if key in ("gewürz", "gewürze") and len(t.split()) > 1:
-            key, mz = None, None                    # „Chili con Carne Gewürz“: eigener Artikel, nicht „Gewürz“
+            key, mz = None, None                    # “Chili con Carne Gewürz”: its own product, not “spice”
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
         if not key and amount is None:
-            t = raw            # unbekannt und ohne Menge (z. B. "Geschenk für Oma"): so lassen, wie es dasteht
+            t = raw            # unknown and without an amount (e.g. "Geschenk für Oma"): leave it as it is
         res.append(dict(original=raw, amount=None if without or len(parts) > 1 else amount,
                         unit=None if without or len(parts) > 1 else unit,
                         name=key or t.lower(), display=_display(key, t), known=bool(key),
@@ -519,7 +519,7 @@ def split(line):
 
 
 def _mz(e, name):
-    """Mehrzahl eines Katalogeintrags in der Sprache der Anfrage (nie die deutsche in einer anderen Sprache)."""
+    """Plural of a catalogue entry in the language of the request (never the German one in another language)."""
     k = _cat()
     s = (e.get("spr") or {}).get(k)
     if s and s[0] == name:
@@ -539,14 +539,14 @@ def _display(key, text):
 
 
 def staple(name, extra=None):
-    """extra: dict name -> bool aus der Datenbank (überschreibt den Katalog)."""
+    """extra: dict name -> bool from the database (overrides the catalogue)."""
     if extra and name in extra:
         return extra[name]
-    return False      # Vorrat startet leer – „immer im Haus“ setzt jeder selbst (Katalog-Kennung v ist nur noch Hinweis)
+    return False      # the pantry starts empty – everyone sets “always at home” themselves (the catalogue flag v is only a hint)
 
 
 def section(name, remembered=None):
-    """Katalog -> von der KI gemerkt -> Regel. „Sonstiges“ von der KI zählt nur, wenn keine Regel passt."""
+    """Catalogue -> remembered from the AI -> rule. “Sonstiges” (other) from the AI only counts if no rule matches."""
     e = entry(name) or entry(VARIETY_BASE.get((name or "")[:80], ""))
     if e:
         return e["a"]
@@ -556,7 +556,7 @@ def section(name, remembered=None):
     return section_rule(name) or g
 
 
-_RULES = [   # (Muster im Namen, Abteilung) – wenn Katalog nichts weiß und die KI nicht (zuverlässig) antwortet
+_RULES = [   # (pattern in the name, section) – when the catalogue knows nothing and the AI does not answer (reliably)
     (r"rind|schwein|hähnchen|hühn|huhn|pute|geflügel|chicken|beef|speck|bacon|schinken|wurst|würst|salami|salsiccia|chorizo|"
      r"\bhack|\bmett\b|kass?ler|lamm|\bente\b|\bgans|hirsch|\breh|wild(?:schwein|fond)|ochse|kalb|leber|"
      r"fisch|lachs|thun|garnele|scampi|shrimp|muschel|calamar|kabeljau|zander|forelle|hering|matjes|"
@@ -590,7 +590,7 @@ def kind_by(name):
 
 
 def _in_base(z):
-    """(Dimension, Wert): g, ml, stk:<Wort> oder None (ohne Menge)."""
+    """(dimension, value): g, ml, stk:<word> or None (without an amount)."""
     e = entry(z["name"]) or {}
     m, uom = z["amount"], z["unit"]
     if m is None:
@@ -607,7 +607,7 @@ def _in_base(z):
             return "g", ml / 15 * e["tbsp"]
         if uom == "Schuss" or re.search(_LIQUID, z["name"]):
             return "ml", ml
-        return "stk:" + uom, m                   # Cranberrys, Kräuter …: „2 EL“ statt Milliliter
+        return "stk:" + uom, m                   # cranberries, herbs …: “2 EL” instead of millilitres
     p = e.get("p")
     if uom in ("Becher", "Dose", "Packung", "Glas") and p:
         return p[1], m * p[0]
@@ -616,9 +616,9 @@ def _in_base(z):
     if uom == "Zehe" and e.get("clove"):
         return "stk", m
     if uom in ("Blatt", "Stiel", "Zweig") and e.get("st"):
-        return "stk", m / 12            # „4 Blätter Kopfsalat“, „3 Stiele Basilikum“: ein Kopf bzw. Bund reicht
+        return "stk", m / 12            # “4 Blätter Kopfsalat”, “3 Stiele Basilikum”: one head or bunch is enough
     if uom == "Kugel" and e.get("p"):
-        return e["p"][1], m * e["p"][0]     # „1 Kugel Mozzarella“ = 1 Packung
+        return e["p"][1], m * e["p"][0]     # “1 Kugel Mozzarella” = 1 package
     if uom in (None, "Stück"):
         return "stk", m
     return "stk:" + uom, m
@@ -635,7 +635,7 @@ def _round(value, step):
 def _weight_text(dim, value):
     comma = "," if _cat() in ("de", "es", "fr", "nl", "it") else "."
     if value < 1000 and _round(value, 10 if value < 200 else 50) >= 1000:
-        value = 1000                     # 953 g -> 1 kg statt 1000 g
+        value = 1000                     # 953 g -> 1 kg instead of 1000 g
     if dim == "g":
         if value >= 1000:
             return ("%.1f kg" % (math.ceil(value / 100 - 1e-9) / 10)).replace(".0 ", " ").replace(".", comma)
@@ -651,7 +651,7 @@ def _number_text(x):
 
 
 def summarize(ingredients):
-    """Liste von zerlegten Zutaten -> Liste {name, anzeige, text}. Rechnet gleiche Zutaten zusammen."""
+    """List of split ingredients -> list {name, display, text}. Adds up equal ingredients."""
     groups = {}
     for z in ingredients:
         g = groups.setdefault(z["name"], {"display": z["display"], "sums": {}, "without": False, "raw": [], "mz": None, "recipes": []})
@@ -671,13 +671,13 @@ def summarize(ingredients):
         plural = (_mz(e, name) if main else None) or g["mz"] or g["display"]
         s = dict(g["sums"])
         p0 = e.get("p")
-        if p0 and p0[1] == "ml" and "g" in s:          # „200 g Sahne“ + „1 Becher Sahne“: Gramm ≈ Milliliter
+        if p0 and p0[1] == "ml" and "g" in s:          # “200 g Sahne” + “1 Becher Sahne”: grams ≈ millilitres
             s["ml"] = s.get("ml", 0) + s.pop("g")
-        elif p0 and p0[1] == "g" and "ml" in s:        # „150 ml Joghurt“ + „500 g Joghurt“
+        elif p0 and p0[1] == "g" and "ml" in s:        # “150 ml Joghurt” + “500 g Joghurt”
             s["g"] = s.get("g", 0) + s.pop("ml")
-        if e.get("weigh") and "stk" in s:       # Kartoffeln kauft man nach Gewicht
+        if e.get("weigh") and "stk" in s:       # potatoes are bought by weight
             s["g"] = s.get("g", 0) + s.pop("stk") * e["st"]
-        # Gramm in Stück umrechnen, wenn die Zutat stückweise gekauft wird (Zwiebeln, Paprika ...)
+        # convert grams into pieces if the ingredient is bought by the piece (onions, peppers ...)
         elif e.get("st") and not e.get("weigh") and "g" in s and e.get("mz") and e["st"] > 1:
             s["stk"] = s.get("stk", 0) + s.pop("g") / e["st"]
         parts = []
@@ -701,7 +701,7 @@ def summarize(ingredients):
         if "stk" in s:
             n = s.pop("stk")
             if not e.get("clove"):
-                n = max(1, math.ceil(n - 1e-9))      # einkaufen geht nur ganzes Stück
+                n = max(1, math.ceil(n - 1e-9))      # you can only buy whole pieces
             if e.get("clove"):
                 parts.append("%s %s" % (_number_text(n), _word("Zehe", n) if _language() != "de" else ("Zehe" if n <= 1 else "Zehen")))
             else:
@@ -720,7 +720,7 @@ def summarize(ingredients):
             text = display
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]) and e.get("mz") in ("Bund", "bunch"):
             text = "%s %s %s%s" % (parts[0], _word("Bund", float(parts[0].replace("½", ".5") or 0.5)) if e.get("mz") == "bunch"
-                                   else "Bund", vb if e.get("mz") == "bunch" else "", display)   # „1 Bund Basilikum“, „1 manojo de albahaca“
+                                   else "Bund", vb if e.get("mz") == "bunch" else "", display)   # “1 Bund Basilikum”, “1 manojo de albahaca”
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]):
             n = float(parts[0].replace("½", ".5") or 0.5)
             mz_text = plural if n > 1 else display
@@ -732,15 +732,15 @@ def summarize(ingredients):
         elif len(parts) == 1 and re.match(r"^\d+ (Becher|Dose|Packung|Stück|Glas|tubs?|cans?|packs?|pieces?|jars?|"
                                           + "|".join(re.escape(w) for d in _world.WORDS.values()
                                                      for k in ("Dose", "Packung", "Becher", "Glas", "Stück") for w in d[k]) + r")$", parts[0]):
-            text = "%s %s%s" % (parts[0], vb, display)          # „1 Packung Yufkateig“, „1 paquete de masa de hojaldre“
+            text = "%s %s%s" % (parts[0], vb, display)          # “1 Packung Yufkateig”, “1 paquete de masa de hojaldre”
         else:
             text = "%s: %s" % (display, " + ".join(parts))
-        if is_spice(name):                 # Gewürze kauft man als Packung – ohne „10 g“
+        if is_spice(name):                 # spices are bought as a package – without “10 g”
             text = (_mz(e, name) if _mz(e, name) and main else None) or g["display"]
-        if _cat() in ("fr", "it"):           # „huile d olive“ -> „huile d’olive“ (Katalogwörter sind ohne Apostroph)
+        if _cat() in ("fr", "it"):           # “huile d olive” -> “huile d’olive” (catalogue words have no apostrophe)
             text = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", text, flags=re.I)
             display = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", display, flags=re.I)
-        if _language() != "de":                # englisch: „2 cans chopped tomatoes“ (klein im Satz), vorne groß
+        if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
             for w in {display, plural, g["display"]}:
                 if w and not text.startswith(w):
                     text = text.replace(" " + w, " " + w[:1].lower() + w[1:])
@@ -750,7 +750,7 @@ def summarize(ingredients):
 
 
 def sort(entries, remembered=None):
-    """eintraege: [{name, text}] -> nach Abteilungen sortiert, mit Abteilungsname."""
+    """entries: [{name, text}] -> sorted by section, with the section name."""
     for e in entries:
         e["section"] = e.get("section") or section(e["name"], remembered) or ELSE
     row = {a: i for i, a in enumerate(SECTIONS)}
@@ -758,7 +758,7 @@ def sort(entries, remembered=None):
 
 
 def _stem(w):
-    """Grobe Wortstamm-Form für den Vergleich mit Schritttexten („Zwiebeln“, „Zwiebelwürfel“ -> „zwieb“)."""
+    """Rough word stem for comparing with step texts (“Zwiebeln”, “Zwiebelwürfel” -> “zwieb”)."""
     w = w.lower()
     return w[:max(4, min(len(w) - 1, 6))] if len(w) > 4 else w
 
@@ -769,9 +769,9 @@ _FILL = {"in", "im", "an", "am", "zu", "es", "ab", "um", "so", "da", "je", "ca",
 
 
 def step_mapping(ingredients_list, steps):
-    """Für jeden Schritt die Indizes der Zutaten, die im Schritttext vorkommen.
-    Verglichen werden die markanten Wörter der Zutat (Katalogname, Anzeigename, Zeile) mit den Wörtern des Schritts:
-    gleiches Wort, gleicher Anfang (5 Buchstaben) oder Abkürzung („Hack“ -> „Hackfleisch“, „Zwiebelwürfel“ -> „Zwiebel“)."""
+    """For every step the indices of the ingredients that occur in the step text.
+    The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
+    same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”)."""
     words_per = []
     for z in ingredients_list:
         terms = set()
@@ -782,9 +782,9 @@ def step_mapping(ingredients_list, steps):
             terms |= set(re.findall(r"[a-zäöüß]{2,}", (t["name"] + " " + t["display"]).lower()))
             _pattern()
             k = WORD_TO_KEY.get(t["name"], "")
-            if k and k in t["name"]:          # „olivenöl“ -> auch „öl“ (aber nicht Oregano -> Gewürz-Sammelname)
+            if k and k in t["name"]:          # “olivenöl” -> also “öl” (but not oregano -> collective spice name)
                 terms.add(k)
-            if t["name"].endswith("öl"):        # Olivenöl, Sesamöl: im Schritt steht oft nur „Öl“
+            if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
         terms |= set(re.findall(r"[a-zäöüß]{4,}", re.sub(r"\([^)]*\)", " ", z.lower())))
         words_per.append({w for w in terms if w not in _FILL})
@@ -796,7 +796,7 @@ def step_mapping(ingredients_list, steps):
             return False
         return w[:5] == z[:5] or z.startswith(w) or (len(z) >= 5 and w.startswith(z))
 
-    # Index statt „jedes Wort mit jedem“: gleiches Wort oder gleicher 4-Buchstaben-Anfang sind die einzigen Kandidaten
+    # index instead of “every word with every word”: the same word or the same 4-letter beginning are the only candidates
     exact, begin = {}, {}
     for i, ws in enumerate(words_per):
         for z in ws:

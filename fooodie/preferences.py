@@ -1,9 +1,9 @@
-"""Bewertungen (⭐ nach dem Essen) und Vorlieben pro Person: Allergien/Unverträglichkeiten und „mag ich nicht“.
+"""Ratings (⭐ after the meal) and preferences per person: allergies/intolerances and “I don't like”.
 
-Gesundheitsdaten (Allergien) werden verschlüsselt gespeichert (Fernet = AES mit Prüfsumme). Der Schlüssel liegt nur auf der VM
-(/data/vorlieben.key), nicht in der Datenbank – die NAS-Sicherung enthält also nur Unlesbares. Jeder sieht nur seine eigenen
-Einträge; die anderen merken nur die Wirkung (KI-Plan lässt Passendes weg, Hinweis „passt nicht für alle“ ohne Namen).
-Die Einträge gehen nie an eine KI.
+Health data (allergies) are stored encrypted (Fernet = AES with a checksum). The key is only on the VM
+(/data/preferences.key), not in the database – so the NAS backup only contains unreadable data. Everyone sees only their own
+entries; the others only notice the effect (the AI plan leaves out matching dishes, hint “does not suit everyone” without names).
+The entries never go to an AI.
 """
 import difflib
 import os
@@ -30,7 +30,7 @@ def _fernet():
 
 
 def _tables():
-    """Tabellen legt speicher.SCHEMA beim Verbinden an (einmal, unter der Sperre) – hier nichts mehr zu tun."""
+    """db.SCHEMA creates the tables when connecting (once, under the lock) – nothing left to do here."""
 
 
 # ---------------------------------------------------------------- Bewertungen
@@ -53,7 +53,7 @@ def rating(recipe_id):
 
 
 def sections():
-    """rezept_id -> Durchschnitt (für Rezeptliste und KI-Plan)"""
+    """recipe_id -> average (for the recipe list and the AI plan)"""
     _tables()
     return {r["recipe_id"]: round(r["s"], 1) for r in db.all("SELECT recipe_id, AVG(stars) s FROM ratings GROUP BY recipe_id")}
 
@@ -63,7 +63,7 @@ def my_at(who, date):
     return {r["recipe_id"]: r["stars"] for r in db.all("SELECT recipe_id, stars FROM ratings WHERE who=? AND date=?", who, date)}
 
 
-# ---------------------------------------------------------------- Vorlieben (verschlüsselt)
+# ---------------------------------------------------------------- preferences (encrypted)
 def _norm(t):
     t = (t or "").lower().strip()
     for a, b in (("ä", "a"), ("ö", "o"), ("ü", "u"), ("ß", "ss")):
@@ -101,7 +101,7 @@ def owned(who):
 
 
 def _all():
-    """Intern für die Planung: [(wer, art, stamm)] – verlässt den Server nie."""
+    """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
     _tables()
     rows = db.all("SELECT who, kind, value FROM preferences")
     if not rows:
@@ -111,7 +111,7 @@ def _all():
     for r in rows:
         try:
             res.append((r["who"], r["kind"], _stem(f.decrypt(r["value"].encode()).decode())))
-        except Exception:  # noqa: BLE001 – Schlüssel weg/kaputt: Eintrag ignorieren
+        except Exception:  # noqa: BLE001 – key gone/broken: ignore the entry
             continue
     return res
 
@@ -126,7 +126,7 @@ def _recipe_texts(recipe):
 
 
 def hits(recipe, entries=None):
-    """-> {"allergie": {wer…}, "mag_nicht": {wer…}} für ein Rezept"""
+    """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
     res = {"allergy": set(), "dislike": set()}
     texts = _recipe_texts(recipe)
     for who, kind, stem in (entries if entries is not None else _all()):
@@ -135,7 +135,7 @@ def hits(recipe, entries=None):
     return res
 
 
-# ---------------------------------------------------------------- Doppelte Rezepte
+# ---------------------------------------------------------------- duplicate recipes
 def _title_norm(t):
     t = _norm(t)
     t = re.sub(r"\b(rezept|einfach|schnell|lecker|klassisch|omas?|selbstgemacht|selbstgemachte|und|mit|der|die|das)\b", " ", t)
@@ -143,7 +143,7 @@ def _title_norm(t):
 
 
 def duplicates():
-    """Ähnliche Rezepte finden: gleiche Quelle oder sehr ähnlicher Titel (bzw. gleiche Zutaten)."""
+    """Find similar recipes: same source or a very similar title (or the same ingredients)."""
     rz = db.all("SELECT id, title, source, image, ingredients FROM recipes WHERE status='ok' ORDER BY id")
     pairs, seen = [], set()
     for i, a in enumerate(rz):
@@ -165,7 +165,7 @@ def duplicates():
 
 
 def merge(keep, away):
-    """Alles von „weg“ auf „behalten“ umhängen (Plan, Notizen, Bewertungen, Einkauf), dann „weg“ löschen. -> hatte_bild"""
+    """Move everything from “away” to “keep” (plan, notes, ratings, shopping), then delete “away”. -> had_image"""
     _tables()
     keep, away = int(keep), int(away)
     if keep == away:

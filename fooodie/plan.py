@@ -1,14 +1,14 @@
-"""Mittagsplan: Vorschläge, Abstimmung, Freigabe eines Hand-Plans und automatischer Plan mit Abwechslung.
+"""Meal plan: suggestions, voting, approving a plan made by hand, and an automatic plan with variety.
 
 Rules:
-- Abstimmen dürfen nur die Personen in WAEHLER (HA-Benutzer). Der Fernseher („Kiosk“) sieht nur zu.
-- Pro Tag ein Gericht (Mittag). Absolute Mehrheit (mehr als die Hälfte dafür) entscheidet.
-- Ohne absolute Mehrheit wird unter den Vorschlägen mit den meisten Ja-Stimmen gelost – sobald alle
-  abgestimmt haben oder der Tag spätestens morgen ist. Bis dahin steht der vorläufige Favorit da.
-- Ein Gericht, gegen das die Mehrheit ist (👎), fällt raus.
-- Plan von Hand: alle anderen genehmigen ihn als Ganzes oder schlagen für einzelne Tage etwas anderes vor.
-- Automatischer Plan: nie zwei Tage hintereinander Fleisch, nie zweimal hintereinander dieselbe Beilage
-  (Kartoffeln, Nudeln, Reis); kürzlich gegessene Gerichte kommen seltener.
+- Only the people in voters (HA users) may vote. The TV (“Kiosk”) only watches.
+- One dish per day (lunch). An absolute majority (more than half in favour) decides.
+- Without an absolute majority, lots are drawn among the suggestions with the most yes votes – as soon as everybody
+  has voted or the day is tomorrow at the latest. Until then the provisional favourite is shown.
+- A dish the majority is against (👎) drops out.
+- Plan by hand: everyone else approves it as a whole or suggests something else for single days.
+- Automatic plan: never meat two days in a row, never the same side twice in a row
+  (potatoes, pasta, rice); recently eaten dishes come up less often.
 """
 import datetime as dt
 import os
@@ -27,7 +27,7 @@ _SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 class _DayNames:
-    """TAGNAME[i] – kurzer Wochentag in der Sprache der Anfrage."""
+    """DAY_NAME[i] – short weekday in the language of the request."""
     def __getitem__(self, i):
         return _(_SHORT[i])
 
@@ -45,7 +45,7 @@ def voters():
 
 
 def admins():
-    """Admins (Einstellung „admins“ der App) dürfen ohne Abstimmung festlegen, Tage leeren und Pläne für alle genehmigen."""
+    """Admins (app setting “admins”) may fix dishes without a vote, clear days and approve plans for everyone."""
     raw = os.environ.get("ADMINS", "")
     return [w.strip() for w in raw.split(",") if w.strip()]
 
@@ -56,7 +56,7 @@ def read_only():
 
 
 def access(who):
-    """voll = planen und abstimmen (waehler), lesen = nur ansehen, kein = „Fooodie“ bleibt zu (nur wenn nur_eingetragene an ist)."""
+    """full = plan and vote (voters), read = view only, none = “Fooodie” stays closed (only if only_listed_users is on)."""
     if who in voters():
         return "full"
     if who in read_only() or os.environ.get("FOOODIE_ONLY_LISTED_USERS", "false").lower() != "true":
@@ -65,11 +65,11 @@ def access(who):
 
 
 _request = __import__("threading").local()
-MAX_DAYS = 31          # mehr Tage auf einmal gibt es nirgends (Plan, KI-Plan, Abstimmung, Einkauf) – schützt vor Lahmlegen
+MAX_DAYS = 31          # nowhere are more days handled at once (plan, AI plan, vote, shopping) – protects against overload
 
 
 def request_set(checked):
-    """Für die laufende HTTP-Anfrage: geprüfte Person (Seitenleiste/API-Schlüssel) oder None (Name nur mitgeschickt)."""
+    """For the current HTTP request: verified person (sidebar/API key) or None (name only sent along)."""
     _request.active, _request.who = True, checked
 
 
@@ -78,7 +78,7 @@ def request_end():
 
 
 def is_admin(who):
-    """Admin – und bei einer Anfrage von außen auch wirklich diese Person (nicht nur ein mitgeschickter Name)."""
+    """Admin – and for a request from outside really this person (not just a name sent along)."""
     if who not in admins():
         return False
     return not getattr(_request, "active", False) or getattr(_request, "who", None) == who
@@ -117,14 +117,14 @@ def _date(s):
 
 
 def date_near(s):
-    """Für neue Einträge: ein Jahr zurück bis zwei Jahre voraus (sonst wächst die Liste ohne Sinn)."""
+    """For new entries: one year back to two years ahead (otherwise the list grows without sense)."""
     d = _date(str(s or ""))
     if not -366 <= (d - today()).days <= 731:
         raise Error(_('Date is too far away.'))
     return d
 
 
-# ---------------------------------------------------------------- Vorschläge und Stimmen
+# ---------------------------------------------------------------- suggestions and votes
 def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ballot=True):
     if source not in ("ai", "mealie", "voice"):
         check_who(who)
@@ -151,7 +151,7 @@ def vote(vid, who, value):
     if value not in VALUES:
         raise Error(_('Vote must be ja, nein or unbedingt.'))
     if value in ("yes", "must"):
-        # Jeder ist pro Tag nur für ein Gericht – die andere Ja-Stimme fällt weg.
+        # Everybody is for only one dish per day – the other yes vote is dropped.
         db.run("""DELETE FROM votes WHERE who=? AND value IN ('yes','must') AND suggestion_id IN
                  (SELECT id FROM suggestions WHERE date=? AND id<>?)""", who, v["date"], vid)
     db.run("INSERT OR REPLACE INTO votes (suggestion_id, who, value, ts) VALUES (?,?,?,?)", vid, who, value, time.time())
@@ -159,13 +159,13 @@ def vote(vid, who, value):
         fallback(v["date"], who)
 
 
-MAX_FALLBACK = 4      # so viele KI-Vorschläge pro Tag höchstens von selbst – danach entscheidet die Familie von Hand
-_fallback_lock = __import__("threading").Lock()   # zwei gleichzeitige 👎 (two people at once) -> nur ein Ersatz
+MAX_FALLBACK = 4      # at most this many AI suggestions per day on its own – after that the family decides by hand
+_fallback_lock = __import__("threading").Lock()   # two 👎 at the same time (two people at once) -> only one replacement
 
 
 def fallback(date, who):
-    """Sind alle Vorschläge eines Tages abgelehnt, schlägt die KI von selbst ein anderes Gericht vor (lernt dabei aus der Ablehnung).
-    -> Plan-Info oder None. Fehler hier dürfen das Abstimmen nie stören."""
+    """If all suggestions of a day are rejected, the AI suggests another dish on its own (and learns from the rejection).
+    -> plan info or None. Errors here must never disturb voting."""
     try:
         with _fallback_lock:
             if _date(date) < today() or day(date)["status"] != "rejected":
@@ -173,7 +173,7 @@ def fallback(date, who):
             if db.one("SELECT COUNT(*) n FROM suggestions WHERE date=? AND source='ai'", date)["n"] >= MAX_FALLBACK:
                 return None
             return ai_plan(who, date, 1)
-    except Error:          # z. B. kein passendes Rezept – dann bleibt der Tag „abgelehnt“
+    except Error:          # e.g. no matching recipe – then the day stays “rejected”
         return None
     except Exception:  # noqa: BLE001
         import traceback
@@ -182,7 +182,7 @@ def fallback(date, who):
 
 
 def move(author, after, who):
-    """Gerichte (mit allen Vorschlägen und Stimmen) von einem Tag auf einen anderen; ist der Zieltag belegt, wird getauscht."""
+    """Move dishes (with all suggestions and votes) from one day to another; if the target day is taken, they are swapped."""
     check_who(who)
     _date(author), _date(after)
     if author == after:
@@ -200,7 +200,7 @@ def move(author, after, who):
         db.run("UPDATE suggestions SET date=? WHERE id=?", after, i)
     for i in b:
         db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
-    # Schon auf die Einkaufsliste übernommene Tage mitziehen, damit nichts doppelt draufkommt
+    # move days already put on the shopping list along, so nothing ends up on it twice
     ua = db.all("SELECT * FROM shopped WHERE date=?", author)
     ub = db.all("SELECT * FROM shopped WHERE date=?", after)
     db.run("DELETE FROM shopped WHERE date IN (?,?)", author, after)
@@ -211,7 +211,7 @@ def move(author, after, who):
 
 
 def fix(vid, who, fixed=True):
-    """Admin: Gericht steht für den Tag fest – egal wie abgestimmt wurde. fest=False löst das wieder."""
+    """Admin: the dish is fixed for the day – no matter how people voted. fixed=False releases it again."""
     check_admin(who)
     v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
     if not v:
@@ -223,13 +223,13 @@ def fix(vid, who, fixed=True):
 
 
 def day_empty(date, who):
-    """Admin: alles von einem Tag aus dem Plan nehmen (Vorschläge und Stimmen)."""
+    """Admin: take everything of a day out of the plan (suggestions and votes)."""
     check_admin(who)
     _date(date)
     try:
         import learning
         learning.backup_before_delete(date, who)
-    except Exception:  # noqa: BLE001 – Lernen darf das Löschen nicht verhindern
+    except Exception:  # noqa: BLE001 – learning must never prevent deleting
         import traceback
         traceback.print_exc()
     for v in db.all("SELECT id FROM suggestions WHERE date=?", date):
@@ -240,7 +240,7 @@ def day_empty(date, who):
 
 
 def for_all_approve(pid, who):
-    """Admin: Hand-Plan gilt als von allen genehmigt; seine Gerichte stehen fest (auch gegen andere Vorschläge)."""
+    """Admin: a plan made by hand counts as approved by everyone; its dishes are fixed (also against other suggestions)."""
     check_admin(who)
     p = plan_info(pid)
     if not p:
@@ -253,9 +253,9 @@ def for_all_approve(pid, who):
     return plan_info(pid)
 
 
-# ---------------------------------------------------------------- Abstimmung per Benachrichtigung („Wisch-Abstimmung“)
+# ---------------------------------------------------------------- voting via notification (“swipe vote”)
 def poll_create(who, start, days, only=None):
-    """Plan für einen Zeitraum zur Abstimmung schicken. -> (id, start, ende, anzahl Gerichte)."""
+    """Send the plan for a period to the vote. -> (id, start, end_date, number of dishes)."""
     check_who(who)
     s = _date(start) if start else today()
     e = s + dt.timedelta(days=days_limit(days) - 1)
@@ -267,17 +267,17 @@ def poll_create(who, start, days, only=None):
 
 
 def open_cards(who):
-    """Alle Gerichte aus laufenden Abstimmungen (Zeitraum nicht vorbei), zu denen „wer“ noch nichts gesagt hat."""
+    """All dishes of running polls (period not over) on which “who” has not said anything yet."""
     if who not in voters():
         return {"cards": []}
     since = db.all("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", _iso(today()), who)
     cards, seen, author = [], set(), None
     for a in since:
         d = max(_date(a["start"]), today())
-        until = min(_date(a["end_date"]), today() + dt.timedelta(days=MAX_DAYS))      # auch alte, zu lange Einträge begrenzen
+        until = min(_date(a["end_date"]), today() + dt.timedelta(days=MAX_DAYS))      # also limit old, too long entries
         while d <= until:
             t = day(_iso(d))
-            if t["status"] != "fixed":                       # Festgelegtes braucht keine Stimme
+            if t["status"] != "fixed":                       # fixed dishes need no vote
                 for v in t["suggestions"]:
                     if v["id"] in seen or any(s["who"] == who for s in v["votes"]):
                         continue
@@ -292,7 +292,7 @@ def open_cards(who):
 
 
 def withdraw(vid, who):
-    """Eigenen Vorschlag zurückziehen (nur wenn noch niemand anderes dafür ist)."""
+    """Withdraw your own suggestion (only while nobody else is in favour)."""
     check_who(who)
     v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
     if not v or v["author"] != who:
@@ -304,8 +304,8 @@ def withdraw(vid, who):
 
 
 def suggestion_delete(vid, who):
-    """Einen einzelnen Vorschlag löschen (mit seinen Stimmen). Admins: jeden; alle anderen: eigene, solange niemand sonst dafür ist.
-    Ein gelöschter KI-Vorschlag zählt fürs Lernen wie „aus dem Plan genommen“. -> Tag danach."""
+    """Delete a single suggestion (with its votes). Admins: any; everyone else: their own, as long as nobody else is in favour.
+    A deleted AI suggestion counts for learning like “taken out of the plan”. -> the day afterwards."""
     v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
     if not v:
         raise Error(_('Suggestion does not exist.'))
@@ -315,13 +315,13 @@ def suggestion_delete(vid, who):
     try:
         import learning
         learning.backup_suggestion(v, who)
-    except Exception:  # noqa: BLE001 – Lernen darf das Löschen nicht verhindern
+    except Exception:  # noqa: BLE001 – learning must never prevent deleting
         import traceback
         traceback.print_exc()
     db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
     db.run("DELETE FROM suggestions WHERE id=?", vid)
     if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
-        db.run("DELETE FROM shopped WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"])   # Einkauf darf neu rechnen
+        db.run("DELETE FROM shopped WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"])   # shopping may compute again
     return day(v["date"])
 
 
@@ -366,7 +366,7 @@ def course_remove(gid, who):
 
 
 def day(date):
-    """Alle Vorschläge eines Tages mit Stimmen und Entscheidung."""
+    """All suggestions of a day with votes and decision."""
     W = voters()
     half = len(W) / 2
     vs = db.all("""SELECT v.*, r.title, r.image, r.minutes, r.source AS recipe_source, r.status = 'activity' AS activity,
@@ -384,7 +384,7 @@ def day(date):
     res = {"date": date, "suggestions": vs, "winner": None, "status": "empty",
            "missing": [w for w in W if w not in voted], "courses": courses(date)}
     fixed = next((v for v in vs if v.get("fixed")), None)
-    if fixed:                                                   # vom Admin festgelegt – Abstimmung zählt nicht
+    if fixed:                                                   # fixed by an admin – the vote does not count
         res["winner"], res["status"], res["fixed_by"] = fixed["id"], "fixed", fixed["fixed"]
         return res
     cand = [v for v in vs if len(v["against"]) <= half]
@@ -394,7 +394,7 @@ def day(date):
         return res
     draw_from = today() + dt.timedelta(days=int(settings.value("draw_days_before")))
     if settings.value("decision") == "all":
-        # Alle müssen dafür sein – sonst bleibt es offen, bis kurz vorher gelost wird
+        # Everybody has to be in favour – otherwise it stays open until lots are drawn shortly before
         agreed = [v for v in cand if len(v["for_it"]) == len(W) and not v["against"]]
         if agreed:
             res["winner"], res["status"] = agreed[0]["id"], "majority"
@@ -407,7 +407,7 @@ def day(date):
         res["winner"], res["status"] = majority[0]["id"], "majority"
         return res
     if len(cand) == 1:
-        res["winner"], res["status"] = cand[0]["id"], "listed"   # einziger Vorschlag (z. B. aus dem Plan)
+        res["winner"], res["status"] = cand[0]["id"], "listed"   # only suggestion (e.g. from the plan)
         return res
     most = max(len(v["for_it"]) for v in cand)
     top = [v for v in cand if len(v["for_it"]) == most]
@@ -415,11 +415,11 @@ def day(date):
         res["winner"], res["status"] = top[0]["id"], "most"
         return res
     if not res["missing"] or _date(date) <= draw_from:
-        go = random.Random("%s|%s" % (date, ",".join(str(v["id"]) for v in top)))  # bleibt beim Neuladen gleich
+        go = random.Random("%s|%s" % (date, ",".join(str(v["id"]) for v in top)))  # stays the same on reload
         res["winner"], res["status"] = go.choice(top)["id"], "drawn"
         res["draw_unter"] = [v["id"] for v in top]
         return res
-    res["winner"], res["status"] = top[0]["id"], "pending"    # vorläufig, es fehlen noch Stimmen
+    res["winner"], res["status"] = top[0]["id"], "pending"    # provisional, votes are still missing
     return res
 
 
@@ -430,7 +430,7 @@ def winner_recipe(date):
     return next(v["recipe_id"] for v in t["suggestions"] if v["id"] == t["winner"])
 
 
-# ---------------------------------------------------------------- Einordnung und Abwechslung
+# ---------------------------------------------------------------- classification and variety
 _MEAT_WORD = __import__("re").compile(
     r"\brind|\bschwein|hähnchen|hühnchen|\bhuhn|hühner|suppenhuhn|\bpute|geflügel|chicken|beef|pork|"
     r"\bspeck|bacon|pancetta|schinken|prosciutto|serrano|\bwurst|würst|wurst\b|salami|salsiccia|chorizo|cabanossi|lyoner|"
@@ -443,7 +443,7 @@ _NONE_MEAT = __import__("re").compile(r"vegetarisch|veggie|vegan|fleischlos|ersa
 
 
 def _meat_after_word(lines):
-    """Ersatz, wenn der Zutaten-Katalog nichts erkennt („Kassler“, „Fischstäbchen“): nach Wörtern in den Zutatenzeilen."""
+    """Fallback when the ingredient catalogue recognises nothing (“Kassler”, “Fischstäbchen”): by words in the ingredient lines."""
     res = []
     for z in lines:
         t = str(z or "").lower()
@@ -457,15 +457,15 @@ def _meat_after_word(lines):
 
 
 def classification(recipe):
-    """{'fleisch': 'fleisch'|'fisch'|None, 'beilage': 'kartoffel'|'nudeln'|'reis'|None}"""
+    """{'meat': 'meat'|'fish'|None, 'side': 'kartoffel'|'nudeln'|'reis'|None}"""
     kinds = []
     for z in recipe.get("ingredients") or []:
-        fallback = bool(_NONE_MEAT.search(str(z or "").lower()))       # „vegetarisches Hack“, „Tofu-Würstchen“
+        fallback = bool(_NONE_MEAT.search(str(z or "").lower()))       # “vegetarisches Hack”, “Tofu-Würstchen”
         for t in ingredients.split(z):
             a = ingredients.kind_by(t["name"])
             if a and not (fallback and a in ("meat", "fish")):
                 kinds.append(a)
-    # Titel nur, wenn das Rezept keine Zutaten hat („Pfannkuchen-Spaghetti“ sind keine Nudeln)
+    # title only if the recipe has no ingredients (“Pfannkuchen-Spaghetti” are not pasta)
     for word in ([] if recipe.get("ingredients") else (recipe.get("title") or "").replace("-", " ").split()):
         k = ingredients.catalog_search(word)
         a = ingredients.kind_by(k) if k else None
@@ -478,7 +478,7 @@ def classification(recipe):
     return {"meat": meat, "side": side}
 
 
-DISH_KINDS = [   # (Art, Wörter im Titel) – gleiche Art nicht kurz hintereinander („jeden Tag was anderes“)
+DISH_KINDS = [   # (kind, words in the title) – the same kind not shortly after each other (“something different every day”)
     ("Burger/Sandwich", r"burger|hot.?dog|sloppy joe|sandwich|bagel|banh mi|wrap|döner|gyros(?!-auflauf)"),
     ("Paniertes", r"nugget|fried chicken|schnitzel|backfisch|paniert|cordon"),
     ("Suppe/Eintopf", r"suppe|eintopf|borschtsch|soljanka|stew|bigos|chili"),
@@ -501,7 +501,7 @@ def dish_kind(recipe):
 
 
 def _conflict(a, b):
-    """Gründe, warum zwei Gerichte nicht direkt hintereinander passen."""
+    """Reasons why two dishes do not fit directly after each other."""
     g = []
     if a and b:
         if a["meat"] == "meat" and b["meat"] == "meat" and settings.value("meat_not_in_a_row"):
@@ -512,7 +512,7 @@ def _conflict(a, b):
 
 
 def variety(sequence):
-    """folge: [(datum, rezept_dict|None)] in Tagesreihenfolge -> Hinweise."""
+    """sequence: [(date, recipe_dict|None)] in the order of the days -> hints."""
     hints = []
     eo = [(d, classification(r) if r else None, r) for d, r in sequence]
     for (d1, a, r1), (d2, b, r2) in zip(eo, eo[1:]):
@@ -524,7 +524,7 @@ def variety(sequence):
     return hints
 
 
-# ---------------------------------------------------------------- Pläne
+# ---------------------------------------------------------------- plans
 def plan_info(pid):
     p = db.one("SELECT * FROM plans WHERE id=?", pid)
     if not p:
@@ -539,7 +539,7 @@ def plan_info(pid):
 
 
 def manual_plan(who, mapping):
-    """zuordnung: {datum: rezept_id}. Legt einen Plan an, der von den anderen genehmigt werden muss."""
+    """mapping: {date: recipe_id}. Creates a plan that the others have to approve."""
     check_who(who)
     if not mapping or not isinstance(mapping, dict):
         raise Error(_('The plan is empty.'))
@@ -559,7 +559,7 @@ def manual_plan(who, mapping):
 
 
 def approve(pid, who):
-    """Plan als Ganzes gut finden: Ja-Stimme für jeden Plantag, an dem man noch für nichts anderes ist."""
+    """Approve a plan as a whole: a yes vote for every plan day on which you are not yet in favour of anything else."""
     check_who(who)
     p = plan_info(pid)
     if not p:
@@ -575,12 +575,12 @@ def approve(pid, who):
 
 
 def change(date, recipe_id, who, note=None, plan_id=None):
-    """Für einen Tag etwas anderes vorschlagen (zum Hand- oder KI-Plan). Darüber wird dann abgestimmt."""
+    """Suggest something else for a day (for a plan by hand or the AI plan). That is then voted on."""
     return suggest(date, recipe_id, who, source="change", plan_id=None, note=note)
 
 
 def cooked():
-    """rezept_id -> {zuletzt: Datum, mal: Anzahl} aus den entschiedenen vergangenen Tagen (inkl. heute)."""
+    """recipe_id -> {last_used: date, times: count} from the decided past days (including today)."""
     res = {}
     for r in db.all("SELECT DISTINCT date FROM suggestions WHERE date<=? ORDER BY date", _iso(today())):
         rid = winner_recipe(r["date"])
@@ -607,11 +607,11 @@ def _popular():
     return p
 
 
-SEARCH = None    # setzt essen.py: rezeptsuche.starten(wer, start, tage, bedarf) – fehlende Rezepte im Netz suchen
+SEARCH = None    # set by server.py: recipe_search.launch(who, start, days, needed) – search the web for missing recipes
 
 
 def _wish_text(d):
-    """Gründe („Warum?“) der Änderungen an einem Tag. Bei KI-Vorschlägen nur der übernommene Wunsch, nicht der Titel-Hinweis."""
+    """Reasons (“Why?”) for the changes on a day. For AI suggestions only the wish taken over, not the title hint."""
     parts = []
     for v in db.all("SELECT source, note FROM suggestions WHERE date=? AND note IS NOT NULL", d):
         if v["source"] == "ai":
@@ -622,9 +622,9 @@ def _wish_text(d):
 
 
 def ai_day(who, date, reason=None, fixed=False, do_search=None):
-    """„🤖 KI: etwas anderes“: für einen Tag ein anderes Gericht von der KI – auch wenn dort schon etwas steht.
-    grund („Kein Fleisch“, „zu aufwendig“) gilt als Wunsch für diesen Tag und die KI lernt daraus.
-    wer = HAUSHALT: Sprachassistent ohne bekannte Person – darf tauschen, stimmt aber nicht mit ab."""
+    """“🤖 AI: something else”: another dish from the AI for one day – even if there is already something.
+    reason (“No meat”, “too elaborate”) counts as a wish for this day and the AI learns from it.
+    who = HOUSEHOLD: voice assistant without a known person – may swap, but does not vote."""
     if who != HOUSEHOLD:
         check_who(who)
     if fixed:
@@ -636,22 +636,22 @@ def ai_day(who, date, reason=None, fixed=False, do_search=None):
     with _fallback_lock:
         info = ai_plan(who, date, 1, do_search=do_search, replace={date}, reason=reason)
     if info.get("days") and not fixed:
-        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", date)     # Admin ohne „Gleich festlegen“: jetzt wird abgestimmt
+        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", date)     # admin without “Fix right away”: now there is a vote
     t = info["days"][0] if info.get("days") else None
     if t:
         if fixed:
             fix(t["suggestion_id"], who)
         elif who in voters():
-            vote(t["suggestion_id"], who, "yes")     # wie ein eigener Änderungsvorschlag: man ist selbst dafür
+            vote(t["suggestion_id"], who, "yes")     # like your own change suggestion: you are in favour yourself
     info["day"] = day(date)
     return info
 
 
 def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, reason=None):
-    """Füllt alle Tage ohne Vorschlag mit abwechslungsreichen Gerichten.
+    """Fills all days without a suggestion with varied dishes.
 
-    Nur Mittagsgerichte (Einstellung), Mo–Fr höchstens so aufwendig/teuer wie eingestellt. Passt für einen Tag nichts,
-    bleibt er frei und es wird im Netz nach einem gut bewerteten Rezept gesucht (danach füllt sich der Tag von selbst).
+    Only main dishes (setting), Mon–Fri at most as elaborate/expensive as set. If nothing fits a day,
+    it stays free and the web is searched for a well-rated recipe (afterwards the day fills itself).
     """
     days = days_limit(days)
     import classify
@@ -667,11 +667,11 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     import preferences
     try:
         entries = preferences._all()
-    except Exception:  # noqa: BLE001 – ohne Schlüssel/Bibliothek: ohne Vorlieben planen
+    except Exception:  # noqa: BLE001 – without key/library: plan without preferences
         entries = []
     W = voters()
     hits = {r["id"]: preferences.hits(r, entries) for r in recipes} if entries else {}
-    recipes = [r for r in recipes if not (hits.get(r["id"]) or {}).get("allergy")]     # Allergie: nie in den Plan
+    recipes = [r for r in recipes if not (hits.get(r["id"]) or {}).get("allergy")]     # allergy: never in the plan
     egg = {r["id"]: classify.author(r) for r in recipes}
     if settings.value("only_main_dishes"):
         recipes = [r for r in recipes if egg[r["id"]]["kind"] == "main"]
@@ -698,25 +698,25 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         r = winner_recipe(d)
         if r:
             fixed[d] = r
-    # frei: ohne Vorschlag – oder alle Vorschläge wurden abgelehnt (dann kommt ein Ersatz)
+    # free: without a suggestion – or all suggestions were rejected (then a replacement comes)
     replace = set(replace or ())
     empty = [d for d in data if d in replace or not db.one("SELECT 1 FROM suggestions WHERE date=?", d) or day(d)["status"] == "rejected"]
     if not empty:
         raise Error(_('All days already have suggestions.'))
     for d in empty:
-        fixed.pop(d, None)          # wird neu gewählt – das bisherige Gericht zählt nicht als Nachbar/Fleischtag
+        fixed.pop(d, None)          # chosen again – the previous dish does not count as neighbour/meat day
     already_there = {d: {v["recipe_id"]: v["title"] for v in db.all(
         "SELECT v.recipe_id, r.title FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d)} for d in empty}
     import learning
-    # „Warum?“ bei Änderungen an diesem Tag („Kein Fleisch“, „zu aufwendig“) gilt für den Ersatz am selben Tag
+    # “Why?” for changes on this day (“No meat”, “too elaborate”) applies to the replacement on the same day
     wish = {d: learning.wish(_wish_text(d) + " " + (reason or "")) for d in empty}
-    # Aktivitäten (Reste, Essen gehen …) zuerst verteilen – nicht, wenn für einen Tag „etwas anderes“ gewünscht ist
+    # distribute activities (leftovers, eating out …) first – not if “something else” is wanted for a day
     act_choice = {}
     if not replace:
         try:
             import activities
             act_choice = activities.distribute([d for d in empty if not already_there[d]], winner_recipe, rnd)
-        except Exception:  # noqa: BLE001 – ohne Aktivitäten weiterplanen
+        except Exception:  # noqa: BLE001 – keep planning without activities
             import traceback
             traceback.print_exc()
         fixed.update(act_choice)
@@ -724,13 +724,13 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     try:
         g = learning.learned({r["id"]: r for r in recipes})
         learned = {r["id"]: learning.points(r, g) for r in recipes}
-    except Exception:  # noqa: BLE001 – ohne Gelerntes planen
+    except Exception:  # noqa: BLE001 – plan without what was learned
         import traceback
         traceback.print_exc()
         learned = {}
     used = set(fixed.values())
-    # Schon geplante Tage (Vergangenheit und Zukunft) im Wiederhol-Abstand: dasselbe Rezept nicht kurz davor/danach
-    # (vorher zählte nur schon Gegessenes – so kam z. B. ein Gericht vom Samstag am Samstag darauf noch einmal)
+    # Days already planned (past and future) within the repeat gap: not the same recipe shortly before/after
+    # (before, only dishes already eaten counted – so e.g. a dish from Saturday came again the next Saturday)
     far = max(repeat, 7)
     planned = {}
     for i in range(-far, days + far):
@@ -755,11 +755,11 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     def points(r):
         p = rnd.random() * 2 + min(popular.get(r["id"], 0), 6) * 0.5 + 4 * len(uses.get(r["id"], []))
         if r["id"] in stars:
-            p += (stars[r["id"]] - 3) * 1.2                       # gut bewertet: öfter, schlecht: seltener
+            p += (stars[r["id"]] - 3) * 1.2                       # well rated: more often, badly rated: less often
         p -= 2.5 * len([w for w in (hits.get(r["id"]) or {}).get("dislike", ()) if w in W])
         if r["id"] in last_used:
             p -= max(0, 6 - last_used[r["id"]] / 4)
-        return p + learned.get(r["id"], 0)          # aus Ablehnungen und Änderungen gelernt
+        return p + learned.get(r["id"], 0)          # learned from rejections and changes
 
     row = {d: sorted(recipes, key=points, reverse=True) for d in empty}
     steps = [0]
@@ -776,7 +776,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     veggie = settings.value("veggie_day")
 
     def meat_days(d):
-        """Fleischtage in der Woche (Mo–So) von d, mit dem, was schon feststeht oder gewählt ist."""
+        """Meat days in the week (Mon–Sun) of d, with what is already fixed or chosen."""
         mo = _date(d) - dt.timedelta(days=_date(d).weekday())
         n = 0
         for i in range(7):
@@ -788,25 +788,25 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
 
     def fits(d, r, strict):
         if r["id"] in already_there[d]:
-            return False                     # an diesem Tag schon vorgeschlagen (und abgelehnt)
+            return False                     # already suggested on this day (and rejected)
         w = wish[d]
         if (w["without_meat"] and eo[r["id"]]["meat"] == "meat") or (w["without_fish"] and eo[r["id"]]["meat"] == "fish") \
                 or eo[r["id"]]["side"] in w["without_side"] or (w["simple"] and egg[r["id"]]["effort"] != "simple") \
                 or (w["cheap"] and egg[r["id"]]["cost"] != "cheap"):
-            return False                     # Wunsch für genau diesen Tag
+            return False                     # wish for exactly this day
         if r["id"] in used and len(recipes) > len(empty):
             return False
         if gap_planned(d, r["id"]) < 14:
-            return False                     # innerhalb von zwei Wochen nie doppelt – gilt immer (auch Samstag → Samstag)
+            return False                     # never twice within two weeks – always applies (also Saturday → Saturday)
         e, wt = eo[r["id"]], _date(d).weekday()
         if wt < 5 and (classify.LEVEL[egg[r["id"]]["effort"]] > max_effort or classify.LEVEL[egg[r["id"]]["cost"]] > max_cost):
-            return False                     # werktags nichts Aufwendiges/Teures – gilt immer
+            return False                     # nothing elaborate/expensive on weekdays – always applies
         if not strict:
             return True
         if last_used.get(r["id"], 9999) + (_date(d) - today()).days < repeat:
-            return False                     # vor Kurzem gegessen
+            return False                     # eaten recently
         if gap_planned(d, r["id"]) < repeat:
-            return False                     # steht schon kurz davor oder danach im Plan
+            return False                     # already in the plan shortly before or after
         if veggie != "none" and settings.DAYS[wt] == veggie and e["meat"]:
             return False
         if fish_fr and wt == 4 and e["meat"] != "fish":
@@ -823,8 +823,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         return not _conflict(neighbour(d, -1), e) and not _conflict(e, neighbour(d, 1))
 
     def search(i, strict, skip=False):
-        """Tag für Tag wählen, bei Sackgasse einen Schritt zurück (begrenzt, damit es schnell bleibt).
-        auslassen: passt an einem Tag nichts, bleibt er frei (wahl[d] = None)."""
+        """Choose day by day, one step back at a dead end (limited, so that it stays fast).
+        skip: if nothing fits on a day, it stays free (choice[d] = None)."""
         if i == len(empty):
             return True
         d = empty[i]
@@ -853,7 +853,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     searched = []
     if not search(0, True):
         new_begin()
-        if do_search:       # lieber neue Rezepte holen als schlecht passende nehmen
+        if do_search:       # rather fetch new recipes than take badly matching ones
             search(0, True, skip=True)
             free = [d for d in empty if not choice.get(d)]
             before = {d: meat_days(d) for d in free}
@@ -913,12 +913,12 @@ def overview(start=None, days=7, who=None):
             t["recipe_id"] = v["recipe_id"]
         for v in t["suggestions"]:
             v["stars"] = stars.get(v["recipe_id"])
-            if entries:      # nur ja/nein – wer betroffen ist, verrät der Plan nicht
+            if entries:      # only yes/no – the plan does not reveal who is affected
                 v["fits_not"] = bool(preferences.hits(db.recipe(v["recipe_id"]), entries)["allergy"])
         if who and _date(d) <= today():
             t["my_stars"] = preferences.my_at(who, d)
         if (not t["suggestions"] or t["status"] == "rejected") and d in recipe_search.running:
-            t["searches"] = True          # KI sucht gerade im Netz ein Rezept für diesen Tag
+            t["searches"] = True          # the AI is searching the web for a recipe for this day right now
         res.append(t)
     plan_ids = {v["plan_id"] for t in res for v in t["suggestions"] if v["plan_id"]}
     plans = [plan_info(p) for p in sorted(plan_ids)]

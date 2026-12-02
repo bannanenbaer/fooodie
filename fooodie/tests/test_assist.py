@@ -31,7 +31,7 @@ class Reason(unittest.TestCase):
         self.curry = db.save_recipe({"title": "Vegetable curry", "ingredients": ["1 courgette"], "steps": ["Cook."]})
         plan.suggest(day_in(0), self.lasagne, P)
         A._cook.clear()
-        run = mock.patch("ha_users.run", return_value={"user_id": None})        # echter Lauf eines Lautsprechers
+        run = mock.patch("ha_users.run", return_value={"user_id": None})        # real run of a speaker
         self.run = run.start()
         self.addCleanup(run.stop)
 
@@ -94,7 +94,7 @@ class Answer(Reason):
         self.assertEqual(db.one("SELECT value FROM votes WHERE who=?", P)["value"], "no")
 
     def test_without_real_run_nothing(self):
-        self.run.return_value = None                     # rest_command von Hand aufgerufen
+        self.run.return_value = None                     # rest_command called by hand
         self.assertIn("only answers its voice assistant", self.ask(intent="meal", day="today", language="en"))
         self.assertIn("only answers its voice assistant", self.ask(intent="plan_days", dish="curry", day="tomorrow", language="en"))
         self.assertFalse(db.one("SELECT 1 FROM suggestions WHERE date=?", day_in(1)))
@@ -103,11 +103,11 @@ class Answer(Reason):
         self.run.return_value = {"user_id": "g1"}
         with mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}]), \
                 mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Guest", "FOOODIE_ONLY_LISTED_USERS": "true"}):
-            self.assertIn("Today there is", self.ask(intent="meal", day="today", language="en"))       # lesen darf fragen
+            self.assertIn("Today there is", self.ask(intent="meal", day="today", language="en"))       # read may ask
             self.assertIn("only look things up", self.ask(intent="plan_days", dish="curry", day="tomorrow", language="en"))
         with mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Stranger"}]), \
                 mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
-            self.assertIn("only answers", self.ask(intent="meal", day="today", language="en"))         # kein Zugriff
+            self.assertIn("only answers", self.ask(intent="meal", day="today", language="en"))         # no access
 
     def test_shopping_and_unknown(self):
         self.assertIn("7 items", self.ask(intent="shopping", day="today", language="en"))
@@ -165,10 +165,10 @@ class Token(unittest.TestCase):
         ha_users._token_error.clear()
         with mock.patch.object(ha_users, "_who_off_token", return_value=None) as w:
             self.assertIsNone(ha_users.who_off_token("kein token"))
-            w.assert_not_called()                          # gar nicht erst bei HA probiert
+            w.assert_not_called()                          # not even tried with HA
             for _ in range(7):
                 ha_users.who_off_token("aaa.bbb.ccc")
-            self.assertEqual(w.call_count, 5)             # danach 10 Minuten Pause
+            self.assertEqual(w.call_count, 5)             # then a 10-minute pause
         ha_users._token_error.clear()
         with mock.patch.object(ha_users, "_who_off_token", return_value="Alex"):
             self.assertEqual(ha_users.who_off_token("aaa.bbb.ccc"), "Alex")

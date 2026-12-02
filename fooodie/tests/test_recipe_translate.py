@@ -1,4 +1,4 @@
-"""Rezept auf Wunsch übersetzen: Mengen bleiben, Zeilenzahl bleibt, sonst einmal nachfragen und dann Fehler."""
+"""Translating a recipe on request: amounts stay, the number of lines stays, otherwise ask once more and then an error."""
 import os
 import sys
 import unittest

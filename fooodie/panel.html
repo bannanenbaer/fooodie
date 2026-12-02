@@ -20,7 +20,7 @@
             --apple-glas-schatten: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 .5px rgba(255,255,255,.08), 0 12px 32px rgba(0,0,0,.38);
             --apple-glas-rand: rgba(255,255,255,.16); --apple-glanz-top: rgba(255,255,255,.06); }
   }
-  /* Bewegtes Licht hinter dem Glas: warme Küchenfarben wabern langsam, die Glaskarte bricht sie */
+  /* Moving light behind the glass: warm kitchen colours drift slowly, the glass card refracts them */
   .glow { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
   .glow i { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; mix-blend-mode: screen; will-change: transform; }
   .glow .a { width: 60vw; height: 60vh; left: -10vw; top: -15vh; background: radial-gradient(closest-side, #FF9F0A, transparent); animation: l1 41s ease-in-out infinite alternate; }
@@ -33,7 +33,7 @@
   html.light .glow i { mix-blend-mode: multiply; opacity: .42; }
   .frame { position: relative; z-index: 1; }
   html, body { margin: 0; height: 100%; background: var(--apple-hg-neutral, var(--primary-background-color)); color: var(--primary-text-color); }
-  .frame { box-sizing: border-box; height: 100%; width: 100%; padding: 16px; }   /* volle Breite der Seitenleiste */
+  .frame { box-sizing: border-box; height: 100%; width: 100%; padding: 16px; }   /* full width of the sidebar */
   @media (max-width: 520px) { .frame { padding: 8px; } }
 </style>
 </head>
@@ -58,7 +58,7 @@
       }
     } catch (e) { /* anderer Ursprung: Systemfarben */ }
   }
-  function mode() {   // hell/dunkel aus dem Seitengrund ableiten (für das Hintergrundlicht)
+  function mode() {   // light/dark from the page background (for the background light)
     const v = getComputedStyle(document.documentElement).getPropertyValue("--primary-background-color").trim();
     const hx = v.match(/^#([0-9a-f]{6})/i), m = v.match(/\d+(\.\d+)?/g) || [];
     const r = hx ? parseInt(hx[1].slice(0, 2), 16) : +m[0], g = hx ? parseInt(hx[1].slice(2, 4), 16) : +m[1], b = hx ? parseInt(hx[1].slice(4, 6), 16) : +m[2];
@@ -69,13 +69,13 @@
   (async () => {
     const k = document.getElementById("card");
     let who = "", days = 7;
-    try { who = (await (await fetch("api/me", { cache: "no-store" })).json()).who || ""; } catch (e) { /* ohne Ingress: nur ansehen */ }
+    try { who = (await (await fetch("api/me", { cache: "no-store" })).json()).who || ""; } catch (e) { /* without Ingress: view only */ }
     try {
       const st = await (await fetch("api/status", { cache: "no-store" })).json();
       days = st.days || 7;
       if (st.language === "de" || st.language === "en") window.FOOODIE_LANGUAGE = st.language;   // app option, otherwise HA user language
     } catch (e) { /* defaults */ }
-    if (!who) who = new URLSearchParams(location.search).get("who") || "";   // nur im Heimnetz ohne Ingress (Test)
+    if (!who) who = new URLSearchParams(location.search).get("who") || "";   // only in the home network without Ingress (test)
     k.setConfig({ direct: ".", days, size: "large" });
     k.hass = { user: { name: who } };
   })();

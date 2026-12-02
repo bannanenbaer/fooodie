@@ -1,4 +1,4 @@
-"""Bewertungen, Allergien/„mag nicht“ (verschlüsselt) und doppelte Rezepte (1.14.0)."""
+"""Ratings, allergies/“I don't like” (encrypted) and duplicate recipes (1.14.0)."""
 import datetime as dt
 import os
 import sys
@@ -36,7 +36,7 @@ class Rating(unittest.TestCase):
         preferences.rate(r, B, "2026-11-18", 5)
         preferences.rate(r, S, "2026-11-18", 3)
         self.assertEqual(preferences.rating(r), {"average": 4.0, "count": 2})
-        preferences.rate(r, B, "2026-11-18", 0)                 # zurücknehmen
+        preferences.rate(r, B, "2026-11-18", 0)                 # withdraw
         self.assertEqual(preferences.sections(), {r: 3.0})
         with self.assertRaises(ValueError):
             preferences.rate(r, B, "2026-11-18", 7)

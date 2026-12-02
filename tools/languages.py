@@ -1,14 +1,14 @@
-"""Pflege der mitgelieferten Sprachen (fooodie/sprachen/<code>.json).
+"""Maintenance of the built-in languages (fooodie/languages/<code>.json).
 
-  python werkzeuge/sprachen.py pruefen                 fehlende, überzählige und auffällige Texte melden (Exit-Code 1 bei Fehlern)
-  python werkzeuge/sprachen.py nachtragen --ki claude  fehlende Texte mit einer KI übersetzen, prüfen und eintragen
-  python werkzeuge/sprachen.py offen                   fehlende Texte als Liste nach werkzeuge/offen/<code>.json (zum Übersetzen von Hand)
-  python werkzeuge/sprachen.py einspielen              ausgefüllte Listen aus werkzeuge/offen/ prüfen und eintragen
-  python werkzeuge/sprachen.py neu pt --ki claude      neue Sprache anlegen und komplett übersetzen
+  python tools/languages.py check                    report missing, extra and suspicious texts (exit code 1 on errors)
+  python tools/languages.py backfill --ai claude     translate missing texts with an AI, check and add them
+  python tools/languages.py pending                  export missing texts to tools/pending/<code>.json (to translate by hand)
+  python tools/languages.py apply                    check and add the filled-in lists from tools/pending/
+  python tools/languages.py new pt --ai claude       add a new language and translate it completely
 
-Die Texte kommen aus de.json (Server) und ESSEN_DE in karte.js (Oberfläche) – also genau die Texte, die die App kennt.
-KI-Schlüssel nur aus der Umgebung: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY oder OLLAMA_URL (+ OLLAMA_MODEL).
-Optionen: --sprache es (nur diese), --aufraeumen (überzählige Texte entfernen), --modell <name>.
+The texts come from de.json (server) and FOOODIE_DE in card.js (UI) – exactly the texts the app knows.
+AI keys only from the environment: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or OLLAMA_URL (+ OLLAMA_MODEL).
+Options: --language es (only this one), --cleanup (remove extra texts), --model <name>.
 """
 import argparse
 import io
@@ -47,7 +47,7 @@ def write(p, d):
 
 
 def sources():
-    """Alle englischen Texte der App: Server (de.json) und Oberfläche (ESSEN_DE in karte.js)."""
+    """All English texts of the app: server (de.json) and UI (FOOODIE_DE in card.js)."""
     texts = set(read(os.path.join(APP, "de.json"))) | U.cards_texts(os.path.join(APP, "card.js"))
     return sorted(t for t in texts if t.strip())
 
@@ -60,7 +60,7 @@ def languages(only=None):
 def check(args):
     q = set(sources())
     error = 0
-    print("%d Texte in der App" % len(q))
+    print("%d texts in the app" % len(q))
     for c in languages(args.language):
         d = read(os.path.join(LANGUAGES, c + ".json"))
         missing, too_much = sorted(q - set(d)), sorted(set(d) - q)
@@ -68,18 +68,18 @@ def check(args):
         for en in sorted(q & set(d)):
             g = U.verify(c, en, d[en])
             (hard if set(g) & set(U.HARD) else soft if g else []).append((en, g)) if g else None
-        print("\n%s (%s): %d fehlen, %d überzählig, %d Fehler, %d Hinweise" % (c, U.name(c), len(missing), len(too_much), len(hard), len(soft)))
+        print("\n%s (%s): %d missing, %d extra, %d errors, %d hints" % (c, U.name(c), len(missing), len(too_much), len(hard), len(soft)))
         for en in missing[:10]:
-            print("  fehlt:      ", en[:90].replace("\n", "⏎"))
+            print("  missing:    ", en[:90].replace("\n", "⏎"))
         for en in too_much[:10]:
-            print("  überzählig: ", en[:90].replace("\n", "⏎"))
+            print("  extra:      ", en[:90].replace("\n", "⏎"))
         for en, g in hard + soft:
             print("  %-12s %s  →  %s" % (",".join(g) + ":", en[:60].replace("\n", "⏎"), d[en][:60].replace("\n", "⏎")))
         error += len(missing) + len(hard) + (len(too_much) if args.cleanup is False else 0)
     return 1 if error else 0
 
 
-# ---------------------------------------------------------------- KI (nur mit Schlüssel aus der Umgebung)
+# ---------------------------------------------------------------- AI (only with a key from the environment)
 def _post(url, data, header):
     req = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json", **header})
     with urllib.request.urlopen(req, timeout=300) as r:
@@ -111,11 +111,11 @@ def ai_question(kind, model, prompt):
         r = _post(os.environ["OLLAMA_URL"].rstrip("/") + "/api/generate",
                   {"model": model or os.environ.get("OLLAMA_MODEL", "gemma3:12b"), "prompt": prompt, "format": "json", "stream": False}, {})
         return _json(r["response"])
-    raise SystemExit("Unbekannte KI: %s (claude, openai, gemini, ollama)" % kind)
+    raise SystemExit("Unknown AI: %s (claude, openai, gemini, ollama)" % kind)
 
 
 def translate(c, texts, d, kind, model):
-    """Fehlende Texte einer Sprache mit der KI übersetzen; nur, was die Prüfung besteht, wird übernommen."""
+    """Translate the missing texts of a language with the AI; only what passes the check is taken over."""
     glossary = "; ".join("%s = %s" % (k, d[k]) for k in GLOSSARY if d.get(k))
     new, bad = {}, []
     packages = [(texts[i:i + PACKAGE], False) for i in range(0, len(texts), PACKAGE)]
@@ -132,7 +132,7 @@ def translate(c, texts, d, kind, model):
         try:
             answer = ai_question(kind, model, prompt)
         except Exception as e:  # noqa: BLE001
-            print("  KI-Fehler: %s" % e)
+            print("  AI error: %s" % e)
             bad += package
             continue
         retry = []
@@ -147,25 +147,25 @@ def translate(c, texts, d, kind, model):
             packages.append((retry, True))
         elif retry:
             bad += retry
-        print("  %s: %d von %d übersetzt" % (c, len(new), len(texts)))
+        print("  %s: %d of %d translated" % (c, len(new), len(texts)))
     return new, bad
 
 
 def backfill(args, new_code=None):
     if not args.ai:
-        raise SystemExit("Bitte --ki claude|openai|gemini|ollama angeben (oder „offen“ für Handarbeit).")
+        raise SystemExit("Please give --ai claude|openai|gemini|ollama (or use “pending” to translate by hand).")
     q = sources()
     codes = [new_code] if new_code else languages(args.language)
     for c in codes:
         p = os.path.join(LANGUAGES, c + ".json")
         d = read(p)
         missing = [t for t in q if t not in d]
-        print("%s: %d fehlen" % (c, len(missing)))
+        print("%s: %d missing" % (c, len(missing)))
         if missing:
             new, bad = translate(c, missing, d, args.ai, args.model)
             d.update(new)
             for en in bad:
-                print("  nicht übernommen (Prüfung): %s" % en[:80])
+                print("  not taken over (check): %s" % en[:80])
         if args.cleanup:
             for en in [t for t in d if t not in set(q)]:
                 del d[en]
@@ -180,7 +180,7 @@ def pending(args):
         missing = {t: "" for t in q if t not in d}
         if missing:
             write(os.path.join(OPEN, c + ".json"), missing)
-            print("%s: %d Texte nach %s" % (c, len(missing), os.path.join(OPEN, c + ".json")))
+            print("%s: %d texts to %s" % (c, len(missing), os.path.join(OPEN, c + ".json")))
     return 0
 
 
@@ -203,7 +203,7 @@ def apply(args):
                 d[en] = U._edge(en, t)
                 ok += 1
         write(p, d)
-        print("%s: %d eingetragen" % (c, ok))
+        print("%s: %d added" % (c, ok))
     return rc
 
 
@@ -225,7 +225,7 @@ def main():
     if args.command == "apply":
         return apply(args)
     if not args.code or not U.valid(args.code):
-        raise SystemExit("Sprachcode angeben, z. B.: neu pt --ki claude")
+        raise SystemExit("Give a language code, e.g.: new pt --ai claude")
     return backfill(args, args.code)
 
 

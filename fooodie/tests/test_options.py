@@ -1,5 +1,5 @@
-"""Einstellungen in der App: einmalige Übernahme aus der HA-Konfiguration – nie leer festschreiben, wenn HA nicht antwortet.
-Gerät bestätigen: alter Schlüssel bleibt, wenn er gilt, sonst gibt es einen neuen."""
+"""Settings in the app: one-time takeover from the HA configuration – never persist empty values if HA does not answer.
+Confirming a device: the old key stays if it is valid, otherwise there is a new one."""
 import hashlib
 import json
 import os
@@ -31,10 +31,10 @@ class Takeover(unittest.TestCase):
             self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
     def test_supervisor_mute_nothing_persist(self):
-        json.dump({}, open(self.old, "w"))                          # options.json ist mit leerem Schema leer
+        json.dump({}, open(self.old, "w"))                          # options.json is empty with an empty schema
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch.object(options, "_from_supervisor", return_value=None):
             self.assertEqual(options.read(self.old), {})
-        self.assertFalse(os.path.exists(self.path))                 # nächster Start versucht es nochmal
+        self.assertFalse(os.path.exists(self.path))                 # the next start tries again
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch.object(options, "_from_supervisor", return_value={"admins": ["A"]}):
             self.assertEqual(options.read(self.old), {"admins": ["A"]})
@@ -58,7 +58,7 @@ class Device(unittest.TestCase):
         h._ingress_who, h._safe_who = who, who
         k1 = h._api("POST", "/device", {}, {"who": who})["key"]
         self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": k1})["key"], k1)
-        db.run("DELETE FROM api_keys WHERE hash=?", hashlib.sha256(k1.encode()).hexdigest())     # vom Admin gelöscht
+        db.run("DELETE FROM api_keys WHERE hash=?", hashlib.sha256(k1.encode()).hexdigest())     # deleted by the admin
         k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
         self.assertNotEqual(k1, k2)
 

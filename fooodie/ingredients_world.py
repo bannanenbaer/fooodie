@@ -4,7 +4,7 @@ Each entry copies shop section, pack size and piece weight from the German entry
 plural forms are listed explicitly. Units, pack words and shop sections are written in the language of the request.
 """
 
-# Gemeinsame Schreibweise je Eintrag: (deutscher Katalogschlüssel, Wörter – das erste ist die Anzeige, Mehrzahl oder None, Extras)
+# common format per entry: (German catalogue key, words – the first is the display, plural or None, extras)
 ES = [
     ("zwiebel", "cebolla|cebollas|chalota|chalotas|cebolla blanca|cebollas blancas", "cebollas", {}),
     ("rote zwiebel", "cebolla morada|cebollas moradas|cebolla roja|cebollas rojas", "cebollas moradas", {}),
@@ -390,7 +390,7 @@ IT = [
     ("backpapier", "carta forno|carta da forno|carta stagnola|alluminio|pellicola trasparente|carta assorbente", None, {}),
 ]
 
-# Einheiten (Wortformen) -> (interne Einheit, Faktor); gelten für alle Sprachen
+# units (word forms) -> (internal unit, factor); apply to all languages
 UNITS = [
     # Spanisch
     (r"cucharadas?|cdas?\.?|cucharada sopera", "EL", 1), (r"cucharaditas?|cdtas?\.?|cditas?\.?", "TL", 1),
@@ -398,14 +398,14 @@ UNITS = [
     (r"paquetes?|sobres?|bolsas?|envases?", "Packung", 1), (r"manojos?|ramilletes?", "Bund", 1), (r"dientes?", "Zehe", 1),
     (r"rodajas?|lonchas?|rebanadas?", "Scheibe", 1), (r"ramitas?", "Zweig", 1), (r"unidades?|piezas?|uds?\.?", "Stück", 1),
     (r"hojas?", "Blatt", 1), (r"chorritos?|chorros?", "Schuss", 1), (r"puñados?", "Handvoll", 1), (r"pastillas?|cubitos?", "Würfel", 1),
-    # Französisch
+    # French
     (r"cuill(?:è|e)res? (?:à|a) soupe|c\.? ?(?:à|a) ?s(?:oupe)?\.?|cas", "EL", 1),
     (r"cuill(?:è|e)res? (?:à|a) caf(?:é|e)|c\.? ?(?:à|a) ?c(?:af(?:é|e))?\.?|cac", "TL", 1),
     (r"pinc(?:é|e)es?", "Prise", 1), (r"tasses?|verres?", "Tasse", 1), (r"bo(?:î|i)tes?", "Dose", 1), (r"bocaux|bocal|pots?", "Glas", 1),
     (r"sachets?|paquets?|briques?", "Packung", 1), (r"bottes?|bouquets?", "Bund", 1), (r"gousses?", "Zehe", 1),
     (r"tranches?", "Scheibe", 1), (r"brins?", "Zweig", 1), (r"pi(?:è|e)ces?", "Stück", 1), (r"feuilles?", "Blatt", 1),
     (r"poign(?:é|e)es?", "Handvoll", 1), (r"traits?", "Schuss", 1), (r"cubes?", "Würfel", 1),
-    # Niederländisch
+    # Dutch
     (r"eetlepels?", "EL", 1), (r"theelepels?", "TL", 1), (r"snufjes?|mespuntje", "Prise", 1), (r"kopjes?|kopje", "Tasse", 1),
     (r"blikjes?|blikken|blik", "Dose", 1), (r"potjes?|potten", "Glas", 1), (r"pakjes?|pakken|pak|zakjes?|zak", "Packung", 1),
     (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken", "Scheibe", 1),
@@ -420,7 +420,7 @@ UNITS = [
     (r"manciate|manciata", "Handvoll", 1), (r"filo|goccio", "Schuss", 1), (r"dadi|dado", "Würfel", 1),
 ]
 
-# Beschreibungen, die nicht zum Produkt gehören
+# descriptions that do not belong to the product
 AWAY = (r"picad[oa]s?|cortad[oa]s?|frescos?|frescas?|grandes?|pequeñ[oa]s?|median[oa]s?|rallad[oa]s?|pelad[oa]s?|madur[oa]s?|"
        r"molid[oa]s?|en dados|en rodajas|en tiras|finamente|troceado|troceada|"
        r"hach(?:é|e)e?s?|(?:é|e)minc(?:é|e)e?s?|frais|fra(?:î|i)ches?|gros|grosses?|petite?s?|r(?:â|a)p(?:é|e)e?s?|pel(?:é|e)e?s?|"
@@ -432,7 +432,7 @@ WITHOUT_AMOUNT = (r"al gusto|a gusto|c/n|cantidad necesaria|para servir|para dec
               r"selon (?:le |votre )?go(?:û|u)t|(?:à|a) volont(?:é|e)|pour servir|pour la d(?:é|e)coration|"
               r"naar smaak|om te serveren|ter garnering|om te bakken|"
               r"q\.?b|quanto basta|a piacere|per servire|per decorare|per friggere")
-# Präpositionen und Artikel vor dem Produkt („200 g de harina“, „2 gousses d'ail“, „1 spicchio d'aglio“)
+# prepositions and articles in front of the product (“200 g de harina”, “2 gousses d'ail”, “1 spicchio d'aglio”)
 BEFORE = (r"^(?:de la|de las|de los|del|de|des|du|di|della|dello|delle|degli|dei|dell|un|una|unos|unas|une|uno|il|lo|la|le|les|"
        r"los|las|el|een|het)\s+|^(?:d|l|dell|all|un)['’]\s*")
 AND = r"y|et|e|en"
@@ -441,7 +441,7 @@ OR = r" o | ou "
 LANGUAGES = {"es": ES, "fr": FR, "nl": NL, "it": IT}
 NAMES = {"es": "Spanish", "fr": "French", "nl": "Dutch", "it": "Italian"}
 
-# Wörter beim Schreiben der Einkaufszeilen: deutsch -> (Einzahl, Mehrzahl)
+# words for writing the shopping lines: German -> (singular, plural)
 WORDS = {
     "es": {"Dose": ("lata", "latas"), "Packung": ("paquete", "paquetes"), "Becher": ("tarrina", "tarrinas"), "Glas": ("tarro", "tarros"),
            "Stück": ("unidad", "unidades"), "Zehe": ("diente", "dientes"), "Bund": ("manojo", "manojos"), "EL": ("cda.", "cdas."),
@@ -493,7 +493,7 @@ SECTIONS = {
 }
 
 PER = {"es": "(de %d %s)", "fr": "(de %d %s)", "nl": "(à %d %s)", "it": "(da %d %s)"}
-# Gewürzpaprika: das Wort „paprika“ ist auf Spanisch/Französisch/Italienisch das Gewürz, auf Niederländisch die Schote
+# paprika spice: the word “paprika” is the spice in Spanish/French/Italian, the pod in Dutch
 PAPRIKA_SPICE = {"es": "pimentón", "fr": "paprika moulu", "it": "paprika in polvere"}
 SYNONYMS = {
     "es": {"papa": "patata", "papas": "patatas", "banana": "plátano", "bananas": "plátanos", "brécol": "brócoli", "chile": "guindilla",
@@ -511,11 +511,11 @@ SYNONYMS = {
 
 
 def plural(code, word):
-    """Mehrzahl für Einkaufszeilen ohne Mehrzahl aus dem Rezept (grobe Regeln, die Einträge haben meist ihre eigene)."""
+    """Plural for shopping lines without a plural from the recipe (rough rules, the entries mostly have their own)."""
     w = (word or "").rstrip()
     if not w:
         return w
-    if " " in w:                 # „muslo de pollo“ -> „muslos de pollo“ (Romanisch: erstes Wort), „rode ui“ -> „rode uien“
+    if " " in w:                 # “muslo de pollo” -> “muslos de pollo” (Romance: first word), “rode ui” -> “rode uien”
         parts = w.split(" ")
         if code == "nl":
             return " ".join(parts[:-1] + [plural(code, parts[-1])])
@@ -537,7 +537,7 @@ def plural(code, word):
 
 
 def connector(code, name):
-    """„de“/„di“ zwischen Menge und Produkt: „2 latas de tomate“, „1 botte d’aneth“, „2 confezioni di panna“."""
+    """“de”/“di” between amount and product: “2 latas de tomate”, “1 botte d’aneth”, “2 confezioni di panna”."""
     n = (name or "").strip().lower()
     if code == "es":
         return "de "

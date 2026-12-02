@@ -449,6 +449,7 @@
 "No ingredients stored.": "Aucun ingrédient enregistré.",
 "No keys yet.": "Pas encore de clés.",
 "No link, no photo? Family recipe or from memory:": "Ni lien ni photo ? Recette de famille ou de mémoire :",
+"No links given.": "Aucun lien indiqué.",
 "No matching recipe (allergies, main dishes only).": "Aucune recette adaptée (allergies, plats principaux seulement).",
 "No matching recipe for %s": "Aucune recette adaptée pour %s",
 "No matching recipe found": "Aucune recette adaptée trouvée",
@@ -501,6 +502,7 @@
 "Nothing is running low. 👍": "Rien ne va manquer. 👍",
 "Nothing marked as “always at home” yet.": "Rien n'est encore marqué « toujours à la maison ».",
 "Nothing new for the shopping list.": "Rien de nouveau pour la liste de courses.",
+"Nothing new.": "Rien de nouveau.",
 "Nothing planned yet": "Rien de prévu pour l'instant",
 "Nothing planned yet.": "Rien de prévu pour l'instant.",
 "Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes": "Rien d'adapté pour %s – je cherche sur le web des recettes bien notées et je les ajoute dans quelques minutes",
@@ -1154,6 +1156,7 @@
 "🗑 Remove from plan": "🗑 Retirer du plan",
 "🛒 Put ticked items on the shopping list": "🛒 Mettre les articles cochés sur la liste de courses",
 "🛒 Shopping list": "🛒 Liste de courses",
+"🛒 Still to buy": "🛒 Encore à acheter",
 "🤖 AI is assigning … {0} of {1}": "🤖 L'IA attribue … {0} sur {1}",
 "🤖 AI · {0} of {1} recipes match": "🤖 IA · {0} sur {1} recettes correspondent",
 "🤖 AI: suggest a dish": "🤖 IA : proposer un plat",
@@ -1163,5 +1166,6 @@
 "🥗 Starter": "🥗 Entrée",
 "🥜 My allergies & preferences": "🥜 Mes allergies et préférences",
 "🥦 Vegetarian": "🥦 Végétarien",
+"🧊 Remember to thaw": "🧊 Pense à décongeler",
 "🧭 Run the setup again": "🧭 Relancer la configuration"
 }

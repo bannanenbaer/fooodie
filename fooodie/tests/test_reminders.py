@@ -1,4 +1,4 @@
-"""Erinnerungen und einstellbare Regeln (1.13.0)."""
+"""Reminders and configurable rules (1.13.0)."""
 import datetime as dt
 import os
 import sys
@@ -85,7 +85,7 @@ class Reminder(unittest.TestCase):
         r = settings.apply({"thaw_time": "7:5", "no_shopping_days": ["Sun", "Sat", "xx"]})
         self.assertEqual(r["values"]["thaw_time"], "07:05")
         self.assertEqual(r["values"]["no_shopping_days"], ["Sat", "Sun"])
-        self.assertFalse(r["saved"])           # ohne Supervisor nur im Speicher
+        self.assertFalse(r["saved"])           # without Supervisor only in memory
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Einkaufsliste: offene Einträge aus HA + Zutaten der geplanten Gerichte -> zusammengerechnet, nach Abteilungen sortiert."""
+"""Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
 import time
 
@@ -15,8 +15,8 @@ def _pantry_db():
 
 
 def sections_learn(names):
-    """Unbekannte Zutaten einer Abteilung zuordnen: erst Regeln (sofort), dann einmal die KI (eilig: Gemini über HA zuerst).
-    Was die KI sagt, wird gemerkt. „Sonstiges“ wird nur gemerkt, wenn auch keine Regel passt."""
+    """Assign unknown ingredients to a section: rules first (instantly), then the AI once (urgent: Gemini via HA first).
+    What the AI says is remembered. “Sonstiges” (other) is only remembered if no rule matches either."""
     remembered = {r["name"]: r["section"] for r in db.all("SELECT * FROM section_memory")}
     pending = sorted({str(n)[:80] for n in names if not ingredients.entry(n) and n not in remembered and not ingredients.section_rule(n)})[:150]
     if pending:
@@ -31,13 +31,13 @@ def sections_learn(names):
                     db.run("INSERT OR REPLACE INTO section_memory VALUES (?,?)", n, a)
                     remembered[n] = a
             print(_('Sections via AI (%s): %d of %d') % (source, sum(1 for n in pending if n in remembered), len(pending)), flush=True)
-        except Exception as e:  # noqa: BLE001 – ohne KI landet es unter „Sonstiges“ (nicht gemerkt, nächstes Mal neu)
+        except Exception as e:  # noqa: BLE001 – without AI it ends up under “Sonstiges” (not remembered, asked again next time)
             print(_('Sections via AI failed: %s') % e, flush=True)
     return remembered
 
 
 def _section_name(a):
-    """Antwort der KI auf eine der festen Abteilungen abbilden (Groß/klein, „und“ statt „&“, nur der Anfang)."""
+    """Map the AI's answer to one of the fixed sections (upper/lower case, “und” instead of “&”, only the beginning)."""
     if not isinstance(a, str):
         return None
     t = a.strip().lower().replace(_(' and '), " & ")
@@ -48,17 +48,17 @@ def _section_name(a):
 
 
 def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False):
-    """vorhanden: offene Einträge der HA-Liste (Texte); bleiben immer.
-    auswahl: Namen der Zutaten aus Plan/Mindestbestand, die auf die Liste sollen (None = alle).
-    tage_wahl: nur diese Tage (Datum) aus dem Plan nehmen (None = alle). Abgewählte Tage bleiben offen und kommen später dran.
-    fortschritt(prozent, text): für den Balken in der App (optional).
-    -> {liste, abteilungen (mit posten: name/text), tage, weggelassen}."""
+    """present: open entries of the HA list (texts); they always stay.
+    selection: names of the ingredients from the plan/minimum stock that should go on the list (None = all).
+    days_choice: only take these days (date) from the plan (None = all). Deselected days stay open and come later.
+    progress(percent, text): for the bar in the app (optional).
+    -> {items, sections (with item: name/text), days, left_out}."""
     days = 0 if str(days) == "0" else plan.days_limit(days)
     report = progress or (lambda p, t: None)
     report(10, _('Collecting dishes …'))
     parts, left_out, new_days, already = [], [], [], []
     start_d = dt.date.fromisoformat(start) if start else plan.today()
-    if not only_days:                 # fremde Sprache/Einheiten: einmal von der KI umschreiben lassen (gemerkt)
+    if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             lines_all = list(present or [])
             for i in range(int(days)):
@@ -76,7 +76,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         except Exception as e:  # noqa: BLE001
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
     for t in present or []:
-        for x in ingredients_ai.split(t):          # was jemand selbst einträgt, bleibt – auch Salz
+        for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
             x["present"] = True
             parts.append(x)
     pantry = _pantry_db()
@@ -104,8 +104,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                 db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, key, time.time())
         rid = plan.winner_recipe(d)
         if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
-            continue                     # Reste, Essen gehen …: nichts einzukaufen
-        # schon übernommen -> nur, wenn der Tag ausdrücklich gewählt ist (Liste wurde z. B. geleert)
+            continue                     # leftovers, eating out …: nothing to buy
+        # already taken over -> only if the day is chosen explicitly (e.g. the list was emptied)
         if db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d, rid) and (days_choice is None or d not in days_choice):
             already.append({"date": d, "title": db.recipe(rid)["title"]})
             continue
@@ -115,16 +115,16 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         new_days.append({"date": d, "title": r["title"]})
         for z in r["ingredients"]:
             for x in ingredients_ai.split(z):
-                x["recipe"] = r["title"]               # für die Anzeige „für …“ in der Einkaufsliste
+                x["recipe"] = r["title"]               # for the display “for …” in the shopping list
                 if ingredients.staple(x["name"], pantry):
                     left_out.append(x["display"])
                 else:
                     parts.append(x)
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
-    if only_days:                 # Schritt 1 der Einkaufsliste: nur welche Gerichte infrage kommen (schnell, ohne KI)
+    if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
         return {"days": new_days, "already": already}
-    # Mindestbestand unterschritten -> nachkaufen (nur wenn es nicht schon auf der Liste steht)
+    # below minimum stock -> buy more (only if it is not on the list already)
     try:
         import pantry
         for k in pantry.low():
@@ -133,7 +133,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                                   unit=None if k["unit"] == "stk" else k["unit"], name=k["ingredient"],
                                   display=ingredients._display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                                   known=True, mz=None))
-    except Exception:  # noqa: BLE001 – ohne Vorrat-Tabellen (Tests) einfach weiter
+    except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
         pass
     for r in db.all("SELECT name FROM pantry WHERE used_up=1"):
         if not any(x["name"] == r["name"] for x in parts):
@@ -161,8 +161,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
 
 
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
-    """Liste komplett neu: Einträge, die aus Rezepten des Zeitraums stammen, werden neu gerechnet (mit „für …“),
-    selbst eingetragene (passen zu keiner Zutat der Rezepte) bleiben. -> wie berechnen()."""
+    """Rebuild the list completely: entries that come from recipes of the period are computed again (with “for …”),
+    entries added by hand (matching no ingredient of the recipes) stay. -> like compute()."""
     days = 0 if str(days) == "0" else plan.days_limit(days)
     start_d = dt.date.fromisoformat(start) if start else plan.today()
     days_list = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
@@ -171,7 +171,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
         for v in db.all("SELECT recipe_id FROM shopped WHERE date=?", d):
             r = db.recipe(v["recipe_id"])
             for z in (r or {}).get("ingredients") or []:
-                for x in ingredients.split(z):         # auch die Grundzutat: alte Einträge („Bohnen“ statt „Chili-Bohnen“)
+                for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
         db.run("DELETE FROM shopped WHERE date=?", d)
     stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
@@ -184,7 +184,7 @@ def for_remember(mapping):
 
 
 def for_remembered():
-    """Eintrag auf der Einkaufsliste -> „für …“ (vom letzten Füllen)."""
+    """Entry on the shopping list -> “for …” (from the last fill)."""
     import json
     r = db.one("SELECT value FROM remembered WHERE who='_system' AND name='shopping_for'")
     try:
@@ -194,10 +194,10 @@ def for_remembered():
 
 
 def for_text(recipes):
-    """[„Kassler mit Sauerkraut – nach Hausfrauenart“, „Gulasch“] -> „für Kassler mit Sauerkraut · Gulasch“ (für Liste und Ausdruck)."""
+    """[“Kassler mit Sauerkraut – nach Hausfrauenart”, “Gulasch”] -> “for Kassler mit Sauerkraut · Gulasch” (for list and printout)."""
     import re
     import net
-    short = [net.md_text(re.split(r" – | - | / |: ", r)[0], 60) for r in (recipes or [])[:20] if r]   # HA zeigt Markdown: keine Links/Bilder
+    short = [net.md_text(re.split(r" – | - | / |: ", r)[0], 60) for r in (recipes or [])[:20] if r]   # HA shows Markdown: no links/pictures
     return (_('for ') + " · ".join(short))[:120] if short else ""
 
 
@@ -209,7 +209,7 @@ def is_all(name):
 
 
 def pantry_list():
-    # Nur, was jemand selbst als „immer im Haus“ markiert hat (the pantry starts empty)
+    # only what someone marked as “always at home” themselves (the pantry starts empty)
     own = {r["name"]: r for r in db.all("SELECT * FROM pantry")}
     names = sorted(k for k, r in own.items() if r["staple"])
     res = []

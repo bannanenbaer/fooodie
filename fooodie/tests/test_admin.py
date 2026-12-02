@@ -1,4 +1,4 @@
-"""Admin-Rechte im Plan (1.8.0): festlegen ohne Abstimmung, Tag leeren, Hand-Plan für alle genehmigen."""
+"""Admin rights in the plan (1.8.0): fix without a vote, clear a day, approve a plan made by hand for everyone."""
 import datetime as dt
 import os
 import sys
@@ -31,12 +31,12 @@ class Admin(unittest.TestCase):
 
     def test_fix_fails_majority(self):
         va = plan.suggest(self.d, self.a, S)
-        plan.vote(va, W, "yes")                       # Mehrheit für Gulasch
+        plan.vote(va, W, "yes")                       # majority for goulash
         vb = plan.suggest(self.d, self.b, B)
         self.assertEqual(plan.day(self.d)["winner"], va)
         t = plan.fix(vb, B)
         self.assertEqual((t["winner"], t["status"], t["fixed_by"]), (vb, "fixed", B))
-        t = plan.fix(vb, B, fixed=False)             # lösen: Abstimmung zählt wieder
+        t = plan.fix(vb, B, fixed=False)             # release: the vote counts again
         self.assertEqual(t["winner"], va)
 
     def test_only_admin(self):
@@ -56,12 +56,12 @@ class Admin(unittest.TestCase):
     def test_plan_for_all(self):
         p = plan.manual_plan(S, {self.d: self.a, day_in(4): self.b})
         self.assertFalse(p["approved"])
-        different = plan.change(self.d, self.b, W)          # Kim will am ersten Tag etwas anderes
+        different = plan.change(self.d, self.b, W)          # Kim wants something else on the first day
         plan.vote(different, S, "yes")
         p = plan.for_all_approve(p["id"], B)
         self.assertTrue(p["approved"])
         self.assertEqual(p["missing"], [])
-        self.assertEqual(plan.winner_recipe(self.d), self.a)   # Plan gilt, Änderung verliert
+        self.assertEqual(plan.winner_recipe(self.d), self.a)   # the plan applies, the change loses
         self.assertEqual(plan.day(self.d)["status"], "fixed")
 
 
@@ -76,11 +76,11 @@ class SwipePoll(unittest.TestCase):
             plan.poll_create(S, day_in(1), 3)
 
     def test_cards_pro_person(self):
-        plan.suggest(day_in(1), self.a, S)               # Sam ist schon dafür
+        plan.suggest(day_in(1), self.a, S)               # Sam is already in favour
         vb = plan.suggest(day_in(2), self.b, S)
         a = plan.poll_create(S, day_in(0), 7)
         self.assertEqual(a["dishes"], 2)
-        self.assertEqual(plan.open_cards(S)["cards"], [])          # Sam hat schon für beide gestimmt
+        self.assertEqual(plan.open_cards(S)["cards"], [])          # Sam has already voted for both
         k = plan.open_cards(W)["cards"]
         self.assertEqual([x["title"] for x in k], ["Gulasch", "Linsensuppe"])
         plan.vote(vb, W, "no")

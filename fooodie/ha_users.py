@@ -17,7 +17,7 @@ import urllib.parse
 import ha
 
 URL = os.environ.get("HA_WS", "http://supervisor/core/websocket")
-# HA direkt (nicht über den Supervisor): dort gilt die Anmeldung einer Person – für „wer bin ich“ der Dashboard-Karten
+# HA directly (not via the Supervisor): there a person's login applies – for “who am I” of the dashboard cards
 CORE_WS = [x for x in os.environ.get("HA_WS_CORE", "http://homeassistant:8123/api/websocket https://homeassistant:8123/api/websocket").split() if x]
 _cache = {"ts": 0.0, "user": None}
 _lock = threading.Lock()
@@ -28,7 +28,7 @@ class _WS:
         u = urllib.parse.urlparse(url)
         tls = u.scheme in ("https", "wss")
         self.s = socket.create_connection((u.hostname, u.port or (443 if tls else 80)), timeout=timeout)
-        if tls:                                   # HA mit eigenem Zertifikat auf 8123 (intern, Name passt nicht)
+        if tls:                                   # HA with its own certificate on 8123 (internal, the name does not match)
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
@@ -116,7 +116,7 @@ def _user_load():
 
 
 def user():
-    """HA-Benutzer [{id, name, is_admin …}] oder None, wenn HA sie nicht verrät."""
+    """HA users [{id, name, is_admin …}] or None if HA does not tell."""
     with _lock:
         if _cache["user"] is not None and time.time() - _cache["ts"] < 60:
             return _cache["user"]
@@ -136,12 +136,12 @@ def _admin(u):
 
 
 def admins():
-    """Namen der echten Personen mit Administratorrechten in HA."""
+    """Names of the real people with administrator rights in HA."""
     return sorted(u.get("name") for u in (user() or []) if u.get("name") and _admin(u) and not u.get("system_generated"))
 
 
 def is_ha_admin(user_id, name=None):
-    """True/False – oder None, wenn HA es nicht verrät (dann entscheidet die Admin-Liste der App)."""
+    """True/False – or None if HA does not tell (then the app's admin list decides)."""
     items = user()
     if items is None or not (user_id or name):
         return None
@@ -152,19 +152,19 @@ def is_ha_admin(user_id, name=None):
 
 
 def people():
-    """Echte Personen in HA (keine System-Benutzer) – für die Auswahl in der Einrichtung."""
+    """Real people in HA (no system users) – for the choice in the setup."""
     return sorted(u.get("name") for u in (user() or []) if u.get("name") and not u.get("system_generated") and u.get("is_active", True))
 
 
-_token_error = []          # Zeitpunkte fehlgeschlagener Token-Prüfungen (bremst Durchprobieren, schützt vor HA-IP-Sperre)
+_token_error = []          # times of failed token checks (slows down guessing, protects against the HA IP ban)
 
 
 def who_off_token(token):
-    """Name der HA-Person, der dieses Zugangs-Token gehört (die Dashboard-Karte schickt das ihrer Anmeldung) – oder None.
-    HA prüft das Token selbst; die App speichert es nicht und nutzt es nur für diese eine Frage."""
+    """Name of the HA person this access token belongs to (the dashboard card sends the one of its login) – or None.
+    HA checks the token itself; the app does not store it and only uses it for this one question."""
     token = str(token or "").strip()
     if not token or len(token) > 4000 or not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", token):
-        return None                                  # kein HA-Zugangs-Token (JWT) – gar nicht erst bei HA probieren
+        return None                                  # no HA access token (JWT) – do not even try it with HA
     now = time.time()
     _token_error[:] = [t for t in _token_error if now - t < 600]
     if len(_token_error) >= 5:
@@ -179,13 +179,13 @@ def _who_off_token(token):
     for url in CORE_WS:
         try:
             ws = _WS(url, timeout=8)
-        except Exception:  # noqa: BLE001 – nächste Adresse (http/https)
+        except Exception:  # noqa: BLE001 – next address (http/https)
             continue
         try:
             ws.receive()                                   # auth_required
             ws.send({"type": "auth", "access_token": token})
             if ws.receive().get("type") != "auth_ok":
-                return None                                  # Token ungültig/abgelaufen
+                return None                                  # token invalid/expired
             ws.send({"id": 1, "type": "auth/current_user"})
             while True:
                 m = ws.receive()
@@ -202,9 +202,9 @@ def _who_off_token(token):
 
 
 def run(item_id, run_id):
-    """Kam die Anfrage wirklich aus einem Lauf der Sprach-Automation `item_id`? Die App vertraut keiner mitgeschickten Angabe,
-    sondern sucht den Ablauf (Trace) mit der Kennung `lauf_id` (context.id) – den kann nur HA selbst anlegen.
-    -> None (kein solcher Lauf) oder {"user_id": HA-Benutzer, der gesprochen hat – None bei Lautsprechern}."""
+    """Did the request really come from a run of the voice automation `item_id`? The app trusts nothing sent along,
+    but looks for the trace with the id `run_id` (context.id) – only HA itself can create it.
+    -> None (no such run) or {"user_id": HA user who spoke – None for speakers}."""
     run_id = str(run_id or "").strip()
     if not run_id or not item_id or not ha.available():
         return None

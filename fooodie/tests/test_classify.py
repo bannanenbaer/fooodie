@@ -1,4 +1,4 @@
-"""1.16.0: Einstufung (Mittagsgericht/Aufwand/Kosten), KI-Plan-Regeln, Rezeptsuche im Netz (ohne Netz getestet)."""
+"""1.16.0: classification (main dish/effort/cost), AI plan rules, recipe search on the web (tested without network)."""
 import datetime as dt
 import json
 import os
@@ -84,7 +84,7 @@ class AiPlanRules(unittest.TestCase):
         db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
         self.cake = recipe("Omas Apfelkuchen", ["Äpfel", "Mehl", "Zucker"], 60)
         self.roast = recipe("Rinderbraten mit Rotkohl", ["1 kg Rinderbraten", "Rotkohl"], 180)
-        # nur zwei werktagstaugliche Gerichte, dafür viele aufwendige (für Mo–Fr fehlt also etwas)
+        # only two dishes fit for weekdays, but many elaborate ones (so something is missing for Mon–Fri)
         self.simple = [recipe(t, z, 30) for t, z in (("Linsensuppe", ["250 g rote Linsen"]), ("Pasta mit Tomaten", ["500 g Penne"]))]
         self.elaborate = [recipe(t, z, 150) for t, z in (
             ("Rinderrouladen", ["4 Rinderrouladen"]), ("Gulasch", ["1 kg Rindergulasch"]), ("Sauerbraten", ["1 kg Rinderbraten"]),
@@ -187,7 +187,7 @@ class RecipeSearch(unittest.TestCase):
         with mock.patch.object(recipe_search, "_fetch", side_effect=lambda u, timeout=20: (u, pages[u])), \
                 mock.patch.object(recipe_search, "do_search", return_value=list(pages)), NO_AI:
             k = recipe_search.best_for({"date": "2026-11-23", "weekday": True}, tries=1)
-        self.assertEqual(k["url"], "https://b.de/2")       # viele gute Bewertungen schlagen drei sehr gute; Chefkoch/teuer raus
+        self.assertEqual(k["url"], "https://b.de/2")       # many good ratings beat three very good ones; Chefkoch/expensive out
         self.assertEqual(k["votes"], 250)
 
     def test_already_existing_not_still_times(self):

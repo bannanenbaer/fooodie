@@ -18,8 +18,8 @@ def _target():
 
 
 def _foreign(x):
-    """Erkannt, aber in einer anderen Sprache als die Liste (z. B. „2 oignons“ auf einer englischen Liste):
-    die KI schreibt es in die Sprache der Liste um, damit gleiche Zutaten zusammenkommen. Deutsch/Englisch untereinander wie bisher."""
+    """Recognised, but in a language other than the list's (e.g. “2 oignons” on an English list):
+    the AI rewrites it into the language of the list so that equal ingredients come together. German/English among each other as before."""
     if not x.get("known"):
         return False
     e = ingredients.entry(x["name"]) or {}
@@ -37,7 +37,7 @@ def _unknown(line):
 
 
 def prepare(lines):
-    """Unbekannte Zeilen einmal von der KI umschreiben lassen (gesammelt in einer Anfrage)."""
+    """Let the AI rewrite unknown lines once (collected in one request)."""
     target = _target()
     lines = [str(z).strip()[:200] for z in lines if str(z).strip() and not ingredients.is_heading(z)]
     remembered = {r["raw"]: r["new"] for r in db.all("SELECT raw, new FROM ingredient_line_cache WHERE language=?", target)}
@@ -60,7 +60,7 @@ def prepare(lines):
               % (language, units, language, "\n".join("- " + z for z in pending)))
     try:
         answer, source = ai.question_json(prompt, urgent=True)
-    except Exception as e:  # noqa: BLE001 – ohne KI bleibt die Zeile, wie sie ist
+    except Exception as e:  # noqa: BLE001 – without AI the line stays as it is
         print(_("Ingredient lines via AI failed: %s") % e, flush=True)
         return 0
     n = 0
@@ -69,14 +69,14 @@ def prepare(lines):
             break
         new = answer.get(raw)
         if not (isinstance(new, str) and 0 < len(new.strip()) <= 200):
-            new = raw                      # die KI kennt es auch nicht: so lassen, nicht noch einmal fragen
+            new = raw                      # the AI does not know it either: leave it, do not ask again
         if True:
             db.run("INSERT OR REPLACE INTO ingredient_line_cache (raw, language, new, ts) VALUES (?,?,?,?)", raw, target, new.strip(), time.time())
             _cache[(raw, target)] = new.strip()
             n += 1
     print(_("Ingredient lines via AI (%s): %d of %d") % (source, n, len(pending)), flush=True)
     count = db.one("SELECT COUNT(*) n FROM ingredient_line_cache")["n"]
-    if count > 20000:                 # nur die neuesten behalten
+    if count > 20000:                 # keep only the newest
         db.run("DELETE FROM ingredient_line_cache WHERE rowid IN (SELECT rowid FROM ingredient_line_cache ORDER BY ts LIMIT ?)", count - 20000)
     if len(_cache) > 25000:
         _cache.clear()
@@ -84,7 +84,7 @@ def prepare(lines):
 
 
 def split(line):
-    """Wie zutaten.zerlege, aber mit der von der KI umgeschriebenen Zeile (falls es eine gibt)."""
+    """Like ingredients.split, but with the line rewritten by the AI (if there is one)."""
     new = _cache.get((str(line).strip()[:200], _target()))
     if not new:
         return ingredients.split(line)

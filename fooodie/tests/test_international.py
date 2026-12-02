@@ -44,7 +44,7 @@ class English(unittest.TestCase):
         self.assertTrue(any(x.startswith("Coriander") for x in l), l)
 
     def test_real_recipes(self):
-        # BBC Good Food „Easy chicken curry“ + RecipeTin Eats „Spaghetti Bolognese“ (Zutatenzeilen wie importiert)
+        # BBC Good Food “Easy chicken curry” + RecipeTin Eats “Spaghetti Bolognese” (ingredient lines as imported)
         l = items("400g can chopped tomatoes", "1 lb / 500g beef mince (ground beef) (OR half pork, half beef (Note 1))",
                   "2 beef bouillon cubes (, crumbled OR granulated beef bouillon (Note 2))",
                   "800g / 28 oz can crushed tomato ((or tomato passata))", "1 onion thinly sliced",
@@ -82,7 +82,7 @@ class ForeignLines(unittest.TestCase):
         with mock.patch("ai.question_json", return_value=(answer, "test")) as k:
             ingredients_ai.prepare(list(answer) + ["1 onion"])
             ingredients_ai.prepare(list(answer))
-        self.assertEqual(k.call_count, 1)                       # gemerkt, „1 onion“ kennt der Katalog selbst
+        self.assertEqual(k.call_count, 1)                       # remembered; the catalogue knows “1 onion” itself
         self.assertNotIn("- 1 onion\n", k.call_args[0][0])
         l = items("2 oignons", "1 cebolla grande", "1 onion", "3 gousses d'ail", ai=True)
         self.assertIn("4 onions", l)
@@ -99,7 +99,7 @@ class Translation(unittest.TestCase):
         self.folder = tempfile.mkdtemp()
         translation.FOLDER = self.folder
         self._with_ = translation.WITH
-        translation.WITH = tempfile.mkdtemp()               # ohne mitgelieferte Sprachen
+        translation.WITH = tempfile.mkdtemp()               # without built-in languages
         self.addCleanup(setattr, translation, "WITH", self._with_)
         translation._cache.clear()
         translation._state.clear()
@@ -112,9 +112,9 @@ class Translation(unittest.TestCase):
         self.assertIn("untranslated", p("es", "Save the plan now", "Save the plan now"))
         self.assertEqual(p("es", "Chili sin carne", "Chili sin carne"), [])           # Eigenname
         self.assertEqual(set(p("es", "Hello {0} 👍", "Hola")), {"placeholder", "emoji"})
-        self.assertEqual(p("es", 'Answer ONLY as JSON {"a": 1}', 'Answer ONLY as JSON {"a": 1}'), [])   # Anweisung an die KI
+        self.assertEqual(p("es", 'Answer ONLY as JSON {"a": 1}', 'Answer ONLY as JSON {"a": 1}'), [])   # instruction to the AI
 
-        # KI-Lauf: hart Falsches wird nicht übernommen und einmal mit Hinweis neu gefragt; Weiches bleibt mit Hinweis
+        # AI run: hard errors are not taken over and asked once more with a hint; soft ones stay with a hint
         ask = []
 
         def question(prompt):
@@ -139,12 +139,12 @@ class Translation(unittest.TestCase):
         self.assertIn("es", translation.present())
         es = translation.texts("es")
         self.assertEqual(es["Save"], "Guardar")
-        self.assertEqual(es[" and "], " y ")                  # Ränder bleiben
+        self.assertEqual(es[" and "], " y ")                  # edges stay
         missing = [t for t in translation.sources() if t not in es]
         self.assertEqual(missing, [], "Spanisch unvollständig: %s" % missing[:5])
-        translation.edit("es", {"Save": "Guardar ya"})  # von Hand geht darüber
+        translation.edit("es", {"Save": "Guardar ya"})  # by hand wins
         self.assertEqual(translation.texts("es")["Save"], "Guardar ya")
-        # alle mitgelieferten Sprachen: gleiche Texte wie Spanisch, Platzhalter und Ränder unverändert
+        # all built-in languages: the same texts as Spanish, placeholders and edges unchanged
         import re
         space = re.compile(r"\{\d+\}|%\(\w+\)[sd]|%\.\d+f|%[sd]")
         self.assertEqual(sorted(translation.present()), ["es", "fr", "it", "nl"])
@@ -157,7 +157,7 @@ class Translation(unittest.TestCase):
                 self.assertEqual(translation._edge(en, t), t, (code, en[:40]))
         with mock.patch("os.listdir", side_effect=OSError):
             self.assertEqual(translation.present(), [])
-        translation._write(translation._path("fr"), {"Save": "KI Sauver"})          # eine KI-Runde ändert Mitgeliefertes nicht
+        translation._write(translation._path("fr"), {"Save": "KI Sauver"})          # an AI run does not change built-in texts
         self.assertEqual(translation.texts("fr")["Save"], "Enregistrer")
 
     def test_translate_edit_placeholder(self):
@@ -165,7 +165,7 @@ class Translation(unittest.TestCase):
 
         def question(prompt):
             seen.append(prompt)
-            if "Terms:\n" in prompt:                           # zuerst die Kernbegriffe
+            if "Terms:\n" in prompt:                           # the key terms first
                 return {"plan": "planning", "vote": "vote"}, "test"
             texts = json.loads(prompt.split("Texts:\n", 1)[1])
             return {t: ("FR " + t if "%s" not in t else "FR sans placeholder") for t in texts}, "test"
@@ -177,13 +177,13 @@ class Translation(unittest.TestCase):
             self.assertIn("plan = planning", seen[1])          # Begriffe gehen in jedes Paket
             self.assertIn("never the formal form", seen[1])
             self.assertEqual(translation._edge(" (change)", "(modifier)"), " (modifier)")
-            self.assertNotIn("Hello %s", t)                     # Platzhalter fehlte -> nicht übernommen
+            self.assertNotIn("Hello %s", t)                     # placeholder was missing -> not taken over
             self.assertEqual(translation.present(), ["fr"])
             translation.edit("fr", {"Week": "Semaine", "Hello %s": "Bonjour %s"})
             self.assertEqual(translation.texts("fr")["Week"], "Semaine")
             with self.assertRaises(ValueError):
                 translation.edit("fr", {"Hello %s": "Bonjour"})
-            # neue KI-Runde überschreibt die Handarbeit nicht
+            # a new AI run does not overwrite manual work
             translation._run("fr", ["Save", "Week"], lambda p: ({"Save": "Enregistrer", "Week": "Semaine KI"}, "t"))
             self.assertEqual(translation.texts("fr")["Week"], "Semaine")
             i18n.apply("fr")
@@ -192,7 +192,7 @@ class Translation(unittest.TestCase):
 
 
 class HaAdmins(unittest.TestCase):
-    """Echter kleiner WebSocket-Server – prüft Handshake, Maskierung, Anmeldung und Auswertung."""
+    """Real small WebSocket server – checks handshake, masking, login and evaluation."""
 
     def setUp(self):
         self.srv = socket.socket(); self.srv.bind(("127.0.0.1", 0)); self.srv.listen(1)
