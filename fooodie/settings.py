@@ -11,8 +11,9 @@ import json
 import os
 import urllib.request
 from i18n import _
+import runtime
 
-OPTIONS = os.environ.get("FOOODIE_OPTIONS", "/data/options.json")
+OPTIONS = runtime.get("FOOODIE_OPTIONS", "/data/options.json")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 # (key, field type, default, group, label, choices/limits, environment variable for older code)
@@ -73,11 +74,11 @@ def _set_env(key, value):
     if not e:
         return
     if isinstance(value, bool):
-        os.environ[e] = "true" if value else "false"
+        runtime.put(e, "true" if value else "false")
     elif isinstance(value, list):
-        os.environ[e] = ",".join(value)
+        runtime.put(e, ",".join(value))
     else:
-        os.environ[e] = str(value)
+        runtime.put(e, value)
 
 
 def load():
@@ -125,7 +126,7 @@ def _storage_places():
 
 def _ollama_models():
     import urllib.request
-    url = (os.environ.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
+    url = (runtime.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
     if not url:
         return []
     try:
@@ -243,7 +244,7 @@ def apply(new):
 
 def _supervisor_save(checked):
     """Write options permanently into the app configuration (needs hassio_api). Without Supervisor (tests): only in memory."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = runtime.get("SUPERVISOR_TOKEN")
     if not token:
         return False
     header = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}

@@ -14,6 +14,7 @@ Mealie itself is not changed.
 import json
 import net
 import re
+import runtime
 import threading
 import traceback
 import urllib.parse
@@ -146,7 +147,7 @@ def launch(url, token, who):
             raise ValueError(_("The import from Mealie is already running."))
         z = access(url, token)
         state.update(running=True, done=False, total=0, completed=0, new=0, already=0, error=[], text=_("Reading the recipe list …"))
-    threading.Thread(target=_expiry, args=(z, who), daemon=True).start()
+    runtime.spawn(_expiry, z, who)
     return dict(state)
 
 
