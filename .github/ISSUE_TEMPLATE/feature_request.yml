@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Feature request
+description: An idea to make Fooodie better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation in your family or kitchen – what is missing or cumbersome today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could Fooodie help? Rough ideas are welcome.
+  - type: input
+    id: version
+    attributes:
+      label: Fooodie version
+      placeholder: "0.8.2"
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+  - type: input
+    id: language
+    attributes:
+      label: Language of the interface
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
