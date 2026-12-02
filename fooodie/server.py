@@ -141,6 +141,7 @@ def _uploads_size():
                 pass
     return n
 _imports = queue.Queue()
+_import_language = {}           # import job id -> language of the request that started it
 _state = {}       # import job -> (percent, text) while it runs
 
 
@@ -172,7 +173,10 @@ def preview_start(start, days, days_choice):
     for old in list(_previews)[:-20]:
         _previews.pop(old, None)
 
+    language = i18n.language()
+
     def go():
+        i18n.apply(language)        # threads do not inherit the language of the request
         try:
             j["result"] = shopping.compute([], start=start, days=days, remember=False, days_choice=days_choice,
                                               progress=lambda p, t: j.update(progress=p, step=t))
@@ -372,6 +376,7 @@ def import_trigger(url, who, auto=False, text=None, files=None):
         url = None
     jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
                 url, who, "waiting", time.time(), 1 if auto else 0, text)
+    _import_language[jid] = i18n.language()     # the worker thread shows the progress in the language of the request
     _imports.put(jid)
     return jid
 
@@ -755,6 +760,7 @@ def _import_worker():
         j = db.one("SELECT * FROM imports WHERE id=?", jid)
         if not j or j["status"] not in ("waiting", "running"):
             continue
+        i18n.apply(_import_language.pop(jid, None))      # None (e.g. after a restart) = app option
         db.run("UPDATE imports SET status='running' WHERE id=?", jid)
         _state[jid] = (2, _('Starting …'))
         recipe_import.report = lambda percent, text, jid=jid: _state.__setitem__(jid, (percent, text))
