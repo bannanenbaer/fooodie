@@ -24,7 +24,9 @@ def sections_learn(names):
     remembered = {r["name"]: r["section"] for r in db.all("SELECT * FROM section_memory")}
     pending = sorted({str(n)[:80] for n in names if not ingredients.entry(n) and n not in remembered and not ingredients.section_rule(n)})[:150]
     if pending:
-        prompt = (_('Assign each ingredient/item to exactly one supermarket section. Sections: %s.\nMeat, poultry and fish belong to "Fleisch & Fisch", dough, cheese and dairy to "Kühlregal", nuts, seeds, dried fruit and spices to "Backen & Gewürze".\nAnswer ONLY as a JSON object {"item": "section"} with exactly the items as given.\nItems: %s')
+        prompt = (_('Assign each ingredient/item to exactly one supermarket section. Sections: %s.\nMeat, poultry and fish belong to "Fleisch & '
+                    'Fisch", dough, cheese and dairy to "Kühlregal", nuts, seeds, dried fruit and spices to "Backen & Gewürze".\nAnswer ONLY as a '
+                    'JSON object {"item": "section"} with exactly the items as given.\nItems: %s')
                   % ("; ".join(ingredients.SECTIONS), "; ".join(pending)))
         try:
             answer, source = ai.question_json(prompt, urgent=True)
@@ -133,10 +135,11 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         import pantry
         for k in pantry.low():
             if not any(x["name"] == k["ingredient"] for x in parts):
-                parts.append(dict(original=k["ingredient"], recipe=_('Minimum stock'), amount=k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
-                                  unit=None if k["unit"] == "stk" else k["unit"], name=k["ingredient"],
-                                  display=ingredients._display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
-                                  known=True, mz=None))
+                parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
+                              "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
+                              "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
+                              "display": ingredients._display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
+                              "known": True, "mz": None})
     except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
         pass
     for r in db.all("SELECT name FROM pantry WHERE used_up=1"):

@@ -51,7 +51,7 @@ def _tables():
             db.run("INSERT OR REPLACE INTO remembered VALUES ('_system','filter_created','true')")
 
 
-def all():
+def all():  # noqa: A001 – module API, always called as filters.all()
     _tables()
     return db.all("SELECT * FROM filter ORDER BY position, id")
 
@@ -102,7 +102,8 @@ def save(d):
     if old:
         new_assign = not rule and (old["rule"] or (old["description"] or "") != text or old["name"] != name)
         db.run("UPDATE filter SET name=?, description=?, rule=?, rule_old=?, group_name=?, preselected=?, changed=? WHERE id=?",
-              name, text, rule, rule_old, group_name, before, max(time.time(), (old.get("changed") or 0) + 0.001), old["id"])   # always changes, even within one clock tick
+              name, text, rule, rule_old, group_name, before, max(time.time(), (old.get("changed") or 0) + 0.001),
+                  old["id"])   # always changes, even within one clock tick
         if new_assign:
             db.run("DELETE FROM recipe_tags WHERE filter_id=? AND source<>'manual'", old["id"])
         fid = old["id"]
@@ -190,7 +191,16 @@ def matching(recipes):
 
 
 # ---------------------------------------------------------------- the AI assigns (background)
-PROMPT = 'You assign recipes to a filter of a family recipe app.\nFilter “%s”: %s\n\nCheck every recipe individually by title, preparation time and ingredients. Only take recipes that really match.\nAnswer only as JSON: {"fits": [ids of the matching recipes]} – if none match: {"fits": []}\n\nRecipes:\n%s'
+PROMPT = (
+    'You assign recipes to a filter of a family recipe app.\n'
+    'Filter “%s”: %s\n'
+    '\n'
+    'Check every recipe individually by title, preparation time and ingredients. Only take recipes that really match.\n'
+    'Answer only as JSON: {"fits": [ids of the matching recipes]} – if none match: {"fits": []}\n'
+    '\n'
+    'Recipes:\n'
+    '%s'
+)
 
 
 def ai_assign(f, rids):

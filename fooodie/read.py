@@ -21,7 +21,7 @@ def _run(command, timeout=180):
     import shutil
     if shutil.which("prlimit"):        # helper programs: at most 1.5 GB of memory and 200 MB per written file
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
-    r = subprocess.run(command, capture_output=True, timeout=timeout)
+    r = subprocess.run(command, capture_output=True, timeout=timeout)  # noqa: S603 – fixed helper programs, list arguments, no shell
     if r.returncode != 0:
         raise RuntimeError("%s: %s" % (command[0], r.stderr.decode(errors="replace")[:300]))
     return r.stdout

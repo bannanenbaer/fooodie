@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts 
 SHELF_LIFE = {"Obst & Gemüse": 6, "Brot & Backwaren": 4, "Kühlregal": 10, "Fleisch & Fisch": 3, "Nudeln, Reis & Konserven": 365,
            "Backen & Gewürze": 365, "Getränke": 180, "Tiefkühl": 180, "Drogerie & Haushalt": 730, "Sonstiges": 30}
 SOON_DAYS = 3
-OFF = "https://world.openfoodfacts.org/api/v2/product/%s.json?fields=product_name,product_name_de,brands,quantity,product_quantity,product_quantity_unit,categories_tags"
+OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
+       "?fields=product_name,product_name_de,brands,quantity,product_quantity,product_quantity_unit,categories_tags")
 
 
 def setup():
@@ -120,11 +121,11 @@ def check_in(d, who):
     return {"ingredient": ingredient, "count": count}
 
 
-def use_up(who, id=None, ean=None, ingredient=None, amount=None):
+def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     """Take out one package (oldest first) or a partial amount. -> affected ingredient."""
     plan.check_who(who)
-    if id:
-        rows = db.all("SELECT * FROM stock WHERE id=?", int(id))
+    if stock_id:
+        rows = db.all("SELECT * FROM stock WHERE id=?", int(stock_id))
     elif ean:
         rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
     else:
@@ -218,7 +219,7 @@ def _amount_check(x):
     try:
         m = float(x)
     except (TypeError, ValueError):
-        raise plan.Error(_('Quantity must be a number.'))
+        raise plan.Error(_('Quantity must be a number.')) from None
     if not math.isfinite(m) or m < 0 or m > 1_000_000:
         raise plan.Error(_('Quantity must be between 0 and 1,000,000.'))
     return m
@@ -230,12 +231,14 @@ def overview():
     s = sums()
     groups = {}
     for r in db.all("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
-        g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"], "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None, r["ingredient"]),
+        g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
+                                                "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
+                                                                                r["ingredient"]),
                                             "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
         if r["expiry"]:
             r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
         g["packages"].append(r)
-    for z, mm in m.items():
+    for z in m:
         groups.setdefault(z, {"ingredient": z, "display": ingredients._display(z if ingredients.entry(z) else None, z), "packages": [],
                                "section": ingredients.section(z) or "Sonstiges"})
     row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
