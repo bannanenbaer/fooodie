@@ -1,0 +1,317 @@
+<p align="center"><img src="images/logo.png" alt="Fooodie" width="420"></p>
+
+<h1 align="center">Fooodie für Home Assistant</h1>
+
+<p align="center">
+  Das Essen der Familie gemeinsam planen – Rezepte importieren, die Woche planen, alle abstimmen lassen,<br>
+  Schritt für Schritt kochen und die Einkaufsliste füllen, alles in Home Assistant.
+</p>
+
+<p align="center">
+  <a href="https://www.bestpractices.dev/projects/17396"><img src="https://www.bestpractices.dev/projects/17396/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie"><img src="https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://api.reuse.software/info/github.com/bannanenbaer/fooodie"><img src="https://api.reuse.software/badge/github.com/bannanenbaer/fooodie" alt="REUSE status"></a>
+</p>
+
+<p align="center">
+
+[English](README.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Nederlands](README.nl.md)
+
+**[▶ Live-Demo ausprobieren](https://bannanenbaer.github.io/fooodie/?lang=de)** – läuft im Browser mit einer ausgedachten Familie, nichts wird gespeichert.
+
+</p>
+
+<table align="center">
+  <tr><th>Home Assistant OS / Supervised</th><th>Home Assistant Container / Core</th></tr>
+  <tr><td align="center"><b>App</b> (empfohlen)</td><td align="center"><b>Integration</b> über HACS</td></tr>
+  <tr>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Das Fooodie-App-Repository zu Home Assistant hinzufügen"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie in HACS öffnen"></a></td>
+  </tr>
+</table>
+
+<p align="center">Unsicher, was du brauchst? Siehe <a href="#app-oder-integration">App oder Integration?</a></p>
+
+**Sprachen:** Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch sind eingebaut. Für jede andere
+Sprache übersetzt die angebundene KI die ganze App in die in Home Assistant eingestellte Sprache (Einstellungen → Sprache) –
+jeden Text kannst du danach in einem eingebauten Editor korrigieren.
+
+**Inhalt:** [Funktionen](#funktionen) · [App oder Integration?](#app-oder-integration) · [Installation als App](#installation-als-app) ·
+[Installation mit HACS](#installation-mit-hacs-integration) · [Umstieg von Mealie](#umstieg-von-mealie) ·
+[Optionen](#optionen-auswahl) · [Sicherheitshinweise](#sicherheitshinweise) · [Entwicklung](#entwicklung) · [Lizenz](#lizenz)
+
+## Funktionen
+<p align="center"><img src="images/screenshots/demo.gif" alt="Fooodie-Demo: der Wochenplan, Abstimmen per Wischen, dann der Kochmodus" width="800"></p>
+
+| Wochenplan | Abstimmen | Kochmodus | Einkaufsliste |
+|---|---|---|---|
+| [<img src="images/screenshots/plan-phone.png" alt="Wochenplan auf dem Handy" width="190">](images/screenshots/plan-desktop.png) | [<img src="images/screenshots/vote-phone.png" alt="Abstimmen per Wischen auf dem Handy" width="190">](images/screenshots/vote-desktop.png) | [<img src="images/screenshots/cooking-phone.png" alt="Kochmodus auf dem Handy" width="190">](images/screenshots/cooking-desktop.png) | [<img src="images/screenshots/shopping-phone.png" alt="Einkaufsliste auf dem Handy" width="190">](images/screenshots/shopping-desktop.png) |
+
+<sub>Handybilder – antippen für die Desktop-Ansicht. Erstellt mit [`tools/screenshots.py`](tools/screenshots.py) aus der [Online-Demo](https://bannanenbaer.github.io/fooodie/) (ausgedachte Familie und Rezepte, gezeichnete Bilder).</sub>
+
+- **Rezepte** – Import über einen Link (schema.org-Rezeptdaten, auch Schrittbilder), aus eingefügtem Text, aus Fotos oder PDFs
+  (Texterkennung plus optional KI), über ein Lesezeichen für Seiten, die Abrufe sperren, oder selbst geschrieben.
+- **Essensplan mit Abstimmung** – Gerichte pro Tag vorschlagen, alle stimmen ab (👍 / 👎 / ⭐), die Mehrheit entscheidet;
+  Admins können einen Tag festlegen. Abstimmen per Wischen aus einer Handy-Benachrichtigung.
+- **KI-Plan** – füllt freie Tage nach Abwechslungsregeln: nur Hauptgerichte, unter der Woche einfach und günstig, kein
+  Fleisch oder dieselbe Beilage zweimal hintereinander, dieselbe Art Gericht (Burger, Suppe, Curry …) höchstens einmal pro
+  Woche, dasselbe Rezept höchstens alle 4 Wochen. Allergien werden nie eingeplant, ungeliebte Gerichte seltener. Passt nichts,
+  kann sie im Netz nach dem bestbewerteten Rezept suchen und es importieren.
+- **Menüs** – Vorspeise, Beilagen und Nachtisch zum Gericht jedes Tages (Rezept oder freier Text), mit auf der Einkaufsliste.
+- **Kochmodus** – Schritt für Schritt mit den Zutaten jedes Schritts, Timern, Umrechnen der Portionen, Querformat.
+- **Einkaufsliste** – rechnet die Zutaten der gewählten Gerichte zusammen und füllt eine To-do-Liste in Home Assistant
+  (eingebaute Einkaufsliste, Bring!, Todoist …), sortiert nach Abteilungen im Supermarkt. Versteht Einheiten und Namen auf
+  Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch („2 Zwiebeln“ + „1 Zwiebel“, „1 lb ground beef“ +
+  „500 g Hackfleisch“, „2 cucharadas“, „3 gousses d'ail“); Zeilen in einer anderen Sprache als die Liste schreibt die KI einmal
+  um, danach werden auch sie zusammengerechnet.
+- **Aktivitäten** – Tage ohne Kochen (Reste, Essen gehen …) mit eigener Häufigkeit und eigenen Wochentagen.
+- **KI-Bilder** – ein Klick malt ein Foto für Rezepte ohne Bild (Bild-KI in Home Assistant, ein KI-Anbieter wie OpenAI oder
+  Gemini, dein eigener Bildserver – Automatic1111/Forge, Fooocus oder OpenAI-kompatibel – oder ein kostenloser Dienst).
+- **Vorrat** (optional) – Barcodes scannen (Open Food Facts), Haltbarkeitsdaten, Mindestbestand.
+- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt.
+- **Erinnerungen** über die Home-Assistant-App (abstimmen, auftauen, fehlende Lebensmittel).
+- **Sprachassistent** – „Was gibt's heute zu essen?“, Schritt für Schritt per Sprache kochen, Einkaufsliste, Planen und
+  Abstimmen über Home Assistant Assist, in jeder Sprache, die Fooodie spricht.
+- **Sprachen** – Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch eingebaut, jede andere Sprache von
+  der KI übersetzt; Rezepte lassen sich auf Wunsch übersetzen.
+
+## App oder Integration?
+| | App (Add-on) | Integration (HACS) |
+| --- | --- | --- |
+| Home Assistant OS / Supervised | ✅ | ✅ |
+| Home Assistant Container / Core | – (keine Apps) | ✅ |
+| Essensplan, Abstimmung, KI-Plan, Kochmodus, Einkaufsliste, Vorrat, Erinnerungen, Sprachassistent, Übersetzungen | ✅ | ✅ |
+| Seitenleiste und Dashboard-Karte | ✅ (Dashboard-Karte über `rest_command`) | ✅ (eingebaut, nichts einzurichten) |
+| Wer ist wer | Ingress-Benutzer; Dashboard-Geräte einmal bestätigt (Geräteschlüssel) | die Home-Assistant-Anmeldung jeder Anfrage |
+| Import von Webseiten | Import-Browser (Chromium) – auch Seiten, die ihr Rezept mit JavaScript aufbauen | Seite wie ausgeliefert (schema.org-Rezeptdaten); sonst das Lesezeichen oder „Text einfügen“ |
+| Fotos und PDFs | Texterkennung (Tesseract, poppler) plus KI | nur KI (PDF-Text wird ohne KI gelesen) |
+| Bilder auf einem Netzwerkspeicher (NAS), Datenbanksicherung auf das NAS | ✅ | – (Bilder in `/config/fooodie`, Teil der HA-Sicherung) |
+| Direkter Port mit API-Schlüsseln | ✅ (optional) | – (langlebiges Zugriffstoken auf `/api/fooodie/…`) |
+| Läuft | in einem eigenen Container | im Prozess von Home Assistant |
+
+**Was nehmen?** Home Assistant OS oder Supervised: die **App** – sie kann alles und läuft getrennt von Home Assistant.
+Home Assistant Container oder Core: die **Integration**. Nutze auf demselben Home Assistant **nur eine von beiden** – jede
+hat ihre eigene Datenbank, Pläne, Erinnerungen und die Einkaufsliste würden also doppelt bearbeitet. Die Integration warnt,
+wenn sie die App laufen sieht (beim Hinzufügen und als Reparatur unter Einstellungen → System → Reparaturen). Für einen
+Wechsel gibt es noch keine automatische Datenübernahme: Rezepte kommen über ihre Links (Sammelimport) oder Mealie mit.
+
+## Installation als App
+[![Das Fooodie-Repository zu deinem Home Assistant hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+
+1. Auf den Knopf oben klicken oder in Home Assistant: **Einstellungen → Apps → App-Store → ⋮ → Repositories**,
+   `https://github.com/bannanenbaer/fooodie` hinzufügen.
+2. **Fooodie** installieren und starten, dann in der Seitenleiste öffnen.
+3. Ein Home-Assistant-Administrator bekommt eine kurze **Einrichtung**: wer plant und abstimmt (Personen aus Home
+   Assistant), welche KI genutzt wird, welche To-do-Liste die Einkaufsliste ist, Rezepte aus Mealie und das Lesezeichen,
+   Netzwerkspeicher für Bilder und die Sprache. Alles lässt sich später unter ⚙ Einstellungen ändern, und die Einrichtung
+   lässt sich unter Einstellungen → Werkzeuge erneut starten.
+
+### KI (optional)
+In der Einrichtung oder unter Einstellungen → KI auswählen:
+- **Eine schon in Home Assistant eingerichtete KI** (Integrationen für Google, OpenAI, Anthropic, Ollama …) – am einfachsten;
+  Fooodie sieht den Schlüssel nie.
+- **KI-Anbieter** als Liste, gefragt in der eingestellten Reihenfolge: **Ollama** (lokal: Adresse, z. B.
+  `http://192.168.1.10:11434`, und Modell), **Google Gemini**, **Anthropic Claude**, **OpenAI** und jeder
+  **OpenAI-kompatible** Dienst (OpenRouter, LM Studio, LocalAI …). Schlüssel werden in der App gespeichert und nie wieder
+  angezeigt.
+
+Ohne KI funktioniert alles außer: Rezepte aus Text/Fotos lesen, der KI-Planvorschlag, KI-Bilder, die App oder ein Rezept
+übersetzen, Sprachsätze für KI-übersetzte Sprachen und das Verstehen von Einkaufslisten-Zeilen in anderen Sprachen.
+
+### Dashboard-Karte und Sprachassistent
+Die Dashboard-Karte (`type: custom:fooodie-card`) und der Sprachassistent sprechen über zwei REST-Befehle mit Fooodie. Trage
+sie in die `configuration.yaml` (oder ein Paket) ein und starte Home Assistant einmal neu. Den Hostnamen findest du unter
+**Einstellungen → Apps → Fooodie** („Hostname“, z. B. `a1b2c3d4-fooodie`):
+
+```yaml
+rest_command:
+  fooodie_get:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: get
+    timeout: 20
+  fooodie_post:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+Bis Version 0.7.0 hießen diese Variablen `pfad` und `daten`. Karte und Sprachassistent schicken beide Namen, eine ältere
+Konfiguration funktioniert also weiter – bitte stell sie aber auf `path` und `data` um, wenn du sie ohnehin anfasst.
+
+Danach **Einstellungen → Sprache → Sprachassistent** einschalten. Fooodie legt die Automation „Fooodie – voice assistant“
+selbst an (Sätze in all seinen Sprachen); ausschalten entfernt sie wieder.
+
+## Installation mit HACS (Integration)
+Für **Home Assistant Container oder Core** (dort gibt es keine Apps) – oder wenn du lieber eine Integration möchtest – gibt
+es Fooodie auch als benutzerdefinierte Integration über [HACS](https://hacs.xyz). Lies zuerst
+[App oder Integration?](#app-oder-integration).
+
+[![Das Fooodie-Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+
+1. HACS installieren, falls noch nicht geschehen ([Anleitung](https://hacs.xyz/docs/use/)).
+2. Auf den Knopf oben klicken (er öffnet Fooodie direkt im HACS deines Home Assistant und fügt es als benutzerdefiniertes
+   Repository hinzu) – oder in HACS: **⋮ → Benutzerdefinierte Repositories**, `https://github.com/bannanenbaer/fooodie` mit
+   dem Typ **Integration** hinzufügen. HACS installiert die `fooodie.zip` des neuesten Releases (die Integration ist ab dem
+   ersten Release, das sie enthält, Teil jedes Releases).
+3. **Fooodie** in HACS herunterladen und **Home Assistant neu starten**.
+4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Fooodie** und bestätigen.
+   [![Die Fooodie-Integration hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
+5. **Fooodie** in der Seitenleiste öffnen. Ein Home-Assistant-Administrator bekommt dieselbe geführte Einrichtung wie in der App.
+6. Die Dashboard-Karte ist sofort da: eine Karte vom Typ **Fooodie** (`type: custom:fooodie-card`) hinzufügen – keine
+   Ressource und kein `rest_command` nötig.
+
+Die Daten liegen in `/config/fooodie` (Datenbank, Bilder, Einstellungen, Sprachen) und sind Teil jeder Home-Assistant-Sicherung.
+Skripte und Automationen erreichen die API unter `/api/fooodie/…` mit einem [langlebigen
+Zugriffstoken](https://www.home-assistant.io/docs/authentication/#your-account-profile) der Person, für die sie handeln
+(dieselben Pfade wie `/api/…` der App).
+
+**Leistung:** Die Integration läuft *im* Prozess von Home Assistant. Sie blockiert nie die Ereignisschleife von Home
+Assistant – jede Datenbank-, Bild-, PDF- und Netzwerkaufgabe läuft im Executor oder in einem eigenen kleinen Worker-Pool
+(3 Threads), Hintergrundaufgaben laufen über Timer, große Uploads sind begrenzt (64 MB) und Bilder werden von der Platte
+gestreamt. Der Start bleibt kurz: Die Datenbank-Migrationen laufen nach der Einrichtung im Hintergrund. Gemessen mit den
+Tests (siehe den Pull-Request, der die Integration hinzugefügt hat): Einrichtung ≈ 0,2 s, typische API-Antworten 5–15 ms.
+Trotzdem brauchen KI-Anfragen, Importe und Übersetzungen Rechenzeit und Speicher des Rechners, auf dem Home Assistant läuft –
+wenn sich Home Assistant langsam anfühlt oder du im Log „Detected blocking call“ oder andere Fehler von
+`custom_components.fooodie` siehst, [eröffne bitte ein Issue](https://github.com/bannanenbaer/fooodie/issues) mit den
+Log-Zeilen (Einstellungen → System → Protokolle) und deiner Home-Assistant-Version.
+
+## Umstieg von Mealie
+Einstellungen (⚙ in der Seitenleiste) → **Import** → **Umstieg von Mealie** (auch in der Einrichtung angeboten) → „Rezepte
+aus Mealie kopieren“. Ist die Mealie-Integration in Home Assistant eingerichtet, war's das. Sonst die Mealie-Adresse und
+ein API-Token eingeben (Mealie → Profil → API-Tokens); das Token wird einmal genutzt und nicht gespeichert. Rezepte kommen
+mit Zutaten, Schritten, Portionen, Zeit, Bild und Quell-Link herüber; ein erneuter Lauf überspringt, was schon da ist.
+Mealie selbst wird nicht verändert.
+
+## Optionen (Auswahl)
+| Option | Bedeutung |
+|---|---|
+| `language` | `auto` (Sprache des HA-Benutzers, sonst Englisch), `en`, `de`, `es`, `fr`, `nl`, `it` – oder jede KI-übersetzte Sprache |
+| `voters`, `admins`, `read_only` | wer planen/abstimmen darf, wer Admin ist, wer nur ansehen darf (Anzeigenamen in HA) |
+| `shopping_list` | To-do-Entität, die die App füllt (Standard `todo.shopping_list`, leer = aus) |
+| `print_script` | optionales Skript, das die Einkaufsliste druckt |
+| `notify` | Handys für Erinnerungen: `Name=mobile_app_xyz`, eins pro Zeile |
+| `home_network_write` | Änderungen aus dem Heimnetz ohne HA nur mit API-Schlüssel (Standard) |
+| `voice_assistant` | `on` legt die Home-Assistant-Automation für Assist an, `off` entfernt sie |
+| `ai_providers` | KI-Anbieter in der Reihenfolge, in der sie gefragt werden (eingerichtet unter ⚙ Einstellungen → KI) |
+
+Die Einstellungen werden in der App geändert (⚙ Einstellungen); die Namen oben sind die Schlüssel in ihrer
+Einstellungsdatei und der API. Einstellungen, Datenbank und Dateien von Version 0.7.0 (mit deutschen Namen) werden beim
+ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank bleibt als `/data/fooodie.db.before-0.8.0`.
+
+## Sicherheitshinweise
+- Nur **Home-Assistant-Administratoren** können die Einstellungen von Fooodie öffnen und ändern (für den angemeldeten
+  Benutzer bei Home Assistant geprüft). Kann Home Assistant das nicht sagen, gilt die eigene `admins`-Liste der App.
+- Admin-Aktionen (Tag festlegen, Tag leeren, für alle freigeben, löschen) brauchen eine geprüfte Person: die Seitenleiste
+  (Ingress) oder einen API-Schlüssel.
+- Dashboard-Karten bestätigen ihr Gerät, ohne eine Anmeldung zu schicken: Die Karte ruft `rest_command.fooodie_post` mit einem
+  einmaligen Zufallswert auf (192 Bit, eine Minute gültig, nur einmal verwendbar); Home Assistant hält fest, welche angemeldete
+  Person diesen Dienstaufruf gemacht hat, und Fooodie liest das über seine Supervisor-Verbindung aus dem Ereignis von Home
+  Assistant. Aufrufe aus Automationen oder Skripten zählen nie. Kommt das Ereignis nicht an, wird die Karte einfach nicht
+  bestätigt – es gibt keinen Ausweichweg.
+- Der Sprachassistent beantwortet nur Anfragen aus einem echten Lauf seiner eigenen Automation (Fooodie schlägt den Lauf in
+  Home Assistant nach) und nutzt die Rechte der Person, die gesprochen hat; Sprachsatelliten zählen als Haushalt und stimmen
+  nie ab.
+- Home Assistant speichert Dienstaufrufe (`call_service`) in seiner Datenbank. Anmelde-Tokens tauchen dort nie auf (sie
+  werden nicht mehr geschickt), wohl aber der Geräteschlüssel, den eine Karte mit jeder Anfrage schickt. Um ihn aus Datenbank
+  und Sicherungen herauszuhalten, `recorder: exclude: event_types: [call_service]` eintragen.
+- Der Import-Browser für Rezepte erreicht keine Adressen im Heimnetz und bekommt keine Zugangsdaten.
+- Die Seitenleiste nutzt Home Assistant Ingress; der angemeldete HA-Benutzer kommt vom Supervisor.
+- Der direkte Port ist standardmäßig aus. Wenn du ihn einschaltest, braucht Schreiben einen API-Schlüssel (in den
+  App-Einstellungen angelegt).
+- API- und Geräteschlüssel werden nur als PBKDF2-Hashes mit einem app-weiten Pepper (`/data/key_pepper`) gespeichert. Seit
+  0.8.0 sind mit 0.7.0 angelegte API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren
+  Geräteschlüssel selbst.
+- Allergien und Vorlieben sind verschlüsselt (Fernet); der Schlüssel bleibt im `/data` der App.
+- Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
+  sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
+
+## Entwicklung
+HTTP-Server aus der Python-Standardbibliothek ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), eine
+einzige Web-Komponente ([`card.js`](fooodie/card.js)) für Seitenleiste und Dashboard.
+```bash
+cd fooodie
+python -m unittest discover -s tests
+```
+Die Tests laufen im deutschen Modus (`FOOODIE_LANGUAGE=de`) und prüfen die deutschen Texte.
+
+### Integration
+Die Home-Assistant-Integration ([`custom_components/fooodie`](custom_components/fooodie)) ist ein dünner Adapter um denselben
+Kern: [`api.py`](fooodie/api.py) beantwortet die API für beide, [`runtime.py`](fooodie/runtime.py) entscheidet, wohin
+Einstellungen und Hintergrundarbeit gehen. [`tools/integration_build.py`](tools/integration_build.py) packt den Kern in die
+Integration (erzeugt, nicht in git) und baut das HACS-Release-Paket; ihre Tests nutzen
+pytest-homeassistant-custom-component (Python 3.14):
+```bash
+pip install --require-hashes --no-deps -r tools/requirements-integration.txt
+python tools/integration_build.py
+python -m pytest --cov --cov-config=tests/coverage.ini
+```
+App und Integration haben immer dieselbe Version (`config.yaml` und `manifest.json`, geprüft von
+`integration_build.py --check`).
+
+### Übersetzungen
+Der Code enthält englische Texte; Deutsch liegt in [`de.json`](fooodie/de.json) (Server) und `FOOODIE_DE` (Karte). Code,
+Kommentare und Datennamen sind englisch; Deutsch bleibt nur, wo es Daten sind – der deutsche Rezeptwortschatz
+(Zutatenkatalog, Einordnungsmuster, Sprachsätze). [`migrate.py`](fooodie/migrate.py) überführt Daten von 0.7.0 (deutsche
+Tabellen-, Spalten-, Einstellungs- und Dateinamen) in die aktuellen Namen.
+
+Die eingebauten Sprachen liegen in `fooodie/languages/<code>.json`. Wenn du einen englischen Text hinzufügst oder änderst,
+halte sie vollständig:
+```bash
+python tools/languages.py check                  # missing, extra and suspicious texts (exit code 1 on errors)
+python tools/languages.py backfill --ai claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
+                                                 # also openai, gemini, ollama), check and add them
+python tools/languages.py pending                # or: export missing texts to tools/pending/ to translate by hand,
+python tools/languages.py apply                  #     then check and add them
+python tools/languages.py new pt --ai claude     # add a new built-in language
+```
+Jede Übersetzung wird geprüft: Platzhalter und Emoji erhalten, nichts mehr auf Englisch, die richtige Schrift, Du-Form,
+Zeilenumbrüche, Länge. Dieselbe Prüfung läuft in der App nach einer KI-Übersetzung (Einstellungen → Sprache → Übersetzung
+bearbeiten) und auf GitHub bei jedem Push ([`.github/workflows/check.yml`](.github/workflows/check.yml)).
+
+Diese README und das Änderungsprotokoll gibt es in allen eingebauten Sprachen: `README.<code>.md` und
+`fooodie/changelog/<code>.md` (Englisch: `README.md` und `fooodie/CHANGELOG.md`, das Home Assistant anzeigt). Ein Test prüft,
+dass jede Sprache dieselben Versionen im Änderungsprotokoll hat.
+
+### Sprachen der Einkaufsliste
+Die Einkaufsliste versteht Zutaten, Einheiten und Mehrzahl auf Deutsch, Englisch, Spanisch, Französisch, Niederländisch und
+Italienisch ([`ingredients.py`](fooodie/ingredients.py), [`ingredients_en.py`](fooodie/ingredients_en.py),
+[`ingredients_world.py`](fooodie/ingredients_world.py)) und schreibt Einheiten, Packungen und Abteilungen in dieser Sprache.
+Zeilen in anderen Sprachen schreibt die KI einmal in die Sprache der Liste um. Das Zusammenrechnen klappt am besten mit
+metrischen Einheiten.
+
+### Online-Demo
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) veröffentlicht bei jedem Push auf `main` eine Demo auf GitHub
+Pages. Sie nutzt die unveränderten [`panel.html`](fooodie/panel.html) und [`card.js`](fooodie/card.js) mit einer
+Nachbildung ([`demo/mock.js`](demo/mock.js)), die die API im Browser beantwortet – kein Home Assistant, kein Netz, nichts
+wird gespeichert. Die ausgedachte Familie und die Rezepte stehen in [`demo/recipes.json`](demo/recipes.json); die Bilder
+zeichnet [`tools/demo.py`](tools/demo.py), das außerdem einmal die echte App auf einer temporären Datenbank laufen lässt,
+um Rezeptdetails, Filter, Vorrat und Einkaufsliste zu berechnen. Lokal bauen und ansehen:
+```bash
+python tools/demo.py build _site
+python -m http.server -d _site 8000     # then open http://localhost:8000 (?lang=de for German)
+```
+
+### Fertig gebaute Images
+[`.github/workflows/images.yml`](.github/workflows/images.yml) baut das Image für amd64 und aarch64 bei jedem Push auf
+`main`, der `fooodie/` berührt, und veröffentlicht es als `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (Pull-Requests
+bauen nur). [`config.yaml`](fooodie/config.yaml) verweist Home Assistant darauf (`image:`), Installieren und Aktualisieren
+ist also ein Download statt eines Baus auf dem Gerät. Eine veröffentlichte Version wird nie überschrieben: Für ein neues
+Image `version` in [`config.yaml`](fooodie/config.yaml) erhöhen und die Erhöhung erst mergen, wenn der Code fertig ist.
+Direkt nach so einem Merge kann das Update für die paar Minuten, die der Bau dauert, fehlschlagen. Um eine lokale Kopie
+unter `/addons` zu testen, dort die Zeile `image:` entfernen, dann baut Home Assistant aus dem Dockerfile.
+Die Images sind mit Cosign signiert (schlüssellos, GitHub OIDC). Die Sicherheitsbewertung von Home Assistant zählt das
+heute nicht.
+
+## Lizenz
+Copyright (c) 2026 bannanenbaer (https://github.com/bannanenbaer/fooodie)
+
+Ab dem nächsten Release nach 0.8.0 ist Fooodie freie Software unter der
+[GNU Affero General Public License v3.0 oder neuer](LICENSE) (AGPL-3.0-or-later). Wer Fooodie oder eine geänderte Fassung
+weitergibt oder eine geänderte Fassung als Dienst über ein Netzwerk anbietet, muss den vollständigen Quellcode unter
+derselben Lizenz zugänglich machen.
+
+Versionen bis einschließlich 0.8.0 (und ihre veröffentlichten Images) bleiben unter der PolyForm Noncommercial License 1.0.0.
+
+<sub>Diese Übersetzung dient der Information; maßgeblich sind die englische [README](README.md) und der Text der [Lizenz](LICENSE).</sub>

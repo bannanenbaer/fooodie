@@ -298,6 +298,18 @@ class Remember(Base):
         self.assertEqual(self.as_device(A, "/api/remember")[1], {"welcome": True})
         self.assertEqual(self.as_device(B, "/api/remember")[1], {})
 
+    def test_whats_new_for_admins_in_their_language(self):
+        # admins in the sidebar get the newest changelog entry in the language of the request; others are refused
+        code, n = self.ingress(A, "/api/news", headers={"X-Language": "de"})
+        self.assertEqual((code, n["language"]), (200, "de"))
+        self.assertRegex(n["version"], r"^\d+\.\d+\.\d+$")
+        self.assertTrue(n["items"])
+        self.assertEqual(self.ingress(A, "/api/news", headers={"X-Language": "en"})[1]["version"], n["version"])
+        self.assertEqual(self.ingress(B, "/api/news", admin=False)[0], 400)
+        self.assertEqual(self.as_device(A, "/api/news")[0], 400)
+        self.assertEqual(self.as_device(A, "/api/remember", {"name": "news_seen", "value": n["version"]})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/remember")[1], {"news_seen": n["version"]})
+
 
 class Settings(Base):
     def test_activities(self):

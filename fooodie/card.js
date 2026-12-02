@@ -459,6 +459,7 @@ Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste 
 Object.assign(FOOODIE_DE, {"Found in Home Assistant: {0} – pick one to use it.": "In Home Assistant gefunden: {0} – zum Benutzen eine auswählen.", "AI provider": "KI-Anbieter", "Own server": "Eigener Server", "OpenAI-compatible": "OpenAI-kompatibel", "Ask earlier": "Früher fragen", "Ask later": "Später fragen", "Remove provider": "Anbieter entfernen", "Address, e.g. ": "Adresse, z. B. ", "Model, e.g. ": "Modell, z. B. ", "Model name": "Modellname", "API key": "API-Schlüssel", "API key (if needed)": "API-Schlüssel (falls nötig)", "No own providers – Fooodie uses the AI from Home Assistant above.": "Keine eigenen Anbieter – Fooodie nutzt die KI aus Home Assistant oben.", "＋ Add provider": "＋ Anbieter hinzufügen", "Ollama": "Ollama", "Google Gemini": "Google Gemini", "Anthropic Claude": "Anthropic Claude", "OpenAI": "OpenAI", "OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)": "OpenAI-kompatibel (OpenRouter, LM Studio, LocalAI …)"});
 Object.assign(FOOODIE_DE, {"Close": "Schließen", "Minimize": "Minimieren", "Help": "Hilfe", "{0} plans and votes": "{0} plant und stimmt ab"});
 Object.assign(FOOODIE_DE, {"Less": "Weniger", "More": "Mehr", "Earlier": "Früher", "– none –": "– keine –", "Other entity (type in) …": "Andere Entität (eintippen) …", "Loading …": "Wird geladen …"});
+Object.assign(FOOODIE_DE, {"New in Fooodie {0}": "Neu in Fooodie {0}", "📰 What's new": "📰 Was ist neu", "Nothing to show.": "Nichts anzuzeigen.", "Got it": "Alles klar"});
 Object.assign(FOOODIE_DE, {"Welcome to Fooodie": "Willkommen bei Fooodie", "Do you have food allergies or intolerances? Fooodie then never plans dishes with them and highlights them for you in recipes. Only you see this list; it is stored encrypted.": "Hast du Lebensmittel-Allergien oder Unverträglichkeiten? Dann plant Fooodie nie Gerichte damit und markiert sie dir in Rezepten. Nur du siehst diese Liste, sie wird verschlüsselt gespeichert.", "Common allergies – tap to add:": "Häufige Allergien – antippen zum Hinzufügen:", "Other allergy, e.g. kiwi": "Andere Allergie, z. B. Kiwi", "Your allergies:": "Deine Allergien:", "You can change this any time in the menu under “🥜 My allergies & preferences” – also what you don't like.": "Du kannst das jederzeit im Menü unter „🥜 Meine Allergien & Vorlieben“ ändern – auch, was du nicht magst.", "✓ Done": "✓ Fertig", "I have no allergies": "Ich habe keine Allergien", "nuts": "Nüsse", "peanuts": "Erdnüsse", "gluten": "Gluten", "milk": "Milch", "eggs": "Eier", "fish": "Fisch", "shellfish": "Schalentiere", "soy": "Soja", "celery": "Sellerie", "mustard": "Senf", "sesame": "Sesam"});
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
@@ -760,7 +761,7 @@ class AppleFooodieCard extends HTMLElement {
         this._show("setup");
         return;
       }
-      this._welcomeCheck();
+      this._welcomeCheck().then(() => this._newsCheck());
       this._deviceConfirm();
       this._swipeCheck();
       return;
@@ -3030,6 +3031,21 @@ class AppleFooodieCard extends HTMLElement {
     this._show("welcome");
   }
 
+  // After an update: admins see once what is new in this version, in their language (sidebar only)
+  async _newsCheck() {
+    if (!this._c.direct || !this._status || !this._status.configure || this._newsShown) return;
+    await this._rememberLoad();
+    const s = window.__fooodieRemembered;
+    if (!s || this.shadowRoot.querySelector(".level .dialog")) return;
+    let n = null;
+    try { n = await this._api("news"); } catch (e) { return; }
+    if (!n || !n.version || s.news_seen === n.version) return;
+    this._newsShown = true;
+    if (this._setupShown) { this._mem("news_seen", n.version); return; }      // a new installation: nothing is new yet
+    this._news = n;
+    this._show("news");
+  }
+
   async _myPreferences(fresh) {
     if (!this._c.direct) { this._vl = []; return []; }                // only in the sidebar – there it is certain who you are
     if (!this._vl || fresh) { try { this._vl = (await this._api("preferences")).owned; } catch (e) { this._vl = []; } }
@@ -3340,6 +3356,31 @@ AppleFooodieCard.prototype._f_welcome = async function () {
   f.append(end);
 };
 
+// What's new in this version (admins): the newest changelog entry in the person's language; **bold** and `code` only
+function fooodieInline(el, text) {
+  for (const part of String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+    if (!part) continue;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) { const b = document.createElement("b"); b.textContent = part.slice(2, -2); el.append(b); }
+    else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) { const c = document.createElement("code"); c.textContent = part.slice(1, -1); el.append(c); }
+    else el.append(document.createTextNode(part));
+  }
+  return el;
+}
+AppleFooodieCard.prototype._f_news = async function () {
+  let n = this._news;
+  if (!n) { try { n = await this._api("news"); } catch (e) { n = null; } }
+  const f = this._window(n && n.version ? T("New in Fooodie {0}", n.version) : T("📰 What's new"));
+  if (!n || !n.version) { f.append(this._el("div", "small", T("Nothing to show."))); return; }
+  this._mem("news_seen", n.version);
+  if (n.title) f.append(this._el("h4", null, n.title));
+  const list = document.createElement("ul"); list.className = "news";
+  for (const item of n.items || []) list.append(fooodieInline(document.createElement("li"), item));
+  f.append(list);
+  const end = this._el("div", "row bottom");
+  end.append(this._button(T("Got it"), () => this._to(), "button blue"));
+  f.append(end);
+};
+
 // duplicate recipes (admins): look at pairs and merge them – plan, notes, stars move along
 AppleFooodieCard.prototype._f_duplicates = async function () {
   const f = this._window(T("Duplicate recipes"));
@@ -3583,7 +3624,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     if (k === "Tools") {
       const wz = this._el("div", "row");
       wz.append(this._button(T("🏷 Manage filters"), () => this._show("filter"), "button"), this._button(T("🔁 Find duplicate recipes"), () => this._show("duplicates"), "button"),
-        this._button(T("🔑 API keys"), () => this._show("key"), "button"), this._button(T("🧭 Run the setup again"), () => this._show("setup"), "button"));
+        this._button(T("🔑 API keys"), () => this._show("key"), "button"), this._button(T("🧭 Run the setup again"), () => this._show("setup"), "button"),
+        this._button(T("📰 What's new"), () => { this._news = null; this._show("news"); }, "button"));
       content.append(wz);
     }
   };

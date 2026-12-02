@@ -1,0 +1,98 @@
+# Journal des modifications
+
+[English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
+
+## 0.9.0 – aussi en intégration Home Assistant (HACS), nouveaux réglages, accueil allergies
+- **Aussi disponible en intégration via HACS** – pour Home Assistant Container et Core, où les apps ne sont pas disponibles. Même panneau, même carte et mêmes fonctions ; la personne est prise de la connexion Home Assistant. Quelques fonctions n'existent que dans l'app (navigateur d'import, reconnaissance de texte sans IA, stockage réseau, port direct) ; les réglages le signalent. Utilise soit l'app, soit l'intégration, pas les deux (l'intégration avertit si l'app tourne sur le même Home Assistant).
+- **Accueil allergies :** la première fois qu'une personne ouvre Fooodie, il demande une fois les allergies et intolérances (les plus courantes en un geste). Mémorisé par personne, donc pas de nouvelle question sur un autre appareil ; les personnes qui ont déjà saisi des allergies ne sont pas interrogées.
+- **Les réglages ont partout le même aspect :** une fenêtre de taille fixe, le libellé à gauche et le contrôle à droite, des listes déroulantes au style de Fooodie avec prise en charge du clavier et des lecteurs d'écran, des boutons −/＋ pour les nombres et les heures. La TV, « allumer la TV avec » et le script d'impression se choisissent par leur nom dans Home Assistant. Sur les grands écrans, toutes les catégories sont visibles d'un coup.
+- **Nouveautés :** après une mise à jour, les administrateurs voient une fois ce qui est nouveau, dans leur langue. À rouvrir sous ⚙ Réglages → Outils → 📰 Nouveautés. Le README et ce journal sont disponibles dans les six langues intégrées.
+- L'import de recettes et l'aperçu des courses affichent de nouveau leur progression dans ta langue.
+- Les listes déroulantes ouvertes (par ex. le classement des recettes) utilisent les couleurs de ton thème Home Assistant.
+- Interne : l'API est passée dans `api.py`, partagée par l'app et l'intégration ; la démo en ligne peut ouvrir les réglages ; Pillow 13 aussi dans les tests de l'intégration. Aucun changement de comportement.
+
+## 0.8.2 – les cartes du tableau de bord confirment leur appareil sans jeton de connexion
+- La carte du tableau de bord n'envoie plus le jeton de connexion Home Assistant du navigateur. Elle envoie une valeur aléatoire à usage unique (192 bits, valable une minute, utilisée une fois) avec son appel `rest_command.fooodie_post` ; Home Assistant enregistre quelle personne connectée a fait cet appel de service, et Fooodie le lit dans l'événement `call_service` via sa propre connexion au Supervisor. Seuls comptent les appels directs d'une personne (pas d'automatisations ni de scripts, pas de contexte parent). Sans l'événement, la carte n'est pas confirmée : il n'y a pas de solution de repli. Fooodie ne se connecte plus du tout à `homeassistant:8123`, il n'y a donc plus de connexion avec un certificat non vérifié.
+- Tests : environ 190 nouveaux tests pour les points d'accès HTTP (qui peut faire quoi : appareil confirmé, clé API, barre latérale, Home Assistant lui-même), les tâches de fond, le navigateur d'import, les fournisseurs d'IA, la lecture de PDF/photos, l'assistant vocal, les traductions, la planification, le garde-manger, les filtres, les ingrédients, la migration des données, Mealie, les rappels et le client WebSocket de Home Assistant. Couverture de test 97,7 % des lignes et 93,5 % des branches ; la CI échoue sous 95 % / 85 %.
+- Linter plus strict : ruff vérifie désormais aussi les avertissements pycodestyle, bugbear, builtins, comprehensions et les règles bandit (sécurité) ; tous les points corrigés (exceptions chaînées avec `raise … from`, pas de builtins masqués, lignes plus courtes). Les rares exceptions voulues sont expliquées dans `ruff.toml`. Aucun changement de comportement.
+- Construction reproductible de l'image : paquets Ubuntu issus d'un instantané d'archive fixe (amd64), horodatages tirés de `SOURCE_DATE_EPOCH`, aucune trace de construction dans l'image. Un nouveau workflow construit l'image deux fois et vérifie que les digests sont identiques (docs/reproducible-build.md, avec les limites sur aarch64). L'app elle-même ne change pas.
+
+## 0.8.1 – mises à jour de sécurité
+- Pillow 13.0.0 (corrige toutes les vulnérabilités connues de Pillow ; la 12.x reste concernée). Pillow 13 nécessite Python 3.11 ou plus récent, l'app est donc maintenant construite sur l'image Playwright pour Ubuntu 24.04 (Python 3.12) au lieu de 22.04 (Python 3.10). Playwright reste en 1.65.3.
+
+## 0.8.0 – tout en anglais
+- **Important : les clés API doivent être recréées.** Les clés API et d'appareil sont maintenant stockées sous forme de hachages PBKDF2 (200 000 itérations, poivre aléatoire commun à l'app dans `/data/key_pepper`) au lieu de SHA-256. Les anciens hachages ne peuvent pas être convertis : les clés API existantes sont marquées « non valide depuis 0.8.0, à recréer » (un administrateur en crée de nouvelles sous ⚙ Réglages → Outils → Clés API et supprime les anciennes entrées) ; les cartes du tableau de bord reçoivent automatiquement une nouvelle clé d'appareil via la connexion Home Assistant.
+- Le code, les commentaires, les noms de fichiers, les tables et colonnes de la base de données, les noms des réglages, les chemins de l'API et les champs JSON sont maintenant en anglais (par ex. `essen.py` -> `server.py`, `karte.js` -> `card.js`, `rezepte` -> `recipes`, `waehler` -> `voters`, `/api/rezept/<id>` -> `/api/recipe/<id>`).
+- Les données existantes sont reprises au premier démarrage : la base de données (une copie reste sous `/data/fooodie.db.before-0.8.0` ; rien n'est supprimé), les réglages (y compris les anciens noms des options du Supervisor), les images, les traductions, la clé de chiffrement, les phrases de l'assistant vocal et les sauvegardes sur le stockage réseau. Les cartes du tableau de bord gardent leur configuration (`groesse`, `tage` …) et les appareils restent confirmés.
+- `rest_command` : les variables s'appellent maintenant `path` et `data` (README). Les anciens noms `pfad` et `daten` fonctionnent toujours – la carte et l'assistant vocal envoient les deux.
+- L'automatisation de l'assistant vocal est réécrite à chaque démarrage tant que l'assistant vocal est activé.
+- Les scripts et automatisations utilisant les anciens chemins de l'API pour les codes-barres, la liste de courses et l'import groupé fonctionnent toujours.
+- Les jours de la semaine sont enregistrés sous la forme Mon … Sun.
+
+## 0.7.0 – fournisseurs d'IA, serveur d'images propre, réglages uniquement dans l'app, sécurité
+- Assistant vocal (Réglages → Langue → Assistant vocal) : Fooodie crée lui-même l'automatisation « Fooodie – voice assistant » dans Home Assistant et répond dans la langue que tu parles – anglais, allemand, espagnol, français, néerlandais et italien intégrés ; pour les langues traduites par IA, l'IA écrit les phrases et les mots des jours (vérifiés avant usage). « Qu'est-ce qu'on mange aujourd'hui/vendredi ? », « Lis-moi le planning des repas », « De quoi ai-je besoin pour les lasagnes ? », cuisiner à la voix (« lance le mode cuisine », « étape suivante », « étape précédente », « répète l'étape »), « Ajoute les ingrédients de demain à la liste de courses », « Est-ce qu'il reste du riz ? », « Prévois des lasagnes pour samedi », « Vendredi je veux autre chose », « Je vote pour/contre … ». Une enceinte compte comme le foyer (peut proposer, échanger et remplir la liste de courses, ne vote jamais) ; vote seulement quand Home Assistant connaît la personne. Fooodie lit la personne dans l'exécution même de l'automatisation et ne répond qu'aux demandes issues d'une vraie exécution.
+- Les cartes du tableau de bord confirment elles-mêmes l'appareil avec la connexion Home Assistant (Home Assistant dit à Fooodie à qui appartient la connexion ; elle n'est pas stockée, les tentatives ratées sont ralenties) – personne n'a besoin d'ouvrir d'abord la barre latérale.
+- 🌐 Traduire une recette dans ta langue (éditeur de recettes ; les recettes importées ou affichées dans une autre langue le proposent). L'IA remplit le titre, les ingrédients et les étapes ; rien n'est enregistré avant que tu appuies sur Enregistrer. Les quantités et le nombre de lignes doivent rester identiques.
+- Le bouton de langue affiche la langue actuelle et ouvre une liste de toutes les langues.
+- Les réglages sont uniquement dans Fooodie (⚙), plus en double dans Home Assistant (Apps → Fooodie → Configuration). Au premier démarrage, toutes les valeurs précédentes (y compris les clés) sont reprises.
+- Fournisseurs d'IA sous forme de liste : Ollama, Google Gemini, Anthropic Claude, OpenAI et tout service compatible OpenAI (OpenRouter, LM Studio, LocalAI …), chacun avec adresse/modèle/clé ; l'ordre est celui dans lequel ils sont interrogés. Les clés ne sont plus jamais affichées. L'IA déjà configurée dans Home Assistant figure avec une indication de celles qui ont été trouvées.
+- Images par IA : IA d'images dans Home Assistant, un fournisseur d'IA (OpenAI, Gemini), ton propre serveur d'images (Automatic1111/Forge, Fooocus-API ou compatible OpenAI) ou le service gratuit Pollinations.
+- Voter, noter et proposer depuis une carte du tableau de bord uniquement en tant que personne confirmée (ouvrir une fois Fooodie dans la barre latérale confirme l'appareil). Seuls les administrateurs peuvent déplacer les jours fixés. Le navigateur d'import tourne sans droits root dans son propre processus. CORS uniquement pour le Home Assistant local, limites de taille avant lecture, fichiers envoyés supprimés après l'import, titres de recettes venant du web sans liens dans les notifications, bibliothèque de codes-barres avec contrôle d'intégrité.
+- Modifications uniquement en tant que personne confirmée (barre latérale, clé API ou appareil confirmé) – un nom envoyé ne compte plus nulle part. Sans personne, Home Assistant peut seulement remplir/trier la liste de courses et enregistrer des codes-barres (automatisations). Avec « inscrits seulement », les cartes du tableau de bord sur des appareils non confirmés n'affichent que le planning et le vote. La barre latérale est maintenant ouverte à tous les utilisateurs (les réglages restent aux administrateurs de Home Assistant), pour que chacun puisse confirmer son appareil. Les clés API agissent uniquement au nom de la personne qui les crée.
+- Import et images : chaque redirection est vérifiée et seule l'adresse vérifiée est contactée (rien dans le réseau domestique, même via un nom redirigé), pas de WebSockets dans le navigateur d'import, images décodées en taille réduite, PDF limités et tous les fichiers temporaires supprimés. Sur le port direct, uniquement les noms de serveur propres et du JSON de la page elle-même.
+- Limites contre la surcharge : quantités, dates, longueurs de listes, gros envois simultanés, envois en attente ; Mealie uniquement sur son propre serveur.
+- La traduction se fait par lots plus petits et utilise d'abord l'IA de Home Assistant.
+- L'espagnol, le français, le néerlandais et l'italien sont intégrés (sprachen/*.json, fonctionnent sans IA ; ils l'emportent sur une passe d'IA, les corrections de l'éditeur de traduction s'appliquent par-dessus). Le réglage de langue les propose directement.
+- Chaque traduction est vérifiée (marqueurs et emoji conservés, plus rien en anglais, bonne écriture, tutoiement, retours à la ligne, longueur) : une passe d'IA ne garde que les textes qui passent et redemande le reste ; l'éditeur de traduction affiche les remarques avec un filtre et « ✨ Retraduire les textes signalés ». Outil pour les langues intégrées : `werkzeuge/sprachen.py` (vérifier, combler les manques avec une IA ou à la main), exécuté aussi sur GitHub à chaque push.
+- Liste de courses en espagnol, français, néerlandais et italien : les ingrédients, les unités (« 2 cucharadas », « 3 gousses », « 1 blik », « 2 spicchi ») et les pluriels sont compris et additionnés ; unités, emballages et rayons sont écrits dans cette langue (avant, ils sortaient en anglais). L'IA réécrit les lignes dans une autre langue dans la langue de la liste.
+- Texte de rappel corrigé : « 1 dish » / « 3 dishes » (il était écrit « dishen »).
+- Restes d'allemand corrigés : noms des jours et « zweimal Fleisch » dans les remarques du planning, « zuletzt » sur les cartes de recettes ; les filtres changent de langue immédiatement.
+- Traductions : les espaces et retours à la ligne en bordure sont conservés (plus de mots collés), l'IA tutoie toujours et utilise les mêmes termes clés (traduits une fois et transmis à chaque lot) ; « 🔄 Tout retraduire » garde les textes modifiés à la main.
+- IA dans Home Assistant : une brève surcharge ou une limite par minute la met en pause une minute (pas une heure) ; les tâches urgentes l'attendent au lieu de se rabattre sur un modèle local lent.
+- Les pages qui bloquent avec HTTP 402 (par ex. Allrecipes) le disent maintenant au lieu de « page introuvable ».
+
+## 0.6.0 – configuration, langues, liste de courses internationale
+- Premier démarrage : une configuration guidée pour les administrateurs de Home Assistant – personnes (depuis Home Assistant), IA (avec test), liste de courses (n'importe quelle liste de tâches), recettes (Mealie, favori), stockage réseau, langue. Peut être relancée sous Réglages → Outils.
+- Réglages par catégories (Personnes, Planification, Vote, Rappels, Courses, IA, Import, Langue, Stockage et sécurité, Outils), enregistrés immédiatement. Seuls les administrateurs de Home Assistant peuvent les ouvrir (vérifié auprès de Home Assistant).
+- N'importe quelle langue : l'IA connectée traduit Fooodie dans la langue de Home Assistant ; un éditeur intégré corrige des textes isolés (conservés lors d'une nouvelle traduction). Le bouton EN/DE parcourt aussi les langues traduites.
+- La liste de courses comprend l'anglais : unités (lb, oz, tbsp, tsp, cup, clove, can, tin, bunch …), pluriels, synonymes (cilantro = coriander, beef mince = ground beef …), noms et rayons anglais, « 1 can chopped tomatoes (400 g each) ». Les lignes dans d'autres langues sont réécrites une fois par l'IA puis additionnées.
+- Le favori est passé de la fenêtre d'import à Réglages → Import et à la configuration.
+- Une liste de recettes vide affiche un accueil au lieu de « Rien trouvé » ; la recherche web propose des sites de recettes anglais au lieu de boutiques allemandes.
+
+## 0.5.0 – activités, images par IA, nouveau logo
+- Activités : des jours sans cuisine comme « 🍲 Restes » et « 🍽️ Restaurant » sont intégrés. Modifiables et extensibles dans les réglages (nom, icône), avec la fréquence à laquelle l'IA peut les planifier (jamais, environ une fois par mois, toutes les 2 semaines, 1 à 3 fois par semaine) et les jours autorisés. Le plan d'IA les répartit, jamais deux à la suite ; pour proposer, elles sont à un geste. Les recettes existantes nommées « Leftovers »/« Reste » sont reprises. Les activités n'arrivent jamais sur la liste de courses.
+- ✨ Image par IA en un clic pour les recettes sans photo : via une IA capable de générer des images dans Home Assistant ou le service gratuit Pollinations (ne reçoit que le nom du plat et les ingrédients principaux). Réglages → Fonctions → Images par IA.
+- Nouveau logo et nouvelle icône de l'app.
+- Design : pastilles d'état sur la photo plus lisibles, champ de lien d'import sans indication tronquée, flèches légendées, zones tactiles plus grandes sur téléphone.
+
+## 0.4.0 – réglages plus simples
+- Téléphones pour les rappels : les téléphones avec l'app Home Assistant sont listés ; il suffit de choisir une personne pour chacun.
+- « Délester le stockage » (avant NAS) : choisis dans une liste un stockage réseau configuré dans Home Assistant.
+- Section IA : adresse et modèle Ollama (choisi dans une liste dès qu'Ollama répond), clés Gemini et Claude (plus jamais affichées) et « IA de Home Assistant » : choisis une IA configurée dans HA (Google, OpenAI, Claude, Ollama …) – Fooodie l'utilise via HA et ne voit jamais les clés.
+- Écrire une recette : un champ par ingrédient (Entrée ajoute le suivant, ✕ le retire, coller plusieurs lignes les sépare) ; des indications pour les étapes.
+- Import depuis des pages sans données de recette : publicités, FAQ, mentions de boutique, liens vers d'autres recettes et récits ne sont plus pris pour des étapes.
+
+## 0.3.1
+- « Aujourd'hui » dans la grande carte et le panneau du jour s'affichait à la verticale – corrigé, sur grand écran comme sur téléphone.
+
+## 0.3.0 – passer de Mealie
+- Réglages → « Passer de Mealie » : copie toutes les recettes (ingrédients, étapes, portions, durée, image, source) d'un coup. Avec l'intégration Mealie dans Home Assistant, rien à saisir ; sinon l'adresse de Mealie et un jeton API (utilisé pour ce passage uniquement, jamais stocké). Relancer ignore les recettes déjà copiées ; Mealie reste inchangé.
+
+## 0.2.0 – Fooodie
+- L'app s'appelle maintenant **Fooodie** (slug `fooodie`, carte `custom:fooodie-card`).
+- Bouton EN/DE dans la barre d'outils : change la langue immédiatement, sans enregistrer ni recharger ; mémorisé par personne. L'option de langue des réglages s'applique aussi immédiatement.
+
+## 0.1.2 – menus
+- Planifier un menu complet par jour : « ＋ Entrée », « ＋ Accompagnement », « ＋ Dessert » sous le plat – une recette (les plus adaptées d'abord) ou du texte libre (« riz »). Une entrée et un dessert par jour, autant d'accompagnements que voulu ; affichés en petit dans la liste de la semaine.
+- La liste de courses inclut les ingrédients des plats ; les plats ajoutés plus tard arrivent quand même sur la liste la fois suivante.
+- Les boutons d'administration n'apparaissent que dans la barre latérale (les actions d'administration exigent une personne vérifiée).
+
+## 0.1.1 – corrections de sécurité
+- Actions d'administration uniquement avec une personne vérifiée (barre latérale via Ingress, ou une clé API) ; un nom envoyé par la carte du tableau de bord ne suffit pas.
+- Navigateur d'import : Chromium à jour (Playwright 1.65.2), pas d'accès aux adresses du réseau local, aucun identifiant dans son environnement. Images uniquement depuis des adresses http(s) publiques, au plus 15 Mo / 40 mégapixels.
+- Limites contre le déni de service : au plus 31 jours par planning/plan d'IA/vote/courses, limites de taille des recettes, mise en correspondance des étapes plus rapide, limite de taille des requêtes, au plus 3 aperçus de courses à la fois ; les imports plantés ne sont pas relancés après un redémarrage.
+- Contrôles de type à l'enregistrement des recettes, images PDF temporaires supprimées, marqueur de fichier interne dans le texte d'une recette refusé.
+
+## 0.1.0
+- Première version publique : anglais par défaut, allemand au choix (suit la langue de l'utilisateur Home Assistant).
+- Planning des repas avec vote, plan d'IA avec règles de variété, import de recettes (lien, texte, photo/PDF, favori), mode cuisine, liste de courses, garde-manger optionnel avec scan de codes-barres, notes, allergies/préférences chiffrées, rappels.

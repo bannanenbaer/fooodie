@@ -231,6 +231,7 @@
           if (p === "stock") return [200, clone(this.stock[l2])];
           if (p === "poll") return [200, this.cards(lang, q.get("who") || who)];
           if (p === "remember") return [200, clone(this.remembered)];
+          if (p === "news") return [200, { version: null, title: "", items: [], language: lang }];    // no "what's new" in the demo
           if (p === "settings") {           // the dialog as recorded at build time, changes only in memory
             const s = clone(rec.settings || { fields: [], values: {}, categories: [] });
             Object.assign(s.values, clone(this.settings));
