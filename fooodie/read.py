@@ -6,6 +6,8 @@
 
 Photos: Tesseract (German) after a short preparation (rotate by EXIF, greyscale, contrast, enlarge if needed).
 PDFs: embedded text first (pdftotext); if there is hardly any text (scan), the pages are rendered as images and recognised.
+Without these programs (Home Assistant integration) PDFs are read with pypdf (pure Python): the embedded text, and for
+scans the embedded page images, which then go to the image model of the AI – photos go to the AI directly.
 """
 import base64
 import glob
@@ -42,6 +44,12 @@ def _prepare(path, target):
     ImageOps.autocontrast(in_, cutoff=1).save(target)
 
 
+def ocr_available():
+    """Tesseract and the poppler tools come with the app image – the integration has none of them."""
+    import runtime
+    return not runtime.integration()
+
+
 def ocr_image(path):
     with tempfile.TemporaryDirectory() as t:
         png = os.path.join(t, "page.png")
@@ -51,6 +59,8 @@ def ocr_image(path):
 
 def pdf_text(path):
     """-> (text, page_images[]) – page images only for scanned PDFs (for the image model and the recipe picture)."""
+    if not ocr_available():
+        return _pdf_text_pure(path)
     text = _run(["pdftotext", "-layout", "-l", str(MAX_PAGES), path, "-"]).decode("utf-8", "replace")
     if len(text.strip()) >= 120:
         return text, []
@@ -72,7 +82,7 @@ def pdf_image(path):
     from PIL import Image
     folder = tempfile.mkdtemp(prefix="pdfimage_")
     try:
-        best = _pdf_image(path, folder, Image)
+        best = _pdf_image(path, folder, Image) if ocr_available() else _pdf_images_pure(path, folder, Image, best_only=True)
         if not best:
             return None
         fd, target = tempfile.mkstemp(prefix="pdf_photo_", suffix=".png")     # rescue it from the folder that is about to be deleted
@@ -124,3 +134,51 @@ def jpeg_b64(path, size=1600):
 def is_pdf(path):
     with open(path, "rb") as f:
         return f.read(5) == b"%PDF-"
+
+
+def _pdf_text_pure(path):
+    """Without poppler: text with pypdf; for scans (hardly any text) the embedded page images – the caller deletes them."""
+    import shutil
+
+    from PIL import Image
+    from pypdf import PdfReader
+    reader = PdfReader(path)
+    text = "\n\n".join((p.extract_text() or "") for p in reader.pages[:MAX_PAGES])
+    if len(text.strip()) >= 120:
+        return text, []
+    folder = tempfile.mkdtemp(prefix="pdf_")
+    try:
+        return "", _pdf_images_pure(path, folder, Image)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+
+def _pdf_images_pure(path, folder, Image, best_only=False):
+    """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
+    -> paths (largest per page), or with best_only the largest photo overall (or None)."""
+    from pypdf import PdfReader
+    res, best, area = [], None, 0
+    for n, page in enumerate(PdfReader(path).pages[:MAX_PAGES]):
+        page_best, page_area = None, 0
+        try:
+            items = list(page.images)[:20]
+        except Exception:  # noqa: BLE001 – broken image data: next page
+            continue
+        for i, img in enumerate(items):
+            try:
+                with Image.open(io.BytesIO(img.data)) as in_:
+                    w, h = in_.size
+                    if w * h > 40_000_000 or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
+                        continue
+                    target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
+                    in_.convert("RGB").save(target)
+            except Exception:  # noqa: BLE001
+                continue
+            if w * h > page_area:
+                page_best, page_area = target, w * h
+            if w * h > area:
+                best, area = target, w * h
+        if page_best:
+            res.append(page_best)
+    return best if best_only else res

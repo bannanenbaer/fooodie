@@ -2,7 +2,10 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
+"""Access to Home Assistant: through the Supervisor in the app (homeassistant_api: true), in-process in the integration.
+
+The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
+the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
 import json
 import re
 import time
@@ -10,6 +13,7 @@ import urllib.request
 import runtime
 
 URL = runtime.get("HA_URL", "http://supervisor/core/api")
+bridge = None
 
 
 def _token():
@@ -17,10 +21,12 @@ def _token():
 
 
 def available():
-    return bool(_token())
+    return bridge is not None or bool(_token())
 
 
 def _call(path, data=None, timeout=30):
+    if bridge is not None:
+        return bridge.call(path, data, timeout)
     req = urllib.request.Request(URL + path, json.dumps(data).encode() if data is not None else None,
                                  {"Authorization": "Bearer " + _token(), "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -42,6 +48,8 @@ def _version(text):
 
 def versions():
     """Fooodie and Home Assistant version for the “Report a bug” form – read once from the Supervisor, empty outside HA."""
+    if bridge is not None:
+        return {k: _version(v) for k, v in bridge.versions().items()}
     if available() and not _versions.get("version"):
         try:
             req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + _token()})

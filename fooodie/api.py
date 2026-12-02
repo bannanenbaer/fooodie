@@ -906,7 +906,7 @@ def _route(c, method, p, q, d, own=None):
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
-                "languages": translation.present()}
+                "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
     if p == "/plan":
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), who)
     if p == "/recipes":

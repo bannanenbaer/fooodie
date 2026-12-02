@@ -67,6 +67,8 @@ LIST = [
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
 _values = {}
+# Only the app has a network share (/share), a direct port and a Supervisor – the integration leaves these out
+APP_ONLY = {"nas_folder", "nas_mode", "nas_from_mb", "home_network_write"}
 
 
 def _set_env(key, value):
@@ -168,6 +170,8 @@ _SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": 
 def all():  # noqa: A001 – module API, always called as settings.all()
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
+        if k in APP_ONLY and runtime.integration():
+            continue
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
              "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
         if t in _SOURCES:
@@ -197,7 +201,7 @@ def all():  # noqa: A001 – module API, always called as settings.all()
 
 
 def _check(k, v):
-    entry = next((x for x in LIST if x[0] == k), None)
+    entry = next((x for x in LIST if x[0] == k and not (k in APP_ONLY and runtime.integration())), None)
     if not entry:
         raise ValueError(_('Unknown setting: %s') % k)
     _x, field_type, _x, _x, text, a, _x = entry
