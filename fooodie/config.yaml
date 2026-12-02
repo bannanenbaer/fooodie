@@ -9,8 +9,6 @@ image: "ghcr.io/bannanenbaer/{arch}-fooodie"
 arch:
   - amd64
   - aarch64
-startup: application
-boot: auto
 init: false
 # Sidebar panel via Ingress (works over https / Nabu Casa too)
 ingress: true
@@ -31,5 +29,3 @@ ports:
 ports_description:
   8098/tcp: Fooodie API in the home network (optional)
 # Settings live in the app (Fooodie → ⚙ Settings), not here – they were moved on the first start of 0.6.0.
-options: {}
-schema: {}
