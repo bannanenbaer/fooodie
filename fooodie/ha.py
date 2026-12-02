@@ -4,16 +4,16 @@
 
 """Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
 import json
-import os
 import re
 import time
 import urllib.request
+import runtime
 
-URL = os.environ.get("HA_URL", "http://supervisor/core/api")
+URL = runtime.get("HA_URL", "http://supervisor/core/api")
 
 
 def _token():
-    return os.environ.get("SUPERVISOR_TOKEN", "")
+    return runtime.get("SUPERVISOR_TOKEN", "")
 
 
 def available():

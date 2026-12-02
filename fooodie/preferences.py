@@ -17,8 +17,9 @@ import time
 import db as db
 import ingredients
 from i18n import _
+import runtime
 
-KEY = os.environ.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")
+KEY = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")
 KINDS = ("allergy", "dislike")
 
 

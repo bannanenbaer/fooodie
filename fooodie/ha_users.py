@@ -17,8 +17,9 @@ import time
 import urllib.parse
 
 import ha
+import runtime
 
-URL = os.environ.get("HA_WS", "http://supervisor/core/websocket")
+URL = runtime.get("HA_WS", "http://supervisor/core/websocket")
 _cache = {"ts": 0.0, "user": None}
 _lock = threading.Lock()
 

@@ -15,8 +15,9 @@ import urllib.parse
 
 import ai
 from i18n import _
+import runtime
 
-IMAGES = os.environ.get("FOOODIE_IMAGES", "/data/images")
+IMAGES = runtime.get("FOOODIE_IMAGES", "/data/images")
 
 try:      # do not unpack huge pictures (decompression bomb)
     from PIL import Image as _Image
@@ -28,7 +29,7 @@ except ImportError:
 # ---------------------------------------------------------------- pictures on the NAS if needed (setting nas_folder)
 def nas_images():
     """Picture folder on the NAS or None (not set, or the share is not there right now)."""
-    n = (os.environ.get("FOOODIE_NAS") or "").strip()
+    n = (runtime.get("FOOODIE_NAS") or "").strip()
     return os.path.join(n, "images") if n and os.path.isdir(n) else None
 
 
@@ -41,10 +42,10 @@ def free_mb(path):
 
 
 def nas_needed():
-    mode = os.environ.get("FOOODIE_NAS_MODE", "if_full")
+    mode = runtime.get("FOOODIE_NAS_MODE", "if_full")
     if not nas_images() or mode == "never":
         return False
-    return mode == "always" or free_mb(os.path.dirname(IMAGES) or "/") < int(os.environ.get("FOOODIE_NAS_FROM_MB") or 1024)
+    return mode == "always" or free_mb(os.path.dirname(IMAGES) or "/") < int(runtime.get("FOOODIE_NAS_FROM_MB") or 1024)
 
 
 def write_folder():
@@ -507,7 +508,7 @@ def _as_json(js, with_argument=False):
 
 def _separated():
     """In the container the app runs as root – the browser for foreign pages must not: its own process as pwuser."""
-    if os.name != "posix" or os.environ.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
+    if os.name != "posix" or runtime.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
         return False
     try:
         import pwd

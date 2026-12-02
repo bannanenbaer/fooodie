@@ -15,8 +15,9 @@ import os
 import secrets
 import threading
 import time
+import runtime
 
-PEPPER_PATH = os.environ.get("FOOODIE_KEY_PEPPER", "/data/key_pepper")
+PEPPER_PATH = runtime.get("FOOODIE_KEY_PEPPER", "/data/key_pepper")
 ITERATIONS = 200_000
 LENGTH = 48                    # 96 hex characters – old SHA-256 hashes (0.7.0) have 64, so they can never match
 CACHE_SIZE = 256
@@ -41,7 +42,7 @@ def _load_pepper():
     except OSError:
         pass
     p = secrets.token_bytes(32)
-    if not (os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("FOOODIE_KEY_PEPPER")):
+    if not (runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER")):
         _pepper = p                    # tests/development on a PC: never write into a local /data
         return _pepper
     try:

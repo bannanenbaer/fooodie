@@ -27,6 +27,7 @@ import i18n
 import plan
 import db as db
 from i18n import _
+import runtime
 
 AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
@@ -273,7 +274,7 @@ def step(device, how):
 def pantry_question(ingredient):
     import pantry
     import ingredients as Z
-    if os.environ.get("FOOODIE_PANTRY") != "true":
+    if runtime.get("FOOODIE_PANTRY") != "true":
         return _("The pantry is switched off in Fooodie.")
     t = _flat(ingredient)
     if not t:
@@ -552,7 +553,7 @@ def setup(on=True, ai=True):
                 setup(True, ai=False)
             finally:
                 _state["running"] = False
-        threading.Thread(target=go, daemon=True).start()
+        runtime.spawn(go)
     return dict(_state)
 
 
