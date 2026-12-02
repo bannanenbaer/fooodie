@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""What's new: the changelog entry of the newest version in the person's language.
+
+Admins see it once after an update. The English changelog is CHANGELOG.md (Home Assistant shows that one on the app's
+page); the translations live in changelog/<code>.md. A language without its own file gets the English text.
+"""
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_VERSION = re.compile(r"^## (\d+\.\d+\.\d+)(?:\s+[–-]\s+(.*))?$")
+
+
+def _file(language):
+    """-> (path, language actually used)."""
+    if language and language != "en" and re.match(r"^[a-z]{2,3}$", language):
+        p = os.path.join(HERE, "changelog", language + ".md")
+        if os.path.isfile(p):
+            return p, language
+    return os.path.join(HERE, "CHANGELOG.md"), "en"
+
+
+def latest(language=None):
+    """The first numbered version in the changelog -> {version, title, items, language}; items are short Markdown
+    (only **bold** and `code`). "## Unreleased" and other headings without a version number are skipped."""
+    path, used = _file(language)
+    out = {"version": None, "title": "", "items": [], "language": used}
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return out
+    inside = False
+    for line in lines:
+        m = _VERSION.match(line)
+        if line.startswith("## "):
+            if inside:
+                break
+            if m:
+                inside = True
+                out["version"], out["title"] = m.group(1), (m.group(2) or "").strip()
+            continue
+        if not inside or not line.strip():
+            continue
+        if line.startswith("- "):
+            out["items"].append(line[2:].strip())
+        elif out["items"] and line.startswith(" "):
+            out["items"][-1] += " " + line.strip()          # continuation line of the same item
+    return out

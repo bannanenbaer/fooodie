@@ -1,5 +1,7 @@
 # Changelog
 
+**English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
+
 ## 0.9.0 – also as a Home Assistant integration (HACS), new settings, allergy welcome
 - **Also available as an integration through HACS** – for Home Assistant Container and Core, where apps are not
   available. Same panel, card and features; the person is taken from the Home Assistant login. A few things only the app
@@ -11,6 +13,8 @@
 - **Settings look the same everywhere:** a fixed-size dialog, label on the left and control on the right, drop-down lists
   in Fooodie's style with keyboard and screen reader support, −/＋ buttons for numbers and times. TV, “switch the TV on
   with” and the print script are picked by their name in Home Assistant. On wide screens all categories are visible at once.
+- **What's new:** after an update, admins see once what is new – in their language. It can be opened again under
+  ⚙ Settings → Tools → 📰 What's new. The README and this changelog are available in all six built-in languages.
 - Recipe import and the shopping preview show their progress in your language again.
 - Opened drop-down lists (e.g. the recipe classification) use the colours of your Home Assistant theme.
 - Internal: the API moved into `api.py`, shared by app and integration; the online demo can open the settings; Pillow 13

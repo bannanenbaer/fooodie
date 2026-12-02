@@ -81,6 +81,8 @@ def build(target=INTEGRATION):
     _write(os.path.join(core, "__init__.py"), header + '\n"""The shared Fooodie core, bundled from fooodie/ by tools/integration_build.py."""\n')
     shutil.copyfile(os.path.join(APP, "de.json"), os.path.join(core, "de.json"))
     shutil.copytree(os.path.join(APP, "languages"), os.path.join(core, "languages"))
+    shutil.copyfile(os.path.join(APP, "CHANGELOG.md"), os.path.join(core, "CHANGELOG.md"))      # what's new (news.py)
+    shutil.copytree(os.path.join(APP, "changelog"), os.path.join(core, "changelog"))
     os.makedirs(www, exist_ok=True)
     for f in WWW:
         shutil.copyfile(os.path.join(APP, f), os.path.join(www, f))

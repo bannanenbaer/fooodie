@@ -36,6 +36,7 @@ import ingredients
 import learning
 import mealie
 import net
+import news
 import pantry
 import plan
 import preferences
@@ -52,7 +53,7 @@ from i18n import _
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
-                "welcome")   # what /remember may store per person
+                "welcome", "news_seen")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -910,6 +911,10 @@ def _route(c, method, p, q, d, own=None):
         return {"who": c.sidebar_who}
     if p == "/about":
         return ha.versions()
+    if p == "/news":
+        # what's new in this version, in the person's language – shown to admins once after an update
+        configure_check(c)
+        return news.latest(i18n.language())
     if p in ("", "/status"):
         return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                 "access": plan.access(c.sidebar_who) if c.sidebar_who else None, "days": int(runtime.get("FOOODIE_DAYS", "7")),

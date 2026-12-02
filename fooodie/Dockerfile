@@ -33,5 +33,7 @@ RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then \
 WORKDIR /app
 COPY *.py card.js panel.html de.json /app/
 COPY languages /app/languages
+COPY CHANGELOG.md /app/CHANGELOG.md
+COPY changelog /app/changelog
 EXPOSE 8098
 CMD ["python3", "-u", "/app/server.py"]
