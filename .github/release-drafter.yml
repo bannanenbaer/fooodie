@@ -1,0 +1,21 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+categories:
+  - title: "New"
+    labels: ["feature", "enhancement"]
+  - title: "Fixes"
+    labels: ["fix", "bug"]
+  - title: "Security"
+    labels: ["security"]
+  - title: "Dependencies"
+    labels: ["dependencies"]
+change-template: "- $TITLE (#$NUMBER)"
+no-changes-template: "- No changes"
+version-resolver:
+  major:
+    labels: ["major"]
+  minor:
+    labels: ["feature", "enhancement"]
+  default: patch
+template: |
+  $CHANGES

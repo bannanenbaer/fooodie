@@ -1,0 +1,17 @@
+# Suggests updates as pull requests (they only merge once the checks are green).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: ["dependencies"]
+
+  - package-ecosystem: docker
+    directory: /fooodie
+    schedule:
+      interval: weekly
+    labels: ["dependencies"]
