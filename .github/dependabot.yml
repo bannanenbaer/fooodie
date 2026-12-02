@@ -15,3 +15,16 @@ updates:
     schedule:
       interval: weekly
     labels: ["dependencies"]
+
+  # Python packages (fixed versions with checksums). A Playwright update only builds once it matches the base image.
+  - package-ecosystem: pip
+    directories:
+      - /fooodie
+      - /tools
+      - /fuzz
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+    labels: ["dependencies"]
