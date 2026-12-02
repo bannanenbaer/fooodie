@@ -1,4 +1,4 @@
-"""Zugriff auf Home Assistant über den Supervisor (nur in der HA-App, homeassistant_api: true)."""
+"""Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
 import json
 import os
 import time
@@ -11,65 +11,65 @@ def _token():
     return os.environ.get("SUPERVISOR_TOKEN", "")
 
 
-def verfuegbar():
+def available():
     return bool(_token())
 
 
-def _ruf(pfad, daten=None, timeout=30):
-    req = urllib.request.Request(URL + pfad, json.dumps(daten).encode() if daten is not None else None,
+def _call(path, data=None, timeout=30):
+    req = urllib.request.Request(URL + path, json.dumps(data).encode() if data is not None else None,
                                  {"Authorization": "Bearer " + _token(), "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         b = r.read().decode()
     return json.loads(b) if b else None
 
 
-def dienst(domain, service, daten=None, antwort=False):
-    return _ruf("/services/%s/%s%s" % (domain, service, "?return_response" if antwort else ""), daten or {})
+def call_service(domain, service, data=None, answer=False):
+    return _call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
 
 
-def zustand(entity_id):
+def state(entity_id):
     try:
-        return _ruf("/states/" + entity_id)
+        return _call("/states/" + entity_id)
     except Exception:  # noqa: BLE001
         return None
 
 
-def einkaufsliste_neu(entity, liste):
+def shopping_list_new(entity, items):
     """Replace the open items of the HA to-do list with `liste(open_texts)` (completed items stay)."""
-    r = dienst("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, antwort=True)
-    offen = (r.get("service_response") or {}).get(entity, {}).get("items", [])
-    import einkauf
-    alt = dict(einkauf.fuer_gemerkt())                      # „für …“ der Einträge, die schon drauf sind, nicht verlieren
-    alt.update({e["summary"]: e.get("description") for e in offen if e.get("description")})
-    z = zustand(entity) or {}
-    kann_beschreibung = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
-    neu = liste([e["summary"] for e in offen])
+    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+    pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
+    import shopping
+    old = dict(shopping.for_remembered())                      # do not lose the “for …” of entries that are already on it
+    old.update({e["summary"]: e.get("description") for e in pending if e.get("description")})
+    z = state(entity) or {}
+    can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
+    new = items([e["summary"] for e in pending])
     try:
-        if offen:
-            dienst("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in offen]})
-        for t in neu["liste"]:
+        if pending:
+            call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
+        for t in new["items"]:
             d = {"entity_id": entity, "item": t}
-            beschr = (neu.get("beschreibungen") or {}).get(t) or alt.get(t)
-            if beschr and kann_beschreibung:
-                d["description"] = beschr          # „für Kassler mit Sauerkraut“ – klein unter dem Eintrag (nur wenn die Liste das kann)
-            dienst("todo", "add_item", d)
-        # Für den Ausdruck merkt sich die App die Zuordnung selbst (die einfache HA-Einkaufsliste kann keine Beschreibung)
-        einkauf.fuer_merken({t: (neu.get("beschreibungen") or {}).get(t) or alt.get(t) for t in neu["liste"]
-                             if (neu.get("beschreibungen") or {}).get(t) or alt.get(t)})
+            desc = (new.get("descriptions") or {}).get(t) or old.get(t)
+            if desc and can_description:
+                d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
+            call_service("todo", "add_item", d)
+        # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
+        shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
+                             if (new.get("descriptions") or {}).get(t) or old.get(t)})
         time.sleep(2)
     finally:
         pass
-    return neu
+    return new
 
 
-def einkauf_abhaken(entity, zutat, name=None):
-    """Ersten offenen Eintrag, der zur Zutat passt, abhaken. -> abgehakter Text oder None."""
-    import zutaten
-    r = dienst("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, antwort=True)
-    offen = (r.get("service_response") or {}).get(entity, {}).get("items", [])
-    for e in offen:
-        teile = zutaten.zerlege(e["summary"])
-        if any(t["name"] == zutat for t in teile) or (name and e["summary"].lower() in name.lower()):
-            dienst("todo", "update_item", {"entity_id": entity, "item": e["uid"], "status": "completed"})
+def shopping_tick_off(entity, ingredient, name=None):
+    """Tick off the first open entry that matches the ingredient. -> ticked text or None."""
+    import ingredients
+    r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+    pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
+    for e in pending:
+        parts = ingredients.split(e["summary"])
+        if any(t["name"] == ingredient for t in parts) or (name and e["summary"].lower() in name.lower()):
+            call_service("todo", "update_item", {"entity_id": entity, "item": e["uid"], "status": "completed"})
             return e["summary"]
     return None

@@ -1,0 +1,170 @@
+"""SQLite database of the service (one file under /data)."""
+import json
+import os
+import sqlite3
+import threading
+import time
+
+import migrate
+
+PATH = os.environ.get("FOOODIE_DB", "/data/fooodie.db")
+_lock = threading.RLock()
+_con = None
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS recipes (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, source TEXT, image INTEGER DEFAULT 0, servings INTEGER,
+  minutes INTEGER, ingredients TEXT DEFAULT '[]', steps TEXT DEFAULT '[]',
+  status TEXT DEFAULT 'ok',            -- ok | preview | without_source | import_error
+  origin TEXT, hint TEXT, created REAL, mealie_slug TEXT
+);
+CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, stars INTEGER, ts REAL,
+                                        PRIMARY KEY (recipe_id, who, date));
+CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
+CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
+CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
+                                   text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
+CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,
+                                         frequency REAL DEFAULT 0, weekdays TEXT, position INTEGER);   -- leftovers, eating out …
+CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
+CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL
+);
+CREATE TABLE IF NOT EXISTS polls (
+  id INTEGER PRIMARY KEY, author TEXT, start TEXT, end_date TEXT, ts REAL
+);
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY, kind TEXT, author TEXT, start TEXT, end_date TEXT, ts REAL
+);
+CREATE TABLE IF NOT EXISTS suggestions (
+  id INTEGER PRIMARY KEY, date TEXT NOT NULL, recipe_id INTEGER NOT NULL, author TEXT, ts REAL,
+  source TEXT,                         -- manual | ai | plan | change | mealie | voice | search
+  plan_id INTEGER, note TEXT
+);
+CREATE TABLE IF NOT EXISTS votes (
+  suggestion_id INTEGER, who TEXT, value TEXT, ts REAL, PRIMARY KEY (suggestion_id, who)
+);
+CREATE TABLE IF NOT EXISTS approvals (
+  plan_id INTEGER, who TEXT, ts REAL, PRIMARY KEY (plan_id, who)
+);
+CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
+CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
+);
+CREATE TABLE IF NOT EXISTS learn_log (id INTEGER PRIMARY KEY, ts REAL, date TEXT, recipe_id INTEGER, kind TEXT, who TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, rule TEXT, group_name TEXT,
+                                   position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
+CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
+                                        PRIMARY KEY (recipe_id, filter_id));
+CREATE TABLE IF NOT EXISTS imports (
+  id INTEGER PRIMARY KEY, url TEXT, who TEXT, status TEXT, recipe_id INTEGER, error TEXT, ts REAL, auto INTEGER DEFAULT 0,
+  text TEXT
+);
+"""
+
+
+def con():
+    global _con
+    if _con is None:
+        os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+        _con = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
+        _con.row_factory = sqlite3.Row
+        _con.execute("PRAGMA journal_mode=WAL")
+        migrate.database(_con, PATH)
+        _con.executescript(SCHEMA)
+        _upgrade(_con)
+        migrate.old_key_hashes(_con)
+    return _con
+
+
+def _upgrade(c):
+    """Columns added after version 1.0.0."""
+    columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
+    if "text" not in columns:
+        c.execute("ALTER TABLE imports ADD COLUMN text TEXT")
+    if "fixed" not in {r[1] for r in c.execute("PRAGMA table_info(suggestions)")}:      # 1.8.0: fixed by an admin
+        c.execute("ALTER TABLE suggestions ADD COLUMN fixed TEXT")
+    if "step_images" not in {r[1] for r in c.execute("PRAGMA table_info(recipes)")}:   # 1.10.0: pictures per step
+        c.execute("ALTER TABLE recipes ADD COLUMN step_images TEXT")   # NULL = not checked yet, "[]" = none
+    if "only" not in {r[1] for r in c.execute("PRAGMA table_info(polls)")}:     # 1.9.1: test for one person only
+        c.execute("ALTER TABLE polls ADD COLUMN only TEXT")
+    columns = {r[1] for r in c.execute("PRAGMA table_info(recipes)")}
+    for s in ("kind", "effort", "cost", "classification"):        # 1.16.0: classification for the AI plan
+        if s not in columns:
+            c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
+    if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
+        c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+
+
+def reconnect(path):
+    """For tests: use another file (or ':memory:')."""
+    global _con, PATH
+    with _lock:
+        if _con:
+            _con.close()
+        _con, PATH = None, path
+        if path == ":memory:":
+            _con = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+            _con.row_factory = sqlite3.Row
+            _con.executescript(SCHEMA)
+            _upgrade(_con)
+
+
+def all(sql, *a):
+    with _lock:
+        return [dict(r) for r in con().execute(sql, a).fetchall()]
+
+
+def one(sql, *a):
+    r = all(sql, *a)
+    return r[0] if r else None
+
+
+def run(sql, *a):
+    with _lock:
+        return con().execute(sql, a).lastrowid
+
+
+def recipe(rid, full=True):
+    r = one("SELECT * FROM recipes WHERE id=?", rid)
+    if r:
+        r["ingredients"] = json.loads(r["ingredients"] or "[]")
+        r["steps"] = json.loads(r["steps"] or "[]")
+        r["step_images"] = json.loads(r["step_images"]) if r.get("step_images") else []
+        if not full:
+            r.pop("steps")
+    return r
+
+
+def _text_list(x, count, length):
+    """Force a list of texts and limit it (protects against huge or broken recipes)."""
+    if not isinstance(x, (list, tuple)):
+        return []
+    return [str(t)[:length] for t in x if t is not None and str(t).strip()][:count]
+
+
+def _number(x):
+    try:
+        return int(float(x)) if x not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def save_recipe(d, rid=None):
+    import ingredients as _z      # headings in one form (“Für die Soße:” -> “## Für die Soße”)
+    fields = dict(title=str(d.get("title") or "Ohne Titel")[:200], source=(str(d["source"])[:1000] if d.get("source") else None),
+                  servings=_number(d.get("servings")), minutes=_number(d.get("minutes")),
+                  ingredients=json.dumps(_z.groups_normal(_text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
+                  steps=json.dumps(_text_list(d.get("steps"), 150, 4000), ensure_ascii=False), status=d.get("status", "ok"),
+                  origin=d.get("origin"), hint=d.get("hint"), mealie_slug=d.get("mealie_slug"))
+    if "image" in d:
+        fields["image"] = (d["image"] if isinstance(d["image"], int) and d["image"] > 1 else 1) if d["image"] else 0
+    if rid:
+        run("UPDATE recipes SET " + ",".join(k + "=?" for k in fields) + " WHERE id=?", *fields.values(), rid)
+        return rid
+    fields["created"] = time.time()
+    return run("INSERT INTO recipes (" + ",".join(fields) + ") VALUES (" + ",".join("?" * len(fields)) + ")",
+              *fields.values())

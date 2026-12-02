@@ -1,0 +1,242 @@
+"""Tests for the pantry, minimum stock, “cooked”, the expiry bonus in the AI plan and the classification (without network)."""
+import datetime as dt
+import os
+import random
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
+os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
+
+import shopping  # noqa: E402
+import plan  # noqa: E402
+import db as db  # noqa: E402
+import keys  # noqa: E402
+import pantry  # noqa: E402
+
+B = "Alex Example"
+NO_AI = mock.patch("ai.question_json", side_effect=RuntimeError("off"))
+
+
+def day(n):
+    return (plan.today() + dt.timedelta(days=n)).isoformat()
+
+
+def recipe(title, ingr):
+    return db.save_recipe({"title": title, "ingredients": ingr, "steps": ["Kochen."]})
+
+
+
+def device(who):
+    """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
+    import secrets, time
+    import db
+    raw = "fp_" + secrets.token_urlsafe(16)
+    db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
+                "Test", keys.key_hash(raw), who, "person", time.time())
+    return raw
+
+class Pantry(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        pantry.setup()
+
+    def test_amounts_off_package_text(self):
+        self.assertEqual(pantry._amount_off("500 g"), (500, "g"))
+        self.assertEqual(pantry._amount_off("1,5 l"), (1500, "ml"))
+        self.assertEqual(pantry._amount_off("6 x 0,33 l"), (1980, "ml"))
+        self.assertEqual(pantry._amount_off("Stück"), (1.0, "stk"))
+
+    def test_product_by_open_food_facts_and_remembered(self):
+        answer = mock.MagicMock()
+        answer.__enter__.return_value.read.return_value = (
+            b'{"status":1,"product":{"product_name":"H-Milch 3,5%","brands":"Weihenstephan","product_quantity":1000,"product_quantity_unit":"ml"}}')
+        with mock.patch("urllib.request.urlopen", return_value=answer):
+            p = pantry.product("4008452027701")
+        self.assertEqual((p["ingredient"], p["amount"], p["unit"], p["known"]), ("milch", 1000, "ml", False))
+        pantry.check_in(dict(p, expiry=day(9)), B)
+        p2 = pantry.product("4008452027701")
+        self.assertEqual((p2["known"], p2["shelf_life_days"]), (True, 9))
+
+    def test_kiosk_may_not_check_in(self):
+        with self.assertRaises(plan.Error):
+            pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, "Kiosk")
+
+    def test_use_up_oldest_first(self):
+        pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
+        pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(2)}, B)
+        pantry.use_up(B, ingredient="sahne")
+        self.assertEqual([r["expiry"] for r in db.all("SELECT expiry FROM stock")], [day(5)])
+
+    def test_min_stock_comes_on_the_list(self):
+        pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, B)
+        pantry.min_set("milch", 2000, "ml", B)
+        self.assertEqual(pantry.low(), [{"ingredient": "milch", "missing": 1000, "unit": "ml"}])
+        with NO_AI:
+            self.assertEqual(shopping.compute([], days=0)["items"], ["Milch: 1 l"])
+            # already on it -> not twice
+            self.assertEqual(shopping.compute(["Milch: 1 l"], days=0)["items"], ["Milch: 1 l"])
+
+    def test_cooked_pulls_from(self):
+        rid = recipe("Gulasch", ["500 g Rindergulasch", "2 Zwiebeln", "100 ml Sahne"])
+        plan.suggest(day(0), rid, B)
+        pantry.check_in({"name": "Zwiebeln", "ingredient": "zwiebel", "amount": 1, "unit": "stk", "count": 3}, B)
+        pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml"}, B)
+        res = pantry.cooked(day(0), B)
+        self.assertEqual(sorted(res["deducted"]), ["Sahne", "Zwiebel"])
+        s = pantry.sums()
+        self.assertEqual((s["zwiebel"]["amount"], s["sahne"]["amount"]), (1, 100))
+        with self.assertRaises(plan.Error):
+            pantry.cooked(day(0), B)          # not twice
+
+    def test_ai_plan_takes_soon_expiring(self):
+        for i in range(8):
+            recipe("Gericht %d" % i, ["200 g Reis", "1 Möhre"] if i % 2 else ["300 g Kartoffeln", "1 Zwiebel"])
+        cream = recipe("Nudeln mit Sahnesoße", ["200 ml Sahne", "500 g Nudeln"])
+        pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(1)}, B)
+        info = plan.ai_plan(B, days=3, rnd=random.Random(3))
+        v = db.one("SELECT * FROM suggestions WHERE recipe_id=?", cream)
+        self.assertIsNotNone(v, info)
+        self.assertIn("Sahne", v["note"])
+
+
+class CookingMode(unittest.TestCase):
+    def test_ingredients_per_step(self):
+        import ingredients
+        z = ["4 Zwiebeln", "2 Knoblauchzehen", "4 EL Olivenöl", "500 g Hackfleisch (gemischt)", "1 Ei (M)", "1 TL Oregano", "60 g Mandeln"]
+        s = ["Zwiebeln und Knoblauch würfeln, in 1 EL Öl andünsten.", "Hack und Ei verkneten, mit Oregano würzen.", "Mit Mandeln bestreuen."]
+        self.assertEqual(ingredients.step_mapping(z, s), [[0, 1, 2], [3, 4, 5], [6]])
+
+    def test_notes(self):
+        import server, json as js, threading, urllib.request
+        db.reconnect(":memory:")
+        rid = recipe("Gulasch", ["500 g Gulasch"])
+        srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/api/recipe/%d" % (srv.server_address[1], rid)
+
+        def post(path, d):
+            d = dict(d, key=device(d["who"])) if d.get("who") else d
+            req = urllib.request.Request(url + path, js.dumps(d).encode(), {"Content-Type": "application/json"})
+            try:
+                return js.loads(urllib.request.urlopen(req).read())
+            except urllib.error.HTTPError as e:
+                return {"code": e.code}
+        k = post("/comment", {"who": B, "text": "Weniger Salz", "step": 0})
+        self.assertEqual(post("/comment", {"who": "Kiosk", "text": "x"}), {"code": 400})
+        self.assertEqual(post("/comment_away", {"who": "Sam Example", "id": k["id"]}), {"code": 400})
+        r = js.loads(urllib.request.urlopen(url).read())
+        self.assertEqual([(x["who"], x["text"], x["step"]) for x in r["comments"]], [(B, "Weniger Salz", 0)])
+        self.assertEqual(r["step_ingredients"], [[]])
+        self.assertEqual(post("/comment_away", {"who": B, "id": k["id"]}), {"ok": True})
+        srv.shutdown()
+
+
+class ImageLater(unittest.TestCase):
+    def test_image_upload_and_link(self):
+        import base64, server, json as js, threading, urllib.request
+        db.reconnect(":memory:")
+        rid = recipe("Pasta", ["500 g Nudeln"])
+        srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/api/recipe/%d/image" % (srv.server_address[1], rid)
+
+        def post(d):
+            if d.get("who"):                    # as a confirmed device of this person
+                d = dict(d, key=device(d["who"]))
+            req = urllib.request.Request(url, js.dumps(d).encode(), {"Content-Type": "application/json"})
+            try:
+                return js.loads(urllib.request.urlopen(req).read())
+            except urllib.error.HTTPError as e:
+                return {"code": e.code, **js.loads(e.read())}
+        raw = b"\xff\xd8\xff\xe0BILD"
+        data = base64.b64encode(raw).decode()
+        with mock.patch("recipe_import.image_save") as save:
+            self.assertEqual(post({"who": "Kiosk", "data": data})["code"], 400)
+            v = post({"who": B, "data": data})["image"]
+            self.assertGreater(v, 1)
+            self.assertEqual(save.call_args[0][1], raw)
+            with mock.patch("recipe_import.image_load", return_value=None):
+                self.assertIn("Datei hochladen", post({"who": B, "url": "https://cdn.lidl.example/x.jpg"})["error"])
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], v)
+        srv.shutdown()
+
+
+class PlanMove(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+
+    def test_move_and_swap(self):
+        a, b = recipe("A", ["1 Ei", "100 g Mehl"]), recipe("B", ["2 Zwiebeln", "1 Möhre"])
+        va = plan.suggest(day(2), a, B)
+        plan.vote(va, "Sam Example", "yes")
+        plan.suggest(day(3), b, B)
+        plan.move(day(2), day(3), B)                 # taken -> swap
+        self.assertEqual(plan.winner_recipe(day(3)), a)
+        self.assertEqual(plan.winner_recipe(day(2)), b)
+        self.assertEqual(plan.day(day(3))["status"], "majority")   # votes move along
+        plan.move(day(3), day(5), B)                 # free -> move
+        self.assertEqual((plan.winner_recipe(day(5)), plan.winner_recipe(day(3))), (a, None))
+        with self.assertRaises(plan.Error):
+            plan.move(day(3), day(4), B)             # empty day
+        with self.assertRaises(plan.Error):
+            plan.move(day(5), day(6), "Kiosk")
+
+
+class RecipeEdit(unittest.TestCase):
+    def test_edit(self):
+        import server, json as js, threading, urllib.request
+        db.reconnect(":memory:")
+        rid = db.save_recipe({"title": "Tagliatele", "ingredients": ["1 Ei"], "steps": ["Kochen."], "status": "preview"})
+        srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/api/recipe/%d/edit" % (srv.server_address[1], rid)
+
+        def post(d):
+            if d.get("who"):                    # as a confirmed device of this person
+                d = dict(d, key=device(d["who"]))
+            req = urllib.request.Request(url, js.dumps(d).encode(), {"Content-Type": "application/json"})
+            try:
+                return js.loads(urllib.request.urlopen(req).read())
+            except urllib.error.HTTPError as e:
+                return {"code": e.code}
+        r = post({"who": B, "title": "Tagliatelle", "servings": "2", "ingredients": ["250 g Tagliatelle", " ", "1 Ei"], "steps": ["Kochen.", "Essen."]})
+        self.assertEqual((r["title"], r["servings"], r["ingredients"], r["steps"], r["status"]),
+                         ("Tagliatelle", 2, ["250 g Tagliatelle", "1 Ei"], ["Kochen.", "Essen."], "preview"))
+        self.assertEqual(post({"who": B, "title": " "}), {"code": 400})
+        self.assertEqual(post({"who": "Kiosk", "title": "x"}), {"code": 400})
+        srv.shutdown()
+
+
+class BatchImport(unittest.TestCase):
+    def test_batch_import_and_message(self):
+        import server
+        db.reconnect(":memory:")
+        db.save_recipe({"title": "Schon da", "source": "https://x.de/a", "ingredients": ["1 Ei"], "steps": ["x"]})
+        with mock.patch("server._imports") as q:
+            res = server.batch_import(["https://x.de/a", "https://x.de/b", "kein-link"], B)
+        self.assertEqual((res["imports"], res["already_there"], len(res["error"])), (1, ["Schon da"], 1))
+        jid = q.put.call_args[0][0]
+        rid = db.save_recipe({"title": "Neu B", "source": "https://x.de/b", "ingredients": ["1 Ei"], "steps": ["x"]})
+        db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service") as d:
+            server._batch_check(jid)
+        data = d.call_args[0][2]
+        self.assertEqual(data["title"], "Fooodie: 1 Rezepte importiert, 1 Fehler")
+        self.assertIn("- Neu B", data["message"])
+        self.assertIn("Schon vorhanden", data["message"])
+        with self.assertRaises(plan.Error):
+            server.batch_import(["https://x.de/c"], "Kiosk")
+
+
+class Classification(unittest.TestCase):
+    def test_title_counts_only_without_ingredients(self):
+        self.assertEqual(plan.classification({"title": "Pfannkuchen-Spaghetti", "ingredients": ["200 g Mehl", "2 Eier"]})["side"], None)
+        self.assertEqual(plan.classification({"title": "Spaghetti Bolognese", "ingredients": []})["side"], "nudeln")
+
+
+if __name__ == "__main__":
+    unittest.main()
