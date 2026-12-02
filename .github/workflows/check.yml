@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Dependencies
-        run: pip install pillow==11.3.0 cryptography==43.0.3
+        run: pip install --require-hashes -r tools/requirements-ci.txt
       - name: Tests
         working-directory: fooodie
         env:
