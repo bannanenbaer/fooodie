@@ -23,7 +23,10 @@ jobs:
         with:
           python-version: "3.14"
       - name: Dependencies
-        run: pip install --require-hashes -r tools/requirements-integration.txt
+        # --no-deps: the file is the complete lock (every dependency pinned with hashes), resolved by uv with the
+        # overrides in tools/requirements-integration-overrides.txt – pip's resolver would reject them (e.g. Pillow 13
+        # while Home Assistant pins 12.3.0)
+        run: pip install --require-hashes --no-deps -r tools/requirements-integration.txt
       - name: Same version as the app, translations complete, brand icon
         run: python tools/integration_build.py --check
       - name: Bundle the core
