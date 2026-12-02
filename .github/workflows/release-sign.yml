@@ -4,7 +4,8 @@
 
 name: Sign release
 # When a GitHub release is published: attach the source archive, a Sigstore signature bundle (Cosign, keyless)
-# and SLSA build provenance (GitHub artifact attestation; also: gh attestation verify <file> -R bannanenbaer/fooodie).
+# SLSA build provenance (GitHub artifact attestation; also: gh attestation verify <file> -R bannanenbaer/fooodie)
+# and SPDX software bills of materials for the source and both app images.
 # Verify with: cosign verify-blob --bundle fooodie-<tag>.tar.gz.sigstore.json \
 #   --certificate-identity-regexp '^https://github.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
 #   --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie-<tag>.tar.gz
@@ -46,8 +47,36 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: cp "$BUNDLE" "fooodie-${TAG}.tar.gz.intoto.jsonl"
+      - name: Version of the app in this release
+        id: version
+        run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
+      # Software bill of materials (SPDX) for the source and for both app images of this version
+      - name: SBOM of the source
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: fooodie-${{ github.event.release.tag_name }}.tar.gz.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: SBOM of the amd64 image
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/amd64-fooodie:${{ steps.version.outputs.version }}
+          format: spdx-json
+          output-file: fooodie-${{ github.event.release.tag_name }}-amd64-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: SBOM of the aarch64 image
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/aarch64-fooodie:${{ steps.version.outputs.version }}
+          format: spdx-json
+          output-file: fooodie-${{ github.event.release.tag_name }}-aarch64-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" fooodie-"$TAG".tar.gz* --repo "${{ github.repository }}" --clobber
+        run: gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json --repo "${{ github.repository }}" --clobber
