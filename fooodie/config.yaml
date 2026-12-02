@@ -3,6 +3,9 @@ version: "0.8.0"
 slug: fooodie
 description: Meal plan with family voting, recipe import, cooking mode and shopping list
 url: https://github.com/bannanenbaer/fooodie
+# Ready-built image from GitHub (.github/workflows/images.yml) – Home Assistant downloads it instead of building it.
+# For a local test copy under /addons (local_apps) remove this line, then Home Assistant builds from the Dockerfile.
+image: "ghcr.io/bannanenbaer/{arch}-fooodie"
 arch:
   - amd64
   - aarch64

@@ -141,5 +141,14 @@ The shopping list understands ingredients, units and plurals in German, English,
 (`ingredients.py`, `ingredients_en.py`, `ingredients_world.py`) and writes units, packs and shop sections in that language. Lines in other
 languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
 
+### Ready-built images
+`.github/workflows/images.yml` builds the image for amd64 and aarch64 on every push to `main` that touches `fooodie/` and
+publishes it as `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (pull requests only build). `config.yaml` points Home
+Assistant to it (`image:`), so installing and updating is a download instead of a build on the device. A published
+version is never overwritten: bump `version` in `config.yaml` for a new image, and merge the bump only when the code is
+final. Right after such a merge the update can fail for the few minutes the build takes. To test a local copy under
+`/addons`, remove the `image:` line there, then Home Assistant builds from the Dockerfile.
+The images are signed with Cosign (keyless, GitHub OIDC). Home Assistant's security rating does not count that today.
+
 ## License
 Fooodie is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not permitted.

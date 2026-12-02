@@ -1,0 +1,97 @@
+name: Images
+
+# Builds the app image for amd64 and aarch64 and publishes it to the GitHub Container Registry
+# (ghcr.io/<owner>/<arch>-fooodie:<version>). Home Assistant then downloads the ready image
+# instead of building it on the user's machine (config.yaml → image).
+# Pull requests only build (no push), so a broken Dockerfile shows up before the merge.
+# Needs no secrets: GITHUB_TOKEN pushes the image, Cosign signs it keyless via GitHub's OIDC token.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fooodie/**"
+      - ".github/workflows/images.yml"
+  pull_request:
+    paths:
+      - "fooodie/**"
+      - ".github/workflows/images.yml"
+  workflow_dispatch:
+
+env:
+  ARCHITECTURES: '["amd64", "aarch64"]'
+  IMAGE_NAME: fooodie
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  init:
+    name: Initialize build
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      version: ${{ steps.version.outputs.version }}
+      push: ${{ steps.version.outputs.push }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read version from config.yaml
+        id: version
+        run: |
+          version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)
+          if [[ -z "${version}" ]]; then
+            echo "::error::No version found in fooodie/config.yaml"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [[ "${{ github.event_name }}" != "pull_request" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Version ${version}"
+
+      - name: Get build matrix
+        id: matrix
+        uses: home-assistant/builder/actions/prepare-multi-arch-matrix@2026.09.0
+        with:
+          architectures: ${{ env.ARCHITECTURES }}
+          image-name: ${{ env.IMAGE_NAME }}
+
+  build:
+    name: Build ${{ matrix.arch }} image
+    needs: init
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read   # check out the code
+      id-token: write  # Cosign signing (OIDC token)
+      packages: write  # push to the GitHub Container Registry
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.init.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build image
+        uses: home-assistant/builder/actions/build-image@2026.09.0
+        with:
+          arch: ${{ matrix.arch }}
+          context: fooodie
+          container-registry-password: ${{ secrets.GITHUB_TOKEN }}
+          image: ${{ matrix.image }}
+          image-tags: |
+            ${{ needs.init.outputs.version }}
+            latest
+          labels: |
+            io.hass.type=app
+            io.hass.name=Fooodie
+          push: ${{ needs.init.outputs.push }}
+          cosign: ${{ needs.init.outputs.push }}
+          # An already published version is never overwritten – bump the version in config.yaml for a new image
+          skip-existing: ${{ needs.init.outputs.version }}
+          version: ${{ needs.init.outputs.version }}
