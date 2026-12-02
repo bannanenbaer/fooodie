@@ -292,6 +292,12 @@ class Remember(Base):
         self.assertEqual(self.as_device(A, "/api/remember")[1], {"language": "fr"})
         self.assertEqual(self.as_device(B, "/api/remember")[1], {})
 
+    def test_welcome_is_remembered_per_person(self):
+        # the allergy welcome comes once per person – on every device, but not for the others
+        self.assertEqual(self.as_device(A, "/api/remember", {"name": "welcome", "value": True})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/remember")[1], {"welcome": True})
+        self.assertEqual(self.as_device(B, "/api/remember")[1], {})
+
 
 class Settings(Base):
     def test_activities(self):
