@@ -8,6 +8,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
 [![REUSE status](https://api.reuse.software/badge/github.com/bannanenbaer/fooodie)](https://api.reuse.software/info/github.com/bannanenbaer/fooodie)
 
+**[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
+
 A Home Assistant app (add-on) for planning the family's meals together: import recipes, plan the week, let everyone vote,
 cook step by step and fill the shopping list – all inside Home Assistant.
 
@@ -15,6 +17,14 @@ cook step by step and fill the shopping list – all inside Home Assistant.
 language set in Home Assistant (Settings → Language) – every text can be corrected afterwards in a built-in editor.
 
 ## Features
+<p align="center"><img src="images/screenshots/demo.gif" alt="Fooodie demo: the week plan, voting by swiping, then the cooking mode" width="800"></p>
+
+| Week plan | Voting | Cooking mode | Shopping list |
+|---|---|---|---|
+| [<img src="images/screenshots/plan-phone.png" alt="Week plan on a phone" width="190">](images/screenshots/plan-desktop.png) | [<img src="images/screenshots/vote-phone.png" alt="Voting by swiping on a phone" width="190">](images/screenshots/vote-desktop.png) | [<img src="images/screenshots/cooking-phone.png" alt="Cooking mode on a phone" width="190">](images/screenshots/cooking-desktop.png) | [<img src="images/screenshots/shopping-phone.png" alt="Shopping list on a phone" width="190">](images/screenshots/shopping-desktop.png) |
+
+<sub>Phone pictures – tap one for the desktop view. Made with [`tools/screenshots.py`](tools/screenshots.py) from the [online demo](https://bannanenbaer.github.io/fooodie/) (made-up family and recipes, drawn pictures).</sub>
+
 - **Recipes** – import from a link (schema.org recipe data, also step pictures), from pasted text, from photos or PDFs
   (text recognition plus optional AI), via a bookmarklet for sites that block downloads, or write them yourself.
 - **Meal plan with voting** – suggest dishes per day, everyone votes (👍 / 👎 / ⭐), majority decides; admins can fix a day.
