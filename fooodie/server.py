@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Fooodie: Home Assistant app for recipes, a meal plan with voting and the shopping list.
 
 Runs as a Home Assistant app (port 8098, Ingress sidebar “Fooodie”). Dashboard cards talk to it through rest_command,

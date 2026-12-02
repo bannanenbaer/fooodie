@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Import browser as its own process without root rights (started by recipe_import.page_load as pwuser).
 Reads {url, steps, still, only_page, language} from stdin, writes the result as JSON (images base64) to stdout,
 the progress as “##<percent> <text>” to stderr. No credentials, no access to /data."""

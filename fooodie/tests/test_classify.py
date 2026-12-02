@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """1.16.0: classification (main dish/effort/cost), AI plan rules, recipe search on the web (tested without network)."""
 import datetime as dt
 import json

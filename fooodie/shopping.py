@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
 import time

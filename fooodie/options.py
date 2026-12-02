@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Settings of the app in a file of its own under /data (readable by root only) – no longer in the HA app configuration,
 so that they do not exist twice (HA page “Configuration” and Fooodie → Settings).
 

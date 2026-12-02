@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Security scan 2: network guard (redirects, rebinding, CGNAT), identity when changing, limits for amounts, dates, lists."""
 import os
 import sys

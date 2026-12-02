@@ -25,7 +25,9 @@ does and how to install it.
    cd fooodie && FOOODIE_LANGUAGE=de python -m unittest discover -s tests
    cd .. && python tools/languages.py check
    ```
-5. Open a pull request against `main` and describe what changes and why. Note it in `fooodie/CHANGELOG.md`.
+5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
+   `reuse lint` checks it.
+6. Open a pull request against `main` and describe what changes and why. Note it in `fooodie/CHANGELOG.md`.
 
 Every pull request is checked automatically: tests, linter (ruff), language files, app lint, CodeQL, fuzz tests, an
 image build for amd64 and aarch64, and a review by CodeRabbit. A pull request is merged when all checks pass and the

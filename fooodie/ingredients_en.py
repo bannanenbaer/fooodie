@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """English part of the ingredient catalog.
 
 Each English entry copies shop section, pack size, piece weight etc. from the German entry it mirrors, but has its own

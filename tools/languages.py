@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Maintenance of the built-in languages (fooodie/languages/<code>.json).
 
   python tools/languages.py check                    report missing, extra and suspicious texts (exit code 1 on errors)

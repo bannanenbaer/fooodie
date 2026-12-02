@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """The AI learns from rejections and changes to the plan.
 
 Signals (per recipe and per feature such as kind of dish, meat/fish/vegetarian, side, effort, cost):

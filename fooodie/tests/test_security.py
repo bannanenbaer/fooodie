@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Security fixes (scan 2026-12-01): admin only with a verified person, limits, network guard, recipe sizes."""
 import datetime as dt
 import os

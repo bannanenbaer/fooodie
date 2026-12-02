@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Switch from Mealie: copy all recipes into Fooodie in one go.
 
 Two ways, whichever is simpler for the user:

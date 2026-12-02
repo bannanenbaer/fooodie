@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
 import json
 import os

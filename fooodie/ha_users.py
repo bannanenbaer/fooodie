@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Home Assistant users: who is an administrator in HA (only they may change Fooodie's settings).
 
 HA only tells this over its WebSocket API (config/auth/list). A tiny client using the standard library is enough for one

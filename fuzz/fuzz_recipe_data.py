@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Fuzz test: recipe data from web pages (schema.org JSON-LD) must never crash the import.
 
 Run locally:  pip install atheris  &&  python fuzz/fuzz_recipe_data.py -max_total_time=60

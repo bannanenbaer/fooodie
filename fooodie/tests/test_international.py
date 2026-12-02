@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """English ingredients, AI rewriting of foreign lines, AI translation, HA admin check over WebSocket."""
 import base64
 import hashlib

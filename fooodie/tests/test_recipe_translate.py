@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Translating a recipe on request: amounts stay, the number of lines stays, otherwise ask once more and then an error."""
 import os
 import sys

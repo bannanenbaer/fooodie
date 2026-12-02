@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Pantry shelf: check in products by barcode (with expiry date), use them up, minimum stock, expiring soon.
 
 Amounts in stock are in base units (g, ml or stk), assigned to an ingredient from the catalogue

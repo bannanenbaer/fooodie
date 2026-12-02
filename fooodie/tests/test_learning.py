@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """AI replacement on rejection, “AI: something else” with a wish, learning from rejections/changes, filter features."""
 import datetime as dt
 import os

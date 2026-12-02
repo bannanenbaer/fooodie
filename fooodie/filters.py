@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Filters for choosing recipes – admins create, change and delete them in the settings.
 
 - Every filter has a name (with emoji), a description and optionally a group (only one filter of a group is on at a time).
