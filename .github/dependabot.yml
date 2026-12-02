@@ -27,4 +27,8 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # Pillow 13 needs Python 3.11; the Playwright base image (Ubuntu jammy) has Python 3.10.
+      - dependency-name: pillow
+        versions: [">=13"]
     labels: ["dependencies"]
