@@ -90,7 +90,7 @@ FREE = {"/device", "/remember", "/preferences", "/preferences/away"}      # ever
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
 _LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in memory at the same time
-_ha_names_cache = {"ts": 0.0, "names": ()}
+_ha_names_cache = {"ts": 0.0, "names": (), "origins": ()}
 
 
 def _ha_names():
@@ -99,10 +99,29 @@ def _ha_names():
         _ha_names_cache["ts"] = time.time()
         try:
             c = (ha._call("/config", timeout=10) or {}) if ha.available() else {}
-            _ha_names_cache["names"] = tuple(urllib.parse.urlparse(c.get(k) or "").hostname or "" for k in ("internal_url", "external_url"))
+            urls = [urllib.parse.urlparse(c.get(k) or "") for k in ("internal_url", "external_url")]
+            _ha_names_cache["names"] = tuple(u.hostname or "" for u in urls)
+            _ha_names_cache["origins"] = tuple("%s://%s" % (u.scheme, u.netloc.lower()) for u in urls
+                                               if u.scheme in ("http", "https") and u.hostname)
         except Exception:  # noqa: BLE001
             pass
     return _ha_names_cache["names"] + tuple(x.strip() for x in os.environ.get("FOOODIE_HOSTS", "").split(",") if x.strip())
+
+
+LOCAL_NAMES = ("localhost", "127.0.0.1", "[::1]", "homeassistant", "homeassistant.local")
+
+
+def _allowed_origins():
+    """Origins of our own HA frontend that may read the app's answers (CORS): the addresses HA reports, its usual local
+    names and FOOODIE_HOSTS – each as http/https with and without the HA port 8123."""
+    _ha_names()
+    hosts = [h for h in _ha_names() if h] + list(LOCAL_NAMES)
+    res = set(_ha_names_cache["origins"])
+    for h in hosts:
+        h = h.lower()
+        for scheme in ("http", "https"):
+            res.update(("%s://%s" % (scheme, h), "%s://%s:8123" % (scheme, h)))
+    return res
 
 
 def _uploads_size():
@@ -866,7 +885,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _cors_origin(self):
-        o = self.headers.get("Origin") or ""
+        """Value for Access-Control-Allow-Origin: an entry of our own allowed list – never the value from the request."""
+        o = (self.headers.get("Origin") or "").strip().lower().rstrip("/")
         if not o:
             return None
         try:
@@ -877,8 +897,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if not oh or oh != hh:
             return None
-        u = urllib.parse.urlparse(o)          # rebuilt from its parts: no CR/LF or anything else can reach the header
-        return "%s://%s" % ("https" if u.scheme == "https" else "http", urllib.parse.quote(u.netloc, safe=":[]"))
+        return next((a for a in sorted(_allowed_origins()) if a == o), None)
 
     def _json(self, o, code=200):
         b = json.dumps(o, ensure_ascii=False).encode()
