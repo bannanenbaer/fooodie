@@ -13,7 +13,11 @@
   <a href="https://api.reuse.software/info/github.com/bannanenbaer/fooodie"><img src="https://api.reuse.software/badge/github.com/bannanenbaer/fooodie" alt="REUSE status"></a>
 </p>
 
-<p align="center"><b><a href="https://bannanenbaer.github.io/fooodie/">▶ Try the live demo</a></b> – runs in your browser with a made-up family, nothing is saved.</p>
+<p align="center">
+
+**[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
+
+</p>
 
 <table align="center">
   <tr><th>Home Assistant OS / Supervised</th><th>Home Assistant Container / Core</th></tr>
