@@ -6,7 +6,6 @@ request; the result is cached for a minute. Ingress tells us the HA user id of t
 import base64
 import json
 import os
-import re
 import socket
 import ssl
 import struct

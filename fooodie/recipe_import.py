@@ -407,7 +407,7 @@ def _step_images_load(ctx, urls, referer):
 
 def step_images_save(rid, images):
     """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
-    from PIL import Image, ImageOps
+    from PIL import ImageOps
     v = int(time.time()) % 100000
     res = []
     for i, data in enumerate(images or []):
