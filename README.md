@@ -229,7 +229,7 @@ core: [`api.py`](fooodie/api.py) answers the API for both, [`runtime.py`](fooodi
 background work go. [`tools/integration_build.py`](tools/integration_build.py) bundles the core into the integration
 (generated, not in git) and packs the HACS release asset; its tests use pytest-homeassistant-custom-component (Python 3.14):
 ```bash
-pip install --require-hashes -r tools/requirements-integration.txt
+pip install --require-hashes --no-deps -r tools/requirements-integration.txt
 python tools/integration_build.py
 python -m pytest --cov --cov-config=tests/coverage.ini
 ```
