@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -256,8 +257,18 @@ class SeparateProcess(Base):
         p = mock.Mock()
         p.stdin = io.StringIO()
         p.stdin.close = lambda: None
-        p.stdout = io.StringIO(stdout)
-        p.stderr = iter(stderr)
+        stderr_done = threading.Event()
+
+        def errors():
+            yield from stderr
+            stderr_done.set()
+
+        class Out(io.StringIO):
+            def read(self, *a):
+                stderr_done.wait(5)            # like the real process: the progress lines come before the result
+                return super().read(*a)
+        p.stdout = Out(stdout)
+        p.stderr = errors()
         if hang:
             p.wait.side_effect = subprocess.TimeoutExpired("x", 300)
         return mock.patch("subprocess.Popen", return_value=p), p

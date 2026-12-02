@@ -224,7 +224,9 @@ class Settings(unittest.TestCase):
     def test_choices_from_ha(self):
         services = [{"domain": "light"}, {"domain": "notify", "services": {"mobile_app_alex_phone": {}, "persistent": {}}}]
         states = [{"entity_id": "ai_task.google", "attributes": {"friendly_name": "Google"}}, {"entity_id": "todo.einkauf"}]
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=lambda p, timeout=None: services if p == "/services" else states):
+        def answer(path, timeout=None):
+            return services if path == "/services" else states
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=answer):
             self.assertEqual(settings._phones(), [["mobile_app_alex_phone", "Alex Phone"]])
             self.assertEqual(settings._ha_ai(), [["ai_task.google", "Google"]])
             self.assertEqual(settings._todo_lists(), [["todo.einkauf", "todo.einkauf"]])

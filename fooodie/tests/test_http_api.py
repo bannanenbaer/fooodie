@@ -59,11 +59,13 @@ class Base(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        import preferences
         import recipe_import
         import server
         cls.server = server
         cls.tmp = tempfile.mkdtemp(prefix="fooodie_http_")
         cls._patches = [mock.patch.object(recipe_import, "IMAGES", os.path.join(cls.tmp, "images")),
+                        mock.patch.object(preferences, "KEY", os.path.join(cls.tmp, "preferences.key")),
                         mock.patch.object(server, "UPLOADS", os.path.join(cls.tmp, "uploads"))]
         for p in cls._patches:
             p.start()
@@ -750,12 +752,13 @@ class Scanner(Base):
 class Uploads(Base):
     def test_size_limits(self):
         k = new_key(A, "full")
-        big = b'{"x": "' + b"a" * (5 * 1024 * 1024) + b'"}'
-        self.assertEqual(self.call("/api/import", raw=big)[0], 413)
-        self.assertNotEqual(self.as_key(k, "/api/import", raw=big)[0], 413)
+        announced = {"Content-Length": str(5 * 1024 * 1024)}       # refused before the body is read
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers=announced)[0], 413)
         with mock.patch.object(self.server, "_LARGE") as sem:
             sem.acquire.return_value = False
-            self.assertEqual(self.as_key(k, "/api/import", raw=big)[0], 503)
+            self.assertEqual(self.call("/api/import", raw=b"{}", headers=dict(announced, **{"X-Api-Key": k}))[0], 503)
+        big = b'{"x": "' + b"a" * (5 * 1024 * 1024) + b'"}'
+        self.assertNotEqual(self.as_key(k, "/api/import", raw=big)[0], 413)      # with a key: large uploads are fine
 
 
 if __name__ == "__main__":
