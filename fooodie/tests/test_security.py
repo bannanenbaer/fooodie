@@ -91,7 +91,7 @@ class Limits(unittest.TestCase):
 
     def test_file_marker_not_by_outside(self):
         with self.assertRaises(plan.Error):
-            server.import_trigger(None, B, text='@@FILES@@["/data/preferences.key"]')
+            server.api.import_trigger(None, B, text='@@FILES@@["/data/preferences.key"]')
 
 
 class Net(unittest.TestCase):

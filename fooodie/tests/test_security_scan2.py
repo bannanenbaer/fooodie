@@ -98,7 +98,7 @@ class Identity(unittest.TestCase):
     def test_remember_only_own(self):
         self.assertEqual(self.h._api("GET", "/remember", {"who": self.who}, {}), {})
         self.h._safe_who = self.who
-        if "language" not in server.REMEMBERABLE:          # German app: no language choice
+        if "language" not in server.api.REMEMBERABLE:          # German app: no language choice
             return
         with self.assertRaises(plan.Error):
             self.h._api("POST", "/remember", {}, {"name": "language", "value": "__proto__"})
@@ -106,7 +106,7 @@ class Identity(unittest.TestCase):
         self.assertEqual(self.h._api("GET", "/remember", {}, {})["language"], "fr")
 
     def test_automation_shopping_list_without_person(self):
-        with mock.patch.object(server, "shopping_fill", return_value={"ok": True}) as f:
+        with mock.patch.object(server.api, "shopping_fill", return_value={"ok": True}) as f:
             self.assertEqual(self.h._api("POST", "/shopping/fill", {}, {"only_sort": True, "who": "Fremd"}), {"ok": True})
             f.assert_called_once()
 
