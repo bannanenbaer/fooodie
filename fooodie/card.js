@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+//
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // fooodie-card (Fooodie): meal plan with voting, plan approval, AI plan, recipe import, shopping list.
 // On a dashboard it talks to the Fooodie app through Home Assistant (rest_command); in the sidebar (Ingress) it talks to the app directly.
 // Language: English by default, German when the Home Assistant user language is German (or the app option "language" is set).

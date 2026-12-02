@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Ratings, allergies/“I don't like” (encrypted) and duplicate recipes (1.14.0)."""
 import datetime as dt
 import os

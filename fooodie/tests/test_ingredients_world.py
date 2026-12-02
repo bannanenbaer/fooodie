@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Shopping list in Spanish, French, Dutch and Italian: recognise, add up, write correctly."""
 import os
 import sys

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Settings: keys never leave the app, AI providers as a list (order = order asked), AI from HA, own image server."""
 import base64
 import json

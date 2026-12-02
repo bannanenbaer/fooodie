@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Moving data of Fooodie 0.7.0 (German table, column, setting and file names) to the English names – without loss."""
 import json
 import os

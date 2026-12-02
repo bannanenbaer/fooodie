@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Sentences for the HA voice assistant (Assist) – per language, in the format of HA sentence triggers.
 
 [optional]  (a|b) choice  {day} day  {dish} dish  {ingredient} ingredient.

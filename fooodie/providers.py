@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """AI providers as a list (Settings → AI): Ollama, Google Gemini, Anthropic Claude, OpenAI and any OpenAI-compatible service
 (OpenRouter, LM Studio, LocalAI …). The order is the order in which they are asked. Keys stay in the app's own settings file
 and never go back to the browser (only “stored”).

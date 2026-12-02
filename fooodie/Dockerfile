@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Fooodie as a Home Assistant app. Chromium (Playwright) for importing recipes from web pages.
 FROM mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
 # Ubuntu 24.04 (Python 3.12): its system Python is marked as externally managed; the image is ours alone, so pip may install into it

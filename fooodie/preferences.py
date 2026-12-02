@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Ratings (⭐ after the meal) and preferences per person: allergies/intolerances and “I don't like”.
 
 Health data (allergies) are stored encrypted (Fernet = AES with a checksum). The key is only on the VM

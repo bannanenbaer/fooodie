@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Voice assistant (HA Assist): answers in the language of the conversation, cooking by voice, speaker = household,
 votes only for a person HA itself recorded, sentences valid for HA, automation built for all languages."""
 import datetime as dt

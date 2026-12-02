@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 name: Fuzz
 # Feeds the recipe import and the ingredient parser with random, broken input (Atheris / libFuzzer).
 # Short run on every pull request, longer run once a week. A crash fails the run and is attached as an artifact.

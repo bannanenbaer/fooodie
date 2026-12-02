@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """One-time move of data written by Fooodie 0.7.0 and earlier to the English names used since 0.8.0.
 
 Up to 0.7.0 tables, columns, stored values, setting names and files under /data had German names. Every step here

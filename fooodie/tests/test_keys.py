@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Hashes of API and device keys (0.8.0): PBKDF2 with an app-wide pepper, cache, old SHA-256 entries invalid."""
 import hashlib
 import os

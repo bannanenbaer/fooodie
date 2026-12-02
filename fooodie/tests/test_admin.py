@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Admin rights in the plan (1.8.0): fix without a vote, clear a day, approve a plan made by hand for everyone."""
 import datetime as dt
 import os

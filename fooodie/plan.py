@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Meal plan: suggestions, voting, approving a plan made by hand, and an automatic plan with variety.
 
 Rules:

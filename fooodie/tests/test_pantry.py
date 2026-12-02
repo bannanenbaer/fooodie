@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Tests for the pantry, minimum stock, “cooked”, the expiry bonus in the AI plan and the classification (without network)."""
 import datetime as dt
 import os

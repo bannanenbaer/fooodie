@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Settings in the app: one-time takeover from the HA configuration – never persist empty values if HA does not answer.
 Confirming a device: the old key stays if it is valid, otherwise there is a new one."""
 import json

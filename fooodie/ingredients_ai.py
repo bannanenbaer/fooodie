@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Ingredients the catalog does not understand (other languages, unusual units): the AI rewrites the line once into the
 language the app calculates in (German for German, otherwise English), e.g. “2 oignons” -> “2 onions”,
 “1 cucharada de aceite” -> “1 tbsp oil”. Remembered in the database, so each line costs one AI call at most.

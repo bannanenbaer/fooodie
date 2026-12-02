@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Recipe data from web pages with odd values must not break the import (found by the fuzz tests in /fuzz)."""
 import json
 import os

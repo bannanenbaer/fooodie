@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Fooodie on the HA voice assistant (Assist): “What's for dinner today?”, cooking by voice, shopping list, plan, voting.
 
 The app creates the automation “Fooodie – voice assistant” in HA itself (setting “voice_assistant”), with sentence triggers in all

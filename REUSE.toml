@@ -1,0 +1,8 @@
+# Copyright and license of files that cannot carry a comment (JSON, pictures, generated files, test data, documentation).
+version = 1
+
+[[annotations]]
+path = ["**/*.json", "**/*.png", "**/*.md", "**/requirements*.txt", "fuzz/recipe_data.dict", "fuzz/seeds/**", ".gitignore"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

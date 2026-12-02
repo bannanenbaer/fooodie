@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Get text from photos (recipe book) and PDFs – locally, without a cloud.
 
 Photos: Tesseract (German) after a short preparation (rotate by EXIF, greyscale, contrast, enlarge if needed).
