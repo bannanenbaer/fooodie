@@ -107,6 +107,18 @@ class Runtime(unittest.TestCase):
         settings._values.pop("days", None)
         self.assertIn("nas_folder", [f["key"] for f in settings.all()["fields"]])
 
+    def test_export_hands_the_stored_settings_to_a_new_store(self):
+        old = dict(settings._values)
+        try:
+            with Integration() as i, mock.patch("options.read", return_value={"voters": ["X Y"], "pantry": True, "print_script": ""}):
+                settings.export()
+                self.assertEqual(i.store["FOOODIE_VOTERS"], "X Y")
+                self.assertEqual(i.store["FOOODIE_PANTRY"], "true")
+                self.assertNotIn("FOOODIE_PRINT_SCRIPT", i.store)
+        finally:
+            settings._values.clear()
+            settings._values.update(old)
+
 
 class HaBridge(unittest.TestCase):
     def tearDown(self):

@@ -1,0 +1,15 @@
+{
+  "domain": "fooodie",
+  "name": "Fooodie",
+  "after_dependencies": ["conversation", "hassio"],
+  "codeowners": ["@bannanenbaer"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/bannanenbaer/fooodie#installation-via-hacs-integration",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/bannanenbaer/fooodie/issues",
+  "requirements": ["pypdf==7.2.0"],
+  "single_config_entry": true,
+  "version": "0.8.2"
+}
