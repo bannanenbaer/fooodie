@@ -28,6 +28,11 @@ This list is updated whenever access changes.
 
 Fooodie is looking for a second maintainer. Anyone who has contributed regularly can ask in an issue.
 
+**Granting more access:** before someone gets write access, maintainer rights or access to vulnerability reports, the
+maintainer reviews their contributions (at least several merged pull requests over some months), checks that their
+GitHub account uses two-factor authentication, and grants the lowest role that fits. The table above is updated in the
+same pull request. Access is removed when it is no longer used.
+
 ## Code review
 
 Every change to `main` goes through a pull request. A repository ruleset protects `main`: required status checks,
