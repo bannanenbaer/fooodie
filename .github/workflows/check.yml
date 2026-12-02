@@ -19,4 +19,4 @@ jobs:
           FOOODIE_LANGUAGE: de
         run: python -m unittest discover -s tests
       - name: Built-in languages complete and correct
-        run: python werkzeuge/sprachen.py pruefen
+        run: python tools/languages.py check

@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
  && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir playwright==1.65.2 pillow==11.3.0 cryptography==43.0.3
 WORKDIR /app
-COPY *.py karte.js seite.html de.json /app/
-COPY sprachen /app/sprachen
+COPY *.py card.js panel.html de.json /app/
+COPY languages /app/languages
 EXPOSE 8098
-CMD ["python3", "-u", "/app/essen.py"]
+CMD ["python3", "-u", "/app/server.py"]
