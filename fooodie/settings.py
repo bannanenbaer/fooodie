@@ -45,9 +45,11 @@ LIST = [
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
     ("no_shopping_days", "days", ["Sun"], 'Shopping', 'Shopping is not possible on these days', None, None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
-    ("print_script", "text", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', None, "FOOODIE_PRINT_SCRIPT"),
-    ("tv_cast", "text", "", 'Planning', 'TV for the planning round (media player, optional)', None, "FOOODIE_TV_CAST"),
-    ("tv_switch_on", "text", "", 'Planning', 'Switch the TV on with (entity, optional)', None, "FOOODIE_TV_ON"),
+    ("print_script", "entity", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', ["script"],
+     "FOOODIE_PRINT_SCRIPT"),
+    ("tv_cast", "entity", "", 'Planning', 'TV for the planning round (media player, optional)', ["media_player"], "FOOODIE_TV_CAST"),
+    ("tv_switch_on", "entity", "", 'Planning', 'Switch the TV on with (entity, optional)', ["script", "switch", "remote", "media_player"],
+     "FOOODIE_TV_ON"),
     ("pantry", "bool", False, 'Shopping', 'Show pantry (stock, scanning, minimum stock)', None, "FOOODIE_PANTRY"),
     ("home_network_write", "choice", "only_with_key", 'Storage & security', 'Changes from the home network (without HA)', ["all", "only_with_key"], None),
     ("nas_folder", "storage_place", "", "Storage & security",
@@ -142,6 +144,16 @@ def _todo_lists():
             for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
 
 
+def _entities(domains):
+    """Entities of these domains in HA with their friendly names -> [[entity_id, name]] (for TV and print script)."""
+    import ha
+    if not ha.available():
+        return []
+    prefixes = tuple("%s." % d for d in domains)
+    return sorted(([z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
+                   for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
+
+
 CATEGORIES = ["People", "Planning", "Voting", "Reminders", "Shopping", "AI", "Import", "Language", "Storage & security"]
 
 def _people():
@@ -161,6 +173,12 @@ def all():  # noqa: A001 – module API, always called as settings.all()
             try:
                 f["classify"] = _SOURCES[t]()
             except Exception:  # noqa: BLE001 – HA not reachable: no choices
+                f["classify"] = []
+        if t == "entity":                        # entity from HA (friendly names); free text stays possible
+            f["domains"] = a
+            try:
+                f["classify"] = _entities(a)
+            except Exception:  # noqa: BLE001 – HA not reachable: free text only
                 f["classify"] = []
         if t == "providers":                     # AI providers: keys never leave the app
             import providers

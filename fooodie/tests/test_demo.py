@@ -99,7 +99,7 @@ console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title
 
     def test_ai_and_import_not_available(self):
         r = self.run_js("""
-console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'settings', 'key'].map((p) => d.handle('POST', p, {}, 'de'))
+console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'setup', 'key'].map((p) => d.handle('POST', p, {}, 'de'))
   .concat([d.handle('POST', 'import', {url: 'https://example.org'}, 'en'), d.handle('GET', 'mealie', null, 'en')])));""")
         self.assertEqual(r[0], [400, {"error": "In der Demo nicht verfügbar – KI und Rezept-Import brauchen Fooodie in Home Assistant."}])
         self.assertEqual(r[1], r[0])
@@ -115,10 +115,30 @@ console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'settings
 console.log(JSON.stringify([d.handle('GET', 'status', null, 'en')[1], d.handle('GET', 'language/fr', null, 'en')[1],
   d.handle('GET', 'me', null, 'en')[1], d.handle('GET', 'recipes?status=preview,without_source,import_error', null, 'en')[1]]));""")
         status, fr, me, review = r
-        self.assertEqual((status["configure"], status["setup"], status["languages"], status["recipes"]), (False, False, ["fr"], 13))
+        self.assertEqual((status["configure"], status["setup"], status["languages"], status["recipes"]), (True, False, ["fr"], 13))
         self.assertEqual(fr, {"code": "fr", "texts": {"Plan": "Plan"}})
         self.assertEqual(me, {"who": "Alex"})
         self.assertEqual(review, {"recipes": []})
+
+    def test_settings_shown_and_changed_only_in_memory(self):
+        r = self.run_js("""
+const s = d.handle('GET', 'settings', null, 'en')[1];
+const ok = d.handle('POST', 'settings', {values: {days: 5, tv_cast: 'media_player.living_room_tv'}}, 'en')[1];
+const lang = d.handle('POST', 'settings', {values: {language: 'de'}}, 'en');
+const after = d.handle('GET', 'settings', null, 'en')[1].values;
+const fresh = new Demo({en: rec}, texts, new Date(rec.built + 'T12:00')).handle('GET', 'settings', null, 'en')[1].values;
+const db = d.handle('GET', 'db', null, 'en')[1];
+console.log(JSON.stringify({cats: s.categories.map((c) => c[0]), tv: s.fields.find((f) => f.key === 'tv_cast'), voters: s.values.voters,
+  ok: [ok.saved, ok.values.days], lang, after: [after.days, after.tv_cast], fresh: fresh.days, db: typeof db.free_mb}));""")
+        self.assertIn("Storage & security", r["cats"])
+        self.assertEqual((r["tv"]["field_type"], r["tv"]["domains"]), ("entity", ["media_player"]))
+        self.assertEqual([x[1] for x in r["tv"]["classify"]], ["Kitchen display", "Living room TV"])    # made-up names, no HA
+        self.assertEqual(r["voters"], ["Alex", "Sam", "Robin", "Kim"])
+        self.assertEqual(r["ok"], [False, 5])                    # never saved for real
+        self.assertEqual(r["lang"][0], 400)                       # the demo switches language with its own button
+        self.assertEqual(r["after"], [5, "media_player.living_room_tv"])
+        self.assertEqual(r["fresh"], 7)                           # reloading starts from scratch
+        self.assertEqual(r["db"], "number")
 
     def test_dates_follow_today(self):
         r = self.run_js("""
