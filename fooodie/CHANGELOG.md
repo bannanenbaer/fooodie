@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Recipe import and the shopping preview show their progress in your language again (they were English in a German Fooodie).
+- Opened drop-down lists use the colours of the Home Assistant theme instead of a white box.
 - Welcome: the first time a person ever opens Fooodie in the sidebar, Fooodie asks once for allergies and intolerances
   (common ones as one-tap buttons, anything else typed in). Remembered per person on the server, so it does not come again on
   another device; people who already entered allergies are not asked.
