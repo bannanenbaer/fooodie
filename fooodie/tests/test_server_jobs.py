@@ -1,0 +1,340 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Background jobs of server.py: import worker, NAS care, step pictures, headings, notifications and the start.
+Endless loops are stopped after one round by letting time.sleep (or the queue) raise Stop."""
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
+
+import db  # noqa: E402
+import recipe_import  # noqa: E402
+import server  # noqa: E402
+
+A, B = NAMES.split(",")[:2]
+
+
+class Stop(Exception):
+    """Ends an endless background loop in a test."""
+
+
+def jpeg(width=40, height=30):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (width, height), (90, 160, 60)).save(b, "JPEG")
+    return b.getvalue()
+
+
+def steps(rid):
+    """step_images as stored (NULL = still to fetch)."""
+    return db.one("SELECT step_images FROM recipes WHERE id=?", rid)["step_images"]
+
+
+def sleeps(n):
+    """time.sleep replacement: lets the loop run n times, then stops it."""
+    calls = []
+
+    def sleep(_seconds):
+        calls.append(_seconds)
+        if len(calls) > n:
+            raise Stop()
+    return sleep
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_jobs_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.images = os.path.join(self.tmp, "images")
+        for p in (mock.patch.object(recipe_import, "IMAGES", self.images),
+                  mock.patch.object(server, "UPLOADS", os.path.join(self.tmp, "uploads")),
+                  mock.patch("ha.available", return_value=False),
+                  mock.patch("traceback.print_exc"),
+                  mock.patch.dict(os.environ, {"FOOODIE_NAS": "", "FOOODIE_PHONES": ""})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def recipe(self, title="Dal", **extra):
+        return db.save_recipe(dict({"title": title, "ingredients": ["200 g Linsen"], "steps": ["Kochen."]}, **extra))
+
+    def job(self, url=None, text=None, auto=0, status="waiting"):
+        return db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)", url, A, status, 1.0, auto, text)
+
+
+class Options(Base):
+    def test_options_become_environment(self):
+        o = {"notify": ["%s=mobile_app_a" % A], "voters": [A, B], "days": 5, "pantry": True, "only_listed_users": False}
+        with mock.patch("options.read", return_value=o), mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("os.path.isdir", return_value=True):
+            server._options_load("x")
+            self.assertEqual(os.environ["FOOODIE_DAYS"], "5")
+            self.assertEqual(os.environ["FOOODIE_PANTRY"], "true")
+            self.assertEqual(os.environ["FOOODIE_PHONES"], "%s=mobile_app_a" % A)
+        with mock.patch("options.read", return_value={}):
+            server._options_load("x")          # nothing stored: nothing changes
+
+
+class ImportWorker(Base):
+    def run_worker(self, jobs, **patches):
+        """Runs the worker until the queue is empty."""
+        q = mock.Mock()
+        q.get.side_effect = list(jobs) + [Stop()]
+        with mock.patch.object(server, "_imports", q):
+            with self.assertRaises(Stop):
+                server._import_worker()
+
+    def test_link_text_files_and_errors(self):
+        good = {"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."], "image": jpeg(), "step_images": [None]}
+        j1 = self.job(url="https://www.example.org/dal")
+        j2 = self.job(text="Dal mit Linsen")
+        j3 = self.job(text="@@FILES@@" + json.dumps([os.path.join(self.tmp, "x.jpg")]))
+        j4 = self.job(url="https://www.example.org/kaputt")
+        j5 = self.job(url="https://www.example.org/zu", status="done")
+        with mock.patch("recipe_import.import_recipe", side_effect=[good, RuntimeError("Seite weg")]), \
+                mock.patch("recipe_import.off_pasted", return_value=dict(good, image=None)), \
+                mock.patch("recipe_import.off_files", return_value=dict(good, image=b"no picture", step_images=None)), \
+                mock.patch("classify.trigger"), mock.patch("filters.trigger"):
+            self.run_worker([j1, j2, j3, j4, j5, 999])
+        rows = {j["id"]: j for j in db.all("SELECT * FROM imports")}
+        self.assertEqual([rows[j]["status"] for j in (j1, j2, j3, j4, j5)], ["done", "done", "done", "error", "done"])
+        self.assertEqual(rows[j4]["error"], "Seite weg")
+        self.assertEqual(db.recipe(rows[j1]["recipe_id"])["status"], "preview")
+        self.assertTrue(os.path.exists(os.path.join(self.images, "%d.jpg" % rows[j1]["recipe_id"])))
+        self.assertFalse(db.recipe(rows[j3]["recipe_id"])["image"])          # unreadable picture: no picture
+
+    def test_auto_import_replaces_mealie_entry_and_reports_failure(self):
+        url = "https://www.example.org/mealie"
+        old = self.recipe("Vorläufig", source=url, status="without_source", mealie_slug="dal", image=1)
+        j1 = self.job(url=url, auto=1)
+        good = {"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."], "image": None}
+        with mock.patch("recipe_import.import_recipe", return_value=good), mock.patch("classify.trigger"), mock.patch("filters.trigger"):
+            self.run_worker([j1])
+        r = db.recipe(old)
+        self.assertEqual((r["title"], r["status"], r["mealie_slug"]), ("Dal", "ok", "dal"))
+        other = self.recipe("Andere", source=url + "2", status="without_source", mealie_slug="x")
+        j2 = self.job(url=url + "2", auto=1)
+        with mock.patch("recipe_import.import_recipe", side_effect=recipe_import.Locked("gesperrt")):
+            self.run_worker([j2])
+        self.assertEqual(db.recipe(other)["status"], "import_error")
+
+    def test_waiting_jobs_from_the_database_and_cleanup(self):
+        import queue
+        folder = os.path.join(server.UPLOADS, "1_1")
+        os.makedirs(folder)
+        open(os.path.join(folder, "00.jpg"), "wb").write(b"x")
+        self.job(text="@@FILES@@" + json.dumps([os.path.join(folder, "00.jpg")]), status="done")
+        self.job(text="@@FILES@@kaputt", status="error")
+        jid = self.job(url="https://www.example.org/a")
+        with mock.patch("recipe_import.import_recipe", side_effect=RuntimeError("x" * 400)):
+            self.run_worker([queue.Empty(), queue.Empty()])
+        self.assertFalse(os.path.exists(folder))
+        self.assertEqual(db.one("SELECT status FROM imports WHERE id=?", jid)["status"], "error")
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM imports WHERE text='@@FILES_GONE@@'")["n"], 2)
+
+    def test_batch_report_when_all_are_done(self):
+        rid = self.recipe("Fertig", source="https://www.example.org/ok")
+        ok = self.job(url="https://www.example.org/ok", status="done")
+        db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, ok)
+        bad = self.job(url="https://www.example.org/bad", status="error")
+        db.run("UPDATE imports SET error='weg' WHERE id=?", bad)
+        server._batch["1"] = {"jobs": [ok, bad], "already": ["Alt"], "error": ["kein link"], "report": True}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service") as cs:
+            server._batch_check(ok)
+        msg = cs.call_args[0][2]
+        self.assertIn("Fertig", msg["message"])
+        self.assertIn("weg", msg["message"])
+        server._batch["2"] = {"jobs": [], "already": [], "error": [], "report": True}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service", side_effect=RuntimeError()):
+            server._batch_report("2")          # HA refuses: no crash
+        server._batch_report("gibtsnicht")
+
+
+class Notify(Base):
+    def test_message_and_search_report(self):
+        self.assertEqual(server.message([A], "T", "x"), [])
+        with mock.patch.dict(os.environ, {"FOOODIE_PHONES": "%s=notify.a1,%s=a2,%s=b1" % (A, A, B)}), \
+                mock.patch("ha.available", return_value=True), \
+                mock.patch("ha.call_service", side_effect=[None, RuntimeError(), None]) as cs:
+            self.assertEqual(server.message([A, B], "Titel", "Text", "thaw"), [A, B])
+        self.assertEqual(cs.call_args[0][2]["data"]["tag"], "fooodie-thaw")
+        server._search_report("T", "x")
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service", side_effect=RuntimeError()):
+            server._search_report("T", "x")
+
+    def test_open_shopping_list(self):
+        self.assertEqual(server._open_shopping_list(), [])
+        answer = {"service_response": {"todo.einkauf": {"items": [{"summary": "Milch"}, {"summary": "Brot"}]}}}
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.call_service", return_value=answer):
+            self.assertEqual(server._open_shopping_list(), ["Milch", "Brot"])
+
+    def test_ha_names_and_language_survive_errors(self):
+        with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
+                mock.patch("ha._call", side_effect=RuntimeError()):
+            server._ha_names()
+        with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
+                mock.patch("ha._call", return_value={"internal_url": "http://ha.example:8123", "external_url": "https://x.example"}), \
+                mock.patch.dict(os.environ, {"FOOODIE_HOSTS": "tablet.example"}):
+            self.assertEqual(server._ha_names(), ("ha.example", "x.example", "tablet.example"))
+            self.assertIn("https://x.example", server._allowed_origins())
+        with mock.patch.dict(server._ha_language_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
+                mock.patch("ha._call", side_effect=RuntimeError()):
+            self.assertIsNone(server._ha_language())
+
+    def test_round_send_and_tick_off_without_list(self):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=RuntimeError()):
+            server.round_send()
+            self.assertIsNone(server.shopping_tick_off("milch"))
+
+    def test_resort_and_barcode_name_errors(self):
+        server._resort()            # no HA: the error is only printed
+        with mock.patch("scanner.set_name", return_value={"old": "1", "new": "Milch"}), mock.patch("ha.available", return_value=True), \
+                mock.patch.object(server, "_open_shopping_list", side_effect=RuntimeError()), mock.patch("scanner.unknown", return_value=[]):
+            self.assertEqual(server.barcode_name("1", "Milch")["text"], "Milch")
+
+    def test_uploads_size(self):
+        os.makedirs(os.path.join(server.UPLOADS, "a"))
+        open(os.path.join(server.UPLOADS, "a", "f"), "wb").write(b"12345")
+        self.assertEqual(server._uploads_size(), 5)
+        with mock.patch("os.path.getsize", side_effect=OSError()):
+            self.assertEqual(server._uploads_size(), 0)
+
+
+class Pictures(Base):
+    def test_pdf_images_catch_up(self):
+        rid = self.recipe()
+        pdf = os.path.join(self.tmp, "r.pdf")
+        open(pdf, "wb").write(b"%PDF-1.4")
+        picture = os.path.join(self.tmp, "p.jpg")
+        open(picture, "wb").write(jpeg())
+        j = self.job(text="@@FILES@@" + json.dumps([os.path.join(self.tmp, "gone.pdf"), pdf]), status="done")
+        db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, j)
+        with mock.patch("read.pdf_image", return_value=picture):
+            server.pdf_images_catch_up()
+        self.assertEqual(db.recipe(rid)["image"], 1)
+        server.pdf_images_catch_up()             # has a picture now: nothing to do
+        with mock.patch("db.all", side_effect=RuntimeError()):
+            server.pdf_images_catch_up()
+
+    def test_small_step_images_fetched_again(self):
+        rid, big = self.recipe(), self.recipe("Groß")
+        os.makedirs(self.images)
+        open(os.path.join(self.images, "%d_s0.jpg" % rid), "wb").write(jpeg(100, 80))
+        open(os.path.join(self.images, "%d_s1.jpg" % rid), "wb").write(jpeg(100, 80))
+        open(os.path.join(self.images, "%d_s0.jpg" % big), "wb").write(jpeg(500, 300))
+        db.run("UPDATE recipes SET step_images='[1]'")
+        server._small_step_images_new()
+        self.assertIsNone(steps(rid))
+        self.assertEqual(steps(big), "[1]")
+        db.run("UPDATE recipes SET step_images='[1]'")
+        server._small_step_images_new()           # only once
+        self.assertEqual(steps(rid), "[1]")
+        os.remove(os.path.join(self.images, ".schrittbilder_large"))
+        with mock.patch("glob.glob", side_effect=RuntimeError()):
+            server._small_step_images_new()
+
+    def test_step_images_catch_up(self):
+        a = self.recipe("A", source="https://www.example.org/a", steps=["Eins.", "Zwei."])
+        b = self.recipe("B", source="https://www.rewe.de/b")
+        c = self.recipe("C", source="https://www.example.org/c")
+        with mock.patch.object(server, "_small_step_images_new"), mock.patch("time.sleep", side_effect=sleeps(4)), \
+                mock.patch("recipe_import.step_images_by_page", side_effect=[[jpeg(600, 400), None], RuntimeError("weg")]):
+            with self.assertRaises(Stop):
+                server.step_images_catch_up()
+        self.assertEqual(steps(b), "[]")
+        self.assertTrue(json.loads(steps(a))[0])
+        self.assertEqual(steps(c), "[]")
+        with mock.patch.object(server, "_small_step_images_new"), mock.patch("time.sleep", side_effect=sleeps(2)), \
+                mock.patch("db.one", side_effect=RuntimeError()):
+            with self.assertRaises(Stop):
+                server.step_images_catch_up()
+
+    def test_groups_catch_up(self):
+        ingr = ["200 g Mehl", "1 Ei", "100 ml Milch", "1 Prise Salz"]
+        a = self.recipe("A", source="https://www.example.org/a", ingredients=ingr)
+        b = self.recipe("B", source="https://www.example.org/b", ingredients=ingr[:2])
+        c = self.recipe("C", source="https://www.example.org/c", ingredients=ingr)
+        upper = self.recipe("D", ingredients=["## HEFETEIG", "200 g Mehl"])
+        db.run("UPDATE recipes SET groups_checked=1 WHERE id=?", upper)
+        grouped = ["## Teig"] + ingr
+        with mock.patch("time.sleep", side_effect=sleeps(4)), \
+                mock.patch("recipe_import.groups_by_page", side_effect=[grouped, RuntimeError("weg")]):
+            with self.assertRaises(Stop):
+                server.groups_catch_up()
+        self.assertEqual(db.recipe(upper)["ingredients"], ["200 g Mehl"])
+        self.assertEqual(db.recipe(a)["ingredients"], grouped)
+        self.assertEqual(db.recipe(b)["ingredients"], ingr[:2])
+        self.assertEqual(db.recipe(c)["ingredients"], ingr)
+        with mock.patch("time.sleep", side_effect=sleeps(1)), mock.patch("db.one", side_effect=RuntimeError()):
+            with self.assertRaises(Stop):
+                server.groups_catch_up()
+
+
+class Nas(Base):
+    def test_moves_pictures_and_keeps_seven_backups(self):
+        nas = os.path.join(self.tmp, "nas")
+        os.makedirs(os.path.join(nas, "backup"))
+        for i in range(9):
+            open(os.path.join(nas, "backup", "fooodie-2026-01-0%d.db" % (i + 1)), "w").close()
+        os.makedirs(self.images)
+        open(os.path.join(self.images, "1.jpg"), "wb").write(jpeg())
+        dbfile = os.path.join(self.tmp, "f.db")
+        db.reconnect(dbfile)
+        self.recipe()
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas, "FOOODIE_NAS_MODE": "always"}), \
+                mock.patch("time.sleep", side_effect=sleeps(0)):
+            with self.assertRaises(Stop):
+                server.nas_care()
+            state = server.db_state()
+        db.reconnect(":memory:")
+        self.assertTrue(os.path.exists(os.path.join(nas, "images", "1.jpg")))
+        self.assertEqual(len(os.listdir(os.path.join(nas, "backup"))), 7)
+        self.assertTrue(state["nas"])
+        self.assertTrue(state["last_backup"].startswith("fooodie-"))
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("os.makedirs", side_effect=OSError()), \
+                mock.patch("time.sleep", side_effect=sleeps(0)):
+            with self.assertRaises(Stop):
+                server.nas_care()
+
+
+class Start(Base):
+    def test_main_starts_everything(self):
+        self.job(url="https://www.example.org/x", status="running")
+        waiting = self.job(url="https://www.example.org/y")
+        started = []
+        with mock.patch("threading.Thread") as th, mock.patch.object(server, "ThreadingHTTPServer") as srv, \
+                mock.patch("ha.available", return_value=True), mock.patch("settings.value", return_value="on"), \
+                mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
+                mock.patch("ai.own_lock_cleanup"), mock.patch.object(server, "_imports") as q:
+            th.side_effect = lambda target=None, **kw: started.append(target) or mock.Mock()
+            server.main()
+        srv.return_value.serve_forever.assert_called_once()
+        q.put.assert_called_once_with(waiting)
+        self.assertIn(server._import_worker, started)
+        self.assertIn(server._assist_refresh, started)
+        self.assertEqual(db.one("SELECT status FROM imports WHERE status='error'")["status"], "error")
+        import recipe_search
+        with mock.patch.object(server, "import_trigger", return_value=7):
+            self.assertEqual(recipe_search.import_recipe("https://www.example.org/z", A), 7)
+
+    def test_assist_refresh(self):
+        with mock.patch("assist.setup") as s:
+            server._assist_refresh()
+        s.assert_called_once_with(True, ai=False)
+        with mock.patch("assist.setup", side_effect=RuntimeError()):
+            server._assist_refresh()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,390 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""recipe_import: loading a page in the import browser (Playwright is replaced by a small fake), the separate
+browser process (browser_run.py), the network guard for every request of the page, step pictures, photos/PDFs and
+the AI as a reader. Nothing is fetched from the internet."""
+import io
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+
+import recipe_import  # noqa: E402
+
+RECIPE = {"@context": "https://schema.org", "@type": "Recipe", "name": "Linsen-Dal", "recipeYield": "4",
+          "image": "https://img.example/dal.jpg", "totalTime": "PT40M",
+          "recipeIngredient": ["200 g rote Linsen", "1 Zwiebel", "400 ml Kokosmilch"],
+          "recipeInstructions": [{"@type": "HowToStep", "text": "Die Zwiebel fein würfeln und in Öl glasig dünsten.",
+                                  "image": "https://img.example/s1.jpg"},
+                                 {"@type": "HowToStep", "text": "Linsen und Kokosmilch zugeben und zwanzig Minuten köcheln lassen."}]}
+PAGE = {"title": "Linsen-Dal", "ingredients": ["Für den Dal", "200 g rote Linsen", "1 Zwiebel"], "steps": ["Kochen."]}
+
+
+def jpeg(width=400, height=300):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (width, height), (200, 150, 30)).save(b, "JPEG")
+    return b.getvalue()
+
+
+class FakePage:
+    def __init__(self, status=200, title="Linsen-Dal | Kochseite", text="Rezept " * 50, blocks=None, page=PAGE,
+                 goto_errors=()):
+        self.status, self._title, self.text, self.page = status, title, text, page
+        self.blocks = [json.dumps(RECIPE)] if blocks is None else blocks
+        self.goto_errors = list(goto_errors)
+        self.url = "https://www.example.org/dal"
+
+    def goto(self, url, **kw):
+        if self.goto_errors:
+            raise self.goto_errors.pop(0)
+        return types.SimpleNamespace(status=self.status) if self.status else None
+
+    def wait_for_load_state(self, *a, **kw):
+        raise TimeoutError("still loading")
+
+    def title(self):
+        return self._title
+
+    def inner_text(self, _selector):
+        return self.text
+
+    def eval_on_selector_all(self, selector, _js):
+        return self.blocks if "ld+json" in selector else ["https://img.example/og.jpg"]
+
+    def evaluate(self, js, arg=None):
+        if js.startswith("window.scrollTo"):
+            return None
+        if arg is not None:                          # STEP_IMAGE_JS
+            return json.dumps(["https://img.example/dom-%d.jpg" % i for i, _s in enumerate(arg)])
+        if self.page is None:
+            raise RuntimeError("js error")
+        return json.dumps(self.page)
+
+    def wait_for_timeout(self, _ms):
+        pass
+
+
+class FakeBrowser:
+    def __init__(self, page):
+        self.page, self.closed, self.routes = page, False, []
+
+    def new_context(self, **kw):
+        return self
+
+    def route(self, pattern, handler):
+        self.routes.append(handler)
+
+    def route_web_socket(self, pattern, handler):
+        pass
+
+    def add_init_script(self, _s):
+        pass
+
+    def new_page(self):
+        return self.page
+
+    def close(self):
+        self.closed = True
+
+
+def fake_playwright(page, launch_error=False):
+    browser = FakeBrowser(page)
+    calls = []
+
+    def launch(**kw):
+        calls.append(kw)
+        if launch_error and kw.get("chromium_sandbox"):
+            raise RuntimeError("no user namespaces")
+        return browser
+
+    pw = types.SimpleNamespace(chromium=types.SimpleNamespace(launch=launch))
+
+    class Ctx:
+        def __enter__(self):
+            return pw
+
+        def __exit__(self, *a):
+            return False
+    module = types.ModuleType("playwright.sync_api")
+    module.sync_playwright = Ctx
+    package = types.ModuleType("playwright")
+    package.sync_api = module
+    return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": module}), browser, calls
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_ri_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        for p in (mock.patch.object(recipe_import, "IMAGES", os.path.join(self.tmp, "images")),
+                  mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}),
+                  mock.patch("net.internal", side_effect=lambda u: "192.168." in u or "localhost" in u)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def load(self, page, **kw):
+        patch, browser, calls = fake_playwright(page, kw.pop("launch_error", False))
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            r = recipe_import._page_load_direct("https://www.example.org/dal", **kw)
+        self.assertTrue(browser.closed)
+        return r, browser, calls
+
+
+class DirectBrowser(Base):
+    def test_recipe_with_pictures(self):
+        r, browser, _calls = self.load(FakePage())
+        self.assertEqual(r["recipe"]["title"], "Linsen-Dal")
+        self.assertEqual(r["page"]["ingredients"][0], "Für den Dal")
+        self.assertEqual(len(r["step_images"]), 2)
+        self.assertTrue(r["image"])
+        self.assertEqual(len(browser.routes), 1)
+
+    def test_still_only_page_and_net_retry(self):
+        r, _b, _c = self.load(FakePage(goto_errors=[RuntimeError("net::ERR_NETWORK_CHANGED")]), still=True,
+                              steps=["Die Zwiebel fein würfeln und in Öl glasig dünsten."])
+        self.assertEqual(set(r), {"step_images", "steps_base"})
+        with mock.patch("time.sleep"):
+            r, _b, _c = self.load(FakePage(page=None), only_page=True)
+        self.assertEqual(r, {"page": {}})
+
+    def test_blocked_missing_and_local(self):
+        self.assertRaises(recipe_import.Locked, self.load, FakePage(status=403))
+        self.assertRaises(recipe_import.Locked, self.load, FakePage(title="Just a moment..."))
+        self.assertRaisesRegex(RuntimeError, "404", self.load, FakePage(status=404))
+        self.assertRaises(RuntimeError, self.load, FakePage(goto_errors=[RuntimeError("other")]))
+        patch, _b, _c = fake_playwright(FakePage())
+        with patch:
+            self.assertRaises(RuntimeError, recipe_import._page_load_direct, "http://192.168.1.2/x")
+
+    def test_without_root_uses_the_sandbox(self):
+        with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=1000):
+            _r, _b, calls = self.load(FakePage(blocks=[], status=0))
+            self.assertTrue(calls[0]["chromium_sandbox"])
+            _r, _b, calls = self.load(FakePage(), launch_error=True)
+            self.assertEqual(len(calls), 2)
+
+
+class Route:
+    def __init__(self, url, method="GET", resource_type="document", location=None):
+        self.request = types.SimpleNamespace(url=url, method=method, resource_type=resource_type,
+                                             headers={"Accept": "*/*", "X-Secret": "no"})
+        self.location, self.did = location, []
+
+    def continue_(self):
+        self.did.append("continue")
+
+    def abort(self):
+        self.did.append("abort")
+        if self.location == "abort fails":
+            raise RuntimeError()
+
+    def fetch(self, **kw):
+        return types.SimpleNamespace(headers={"location": self.location} if self.location else {})
+
+    def fulfill(self, **kw):
+        self.did.append(("fulfill", kw))
+
+
+class NetworkGuard(Base):
+    def test_every_request_is_checked(self):
+        r = Route("data:image/png;base64,xx")
+        recipe_import._awake(r)
+        self.assertEqual(r.did, ["continue"])
+        for r in (Route("https://cdn.example/f.woff", resource_type="font"), Route("http://192.168.1.1/"),
+                  Route("http://cdn.example/x", method="POST"), Route("https://cdn.example/x", location="http://localhost/")):
+            recipe_import._awake(r)
+            self.assertEqual(r.did, ["abort"], r.request.url)
+        r = Route("https://cdn.example/x")
+        recipe_import._awake(r)
+        self.assertEqual(r.did[0][0], "fulfill")
+        with mock.patch("net.request", return_value=(200, [("Content-Length", "3"), ("X-A", "b")], b"abc")) as req:
+            r = Route("http://cdn.example/x")
+            recipe_import._awake(r)
+        self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
+        self.assertNotIn("X-Secret", req.call_args[0][1])
+        with mock.patch("net.request", side_effect=RuntimeError()):
+            r = Route("http://cdn.example/x", location="abort fails")
+            recipe_import._awake(r)
+
+    def test_small_and_as_json(self):
+        self.assertEqual(recipe_import._small('{"a": 1}'), {"a": 1})
+        self.assertIsNone(recipe_import._small("{"))
+        self.assertIsNone(recipe_import._small(None))
+        self.assertIn("(a)", recipe_import._as_json("f", True))
+
+
+class StepPictures(Base):
+    def test_load_large_first_and_limits(self):
+        def fetch(u, header=None, timeout=None, max_bytes=None):
+            if u.endswith("bild.jpg"):
+                raise RuntimeError("404")
+            return (b"x" * 2000, "image/jpeg", "")
+        with mock.patch("net.fetch", side_effect=fetch) as f:
+            res = recipe_import._step_images_load(None, ["https://a.example/bild-225x150.jpg", None], "https://a.example/")
+        self.assertEqual([bool(x) for x in res], [True, False])
+        self.assertEqual(f.call_args_list[0][0][0], "https://a.example/bild.jpg")
+        with mock.patch("net.fetch", return_value=(b"x" * (9 * 1024 * 1024), "image/jpeg", "")):
+            res = recipe_import._step_images_load(None, ["https://a.example/%d.jpg" % i for i in range(6)], "r")
+        self.assertEqual(res[-1], None)
+
+    def test_save_skips_tiny_and_broken(self):
+        res = recipe_import.step_images_save(7, [jpeg(), None, jpeg(50, 50), b"broken"])
+        self.assertEqual([bool(x) for x in res], [True, False, False, False])
+        self.assertTrue(os.path.exists(os.path.join(recipe_import.IMAGES, "7_s0.jpg")))
+
+    def test_by_page(self):
+        with mock.patch.object(recipe_import, "page_load", return_value={}):
+            self.assertEqual(recipe_import.step_images_by_page("u", ["a", "b"]), [None, None])
+        with mock.patch.object(recipe_import, "page_load", return_value={"page": {"ingredients": ["Teig:", "200 g Mehl"]}}):
+            self.assertIsInstance(recipe_import.groups_by_page("u", ["200 g Mehl"]), list)
+
+
+class SeparateProcess(Base):
+    def popen(self, stdout, stderr=(), hang=False):
+        p = mock.Mock()
+        p.stdin = io.StringIO()
+        p.stdin.close = lambda: None
+        p.stdout = io.StringIO(stdout)
+        p.stderr = iter(stderr)
+        if hang:
+            p.wait.side_effect = subprocess.TimeoutExpired("x", 300)
+        return mock.patch("subprocess.Popen", return_value=p), p
+
+    def separated(self, stdout, stderr=(), hang=False, **kw):
+        patch, p = self.popen(stdout, stderr, hang)
+        with patch, mock.patch.object(recipe_import, "_separated", return_value=True), \
+                mock.patch.object(recipe_import, "report") as rep:
+            return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
+
+    def test_result_progress_and_pictures(self):
+        import base64
+        ok = {"ok": {"recipe": None, "image": base64.b64encode(b"img").decode(), "step_images": [None, base64.b64encode(b"s").decode()]}}
+        with mock.patch.object(recipe_import, "_BROWSER_INFO", []):
+            r, rep, _p = self.separated(json.dumps(ok), ["#I sandbox=1\n", "##40 Lese\n", "##x\n", "Warnung\n"])
+        self.assertEqual((r["image"], r["step_images"]), (b"img", [None, b"s"]))
+        rep.assert_called_once_with(40, "Lese")
+
+    def test_errors(self):
+        self.assertRaises(recipe_import.Locked, self.separated, json.dumps({"locked": "bot"}))
+        with mock.patch("builtins.print"):
+            self.assertRaisesRegex(RuntimeError, "crash|abgestürzt", self.separated, "kaputt", ["Traceback\n"])
+        self.assertRaisesRegex(RuntimeError, "weg", self.separated, json.dumps({"error": "weg"}))
+        self.assertRaises(RuntimeError, self.separated, "", hang=True)
+
+    def test_separated_only_as_root_with_pwuser(self):
+        self.assertFalse(recipe_import._separated() and os.name != "posix")
+        with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=0), \
+                mock.patch.dict(os.environ, {"FOOODIE_BROWSER_DIRECT": ""}):
+            pwd = types.ModuleType("pwd")
+            pwd.getpwnam = lambda n: object()
+            with mock.patch.dict(sys.modules, {"pwd": pwd}):
+                self.assertTrue(recipe_import._separated())
+            pwd.getpwnam = mock.Mock(side_effect=KeyError())
+            with mock.patch.dict(sys.modules, {"pwd": pwd}):
+                self.assertFalse(recipe_import._separated())
+
+    def test_browser_run_script(self):
+        def run(stdin, result=None, error=None):
+            out = io.StringIO()
+            load = mock.patch.object(recipe_import, "_page_load_direct", return_value=result, side_effect=error)
+            with load, mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+                runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
+            return json.loads(out.getvalue())
+        a = run(json.dumps({"url": "u", "language": "en"}), {"image": b"i", "step_images": [b"s", None]})
+        self.assertEqual(a["ok"]["step_images"][1], None)
+        self.assertIn("locked", run(json.dumps({"url": "u"}), error=recipe_import.Locked("bot")))
+        self.assertIn("error", run("", error=RuntimeError("x")))
+
+
+class Readers(Base):
+    def test_import_recipe_from_page_data(self):
+        s = {"recipe": None, "page": {"title": "Rösti", "ingredients": ["500 g Kartoffeln", "1 Ei", "Salz"],
+                                      "steps": ["Reiben.", "Braten."]}, "title": "T", "text": "", "image": None}
+        with mock.patch.object(recipe_import, "page_load", return_value=s):
+            r = recipe_import.import_recipe("https://www.example.org/r")
+        self.assertEqual((r["title"], r["source"]), ("Rösti", "https://www.example.org/r"))
+        s = {"recipe": None, "page": {}, "title": "T", "text": "kurz", "image": None}
+        with mock.patch.object(recipe_import, "page_load", return_value=s):
+            self.assertRaises(RuntimeError, recipe_import.import_recipe, "https://www.example.org/r")
+
+    def test_ai_reads_text(self):
+        text = "Zutaten: 200 g Linsen, 1 Zwiebel, 400 ml Kokosmilch. Zubereitung: alles kochen. " * 4
+        good = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel"], "steps": ["Kochen."], "servings": "4"}
+        with mock.patch("ai.question_json", return_value=(good, "ollama")):
+            r, hint = recipe_import._off_source({"title": "Mein Dal"}, text, None)
+        self.assertEqual((r["title"], r["servings"]), ("Mein Dal", 4))
+        self.assertIn("ollama", hint)
+        with mock.patch("ai.question_json", return_value=({"recipe_found": False}, "x")):
+            self.assertRaises(RuntimeError, recipe_import._off_source, None, text, None)
+        with mock.patch("ai.question_json", return_value=(dict(good, ingredients=["3 Trüffel", "1 Hummer"]), "x")):
+            self.assertRaises(RuntimeError, recipe_import._off_source, None, text, None)
+        with mock.patch("ai.question_json", return_value=(dict(good, steps=[]), "x")):
+            self.assertRaises(RuntimeError, recipe_import._off_source, None, text, None)
+        long_text = "x" * 3000 + " Ingredients " + text
+        with mock.patch("ai.question_json", return_value=(good, "o")) as q:
+            recipe_import.off_text_with_ai(long_text)
+        self.assertLess(len(q.call_args[0][0]), 9000 + len(recipe_import.AI_PROMPT) + 1)
+
+    def test_pasted_bookmarklet_with_pictures(self):
+        data = dict(RECIPE, url="https://www.example.org/dal")
+        with mock.patch.object(recipe_import, "image_load", return_value=jpeg()):
+            r = recipe_import.off_pasted(json.dumps(data))
+        self.assertEqual(r["source"], "https://www.example.org/dal")
+        self.assertTrue(r["image"])
+        self.assertTrue(r.get("step_images"))
+
+    def test_image_load(self):
+        with mock.patch("net.fetch", side_effect=RuntimeError()):
+            self.assertIsNone(recipe_import.image_load("https://img.example/x.jpg"))
+        with mock.patch("net.fetch", return_value=(b"", "", "")):
+            self.assertIsNone(recipe_import.image_load("https://img.example/x.jpg"))
+
+    def test_files_photo_pdf_and_image_model(self):
+        photo = os.path.join(self.tmp, "foto.jpg")
+        open(photo, "wb").write(jpeg())
+        pdf = os.path.join(self.tmp, "r.pdf")
+        open(pdf, "wb").write(b"%PDF-1.4")
+        pages = os.path.join(self.tmp, "pages")
+        os.makedirs(pages)
+        page = os.path.join(pages, "s-1.png")
+        open(page, "wb").write(jpeg())
+        pdf_photo = os.path.join(self.tmp, "pdf_photo.png")
+        open(pdf_photo, "wb").write(b"photo")
+        ocr = "Dal\nZutaten\n200 g Linsen\n1 Zwiebel\n2ELÖl\nZubereitung: alles zusammen kochen und würzen. " * 3
+        good = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel", "2ELÖl"], "steps": ["Kochen."]}
+        with mock.patch("read.ocr_image", return_value=ocr), mock.patch("read.pdf_text", return_value=(ocr, [page])), \
+                mock.patch("read.pdf_image", return_value=pdf_photo), mock.patch("ai.question_json", return_value=(good, "o")):
+            r = recipe_import.off_files([pdf, photo], "https://www.example.org/buch")
+        self.assertIn("2 EL Öl", r["ingredients"])
+        with open(photo, "rb") as f:
+            self.assertEqual(r["image"], f.read())
+        self.assertFalse(os.path.exists(pages) or os.path.exists(pdf_photo))
+        # too little text: the image model reads the photo
+        with mock.patch("read.ocr_image", return_value="unleserlich"), mock.patch("read.jpeg_b64", return_value="b64"), \
+                mock.patch("ai.question_json", return_value=(good, "gemini")):
+            r = recipe_import.off_files([photo])
+        self.assertIn("gemini", r["hint"])
+        with mock.patch("read.ocr_image", return_value="x"), mock.patch("read.jpeg_b64", return_value="b64"), \
+                mock.patch("ai.question_json", return_value=({"recipe_found": False}, "o")):
+            self.assertRaises(RuntimeError, recipe_import.off_files, [photo])
+        with mock.patch("read.ocr_image", return_value="x"), mock.patch("read.jpeg_b64", return_value="b64"), \
+                mock.patch("ai.question_json", return_value=(dict(good, steps=[]), "o")):
+            self.assertRaises(RuntimeError, recipe_import.off_files, [photo])
+        with mock.patch("read.pdf_text", return_value=("x", [])), mock.patch("read.pdf_image", return_value=None):
+            self.assertRaisesRegex(RuntimeError, "PDF", recipe_import.off_files, [pdf])
+
+
+if __name__ == "__main__":
+    unittest.main()

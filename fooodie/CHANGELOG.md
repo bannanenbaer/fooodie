@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Tests: about 120 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
+  Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading and the Home Assistant
+  WebSocket client. Test coverage 91 % of the lines and 86 % of the branches; CI fails below 90 % / 80 %.
+
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the
   app now builds on the Playwright image for Ubuntu 24.04 (Python 3.12) instead of 22.04 (Python 3.10). Playwright stays 1.65.3.
