@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Barcode scanner on the wall tablet: scan an empty package -> product onto the shopping list, one package out of the pantry.
 
 Flow (HA automation on the event kiosk_barcode_scanned -> POST /api/shopping/barcode {code, source}):

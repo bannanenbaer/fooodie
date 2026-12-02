@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 name: Images
 
 # Builds the app image for amd64 and aarch64 and publishes it to the GitHub Container Registry

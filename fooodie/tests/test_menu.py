@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Menu: starter, side, dessert for the day's dish – in the plan and on the shopping list."""
 import datetime as dt
 import os

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import net
 import html

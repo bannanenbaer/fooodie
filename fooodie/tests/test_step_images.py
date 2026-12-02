@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Step pictures (1.10.0): mapping from recipe data and page, sorting out duplicates and the recipe picture."""
 import json
 import os

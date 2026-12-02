@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Pictures on the NAS if needed (1.12.0): where to write by mode, searching both places, no old version at the other place."""
 import io
 import os

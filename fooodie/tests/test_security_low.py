@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Low findings of the security review (F23–F30): moving, CORS, sizes, notification text, uploads, variety memory."""
 import datetime as dt
 import json

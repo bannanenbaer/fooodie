@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Tests without network and without browser:  python -m unittest discover -s tests  (in the folder fooodie/)"""
 import datetime as dt
 import json

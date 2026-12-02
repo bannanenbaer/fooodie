@@ -1,2 +1,6 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 network:
   8098/tcp: "Direkter API-Port (optional)"

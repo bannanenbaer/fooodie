@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Hashes of API keys and device keys.
 
 Keys are stored only as a hash: PBKDF2-HMAC-SHA256 with 200 000 iterations and an app-wide random “pepper” as salt.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Barcode scanner on the wall tablet (1.15.0): mapping, unknown code, double scan, pantry, list."""
 import os
 import sys

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Classify recipes: kind (main dish, cake/dessert …), effort and cost – so that the AI plan chooses well.
 
 First a fast estimate by rules (title, time, expensive ingredients), then the AI in the background (more exact).

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Translations: the code is in English, German comes from de.json.
 
 The language is chosen per request (header X-Language from the card, else Accept-Language), otherwise the app option

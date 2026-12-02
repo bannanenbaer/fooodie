@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Switch from Mealie: recipes are copied from a (fake) Mealie REST API, again without duplicates."""
 import io
 import json

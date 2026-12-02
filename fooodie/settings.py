@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Settings of the app in one place: list with type, default and label.
 
 Admins change them in “Fooodie” → Settings; the app stores them in its own settings file (see options.py) and applies

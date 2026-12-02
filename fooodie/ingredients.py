@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Ingredients: split lines, add up equal ingredients, convert into amounts you can buy,
 assign the supermarket section and recognise pantry items.
 

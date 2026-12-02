@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Network guard: addresses in the local network (HA, Supervisor, other apps, home network, the app itself) are never fetched
 during recipe import – otherwise a crafted recipe page could reach the internal API through the import browser.
 

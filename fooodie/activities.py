@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Activities instead of cooking: leftovers, eating out … – changeable and extendable in the settings.
 
 Every activity has a placeholder recipe (status 'activity') so that it can be in the plan, voted on and fixed like a

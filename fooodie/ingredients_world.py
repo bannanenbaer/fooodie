@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Ingredient catalog for more languages (Spanish, French, Dutch, Italian) – like zutaten_en.py.
 
 Each entry copies shop section, pack size and piece weight from the German entry it mirrors. Words only match as whole words;

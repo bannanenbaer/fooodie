@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Reminders on the phone: open vote, thawing the evening before, things for the next day not bought yet.
 
 Runs as its own thread and looks at the clock every minute. What was already sent on a day is in the table

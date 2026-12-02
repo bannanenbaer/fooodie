@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Activities (leftovers, eating out …): taking over old recipes, editing, distribution in the AI plan, not on the shopping list."""
 import datetime as dt
 import os

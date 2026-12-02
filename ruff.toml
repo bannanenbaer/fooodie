@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 # Linter (ruff): syntax errors and pyflakes checks – undefined names, unused imports and variables.
 target-version = "py310"
 line-length = 150

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """When the AI plan lacks matching recipes: search the web and import the best-rated one.
 
 Flow (own thread, takes a few minutes):

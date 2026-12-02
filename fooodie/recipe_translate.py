@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Translate a recipe into another language on request (AI).
 
 Nothing is saved here: the card puts the translation into the recipe editor, you look at it and save yourself.
