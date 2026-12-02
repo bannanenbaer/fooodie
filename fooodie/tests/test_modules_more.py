@@ -1,0 +1,443 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""ha, i18n, options, net, providers, classify, reminders and mealie: the paths the other tests do not reach.
+Home Assistant, the AI services, DNS and the network are mocked."""
+import base64
+import datetime as dt
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
+
+import classify  # noqa: E402
+import db  # noqa: E402
+import ha  # noqa: E402
+import i18n  # noqa: E402
+import mealie  # noqa: E402
+import net  # noqa: E402
+import options  # noqa: E402
+import plan  # noqa: E402
+import providers  # noqa: E402
+import reminders  # noqa: E402
+import settings  # noqa: E402
+
+A, B = NAMES.split(",")[:2]
+
+
+class Answer(io.BytesIO):
+    def __init__(self, body):
+        super().__init__(body if isinstance(body, bytes) else json.dumps(body).encode())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def http_error(code=500, body=b"nope"):
+    return urllib.error.HTTPError("http://x", code, "err", {}, io.BytesIO(body))
+
+
+def day_in(n):
+    return (plan.today() + dt.timedelta(days=n)).isoformat()
+
+
+class Ha(unittest.TestCase):
+    def test_call_state_and_lists(self):
+        seen = []
+
+        def urlopen(req, timeout=None):
+            seen.append(req)
+            return Answer(b"" if req.full_url.endswith("/empty") else {"ok": 1})
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", urlopen):
+            self.assertTrue(ha.available())
+            self.assertEqual(ha._call("/x", {"a": 1}), {"ok": 1})
+            self.assertIsNone(ha._call("/empty"))
+            self.assertEqual(ha.call_service("todo", "get_items", answer=True), {"ok": 1})
+            self.assertEqual(ha.state("todo.x"), {"ok": 1})
+        self.assertTrue(seen[2].full_url.endswith("/services/todo/get_items?return_response"))
+        self.assertEqual(seen[0].get_header("Authorization"), "Bearer t")
+        with mock.patch.object(ha, "_call", side_effect=RuntimeError()):
+            self.assertIsNone(ha.state("todo.x"))
+
+    def test_shopping_list_new_and_tick_off(self):
+        db.reconnect(":memory:")
+        items = {"service_response": {"todo.e": {"items": [{"summary": "Milch", "uid": "u1", "description": "für Kuchen"},
+                                                           {"summary": "2 Zwiebeln", "uid": "u2"}]}}}
+        calls = []
+
+        def call_service(domain, service, data=None, answer=False):
+            calls.append((service, data))
+            return items if service == "get_items" else None
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}):
+            new = ha.shopping_list_new("todo.e", lambda pending: {"items": pending + ["Brot"], "descriptions": {"Brot": "für Toast"}})
+            self.assertEqual(new["items"], ["Milch", "2 Zwiebeln", "Brot"])
+            added = {d["item"]: d.get("description") for s, d in calls if s == "add_item"}
+            self.assertEqual(added, {"Milch": "für Kuchen", "2 Zwiebeln": None, "Brot": "für Toast"})
+            self.assertEqual(ha.shopping_tick_off("todo.e", "zwiebel"), "2 Zwiebeln")
+            self.assertEqual(ha.shopping_tick_off("todo.e", "x", name="Vollmilch 1 l"), "Milch")
+            self.assertIsNone(ha.shopping_tick_off("todo.e", "nichts"))
+
+
+class Language(unittest.TestCase):
+    def test_default_from_settings(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": ""}):
+            for value, expected in (("de", "de"), ("auto", "en"), ("en", "en")):
+                with mock.patch("settings.value", return_value=value):
+                    self.assertEqual(i18n.default(), expected)
+            with mock.patch("settings.value", return_value="fr"), mock.patch("translation.present", return_value=["fr"]):
+                self.assertEqual(i18n.default(), "fr")
+            with mock.patch("settings.value", return_value="xx"), mock.patch("translation.present", side_effect=RuntimeError()):
+                self.assertEqual(i18n.default(), "en")
+            with mock.patch("settings.value", side_effect=RuntimeError()):
+                self.assertEqual(i18n.default(), "en")
+        with mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": "english"}):
+            self.assertEqual(i18n.default(), "en")
+
+
+class Options(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_opt_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p = mock.patch.object(options, "PATH", os.path.join(self.tmp, "settings.json"))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_taken_over_from_the_supervisor_once(self):
+        old = os.path.join(self.tmp, "options.json")
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({"days": 5, "pantry": None}, f)
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
+                mock.patch("urllib.request.urlopen", return_value=Answer({"data": {"options": {"voters": [A]}}})), \
+                mock.patch("builtins.print"):
+            d = options.read(old)
+        self.assertEqual((d["voters"], d["days"]), ([A], 5))
+        self.assertTrue(os.path.exists(options.PATH))
+        self.assertEqual(options.read(old)["days"], 5)                  # now from its own file
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}):
+            self.assertTrue(options.save({"days": 6}))
+        self.assertEqual(options.read(old)["days"], 6)
+
+    def test_errors(self):
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", side_effect=OSError("down")), \
+                mock.patch("builtins.print"):
+            self.assertEqual(options.read(os.path.join(self.tmp, "none.json")), {})
+        self.assertFalse(os.path.exists(options.PATH))                 # Supervisor unknown: nothing stored
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
+                mock.patch("urllib.request.urlopen", return_value=Answer({"data": {"options": {}}})), \
+                mock.patch.object(options, "_write", side_effect=OSError("full")), mock.patch("builtins.print"):
+            options.read(os.path.join(self.tmp, "none.json"))
+            self.assertFalse(options.save({"x": 1}))
+        with open(options.PATH, "w", encoding="utf-8") as f:
+            f.write("{broken")
+        self.assertEqual(options.read(), {})
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "", "FOOODIE_SETTINGS": ""}):
+            self.assertFalse(options.save({"x": 1}))
+
+
+class Net(unittest.TestCase):
+    def setUp(self):
+        net._cache.clear()
+
+    def test_resolve_and_cache(self):
+        with mock.patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", ("93.184.216.34", 0))]) as g:
+            self.assertEqual(net.resolve("example.org"), ["93.184.216.34"])
+            net.resolve("example.org")
+        self.assertEqual(g.call_count, 1)                              # cached
+        with mock.patch("socket.getaddrinfo", side_effect=OSError()):
+            self.assertRaises(net.Internal, net.resolve, "gone.example")
+        with mock.patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", ("192.168.1.2", 0))]):
+            self.assertRaises(net.Internal, net.resolve, "rebind.example")
+        with mock.patch.dict(net._cache, {str(i): (0, []) for i in range(2001)}), \
+                mock.patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", ("93.184.216.34", 0))]):
+            net.resolve("other.example")
+            self.assertLess(len(net._cache), 5)
+        self.assertTrue(net.internal("http://[bad"))
+        self.assertTrue(net.internal("file:///etc/passwd"))
+
+    def test_request_and_fetch_follow_checked_redirects(self):
+        class Response:
+            def __init__(self, status, headers, body=b""):
+                self.status, self._h, self._b = status, headers, body
+
+            def getheaders(self):
+                return self._h
+
+            def read(self, n):
+                return self._b[:n]
+
+        answers = []
+
+        class Conn:
+            def __init__(self, host, ip, port=None, timeout=None):
+                self.host, self.ip = host, ip
+
+            def request(self, method, path, body=None, headers=None):
+                self.path = path
+
+            def getresponse(self):
+                return answers.pop(0)
+
+            def close(self):
+                pass
+        with mock.patch.object(net, "resolve", return_value=["93.184.216.34"]), \
+                mock.patch.object(net, "_FixedHTTP", Conn), mock.patch.object(net, "_FixedHTTPS", Conn):
+            answers[:] = [Response(302, [("Location", "/b")]), Response(200, [("Content-Type", "text/html")], b"ok")]
+            self.assertEqual(net.fetch("https://a.example/a?x=1"), (b"ok", "text/html", "https://a.example/b"))
+            answers[:] = [Response(302, [])]
+            self.assertRaises(urllib.error.HTTPError, net.fetch, "https://a.example/")
+            answers[:] = [Response(404, [])]
+            self.assertRaises(urllib.error.HTTPError, net.fetch, "https://a.example/")
+            answers[:] = [Response(301, [("Location", "/x")])] * 3
+            self.assertRaises(urllib.error.HTTPError, net.fetch, "http://a.example/", redirects=2)
+            answers[:] = [Response(200, [], b"x" * 20)]
+            self.assertRaises(ValueError, net.request, "https://a.example/", max_bytes=10)
+        self.assertRaises(net.Internal, net.request, "ftp://a.example/")
+
+    def test_fixed_connections_use_the_checked_address(self):
+        with mock.patch("socket.create_connection") as cc:
+            c = net._FixedHTTP("a.example", "93.184.216.34", port=80, timeout=5)
+            c.connect()
+        cc.assert_called_once_with(("93.184.216.34", 80), 5)
+        with mock.patch("socket.create_connection") as cc:
+            c = net._FixedHTTPS("a.example", "93.184.216.34", port=443, timeout=5)
+            with mock.patch.object(c, "_context") as ctx:
+                c.connect()
+        ctx.wrap_socket.assert_called_once_with(cc.return_value, server_hostname="a.example")
+
+    def test_same_host_redirects_only(self):
+        h = net._OnlySameHost()
+        req = urllib.request.Request("http://mealie.local:9000/a")
+        self.assertRaises(urllib.error.HTTPError, h.redirect_request, req, None, 302, "x", {}, "http://evil.example/")
+        self.assertIsNotNone(h.redirect_request(req, None, 302, "x", {}, "http://mealie.local:9000/b"))
+        self.assertTrue(net.host_local(""))
+        self.assertTrue(net.host_local("[::1]:8098"))
+
+
+class Providers(unittest.TestCase):
+    def test_old_fields_and_merge(self):
+        with mock.patch.dict(settings._values, {"ollama_url": "http://o", "gemini_key": "g", "claude_key": "c"}, clear=True):
+            self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini", "claude"])
+            self.assertEqual(providers.for_browser()[1], {"id": "a2", "kind": "gemini", "model": "gemini-2.5-flash", "is_set": True})
+        self.assertRaises(ValueError, providers.merge, "x", [])
+        self.assertRaises(ValueError, providers.merge, [{"kind": "evil"}], [])
+        self.assertRaises(ValueError, providers.merge, [{"kind": "ollama", "url": "ftp://x"}], [])
+        self.assertRaises(ValueError, providers.merge, [{"kind": "gemini"}], [])
+        self.assertRaises(ValueError, providers.merge, [{"kind": "compatible", "url": "https://x"}], [])
+        kept = providers.merge([{"id": "a2", "kind": "gemini", "key": ""}], [{"id": "a2", "key": "old"}])
+        self.assertEqual(kept[0]["key"], "old")
+
+    def test_question_every_kind(self):
+        seen = []
+
+        def post(url, data, header=None, timeout=None):
+            seen.append((url, data, header))
+            if "generativelanguage" in url:
+                return {"candidates": [{"content": {"parts": [{"text": '{"k": "gemini"}'}]}}]}
+            if "anthropic" in url:
+                return {"content": [{"text": '```json\n{"k": "claude"}\n```'}]}
+            if url.endswith("/api/generate"):
+                return {"response": '{"k": "ollama"}'}
+            return {"choices": [{"message": {"content": 'Here: {"k": "openai"}'}}]}
+        with mock.patch.object(providers, "_post", post), mock.patch("ai._Lock"):
+            for kind, extra in (("ollama", {"url": "http://o"}), ("gemini", {"key": "g"}), ("claude", {"key": "c"}),
+                                ("openai", {"key": "k"}), ("compatible", {"url": "http://lm", "model": "m"})):
+                expected = "openai" if kind == "compatible" else kind
+                self.assertEqual(providers.question(dict(kind=kind, **extra), "p", images=["b64"]), {"k": expected})
+        self.assertEqual(seen[-1][2], {})                    # compatible without a key: no Authorization
+        self.assertIn("response_format", seen[-2][1])
+
+    def test_post_errors_and_images(self):
+        with mock.patch("urllib.request.urlopen", side_effect=http_error(401, b"bad key")):
+            self.assertRaisesRegex(RuntimeError, "401 bad key", providers._post, "https://x", {})
+        with mock.patch("urllib.request.urlopen", return_value=Answer({"a": 1})):
+            self.assertEqual(providers._post("https://x", {}), {"a": 1})
+        png = base64.b64encode(b"png").decode()
+        with mock.patch.object(providers, "_post", return_value={"data": [{"b64_json": png}]}):
+            self.assertEqual(providers.image({"kind": "openai", "key": "k"}, "t"), b"png")
+        with mock.patch.object(providers, "_post", return_value={"candidates": [{"content": {"parts": [{"text": "x"}, {"inlineData": {"data": png}}]}}]}):
+            self.assertEqual(providers.image({"kind": "gemini", "key": "k"}, "t"), b"png")
+        with mock.patch.object(providers, "_post", return_value={"candidates": [{"content": {"parts": [{"text": "x"}]}}]}):
+            self.assertRaises(RuntimeError, providers.image, {"kind": "gemini", "key": "k"}, "t")
+        self.assertRaises(RuntimeError, providers.image, {"kind": "claude"}, "t")
+        with mock.patch("urllib.request.urlopen", return_value=Answer({"models": [{"name": "gemma3"}]})):
+            self.assertEqual(providers.models("http://o/"), ["gemma3"])
+        with mock.patch("urllib.request.urlopen", side_effect=OSError()):
+            self.assertEqual(providers.models("http://o"), [])
+
+
+class Classify(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+
+    def recipe(self, title, ingr, **kw):
+        return db.save_recipe(dict({"title": title, "ingredients": ingr, "steps": ["x"]}, **kw))
+
+    def test_plausible_and_estimate(self):
+        self.assertEqual(classify.plausible("sweet", {"title": "Pfannkuchen", "ingredients": ["Mehl", "Zucker"]}), "main")
+        self.assertEqual(classify.plausible("snack", {"title": "Burger", "ingredients": ["Hackfleisch", "Brötchen"]}), "main")
+        self.assertEqual(classify.plausible("sweet", {"title": "Gulasch", "ingredients": ["Rindfleisch"]}), "main")
+        self.assertEqual(classify.estimate({"title": "Reste"})["kind"], "other")
+        self.assertEqual(classify.estimate({"title": "Rührei zum Frühstück"})["kind"], "breakfast")
+        e = classify.estimate({"title": "Rinderrouladen", "minutes": 120, "ingredients": ["Rinderrouladen"]})
+        self.assertEqual((e["effort"], e["cost"]), ("elaborate", "expensive"))
+        self.assertEqual(classify.estimate({"title": "Dal", "minutes": 20, "steps": ["x"] * 13})["effort"], "medium")
+        self.assertEqual(classify.author({"kind": "main", "effort": "simple", "cost": "cheap"}), {"kind": "main", "effort": "simple", "cost": "cheap"})
+        classify.save(1, {"kind": "nonsense"}, "ai")                   # nothing valid: nothing written
+
+    def test_manual_recheck_and_ai(self):
+        rid = self.recipe("Gulasch", ["500 g Rindfleisch"])
+        self.assertRaises(ValueError, classify.by_manual, 999, {})
+        self.assertEqual(classify.by_manual(rid, {"effort": "simple"})["effort"], "simple")
+        sweet = self.recipe("Gulasch süß", ["500 g Rindfleisch"])
+        db.run("UPDATE recipes SET kind='sweet', classification='ai' WHERE id=?", sweet)
+        self.assertEqual(classify.recheck(), 1)
+        other = self.recipe("Dal", ["200 g Linsen"])
+        classify.rules_catch_up()
+        answer = {"recipes": [{"id": other, "kind": "main", "effort": "simple", "cost": "cheap"}, {"id": "x"}, {"id": rid, "kind": "sweet"}]}
+        with mock.patch("ai.question_json", return_value=(answer, "o")):
+            self.assertEqual(classify.ai_classify([other, 999]), 1)
+        self.assertEqual(db.one("SELECT classification FROM recipes WHERE id=?", other)["classification"], "ai")
+
+    def test_background_round(self):
+        self.recipe("Dal", ["200 g Linsen"])
+        for _i in range(9):
+            self.recipe("R%d" % _i, ["1 Ei"])
+        with mock.patch("time.sleep"), mock.patch.object(classify, "ai_classify", side_effect=RuntimeError("down")), \
+                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+            self.assertRaises(SystemExit, classify.background)
+        with mock.patch("time.sleep"), mock.patch.object(classify, "rules_catch_up", side_effect=RuntimeError()), \
+                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+            self.assertRaises(SystemExit, classify.background)
+
+
+class Reminders(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        p = mock.patch.dict(settings._values, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
+                                               "vote_time": "18:00", "thaw_time": "18:00", "shopping_time": "18:00",
+                                               "no_shopping_days": ["Sun"]})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_all_three_reminders(self):
+        today = plan.today()
+        rid = db.save_recipe({"title": "Gulasch", "ingredients": ["800 g Rindfleisch", "2 Zwiebeln"], "steps": ["x"]})
+        for n in range(4):
+            v = plan.suggest(day_in(n), rid, A)
+            plan.vote(v, B, "yes")
+        db.run("INSERT INTO shopped (date, recipe_id) VALUES (?,?)", day_in(2), rid)
+        sent = []
+        now = dt.datetime.combine(today, dt.time(19, 0))
+        with mock.patch.object(reminders, "open_poll", return_value={A: 1, B: 3}):
+            reminders.check(now, lambda n, t, x, z: sent.append((t, x)), lambda: ["2 Zwiebeln"])
+        titles = [t for t, _x in sent]
+        self.assertEqual(len([t for t in titles if "abstimm" in t.lower() or "vote" in t.lower()]), 2)
+        self.assertTrue(any("Auftauen" in t or "thaw" in t for t in titles))
+        reminders.check(now, lambda n, t, x, z: sent.append((t, x)), list)
+        self.assertEqual(len(sent), len(titles))                       # only once a day
+        self.assertIsNone(reminders.thaw(today + dt.timedelta(days=30)))
+
+    def test_open_poll_and_days_without_shopping(self):
+        with mock.patch("plan.open_cards", side_effect=lambda w: {"cards": [1, 2] if w == A else []}):
+            self.assertEqual(reminders.open_poll(), {A: 2})
+        saturday = dt.date(2026, 12, 5)
+        self.assertEqual([d.weekday() for d in reminders.to_to_check_days(saturday)], [6, 0])
+
+    def test_run_survives_errors(self):
+        with mock.patch.object(reminders, "check", side_effect=RuntimeError()), mock.patch("traceback.print_exc"), \
+                mock.patch("time.sleep", side_effect=SystemExit):
+            self.assertRaises(SystemExit, reminders.run, None, None)
+
+
+class Mealie(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        mealie.state.update(running=False)
+
+    def test_rest_api(self):
+        pages = {"/api/recipes?page=1&perPage=100&orderBy=name": {"items": [{"slug": "dal"}], "total_pages": 2},
+                 "/api/recipes?page=2&perPage=100&orderBy=name": {"items": [{"slug": "curry"}], "totalPages": 2},
+                 "/api/recipes/dal": {"name": "Dal", "id": "r1", "orgURL": "https://a.example/dal",
+                                      "recipeIngredient": [{"quantity": 2.0, "unit": {"name": "EL"}, "food": {"name": "Öl"}},
+                                                           {"title": "Soße"}, {"originalText": "200.0 g Linsen"}],
+                                      "recipeInstructions": [{"text": " Kochen. "}], "recipeYield": "4", "totalTime": "1 Stunde 30 min"}}
+        opener = mock.Mock()
+        opener.open.side_effect = lambda req, timeout=None: Answer(pages.get(req.full_url.replace("http://m", ""), b"img"))
+        with mock.patch("net.opener_same_host", return_value=opener):
+            z = mealie.access("http://m", " tok ")
+            self.assertEqual(z.items(), ["dal", "curry"])
+            r = z.recipe("dal")
+            self.assertEqual(z.image("r1"), b"img")
+        self.assertEqual((r["minutes"], r["ingredients"]), (90, ["2 EL Öl", "## Soße", "200 g Linsen"]))
+        self.assertEqual(opener.open.call_args_list[0][0][0].get_header("Authorization"), "Bearer tok")
+        self.assertRaises(ValueError, mealie.access, "ftp://m", "t")
+        self.assertRaises(ValueError, mealie.access, "", "t")
+        self.assertIsNone(mealie._minutes(""))
+        self.assertEqual(mealie._minutes("PT45M"), 45)
+
+    def test_ha_integration(self):
+        with mock.patch("ha.available", return_value=False):
+            self.assertIsNone(mealie.ha_integration())
+            self.assertRaises(ValueError, mealie.access, "", "")
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=RuntimeError()):
+            self.assertIsNone(mealie.ha_integration())
+        entries = [{"domain": "mealie", "state": "loaded", "entry_id": "e1"}]
+        answers = {"get_recipes": {"recipes": {"items": [{"slug": "dal"}]}},
+                   "get_recipe": {"recipe": {"name": "Dal", "recipe_id": "r1", "ingredients": [{"display": "1 Ei"}],
+                                             "instructions": [{"text": "Kochen."}], "total_time_seconds": 1800}}}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=entries), \
+                mock.patch("ha.call_service", side_effect=lambda d, s, data, answer: {"service_response": answers[s]}):
+            z = mealie.access("http://m/", "")
+            self.assertEqual(z.items(), ["dal"])
+            self.assertEqual(z.recipe("dal")["minutes"], 30)
+        self.assertIsNone(mealie._HA("e1", "").image("r1"))
+        opener = mock.Mock()
+        opener.open.return_value = Answer(b"webp")
+        with mock.patch("net.opener_same_host", return_value=opener):
+            self.assertEqual(z.image("r 1"), b"webp")
+
+    def test_run_copies_and_reports(self):
+        class Source:
+            def items(self):
+                return ["dal", "kaputt", "da"]
+
+            def recipe(self, slug):
+                if slug == "kaputt":
+                    raise RuntimeError("404")
+                return {"name": "Dal", "id": "r1", "ingredients": ["1 Ei"], "steps": [], "source": " "}
+
+            def image(self, rid):
+                raise RuntimeError("no picture")
+        db.save_recipe({"title": "Da", "ingredients": ["x"], "steps": [], "mealie_slug": "da"})
+        with mock.patch.object(mealie, "access", return_value=Source()), mock.patch("threading.Thread") as th:
+            mealie.launch("http://m", "t", A)
+            self.assertRaises(ValueError, mealie.launch, "http://m", "t", A)    # already running
+        target, args = th.call_args[1]["target"], th.call_args[1]["args"]
+        with mock.patch("traceback.print_exc"), mock.patch("classify.trigger", side_effect=RuntimeError()):
+            target(*args)
+        self.assertEqual((mealie.state["new"], mealie.state["already"], len(mealie.state["error"])), (1, 1, 1))
+        self.assertIsNotNone(db.one("SELECT hint FROM recipes WHERE mealie_slug='dal'")["hint"])
+        broken = mock.Mock()
+        broken.items.side_effect = RuntimeError("down")
+        with mock.patch("traceback.print_exc"):
+            mealie._expiry(broken, A)
+        self.assertFalse(mealie.state["running"])
+
+
+if __name__ == "__main__":
+    unittest.main()

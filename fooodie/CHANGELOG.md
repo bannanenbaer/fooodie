@@ -7,6 +7,10 @@
   connection. Only direct calls of a person count (no automations or scripts, no parent context). Without the event the
   card is not confirmed – there is no fallback. Fooodie no longer connects to `homeassistant:8123` at all, so there is no
   connection with an unverified certificate anymore.
+- Tests: about 190 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
+  Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant,
+  translations, planning, pantry, filters, ingredients, data migration, Mealie, reminders and the Home Assistant WebSocket
+  client. Test coverage 97.7 % of the lines and 93.5 % of the branches; CI fails below 95 % / 85 %.
 
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the

@@ -22,14 +22,18 @@ does and how to install it.
    ```
    pip install --require-hashes -r tools/requirements-ci.txt
    ruff check fooodie tools fuzz
-   cd fooodie && FOOODIE_LANGUAGE=de python -m unittest discover -s tests
-   cd .. && python tools/languages.py check
+   cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests
+   python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
+   cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 95 --branches 85
+   python tools/languages.py check
    ```
+   The test coverage must stay at **95 % of the lines and 85 % of the branches** or more – CI fails below that.
+   Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
 5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
    `reuse lint` checks it.
 6. Open a pull request against `main` and describe what changes and why. Note it in `fooodie/CHANGELOG.md`.
 
-Every pull request is checked automatically: tests, linter (ruff), language files, app lint, CodeQL, fuzz tests, an
+Every pull request is checked automatically: tests and their coverage, linter (ruff), language files, app lint, CodeQL, fuzz tests, an
 image build for amd64 and aarch64, and a review by CodeRabbit. A pull request is merged when all checks pass and the
 maintainer agrees with the change.
 
