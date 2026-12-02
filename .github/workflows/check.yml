@@ -23,7 +23,7 @@ jobs:
       - name: Copyright and license in every file (REUSE)
         uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
       - name: Lint (ruff)
-        run: ruff check fooodie tools fuzz
+        run: ruff check fooodie tools fuzz custom_components tests
       - name: Tests with coverage
         working-directory: fooodie
         env:

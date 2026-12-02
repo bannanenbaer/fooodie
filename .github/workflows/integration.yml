@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Integration
+
+# The Home Assistant integration (custom_components/fooodie, installed through HACS):
+# tests with pytest-homeassistant-custom-component and the coverage gate, Home Assistant's hassfest and the HACS checks.
+# The core is bundled from fooodie/ first (tools/integration_build.py) – the same way the HACS release asset is made.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Dependencies
+        run: pip install --require-hashes -r tools/requirements-integration.txt
+      - name: Same version as the app, translations complete, brand icon
+        run: python tools/integration_build.py --check
+      - name: Bundle the core
+        run: python tools/integration_build.py
+      - name: Tests with coverage (incl. no blocking call in the event loop)
+        run: python -m pytest -q --cov --cov-config=tests/coverage.ini --cov-report=term-missing:skip-covered --cov-report=json:coverage-integration.json
+      - name: Test coverage at least 95 % of the lines and 85 % of the branches
+        run: python tools/coverage_check.py coverage-integration.json --lines 95 --branches 85
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Bundle the core (hassfest checks the integration as HACS installs it)
+        run: python tools/integration_build.py
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master 2026-11-23
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
