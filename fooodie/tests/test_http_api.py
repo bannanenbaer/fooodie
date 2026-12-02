@@ -1,0 +1,765 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""HTTP endpoints of server.py: who may do what (confirmed device, API key, Ingress sidebar, HA core, SYSTEM paths)
+and the error cases. Home Assistant, the AI and the network are mocked – nothing leaves the machine."""
+import base64
+import datetime as dt
+import io
+import json
+import os
+import secrets
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["FOOODIE_LOCAL_TEST"] = "1"
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
+
+import db  # noqa: E402
+import keys  # noqa: E402
+import pantry  # noqa: E402
+import plan  # noqa: E402
+
+A, B, C = NAMES.split(",")[:3]
+OUTSIDER = "Guest Example"
+LOCAL = "127.0.0.1"
+
+
+def day_in(n):
+    return (plan.today() + dt.timedelta(days=n)).isoformat()
+
+
+def new_key(who, permission="person"):
+    raw = ("fp_" if permission == "person" else "fe_") + secrets.token_urlsafe(16)
+    db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
+           "Test", keys.key_hash(raw), who, permission, time.time())
+    return raw
+
+
+def jpeg(width=40, height=30):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (width, height), (200, 120, 40)).save(b, "JPEG")
+    return b.getvalue()
+
+
+class Base(unittest.TestCase):
+    """A real HTTP server on 127.0.0.1 – the Supervisor/HA addresses are bent to 127.0.0.1 where a test needs them."""
+
+    @classmethod
+    def setUpClass(cls):
+        import preferences
+        import recipe_import
+        import server
+        cls.server = server
+        cls.tmp = tempfile.mkdtemp(prefix="fooodie_http_")
+        cls._patches = [mock.patch.object(recipe_import, "IMAGES", os.path.join(cls.tmp, "images")),
+                        mock.patch.object(preferences, "KEY", os.path.join(cls.tmp, "preferences.key")),
+                        mock.patch.object(server, "UPLOADS", os.path.join(cls.tmp, "uploads"))]
+        for p in cls._patches:
+            p.start()
+        cls.srv = server.ThreadingHTTPServer((LOCAL, 0), server.Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        for p in cls._patches:
+            p.stop()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        db.reconnect(":memory:")
+        keys.forget()
+        env = {"FOOODIE_VOTERS": NAMES, "ADMINS": A, "FOOODIE_ONLY_LISTED_USERS": "false", "FOOODIE_READ_ONLY": ""}
+        p = mock.patch.dict(os.environ, env)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(self.server._round.update, active=False)
+        shutil.rmtree(os.path.join(self.tmp, "images"), ignore_errors=True)
+        pantry.setup()
+        ha = mock.patch("ha.available", return_value=False)
+        ha.start()
+        self.addCleanup(ha.stop)
+
+    # ---- helpers
+    def call(self, path, data=None, headers=None, method=None, raw=None, content_type="application/json"):
+        body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
+        h = {"Content-Type": content_type} if body is not None else {}
+        h.update(headers or {})
+        req = urllib.request.Request(self.url + path, body, h, method=method)
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, self._decode(r)
+        except urllib.error.HTTPError as e:
+            return e.code, self._decode(e)
+
+    @staticmethod
+    def _decode(r):
+        b = r.read()
+        if (r.headers.get("Content-Type") or "").startswith("application/json"):
+            return json.loads(b.decode())
+        return b
+
+    def as_device(self, who, path, data=None, **kw):
+        """Dashboard card of a confirmed device: key in the body (POST) or in the query (GET)."""
+        k = new_key(who)
+        if data is None and kw.get("method") != "POST":
+            return self.call(path + ("&" if "?" in path else "?") + "key=" + k, **kw)
+        return self.call(path, dict(data or {}, key=k), **kw)
+
+    def as_key(self, key, path, data=None, bearer=False, **kw):
+        h = {"Authorization": "Bearer " + key} if bearer else {"X-Api-Key": key}
+        return self.call(path, data, headers=h, **kw)
+
+    def ingress(self, who, path, data=None, admin=True, user_id="u1", **kw):
+        """Sidebar: the request comes from the Supervisor with the logged-in HA user in the header."""
+        h = {"X-Remote-User-Display-Name": who, "X-Remote-User-Id": user_id}
+        h.update(kw.pop("headers", {}))
+        with mock.patch.object(self.server, "SUPERVISOR", LOCAL), \
+                mock.patch("ha_users.is_ha_admin", return_value=admin):
+            return self.call(path, data, headers=h, **kw)
+
+    def from_ha(self, path, data=None, **kw):
+        """HA itself (rest_command of dashboard cards, automations)."""
+        with mock.patch.object(self.server, "HA_CORE", LOCAL):
+            return self.call(path, data, **kw)
+
+    def recipe(self, title="Linsen", ingr=("200 g Linsen", "1 Zwiebel"), **extra):
+        return db.save_recipe(dict({"title": title, "ingredients": list(ingr), "steps": ["Kochen."]}, **extra))
+
+
+class Access(Base):
+    def test_unknown_host_is_refused(self):
+        self.assertEqual(self.call("/api/status", headers={"Host": "evil.example"})[0], 403)
+
+    def test_page_card_and_status(self):
+        code, page = self.call("/")
+        self.assertEqual(code, 200)
+        self.assertIn(b"<", page)
+        self.assertEqual(self.call("/card.js")[0], 200)
+        self.assertEqual(self.call("/index.html")[0], 200)
+        code, s = self.call("/api/status")
+        self.assertTrue(s["ok"])
+        self.assertEqual(s["recipes"], 0)
+        self.assertIsNone(self.call("/api/me")[1]["who"])
+        self.assertEqual(self.call("/api/gibtsnicht")[0], 404)
+        self.assertEqual(self.call("/api/status", method="OPTIONS")[0], 204)
+
+    def test_legacy_path_and_query_still_work(self):
+        self.assertEqual(self.call("/api/plan?tage=2")[0], 200)
+
+    def test_post_needs_json_and_own_origin(self):
+        self.assertEqual(self.call("/api/remember", raw=b"x=1", content_type="application/x-www-form-urlencoded")[0], 415)
+        self.assertEqual(self.call("/api/remember", {"name": "view"}, headers={"Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(self.call("/api/remember", raw=b"{nope")[0], 400)
+        self.assertEqual(self.call("/api/remember", raw=b"x", headers={"Content-Length": "abc"})[0], 400)
+
+    def test_json_as_text_from_rest_command(self):
+        inner = json.dumps({"name": "view", "value": "list", "key": new_key(A)})
+        self.assertEqual(self.call("/api/remember", raw=json.dumps(inner).encode()), (200, {"ok": True}))
+
+    def test_not_confirmed_cannot_change(self):
+        rid = self.recipe()
+        code, v = self.call("/api/suggestion", {"who": A, "date": day_in(1), "recipe_id": rid})
+        self.assertEqual(code, 400)
+        code, v = self.as_device(OUTSIDER, "/api/suggestion", {"date": day_in(1), "recipe_id": rid})
+        self.assertEqual(code, 400)            # confirmed, but not a voter
+
+    def test_home_network_only_with_key(self):
+        with mock.patch("settings.value", side_effect=lambda k: "only_with_key" if k == "home_network_write" else None), \
+                mock.patch.dict(os.environ, {"FOOODIE_LOCAL_TEST": ""}):
+            self.assertEqual(self.call("/api/remember", {"name": "view"})[0], 403)
+            raw = new_key(A, "full")
+            self.assertEqual(self.as_key(raw, "/api/remember", {"name": "view", "value": "list"})[0], 200)
+
+    def test_api_keys(self):
+        full, read = new_key(A, "full"), new_key("", "read")
+        self.assertEqual(self.as_key("fe_wrong", "/api/status")[0], 401)
+        self.assertEqual(self.as_key("fe_wrong", "/api/remember", {"name": "view"})[0], 401)
+        self.assertEqual(self.as_key(read, "/api/remember", {"name": "view", "value": "x"})[0], 403)
+        self.assertEqual(self.as_key(read, "/api/plan?days=2")[0], 200)
+        code, v = self.as_key(full, "/api/remember", {"name": "view", "value": "list"}, bearer=True)
+        self.assertEqual((code, v), (200, {"ok": True}))
+        self.assertEqual(self.as_key(full, "/api/remember")[1], {"view": "list"})
+        self.assertIsNotNone(db.one("SELECT last_used FROM api_keys WHERE who=?", A)["last_used"])
+
+    def test_bearer_from_ha_is_not_an_api_key(self):
+        # HA and the Supervisor send their own Authorization – it must neither count nor fail
+        code, _v = self.from_ha("/api/status", headers={"Authorization": "Bearer ha-internal"})
+        self.assertEqual(code, 200)
+
+    def test_only_listed_users(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
+            self.assertEqual(self.call("/api/plan?days=1")[0], 200)                 # open GET
+            self.assertEqual(self.call("/api/recipes")[0], 403)                     # closed without a device
+            self.assertEqual(self.as_device(OUTSIDER, "/api/recipes")[0], 403)
+            self.assertEqual(self.as_device(A, "/api/recipes")[0], 200)
+            self.assertEqual(self.ingress(OUTSIDER, "/api/recipes")[0], 403)
+            self.assertEqual(self.ingress(OUTSIDER, "/api/status")[0], 200)
+            self.assertEqual(self.ingress(A, "/api/recipes")[0], 200)
+
+    def test_cors(self):
+        h = {"Origin": "http://127.0.0.1:8123"}
+        req = urllib.request.Request(self.url + "/api/status", headers=h)
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual(r.headers.get("Access-Control-Allow-Origin"), "http://127.0.0.1:8123")
+        req = urllib.request.Request(self.url + "/api/status", headers={"Origin": "http://[bad"})
+        with urllib.request.urlopen(req) as r:
+            self.assertIsNone(r.headers.get("Access-Control-Allow-Origin"))
+
+    def test_errors_become_json(self):
+        with mock.patch("plan.overview", side_effect=KeyError("x")):
+            self.assertEqual(self.call("/api/plan")[0], 400)
+        with mock.patch("plan.overview", side_effect=ValueError("x")):
+            self.assertEqual(self.call("/api/plan")[0], 400)
+        with mock.patch("plan.overview", side_effect=RuntimeError("boom")), mock.patch("traceback.print_exc"):
+            self.assertEqual(self.call("/api/plan")[0], 500)
+
+
+class Device(Base):
+    def test_sidebar_confirms_device(self):
+        code, v = self.ingress(A, "/api/device", {})
+        self.assertEqual((code, v["who"]), (200, A))
+        code, v2 = self.ingress(A, "/api/device", {"old": v["key"]})
+        self.assertEqual(v2["key"], v["key"])               # still valid: same key
+        code, v3 = self.ingress(A, "/api/device", {"old": "fp_unknown"})
+        self.assertNotEqual(v3["key"], v["key"])
+
+    def test_card_with_ha_token(self):
+        with mock.patch("ha_users.who_off_token", return_value=B):
+            code, v = self.call("/api/device", {"ha_token": "t"})
+        self.assertEqual((code, v["who"]), (200, B))
+        with mock.patch("ha_users.who_off_token", return_value=None):
+            self.assertEqual(self.call("/api/device", {"ha_token": "t"})[0], 400)
+        self.assertEqual(self.call("/api/device", {})[0], 400)
+
+    def test_no_access_and_old_keys_pruned(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
+            self.assertEqual(self.ingress(OUTSIDER, "/api/device", {})[0], 403)
+        for _i in range(22):
+            self.ingress(B, "/api/device", {})
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 20)
+
+
+class Keys(Base):
+    def test_only_admins_in_the_sidebar(self):
+        self.assertEqual(self.call("/api/key")[0], 400)
+        self.assertEqual(self.ingress(B, "/api/key", admin=False)[0], 400)
+        code, v = self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})
+        self.assertEqual((code, v["as_person"]), (200, A))
+        self.assertEqual(self.as_key(v["key"], "/api/remember", {"name": "view", "value": 1})[0], 200)
+        code, r = self.ingress(A, "/api/key", {"name": "Wall", "permission": "read"})
+        self.assertIsNone(r["as_person"])
+        self.assertEqual(self.ingress(A, "/api/key", {"name": " "})[0], 400)
+        listed = self.ingress(A, "/api/key")[1]["key"]
+        self.assertEqual(len(listed), 2)
+        self.assertEqual(self.ingress(A, "/api/key/away", {"id": listed[0]["id"]})[1], {"ok": True})
+        self.assertEqual(len(self.ingress(A, "/api/key")[1]["key"]), 1)
+
+    def test_ha_unknown_admin_falls_back_to_app_admins(self):
+        self.assertEqual(self.ingress(A, "/api/key", admin=None)[0], 200)
+        self.assertEqual(self.ingress(B, "/api/key", admin=None)[0], 400)
+        code, s = self.ingress(A, "/api/status", admin=None)
+        self.assertTrue(s["configure"])
+
+
+class Remember(Base):
+    def test_per_person(self):
+        self.assertEqual(self.call("/api/remember")[1], {})
+        self.assertEqual(self.as_device(A, "/api/remember", {"name": "language", "value": "xx-evil"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/remember", {"name": "secret", "value": 1})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/remember", {"name": "language", "value": "fr"})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/remember")[1], {"language": "fr"})
+        self.assertEqual(self.as_device(B, "/api/remember")[1], {})
+
+
+class Settings(Base):
+    def test_activities(self):
+        code, v = self.call("/api/activities")
+        self.assertEqual(code, 200)
+        self.assertIn("activities", v)
+        self.assertEqual(self.as_device(A, "/api/activities", {"activities": []})[0], 400)
+        with mock.patch("activities.save", return_value={"ok": True}):
+            self.assertEqual(self.ingress(A, "/api/activities", {"activities": []})[1], {"ok": True})
+        with mock.patch("activities.save", side_effect=ValueError("bad")):
+            self.assertEqual(self.ingress(A, "/api/activities", {"activities": []})[0], 400)
+
+    def test_setup(self):
+        with mock.patch("ha_users.people", return_value=[A]), mock.patch("ha_users.admins", return_value=[A]):
+            code, v = self.ingress(A, "/api/setup")
+            self.assertEqual((code, v["me"]), (200, A))
+            self.assertTrue(self.ingress(A, "/api/setup", {"done": True})[1]["done"])
+            self.assertFalse(self.ingress(A, "/api/setup", {"done": False})[1]["done"])
+        self.assertEqual(self.call("/api/setup")[0], 400)
+
+    def test_ai_models_and_test(self):
+        self.assertEqual(self.ingress(A, "/api/ai/models?url=ftp://x")[0], 400)
+        with mock.patch("providers.models", return_value=["llama"]):
+            self.assertEqual(self.ingress(A, "/api/ai/models?url=http://ollama.example:11434")[1], {"models": ["llama"]})
+        with mock.patch("ai.question_json", return_value=({"ok": True}, "ollama")):
+            self.assertEqual(self.ingress(A, "/api/ai/test", {})[1], {"ok": True, "source": "ollama"})
+        with mock.patch("ai.question_json", side_effect=RuntimeError("down")):
+            self.assertEqual(self.ingress(A, "/api/ai/test", {})[1], {"ok": False, "error": "down"})
+
+    def test_languages(self):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value={"language": "fr"}), \
+                mock.patch.dict(self.server._ha_language_cache, {"ts": 0}):
+            v = self.call("/api/languages")[1]
+        self.assertEqual(v["ha"], "fr")
+        self.assertIn("fr", v["present"])
+        self.assertIn("texts", self.call("/api/language/de")[1])
+        self.assertEqual(self.call("/api/language/de/state")[0], 400)          # admins in the sidebar only
+        with mock.patch("translation.state", return_value={"running": False}):
+            self.assertEqual(self.ingress(A, "/api/language/fr/state")[1], {"running": False})
+        with mock.patch("translation.items", return_value={"items": []}):
+            self.assertEqual(self.ingress(A, "/api/language/fr/items")[1], {"items": []})
+        with mock.patch("translation.check", return_value=[]):
+            self.assertEqual(self.ingress(A, "/api/language/fr/check")[1], {"hints": []})
+        with mock.patch("translation.edit", side_effect=ValueError("no")):
+            self.assertEqual(self.ingress(A, "/api/language/fr/change", {"changes": {}})[0], 400)
+        with mock.patch("translation.launch", return_value={"job": 1}):
+            self.assertEqual(self.ingress(A, "/api/language/fr/translate", {"new": True})[1], {"job": 1})
+        self.assertEqual(self.ingress(A, "/api/language/fr/nothing")[0], 404)
+
+    def test_settings(self):
+        self.assertEqual(self.as_device(A, "/api/settings")[0], 400)
+        with mock.patch("settings.all", return_value={"x": 1}):
+            self.assertEqual(self.ingress(A, "/api/settings")[1], {"x": 1})
+        with mock.patch("settings.apply", return_value={"ok": True}):
+            self.assertEqual(self.ingress(A, "/api/settings", {"values": {"days": 7}})[1], {"ok": True})
+        with mock.patch("settings.apply", return_value={"ok": True}), \
+                mock.patch("assist.setup", side_effect=RuntimeError("HA says no")):
+            v = self.ingress(A, "/api/settings", {"values": {"voice_assistant": "on"}})[1]
+        self.assertIn("HA says no", v["voice_assistant"]["message"])
+        with mock.patch("settings.apply", return_value={"ok": True}), mock.patch("assist.setup", return_value={"ok": 1}):
+            self.assertEqual(self.ingress(A, "/api/settings", {"values": {"voice_assistant": "on"}})[1]["voice_assistant"], {"ok": 1})
+        with mock.patch("settings.apply", side_effect=ValueError("bad")):
+            self.assertEqual(self.ingress(A, "/api/settings", {"values": {"x": 1}})[0], 400)
+        with mock.patch("settings.apply", side_effect=OSError("supervisor gone")):
+            self.assertEqual(self.ingress(A, "/api/settings", {"values": {"x": 1}})[0], 400)
+
+    def test_mealie(self):
+        with mock.patch("mealie.ha_integration", return_value=None):
+            self.assertIn("ha_integration", self.ingress(A, "/api/mealie")[1])
+        with mock.patch("mealie.launch", return_value={"running": True}):
+            self.assertEqual(self.ingress(A, "/api/mealie", {"url": "http://m", "token": "t"})[1], {"running": True})
+        with mock.patch("mealie.launch", side_effect=ValueError("bad")):
+            self.assertEqual(self.ingress(A, "/api/mealie", {"url": "x"})[0], 400)
+
+    def test_reminders_db_learning(self):
+        with mock.patch("reminders.open_poll", return_value=[]), mock.patch("reminders.thaw", return_value=[]), \
+                mock.patch("reminders.missing_shopping", return_value=[]), mock.patch("reminders.to_to_check_days", return_value=[]):
+            self.assertEqual(self.ingress(A, "/api/reminders/test", {})[1]["days"], [])
+        self.assertEqual(self.ingress(B, "/api/reminders/test", {})[0], 400)
+        v = self.ingress(A, "/api/db")[1]
+        self.assertIn("free_mb", v)
+        self.assertEqual(self.as_device(B, "/api/db")[0], 400)
+        self.assertEqual(self.ingress(A, "/api/learning")[0], 200)
+
+    def test_assist(self):
+        self.assertEqual(self.ingress(A, "/api/assist/state")[0], 200)
+        with mock.patch("assist.answer", return_value={"speech": "ok"}):
+            self.assertEqual(self.call("/api/assist", {"text": "was gibt es"})[1], {"speech": "ok"})
+            self.assertEqual(self.from_ha("/api/assist", {"text": "x"})[1], {"speech": "ok"})
+        with mock.patch("assist.setup", return_value={"ok": True}):
+            self.assertEqual(self.ingress(A, "/api/assist/setup", {})[1], {"ok": True})
+        import assist
+        with mock.patch("assist.setup", side_effect=assist.Error("no")):
+            self.assertEqual(self.ingress(A, "/api/assist/setup", {})[0], 400)
+        with mock.patch("assist.setup", side_effect=RuntimeError("no")):
+            self.assertEqual(self.ingress(A, "/api/assist/setup", {})[0], 400)
+
+    def test_filters(self):
+        self.assertEqual(self.call("/api/filter")[0], 200)
+        self.assertEqual(self.as_device(A, "/api/filter", {"name": "x"})[0], 400)
+        with mock.patch("filters.save") as save:
+            self.assertEqual(self.ingress(A, "/api/filter", {"name": "Scharf"})[0], 200)
+            save.assert_called_once()
+        with mock.patch("filters.delete") as delete:
+            self.ingress(A, "/api/filter", {"delete": 3})
+            delete.assert_called_once_with(3)
+        with mock.patch("filters.move") as move:
+            self.ingress(A, "/api/filter", {"move": 3, "direction": -1})
+            move.assert_called_once_with(3, -1)
+        with mock.patch("filters.save", side_effect=ValueError("bad")):
+            self.assertEqual(self.ingress(A, "/api/filter", {"name": ""})[0], 400)
+        self.assertEqual(self.ingress(A, "/api/filter/mapping", {"recipe_id": "x"})[0], 400)
+        rid = self.recipe()
+        with mock.patch("filters.mapping_set"), mock.patch("filters.tags_by", return_value={1: {"fits": True}}):
+            self.assertEqual(self.ingress(A, "/api/filter/mapping", {"recipe_id": rid, "filter_id": 1, "fits": True})[1]["tags"], {"1": True})
+
+
+class Recipes(Base):
+    def test_list_and_detail(self):
+        rid = self.recipe("Gulasch", ["500 g Rind", "2 Zwiebeln"])
+        self.recipe("Vorschau", status="preview")
+        v = self.call("/api/recipes")[1]["recipes"]
+        self.assertEqual([r["title"] for r in v], ["Gulasch"])
+        self.assertEqual(self.call("/api/recipes?search=gul")[1]["recipes"][0]["id"], rid)
+        self.assertEqual(len(self.call("/api/recipes?status=ok,preview")[1]["recipes"]), 2)
+        r = self.call("/api/recipe/%d" % rid)[1]
+        self.assertEqual(r["classification"]["meat"], "meat")
+        self.assertEqual(self.call("/api/recipe/999")[0], 400)
+
+    def test_new_and_edit(self):
+        self.assertEqual(self.call("/api/recipe/new", {"title": "X"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/new", {"title": ""})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/new", {"title": "X", "servings": "viele"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/new", {"title": "X", "ingredients": []})[0], 400)
+        code, r = self.as_device(A, "/api/recipe/new", {"title": "Omas Kuchen", "ingredients": ["3 Eier", " "], "steps": ["Backen."],
+                                                         "servings": "4", "minutes": ""})
+        self.assertEqual((code, r["servings"], r["ingredients"]), (200, 4, ["3 Eier"]))
+        rid = r["id"]
+        code, e = self.as_device(A, "/api/recipe/%d/edit" % rid, {"title": " Omas Torte ", "source": "", "minutes": "50",
+                                                                  "steps": ["Rühren.", ""]})
+        self.assertEqual((e["title"], e["source"], e["minutes"], e["steps"]), ("Omas Torte", None, 50, ["Rühren."]))
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/edit" % rid, {"title": " "})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/edit" % rid, {"servings": "x"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/accept" % rid)[0], 400)        # GET changes nothing
+
+    def test_preview_accept_discard_delete(self):
+        rid = self.recipe("Neu", status="preview")
+        code, r = self.as_device(A, "/api/recipe/%d/accept" % rid, {"title": "Neu!"})
+        self.assertEqual((r["title"], r["status"]), ("Neu!", "ok"))
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/discard" % rid, {})[0], 400)    # not a preview any more
+        other = self.recipe("Weg", status="preview")
+        self.assertEqual(self.as_device(B, "/api/recipe/%d/discard" % other, {})[1], {"ok": True})
+        self.assertIsNone(db.recipe(other))
+        self.assertEqual(self.as_device(B, "/api/recipe/%d/delete" % rid, {})[0], 400)    # admins only
+        plan.suggest(day_in(1), rid, A)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/delete" % rid, {})[0], 400)    # still in the plan
+        third = self.recipe("Alt")
+        os.makedirs(self.server.recipe_import.IMAGES, exist_ok=True)
+        open(os.path.join(self.server.recipe_import.IMAGES, "%d_s1.jpg" % third), "wb").write(b"x")
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/delete" % third, {})[1], {"ok": True})
+        self.assertFalse(os.path.exists(os.path.join(self.server.recipe_import.IMAGES, "%d_s1.jpg" % third)))
+
+    def test_comments(self):
+        rid = self.recipe()
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/comment" % rid, {"text": " "})[0], 400)
+        cid = self.as_device(A, "/api/recipe/%d/comment" % rid, {"text": "Mehr Salz", "step": 0})[1]["id"]
+        self.assertEqual(self.call("/api/recipe/%d" % rid)[1]["comments"][0]["text"], "Mehr Salz")
+        self.assertEqual(self.as_device(B, "/api/recipe/%d/comment_away" % rid, {"id": cid})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/comment_away" % rid, {"id": cid})[1], {"ok": True})
+
+    def test_images(self):
+        rid = self.recipe()
+        self.assertEqual(self.call("/api/image/%d.jpg" % rid)[0], 404)
+        self.assertEqual(self.call("/api/image64/%d" % rid)[1], {"image": None})
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"url": "ftp://x"})[0], 400)
+        with mock.patch("recipe_import.image_load", return_value=None):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"url": "https://img.example/a.jpg"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(b"no image").decode()})[0], 400)
+        code, v = self.as_device(A, "/api/recipe/%d/image" % rid, {"data": "data:image/jpeg;base64," + base64.b64encode(jpeg()).decode()})
+        self.assertEqual(code, 200)
+        self.assertGreater(v["image"], 1)
+        code, b = self.call("/api/image/%d.jpg" % rid)
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+        self.assertEqual(self.call("/api/image/%d_small.jpg" % rid)[0], 200)
+        self.assertTrue(self.call("/api/image64/%d" % rid)[1]["image"].startswith("data:image/jpeg;base64,"))
+        with mock.patch("recipe_import.image_load", return_value=jpeg()):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"url": "https://img.example/a.jpg"})[0], 200)
+        with mock.patch.object(self.server, "MAX_FILE", 10):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(jpeg()).decode()})[0], 400)
+
+    def test_ai_image_translate_reimport(self):
+        import image_ai
+        import recipe_translate
+        rid = self.recipe(source="https://www.example.org/linsen")
+        with mock.patch("image_ai.generate", return_value=(jpeg(), "ollama")):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[1]["away"], "ollama")
+        with mock.patch("image_ai.generate", side_effect=image_ai.Error("off")):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[0], 400)
+        with mock.patch("image_ai.generate", return_value=(b"junk", "x")), mock.patch("traceback.print_exc"):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[0], 400)
+        with mock.patch("recipe_translate.translate", return_value={"title": "Lentils"}):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/translate" % rid, {"target": "en"})[1], {"title": "Lentils"})
+        with mock.patch("recipe_translate.translate", side_effect=recipe_translate.Error("no")):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/translate" % rid, {"target": "en"})[0], 400)
+        with mock.patch.object(self.server, "_imports") as q:
+            v = self.as_device(A, "/api/recipe/%d/new_import" % rid, {})[1]
+        self.assertTrue(q.put.called)
+        self.assertIn("job", v)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/nothing" % rid, {})[0], 404)
+
+    def test_classification_rating_preferences(self):
+        rid = self.recipe()
+        self.assertEqual(self.as_device(A, "/api/recipes/classification", {"id": rid, "kind": "main"})[0], 200)
+        with mock.patch("classify.by_manual", side_effect=ValueError("no")):
+            self.assertEqual(self.as_device(A, "/api/recipes/classification", {"id": rid, "kind": "x"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/rating", {"recipe_id": rid, "stars": 5})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/rating", {"recipe_id": rid, "stars": 9})[0], 400)
+        self.assertEqual(self.call("/api/preferences")[0], 400)
+        code, v = self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Nüsse"})
+        self.assertEqual(code, 200)
+        pid = v["owned"][0]["id"]
+        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
+        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid})[1]["owned"], [])
+
+    def test_duplicates(self):
+        keep = self.recipe("Dal", ["200 g Linsen"])
+        away = self.recipe("Dal", ["200 g Linsen"])
+        os.makedirs(self.server.recipe_import.IMAGES, exist_ok=True)
+        open(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % away), "wb").write(jpeg())
+        self.assertEqual(self.as_device(B, "/api/duplicates")[0], 400)
+        self.assertEqual(self.ingress(A, "/api/duplicates")[0], 200)
+        with mock.patch("preferences.merge", return_value={"image_accept": True}):
+            self.assertEqual(self.ingress(A, "/api/duplicates/together", {"keep": keep, "away": away})[0], 200)
+        self.assertTrue(os.path.exists(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % keep)))
+        with mock.patch("preferences.merge", side_effect=ValueError("same")):
+            self.assertEqual(self.ingress(A, "/api/duplicates/together", {"keep": keep, "away": keep})[0], 400)
+
+
+class Imports(Base):
+    def test_import_link_text_files(self):
+        q = mock.patch.object(self.server, "_imports")
+        q.start()
+        self.addCleanup(q.stop)
+        self.assertEqual(self.as_device(A, "/api/import", {"url": "kein link"})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/import", {"text": "@@FILES@@[]"})[0], 400)
+        job = self.as_device(A, "/api/import", {"url": "https://www.example.org/r"})[1]["job"]
+        self.recipe("Schon da", source="https://www.example.org/da")
+        self.assertIn("already_there", self.as_device(A, "/api/import", {"url": "https://www.example.org/da"})[1])
+        self.as_device(A, "/api/import", {"text": "Dal: Linsen kochen.", "url": "kein link"})
+        files = [{"name": "a.jpg", "data": base64.b64encode(jpeg()).decode()},
+                 {"name": "b.pdf", "data": base64.b64encode(b"%PDF-1.4 x").decode()}]
+        fjob = self.as_device(A, "/api/import", {"files": files})[1]["job"]
+        t = db.one("SELECT text FROM imports WHERE id=?", fjob)["text"]
+        self.assertTrue(t.startswith("@@FILES@@") and t.endswith('.pdf"]'))
+        self.assertEqual(self.as_device(A, "/api/import", {"files": files * 5})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/import", {"files": [{"data": ""}]})[0], 400)
+        v = self.call("/api/import")[1]
+        self.assertEqual(len(v["imports"]), 3)
+        self.assertIn(job, v["running"])
+        self.assertEqual(self.call("/api/import/%d" % job)[1]["status"], "waiting")
+        self.assertEqual(self.call("/api/import/999")[1], {"status": "unknown"})
+
+    def test_uploads_full(self):
+        with mock.patch.object(self.server, "_uploads_size", return_value=400 * 1024 * 1024):
+            self.assertEqual(self.as_device(A, "/api/import", {"files": [{"data": "eA=="}]})[0], 400)
+
+    def test_batch(self):
+        q = mock.patch.object(self.server, "_imports")
+        q.start()
+        self.addCleanup(q.stop)
+        self.recipe("Da", source="https://www.example.org/da")
+        self.assertEqual(self.as_device(A, "/api/import/batch", {"urls": []})[0], 400)
+        v = self.as_device(A, "/api/import/batch", {"urls": "https://www.example.org/a https://www.example.org/da kaputt"})[1]
+        self.assertEqual((v["imports"], v["already_there"]), (1, ["Da"]))
+        self.assertEqual(len(v["error"]), 1)
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service") as cs:
+            v = self.as_device(A, "/api/import/batch", {"urls": ["https://www.example.org/da"]})[1]
+        self.assertEqual(v["imports"], 0)
+        self.assertEqual(cs.call_args[0][:2], ("persistent_notification", "create"))
+
+
+class Planning(Base):
+    def test_suggest_vote_move_and_more(self):
+        rid, rid2 = self.recipe("Gulasch", ["500 g Rind"]), self.recipe("Dal")
+        code, v = self.as_device(A, "/api/suggestion", {"date": day_in(2), "recipe_id": rid})
+        self.assertEqual(code, 200)
+        sid = v["id"]
+        code, t = self.as_device(B, "/api/vote", {"suggestion_id": sid, "value": "yes"})
+        self.assertEqual(t["day"]["date"], day_in(2))
+        self.assertEqual(self.as_device(A, "/api/suggestion", {"date": day_in(2), "recipe_id": rid2, "change": True})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/plan/move", {"author": day_in(2), "after": day_in(3)})[1], {"ok": True})
+        self.assertEqual(self.ingress(A, "/api/suggestion/fixed", {"id": sid, "fixed": False})[0], 200)
+        self.assertEqual(self.ingress(A, "/api/day/empty", {"date": day_in(3)})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/suggestion/delete", {})[0], 400)
+        sid2 = self.as_device(A, "/api/suggestion", {"date": day_in(4), "recipe_id": rid})[1]["id"]
+        self.assertEqual(self.as_device(A, "/api/suggestion/away", {"id": sid2})[1], {"ok": True})
+        sid3 = self.as_device(A, "/api/suggestion", {"date": day_in(5), "recipe_id": rid})[1]["id"]
+        self.assertEqual(self.ingress(A, "/api/suggestion/delete", {"id": sid3})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/vote", {"value": "yes"})[0], 400)        # missing field: no crash
+        self.assertEqual(self.as_device(A, "/api/plan/ai_day", {})[0], 400)
+        self.assertEqual(self.as_device(A, "/api/plan/manual", {"days": {day_in(6): rid}})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/poll")[0], 200)
+
+    def test_courses(self):
+        rid = self.recipe()
+        code, v = self.as_device(A, "/api/course", {"date": day_in(1), "kind": "dessert", "text": "Eis"})
+        self.assertEqual(code, 200)
+        gid = db.one("SELECT id FROM courses")["id"]
+        self.assertEqual(self.as_device(A, "/api/course/away", {"id": gid})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/course", {"date": day_in(1), "kind": "starter", "recipe_id": rid})[0], 200)
+
+    def test_ai_plan(self):
+        with mock.patch("plan.ai_plan", return_value={"days": []}) as ap:
+            self.assertEqual(self.as_device(A, "/api/plan/ai", {"days": 3})[1], {"days": []})
+        self.assertEqual(ap.call_args[0][2], 3)
+        with mock.patch("plan.ai_day", return_value={"ok": True}) as ad:
+            self.as_device(A, "/api/plan/ai_day", {"date": day_in(1), "reason": " Gäste ", "fixed": 1})
+        self.assertEqual(ad.call_args[0][2], "Gäste")
+        with mock.patch("plan.approve", return_value={"ok": True}):
+            self.assertEqual(self.as_device(A, "/api/plan/approve", {"plan_id": 1})[1], {"ok": True})
+        with mock.patch("plan.for_all_approve", return_value={"ok": True}):
+            self.assertEqual(self.as_device(A, "/api/plan/for_all", {"plan_id": 1})[1], {"ok": True})
+
+    def test_poll_notifies_phones(self):
+        rid = self.recipe()
+        plan.suggest(day_in(1), rid, A)
+        with mock.patch.dict(os.environ, {"FOOODIE_PHONES": "%s=notify.mobile_app_b,%s=mobile_app_c,kaputt" % (B, C)}), \
+                mock.patch("ha.available", return_value=True), \
+                mock.patch("ha.call_service", side_effect=[None, RuntimeError("phone off")]) as cs:
+            v = self.as_device(A, "/api/poll", {"days": 3})[1]
+        self.assertEqual(v["notified"], [B])
+        self.assertEqual(cs.call_args_list[0][0][:2], ("notify", "mobile_app_b"))
+        with mock.patch.dict(os.environ, {"FOOODIE_PHONES": "%s=mobile_app_a" % A}), \
+                mock.patch("ha.available", return_value=True), mock.patch("ha.call_service"):
+            self.assertEqual(self.as_device(A, "/api/poll", {"days": 3, "test": True})[1]["notified"], [A])
+
+    def test_round_on_the_tv(self):
+        self.assertEqual(self.call("/api/round")[1]["active"], False)
+        self.assertEqual(self.as_device(A, "/api/round", {"date": day_in(1)})[1]["active"], False)
+        self.assertEqual(self.as_device(A, "/api/round", {"action": "start"})[0], 400)        # no HA
+        with mock.patch("ha.available", return_value=True):
+            self.assertEqual(self.as_device(A, "/api/round", {"action": "start"})[0], 400)    # no TV
+            with mock.patch.dict(os.environ, {"FOOODIE_TV_CAST": "media_player.tv", "FOOODIE_TV_ON": "media_player.tv_on"}), \
+                    mock.patch("ha.call_service") as cs, mock.patch("ha._call") as hc, mock.patch("time.sleep"):
+                v = self.as_device(A, "/api/round", {"action": "start", "days": 3})[1]
+                self.assertTrue(v["active"])
+                self.assertEqual(self.as_device(A, "/api/round", {"date": day_in(1), "recipe_id": 5})[1]["recipe_id"], 5)
+                self.as_device(A, "/api/suggestion", {"date": day_in(1), "recipe_id": self.recipe()})    # the TV reloads
+                self.assertFalse(self.as_device(A, "/api/round", {"action": "end"})[1]["active"])
+                self.assertIn("cast", [c[0][0] for c in cs.call_args_list])
+                self.assertTrue(hc.called)
+                cs.side_effect = RuntimeError("tv off")
+                hc.side_effect = RuntimeError("ha gone")
+                with mock.patch("traceback.print_exc"):
+                    self.assertEqual(self.as_device(A, "/api/round", {"action": "start"})[0], 400)
+                    self.assertFalse(self.as_device(A, "/api/round", {"action": "end"})[1]["active"])
+
+
+class Shopping(Base):
+    def test_fill_needs_ha_and_list(self):
+        self.assertEqual(self.call("/api/shopping/fill", {})[0], 400)                 # SYSTEM path, but no HA
+        with mock.patch("ha.available", return_value=True):
+            self.assertEqual(self.call("/api/shopping/fill", {})[0], 400)             # no list set
+            with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
+                    mock.patch("ha.shopping_list_new", return_value={"items": ["Milch"], "days": [], "left_out": []}):
+                self.assertEqual(self.from_ha("/api/shopping/fill", {"days": 3})[1]["entries"], 1)
+                self.assertEqual(self.call("/api/shopping/fill", {"only_sort": True, "new": True})[0], 200)
+                self.assertEqual(self.call("/api/shopping/fill", {"days_choice": "x"})[0], 400)
+
+    def test_shopping_compute_and_preview(self):
+        rid = self.recipe("Dal", ["200 g Linsen"])
+        plan.suggest(day_in(0), rid, A)
+        with mock.patch("ai.question_json", side_effect=RuntimeError("off")):
+            v = self.as_device(A, "/api/shopping", {"days": 2, "test_run": True})[1]
+            self.assertTrue(any("Linsen" in x for x in v["items"]))
+            self.assertIn("days", self.as_device(A, "/api/shopping", {"only_days": True})[1])
+            self.assertEqual(self.as_device(A, "/api/shopping", {"days_choice": "x"})[0], 400)
+            self.assertEqual(self.as_device(A, "/api/shopping/preview", {"days_choice": "x"})[0], 400)
+            job = self.as_device(A, "/api/shopping/preview", {"days": 2})[1]["job"]
+            for _i in range(200):
+                j = self.call("/api/shopping/preview/" + job)[1]
+                if j["done"]:
+                    break
+                time.sleep(0.05)
+        self.assertTrue(j["done"])
+        self.assertIsNone(j["error"])
+        self.assertEqual(self.call("/api/shopping/preview/nothere")[0], 400)
+        with mock.patch("shopping.compute", side_effect=RuntimeError("x")), mock.patch("traceback.print_exc"):
+            job = self.as_device(A, "/api/shopping/preview", {"days": 1})[1]["job"]
+            for _i in range(100):
+                j = self.call("/api/shopping/preview/" + job)[1]
+                if j["done"]:
+                    break
+                time.sleep(0.05)
+        self.assertEqual(j["error"], "x")
+        self.assertIsInstance(self.call("/api/shopping/descriptions")[1], dict)
+
+    def test_preview_limit(self):
+        with mock.patch.dict(self.server._previews, {str(i): {"done": False} for i in range(3)}):
+            self.assertEqual(self.as_device(A, "/api/shopping/preview", {"days": 1})[0], 400)
+
+    def test_pantry_and_print(self):
+        self.assertIn("pantry", self.call("/api/pantry")[1])
+        self.assertEqual(self.as_device(A, "/api/pantry", {"name": "salz", "staple": True})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/pantry", {"name": "milch", "all": True})[0], 200)
+        self.assertEqual(self.as_device(A, "/api/print", {})[0], 400)
+        with mock.patch.dict(os.environ, {"FOOODIE_PRINT_SCRIPT": "script.drucken"}), mock.patch("ha.call_service") as cs:
+            self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True})
+        cs.assert_called_once_with("script", "drucken")
+
+
+class Scanner(Base):
+    def test_barcode_and_names(self):
+        self.assertEqual(self.call("/api/shopping/barcode", {"code": "abc"})[0], 400)
+        with mock.patch("scanner.detect", return_value={"ean": "4000000000000", "text": "Milch", "ingredient": "milch", "known": False}):
+            v = self.from_ha("/api/shopping/barcode", {"code": "4006381333931", "source": "tablet"})[1]
+            self.assertFalse(v["on_list"])
+            self.assertIn("Milch", v["message"])
+            self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333931"})[1]["duplicate"])
+        with mock.patch("scanner.detect", return_value={"ean": "x", "text": "Butter", "ingredient": "butter", "known": True}), \
+                mock.patch("scanner.duplicate", return_value=False), mock.patch("ha.available", return_value=True), \
+                mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.call_service") as cs, \
+                mock.patch.object(self.server, "_open_shopping_list", return_value=[]), mock.patch.object(self.server, "_resort"):
+            self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["on_list"])
+            self.assertEqual(cs.call_args[0][:2], ("todo", "add_item"))
+            with mock.patch.object(self.server, "_open_shopping_list", return_value=["Butter"]):
+                self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["already_on_it"])
+        self.assertIn("unknown", self.call("/api/products/unknown")[1])
+        with mock.patch("scanner.set_name", side_effect=ValueError("no")):
+            self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
+        with mock.patch("scanner.set_name", return_value={"old": "4006", "new": "Hafermilch"}), \
+                mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
+                mock.patch.object(self.server, "_open_shopping_list", return_value=["4006"]), mock.patch("ha.shopping_list_new") as new:
+            self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "4006", "name": "Hafermilch"})[1]["text"], "Hafermilch")
+        new.assert_called_once()
+        self.assertIn("Brot", new.call_args[0][1](["4006", "Brot"])["items"])
+
+    def test_stock(self):
+        self.assertIn("unknown", self.call("/api/stock")[1])
+        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}):
+            self.assertIsNone(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"])
+        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}), mock.patch("ha.available", return_value=True), \
+                mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.shopping_tick_off", return_value="Milch"):
+            self.assertEqual(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"], "Milch")
+        with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}), mock.patch("ha.available", return_value=True), \
+                mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.shopping_tick_off", side_effect=RuntimeError()), \
+                mock.patch("traceback.print_exc"):
+            self.assertIsNone(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"])
+        with mock.patch("pantry.use_up", return_value="milch"), mock.patch("pantry.low", return_value=True):
+            self.assertEqual(self.as_device(A, "/api/stock/out", {"id": 1})[1], {"ingredient": "milch", "refilled": False})
+        with mock.patch("pantry.min_set"), mock.patch("pantry.low", return_value=True), \
+                mock.patch.object(self.server, "shopping_fill", return_value={"ok": True}):
+            self.assertEqual(self.as_device(A, "/api/min", {"ingredient": "milch", "amount": 2})[1], {"ok": True, "refilled": True})
+        with mock.patch("pantry.cooked", return_value={"ok": True}), mock.patch("pantry.low", return_value=False):
+            self.assertEqual(self.as_device(A, "/api/cooked", {"date": day_in(0)})[1], {"ok": True, "refilled": False})
+        with mock.patch("pantry.product", return_value={"ean": "1"}):
+            self.assertEqual(self.call("/api/product/1")[1], {"ean": "1"})
+        with mock.patch("pantry.recipes_for", return_value=[]) as rf:
+            self.assertEqual(self.call("/api/recipes_with/Gr%C3%BCne%20Bohnen")[1], {"recipes": []})
+        rf.assert_called_once_with("grüne bohnen")
+
+
+class Uploads(Base):
+    def test_size_limits(self):
+        k = new_key(A, "full")
+        announced = {"Content-Length": str(5 * 1024 * 1024)}       # refused before the body is read
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers=announced)[0], 413)
+        with mock.patch.object(self.server, "_LARGE") as sem:
+            sem.acquire.return_value = False
+            self.assertEqual(self.call("/api/import", raw=b"{}", headers=dict(announced, **{"X-Api-Key": k}))[0], 503)
+        big = b'{"x": "' + b"a" * (5 * 1024 * 1024) + b'"}'
+        self.assertNotEqual(self.as_key(k, "/api/import", raw=big)[0], 413)      # with a key: large uploads are fine
+
+
+if __name__ == "__main__":
+    unittest.main()
