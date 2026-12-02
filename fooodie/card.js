@@ -3093,7 +3093,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
 AppleFooodieCard.prototype._feedback = function (f) {
   const info = { version: "", ha_version: (this._h && this._h.config && this._h.config.version) || "", language: FOOODIE_LANGUAGE,
     browser: fooodieBrowser(navigator.userAgent) };
-  if (this._c.direct) this._api("about").then((x) => { info.version = x.version || ""; info.ha_version = x.ha_version || info.ha_version; }).catch(() => { /* without versions */ });
+  this._api("about").then((x) => { info.version = x.version || ""; info.ha_version = x.ha_version || info.ha_version; }).catch(() => { /* without versions */ });
   const hint = T("Please add logs yourself and remove personal data first.");
   const row = this._el("div", "row");
   for (const [kind, label] of [["bug", T("🐞 Report a bug")], ["idea", T("💡 Suggest an idea")]]) {

@@ -42,13 +42,14 @@ def _version(text):
 
 def versions():
     """Fooodie and Home Assistant version for the “Report a bug” form – read once from the Supervisor, empty outside HA."""
-    if not _versions.get("version") and available():
+    if available() and not _versions.get("version"):
         try:
             req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + _token()})
             with urllib.request.urlopen(req, timeout=10) as r:
                 _versions["version"] = _version((json.loads(r.read()).get("data") or {}).get("version"))
         except Exception:  # noqa: BLE001
             pass
+    if available() and not _versions.get("ha_version"):      # each one on its own: one failing does not block the other
         try:
             _versions["ha_version"] = _version((_call("/config", timeout=10) or {}).get("version"))
         except Exception:  # noqa: BLE001
