@@ -3889,7 +3889,7 @@ AppleFooodieCard.prototype._f_setup = async function () {
     [T("✅ Done"), (z) => {
       z.append(this._el("p", null, T("Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.")));
     }],
-  ];
+  ].filter(([t]) => !(t === T("💾 Storage") && this._status && this._status.variant === "integration"));   // integration: no network storage
   let i = 0;
   const render_view = async () => {
     await mem.now();
@@ -4687,7 +4687,7 @@ li .brand { font-size:12px; font-weight:500; }
 .sett-window .sett-row { gap:12px; } .sett-window .sett-row > .sett-text { flex:1; min-width:0; }
 .person-choice { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start; align-content:flex-start; }
 .person-choice .seg { min-height:34px; }
-.sett-nav { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; scrollbar-width:none; padding:4px 18px 12px; margin:0; flex:none; overscroll-behavior-x:contain; }
+.sett-nav { display:flex; flex-wrap:wrap; gap:6px; overflow-x:auto; scrollbar-width:none; padding:4px 18px 12px; margin:0; flex:none; overscroll-behavior-x:contain; }   /* every category visible (wraps); phones: one line, sideways */
 .sett-nav::-webkit-scrollbar { display:none; }
 .sett-nav .sett-cat { flex:none; white-space:nowrap; }
 .dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
