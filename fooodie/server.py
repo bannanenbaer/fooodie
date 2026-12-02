@@ -1120,6 +1120,8 @@ class Handler(BaseHTTPRequestHandler):
             return assist.state()
         if p == "/me":
             return {"who": self._ingress_who}
+        if p == "/about":
+            return ha.versions()
         if p in ("", "/status"):
             return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                     "access": plan.access(self._ingress_who) if self._ingress_who else None, "days": int(os.environ.get("FOOODIE_DAYS", "7")),

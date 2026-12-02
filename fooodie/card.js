@@ -459,6 +459,7 @@ Object.assign(FOOODIE_DE, {"Found in Home Assistant: {0} – pick one to use it.
 Object.assign(FOOODIE_DE, {"Close": "Schließen", "Minimize": "Minimieren", "Help": "Hilfe", "{0} plans and votes": "{0} plant und stimmt ab"});
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
+Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "🐞 Fehler melden", "💡 Suggest an idea": "💡 Idee vorschlagen", "Please add logs yourself and remove personal data first.": "Logs bitte selbst einfügen und persönliche Daten vorher entfernen.", "Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.": "Öffnet ein Formular auf GitHub in einem neuen Tab. Vorausgefüllt werden nur die Version von Fooodie und Home Assistant, die Sprache und der Browser."});
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
@@ -482,6 +483,24 @@ function fooodieHaLanguage(h) {
   return String(l).toLowerCase().slice(0, 2);
 }
 function fooodieLocale() { return FOOODIE_LANGUAGE === "de" ? "de-DE" : FOOODIE_LANGUAGE === "en" ? "en-GB" : FOOODIE_LANGUAGE; }
+// “Report a bug” / “Suggest an idea”: the GitHub issue form, pre-filled with exactly four values (Fooodie version,
+// HA version, UI language, browser/OS) – never names, recipes, host names, addresses, tokens or logs
+const FOOODIE_ISSUES = "https://github.com/bannanenbaer/fooodie/issues/new";
+function fooodieIssueUrl(kind, info) {
+  const clean = (v, n) => String(v || "").replace(/[^0-9A-Za-z .+-]/g, "").trim().slice(0, n);
+  const p = new URLSearchParams({ template: kind === "idea" ? "feature_request.yml" : "bug_report.yml",
+    version: clean(info.version, 24), ha_version: clean(info.ha_version, 24), language: clean(info.language, 8), browser: clean(info.browser, 40) });
+  return FOOODIE_ISSUES + "?" + p.toString();
+}
+// browser and system in two words from a fixed list (“Firefox on Windows”) – the user agent itself never leaves the app
+function fooodieBrowser(ua) {
+  ua = String(ua || "");
+  const app = /Home ?Assistant\//.test(ua) ? "HA app" : /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\/|FxiOS/.test(ua) ? "Firefox"
+    : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Other browser";
+  const os = /Android/.test(ua) ? "Android" : /iPad/.test(ua) ? "iPadOS" : /iPhone|iPod/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows"
+    : /Mac OS X|Macintosh/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? app + " on " + os : app;
+}
 function fooodieLanguageName(c) { try { return new Intl.DisplayNames([fooodieLocale()], { type: "language" }).of(c) || c; } catch (e) { return c; } }
 // Roughly detect the language a recipe is written in (counting common words) – only for the translation hint
 const FOOODIE_LANGUAGE_WORDS = {
@@ -3054,6 +3073,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
   part(T("Shopping list"), T("Filled via “Shopping” (you choose what goes on it). Items you add yourself are sorted into sections after a minute."));
   part(T("Settings"), T("Who may vote (voters), who may only view (read_only; with “only_listed_users” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration."));
   if (this._c.direct && this._may) f.append(this._button(T("🥜 My allergies & preferences"), () => this._show("preferences"), "button wide"));
+  this._feedback(f);
   if (false) {
     f.append(this._button(T("🔁 Find duplicate recipes"), () => this._show("duplicates"), "button wide"));
     f.append(this._button(T("🔑 Manage API keys"), () => this._show("key"), "button wide"));
@@ -3066,6 +3086,20 @@ AppleFooodieCard.prototype._f_admin = async function () {
         + (x.images_nas_mb ? T`, offloaded ${x.images_nas_mb} MB` : "") + ` · ${nas}` + (x.last_backup ? ` · letzte Sicherung: ${x.last_backup}` : "");
     }).catch(() => { sp.textContent = T("Storage status not available."); });
   }
+};
+// “Report a bug” / “Suggest an idea” at the end of the help: opens the GitHub form in a new tab
+AppleFooodieCard.prototype._feedback = function (f) {
+  const info = { version: "", ha_version: (this._h && this._h.config && this._h.config.version) || "", language: FOOODIE_LANGUAGE,
+    browser: fooodieBrowser(navigator.userAgent) };
+  this._api("about").then((x) => { info.version = x.version || ""; info.ha_version = x.ha_version || info.ha_version; }).catch(() => { /* without versions */ });
+  const hint = T("Please add logs yourself and remove personal data first.");
+  const row = this._el("div", "row");
+  for (const [kind, label] of [["bug", T("🐞 Report a bug")], ["idea", T("💡 Suggest an idea")]]) {
+    const b = this._button(label, () => window.open(fooodieIssueUrl(kind, info), "_blank", "noopener"), "button");
+    b.title = hint; row.append(b);
+  }
+  f.append(this._el("h4", null, T("Feedback")), row,
+    this._el("div", "small", T("Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.") + " " + hint));
 };
 // own allergies/intolerances and “I don't like” – stored encrypted, visible only to yourself
 AppleFooodieCard.prototype._f_preferences = async function () {
