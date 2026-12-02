@@ -425,6 +425,7 @@ def _variety_before(text, word):
 
 
 _NUMBER_CHARS = set("0123456789.,½¼¾⅓⅔ ")
+_LETTERS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def _drop_second_amount(s):
@@ -432,14 +433,29 @@ def _drop_second_amount(s):
     left, slash, right = s.partition("/")
     if not slash:
         return s
-    first = re.fullmatch(r"([\d.,½¼¾⅓⅔ ]*\d ?[a-zA-Z]+\.?) ?", left)
+    first = left[:-1] if left.endswith(" ") else left
+    core = first[:-1] if first.endswith(".") else first
+    i = len(core)
+    while i and core[i - 1] in _LETTERS:
+        i -= 1
+    number = core[:i - 1] if core[:i].endswith(" ") else core[:i]
+    if i == len(core) or not number or not number[-1].isdecimal() \
+            or not all(c.isdecimal() or c in _NUMBER_CHARS for c in number):
+        return s
     k = 0
     while k < len(right) and right[k] in _NUMBER_CHARS:
         k += 1
-    unit = re.match(r"[a-zA-Z]+\.?\s+", right[k:])
-    if not first or k == 0 or not unit:
+    j = k
+    while j < len(right) and right[j] in _LETTERS:
+        j += 1
+    if j < len(right) and right[j] == "." and j > k:
+        j += 1
+    w = j
+    while w < len(right) and right[w].isspace():
+        w += 1
+    if k == 0 or j == k or w == j:
         return s
-    return first.group(1) + " " + right[k + unit.end():]
+    return first + " " + right[w:]
 
 
 def _without_brackets(s):

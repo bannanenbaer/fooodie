@@ -878,7 +878,7 @@ class Handler(BaseHTTPRequestHandler):
         if not oh or oh != hh:
             return None
         u = urllib.parse.urlparse(o)          # rebuilt from its parts: no CR/LF or anything else can reach the header
-        return "%s://%s" % ("https" if u.scheme == "https" else "http", re.sub(r"[^A-Za-z0-9.:\[\]-]", "", u.netloc))
+        return "%s://%s" % ("https" if u.scheme == "https" else "http", urllib.parse.quote(u.netloc, safe=":[]"))
 
     def _json(self, o, code=200):
         b = json.dumps(o, ensure_ascii=False).encode()
