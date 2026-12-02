@@ -115,6 +115,8 @@ def _step_pairs(x):
         t = _text(x.get("text") or x.get("name"))
         return [(t, _image_url(x.get("image")))] if t else []
     res = []
+    if not isinstance(x, list):
+        return []                                  # numbers or other odd values from a page
     for y in x:
         res += _step_pairs(y)
     return res
@@ -161,13 +163,15 @@ def off_jsonld(blocks):
     for b in blocks:
         try:
             o = json.loads(b, strict=False)
-        except ValueError:
+        except (ValueError, RecursionError):       # broken or absurdly deeply nested data from a page
             continue
         r = _search_recipe(o)
         if r:
             ingr = r.get("recipeIngredient") or r.get("ingredients") or []
             if isinstance(ingr, str):
                 ingr = [z for z in re.split(r"\n|,\s(?=\d)", ingr) if z.strip()]
+            elif not isinstance(ingr, list):
+                ingr = []
             return {
                 "title": _text(r.get("name")),
                 "ingredients": [_text(z) for z in ingr if _text(z)],
