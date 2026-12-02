@@ -307,6 +307,7 @@
             return [200, { deducted: [], refilled: [] }];
           }
           if (p === "stock/out") {
+            if (!d.id && !d.ingredient) return fail(NOT[l2]);        // by barcode: there are no barcodes in the demo
             const st = this.stock[l2];
             let name = null;
             for (const g of st.pantry) {

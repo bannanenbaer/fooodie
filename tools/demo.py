@@ -243,11 +243,18 @@ def pictures(out, d):
 
 
 # ---------------------------------------------------------------- page
+# Only the demo's own files: the browser itself refuses anything else (e.g. the barcode library card.js would load from unpkg
+# when the camera cannot read barcodes on its own) – the demo never reaches out to another server.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'")
+
+
 def page(panel):
     """panel.html with the mock layer in front of card.js (the file itself stays unchanged in the repository)."""
-    tag = '<script src="card.js'
-    if tag not in panel:
-        raise SystemExit("panel.html: <script src=\"card.js…\"> not found")
+    tag, head = '<script src="card.js', '<meta charset="utf-8">'
+    if tag not in panel or head not in panel:
+        raise SystemExit("panel.html: <meta charset> or <script src=\"card.js…\"> not found")
+    panel = panel.replace(head, head + '\n<meta http-equiv="Content-Security-Policy" content="%s">' % CSP, 1)
     return panel.replace(tag, '<script src="mock.js"></script>\n' + tag, 1).replace("<title>Fooodie</title>", "<title>Fooodie – demo</title>", 1)
 
 
