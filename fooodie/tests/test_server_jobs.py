@@ -114,6 +114,25 @@ class ImportWorker(Base):
         self.assertTrue(os.path.exists(os.path.join(self.images, "%d.jpg" % rows[j1]["recipe_id"])))
         self.assertFalse(db.recipe(rows[j3]["recipe_id"])["image"])          # unreadable picture: no picture
 
+    def test_progress_in_the_language_of_the_request(self):
+        import i18n
+        seen = []
+
+        def capture(url):
+            seen.append((i18n.language(), recipe_import._('Starting browser …')))
+            return {"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."], "image": None}
+        i18n.apply("en")
+        self.addCleanup(i18n.apply, None)
+        with mock.patch.object(server.api, "_imports", mock.Mock()):
+            j1 = server.api.import_trigger("https://www.example.org/en", A)
+        i18n.apply(None)                       # the worker is another thread: no language of its own
+        j2 = self.job(url="https://www.example.org/after-restart")
+        with mock.patch("recipe_import.import_recipe", side_effect=capture), mock.patch("classify.trigger"), \
+                mock.patch("filters.trigger"):
+            self.run_worker([j1, j2])
+        self.assertEqual(seen, [("en", "Starting browser …"), ("de", "Browser startet …")])
+        self.assertEqual(server.api._import_language, {})
+
     def test_auto_import_replaces_mealie_entry_and_reports_failure(self):
         url = "https://www.example.org/mealie"
         old = self.recipe("Vorläufig", source=url, status="without_source", mealie_slug="dal", image=1)

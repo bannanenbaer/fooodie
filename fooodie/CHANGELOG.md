@@ -21,6 +21,8 @@
   players, scripts …); typing an entity id still works. “Storage” shows “Loading …” until its numbers arrive.
 - Online demo: the settings can be opened (made-up choices, changes stay in memory). `tools/screenshots.py --settings DIR`
   takes pictures of the settings dialog; the README pictures skip the allergy welcome.
+- Recipe import and the shopping preview show their progress in your language again (they were English in a German Fooodie).
+- Opened native drop-down lists (e.g. the recipe classification) use the colours of the Home Assistant theme instead of a white box.
 - Welcome: the first time a person ever opens Fooodie in the sidebar, Fooodie asks once for allergies and intolerances
   (common ones as one-tap buttons, anything else typed in). Remembered per person on the server, so it does not come again on
   another device; people who already entered allergies are not asked.
