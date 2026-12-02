@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add Fooodie",
+        "description": "Fooodie – meal plan with family voting, recipes, cooking mode and shopping list – runs inside Home Assistant. Its data (database, pictures, settings) is kept in {folder}. After adding it, open “Fooodie” in the sidebar: the guided first start asks for the people, the AI and the shopping list."
+      }
+    },
+    "error": {
+      "app_running": "The Fooodie app ({app}) is running on this Home Assistant. Use only one of the two: stop and uninstall the app first – or keep the app and do not add the integration."
+    },
+    "abort": {
+      "single_instance_allowed": "Fooodie is already set up."
+    }
+  },
+  "issues": {
+    "app_and_integration": {
+      "title": "Fooodie app and integration at the same time",
+      "description": "The Fooodie app ({app}) is running on this Home Assistant as well as the Fooodie integration. Each has its own database, so plans, reminders and the shopping list would be handled twice. Keep only one of the two: stop the app (Settings → Apps) or remove the integration."
+    }
+  }
+}

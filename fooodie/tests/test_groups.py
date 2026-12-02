@@ -51,7 +51,7 @@ class Uppercase(unittest.TestCase):
         server.time.sleep = lambda s: (_ for _ in ()).throw(SystemExit)      # stop after the clean-up
         try:
             with self.assertRaises(SystemExit):
-                server.groups_catch_up()
+                server.api.groups_catch_up()
         finally:
             server.time.sleep = old
         ra, rb = db.one("SELECT * FROM recipes WHERE id=?", a), db.one("SELECT * FROM recipes WHERE id=?", b)

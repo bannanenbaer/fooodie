@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The Fooodie API as a Home Assistant view: /api/fooodie/<path> – the same paths as the app's /api/<path>.
+
+Who is asking is the logged-in Home Assistant user (requires_auth): the panel and dashboard cards of a person, or a
+script with that person's long-lived access token. Administrators are Home Assistant administrators. Device keys and
+nonces of the app are not needed here. Bodies are read with a size limit and parsed outside the event loop when large;
+pictures are streamed from disk.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+from aiohttp import web
+
+from homeassistant.components.http import KEY_HASS, KEY_HASS_USER, HomeAssistantView
+
+from .const import API_URL, DOMAIN, MAX_BODY, MAX_UPLOAD, PARSE_IN_EXECUTOR, UPLOAD_PATH
+
+_LARGE = asyncio.Semaphore(1)          # one large upload in memory at a time
+
+
+def _error(message: str, status: int) -> web.Response:
+    return web.Response(body=json.dumps({"error": message}).encode(), status=status, content_type="application/json",
+                        charset="utf-8")
+
+
+async def _read(request: web.Request, limit: int) -> bytes | None:
+    """The body in chunks (never more than limit + one chunk in memory) -> bytes, or None if it is too large."""
+    parts, n = [], 0
+    async for chunk in request.content.iter_chunked(256 * 1024):
+        n += len(chunk)
+        if n > limit:
+            return None
+        parts.append(chunk)
+    return b"".join(parts)
+
+
+class FooodieApiView(HomeAssistantView):
+    """GET/POST /api/fooodie/… for logged-in Home Assistant users."""
+
+    url = API_URL + "/{path:.*}"
+    extra_urls = [API_URL]
+    name = "api:fooodie"
+    requires_auth = True
+
+    async def get(self, request: web.Request, path: str = "") -> web.StreamResponse:
+        return await self._go(request, "GET", path)
+
+    async def post(self, request: web.Request, path: str = "") -> web.StreamResponse:
+        return await self._go(request, "POST", path)
+
+    async def _go(self, request: web.Request, method: str, path: str) -> web.StreamResponse:
+        hass = request.app[KEY_HASS]
+        fooodie = hass.data.get(DOMAIN)
+        if fooodie is None:
+            return _error("Fooodie is not set up.", 503)
+        p = "/" + path.strip("/")
+        data: Any = {}
+        if method == "POST":
+            limit = MAX_UPLOAD if UPLOAD_PATH.match(p) else MAX_BODY
+            if (request.content_length or 0) > limit:
+                return _error("Request too large.", 413)
+            large = limit > MAX_BODY
+            if large:
+                if _LARGE.locked():
+                    return _error("A large upload is already running – please try again in a moment.", 503)
+                await _LARGE.acquire()
+            try:
+                raw = await _read(request, limit)
+                if raw is None:
+                    return _error("Request too large.", 413)
+                if raw:
+                    try:
+                        data = (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
+                        if isinstance(data, str):            # rest_command sometimes sends JSON as text
+                            data = json.loads(data or "{}")
+                    except ValueError:
+                        return _error("Not valid JSON.", 400)
+            finally:
+                if large:
+                    _LARGE.release()
+            if not isinstance(data, dict):
+                return _error("JSON object expected.", 400)
+        q = dict(request.query.items())
+        language = request.headers.get("X-Language") or q.get("lang") or (request.headers.get("Accept-Language") or "")[:2]
+        code, body, kind = await fooodie.async_api(request[KEY_HASS_USER], method, p, q, data, language)
+        if kind in ("file", "image"):
+            return web.FileResponse(body, headers={"Cache-Control": "max-age=86400" if kind == "image" else "no-cache"})
+        return web.Response(body=body, status=code, content_type="application/json", charset="utf-8",
+                            headers={"Cache-Control": "no-cache"})

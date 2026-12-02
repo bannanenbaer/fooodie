@@ -2,7 +2,11 @@
 
 # Fooodie for Home Assistant
 
-[![Add to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+**App** (Home Assistant OS / Supervised):
+[![Add the Fooodie app repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie)
+&nbsp; **Integration via HACS** (also Container / Core):
+[![Open Fooodie in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+&nbsp; – which one? See [App or integration?](#app-or-integration)
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17396/badge)](https://www.bestpractices.dev/projects/17396)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
@@ -10,7 +14,7 @@
 
 **[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
 
-A Home Assistant app (add-on) for planning the family's meals together: import recipes, plan the week, let everyone vote,
+A Home Assistant app (add-on) – or, for Home Assistant Container/Core, an [integration via HACS](#installation-via-hacs-integration) – for planning the family's meals together: import recipes, plan the week, let everyone vote,
 cook step by step and fill the shopping list – all inside Home Assistant.
 
 **Languages:** English, German, Spanish, French, Dutch and Italian are built in. For any other language, the AI you connect translates the whole app into the
@@ -102,6 +106,58 @@ older configuration keeps working – but please switch to `path` and `data` whe
 Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
 (sentences in all its languages); switching it off removes it again.
 
+## Installation via HACS (integration)
+For **Home Assistant Container or Core** (no apps there) – or if you prefer an integration – Fooodie is also available as
+a custom integration through [HACS](https://hacs.xyz). Read [App or integration?](#app-or-integration) first.
+
+[![Open the Fooodie repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+
+1. Install HACS if you have not yet ([instructions](https://hacs.xyz/docs/use/)).
+2. Click the button above (it opens Fooodie directly in the HACS of your Home Assistant and adds it as a custom
+   repository) – or in HACS: **⋮ → Custom repositories**, add `https://github.com/bannanenbaer/fooodie` with the type
+   **Integration**. HACS installs the `fooodie.zip` of the latest release (the integration is part of every release from
+   the first one that contains it).
+3. Download **Fooodie** in HACS and **restart Home Assistant**.
+4. **Settings → Devices & services → Add integration → Fooodie** and confirm.
+   [![Add the Fooodie integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
+5. Open **Fooodie** in the sidebar. A Home Assistant administrator gets the same guided setup as in the app.
+6. The dashboard card is there right away: add a card of type **Fooodie** (`type: custom:fooodie-card`) – no resource and
+   no `rest_command` needed.
+
+Data lives in `/config/fooodie` (database, pictures, settings, languages) and is part of every Home Assistant backup.
+Scripts and automations reach the API at `/api/fooodie/…` with a [long-lived access
+token](https://www.home-assistant.io/docs/authentication/#your-account-profile) of the person they act for (the same paths as
+the app's `/api/…`).
+
+**Performance:** the integration runs *inside* the Home Assistant process. It never blocks Home Assistant's event loop –
+every database, picture, PDF and network job runs in the executor or in a small worker pool of its own (3 threads),
+background jobs run on timers, large uploads are limited (64 MB) and pictures are streamed from disk. The start stays short:
+the database migrations run in the background after setup. Measured with the tests (see the pull request that added the
+integration): setup ≈ 0.2 s, typical API answers 5–15 ms. Still, AI requests, imports and translations use CPU and memory of
+the machine Home Assistant runs on – if Home Assistant feels slow, or you see “Detected blocking call” or other errors
+from `custom_components.fooodie` in the log, please [open an issue](https://github.com/bannanenbaer/fooodie/issues) with
+the log lines (Settings → System → Logs) and your Home Assistant version.
+
+## App or integration?
+| | App (add-on) | Integration (HACS) |
+| --- | --- | --- |
+| Home Assistant OS / Supervised | ✅ | ✅ |
+| Home Assistant Container / Core | – (no apps) | ✅ |
+| Meal plan, voting, AI plan, cooking mode, shopping list, pantry, reminders, voice assistant, translations | ✅ | ✅ |
+| Sidebar panel and dashboard card | ✅ (dashboard card via `rest_command`) | ✅ (built in, nothing to configure) |
+| Who is who | Ingress user; dashboard devices confirmed once (device key) | the Home Assistant login of every request |
+| Import from web pages | Import browser (Chromium) – also pages that build their recipe with JavaScript | Page as delivered (schema.org recipe data); otherwise the bookmarklet or “Paste text” |
+| Photos and PDFs | Text recognition (Tesseract, poppler) plus AI | AI only (PDF text is read without AI) |
+| Pictures on a network storage (NAS), database backup to the NAS | ✅ | – (pictures in `/config/fooodie`, part of the HA backup) |
+| Direct port with API keys | ✅ (optional) | – (long-lived access token on `/api/fooodie/…`) |
+| Runs | in its own container | inside the Home Assistant process |
+
+**Which one?** Home Assistant OS or Supervised: the **app** – it can do everything and is kept apart from Home Assistant.
+Home Assistant Container or Core: the **integration**. Use **only one of the two** on the same Home Assistant – each keeps
+its own database, so plans, reminders and the shopping list would be handled twice. The integration warns when it finds
+the app running (when adding it and as a repair under Settings → System → Repairs). To switch, there is no automatic
+data transfer yet: recipes come along via their links (batch import) or Mealie.
+
 ## Options (selection)
 | Option | Meaning |
 |---|---|
@@ -147,7 +203,18 @@ dashboard.
 cd fooodie
 python -m unittest discover -s tests
 ```
-The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts. Translations: the code contains English
+The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts.
+
+The Home Assistant integration ([`custom_components/fooodie`](custom_components/fooodie)) is a thin adapter around the same
+core: [`api.py`](fooodie/api.py) answers the API for both, [`runtime.py`](fooodie/runtime.py) decides where settings and
+background work go. [`tools/integration_build.py`](tools/integration_build.py) bundles the core into the integration
+(generated, not in git) and packs the HACS release asset; its tests use pytest-homeassistant-custom-component (Python 3.14):
+```
+pip install --require-hashes -r tools/requirements-integration.txt
+python tools/integration_build.py
+python -m pytest --cov --cov-config=tests/coverage.ini
+```
+App and integration always have the same version (`config.yaml` and `manifest.json`, checked by `integration_build.py --check`). Translations: the code contains English
 texts; German lives in [`de.json`](fooodie/de.json) (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
 only where it is data – the German recipe vocabulary (ingredient catalogue, classification patterns, voice sentences).
 [`migrate.py`](fooodie/migrate.py) moves data written by 0.7.0 (German table, column, setting and file names) to the current names.

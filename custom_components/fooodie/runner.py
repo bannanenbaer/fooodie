@@ -1,0 +1,256 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Fooodie inside Home Assistant: loads the shared core, runs its API calls and background jobs off the event loop.
+
+- The core is plain blocking Python (SQLite, Pillow, urllib). Each API request runs in Home Assistant's executor,
+  long work (imports, AI, translations, searches) in a small worker pool of our own (WORKERS threads, no endless loops).
+- Background jobs are timers (async_track_time_interval); a job that is still running is not started a second time.
+- async_load() only imports the core (in the executor). Database migrations and clean-up follow in the background
+  (async_prepare); API calls wait for that briefly.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import datetime as dt
+import json
+import logging
+import os
+import time
+import traceback
+from types import SimpleNamespace
+from typing import Any
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
+
+from .bridge import Bridge
+from .const import (
+    AI_ROUND_EVERY,
+    AI_TRIGGER_CHECK,
+    DATA_FOLDER,
+    IMPORT_EVERY,
+    REMINDERS_EVERY,
+    STEP_IMAGES_EVERY,
+    STEP_IMAGES_PER_ROUND,
+    WORKERS,
+)
+
+_LOGGER = logging.getLogger(__name__)
+HERE = os.path.dirname(os.path.abspath(__file__))
+CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
+                "reminders", "settings")
+
+
+class Fooodie:
+    """One Fooodie per Home Assistant (single config entry)."""
+
+    def __init__(self, hass: HomeAssistant, version: str) -> None:
+        self.hass = hass
+        self.version = version
+        self.folder = hass.config.path(DATA_FOLDER)
+        self.www = os.path.join(HERE, "www")
+        self.core: Any = None
+        self.ready = asyncio.Event()
+        self.pool: ThreadPoolExecutor | None = None
+        self.timings: dict[str, float] = {}
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._running: set[str] = set()
+        self._voice: Any = None          # set by __init__: voice.Voice
+
+    # ------------------------------------------------------------------ loading
+    def store(self) -> dict[str, str]:
+        """Where the core keeps its data: /config/fooodie – never the process environment of Home Assistant."""
+        f = self.folder
+        return {"FOOODIE_VARIANT": "integration", "FOOODIE_DB": os.path.join(f, "fooodie.db"),
+                "FOOODIE_IMAGES": os.path.join(f, "images"), "FOOODIE_SETTINGS": os.path.join(f, "settings.json"),
+                "FOOODIE_OPTIONS": os.path.join(f, "options.json"), "FOOODIE_LANGUAGES": os.path.join(f, "languages"),
+                "FOOODIE_PREFERENCES_KEY": os.path.join(f, "preferences.key"), "FOOODIE_KEY_PEPPER": os.path.join(f, "key_pepper"),
+                "FOOODIE_CARD": os.path.join(self.www, "card.js"),
+                "OLLAMA_BUSY_FILE": self.hass.config.path(".ollama_busy")}     # the same file as the app's (shared NAS AI)
+
+    async def async_load(self) -> None:
+        start = time.perf_counter()
+        self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fooodie")
+        self.core = await self.hass.async_add_executor_job(self._load)
+        self.timings["load_ms"] = round((time.perf_counter() - start) * 1000, 1)
+
+    def _load(self) -> SimpleNamespace:
+        """Executor: import the core (file access) with its settings in a dict of its own."""
+        import importlib
+
+        os.makedirs(self.folder, exist_ok=True)
+        runtime = importlib.import_module(".core.runtime", __package__)
+        runtime.use(self.store(), self.spawn)
+        mods = SimpleNamespace(**{m: importlib.import_module(".core." + m, __package__) for m in CORE_MODULES})
+        mods.settings.export()             # the stored settings into this run's store
+        mods.ha.bridge = Bridge(self.hass, self.version, self._voice_set)
+        return mods
+
+    # ------------------------------------------------------------------ background work
+    def spawn(self, target: Any, *args: Any) -> Any:
+        """runtime.spawn of the core: into the worker pool (bounded), never a thread of its own."""
+        if self.pool is None:
+            return None
+        return self.pool.submit(self._safe, target, *args)
+
+    @staticmethod
+    def _safe(target: Any, *args: Any) -> Any:
+        try:
+            return target(*args)
+        except Exception:  # noqa: BLE001 – a failing job must not end the worker
+            _LOGGER.error("Fooodie job %s failed:\n%s", getattr(target, "__name__", target), traceback.format_exc())
+            return None
+
+    @callback
+    def job(self, name: str, target: Any, *args: Any) -> asyncio.Future | None:
+        """Run target in the pool unless the same job is still running (no pile-up of slow rounds)."""
+        if name in self._running or self.pool is None or not self.ready.is_set():
+            return None
+        self._running.add(name)
+        fut = self.hass.loop.run_in_executor(self.pool, self._safe, target, *args)
+        fut.add_done_callback(lambda _f: self._running.discard(name))
+        return fut
+
+    async def async_prepare(self) -> None:
+        """After setup, in the background: migrations, clean-up, hooks, then the timers."""
+        start = time.perf_counter()
+        await self.hass.async_add_executor_job(self._prepare)
+        self.timings["prepare_ms"] = round((time.perf_counter() - start) * 1000, 1)
+        self.ready.set()
+        h = self.hass
+        self._unsubs += [
+            async_track_time_interval(h, self._tick_imports, IMPORT_EVERY, name="fooodie imports", cancel_on_shutdown=True),
+            async_track_time_interval(h, self._tick_reminders, REMINDERS_EVERY, name="fooodie reminders", cancel_on_shutdown=True),
+            async_track_time_interval(h, self._tick_step_images, STEP_IMAGES_EVERY, name="fooodie step pictures",
+                                      cancel_on_shutdown=True),
+            async_track_time_interval(h, self._tick_ai, AI_TRIGGER_CHECK, name="fooodie AI trigger", cancel_on_shutdown=True),
+            async_track_time_interval(h, self._tick_ai_round, AI_ROUND_EVERY, name="fooodie AI round", cancel_on_shutdown=True),
+        ]
+        self._tick_imports()               # imports that were waiting before a restart
+
+    def _prepare(self) -> None:
+        c = self.core
+        c.db.con()                          # opens the database and runs its migrations
+        c.pantry.setup()
+        c.db.run("UPDATE imports SET status='error', error='Interrupted (Home Assistant restarted)' WHERE status='running'")
+        c.ai.own_lock_cleanup()
+        c.classify.rules_catch_up()
+        c.classify.recheck()
+        c.recipe_search.import_recipe = lambda url, who: c.api.import_trigger(url, who, auto=True)
+        c.recipe_search.report = c.api._search_report        # noqa: SLF001 – the core's own hook
+        c.plan.SEARCH = c.recipe_search.launch
+        if c.settings.value("voice_assistant") == "on":
+            try:
+                c.assist.setup(True, ai=False)
+            except Exception:  # noqa: BLE001 – voice assistant stays off until switched again
+                _LOGGER.warning("Fooodie voice assistant not set up:\n%s", traceback.format_exc())
+
+    @callback
+    def _tick_imports(self, _now: dt.datetime | None = None) -> None:
+        self.job("imports", self._imports_round)
+
+    def _imports_round(self) -> None:
+        while self.core.api.import_next():
+            pass
+
+    @callback
+    def _tick_reminders(self, _now: dt.datetime | None = None) -> None:
+        c = self.core
+        self.job("reminders", c.reminders.check, dt.datetime.now(), c.api.message, c.api._open_shopping_list)  # noqa: SLF001
+
+    @callback
+    def _tick_step_images(self, _now: dt.datetime | None = None) -> None:
+        self.job("step_images", self._step_images_round)
+
+    def _step_images_round(self) -> None:
+        for _n in range(STEP_IMAGES_PER_ROUND):
+            if self.core.api.step_images_once(wait=False) in (3600, 15):      # nothing to do or imports first
+                return
+
+    @callback
+    def _tick_ai(self, _now: dt.datetime | None = None) -> None:
+        if self.core.classify._run.is_set() or self.core.filters._run.is_set():  # noqa: SLF001 – the core's trigger events
+            self.job("ai", self._ai_round, False)
+
+    @callback
+    def _tick_ai_round(self, _now: dt.datetime | None = None) -> None:
+        self.job("ai", self._ai_round, True)
+
+    def _ai_round(self, every: bool) -> None:
+        c = self.core
+        if every or c.classify._run.is_set():  # noqa: SLF001
+            c.classify._run.clear()  # noqa: SLF001
+            c.classify.once()
+        if every or c.filters._run.is_set():  # noqa: SLF001
+            c.filters._run.clear()  # noqa: SLF001
+            c.filters.works[0] = True
+            try:
+                c.filters.once()
+            finally:
+                c.filters.works[0] = False
+
+    # ------------------------------------------------------------------ API
+    async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
+                        language: str) -> tuple[int, Any, str]:
+        """One API request in the executor -> (status, body, kind): kind "json" (bytes), "file" or "image" (a path)."""
+        if not self.ready.is_set():
+            try:
+                await asyncio.wait_for(self.ready.wait(), 20)
+            except TimeoutError:
+                return 503, json.dumps({"error": "Fooodie is still starting – try again in a moment."}).encode(), "json"
+        code, body, kind = await self.hass.async_add_executor_job(self._api, user, method, path, q, data, language)
+        if method == "POST" and code == 200 and (path.startswith("/import") or path.endswith("/new_import")):
+            self._tick_imports()            # start the import right away instead of on the next timer round
+        return code, body, kind
+
+    def _api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
+             language: str) -> tuple[int, Any, str]:
+        c = self.core
+        c.i18n.apply(language)
+        caller = c.api.Caller(user.name or "", user.id, admin=bool(user.is_admin))
+        code, res = c.api.handle(caller, method, path, q, data)
+        if isinstance(res, tuple) and res[0] == "file":
+            return code, os.path.join(self.www, res[1]), "file"
+        if isinstance(res, tuple) and res[0] == "image":
+            return code, res[1], "image"
+        return code, json.dumps(res, ensure_ascii=False).encode(), "json"
+
+    def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:
+        """Voice assistant (worker thread): answer a recognised sentence. Who speaks comes from the conversation."""
+        c = self.core
+        if not user_id:
+            speaker = ("household", None)        # voice satellite: the household
+        else:
+            name = next((u["name"] for u in c.ha.bridge.users() if u["id"] == user_id), None)
+            access = c.plan.access(name) if name else "none"
+            speaker = ("person" if access == "full" else "read" if access == "read" else "no", name)
+        return c.api.assist_answer(d, speaker)["answer"]
+
+    def _voice_set(self, triggers: dict | None) -> None:
+        if self._voice is not None:
+            self._voice.set(triggers)
+
+    # ------------------------------------------------------------------ stop
+    async def async_stop(self) -> None:
+        for u in self._unsubs:
+            u()
+        self._unsubs.clear()
+        if self._voice is not None:
+            self._voice.set(None)
+        if self.pool is not None:
+            pool, self.pool = self.pool, None
+            await self.hass.async_add_executor_job(_shutdown, pool)
+        if self.core is not None:
+            self.core.ha.bridge = None
+
+
+def _shutdown(pool: ThreadPoolExecutor, timeout: float = 10) -> None:
+    """Executor: drop waiting jobs, give running ones a moment to finish (a slow AI answer is not waited for)."""
+    pool.shutdown(wait=False, cancel_futures=True)
+    end = time.monotonic() + timeout
+    for t in list(getattr(pool, "_threads", ())):
+        t.join(max(0.0, end - time.monotonic()))

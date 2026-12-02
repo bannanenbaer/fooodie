@@ -12,7 +12,6 @@ Ways (setting ai_images):
 - off:            no AI button
 """
 import json
-import os
 import random
 import re
 import threading
@@ -23,6 +22,7 @@ import urllib.request
 
 import ha
 from i18n import _
+import runtime
 
 PRO_DAY = 40                  # at most this many pictures per day
 _lock = threading.Lock()
@@ -36,7 +36,7 @@ class Error(Exception):
 
 
 def away():
-    return os.environ.get("AI_IMAGES", "auto")
+    return runtime.get("AI_IMAGES", "auto")
 
 
 def description(r):
@@ -55,7 +55,7 @@ def description(r):
 
 
 def _image_entity():
-    e = os.environ.get("AI_IMAGE_ENTITY", "").strip()
+    e = runtime.get("AI_IMAGE_ENTITY", "").strip()
     if e:
         return e
     for st in ha._call("/states") or []:
@@ -116,10 +116,10 @@ def _about_providers(text):
 def _own_server(text):
     """Own image server in the home network: Automatic1111/Forge/SD.Next, Fooocus API or OpenAI-compatible (LocalAI …)."""
     import base64
-    url = os.environ.get("IMAGE_SERVER", "").strip().rstrip("/")
+    url = runtime.get("IMAGE_SERVER", "").strip().rstrip("/")
     if not url.startswith(("http://", "https://")):
         raise Error(_("No own image server set"))
-    kind = os.environ.get("IMAGE_SERVER_KIND", "a1111")
+    kind = runtime.get("IMAGE_SERVER_KIND", "a1111")
     no = "text, letters, watermark, people, hands, blurry"
 
     def post(path, data):
@@ -162,7 +162,7 @@ def generate(r):
     reasons = []
     ways = {"auto": ["home_assistant", "providers", "custom", "pollinations"], "home_assistant": ["home_assistant"],
             "providers": ["providers"], "custom": ["custom"], "pollinations": ["pollinations"]}.get(w, ["pollinations"])
-    if w == "auto" and not os.environ.get("IMAGE_SERVER"):
+    if w == "auto" and not runtime.get("IMAGE_SERVER"):
         ways.remove("custom")
     for name in ways:
         if name == "pollinations":
