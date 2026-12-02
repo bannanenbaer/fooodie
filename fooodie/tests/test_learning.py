@@ -28,7 +28,7 @@ def day_in(n):
 
 
 def ai_suggestion(d, rid):
-    return plan.suggest(d, rid, "KI", source="ai", ballot=False)
+    return plan.suggest(d, rid, "AI", source="ai", ballot=False)
 
 
 class Base(unittest.TestCase):
@@ -235,7 +235,7 @@ class Learn(Base):
         d = day_in(1)
         ai_suggestion(d, self.r["lachs"])
         plan.day_empty(d, B)
-        self.assertEqual(db.all("SELECT recipe_id, kind FROM learn_log"), [{"recipe_id": self.r["lachs"], "kind": "entfernt"}])
+        self.assertEqual(db.all("SELECT recipe_id, kind FROM learn_log"), [{"recipe_id": self.r["lachs"], "kind": "removed"}])
         self.assertLess(learning.learned()["recipe"][self.r["lachs"]], 0)
 
     def test_older_day_empty_is_no_rejection(self):
@@ -344,7 +344,7 @@ class SingleDelete(Base):
         t = plan.suggestion_delete(v, B)
         self.assertEqual([x["id"] for x in t["suggestions"]], [v2])
         self.assertEqual(db.all("SELECT * FROM votes WHERE suggestion_id=?", v), [])
-        self.assertEqual([r["kind"] for r in db.all("SELECT kind FROM learn_log")], ["entfernt"])
+        self.assertEqual([r["kind"] for r in db.all("SELECT kind FROM learn_log")], ["removed"])
 
     def test_rejected_stays_as_rejection(self):
         d = day_in(3)

@@ -9,7 +9,7 @@ import urllib.request
 from i18n import _
 
 OPTIONS = os.environ.get("FOOODIE_OPTIONS", "/data/options.json")
-DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 # (Schlüssel, Typ, Standard, Gruppe, Beschriftung, Auswahl/Grenzen, Umgebungsvariable für den alten Code)
 LIST = [
@@ -39,7 +39,7 @@ LIST = [
     ("shopping_check", "bool", True, 'Reminders', "Notify when something for the next day hasn't been bought yet", None, None),
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
-    ("no_shopping_days", "days", ["So"], 'Shopping', 'Shopping is not possible on these days', None, None),
+    ("no_shopping_days", "days", ["Sun"], 'Shopping', 'Shopping is not possible on these days', None, None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
     ("print_script", "text", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', None, "FOOODIE_PRINT_SCRIPT"),
     ("tv_cast", "text", "", 'Planning', 'TV for the planning round (media player, optional)', None, "FOOODIE_TV_CAST"),

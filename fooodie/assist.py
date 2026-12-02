@@ -253,7 +253,7 @@ def step(device, how):
             raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
         r = db.recipe(k["recipe_id"])
         n = len(r.get("steps") or [])
-        if how == "end_date":
+        if how == "end":
             _cook.pop(device, None)
             return _("Enjoy your meal!")
         new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
@@ -309,7 +309,7 @@ def plan_days(person, dish, day, code):
     if person:
         plan.suggest(d.isoformat(), r["id"], person)
     else:
-        plan.suggest(d.isoformat(), r["id"], HOUSEHOLD, source="language", ballot=False)
+        plan.suggest(d.isoformat(), r["id"], HOUSEHOLD, source="voice", ballot=False)
     t = plan.day(d.isoformat())
     if t["winner"] and next(v["recipe_id"] for v in t["suggestions"] if v["id"] == t["winner"]) == r["id"]:
         return _("%s is planned for %s.") % (_speakable(r["title"]), _day_text(d, True))
@@ -370,7 +370,7 @@ def who_speaks(d):
     return ("person" if access == "full" else "read" if access == "read" else "no"), name
 
 
-CHANGE = ("shopping", "plan_days", "swap", "for_it", "against", "must")
+CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 
 
 def answer(d, fill):
@@ -406,7 +406,7 @@ def answer(d, fill):
             s = ingredients(dish, day, code)
         elif a == "cook":
             s = cook(device, dish, day, code)
-        elif a in ("next", "back", "retry", "end_date"):
+        elif a in ("next", "back", "retry", "end"):
             s = step(device, a)
         elif a == "shopping":
             s = shopping(day, code, fill)
@@ -417,7 +417,7 @@ def answer(d, fill):
         elif a == "swap":
             s = swap(person, day, code)
         else:
-            s = ballot(person, dish, day, {"for_it": "yes", "against": "no"}.get(a, a), code)
+            s = ballot(person, dish, day, {"vote_for": "yes", "vote_against": "no"}.get(a, a), code)
     except (Error, plan.Error) as e:
         s = str(e)
     return {"answer": s}

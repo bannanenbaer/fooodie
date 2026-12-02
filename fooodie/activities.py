@@ -12,14 +12,14 @@ import db as db
 import i18n
 from i18n import _
 
-DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # Häufigkeit pro Woche -> Beschriftung (0 = die KI schlägt sie nie von selbst vor, man kann sie aber selbst eintragen)
 FREQUENCY = {0: "never (only add yourself)", 0.25: "about once a month", 0.5: "every 2 weeks", 1: "once a week",
                2: "twice a week", 3: "3 times a week"}
 DEFAULT = [
-    dict(name="Leftovers", name_de="Reste", emoji="🍲", frequency=1, weekdays=["Mo", "Di", "Mi", "Do", "Fr"],
+    dict(name="Leftovers", name_de="Reste", emoji="🍲", frequency=1, weekdays=["Mon", "Tue", "Wed", "Thu", "Fri"],
          pattern=r"(reste|reste ?essen|resteessen|reste-essen|resteverwertung|leftovers?|leftover day)"),
-    dict(name="Eating out", name_de="Essen gehen", emoji="🍽️", frequency=0.25, weekdays=["Fr", "Sa", "So"],
+    dict(name="Eating out", name_de="Essen gehen", emoji="🍽️", frequency=0.25, weekdays=["Fri", "Sat", "Sun"],
          pattern=r"(essen gehen|auswärts( essen)?|restaurant|eating out|eat out|dining out)"),
 ]
 _BRAND = ("_system", "activities_created")

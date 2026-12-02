@@ -5,7 +5,9 @@ import sqlite3
 import threading
 import time
 
-PATH = os.environ.get("FOOODIE_DB", "/data/essen.db")
+import migrate
+
+PATH = os.environ.get("FOOODIE_DB", "/data/fooodie.db")
 _lock = threading.RLock()
 _con = None
 
@@ -71,6 +73,7 @@ def con():
         _con = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
         _con.row_factory = sqlite3.Row
         _con.execute("PRAGMA journal_mode=WAL")
+        migrate.database(_con, PATH)
         _con.executescript(SCHEMA)
         _upgrade(_con)
     return _con

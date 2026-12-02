@@ -18,7 +18,7 @@ import time
 import db as db
 
 HALF_LIFE_DAYS = 90
-WEIGHT = {"rejected": -3.0, "rejected_manual": -2.0, "replaced": -2.0, "entfernt": -1.5, "chosen": 1.5,
+WEIGHT = {"rejected": -3.0, "rejected_manual": -2.0, "replaced": -2.0, "removed": -1.5, "chosen": 1.5,
            "accepted": 0.5, "reason": -2.0}
 RECIPE_LIMITS = (-8.0, 3.0)
 FEATURE_FACTOR = 0.35
@@ -143,7 +143,7 @@ def backup_before_delete(date, who):
         # Ein abgelehnter KI-Vorschlag ist oben schon gesichert; sonst zählt nur der KI-Vorschlag, der an dem Tag galt
         if v["source"] == "ai" and len(v["against"]) <= half and t["winner"] in (None, v["id"]):
             db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",
-                  now, date, v["recipe_id"], "entfernt", who, None)
+                  now, date, v["recipe_id"], "removed", who, None)
 
 
 def backup_suggestion(v, who):
@@ -157,7 +157,7 @@ def backup_suggestion(v, who):
     if len(x["against"]) > len(plan.voters()) / 2:
         kind = "rejected" if x["source"] == "ai" else "rejected_manual"
     elif x["source"] == "ai" and v["date"] >= plan._iso(plan.today()):
-        kind = "entfernt"
+        kind = "removed"
     else:
         return
     db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",

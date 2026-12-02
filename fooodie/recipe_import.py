@@ -677,7 +677,7 @@ def image_save(rid, data):
         large = in_.copy()
         large.thumbnail((1200, 1200))
         _save(large, "%d.jpg" % rid, quality=85)
-        _save(ImageOps.fit(in_, (480, 360)), "%d_klein.jpg" % rid, quality=78)
+        _save(ImageOps.fit(in_, (480, 360)), "%d_small.jpg" % rid, quality=78)
 
 
 def _off_source(r, text, title):

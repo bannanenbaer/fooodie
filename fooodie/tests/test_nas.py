@@ -41,7 +41,7 @@ class Nas(unittest.TestCase):
         with self.env("always"):
             ri.image_save(7, jpeg())
             self.assertTrue(os.path.exists(os.path.join(self.nas, "images", "7.jpg")))
-            self.assertEqual(ri.image_find("7_klein.jpg"), os.path.join(self.nas, "images", "7_klein.jpg"))
+            self.assertEqual(ri.image_find("7_small.jpg"), os.path.join(self.nas, "images", "7_small.jpg"))
         with self.env("never"):
             ri.image_save(7, jpeg())                      # neue Fassung auf der VM, alte auf dem NAS weg
             self.assertEqual(ri.image_find("7.jpg"), os.path.join(ri.IMAGES, "7.jpg"))

@@ -126,7 +126,7 @@ def date_near(s):
 
 # ---------------------------------------------------------------- Vorschläge und Stimmen
 def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ballot=True):
-    if source not in ("ai", "mealie", "language"):
+    if source not in ("ai", "mealie", "voice"):
         check_who(who)
     date_near(date)
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
@@ -756,7 +756,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         p = rnd.random() * 2 + min(popular.get(r["id"], 0), 6) * 0.5 + 4 * len(uses.get(r["id"], []))
         if r["id"] in stars:
             p += (stars[r["id"]] - 3) * 1.2                       # gut bewertet: öfter, schlecht: seltener
-        p -= 2.5 * len([w for w in (hits.get(r["id"]) or {}).get("like_not", ()) if w in W])
+        p -= 2.5 * len([w for w in (hits.get(r["id"]) or {}).get("dislike", ()) if w in W])
         if r["id"] in last_used:
             p -= max(0, 6 - last_used[r["id"]] / 4)
         return p + learned.get(r["id"], 0)          # aus Ablehnungen und Änderungen gelernt
@@ -887,7 +887,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         if uses.get(choice[d]):
             parts.append(_('uses ') + ", ".join(_('%s (expires %s)') % (ingredients._display(z if ingredients.entry(z) else None, z),
                                                                   _date(soon[z]["expiry"]).strftime("%d.%m.")) for z in uses[choice[d]]))
-        suggest(d, choice[d], "KI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
+        suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
     info = plan_info(pid)
     info["hints"] = hints
     info["searched"] = searched

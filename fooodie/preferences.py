@@ -15,7 +15,7 @@ import ingredients
 from i18n import _
 
 KEY = os.environ.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")
-KINDS = ("allergy", "like_not")
+KINDS = ("allergy", "dislike")
 
 
 def _fernet():
@@ -127,7 +127,7 @@ def _recipe_texts(recipe):
 
 def hits(recipe, entries=None):
     """-> {"allergie": {wer…}, "mag_nicht": {wer…}} für ein Rezept"""
-    res = {"allergy": set(), "like_not": set()}
+    res = {"allergy": set(), "dislike": set()}
     texts = _recipe_texts(recipe)
     for who, kind, stem in (entries if entries is not None else _all()):
         if any(stem in t for t in texts):

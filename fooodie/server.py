@@ -12,6 +12,8 @@ import shutil
 import json
 import os
 
+import migrate
+
 
 def _options_load(path="/data/options.json"):
     """Einstellungen aus der HA-App-Oberfläche als Umgebungsvariablen (vor dem Import der anderen Module)."""
@@ -34,7 +36,9 @@ def _options_load(path="/data/options.json"):
         os.environ.setdefault("OLLAMA_BUSY_FILE", "/homeassistant/.ollama_busy")   # = /config/.ollama_busy in HA
 
 
+migrate.files()          # data of 0.7.0 and earlier (German file names) – before anything reads /data
 _options_load()
+migrate.nas(os.environ.get("FOOODIE_NAS"))
 import queue
 import re
 import threading
@@ -302,7 +306,7 @@ def round_end(who):
 
 
 # ---------------------------------------------------------------- Import im Hintergrund (einer nach dem anderen)
-UPLOADS = os.path.join(os.path.dirname(os.environ.get("FOOODIE_DB", "/data/essen.db")), "uploads")
+UPLOADS = os.path.join(os.path.dirname(os.environ.get("FOOODIE_DB", "/data/fooodie.db")), "uploads")
 MAX_FILE = 20 * 1024 * 1024
 
 
@@ -560,7 +564,7 @@ def nas_care():
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
                 backup_dir = os.path.join(nas, "backup")
                 os.makedirs(backup_dir, exist_ok=True)
-                today = os.path.join(backup_dir, "essen-%s.db" % dt.date.today().isoformat())
+                today = os.path.join(backup_dir, "fooodie-%s.db" % dt.date.today().isoformat())
                 if not os.path.exists(today):
                     source = sqlite3.connect(db.PATH)
                     target_db = sqlite3.connect(today + ".neu")
@@ -568,7 +572,7 @@ def nas_care():
                         source.backup(target_db)
                     target_db.close(); source.close()
                     os.replace(today + ".neu", today)
-                    for old in sorted(glob.glob(os.path.join(backup_dir, "essen-*.db")))[:-7]:
+                    for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
                     print(_('Database backup to the NAS: %s') % today, flush=True)
         except Exception:  # noqa: BLE001 – NAS gerade weg: nächste Stunde wieder
@@ -582,7 +586,7 @@ def db_state():
         return sum(os.path.getsize(f) for f in glob.glob(os.path.join(d, "*.jpg"))) // (1024 * 1024) if d and os.path.isdir(d) else 0
     nas = recipe_import.nas_images()
     backup_dir = os.path.join(os.environ.get("FOOODIE_NAS") or "", "backup")
-    last = sorted(glob.glob(os.path.join(backup_dir, "essen-*.db")))
+    last = sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))
     return {"free_mb": recipe_import.free_mb(os.path.dirname(recipe_import.IMAGES) or "/"),
             "db_mb": round(os.path.getsize(db.PATH) / 1048576, 1) if os.path.exists(db.PATH) else 0,
             "images_vm_mb": size(recipe_import.IMAGES), "images_nas_mb": size(nas),
@@ -1100,15 +1104,15 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/key" and method == "POST":
                 name = str(d.get("name") or "").strip()[:60]
                 permission = "full" if d.get("permission") == "full" else "read"
-                as_ = self._ingress_who          # ein Schlüssel handelt nur als die Person, die ihn anlegt
+                as_person = self._ingress_who          # ein Schlüssel handelt nur als die Person, die ihn anlegt
                 if not name:
                     raise plan.Error(_('Please give the key a name (what is it for?).'))
                 if permission == "full":
-                    plan.check_who(as_)
+                    plan.check_who(as_person)
                 raw = "fe_" + secrets.token_urlsafe(32)
                 db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                      name, hashlib.sha256(raw.encode()).hexdigest(), as_ if permission == "full" else "", permission, time.time())
-                return {"key": raw, "name": name, "permission": permission, "als": as_ if permission == "full" else None}
+                      name, hashlib.sha256(raw.encode()).hexdigest(), as_person if permission == "full" else "", permission, time.time())
+                return {"key": raw, "name": name, "permission": permission, "as_person": as_person if permission == "full" else None}
             if p == "/key/away" and method == "POST":
                 db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
                 return {"ok": True}
@@ -1510,7 +1514,7 @@ class Handler(BaseHTTPRequestHandler):
                 action = d.get("action")
                 if action == "start":
                     return round_start(who, d.get("start"), d.get("days"))
-                if action == "end_date":
+                if action == "end":
                     return round_end(who)
                 return round_fokus(d)
             return dict(_round)

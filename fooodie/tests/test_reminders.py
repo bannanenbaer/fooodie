@@ -82,9 +82,9 @@ class Reminder(unittest.TestCase):
             settings.apply({"max_meat_days": 9})
         with self.assertRaises(ValueError):
             settings.apply({"voters": []})
-        r = settings.apply({"thaw_time": "7:5", "no_shopping_days": ["So", "Sa", "xx"]})
+        r = settings.apply({"thaw_time": "7:5", "no_shopping_days": ["Sun", "Sat", "xx"]})
         self.assertEqual(r["values"]["thaw_time"], "07:05")
-        self.assertEqual(r["values"]["no_shopping_days"], ["Sa", "So"])
+        self.assertEqual(r["values"]["no_shopping_days"], ["Sat", "Sun"])
         self.assertFalse(r["saved"])           # ohne Supervisor nur im Speicher
 
 

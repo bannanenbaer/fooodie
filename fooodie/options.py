@@ -9,6 +9,8 @@ import os
 import threading
 import urllib.request
 
+import migrate
+
 PATH = os.environ.get("FOOODIE_SETTINGS", "/data/settings.json")
 _lock = threading.Lock()
 
@@ -46,7 +48,7 @@ def read(old="/data/options.json"):
         try:
             with open(PATH, encoding="utf-8") as f:
                 d = json.load(f)
-            return d if isinstance(d, dict) else {}
+            return migrate.settings_dict(d) if isinstance(d, dict) else {}
         except FileNotFoundError:
             pass
         except (OSError, ValueError):
@@ -60,7 +62,7 @@ def read(old="/data/options.json"):
                     d.setdefault(k, v)
         except (OSError, ValueError):
             pass
-        d = {k: v for k, v in d.items() if v is not None}
+        d = migrate.settings_dict({k: v for k, v in d.items() if v is not None})
         if _may_write() and answer:
             try:
                 _write(d)

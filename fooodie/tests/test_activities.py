@@ -50,11 +50,11 @@ class Activities(unittest.TestCase):
 
     def test_edit(self):
         a = activities.items()
-        new = [dict(a[0], name="Reste-Tag", frequency=2.2, weekdays=["Mo", "Xy"]),
-               {"name": "Pizza bestellen", "emoji": "🍕", "frequency": 0.5, "weekdays": ["Sa"]}]
+        new = [dict(a[0], name="Reste-Tag", frequency=2.2, weekdays=["Mon", "Xy"]),
+               {"name": "Pizza bestellen", "emoji": "🍕", "frequency": 0.5, "weekdays": ["Sat"]}]
         res = activities.save(new)["activities"]
         self.assertEqual([(x["name"], x["frequency"], x["weekdays"]) for x in res],
-                         [("Reste-Tag", 2.0, ["Mo"]), ("Pizza bestellen", 0.5, ["Sa"])])
+                         [("Reste-Tag", 2.0, ["Mon"]), ("Pizza bestellen", 0.5, ["Sat"])])
         self.assertEqual(db.recipe(res[0]["recipe_id"])["title"], "Reste-Tag")
         with self.assertRaises(ValueError):
             activities.save([{"name": ""}])
@@ -64,8 +64,8 @@ class Activities(unittest.TestCase):
     def test_ai_plan_distributed(self):
         for i in range(30):
             recipe("Gericht %d" % i, ["%d g Nudeln" % (100 + i)])
-        activities.save([{"name": "Reste", "frequency": 2, "weekdays": ["Mo", "Di", "Mi", "Do", "Fr"]},
-                                {"name": "Essen gehen", "frequency": 0, "weekdays": ["Sa"]}])
+        activities.save([{"name": "Reste", "frequency": 2, "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
+                                {"name": "Essen gehen", "frequency": 0, "weekdays": ["Sat"]}])
         ids = {a["name"]: a["recipe_id"] for a in activities.items()}
         start = monday()
         plan.ai_plan(B, start.isoformat(), 7, rnd=random.Random(3), do_search=False)
@@ -80,7 +80,7 @@ class Activities(unittest.TestCase):
     def test_rare(self):
         for i in range(40):
             recipe("Gericht %d" % i, ["%d g Reis" % (100 + i)])
-        activities.save([{"name": "Essen gehen", "frequency": 0.5, "weekdays": ["Sa"]}])
+        activities.save([{"name": "Essen gehen", "frequency": 0.5, "weekdays": ["Sat"]}])
         rid = activities.items()[0]["recipe_id"]
         start = monday()
         plan.ai_plan(B, start.isoformat(), 14, rnd=random.Random(1), do_search=False)

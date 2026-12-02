@@ -929,7 +929,7 @@ class AppleFooodieCard extends HTMLElement {
     if (r) { this._status.round = r; this._message(T("Planning on the TV – tap days and recipes, the TV shows along.")); this._render(); }
   }
   async _roundEnd() {
-    const r = await this._run(() => this._api("round", { action: "end_date" }), false);
+    const r = await this._run(() => this._api("round", { action: "end" }), false);
     if (r) { this._status.round = r; this._render(); }
   }
 
@@ -2832,7 +2832,7 @@ class AppleFooodieCard extends HTMLElement {
     let kind = null;
     for (const v of this._vl || []) {
       const n = norm(v.value), stem = n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n;
-      if (stem && z.includes(stem)) { if (v.kind === "allergy") return "allergy"; kind = "like_not"; }
+      if (stem && z.includes(stem)) { if (v.kind === "allergy") return "allergy"; kind = "dislike"; }
     }
     return kind;
   }
@@ -3045,7 +3045,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   const items = this._el("div", "list"); f.append(items);
   const render_view = (owned) => {
     items.replaceChildren();
-    for (const [kind, title] of [["allergy", T("⚠ Allergies & intolerances")], ["like_not", T("👎 I don't like")]]) {
+    for (const [kind, title] of [["allergy", T("⚠ Allergies & intolerances")], ["dislike", T("👎 I don't like")]]) {
       items.append(this._el("h4", null, title));
       const there = owned.filter((e) => e.kind === kind);
       for (const e of there) {
@@ -3062,7 +3062,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   const fresh = this._el("div", "row");
   const value = this._el("input", "input"); value.placeholder = T("e.g. nuts, celery, coriander");
   let kind = "allergy";
-  const choice = this._segment([["allergy", T("Allergy")], ["like_not", T("I don't like")]], kind, (w) => { kind = w; });
+  const choice = this._segment([["allergy", T("Allergy")], ["dislike", T("I don't like")]], kind, (w) => { kind = w; });
   const extra = this._button(T("Add"), async () => {
     const r = await this._run(() => this._api("preferences", { kind, value: value.value.trim() }), false);
     if (r) { value.value = ""; this._vl = r.owned; render_view(r.owned); this._ts = 0; this._dataState = null; this._load(); }
@@ -3102,12 +3102,12 @@ AppleFooodieCard.prototype._f_duplicates = async function () {
 // Einstellungen (nur Admins, nur in der Seitenleiste): alles aus der App-Konfiguration, nach Gruppen
 // ---------- Settings: one field (shared by the settings window and the first-start setup)
 AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
-  const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const NAMES = { auto: T("Auto (HA language)"), en: "English", de: "Deutsch", es: "Español", fr: "Français", nl: "Nederlands", it: "Italiano", majority: T("Majority"), all: T("All"), none: T("None"), never: T("Never"), if_full: T("When full"), always: T("Always"),
     only_with_key: T("Only with API key"), all_: T("All"), simple: T("Easy"), medium: T("Medium"), any: T("Any"), cheap: T("Cheap"),
     home_assistant: "Home Assistant", pollinations: T("Free (Pollinations)"), off: T("Off"), on: T("On"), providers: T("AI provider"), custom: T("Own server"),
     a1111: "Automatic1111 / Forge", fooocus: "Fooocus-API", openai: T("OpenAI-compatible"),
-    Mo: T("Mon"), Di: T("Tue"), Mi: T("Wed"), Do: T("Thu"), Fr: T("Fri"), Sa: T("Sat"), So: T("Sun") };
+    Mon: T("Mon"), Tue: T("Tue"), Wed: T("Wed"), Thu: T("Thu"), Fri: T("Fri"), Sat: T("Sat"), Sun: T("Sun") };
   const z = this._el("label", "sett-row"); z.append(this._el("span", "sett-text", fd.text));
   let el;
   const selectionField = (pairs, empty) => {
@@ -3182,7 +3182,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "days") {
     el = this._el("div", "row"); const chosen = new Set(w || []);
     for (const t of DAYS) {
-      const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { chosen.has(t) ? chosen.delete(t) : chosen.add(t); b.classList.toggle("on"); mem(fd.key, DAYS.filter((x) => chosen.has(x)), true); }, "seg" + (chosen.has(t) ? " on" : ""));
+      const b = this._button(T(t), () => { chosen.has(t) ? chosen.delete(t) : chosen.add(t); b.classList.toggle("on"); mem(fd.key, DAYS.filter((x) => chosen.has(x)), true); }, "seg" + (chosen.has(t) ? " on" : ""));
       b.type = "button"; el.append(b);
     }
   } else if (fd.field_type === "people") {
@@ -3618,7 +3618,7 @@ AppleFooodieCard.prototype._f_setup = async function () {
 
 // Aktivitäten (Tage ohne Kochen): Name, Symbol, wie oft die KI sie vorschlägt, an welchen Tagen
 AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
-  const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   f.append(this._el("h4", null, T("Activities")));
   f.append(this._el("div", "small editor-help", T("Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.")));
   const box = this._el("div", "act-list"); f.append(box);
@@ -3669,7 +3669,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
       const days = this._el("div", "row act-days");
       const wt = new Set(a.weekdays && a.weekdays.length ? a.weekdays : DAYS);
       for (const t of DAYS) {
-        const b = this._button(T(({ Mo: "Mon", Di: "Tue", Mi: "Wed", Do: "Thu", Fr: "Fri", Sa: "Sat", So: "Sun" })[t]), () => { wt.has(t) ? wt.delete(t) : wt.add(t); b.classList.toggle("on"); a.weekdays = DAYS.filter((x) => wt.has(x)); changed(); }, "seg" + (wt.has(t) ? " on" : ""));
+        const b = this._button(T(t), () => { wt.has(t) ? wt.delete(t) : wt.add(t); b.classList.toggle("on"); a.weekdays = DAYS.filter((x) => wt.has(x)); changed(); }, "seg" + (wt.has(t) ? " on" : ""));
         b.type = "button"; days.append(b);
       }
       const bottom = this._el("div", "act-bottom");
@@ -3789,10 +3789,10 @@ AppleFooodieCard.prototype._f_key = async function () {
   const name = this._el("input", "input"); name.placeholder = T("What for? e.g. “iPhone shortcut Alex”");
   let permission = "read";
   const kind = this._segment([["read", T("Read only")], ["full", T("Full")]], permission, (w) => { permission = w; });
-  const as_ = this._segment(this._plan.voters.map((w) => [w, this._before(w)]), this._who, () => {}); as_.hidden = true;
+  const asPerson = this._segment(this._plan.voters.map((w) => [w, this._before(w)]), this._who, () => {}); asPerson.hidden = true;
   const off = this._el("div");
-  fresh.append(name, kind, as_, this._button(T("Create key"), async () => {
-    const r = await this._run(() => this._api("key", { name: name.value.trim(), permission, as_: as_.value }), false);
+  fresh.append(name, kind, asPerson, this._button(T("Create key"), async () => {
+    const r = await this._run(() => this._api("key", { name: name.value.trim(), permission, as_person: asPerson.value }), false);
     if (!r) return;
     const field = this._el("input", "input key-field"); field.value = r.key; field.readOnly = true;
     const copy = this._button(T("Copy"), () => { field.select(); try { document.execCommand("copy"); this._message(T("Key copied")); } catch (e) { /* markiert */ } }, "button");
