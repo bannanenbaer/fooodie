@@ -214,7 +214,7 @@ class HaAdmins(unittest.TestCase):
             c.sendall(bytes([0x81, 126]) + struct.pack(">H", len(d)) + d if len(d) >= 126 else bytes([0x81, len(d)]) + d)
 
         def read():
-            a, b = c.recv(1)[0], c.recv(1)[0]
+            _first, b = c.recv(1)[0], c.recv(1)[0]
             n = b & 0x7F
             if n == 126:
                 n = struct.unpack(">H", c.recv(2))[0]

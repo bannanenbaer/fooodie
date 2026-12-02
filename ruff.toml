@@ -1,0 +1,6 @@
+# Linter (ruff): syntax errors and pyflakes checks – undefined names, unused imports and variables.
+target-version = "py310"
+line-length = 150
+
+[lint]
+select = ["E9", "F"]

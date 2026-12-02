@@ -18,6 +18,7 @@ import urllib.request
 
 import classify
 import ai
+import net
 import plan
 import recipe_import
 import db as db
