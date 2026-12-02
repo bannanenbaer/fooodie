@@ -74,7 +74,8 @@ ENTRIES = [
                "rice noodles|rigatoni|farfalle", None, {}),
     ("reis", "rice|basmati rice|jasmine rice|risotto rice|arborio rice|long grain rice|brown rice", None, {"tbsp": 12}),
     ("couscous", "couscous|bulgur|quinoa|lentils|red lentils|green lentils", None, {"tbsp": 11}),
-    ("gehackte tomaten", "chopped tomatoes|chopped tomato|crushed tomato|diced tomato|canned tomato|tinned tomato|canned tomatoes|tinned tomatoes|crushed tomatoes|diced tomatoes|passata|"
+    ("gehackte tomaten", "chopped tomatoes|chopped tomato|crushed tomato|diced tomato|canned tomato|tinned tomato|canned tomatoes|tinned "
+                         "tomatoes|crushed tomatoes|diced tomatoes|passata|"
                          "tomato passata|plum tomatoes", None, {}),
     ("tomatenmark", "tomato paste|tomato purée|tomato puree", None, {}),
     ("kidneybohnen", "kidney beans|beans|black beans|cannellini beans|chickpeas|butter beans|pinto beans", None, {}),
@@ -82,7 +83,8 @@ ENTRIES = [
     ("brühe", "stock|broth|chicken stock|beef stock|vegetable stock|stock cube|stock cubes|bouillon|bouillon cube|bouillon cubes|"
               "beef bouillon cube|beef bouillon cubes|chicken bouillon cube|chicken bouillon cubes|beef stock cube|beef stock cubes|"
               "chicken stock cube|chicken stock cubes|vegetable stock cube|vegetable stock cubes", None, {}),
-    ("sojasauce", "soy sauce|fish sauce|oyster sauce|hoisin sauce|hot sauce|sriracha|sweet chilli sauce|ketchup|mustard|dijon mustard|mayonnaise|mayo|worcestershire sauce", None, {}),
+    ("sojasauce", "soy sauce|fish sauce|oyster sauce|hoisin sauce|hot sauce|sriracha|sweet chilli sauce|ketchup|mustard|dijon "
+                  "mustard|mayonnaise|mayo|worcestershire sauce", None, {}),
     ("essig", "vinegar|balsamic vinegar|white wine vinegar|red wine vinegar|cider vinegar|apple cider vinegar", None, {}),
     ("honig", "honey|maple syrup|jam", None, {}),
     ("salz", "salt|sea salt|kosher salt", "salt", {}),

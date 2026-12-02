@@ -119,11 +119,11 @@ class OwnImageServer(unittest.TestCase):
                 return json.dumps(answer).encode()
         seen = {}
 
-        def open(req, timeout=0):
+        def fake_urlopen(req, timeout=0):
             seen["url"], seen["data"] = req.full_url, json.loads(req.data)
             return A()
         with mock.patch.dict(os.environ, {"AI_IMAGES": "custom", "IMAGE_SERVER": "http://pc:7860", "IMAGE_SERVER_KIND": kind}), \
-                mock.patch("urllib.request.urlopen", side_effect=open):
+                mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
             return image_ai.generate({"title": "Linsensuppe"}), seen
 
     def test_automatic1111(self):

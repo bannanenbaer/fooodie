@@ -22,8 +22,8 @@ def items(*lines):
 
 class List(unittest.TestCase):
     def test_paprika_spice_is_no_pod_and_not_liquid(self):
-        l = items("1 TL Rosenpaprika", "1 rote Paprika", "2 TL Paprika, edelsüß", "1 TL Paprikapulver (edelsüß)")
-        self.assertEqual(l, {"Paprikapulver": ingredients.SPICE, "1 Paprika": ingredients.OG})
+        found = items("1 TL Rosenpaprika", "1 rote Paprika", "2 TL Paprika, edelsüß", "1 TL Paprikapulver (edelsüß)")
+        self.assertEqual(found, {"Paprikapulver": ingredients.SPICE, "1 Paprika": ingredients.OG})
 
     def test_spice_mix_keeps_names(self):
         self.assertIn("Chili-con-Carne-Gewürz", items("2 TL Chili con Carne Gewürz (glutenfrei)"))
@@ -32,50 +32,50 @@ class List(unittest.TestCase):
         self.assertEqual(set(items("Salz & Pfeffer", "1 Prise Salz", "1 TL Salz", "etwas Muskatnuss")), {"Salz", "Pfeffer", "Muskatnuss"})
 
     def test_spices_plural_and_right(self):
-        l = items("2 Lorbeerblätter", "5 Wacholderbeeren", "2 Gewürznelken", "4 Pfefferkörner")
-        self.assertEqual(set(l), {"Lorbeerblätter", "Wacholderbeeren", "Gewürznelken", "Pfefferkörner"})
-        self.assertEqual(set(l.values()), {ingredients.SPICE})
+        found = items("2 Lorbeerblätter", "5 Wacholderbeeren", "2 Gewürznelken", "4 Pfefferkörner")
+        self.assertEqual(set(found), {"Lorbeerblätter", "Wacholderbeeren", "Gewürznelken", "Pfefferkörner"})
+        self.assertEqual(set(found.values()), {ingredients.SPICE})
 
     def test_oil_together_and_spoon_not_ml_at_fixed(self):
-        l = items("10 EL Öl", "Pflanzenöl", "2 EL Cranberrys", "4 Scheiben Kassler")
-        self.assertIn("Öl: 150 ml", l)
-        self.assertIn("Cranberrys: 2 EL", l)
-        self.assertIn("Kassler: 4 Scheiben", l)
+        found = items("10 EL Öl", "Pflanzenöl", "2 EL Cranberrys", "4 Scheiben Kassler")
+        self.assertIn("Öl: 150 ml", found)
+        self.assertIn("Cranberrys: 2 EL", found)
+        self.assertIn("Kassler: 4 Scheiben", found)
 
     def test_can_and_sections(self):
-        l = items("285 g Mais (285 g)", "600 g Hähnchenbrüste", "500 g Sauerkraut", "1 Packung Yufkateig", "4 Walnusskerne",
+        found = items("285 g Mais (285 g)", "600 g Hähnchenbrüste", "500 g Sauerkraut", "1 Packung Yufkateig", "4 Walnusskerne",
                   "200 g Cornflakes", "150 g Ziegenfrischkäse", "200 g Frischkäse")
-        self.assertEqual(l["1 Dose Mais (je 285 g)"], ingredients.DRY)
-        self.assertEqual(l["Hähnchenbrust: 600 g"], ingredients.MEAT)
-        self.assertEqual(l["1 Packung Yufkateig"], ingredients.CHILLED)
-        self.assertEqual(l["4 Walnusskerne"], ingredients.SPICE)
-        self.assertEqual(l["Ziegenfrischkäse: 150 g"], ingredients.CHILLED)
-        self.assertIn("1 Packung Frischkäse (je 200 g)", l)
-        self.assertNotIn(None, l.values())
+        self.assertEqual(found["1 Dose Mais (je 285 g)"], ingredients.DRY)
+        self.assertEqual(found["Hähnchenbrust: 600 g"], ingredients.MEAT)
+        self.assertEqual(found["1 Packung Yufkateig"], ingredients.CHILLED)
+        self.assertEqual(found["4 Walnusskerne"], ingredients.SPICE)
+        self.assertEqual(found["Ziegenfrischkäse: 150 g"], ingredients.CHILLED)
+        self.assertIn("1 Packung Frischkäse (je 200 g)", found)
+        self.assertNotIn(None, found.values())
 
     def test_same_goods_together(self):
-        l = items("600 g Hähnchenbrustfilet", "600 g Hähnchenbrüste", "200 g Sahne", "1 Becher Sahne")
-        self.assertIn("Hähnchenbrust: 1,2 kg", l)
-        self.assertIn("2 Becher Sahne (je 200 ml)", l)
+        found = items("600 g Hähnchenbrustfilet", "600 g Hähnchenbrüste", "200 g Sahne", "1 Becher Sahne")
+        self.assertIn("Hähnchenbrust: 1,2 kg", found)
+        self.assertIn("2 Becher Sahne (je 200 ml)", found)
 
     def test_hamburger(self):
-        l = items("4 Gewürzgurken", "4 Blätter Kopfsalat", "2 Tomaten", "3 Stiele Basilikum", "1 Kugel Mozzarella", "1 Salatgurke")
-        self.assertEqual(l["4 Gewürzgurken"], ingredients.DRY)
-        self.assertIn("1 Kopfsalat", l)
-        self.assertIn("1 Salatgurke", l)
-        self.assertIn("1 Bund Basilikum", l)
-        self.assertIn("1 Packung Mozzarella (je 125 g)", l)
-        self.assertNotIn("4 Gurken", l)
+        found = items("4 Gewürzgurken", "4 Blätter Kopfsalat", "2 Tomaten", "3 Stiele Basilikum", "1 Kugel Mozzarella", "1 Salatgurke")
+        self.assertEqual(found["4 Gewürzgurken"], ingredients.DRY)
+        self.assertIn("1 Kopfsalat", found)
+        self.assertIn("1 Salatgurke", found)
+        self.assertIn("1 Bund Basilikum", found)
+        self.assertIn("1 Packung Mozzarella (je 125 g)", found)
+        self.assertNotIn("4 Gurken", found)
 
     def test_variety_is_own_article(self):
-        l = items("420 g REWE Beste Wahl Chili Bohnen", "1 Dose Kidneybohnen", "50 g Kräuterbutter", "100 g Butter",
+        found = items("420 g REWE Beste Wahl Chili Bohnen", "1 Dose Kidneybohnen", "50 g Kräuterbutter", "100 g Butter",
                   "1 Knoblauchbaguette", "2 Knoblauchzehen", "1 Gemüsebrühwürfel")
-        self.assertEqual(l["Chili-Bohnen: 450 g"], ingredients.DRY)
-        self.assertIn("1 Dose Kidneybohnen (je 400 g)", l)
-        self.assertEqual(l["Kräuterbutter: 50 g"], ingredients.CHILLED)
-        self.assertEqual(l["1 Knoblauchbaguette"], ingredients.BREAD)
-        self.assertIn("2 Zehen Knoblauch", [k for k in l] + ["2 Zehen Knoblauch"])
-        self.assertEqual(l["1 Gemüsebrühwürfel"], ingredients.SPICE)
+        self.assertEqual(found["Chili-Bohnen: 450 g"], ingredients.DRY)
+        self.assertIn("1 Dose Kidneybohnen (je 400 g)", found)
+        self.assertEqual(found["Kräuterbutter: 50 g"], ingredients.CHILLED)
+        self.assertEqual(found["1 Knoblauchbaguette"], ingredients.BREAD)
+        self.assertIn("2 Zehen Knoblauch", list(found) + ["2 Zehen Knoblauch"])
+        self.assertEqual(found["1 Gemüsebrühwürfel"], ingredients.SPICE)
 
     def test_rule_for_unknown(self):
         for name, a in [("rinderbeinscheibe", ingredients.MEAT), ("pute in streifen", ingredients.MEAT), ("ricotta light", ingredients.CHILLED),
