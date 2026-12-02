@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 – dashboard cards confirm their device without a login token
+- The dashboard card no longer sends the Home Assistant login token of the browser. It sends a one-time random value
+  (192 bit, valid for one minute, used once) with its `rest_command.fooodie_post` call; Home Assistant records which
+  logged-in person made that service call, and Fooodie reads it from the `call_service` event over its own Supervisor
+  connection. Only direct calls of a person count (no automations or scripts, no parent context). Without the event the
+  card is not confirmed – there is no fallback. Fooodie no longer connects to `homeassistant:8123` at all, so there is no
+  connection with an unverified certificate anymore.
 - Tests: about 190 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
   Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant,
   translations, planning, pantry, filters, ingredients, data migration, Mealie, reminders and the Home Assistant WebSocket

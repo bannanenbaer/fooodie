@@ -11,7 +11,6 @@ import base64
 import json
 import os
 import socket
-import ssl
 import struct
 import threading
 import time
@@ -20,8 +19,6 @@ import urllib.parse
 import ha
 
 URL = os.environ.get("HA_WS", "http://supervisor/core/websocket")
-# HA directly (not via the Supervisor): there a person's login applies – for “who am I” of the dashboard cards
-CORE_WS = [x for x in os.environ.get("HA_WS_CORE", "http://homeassistant:8123/api/websocket https://homeassistant:8123/api/websocket").split() if x]
 _cache = {"ts": 0.0, "user": None}
 _lock = threading.Lock()
 
@@ -29,14 +26,11 @@ _lock = threading.Lock()
 class _WS:
     def __init__(self, url, timeout=10):
         u = urllib.parse.urlparse(url)
-        tls = u.scheme in ("https", "wss")
-        self.s = socket.create_connection((u.hostname, u.port or (443 if tls else 80)), timeout=timeout)
-        if tls:                                   # HA with its own certificate on 8123 (internal, the name does not match)
-            ctx = ssl.create_default_context()
-            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            self.s = ctx.wrap_socket(self.s)
+        if u.scheme not in ("http", "ws") or u.hostname not in ("supervisor", "127.0.0.1", "localhost"):   # localhost: tests
+            # only the Supervisor's internal proxy, authenticated with the app's own Supervisor token – no person's login
+            # is ever sent anywhere, so there is no unverified TLS connection to worry about
+            raise ValueError("Only the Supervisor WebSocket is supported: %s" % url)
+        self.s = socket.create_connection((u.hostname, u.port or 80), timeout=timeout)
         key = base64.b64encode(os.urandom(16)).decode()
         self.s.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                         "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (u.path or "/", u.hostname, key)).encode())
@@ -160,53 +154,100 @@ def people():
     return sorted(u.get("name") for u in (user() or []) if u.get("name") and not u.get("system_generated") and u.get("is_active", True))
 
 
-_token_error = []          # times of failed token checks (slows down guessing, protects against the HA IP ban)
+# ---------------------------------------------------------------- who is the dashboard card? (no token needed)
+# The card calls rest_command.fooodie_post with a one-time random value (nonce). Home Assistant records who made that
+# service call in the event's context (context.user_id) – Fooodie listens to call_service events over its own Supervisor
+# connection and only remembers its own nonces for one minute. A nonce counts once; nothing else is kept.
+# Only rest_command.fooodie_post counts, and only a call made directly by a logged-in person: automations and scripts
+# have no user or run in a parent context and never give an identity. Without the event the card is simply not confirmed –
+# there is no fallback to any token.
+NONCE_PREFIX = "fn_"
+_NONCE_RE = __import__("re").compile(r"fn_[A-Za-z0-9_-]{20,64}")
+_calls = {}                    # nonce -> (user_id, time)
+_calls_lock = threading.Condition()
+_watch = {"running": False}
+KEEP = 60                      # a nonce is valid for one minute and only once
 
 
-_JWT_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
-
-
-def who_off_token(token):
-    """Name of the HA person this access token belongs to (the dashboard card sends the one of its login) – or None.
-    HA checks the token itself; the app does not store it and only uses it for this one question."""
-    token = str(token or "").strip()
-    parts = token.split(".")
-    if not token or len(token) > 4000 or len(parts) != 3 or not all(p and set(p) <= _JWT_CHARS for p in parts):
-        return None                                  # no HA access token (JWT) – do not even try it with HA
-    now = time.time()
-    _token_error[:] = [t for t in _token_error if now - t < 600]
-    if len(_token_error) >= 5:
-        return None                                  # zu viele Fehlversuche in 10 Minuten
-    name = _who_off_token(token)
-    if not name:
-        _token_error.append(now)
-    return name
-
-
-def _who_off_token(token):
-    for url in CORE_WS:
-        try:
-            ws = _WS(url, timeout=8)
-        except Exception:  # noqa: BLE001 – next address (http/https)
-            continue
-        try:
-            ws.receive()                                   # auth_required
-            ws.send({"type": "auth", "access_token": token})
-            if ws.receive().get("type") != "auth_ok":
-                return None                                  # token invalid/expired
-            ws.send({"id": 1, "type": "auth/current_user"})
-            while True:
-                m = ws.receive()
-                if m.get("id") == 1:
-                    u = m.get("result") or {}
-                    return u.get("name") if m.get("success") and u.get("name") and not u.get("system_generated") else None
-        except Exception as e:  # noqa: BLE001
-            print("HA login check failed: %s" % e, flush=True)
-            return None
-        finally:
-            ws.to()
-    print("HA login check: HA not reachable (%s)" % " / ".join(CORE_WS), flush=True)
+def _nonce_from(service_data):
+    """The nonce in a rest_command call of the card ({path, data: {nonce}} – also the names used up to 0.7.0)."""
+    if not isinstance(service_data, dict):
+        return None
+    for key in ("data", "daten"):
+        d = service_data.get(key)
+        if isinstance(d, dict) and isinstance(d.get("nonce"), str) and _NONCE_RE.fullmatch(d["nonce"]):
+            return d["nonce"]
     return None
+
+
+def remember_call(event):
+    """One call_service event from Home Assistant: remember (nonce -> user) if it is a card's device confirmation."""
+    data = (event or {}).get("data") or {}
+    if data.get("domain") != "rest_command" or data.get("service") != "fooodie_post":
+        return False
+    nonce = _nonce_from(data.get("service_data"))
+    context = (event or {}).get("context") or {}
+    user_id = context.get("user_id")
+    if not nonce or not user_id or context.get("parent_id"):      # automations/scripts: parent context or no user
+        return False
+    now = time.time()
+    with _calls_lock:
+        for k in [k for k, (_u, t) in _calls.items() if now - t > KEEP]:
+            del _calls[k]
+        if len(_calls) < 500 and nonce not in _calls:
+            _calls[nonce] = (user_id, now)
+        _calls_lock.notify_all()
+    return True
+
+
+def _watch_once(url=None):
+    """One connection: subscribe to call_service and remember the cards' nonces until the connection ends (raises)."""
+    ws = _WS(url or URL, timeout=None)
+    try:
+        ws.receive()                                   # auth_required
+        ws.send({"type": "auth", "access_token": ha._token()})
+        if ws.receive().get("type") != "auth_ok":
+            raise PermissionError("HA refused the token")
+        ws.send({"id": 1, "type": "subscribe_events", "event_type": "call_service"})
+        while True:
+            m = ws.receive()
+            if m.get("type") == "event":
+                remember_call(m.get("event"))
+    finally:
+        ws.to()
+
+
+def _watch_loop():
+    while True:
+        try:
+            _watch_once()
+        except Exception as e:  # noqa: BLE001 – reconnect after a pause (HA restart, network)
+            print("Device confirmation: HA event stream interrupted (%s) – reconnecting" % e, flush=True)
+            time.sleep(10)
+
+
+def start_watching():
+    """Listen to Home Assistant's service calls (started once with the server)."""
+    if _watch["running"] or not ha.available():
+        return
+    _watch["running"] = True
+    threading.Thread(target=_watch_loop, daemon=True).start()
+
+
+def caller(nonce, wait=3.0):
+    """Name of the HA person whose dashboard card sent this nonce through rest_command – as Home Assistant recorded it –
+    or None. Each nonce counts only once."""
+    if not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce):
+        return None
+    end = time.time() + wait
+    with _calls_lock:
+        while nonce not in _calls and time.time() < end:
+            _calls_lock.wait(max(0.05, end - time.time()))
+        hit = _calls.pop(nonce, None)
+    if not hit or time.time() - hit[1] > KEEP:
+        return None
+    u = next((u for u in user() or [] if u.get("id") == hit[0]), None)
+    return u.get("name") if u and u.get("name") and not u.get("system_generated") and u.get("is_active", True) else None
 
 
 def run(item_id, run_id):

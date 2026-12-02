@@ -692,12 +692,10 @@ class AppleFooodieCard extends HTMLElement {
       const old = this._personKey() || "";
       const data = { old };
       if (!this._c.direct) {
-        // Dashboard card: send the HA login of this device along – the app asks HA whom it belongs to and does not store it.
-        // So nobody has to open the sidebar first.
-        const auth = this._h && this._h.auth;
-        if (!auth || !auth.data) return;
-        if (auth.expired && auth.refreshAccessToken) await auth.refreshAccessToken();
-        data.ha_token = auth.data.access_token;
+        // Dashboard card: a one-time random value goes along with the service call; Home Assistant records who made the call,
+        // and Fooodie reads that from Home Assistant itself. The HA login token never leaves the browser.
+        const b = new Uint8Array(24); crypto.getRandomValues(b);
+        data.nonce = "fn_" + btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
       }
       const r = await this._api("device", data);
       if (r && r.key && (!r.who || r.who === this._who)) {

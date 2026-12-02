@@ -163,21 +163,6 @@ class Sentences(unittest.TestCase):
             A._ai_generate("cs", question=lambda p: {"sentences": {}, "days": ["x"]})
 
 
-class Token(unittest.TestCase):
-    def test_only_jwt_and_throttled(self):
-        import ha_users
-        ha_users._token_error.clear()
-        with mock.patch.object(ha_users, "_who_off_token", return_value=None) as w:
-            self.assertIsNone(ha_users.who_off_token("kein token"))
-            w.assert_not_called()                          # not even tried with HA
-            for _ in range(7):
-                ha_users.who_off_token("aaa.bbb.ccc")
-            self.assertEqual(w.call_count, 5)             # then a 10-minute pause
-        ha_users._token_error.clear()
-        with mock.patch.object(ha_users, "_who_off_token", return_value="Alex"):
-            self.assertEqual(ha_users.who_off_token("aaa.bbb.ccc"), "Alex")
-
-
 class Endpoint(unittest.TestCase):
     def test_only_by_ha(self):
         import server
