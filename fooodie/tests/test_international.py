@@ -28,7 +28,7 @@ import ingredients_ai  # noqa: E402
 
 def items(*lines, ai=False):
     z = ingredients_ai.split if ai else ingredients.split
-    return {e["text"] for e in ingredients.summarize([x for l in lines for x in z(l)])}
+    return {e["text"] for e in ingredients.summarize([x for found in lines for x in z(found)])}
 
 
 class English(unittest.TestCase):
@@ -39,28 +39,28 @@ class English(unittest.TestCase):
         i18n.apply(None)
 
     def test_merge(self):
-        l = items("2 onions, finely chopped", "1 onion", "3 garlic cloves, crushed", "2 cloves garlic", "400g can chopped tomatoes",
+        found = items("2 onions, finely chopped", "1 onion", "3 garlic cloves, crushed", "2 cloves garlic", "400g can chopped tomatoes",
                   "1 x 400g tin plum tomatoes", "1 lb ground beef", "500g beef mince", "2 chicken breasts", "1 chicken breast",
                   "1 bunch cilantro", "2 tbsp olive oil", "1 tbsp olive oil")
         for t in ("3 onions", "Garlic: 5 cloves", "2 cans chopped tomatoes (400 g each)", "Ground beef: 1 kg", "3 chicken breasts",
                   "Olive oil: 50 ml"):
-            self.assertIn(t, l)
-        self.assertTrue(any(x.startswith("Coriander") for x in l), l)
+            self.assertIn(t, found)
+        self.assertTrue(any(x.startswith("Coriander") for x in found), found)
 
     def test_real_recipes(self):
         # BBC Good Food “Easy chicken curry” + RecipeTin Eats “Spaghetti Bolognese” (ingredient lines as imported)
-        l = items("400g can chopped tomatoes", "1 lb / 500g beef mince (ground beef) (OR half pork, half beef (Note 1))",
+        found = items("400g can chopped tomatoes", "1 lb / 500g beef mince (ground beef) (OR half pork, half beef (Note 1))",
                   "2 beef bouillon cubes (, crumbled OR granulated beef bouillon (Note 2))",
                   "800g / 28 oz can crushed tomato ((or tomato passata))", "1 onion thinly sliced",
                   "1 onion (, finely chopped (brown, yellow or white))", "1/2 cup (125 ml) dry red wine ((sub water or beef broth/stock))",
                   "400 g / 13 oz spaghetti (, dried)", "6 chicken thighs boneless and skinless")
         for t in ("3 cans chopped tomatoes (400 g each)", "Ground beef: 500 g", "2 stock cubes", "2 onions", "Red wine: 120 ml",
                   "1 pack spaghetti (500 g each)", "6 chicken thighs"):
-            self.assertIn(t, l)
+            self.assertIn(t, found)
 
     def test_paprika_is_spice_and_pepper(self):
-        l = items("1 tsp paprika", "1 red pepper", "salt and pepper")
-        self.assertEqual(l, {"Paprika", "1 bell pepper", "Salt", "Pepper"})
+        found = items("1 tsp paprika", "1 red pepper", "salt and pepper")
+        self.assertEqual(found, {"Paprika", "1 bell pepper", "Salt", "Pepper"})
 
     def test_section_english(self):
         self.assertEqual(ingredients.section_display(ingredients.CHILLED), "Chilled & dairy")
@@ -88,9 +88,9 @@ class ForeignLines(unittest.TestCase):
             ingredients_ai.prepare(list(answer))
         self.assertEqual(k.call_count, 1)                       # remembered; the catalogue knows “1 onion” itself
         self.assertNotIn("- 1 onion\n", k.call_args[0][0])
-        l = items("2 oignons", "1 cebolla grande", "1 onion", "3 gousses d'ail", ai=True)
-        self.assertIn("4 onions", l)
-        self.assertIn("Garlic: 3 cloves", l)
+        found = items("2 oignons", "1 cebolla grande", "1 onion", "3 gousses d'ail", ai=True)
+        self.assertIn("4 onions", found)
+        self.assertIn("Garlic: 3 cloves", found)
 
     def test_without_ai_stays_es(self):
         with mock.patch("ai.question_json", side_effect=RuntimeError("keine KI")):
@@ -127,7 +127,7 @@ class Translation(unittest.TestCase):
                 return {}, "t"
             texts = json.loads(prompt.split("Texts:\n", 1)[1])
             if "failed a check" in prompt:
-                return {t: "Bonjour {0}" for t in texts}, "t"
+                return dict.fromkeys(texts, "Bonjour {0}"), "t"
             return {"Hello {0}": "Bonjour", "Save your recipe": "Enregistrez votre recette"}, "t"
         with mock.patch.object(translation, "sources", return_value=["Hello {0}", "Save your recipe"]):
             translation._state["fr"] = {"running": True}
@@ -199,7 +199,9 @@ class HaAdmins(unittest.TestCase):
     """Real small WebSocket server – checks handshake, masking, login and evaluation."""
 
     def setUp(self):
-        self.srv = socket.socket(); self.srv.bind(("127.0.0.1", 0)); self.srv.listen(1)
+        self.srv = socket.socket()
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
         threading.Thread(target=self._server, daemon=True).start()
         ha_users.URL = "http://127.0.0.1:%d/core/websocket" % self.srv.getsockname()[1]
         ha_users._cache.update(ts=0, user=None)

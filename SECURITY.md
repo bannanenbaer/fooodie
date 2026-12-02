@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Only the latest release of Fooodie receives security fixes. Please update before reporting.
+Only the latest release of Fooodie receives security fixes and other updates. A release stops receiving security
+updates as soon as the next release is published; Home Assistant offers the update in the app store. Please update
+before reporting.
 
 ## Reporting a vulnerability
 
@@ -14,6 +16,36 @@ Report them privately through GitHub instead: https://github.com/bannanenbaer/fo
 You will get an answer within 14 days. Please give us up to 90 days to release a fix before you disclose the
 vulnerability publicly. Once a fix is released, the report is published as a security advisory, with credit to you if
 you want it.
+
+## Vulnerable or problematic dependencies
+
+Dependabot, the dependency graph and OpenSSF Scorecard report known vulnerabilities and licenses of all dependencies
+(software composition analysis). Findings are handled like this:
+
+| Finding | Deadline |
+| --- | --- |
+| Critical or high vulnerability in a dependency that ships in the app image | fixed within 14 days, always before the next release |
+| Medium vulnerability in a shipped dependency | fixed within 60 days |
+| Low vulnerability, or any vulnerability only in test or CI tools | fixed with the next regular update |
+| License not compatible with AGPL-3.0-or-later | the dependency is removed or replaced before the next release |
+
+A release is not published while a critical or high finding that affects the app is open. Compatible licenses are, for
+example, MIT, BSD, ISC, Apache-2.0, PSF, MPL-2.0, LGPL and GPL-3.0.
+
+A reported vulnerability that does not affect Fooodie (for example because the vulnerable function is never used) is
+recorded with its reason in the VEX document [`vex/fooodie.openvex.json`](vex/fooodie.openvex.json) (OpenVEX format)
+and the Dependabot alert is dismissed with the same reason.
+
+## Secrets and credentials
+
+- The project keeps no long-lived secrets. Workflows use only the automatic, short-lived `GITHUB_TOKEN` (read-only
+  unless a job needs more) and GitHub's OIDC token for keyless signing; no repository secrets are defined.
+- Should a secret ever be needed, it is stored only as a GitHub Actions secret with the smallest possible scope,
+  never written to logs or the repository, rotated at least once a year and immediately when a leak is suspected,
+  and listed in [GOVERNANCE.md](GOVERNANCE.md).
+- Secret scanning with push protection blocks credentials from being committed.
+- Credentials of users (API keys, device keys) are stored by the app only as PBKDF2 hashes; AI service keys stay in the
+  app's settings under `/data`, readable by root only.
 
 ## Verifying images
 

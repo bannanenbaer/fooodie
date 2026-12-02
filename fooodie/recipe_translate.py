@@ -48,7 +48,7 @@ def verify(r, a):
         if not isinstance(new, list) or len(new) != len(old) or not all(isinstance(x, str) and x.strip() for x in new):
             defects.append(k)
             continue
-        for x, y in zip(old, new):
+        for x, y in zip(old, new, strict=False):
             if not _fits(x, y) or str(x).startswith("##") != y.strip().startswith("##"):
                 defects.append("%s: %s" % (k, x))
     return defects
@@ -78,7 +78,7 @@ def translate(r, target, question=None):
         try:
             a = question(_prompt(r, target, retry))
         except Exception as e:  # noqa: BLE001
-            raise Error(_("The AI could not translate the recipe: %s") % e)
+            raise Error(_("The AI could not translate the recipe: %s") % e) from e
         if not verify(r, a):
             return {"title": a["title"].strip(), "ingredients": [x.strip() for x in a["ingredients"]],
                     "steps": [x.strip() for x in a["steps"]], "language": target}

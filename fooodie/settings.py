@@ -50,14 +50,16 @@ LIST = [
     ("tv_switch_on", "text", "", 'Planning', 'Switch the TV on with (entity, optional)', None, "FOOODIE_TV_ON"),
     ("pantry", "bool", False, 'Shopping', 'Show pantry (stock, scanning, minimum stock)', None, "FOOODIE_PANTRY"),
     ("home_network_write", "choice", "only_with_key", 'Storage & security', 'Changes from the home network (without HA)', ["all", "only_with_key"], None),
-    ("nas_folder", "storage_place", "", "Storage & security", 'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
+    ("nas_folder", "storage_place", "", "Storage & security",
+     'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
     ("nas_mode", "choice", "if_full", "Storage & security", 'Move pictures there', ["never", "if_full", "always"], "FOOODIE_NAS_MODE"),
     ("nas_from_mb", "number", 1024, "Storage & security", '“when full” = less than this many MB free', (100, 100000), "FOOODIE_NAS_FROM_MB"),
     ("ai_ha", "ha_ai", "", "AI", 'AI from Home Assistant (uses the keys stored in HA – Fooodie never sees them)', None, "AI_HA_ENTITY"),
     ("ai_providers", "providers", [], "AI", 'More AI providers (asked in this order)', None, None),
     ("voice_assistant", "choice", "off", "Language", 'Voice assistant (Assist): “What\'s for dinner today?”, cooking step by step, shopping list',
      ["off", "on"], None),
-    ("ai_images", "choice", "auto", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations", "off"], "AI_IMAGES"),
+    ("ai_images", "choice", "auto", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations",
+                                                                                    "off"], "AI_IMAGES"),
     ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://192.168.1.20:7860', None, "IMAGE_SERVER"),
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
@@ -150,7 +152,7 @@ def _people():
 _SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "storage_place": _storage_places, "model": _ollama_models}
 
 
-def all():
+def all():  # noqa: A001 – module API, always called as settings.all()
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),

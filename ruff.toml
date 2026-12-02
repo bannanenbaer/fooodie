@@ -2,9 +2,25 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Linter (ruff): syntax errors and pyflakes checks – undefined names, unused imports and variables.
+# Linter (ruff), strict: pycodestyle errors and warnings, pyflakes, bugbear, builtins, comprehensions, misc and
+# bandit (security). CI fails on every finding. Exceptions below are deliberate and explained.
 target-version = "py310"
-line-length = 150
+line-length = 160
 
 [lint]
-select = ["E9", "F"]
+select = ["E", "W", "F", "B", "A", "C4", "PIE", "S"]
+ignore = [
+    "S110",   # try/except/pass: deliberately best-effort (e.g. deleting a temporary file, a notification) – marked with a comment
+    "S112",   # try/except/continue: same, while going through optional sources
+    "S310",   # urlopen with a URL from a variable: web addresses go through net.py (only public targets, every redirect checked);
+              # the others are fixed HA/Supervisor/AI provider addresses or an address an HA admin typed in
+    "S311",   # random is used for variety (meal plan, picture seed), never for security – keys use secrets
+    "S608",   # SQL built as a string: values are always passed as parameters (?); only fixed table/column names are inserted
+]
+
+[lint.per-file-ignores]
+# Tests: assert, fixed test passwords/keys, temporary paths, hashes and helper programs are fine there
+"fooodie/tests/*" = ["E402", "S101", "S105", "S106", "S108", "S324", "S603", "S607"]
+"fuzz/*" = ["E402", "S101"]          # the asserts are what the fuzzer checks
+# server.py moves old data and loads the options into the environment before the other modules read them at import
+"fooodie/server.py" = ["E402"]

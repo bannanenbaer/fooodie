@@ -48,7 +48,8 @@ def day_in(n):
 
 def device(who):
     """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
-    import secrets, time
+    import secrets
+    import time
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
     db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
@@ -67,11 +68,11 @@ class Amounts(unittest.TestCase):
         self.assertIn("Knoblauch: 3 Zehen", items("2 Knoblauchzehen", "1 Zehe Knoblauch"))
 
     def test_exact_names_stay(self):
-        l = items("500 g Rindergulasch", "500 g Spaghetti", "500 g Penne", "250 g rote Linsen", "2 Lachsfilets",
+        found = items("500 g Rindergulasch", "500 g Spaghetti", "500 g Penne", "250 g rote Linsen", "2 Lachsfilets",
                   "800 g Kartoffeln", "3 Kartoffeln", "1 Paprika", "2 Paprikaschoten")
         for t in ("Rindergulasch: 500 g", "1 Packung Spaghetti (je 500 g)", "1 Packung Penne (je 500 g)",
                   "Rote Linsen: 250 g", "2 Lachsfilets", "Kartoffeln: 1,1 kg", "3 Paprika"):
-            self.assertIn(t, l)
+            self.assertIn(t, found)
 
     def test_own_output_becomes_again_read(self):
         self.assertIn("4 Becher Sahne (je 200 ml)", items("2 Becher Sahne (je 200 ml)", "300 ml Sahne"))
@@ -380,8 +381,8 @@ class ShoppingSelection(unittest.TestCase):
         plan.suggest(day_in(0), a, B)
         plan.suggest(day_in(1), b, B)
         with NO_AI:
-            all = shopping.compute([], days=2, remember=False)
-            self.assertEqual([t["title"] for t in all["days"]], ["A", "B"])
+            everything = shopping.compute([], days=2, remember=False)
+            self.assertEqual([t["title"] for t in everything["days"]], ["A", "B"])
             e = shopping.compute([], days=2, days_choice=[day_in(1)])
             self.assertEqual(e["items"], ["1 Packung Penne (je 500 g)"])
             self.assertEqual([t["title"] for t in e["days"]], ["B"])

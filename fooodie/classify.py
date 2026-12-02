@@ -127,7 +127,20 @@ def rules_catch_up():
         save(r["id"], estimate(db.recipe(r["id"])), "rule")
 
 
-PROMPT = 'Classify these recipes for a family (3 people, main meal). For each recipe:\n- kind: "main" = main dish (also soup, stew, bake, filling salad, burger, sweet main dishes such as pancakes, rice pudding, Kaiserschmarrn),\n  "sweet" = cake, pastry, dessert; "side" = side dish, bread, dip, sauce, basic recipe; "breakfast" = breakfast; "snack" = finger food/party; "other" = other\n- effort: "simple" (under 40 minutes, few steps, everyday), "medium", "elaborate" (braising/roasting over 1.5 h, yeast dough, many components)\n- cost: "cheap", "medium", "expensive" (beef roast, steak, fillet, veal, lamb, game, duck, seafood, expensive mushrooms)\nAnswer only as JSON: {"recipes": [{"id": 1, "kind": "...", "effort": "...", "cost": "..."}]}\n\nRecipes:\n%s'
+PROMPT = (
+    'Classify these recipes for a family (3 people, main meal). For each recipe:\n'
+    '- kind: "main" = main dish (also soup, stew, bake, filling salad, burger, sweet main dishes such as pancakes, rice pudding, '
+    'Kaiserschmarrn),\n'
+    '  "sweet" = cake, pastry, dessert; "side" = side dish, bread, dip, sauce, basic recipe; "breakfast" = breakfast; "snack" = finger '
+    'food/party; "other" = other\n'
+    '- effort: "simple" (under 40 minutes, few steps, everyday), "medium", "elaborate" (braising/roasting over 1.5 h, yeast dough, '
+    'many components)\n'
+    '- cost: "cheap", "medium", "expensive" (beef roast, steak, fillet, veal, lamb, game, duck, seafood, expensive mushrooms)\n'
+    'Answer only as JSON: {"recipes": [{"id": 1, "kind": "...", "effort": "...", "cost": "..."}]}\n'
+    '\n'
+    'Recipes:\n'
+    '%s'
+)
 
 
 def ai_classify(rids):

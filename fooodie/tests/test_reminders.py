@@ -67,8 +67,8 @@ class Reminder(unittest.TestCase):
         tomorrow = (now.date() + dt.timedelta(days=1)).isoformat()
         plan.suggest(tomorrow, recipe("Gulasch", ["800 g Rindfleisch"]), B)
         settings._values.update(vote_remind=False, shopping_check=False)
-        reminders.check(now, lambda n, t, x, z: sent.append(t), lambda: [])
-        reminders.check(now, lambda n, t, x, z: sent.append(t), lambda: [])
+        reminders.check(now, lambda n, t, x, z: sent.append(t), list)
+        reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         self.assertEqual(sent, ["🧊 Ans Auftauen denken"])
 
     def test_rule_all_must_agree(self):

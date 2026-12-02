@@ -248,7 +248,7 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         if (_state.get(code) or {}).get("running"):
             return state(code)
         _state[code] = {"running": True, "error": None, "start": time.time()}
-    all = sources(js_texts)
+    texts = sources(js_texts)
     if new:
         for p in (_path(code), _path(code, ".glossary")):
             if os.path.exists(p):
@@ -257,27 +257,27 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         _cache.pop(code, None)
     if not new:                       # shipped texts already apply – only what is missing there
         with_ = bundled(code)
-        all = [t for t in all if t not in with_]
+        texts = [t for t in texts if t not in with_]
     retry = False
     if only_hints:                  # translate again only the texts with a hint (not those changed by hand)
         retry = True
-        all = [h["en"] for h in check(code) if not h["manual"] and not h["with_"]]
+        texts = [h["en"] for h in check(code) if not h["manual"] and not h["with_"]]
         d = _read(_path(code))
-        for en in all:
+        for en in texts:
             d.pop(en, None)
         _write(_path(code), d)
         _cache.pop(code, None)
-    threading.Thread(target=_run, args=(code, all, question, retry), daemon=True).start()
+    threading.Thread(target=_run, args=(code, texts, question, retry), daemon=True).start()
     return state(code)
 
 
-def _run(code, all, question, retry=False):
+def _run(code, texts, question, retry=False):
     if question is None:
         import ai
         question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
-        pending = [t for t in all if t not in d]
+        pending = [t for t in texts if t not in d]
         terms = _read(_path(code, ".glossary"))
         if pending and not terms:
             try:

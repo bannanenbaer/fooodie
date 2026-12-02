@@ -25,12 +25,14 @@ def _options_load(path="/data/options.json"):
     o = options.read(path)
     if not o:
         return
-    pairs = {"FOOODIE_PHONES": ",".join(o.get("notify") or []), "FOOODIE_VOTERS": ",".join(o.get("voters") or []), "ADMINS": ",".join(o.get("admins") or []), "OLLAMA_URL": o.get("ollama_url"), "OLLAMA_MODEL": o.get("ollama_model"),
+    pairs = {"FOOODIE_PHONES": ",".join(o.get("notify") or []), "FOOODIE_VOTERS": ",".join(o.get("voters") or []),
+             "ADMINS": ",".join(o.get("admins") or []), "OLLAMA_URL": o.get("ollama_url"), "OLLAMA_MODEL": o.get("ollama_model"),
              "GEMINI_KEY": o.get("gemini_key"), "CLAUDE_KEY": o.get("claude_key"), "AI_HA_ENTITY": o.get("ai_ha"),
              "FOOODIE_LIST": o.get("shopping_list"), "FOOODIE_DAYS": str(o.get("days") or 7),
              "FOOODIE_TV_CAST": o.get("tv_cast"), "FOOODIE_TV_ON": o.get("tv_switch_on"),
              "FOOODIE_NAS": o.get("nas_folder"), "FOOODIE_NAS_MODE": o.get("nas_mode"),
-             "FOOODIE_NAS_FROM_MB": str(o.get("nas_from_mb") or ""), "FOOODIE_READ_ONLY": ",".join(o.get("read_only") or []), "FOOODIE_ONLY_LISTED_USERS": "true" if o.get("only_listed_users") else "false",
+             "FOOODIE_NAS_FROM_MB": str(o.get("nas_from_mb") or ""), "FOOODIE_READ_ONLY": ",".join(o.get("read_only") or []),
+                 "FOOODIE_ONLY_LISTED_USERS": "true" if o.get("only_listed_users") else "false",
              "FOOODIE_PANTRY": "true" if o.get("pantry") else "false", "FOOODIE_PRINT_SCRIPT": o.get("print_script"), "AI_IMAGES": o.get("ai_images"),
              "IMAGE_SERVER": o.get("image_server"), "IMAGE_SERVER_KIND": o.get("image_server_kind")}
     for k, v in pairs.items():
@@ -212,7 +214,7 @@ def barcode_scan(code, source=""):
     try:
         ean = scanner._code(code)
     except ValueError as e:
-        raise plan.Error(str(e))
+        raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
         return {"ean": ean, "duplicate": True, "message": ""}
     info = scanner.detect(ean)
@@ -251,7 +253,7 @@ def barcode_name(ean, name):
     try:
         t = scanner.set_name(ean, name)
     except ValueError as e:
-        raise plan.Error(str(e))
+        raise plan.Error(str(e)) from e
     if ha.available():
         try:
             entity = _items()
@@ -301,7 +303,7 @@ def round_start(who, start=None, days=None):
     try:
         ha.call_service("cast", "show_lovelace_view", {"entity_id": cast, "dashboard_path": TV_DASHBOARD, "view_path": TV_VIEW})
     except Exception as e:  # noqa: BLE001
-        raise plan.Error(_('TV could not be started: %s') % e)
+        raise plan.Error(_('TV could not be started: %s') % e) from e
     return dict(_round)
 
 
@@ -556,7 +558,7 @@ def recipe_new(d):
         try:
             numbers[k] = int(d[k]) if d.get(k) not in (None, "") else None
         except (TypeError, ValueError):
-            raise plan.Error(_('%s must be a number.') % k.capitalize())
+            raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
     lines = lambda x: [str(z).strip() for z in (x or []) if str(z).strip()]  # noqa: E731
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
@@ -593,7 +595,8 @@ def nas_care():
                     target_db = sqlite3.connect(today + ".neu")
                     with target_db:
                         source.backup(target_db)
-                    target_db.close(); source.close()
+                    target_db.close()
+                    source.close()
                     os.replace(today + ".neu", today)
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
@@ -614,7 +617,8 @@ def db_state():
             "db_mb": round(os.path.getsize(db.PATH) / 1048576, 1) if os.path.exists(db.PATH) else 0,
             "images_vm_mb": size(recipe_import.IMAGES), "images_nas_mb": size(nas),
             "nas": bool(nas), "nas_folder": os.environ.get("FOOODIE_NAS") or None, "nas_active": recipe_import.nas_needed(),
-            "mode": os.environ.get("FOOODIE_NAS_MODE", "if_full"), "from_mb": int(os.environ.get("FOOODIE_NAS_FROM_MB") or 1024), "last_backup": os.path.basename(last[-1]) if last else None}
+            "mode": os.environ.get("FOOODIE_NAS_MODE", "if_full"), "from_mb": int(os.environ.get("FOOODIE_NAS_FROM_MB") or 1024),
+                "last_backup": os.path.basename(last[-1]) if last else None}
 
 
 LOCKED = ("rewe.de", "edeka.de")     # bot protection: automatic fetches are pointless
@@ -832,7 +836,8 @@ def _filter_features(r):
 
 def recipes(search="", status="ok"):
     st = [s for s in (status or "ok").split(",") if s]
-    sql = "SELECT id, title, source, image, servings, minutes, status, hint, created, kind, effort, cost, ingredients, steps FROM recipes WHERE status IN (%s)" % ",".join("?" * len(st))
+    sql = ("SELECT id, title, source, image, servings, minutes, status, hint, created, kind, effort, cost, ingredients, steps "
+           "FROM recipes WHERE status IN (%s)" % ",".join("?" * len(st)))
     res = db.all(sql + " ORDER BY title COLLATE NOCASE", *st)
     cooked = plan.cooked()
     stars = preferences.sections()
@@ -1108,16 +1113,18 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return assist.setup(settings.value("voice_assistant") == "on")
             except assist.Error as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
             except Exception as e:  # noqa: BLE001
-                raise plan.Error(_("Home Assistant did not accept the automation: %s") % e)
+                raise plan.Error(_("Home Assistant did not accept the automation: %s") % e) from e
         if p == "/assist/state":
             return assist.state()
         if p == "/me":
             return {"who": self._ingress_who}
         if p in ("", "/status"):
-            return {"ok": True, "language": settings.value("language"), "voters": plan.voters(), "access": plan.access(self._ingress_who) if self._ingress_who else None, "days": int(os.environ.get("FOOODIE_DAYS", "7")),
-                    "round": dict(_round), "tv": bool(os.environ.get("FOOODIE_TV_CAST")), "pantry": os.environ.get("FOOODIE_PANTRY") == "true", "recipes": db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"],
+            return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
+                    "access": plan.access(self._ingress_who) if self._ingress_who else None, "days": int(os.environ.get("FOOODIE_DAYS", "7")),
+                    "round": dict(_round), "tv": bool(os.environ.get("FOOODIE_TV_CAST")), "pantry": os.environ.get("FOOODIE_PANTRY") == "true",
+                        "recipes": db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"],
                     "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                     "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
                     "configure": self._may_configure(), "setup": self._may_configure() and not _setup_done(),
@@ -1170,7 +1177,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return activities.save(d.get("activities"))
                 except ValueError as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
             return {"activities": activities.items(), "frequency": activities.frequency_names()}
         if p == "/setup":
             # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
@@ -1215,7 +1222,7 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "check":
                     return {"hints": translation.check(code)}
             except ValueError as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
             return None
         if p == "/course" and method == "POST":
             # menu: starter, side, dessert for the day's dish (recipe or free text)
@@ -1228,13 +1235,13 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return classify.by_manual(int(d.get("id") or 0), {k: d.get(k) for k in ("kind", "effort", "cost")})
             except ValueError as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
         if p == "/rating" and method == "POST":
             plan.check_who(who)
             try:
                 return preferences.rate(int(d["recipe_id"]), who, str(d.get("date") or dt.date.today().isoformat()), d.get("stars") or 0)
             except ValueError as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
         if p.startswith("/preferences"):
             if not self._safe_who:
                 raise plan.Error(_("Allergies and preferences only in the Fooodie sidebar (that's where we know for sure who you are)."))
@@ -1244,7 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif p == "/preferences/away" and method == "POST":
                     preferences.delete(self._safe_who, d.get("id"))
             except ValueError as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
             return {"owned": preferences.owned(self._safe_who)}
         if p.startswith("/duplicates"):
             plan.check_admin(self._ingress_who or "")
@@ -1253,7 +1260,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     r = preferences.merge(keep, away)
                 except ValueError as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
                 for name in [f for d_ in (recipe_import.IMAGES, recipe_import.nas_images()) if d_
                              for f in glob.glob(os.path.join(d_, "%d.jpg" % away)) + glob.glob(os.path.join(d_, "%d_*.jpg" % away))]:
                     try:
@@ -1274,7 +1281,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return mealie.launch(d.get("url"), d.get("token"), self._ingress_who)
                 except ValueError as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
             return dict(mealie.state, ha_integration=bool(mealie.ha_integration()))
         if p == "/settings":
             self._configure_check()
@@ -1289,9 +1296,9 @@ class Handler(BaseHTTPRequestHandler):
                             res["voice_assistant"] = {"message": _("Home Assistant did not accept the automation: %s") % e}
                     return res
                 except (ValueError, KeyError) as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
                 except Exception as e:  # noqa: BLE001 – Supervisor not reachable
-                    raise plan.Error(_('Could not save the settings: %s') % e)
+                    raise plan.Error(_('Could not save the settings: %s') % e) from e
             return settings.all()
         if p == "/reminders/test" and method == "POST":
             plan.check_admin(self._ingress_who or "")
@@ -1380,7 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
                         try:
                             r[k] = int(d[k]) if d[k] not in (None, "") else None
                         except (TypeError, ValueError):
-                            raise plan.Error(_('%s must be a number.') % k.capitalize())
+                            raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
                 for k in ("ingredients", "steps"):
                     if k in d:
                         r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
@@ -1398,7 +1405,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise plan.Error(_('Please give an image link (https://…).'))
                     raw = recipe_import.image_load(d["url"].strip())
                     if not raw:
-                        raise plan.Error(_('The image link could not be loaded (the site probably blocks it). Save the image in your browser and upload it as a file.'))
+                        raise plan.Error(_('The image link could not be loaded (the site probably blocks it). Save the image in your browser and '
+                                           'upload it as a file.'))
                 else:
                     raise plan.Error(_('No image given.'))
                 if len(raw) > MAX_FILE:
@@ -1406,7 +1414,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     recipe_import.image_save(rid, raw)
                 except Exception:  # noqa: BLE001
-                    raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
+                    raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).')) from None
                 version = int(time.time())
                 db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
                 return {"image": version}
@@ -1417,10 +1425,10 @@ class Handler(BaseHTTPRequestHandler):
                     raw, whence = image_ai.generate(r)
                     recipe_import.image_save(rid, raw)
                 except image_ai.Error as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
                 except Exception:  # noqa: BLE001
                     traceback.print_exc()
-                    raise plan.Error(_("The AI image could not be saved."))
+                    raise plan.Error(_("The AI image could not be saved.")) from None
                 version = int(time.time())
                 db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
                 return {"image": version, "away": whence}
@@ -1429,7 +1437,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return recipe_translate.translate(r, d.get("target"))
                 except recipe_translate.Error as e:
-                    raise plan.Error(str(e))
+                    raise plan.Error(str(e)) from e
             if act == "new_import" and r.get("source"):
                 return {"job": import_trigger(r["source"], who)}
             return None
@@ -1445,7 +1453,8 @@ class Handler(BaseHTTPRequestHandler):
             plan.check_who(who)
             u = (d.get("url") or "").strip()
             if u and not (d.get("text") or "").strip() and not d.get("files") and not d.get("anyway"):
-                old = db.one("SELECT id, title FROM recipes WHERE source=? AND status NOT IN ('import_error','preview')", u)      # same link already there: do not create it twice
+                old = db.one("SELECT id, title FROM recipes WHERE source=? AND status NOT IN ('import_error','preview')",
+                             u)      # same link already there: do not create it twice
                 if old:
                     return {"already_there": old}
             return {"job": import_trigger(d.get("url"), who, text=d.get("text"), files=d.get("files"))}
@@ -1513,14 +1522,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     filters.save(d)
             except (filters.Error, ValueError, TypeError) as e:
-                raise plan.Error(str(e))
+                raise plan.Error(str(e)) from e
             return filters.items()
         if p == "/filter/mapping" and method == "POST":
             plan.check_admin(self._ingress_who or "")
             try:
                 filters.mapping_set(int(d["recipe_id"]), int(d["filter_id"]), d.get("fits"))
             except (filters.Error, KeyError, ValueError, TypeError) as e:
-                raise plan.Error(str(e) if isinstance(e, filters.Error) else _('Give a recipe and a filter.'))
+                raise plan.Error(str(e) if isinstance(e, filters.Error) else _('Give a recipe and a filter.')) from e
             return {"ok": True, "tags": {str(k): v["fits"] for k, v in filters.tags_by(int(d["recipe_id"])).items()}}
         if p == "/learning":
             plan.check_admin(self._safe_who or "")
@@ -1656,7 +1665,7 @@ def main():
     recipe_search.report = _search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
 
 
 if __name__ == "__main__":

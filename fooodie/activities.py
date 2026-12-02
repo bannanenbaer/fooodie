@@ -21,10 +21,10 @@ DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 FREQUENCY = {0: "never (only add yourself)", 0.25: "about once a month", 0.5: "every 2 weeks", 1: "once a week",
                2: "twice a week", 3: "3 times a week"}
 DEFAULT = [
-    dict(name="Leftovers", name_de="Reste", emoji="🍲", frequency=1, weekdays=["Mon", "Tue", "Wed", "Thu", "Fri"],
-         pattern=r"(reste|reste ?essen|resteessen|reste-essen|resteverwertung|leftovers?|leftover day)"),
-    dict(name="Eating out", name_de="Essen gehen", emoji="🍽️", frequency=0.25, weekdays=["Fri", "Sat", "Sun"],
-         pattern=r"(essen gehen|auswärts( essen)?|restaurant|eating out|eat out|dining out)"),
+    {"name": "Leftovers", "name_de": "Reste", "emoji": "🍲", "frequency": 1, "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+         "pattern": r"(reste|reste ?essen|resteessen|reste-essen|resteverwertung|leftovers?|leftover day)"},
+    {"name": "Eating out", "name_de": "Essen gehen", "emoji": "🍽️", "frequency": 0.25, "weekdays": ["Fri", "Sat", "Sun"],
+         "pattern": r"(essen gehen|auswärts( essen)?|restaurant|eating out|eat out|dining out)"},
 ]
 _BRAND = ("_system", "activities_created")
 _lock = threading.Lock()
@@ -35,7 +35,7 @@ def _placeholder(name, rid=None):
     if rid:
         db.run("UPDATE recipes SET title=?, status='activity', kind='activity', classification='manual' WHERE id=?", name, rid)
         return rid
-    rid = db.save_recipe(dict(title=name, status="activity", origin="activity"))
+    rid = db.save_recipe({"title": name, "status": "activity", "origin": "activity"})
     db.run("UPDATE recipes SET kind='activity', classification='manual' WHERE id=?", rid)
     return rid
 
@@ -88,7 +88,7 @@ def _frequency(x):
     try:
         x = float(x)
     except (TypeError, ValueError):
-        raise ValueError(_("Invalid frequency."))
+        raise ValueError(_("Invalid frequency.")) from None
     return min(FREQUENCY, key=lambda h: abs(h - x))
 
 
@@ -144,7 +144,7 @@ def distribute(days, taken, rnd):
     Rules: only allowed weekdays; never two activities directly after each other; from once a week on at most that often in
     the calendar week (Mon–Sun, already planned ones count); rarer than weekly: a gap of at least 14 or 28 days.
     -> {iso: recipe_id}"""
-    all = items()
+    planned_items = items()
     ids = recipe_ids()
     free = set(days)
     choice, cache = {}, {}
@@ -159,7 +159,7 @@ def distribute(days, taken, rnd):
             cache[k] = taken(k)
         return cache[k]
 
-    for a in sorted((a for a in all if a["frequency"] > 0 and a["recipe_id"]), key=lambda a: -a["frequency"]):
+    for a in sorted((a for a in planned_items if a["frequency"] > 0 and a["recipe_id"]), key=lambda a: -a["frequency"]):
         cand = [d for d in days if d not in choice and DAYS[dt.date.fromisoformat(d).weekday()] in a["weekdays"]]
         rnd.shuffle(cand)
         for k in cand:
