@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Sign release
+# When a GitHub release is published: attach the source archive and a Sigstore signature bundle (Cosign, keyless).
+# Verify with: cosign verify-blob --bundle fooodie-<tag>.tar.gz.sigstore.json \
+#   --certificate-identity-regexp '^https://github.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
+#   --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie-<tag>.tar.gz
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # upload the release assets
+      id-token: write   # keyless signing (OIDC token)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Source archive and signature
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          name="fooodie-${TAG}.tar.gz"
+          git archive --format=tar.gz --prefix="fooodie-${TAG}/" -o "$name" HEAD
+          sha256sum "$name" > "$name.sha256"
+          cosign sign-blob --yes --bundle "$name.sigstore.json" "$name"
+          cp "$name.sigstore.json" "$name.sigstore"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" fooodie-"$TAG".tar.gz* --repo "${{ github.repository }}" --clobber
