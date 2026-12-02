@@ -94,6 +94,8 @@ jobs:
           upload-release-assets: false
       - name: SBOM of the aarch64 image
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        env:
+          SYFT_PLATFORM: linux/arm64      # the runner is amd64; without this Syft finds no matching image
         with:
           image: ghcr.io/${{ github.repository_owner }}/aarch64-fooodie:${{ steps.version.outputs.version }}
           format: spdx-json
