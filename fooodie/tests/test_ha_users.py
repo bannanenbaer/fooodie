@@ -171,13 +171,10 @@ class WebSocket(Base):
         ws.s.shutdown(socket.SHUT_RDWR)
         self.assertRaises(ConnectionError, ws.receive)
 
-    def test_tls_is_wrapped(self):
-        ctx = mock.Mock()
-        with mock.patch("socket.create_connection") as cc, mock.patch("ssl.create_default_context", return_value=ctx):
-            ctx.wrap_socket.return_value.recv.side_effect = [b"HTTP/1.1 101 OK\r\n\r\n"]
-            ha_users._WS("https://ha.example:8123/api/websocket")
-        cc.assert_called_once_with(("ha.example", 8123), timeout=10)
-        self.assertFalse(ctx.check_hostname)
+    def test_only_the_supervisor(self):
+        # no person's login is ever sent: the client only talks to the Supervisor proxy (localhost for the tests)
+        for url in ("https://ha.example:8123/api/websocket", "http://homeassistant:8123/api/websocket", "wss://x/y"):
+            self.assertRaises(ValueError, ha_users._WS, url)
 
 
 class Users(Base):
@@ -206,27 +203,37 @@ class Users(Base):
             self.assertIsNone(ha_users.is_ha_admin("u1"))
 
 
-class Token(Base):
+class CallEvents(Base):
+    NONCE = "fn_" + "Q" * 32
+
     def setUp(self):
         super().setUp()
-        ha_users._token_error.clear()
-        self.addCleanup(ha_users._token_error.clear)
+        ha_users._calls.clear()
+        self.addCleanup(ha_users._calls.clear)
 
-    def test_person_of_a_login(self):
-        h = self.ha(ha_script(me={"name": "Sam Example"}), greeting=[frame({"type": "auth_required"})])
-        with mock.patch.object(ha_users, "CORE_WS", ["http://127.0.0.1:1/api/websocket", h.url]):
-            self.assertEqual(ha_users.who_off_token("aaa.bbb.ccc"), "Sam Example")
-        h2 = self.ha(ha_script(me={"name": "Supervisor", "system_generated": True}), greeting=[frame({"type": "auth_required"})])
-        with mock.patch.object(ha_users, "CORE_WS", [h2.url]):
-            self.assertIsNone(ha_users.who_off_token("aaa.bbb.ccc"))
-        h3 = self.ha(ha_script(auth_ok=False), greeting=[frame({"type": "auth_required"})])
-        with mock.patch.object(ha_users, "CORE_WS", [h3.url]):
-            self.assertIsNone(ha_users.who_off_token("aaa.bbb.ccc"))
-        h4 = self.ha(lambda m: [frame(b"", opcode=8)], greeting=[frame({"type": "auth_required"})])
-        with mock.patch.object(ha_users, "CORE_WS", [h4.url]), mock.patch("builtins.print"):
-            self.assertIsNone(ha_users.who_off_token("aaa.bbb.ccc"))
-        with mock.patch.object(ha_users, "CORE_WS", ["http://127.0.0.1:1/x"]), mock.patch("builtins.print"):
-            self.assertIsNone(ha_users._who_off_token("aaa.bbb.ccc"))
+    def test_card_calls_are_remembered_from_the_event_stream(self):
+        card = {"type": "event", "event": {"context": {"id": "c", "user_id": "u1", "parent_id": None},
+                                           "data": {"domain": "rest_command", "service": "fooodie_post",
+                                                    "service_data": {"path": "device", "data": {"nonce": self.NONCE}}}}}
+        other = {"type": "event", "event": {"context": {"user_id": "u2"}, "data": {"domain": "light", "service": "turn_on"}}}
+
+        def reply(m):
+            if m.get("type") == "auth":
+                return [frame({"type": "auth_ok"})]
+            if m.get("type") == "subscribe_events":
+                return [frame({"id": m["id"], "type": "result", "success": True}), frame(other), frame(card), frame(b"", opcode=8)]
+            return []
+        h = self.ha(reply, greeting=[frame({"type": "auth_required"})])
+        self.assertRaises(ConnectionError, ha_users._watch_once, h.url)       # ends when HA closes the stream
+        self.assertIn({"id": 1, "type": "subscribe_events", "event_type": "call_service"}, h.received)
+        self.assertEqual(list(ha_users._calls), [self.NONCE])
+        with mock.patch.object(ha_users, "user", return_value=USERS):
+            self.assertEqual(ha_users.caller(self.NONCE, wait=0), "Alex Example")
+
+    def test_refused_stream(self):
+        h = self.ha(lambda m: [frame({"type": "auth_invalid"})] if m.get("type") == "auth" else [],
+                    greeting=[frame({"type": "auth_required"})])
+        self.assertRaises(PermissionError, ha_users._watch_once, h.url)
 
 
 class VoiceRuns(Base):

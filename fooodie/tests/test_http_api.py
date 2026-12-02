@@ -239,12 +239,18 @@ class Device(Base):
         code, v3 = self.ingress(A, "/api/device", {"old": "fp_unknown"})
         self.assertNotEqual(v3["key"], v["key"])
 
-    def test_card_with_ha_token(self):
-        with mock.patch("ha_users.who_off_token", return_value=B):
-            code, v = self.call("/api/device", {"ha_token": "t"})
+    def test_card_with_nonce(self):
+        nonce = "fn_" + "Z" * 32
+        with mock.patch("ha_users.caller", return_value=B) as c:
+            code, v = self.from_ha("/api/device", {"nonce": nonce})
+        c.assert_called_once_with(nonce)
         self.assertEqual((code, v["who"]), (200, B))
-        with mock.patch("ha_users.who_off_token", return_value=None):
-            self.assertEqual(self.call("/api/device", {"ha_token": "t"})[0], 400)
+        with mock.patch("ha_users.caller", return_value=B) as c:          # a nonce straight from the home network: ignored
+            self.assertEqual(self.call("/api/device", {"nonce": nonce})[0], 400)
+        c.assert_not_called()
+        with mock.patch("ha_users.caller", return_value=None):
+            self.assertEqual(self.from_ha("/api/device", {"nonce": nonce})[0], 400)
+        self.assertEqual(self.from_ha("/api/device", {"ha_token": "a.b.c"})[0], 400)   # login tokens are not used anymore
         self.assertEqual(self.call("/api/device", {})[0], 400)
 
     def test_no_access_and_old_keys_pruned(self):

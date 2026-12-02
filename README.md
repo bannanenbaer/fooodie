@@ -112,12 +112,15 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - Only **Home Assistant administrators** can open and change Fooodie's settings (checked with Home Assistant for the
   logged-in user). If Home Assistant cannot tell, the app's own `admins` list applies.
 - Admin actions (fix a day, clear a day, approve for everyone, delete) need a verified person: the sidebar (Ingress) or an API key.
-- Dashboard cards confirm their device with the Home Assistant login: Home Assistant itself says whose login it is; Fooodie
-  does not keep it and slows down failed attempts.
+- Dashboard cards confirm their device without sending any login: the card calls `rest_command.fooodie_post` with a
+  one-time random value (192 bit, valid for one minute, used once); Home Assistant records which logged-in person made that
+  service call, and Fooodie reads it from Home Assistant's own event over its Supervisor connection. Calls from automations
+  or scripts never count. If the event does not arrive, the card is simply not confirmed – there is no fallback.
 - The voice assistant only answers requests from a real run of its own automation (Fooodie looks the run up in Home
   Assistant) and uses the rights of the person who spoke; voice satellites count as the household and never vote.
-- Home Assistant records service calls (`call_service`) in its database, including the device keys of dashboard cards.
-  To keep them out of the database and backups, add `recorder: exclude: event_types: [call_service]`.
+- Home Assistant records service calls (`call_service`) in its database. Login tokens never appear there (they are not
+  sent anymore), but the device key a card sends with each request does. To keep it out of the database and backups, add
+  `recorder: exclude: event_types: [call_service]`.
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
 - The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).

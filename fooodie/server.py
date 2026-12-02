@@ -1083,10 +1083,11 @@ class Handler(BaseHTTPRequestHandler):
         elif method == "POST" and p in SYSTEM and not safe:
             d["who"] = who = ""            # only sent along: does not count
         if p == "/device" and method == "POST":
-            # Sidebar: HA says via Ingress who it is. Dashboard card: it sends the token of its HA login,
-            # HA itself says whom it belongs to (not stored).
-            token = d.pop("ha_token", None)
-            person = self._ingress_who or (ha_users.who_off_token(token) if token else None)
+            # Sidebar: HA says via Ingress who it is. Dashboard card: it sends a one-time nonce through rest_command;
+            # Home Assistant itself records who made that service call (see ha_users.caller) – no login token is sent.
+            d.pop("ha_token", None)                       # cards before 0.8.2 sent their login token: ignored, never used
+            nonce = d.pop("nonce", None)
+            person = self._ingress_who or (ha_users.caller(nonce) if nonce and self.client_address[0] == HA_CORE else None)
             if not person:
                 raise plan.Error(_("This device could not be confirmed – open “Fooodie” once in the sidebar."))
             if plan.access(person) == "none":
@@ -1653,6 +1654,7 @@ def main():
     if ha.available():
         threading.Thread(target=reminders.run, args=(lambda n, t, x, z: message(n, t, x, z), _open_shopping_list), daemon=True).start()
     threading.Thread(target=_import_worker, daemon=True).start()
+    ha_users.start_watching()          # device confirmation of dashboard cards (call_service events)
     if ha.available() and settings.value("voice_assistant") == "on":
         threading.Thread(target=_assist_refresh, daemon=True).start()
     classify.rules_catch_up()
