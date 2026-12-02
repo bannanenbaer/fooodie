@@ -90,6 +90,15 @@ def load():
     _values.update(options.read(OPTIONS))
 
 
+def export():
+    """Integration: read the stored settings again and hand them to the core (runtime) – the app does this from
+    options.json at start (server._options_load)."""
+    load()
+    for k, v in _values.items():
+        if v not in (None, ""):
+            _set_env(k, v)
+
+
 def value(key):
     if key in _values and _values[key] not in (None, ""):
         return _values[key]

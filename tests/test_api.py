@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The API view /api/fooodie/…: who may do what (Home Assistant admin, normal user, anonymous), body limits, pictures,
+the static panel and card."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+from unittest.mock import patch
+
+from PIL import Image
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.fooodie.const import DOMAIN
+
+from .conftest import ADMIN, USER
+
+
+async def _clients(hass: HomeAssistant, hass_client, hass_read_only_access_token: str):
+    return await hass_client(), await hass_client(hass_read_only_access_token)
+
+
+async def test_anonymous_gets_nothing(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client_no_auth) -> None:
+    c = await hass_client_no_auth()
+    for path in ("/api/fooodie/status", "/api/fooodie/plan", "/api/fooodie/settings", "/api/fooodie/image/1.jpg"):
+        assert (await c.get(path)).status == 401
+    assert (await c.post("/api/fooodie/vote", json={})).status == 401
+    # the panel page and the card themselves carry no data and are public like every frontend file
+    r = await c.get("/fooodie_static/panel.html")
+    assert r.status == 200
+    assert "integration" in await r.text()
+    assert (await c.get("/fooodie_static/card.js")).status == 200
+
+
+async def test_status_and_rights(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
+                                 hass_read_only_access_token: str) -> None:
+    admin, user = await _clients(hass, hass_client, hass_read_only_access_token)
+    r = await admin.get("/api/fooodie/status")
+    assert r.status == 200
+    st = await r.json()
+    assert st["variant"] == "integration"
+    assert st["configure"] is True
+    assert st["voters"] == [ADMIN, USER]
+    assert (await (await user.get("/api/fooodie/status")).json())["configure"] is False
+    assert (await (await admin.get("/api/fooodie/me")).json()) == {"who": ADMIN}
+    # settings: Home Assistant administrators only
+    r = await admin.get("/api/fooodie/settings")
+    assert r.status == 200
+    keys = [f["key"] for f in (await r.json())["fields"]]
+    assert "voters" in keys and "nas_folder" not in keys          # app-only settings are left out
+    r = await user.get("/api/fooodie/settings")
+    assert r.status == 400
+    assert "administrators" in (await r.json())["error"]
+    assert (await user.post("/api/fooodie/settings", json={"values": {"days": 3}})).status == 400
+    r = await admin.post("/api/fooodie/settings", json={"values": {"days": 3}})
+    assert r.status == 200
+    assert hass.data[DOMAIN].core.runtime.get("FOOODIE_DAYS") == "3"
+    assert "FOOODIE_DAYS" not in os.environ or os.environ["FOOODIE_DAYS"] != "3"     # never Home Assistant's environment
+    # app-only routes do not exist here
+    assert (await admin.post("/api/fooodie/device", json={})).status == 404
+    assert (await admin.get("/api/fooodie/key")).status == 404
+
+
+async def test_person_comes_from_the_login(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
+                                          hass_read_only_access_token: str) -> None:
+    admin, user = await _clients(hass, hass_client, hass_read_only_access_token)
+    r = await user.post("/api/fooodie/recipe/new", json={"title": "Pfannkuchen", "ingredients": ["200 g Mehl", "2 Eier"],
+                                                         "who": ADMIN})
+    assert r.status == 400                         # someone else's name does not count
+    r = await user.post("/api/fooodie/recipe/new", json={"title": "Pfannkuchen", "ingredients": ["200 g Mehl", "2 Eier"]})
+    assert r.status == 200
+    rid = (await r.json())["id"]
+    r = await user.post("/api/fooodie/recipe/%d/comment" % rid, json={"text": "Mit Apfel!"})
+    assert r.status == 200
+    r = await admin.get("/api/fooodie/recipe/%d" % rid)
+    assert (await r.json())["comments"][0]["who"] == USER
+    # deleting a recipe: admins (Fooodie's admin list) only
+    assert (await user.post("/api/fooodie/recipe/%d/delete" % rid, json={})).status == 400
+    assert (await admin.post("/api/fooodie/recipe/%d/delete" % rid, json={})).status == 200
+    assert (await admin.get("/api/fooodie/recipe/%d" % rid)).status == 400
+    # only listed users: someone not in the lists sees nothing
+    fooodie = hass.data[DOMAIN]
+    await hass.async_add_executor_job(fooodie.core.settings.apply, {"voters": [ADMIN], "only_listed_users": True})
+    r = await user.get("/api/fooodie/plan")
+    assert r.status == 403
+
+
+async def test_bodies_and_errors(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    c = await hass_client()
+    assert (await c.post("/api/fooodie/rating", data=b"{nope", headers={"Content-Type": "application/json"})).status == 400
+    assert (await c.post("/api/fooodie/rating", data=b"[1, 2]", headers={"Content-Type": "application/json"})).status == 400
+    r = await c.post("/api/fooodie/remember", data=json.dumps(json.dumps({"name": "view", "value": "list"})),
+                     headers={"Content-Type": "application/json"})
+    assert r.status == 200                          # JSON sent as text (rest_command) is understood
+    big = b'{"x": "' + b"a" * (5 * 1024 * 1024) + b'"}'
+    assert (await c.post("/api/fooodie/rating", data=big, headers={"Content-Type": "application/json"})).status == 413
+    assert (await c.get("/api/fooodie/nothing/here")).status == 404
+    with patch("custom_components.fooodie.core.api._route", side_effect=RuntimeError("boom")):
+        r = await c.get("/api/fooodie/plan")
+    assert r.status == 500
+    # a larger body is parsed outside the event loop
+    r = await c.post("/api/fooodie/import", json={"text": "Rezept " + "x" * 300000})
+    assert r.status == 200
+
+
+async def test_pictures(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    c = await hass_client()
+    fooodie = hass.data[DOMAIN]
+    rid = (await (await c.post("/api/fooodie/recipe/new", json={"title": "Bild", "ingredients": ["1 Ei"]})).json())["id"]
+    b = io.BytesIO()
+    Image.new("RGB", (800, 600), (200, 100, 50)).save(b, "JPEG")
+    import base64
+    r = await c.post("/api/fooodie/recipe/%d/image" % rid, json={"data": base64.b64encode(b.getvalue()).decode()})
+    assert r.status == 200
+    r = await c.get("/api/fooodie/image/%d.jpg" % rid)
+    assert r.status == 200
+    assert r.headers["Content-Type"] == "image/jpeg"
+    assert "max-age" in r.headers["Cache-Control"]
+    assert len(await r.read()) > 1000
+    assert (await c.get("/api/fooodie/image/99999.jpg")).status == 404
+    r = await c.get("/api/fooodie/image64/%d" % rid)
+    assert (await r.json())["image"].startswith("data:image/jpeg;base64,")
+    assert os.path.exists(os.path.join(hass.config.path("fooodie"), "images", "%d.jpg" % rid))
+    r = await c.get("/api/fooodie/")
+    assert r.status == 200 and "fooodie-card" in await r.text()          # the page itself, also through the API
+    assert fooodie.core.db.PATH.startswith(hass.config.path("fooodie"))
+
+
+async def test_not_ready_and_not_set_up(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    c = await hass_client()
+    fooodie = hass.data[DOMAIN]
+    fooodie.ready.clear()
+    with patch("custom_components.fooodie.runner.asyncio.wait_for", side_effect=TimeoutError):
+        assert (await c.get("/api/fooodie/status")).status == 503
+    fooodie.ready.set()
+    hass.data.pop(DOMAIN)
+    assert (await c.get("/api/fooodie/status")).status == 503
+    hass.data[DOMAIN] = fooodie
+
+
+async def test_large_uploads_one_at_a_time(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    from custom_components.fooodie import views
+    c = await hass_client()
+    await views._LARGE.acquire()
+    try:
+        assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status == 503
+    finally:
+        views._LARGE.release()
+    r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(80 * 1024 * 1024)})
+    assert r.status == 413

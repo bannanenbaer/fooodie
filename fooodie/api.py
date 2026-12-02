@@ -863,6 +863,11 @@ PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day
                "/poll", "/course", "/course/away"}
 
 
+def assist_answer(d, speaker=None):
+    """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it)."""
+    return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker)
+
+
 def _route(c, method, p, q, d, own=None):
     safe = c.safe_who
     named = d.get("who") or q.get("who")
@@ -883,7 +888,7 @@ def _route(c, method, p, q, d, own=None):
         # HA voice assistant (automation “Fooodie – voice assistant” via rest_command.fooodie_post): only from HA itself
         if not c.from_ha:
             raise plan.Error(_("Only for the Home Assistant voice assistant."))
-        return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]))
+        return assist_answer(d)
     if p == "/assist/setup" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         try:
