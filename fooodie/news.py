@@ -15,11 +15,14 @@ _VERSION = re.compile(r"^## (\d+\.\d+\.\d+)(?:\s+[–-]\s+(.*))?$")
 
 
 def _file(language):
-    """-> (path, language actually used)."""
-    if language and language != "en" and re.match(r"^[a-z]{2,3}$", language):
-        p = os.path.join(HERE, "changelog", language + ".md")
-        if os.path.isfile(p):
-            return p, language
+    """-> (path, language actually used). The path is picked from the files that exist, never built from the request."""
+    folder = os.path.join(HERE, "changelog")
+    try:
+        present = {f[:-3]: os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".md")}
+    except OSError:
+        present = {}
+    if language != "en" and language in present:
+        return present[language], language
     return os.path.join(HERE, "CHANGELOG.md"), "en"
 
 
