@@ -383,8 +383,9 @@ CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 _PREPOSITIONS = {"on", "am", "for", "für", "el", "le", "il", "op", "voor", "per", "pour", "para", "the"}
 
 
-def answer(d, fill):
-    """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}"""
+def answer(d, fill, speaker=None):
+    """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}
+    speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself."""
     code = str(d.get("language") or "").lower()[:2]
     if code:
         i18n.apply(code)
@@ -405,7 +406,7 @@ def answer(d, fill):
     try:
         if a not in S.INTENTS:
             raise Error(_("Fooodie can't do that yet."))
-        kind, name = who_speaks(d)
+        kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
         if kind == "read" and a in CHANGE:
@@ -437,9 +438,9 @@ def answer(d, fill):
 
 
 # ---------------------------------------------------------------- Automation in HA anlegen
-def automation(codes):
-    """Configuration of the automation: per intent one sentence trigger with the sentences of all languages."""
-    trigger = []
+def triggers(codes):
+    """Per intent the sentences of all these languages -> {intent: [sentences]} (only intents that have sentences)."""
+    res = {}
     for a in S.INTENTS:
         commands = []
         for c in codes:
@@ -447,7 +448,13 @@ def automation(codes):
                 if x not in commands and not S.check_sentence(x):
                     commands.append(x)
         if commands:
-            trigger.append({"trigger": "conversation", "id": a, "command": commands})
+            res[a] = commands
+    return res
+
+
+def automation(codes):
+    """Configuration of the automation: per intent one sentence trigger with the sentences of all languages."""
+    trigger = [{"trigger": "conversation", "id": a, "command": commands} for a, commands in triggers(codes).items()]
     body = {
         "intent": "{{ trigger.id }}",
         "day": "{{ trigger.slots.day | default('') }}",
@@ -526,6 +533,10 @@ def setup(on=True, ai=True):
     import ha
     if not ha.available():
         raise Error(_("Only possible in the Home Assistant app."))
+    if not on and ha.bridge is not None:
+        ha.bridge.voice(None)
+        _state.update(message=_("Voice assistant switched off."), languages=[])
+        return dict(_state)
     if not on:
         try:
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
@@ -536,8 +547,12 @@ def setup(on=True, ai=True):
         _state.update(message=_("Voice assistant switched off."), languages=[])
         return dict(_state)
     codes = [c for c in languages() if sentences(c)]
-    ha._call("/config/automation/config/" + AUTOMATION, automation(codes))
-    there = _rest_command_there()
+    if ha.bridge is not None:          # integration: sentence triggers inside Home Assistant – no automation, no rest_command
+        ha.bridge.voice(triggers(codes))
+        there = True
+    else:
+        ha._call("/config/automation/config/" + AUTOMATION, automation(codes))
+        there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
     missing = [c for c in languages() if not sentences(c)]

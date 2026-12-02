@@ -97,6 +97,8 @@ class _WS:
 
 
 def _user_load():
+    if ha.bridge is not None:                          # integration: Home Assistant's own user list, in-process
+        return ha.bridge.users()
     ws = _WS(URL)
     try:
         ws.receive()                                   # auth_required
