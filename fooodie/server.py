@@ -84,7 +84,8 @@ PORT = int(os.environ.get("PORT", "8098"))
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
 MAX_REQUEST = 200 * 1024 * 1024      # 8 photos/PDFs of 20 MB each as base64 fit, no more
-REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes")   # what /remember may store per person
+REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
+                "welcome")   # what /remember may store per person
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
