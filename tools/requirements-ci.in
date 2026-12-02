@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Tools for the checks (CI and local). Pinned with hashes in requirements-ci.txt:
+#   python -m uv pip compile --universal --python-version 3.12 --generate-hashes tools/requirements-ci.in -o tools/requirements-ci.txt
+cryptography==50.0.2
+pillow==13.0.0
+ruff==0.16.9
+coverage==7.18.0

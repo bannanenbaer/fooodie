@@ -7,3 +7,5 @@ __pycache__/
 .env
 werkzeuge/offen/
 fooodie/tests/_images_mealie/
+.coverage
+fooodie/coverage.json

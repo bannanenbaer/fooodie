@@ -200,26 +200,30 @@ def remember_call(event):
     return True
 
 
+def _watch_once(url=None):
+    """One connection: subscribe to call_service and remember the cards' nonces until the connection ends (raises)."""
+    ws = _WS(url or URL, timeout=None)
+    try:
+        ws.receive()                                   # auth_required
+        ws.send({"type": "auth", "access_token": ha._token()})
+        if ws.receive().get("type") != "auth_ok":
+            raise PermissionError("HA refused the token")
+        ws.send({"id": 1, "type": "subscribe_events", "event_type": "call_service"})
+        while True:
+            m = ws.receive()
+            if m.get("type") == "event":
+                remember_call(m.get("event"))
+    finally:
+        ws.to()
+
+
 def _watch_loop():
     while True:
-        ws = None
         try:
-            ws = _WS(URL, timeout=None)
-            ws.receive()                                   # auth_required
-            ws.send({"type": "auth", "access_token": ha._token()})
-            if ws.receive().get("type") != "auth_ok":
-                raise PermissionError("HA refused the token")
-            ws.send({"id": 1, "type": "subscribe_events", "event_type": "call_service"})
-            while True:
-                m = ws.receive()
-                if m.get("type") == "event":
-                    remember_call(m.get("event"))
+            _watch_once()
         except Exception as e:  # noqa: BLE001 – reconnect after a pause (HA restart, network)
             print("Device confirmation: HA event stream interrupted (%s) – reconnecting" % e, flush=True)
             time.sleep(10)
-        finally:
-            if ws:
-                ws.to()
 
 
 def start_watching():
