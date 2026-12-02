@@ -4,6 +4,7 @@
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17396/badge)](https://www.bestpractices.dev/projects/17396)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bannanenbaer/fooodie/badge)](https://scorecard.dev/viewer/?uri=github.com/bannanenbaer/fooodie)
+[![REUSE status](https://api.reuse.software/badge/github.com/bannanenbaer/fooodie)](https://api.reuse.software/info/github.com/bannanenbaer/fooodie)
 
 A Home Assistant app (add-on) for planning the family's meals together: import recipes, plan the week, let everyone vote,
 cook step by step and fill the shopping list – all inside Home Assistant.
