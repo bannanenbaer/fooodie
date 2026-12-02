@@ -153,7 +153,7 @@ class Variety(unittest.TestCase):
             db.run("DELETE FROM suggestions")
             info = plan.ai_plan(B, mo.isoformat(), 14, rnd=random.Random(seed), do_search=False)
             days = sorted(plan._date(t["date"]) for t in info["days"] if plan.dish_kind(db.recipe(t["recipe_id"])) == "Burger/Sandwich")
-            for a, b in zip(days, days[1:]):
+            for a, b in zip(days, days[1:], strict=False):
                 self.assertGreaterEqual((b - a).days, 7, "seed %d" % seed)
 
     def test_before_recently_eaten_comes_not(self):

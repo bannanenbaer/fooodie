@@ -99,7 +99,7 @@ def days_limit(days, default=7):
     try:
         n = int(days if days not in (None, "") else default)
     except (TypeError, ValueError):
-        raise Error(_('Days must be a number.'))
+        raise Error(_('Days must be a number.')) from None
     return max(1, min(MAX_DAYS, n))
 
 
@@ -519,7 +519,7 @@ def variety(sequence):
     """sequence: [(date, recipe_dict|None)] in the order of the days -> hints."""
     hints = []
     eo = [(d, classification(r) if r else None, r) for d, r in sequence]
-    for (d1, a, r1), (d2, b, r2) in zip(eo, eo[1:]):
+    for (d1, a, _r1), (d2, b, _r2) in zip(eo, eo[1:], strict=False):
         if (_date(d2) - _date(d1)).days != 1:
             continue
         for reason in _conflict(a, b):
@@ -537,7 +537,7 @@ def plan_info(pid):
     p["approvals"] = [f["who"] for f in db.all("SELECT who FROM approvals WHERE plan_id=? ORDER BY ts", pid) if f["who"] in W]
     p["approved"] = p["kind"] == "ai" or len(p["approvals"]) > len(W) / 2
     p["missing"] = [w for w in W if w not in p["approvals"]] if p["kind"] == "manual" else []
-    p["days"] = [dict(date=v["date"], recipe_id=v["recipe_id"], suggestion_id=v["id"]) for v in
+    p["days"] = [{"date": v["date"], "recipe_id": v["recipe_id"], "suggestion_id": v["id"]} for v in
                  db.all("SELECT * FROM suggestions WHERE plan_id=? ORDER BY date", pid)]
     return p
 
@@ -867,7 +867,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                        "fish": bool(fish_fr and _date(d).weekday() == 4)} for d in free]
             searched = SEARCH(who, _iso(start), days, needed) if needed else []
             if free:
-                hints = [{"days": free, "text": _("Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in free)}]
+                hints = [{"days": free, "text": _("Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few "
+                                                  "minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in free)}]
         else:
             search(0, False, skip=True)
             hints = variety([(d, db.recipe(choice[d])) for d in empty if choice.get(d)])

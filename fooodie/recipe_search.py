@@ -67,7 +67,8 @@ def ideas(b, n=4):
         wish.append(_('not with %s as the main ingredient') % _(' or ').join(b["without"]))
     try:
         a, _x = ai.question_json(
-            _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: {"dishes": ["..."]}') % (
+            _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
+              '{"dishes": ["..."]}') % (
                 n, "; ".join(wish), "; ".join(title[:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
     except Exception:  # noqa: BLE001
