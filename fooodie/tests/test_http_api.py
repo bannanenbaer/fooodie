@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="fooodie_http_")
         cls._patches = [mock.patch.object(recipe_import, "IMAGES", os.path.join(cls.tmp, "images")),
                         mock.patch.object(preferences, "KEY", os.path.join(cls.tmp, "preferences.key")),
-                        mock.patch.object(server, "UPLOADS", os.path.join(cls.tmp, "uploads"))]
+                        mock.patch.object(server.api, "UPLOADS", os.path.join(cls.tmp, "uploads"))]
         for p in cls._patches:
             p.start()
         cls.srv = server.ThreadingHTTPServer((LOCAL, 0), server.Handler)
@@ -88,7 +88,7 @@ class Base(unittest.TestCase):
         p = mock.patch.dict(os.environ, env)
         p.start()
         self.addCleanup(p.stop)
-        self.addCleanup(self.server._round.update, active=False)
+        self.addCleanup(self.server.api._round.update, active=False)
         shutil.rmtree(os.path.join(self.tmp, "images"), ignore_errors=True)
         pantry.setup()
         ha = mock.patch("ha.available", return_value=False)
@@ -329,7 +329,7 @@ class Settings(Base):
 
     def test_languages(self):
         with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value={"language": "fr"}), \
-                mock.patch.dict(self.server._ha_language_cache, {"ts": 0}):
+                mock.patch.dict(self.server.api._ha_language_cache, {"ts": 0}):
             v = self.call("/api/languages")[1]
         self.assertEqual(v["ha"], "fr")
         self.assertIn("fr", v["present"])
@@ -486,7 +486,7 @@ class Recipes(Base):
         self.assertTrue(self.call("/api/image64/%d" % rid)[1]["image"].startswith("data:image/jpeg;base64,"))
         with mock.patch("recipe_import.image_load", return_value=jpeg()):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"url": "https://img.example/a.jpg"})[0], 200)
-        with mock.patch.object(self.server, "MAX_FILE", 10):
+        with mock.patch.object(self.server.api, "MAX_FILE", 10):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(jpeg()).decode()})[0], 400)
 
     def test_ai_image_translate_reimport(self):
@@ -503,7 +503,7 @@ class Recipes(Base):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/translate" % rid, {"target": "en"})[1], {"title": "Lentils"})
         with mock.patch("recipe_translate.translate", side_effect=recipe_translate.Error("no")):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/translate" % rid, {"target": "en"})[0], 400)
-        with mock.patch.object(self.server, "_imports") as q:
+        with mock.patch.object(self.server.api, "_imports") as q:
             v = self.as_device(A, "/api/recipe/%d/new_import" % rid, {})[1]
         self.assertTrue(q.put.called)
         self.assertIn("job", v)
@@ -539,7 +539,7 @@ class Recipes(Base):
 
 class Imports(Base):
     def test_import_link_text_files(self):
-        q = mock.patch.object(self.server, "_imports")
+        q = mock.patch.object(self.server.api, "_imports")
         q.start()
         self.addCleanup(q.stop)
         self.assertEqual(self.as_device(A, "/api/import", {"url": "kein link"})[0], 400)
@@ -562,11 +562,11 @@ class Imports(Base):
         self.assertEqual(self.call("/api/import/999")[1], {"status": "unknown"})
 
     def test_uploads_full(self):
-        with mock.patch.object(self.server, "_uploads_size", return_value=400 * 1024 * 1024):
+        with mock.patch.object(self.server.api, "_uploads_size", return_value=400 * 1024 * 1024):
             self.assertEqual(self.as_device(A, "/api/import", {"files": [{"data": "eA=="}]})[0], 400)
 
     def test_batch(self):
-        q = mock.patch.object(self.server, "_imports")
+        q = mock.patch.object(self.server.api, "_imports")
         q.start()
         self.addCleanup(q.stop)
         self.recipe("Da", source="https://www.example.org/da")
@@ -697,7 +697,7 @@ class Shopping(Base):
         self.assertIsInstance(self.call("/api/shopping/descriptions")[1], dict)
 
     def test_preview_limit(self):
-        with mock.patch.dict(self.server._previews, {str(i): {"done": False} for i in range(3)}):
+        with mock.patch.dict(self.server.api._previews, {str(i): {"done": False} for i in range(3)}):
             self.assertEqual(self.as_device(A, "/api/shopping/preview", {"days": 1})[0], 400)
 
     def test_pantry_and_print(self):
@@ -721,17 +721,17 @@ class Scanner(Base):
         with mock.patch("scanner.detect", return_value={"ean": "x", "text": "Butter", "ingredient": "butter", "known": True}), \
                 mock.patch("scanner.duplicate", return_value=False), mock.patch("ha.available", return_value=True), \
                 mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.call_service") as cs, \
-                mock.patch.object(self.server, "_open_shopping_list", return_value=[]), mock.patch.object(self.server, "_resort"):
+                mock.patch.object(self.server.api, "_open_shopping_list", return_value=[]), mock.patch.object(self.server.api, "_resort"):
             self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["on_list"])
             self.assertEqual(cs.call_args[0][:2], ("todo", "add_item"))
-            with mock.patch.object(self.server, "_open_shopping_list", return_value=["Butter"]):
+            with mock.patch.object(self.server.api, "_open_shopping_list", return_value=["Butter"]):
                 self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["already_on_it"])
         self.assertIn("unknown", self.call("/api/products/unknown")[1])
         with mock.patch("scanner.set_name", side_effect=ValueError("no")):
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
         with mock.patch("scanner.set_name", return_value={"old": "4006", "new": "Hafermilch"}), \
                 mock.patch("ha.available", return_value=True), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
-                mock.patch.object(self.server, "_open_shopping_list", return_value=["4006"]), mock.patch("ha.shopping_list_new") as new:
+                mock.patch.object(self.server.api, "_open_shopping_list", return_value=["4006"]), mock.patch("ha.shopping_list_new") as new:
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "4006", "name": "Hafermilch"})[1]["text"], "Hafermilch")
         new.assert_called_once()
         self.assertIn("Brot", new.call_args[0][1](["4006", "Brot"])["items"])
@@ -750,7 +750,7 @@ class Scanner(Base):
         with mock.patch("pantry.use_up", return_value="milch"), mock.patch("pantry.low", return_value=True):
             self.assertEqual(self.as_device(A, "/api/stock/out", {"id": 1})[1], {"ingredient": "milch", "refilled": False})
         with mock.patch("pantry.min_set"), mock.patch("pantry.low", return_value=True), \
-                mock.patch.object(self.server, "shopping_fill", return_value={"ok": True}):
+                mock.patch.object(self.server.api, "shopping_fill", return_value={"ok": True}):
             self.assertEqual(self.as_device(A, "/api/min", {"ingredient": "milch", "amount": 2})[1], {"ok": True, "refilled": True})
         with mock.patch("pantry.cooked", return_value={"ok": True}), mock.patch("pantry.low", return_value=False):
             self.assertEqual(self.as_device(A, "/api/cooked", {"date": day_in(0)})[1], {"ok": True, "refilled": False})
