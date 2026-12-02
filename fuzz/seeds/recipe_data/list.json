@@ -1,0 +1,1 @@
+[{"@type":"ItemList","itemListElement":[{"mainEntity":{"@type":"Recipe","name":["A",{"text":"B"}],"ingredients":["1 Ei",3,null,{"name":"Mehl"}],"recipeInstructions":"Rühren.<br>Backen.","cookTime":"PT45M","recipeYield":12}}]}]
