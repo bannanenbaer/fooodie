@@ -1,0 +1,257 @@
+"""Vorratsregal: Produkte per Strichcode einbuchen (mit Ablaufdatum), verbrauchen, Mindestbestand, bald ablaufend.
+
+Mengen im Bestand stehen in Grundeinheiten (g, ml oder stk), zugeordnet einer Zutat aus dem Katalog
+(„Weihenstephan H-Milch 3,5 %“ -> milch), damit Rezepte, Einkaufsliste und Plan damit rechnen können.
+Produktdaten kommen von Open Food Facts (nur der Strichcode wird abgefragt) und werden gemerkt.
+"""
+import datetime as dt
+import json
+import re
+import time
+import urllib.request
+
+import plan
+import db as db
+import ingredients
+from i18n import _
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS produkte (
+  ean TEXT PRIMARY KEY, name TEXT, brand TEXT, ingredient TEXT, amount REAL, unit TEXT, shelf_life_days INTEGER, ts REAL
+);
+CREATE TABLE IF NOT EXISTS bestand (
+  id INTEGER PRIMARY KEY, ingredient TEXT NOT NULL, ean TEXT, name TEXT, amount REAL, unit TEXT, expiry TEXT, ts REAL, who TEXT
+);
+CREATE TABLE IF NOT EXISTS min (ingredient TEXT PRIMARY KEY, amount REAL, unit TEXT);
+CREATE TABLE IF NOT EXISTS cooked (date TEXT PRIMARY KEY, recipe_id INTEGER, ts REAL);
+"""
+SHELF_LIFE = {"Obst & Gemüse": 6, "Brot & Backwaren": 4, "Kühlregal": 10, "Fleisch & Fisch": 3, "Nudeln, Reis & Konserven": 365,
+           "Backen & Gewürze": 365, "Getränke": 180, "Tiefkühl": 180, "Drogerie & Haushalt": 730, "Sonstiges": 30}
+SOON_DAYS = 3
+OFF = "https://world.openfoodfacts.org/api/v2/product/%s.json?fields=product_name,product_name_de,brands,quantity,product_quantity,product_quantity_unit,categories_tags"
+
+
+def setup():
+    db.con().executescript(SCHEMA)
+
+
+def _today():
+    return plan.today()
+
+
+def _ingredient_by(text):
+    t = ingredients.split(text)
+    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or (text or "").strip().lower())
+
+
+def _amount_off(text):
+    """„500 g“, „1,5 l“, „6 x 0,33 l“ -> (menge, einheit) in g/ml/stk."""
+    t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts liefert mal sehr lange Angaben
+    m = re.search(r"(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
+    factor = 1
+    if m:
+        factor, t = float(m.group(1)), "%s %s" % (m.group(2), m.group(3))
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
+    if not m:
+        return 1.0, "stk"
+    number, e = float(m.group(1)) * factor, m.group(2)
+    return {"kg": (number * 1000, "g"), "g": (number, "g"), "l": (number * 1000, "ml"), "cl": (number * 10, "ml"), "ml": (number, "ml")}[e]
+
+
+def product(ean):
+    """Bekanntes Produkt oder Vorschlag aus Open Food Facts. -> dict mit name, zutat, menge, einheit, haltbar_tage."""
+    ean = re.sub(r"\D", "", str(ean or ""))
+    if len(ean) < 8:
+        raise plan.Error(_('Not a valid barcode.'))
+    p = db.one("SELECT * FROM produkte WHERE ean=?", ean)
+    if p:
+        p["known"] = True
+        return p
+    name, brand, amount, unit, source = "", "", 1.0, "stk", None
+    try:
+        req = urllib.request.Request(OFF % ean, headers={"User-Agent": _('fooodie/1.3 (Home Assistant app)')})
+        with urllib.request.urlopen(req, timeout=12) as r:
+            d = json.loads(r.read().decode())
+        if d.get("status") == 1:
+            pr = d.get("product") or {}
+            name = (pr.get("product_name_de") or pr.get("product_name") or "").strip()
+            brand = (pr.get("brands") or "").split(",")[0].strip()
+            if pr.get("product_quantity") and pr.get("product_quantity_unit") in ("g", "ml"):
+                amount, unit = float(pr["product_quantity"]), pr["product_quantity_unit"]
+            else:
+                amount, unit = _amount_off(pr.get("quantity"))
+            source = "openfoodfacts"
+    except Exception:  # noqa: BLE001 – ohne Netz: von Hand eingeben
+        pass
+    ingredient = _ingredient_by(name) if name else ""
+    dept = ingredients.section(ingredient) or "Sonstiges"
+    return {"ean": ean, "name": name, "brand": brand, "ingredient": ingredient, "amount": amount, "unit": unit,
+            "shelf_life_days": SHELF_LIFE.get(dept, 30), "known": False, "source": source}
+
+
+def check_in(d, who):
+    """d: ean?, name, zutat, menge, einheit, ablauf (YYYY-MM-DD), anzahl. Merkt Produkt und Haltbarkeit."""
+    plan.check_who(who)
+    name = str(d.get("name") or "").strip()[:120]
+    ingredient = (str(d.get("ingredient") or "").strip().lower() or _ingredient_by(name))[:80]
+    if not ingredient:
+        raise plan.Error(_('Please say what it is.'))
+    amount, unit = _amount_check(d.get("amount") or 1), d.get("unit") or "stk"
+    if unit not in ("g", "ml", "stk"):
+        raise plan.Error(_('Unit must be g, ml or stk.'))
+    expiry = d.get("expiry") or None
+    if expiry:
+        dt.date.fromisoformat(expiry)
+    count = max(1, min(int(d.get("count") or 1), 24))
+    ean = re.sub(r"\D", "", str(d.get("ean") or "")) or None
+    for _x in range(count):
+        db.run("INSERT INTO bestand (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
+              ingredient, ean, name or ingredient, amount, unit, expiry, time.time(), who)
+    if ean:
+        shelf_life = (dt.date.fromisoformat(expiry) - _today()).days if expiry else None
+        old = db.one("SELECT shelf_life_days FROM produkte WHERE ean=?", ean)
+        db.run("INSERT OR REPLACE INTO produkte (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",
+              ean[:20], name, str(d.get("brand") or "")[:80], ingredient, amount, unit,
+              shelf_life if shelf_life and shelf_life > 0 else (old or {}).get("shelf_life_days"), time.time())
+    return {"ingredient": ingredient, "count": count}
+
+
+def use_up(who, id=None, ean=None, ingredient=None, amount=None):
+    """Eine Packung (älteste zuerst) oder eine Teilmenge austragen. -> betroffene Zutat."""
+    plan.check_who(who)
+    if id:
+        rows = db.all("SELECT * FROM bestand WHERE id=?", int(id))
+    elif ean:
+        rows = db.all("SELECT * FROM bestand WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
+    else:
+        rows = db.all("SELECT * FROM bestand WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
+    if not rows:
+        raise plan.Error(_('None of it is in the pantry.'))
+    r = rows[0]
+    if amount and float(amount) < r["amount"]:
+        db.run("UPDATE bestand SET amount=? WHERE id=?", r["amount"] - float(amount), r["id"])
+    else:
+        db.run("DELETE FROM bestand WHERE id=?", r["id"])
+    return r["ingredient"]
+
+
+def deduct(ingredient_list):
+    """Rezeptzutaten (Texte) vom Bestand abziehen, älteste Packung zuerst. Nur passende Einheiten."""
+    deducted = []
+    for text in ingredient_list:
+        for z in ingredients.split(text):
+            dim, value = ingredients._in_base(z)
+            if dim is None or value is None:
+                continue
+            unit = "stk" if dim.startswith("stk") else dim
+            rest = value
+            for r in db.all("SELECT * FROM bestand WHERE ingredient=? AND unit=? ORDER BY COALESCE(expiry,'9999'), id", z["name"], unit):
+                if rest <= 0:
+                    break
+                take = min(rest, r["amount"])
+                if take >= r["amount"] - 1e-6:
+                    db.run("DELETE FROM bestand WHERE id=?", r["id"])
+                else:
+                    db.run("UPDATE bestand SET amount=? WHERE id=?", r["amount"] - take, r["id"])
+                rest -= take
+            if rest < value:
+                deducted.append(z["display"])
+    return deducted
+
+
+def cooked(date, who):
+    plan.check_who(who)
+    if db.one("SELECT 1 FROM cooked WHERE date=?", date):
+        raise plan.Error(_('This day is already marked as cooked.'))
+    rid = plan.winner_recipe(date)
+    if not rid:
+        raise plan.Error(_('No dish is fixed for this day.'))
+    r = db.recipe(rid)
+    away = deduct(r["ingredients"])
+    db.run("INSERT INTO cooked VALUES (?,?,?)", date, rid, time.time())
+    return {"deducted": away}
+
+
+def sums():
+    """zutat -> {menge, einheit} (nur gleiche Einheit wird addiert, sonst die häufigste)."""
+    s = {}
+    for r in db.all("SELECT ingredient, unit, SUM(amount) m FROM bestand GROUP BY ingredient, unit"):
+        if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
+            s[r["ingredient"]] = {"amount": r["m"], "unit": r["unit"]}
+    return s
+
+
+def low():
+    """Zutaten unter Mindestbestand -> [{zutat, fehlt, einheit}]."""
+    s = sums()
+    res = []
+    for m in db.all("SELECT * FROM min"):
+        has = s.get(m["ingredient"], {}).get("amount", 0) if s.get(m["ingredient"], {}).get("unit", m["unit"]) == m["unit"] else 0
+        if has < m["amount"]:
+            res.append({"ingredient": m["ingredient"], "missing": m["amount"] - has, "unit": m["unit"]})
+    return res
+
+
+def soon_expiring(days=SOON_DAYS):
+    limit = (_today() + dt.timedelta(days=days)).isoformat()
+    return db.all("SELECT * FROM bestand WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
+
+
+def min_setzen(ingredient, amount, unit, who):
+    plan.check_who(who)
+    ingredient = str(ingredient or "").lower().strip()[:80]
+    if unit not in (None, "", "g", "ml", "stk"):
+        raise plan.Error(_('Unit must be g, ml or stk.'))
+    if not amount or _amount_check(amount) <= 0:
+        db.run("DELETE FROM min WHERE ingredient=?", ingredient)
+    else:
+        db.run("INSERT OR REPLACE INTO min VALUES (?,?,?)", ingredient, _amount_check(amount), unit or "stk")
+
+
+def _amount_check(x):
+    """Endliche Zahl zwischen 0 und 1 000 000 (keine „inf“, kein „nan“)."""
+    import math
+    try:
+        m = float(x)
+    except (TypeError, ValueError):
+        raise plan.Error(_('Quantity must be a number.'))
+    if not math.isfinite(m) or m < 0 or m > 1_000_000:
+        raise plan.Error(_('Quantity must be between 0 and 1,000,000.'))
+    return m
+
+
+def overview():
+    today = _today()
+    m = {r["ingredient"]: r for r in db.all("SELECT * FROM min")}
+    s = sums()
+    groups = {}
+    for r in db.all("SELECT * FROM bestand ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
+        g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"], "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None, r["ingredient"]),
+                                            "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
+        if r["expiry"]:
+            r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
+        g["packages"].append(r)
+    for z, mm in m.items():
+        groups.setdefault(z, {"ingredient": z, "display": ingredients._display(z if ingredients.entry(z) else None, z), "packages": [],
+                               "section": ingredients.section(z) or "Sonstiges"})
+    row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
+    items = []
+    for g in groups.values():
+        g["total"] = s.get(g["ingredient"])
+        g["min"] = m.get(g["ingredient"])
+        g["low"] = bool(g["min"]) and (not g["total"] or (g["total"]["unit"] == g["min"]["unit"] and g["total"]["amount"] < g["min"]["amount"]))
+        days = [p["days"] for p in g["packages"] if p.get("days") is not None]
+        g["earliest"] = min(days) if days else None
+        items.append(g)
+    items.sort(key=lambda g: (row.get(g["section"], 99), g["display"].lower()))
+    return {"pantry": items, "soon": [dict(r, days=(dt.date.fromisoformat(r["expiry"]) - today).days) for r in soon_expiring()],
+            "low": low(), "cooked": [r["date"] for r in db.all("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
+
+
+def recipes_for(ingredient):
+    """Eigene Rezepte, die diese Zutat verwenden (für „läuft bald ab“)."""
+    res = []
+    for r in db.all("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
+        if any(t["name"] == ingredient for z in json.loads(r["ingredients"] or "[]") for t in ingredients.split(z)):
+            res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
+    return res

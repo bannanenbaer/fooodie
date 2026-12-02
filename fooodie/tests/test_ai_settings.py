@@ -1,0 +1,145 @@
+"""Settings: keys never leave the app, AI providers as a list (order = order asked), AI from HA, own image server."""
+import base64
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+
+import providers  # noqa: E402
+import image_ai  # noqa: E402
+import settings  # noqa: E402
+import ai  # noqa: E402
+
+
+class Providers(unittest.TestCase):
+    def setUp(self):
+        self.old = dict(settings._values)
+        settings._values.clear()
+
+    def tearDown(self):
+        settings._values.clear()
+        settings._values.update(self.old)
+
+    def test_key_leave_the_app_not(self):
+        settings._values["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-geheim", "model": "gpt-4.1-mini"}]
+        a = settings.all()
+        self.assertNotIn("sk-geheim", json.dumps(a))
+        self.assertEqual(a["values"]["ai_providers"][0]["is_set"], True)
+        f = next(x for x in a["fields"] if x["key"] == "ai_providers")
+        self.assertIn("openai", f["kinds"])
+
+    def test_empty_key_stays(self):
+        settings._values["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
+        new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "kompatibel", "url": "http://lm:1234/v1", "model": "qwen"}])
+        self.assertEqual(new[0]["key"], "sk-alt")
+        self.assertEqual(new[0]["model"], "claude-haiku-5-5")
+        self.assertEqual(new[1]["url"], "http://lm:1234/v1")
+        with self.assertRaises(ValueError):
+            settings._check("ai_providers", [{"kind": "openai"}])                  # OpenAI ohne Schlüssel
+        with self.assertRaises(ValueError):
+            settings._check("ai_providers", [{"kind": "ollama", "url": "ftp://x"}])
+
+    def test_old_fields_become_shopped(self):
+        settings._values.update(ollama_url="http://nas:11434", ollama_model="gemma3:4b", gemini_key="AIza-x")
+        self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini"])
+        settings._values["ai_providers"] = []            # alle bewusst entfernt: bleibt leer
+        self.assertEqual(providers.items(), [])
+
+    def test_order_and_kinds(self):
+        settings._values["ai_providers"] = [
+            {"id": "1", "kind": "openai", "key": "sk-1", "model": "gpt-4.1-mini"},
+            {"id": "2", "kind": "kompatibel", "url": "http://lm:1234/v1", "model": "qwen", "key": ""}]
+        calls = []
+
+        def post(url, data, header=None, timeout=0):
+            calls.append((url, header))
+            if "openai.com" in url:
+                raise RuntimeError("HTTP 429")
+            return {"choices": [{"message": {"content": '{"ok": true}'}}]}
+        with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}), mock.patch.object(providers, "_post", side_effect=post):
+            self.assertEqual(ai.question_json("x"), ({"ok": True}, "kompatibel"))
+        self.assertEqual(calls[0][1]["Authorization"], "Bearer sk-1")
+        self.assertEqual(calls[1][0], "http://lm:1234/v1/chat/completions")
+        self.assertEqual(calls[1][1], {})
+
+    def test_claude(self):
+        settings._values["ai_providers"] = [{"id": "c", "kind": "claude", "key": "sk-test", "model": "claude-haiku-5-5"}]
+        answer = {"content": [{"type": "text", "text": '```json\n{"ok": true}\n```'}]}
+        with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}), mock.patch.object(providers, "_post", return_value=answer) as post:
+            self.assertEqual(ai.question_json("x"), ({"ok": True}, "claude"))
+            self.assertEqual(post.call_args[0][2]["x-api-key"], "sk-test")
+
+    def test_without_everything_clear_message(self):
+        with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}):
+            with self.assertRaises(RuntimeError):
+                ai.question_json("x")
+
+    def test_urgent_asks_ha_first(self):
+        settings._values["ai_providers"] = [{"id": "o", "kind": "ollama", "url": "http://nas:11434", "model": "gemma3:4b"}]
+        ai._gemini.update(pause_until=0.0, count=0)
+        with mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.google"}), mock.patch.object(ai, "GEMINI_GAP", 0):
+            with mock.patch("ai.ha_gemini_json", return_value={"ok": 1}), mock.patch.object(providers, "question") as f:
+                self.assertEqual(ai.question_json("x", urgent=True), ({"ok": 1}, "ha"))
+                f.assert_not_called()
+            with mock.patch("ai.ha_gemini_json") as g, mock.patch.object(providers, "question", return_value={"ok": 2}):
+                self.assertEqual(ai.question_json("x"), ({"ok": 2}, "ollama"))
+                g.assert_not_called()
+
+    def test_ai_off_ha(self):
+        with mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.claude"}), \
+                mock.patch("ha.available", return_value=True), \
+                mock.patch("ha.call_service", return_value={"service_response": {"data": {"ok": 1}}}) as d, \
+                mock.patch.object(ai, "GEMINI_GAP", 0):
+            self.assertEqual(ai.question_json("x"), ({"ok": 1}, "ha"))
+            self.assertEqual(d.call_args[0][2]["entity_id"], "ai_task.claude")
+
+
+class OwnImageServer(unittest.TestCase):
+    def setUp(self):
+        image_ai._counter.update(day="", n=0)
+
+    def _with_(self, kind, answer):
+        class A:
+            def __enter__(s):
+                return s
+
+            def __exit__(s, *a):
+                return False
+
+            def read(s):
+                return json.dumps(answer).encode()
+        seen = {}
+
+        def open(req, timeout=0):
+            seen["url"], seen["data"] = req.full_url, json.loads(req.data)
+            return A()
+        with mock.patch.dict(os.environ, {"AI_IMAGES": "custom", "IMAGE_SERVER": "http://pc:7860", "IMAGE_SERVER_KIND": kind}), \
+                mock.patch("urllib.request.urlopen", side_effect=open):
+            return image_ai.generate({"title": "Linsensuppe"}), seen
+
+    def test_automatic1111(self):
+        b = base64.b64encode(b"BILD").decode()
+        (raw, away), g = self._with_("a1111", {"images": [b]})
+        self.assertEqual((raw, away), (b"BILD", "custom"))
+        self.assertEqual(g["url"], "http://pc:7860/sdapi/v1/txt2img")
+
+    def test_fooocus(self):
+        b = base64.b64encode(b"FOO").decode()
+        (raw, _), g = self._with_("fooocus", [{"base64": b}])
+        self.assertEqual(raw, b"FOO")
+        self.assertEqual(g["url"], "http://pc:7860/v1/generation/text-to-image")
+        self.assertTrue(g["data"]["require_base64"])
+
+    def test_without_server_none_pollinations_at_own_choice(self):
+        with mock.patch.dict(os.environ, {"AI_IMAGES": "custom", "IMAGE_SERVER": ""}), mock.patch.object(image_ai, "_pollinations") as p:
+            with self.assertRaises(image_ai.Error):
+                image_ai.generate({"title": "X"})
+            p.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

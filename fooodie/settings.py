@@ -1,0 +1,235 @@
+"""Einstellungen der App an einer Stelle: Liste mit Typ, Standard und Beschriftung.
+
+Die gleichen Schlüssel stehen in config.yaml (HA-Konfiguration der App). Admins können sie auch in „Fooodie“ ändern –
+dann schreibt die App sie über den Supervisor zurück (bleibt nach Neustart) und übernimmt sie sofort (ohne Neustart).
+"""
+import json
+import os
+import urllib.request
+from i18n import _
+
+OPTIONS = os.environ.get("FOOODIE_OPTIONS", "/data/options.json")
+DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+# (Schlüssel, Typ, Standard, Gruppe, Beschriftung, Auswahl/Grenzen, Umgebungsvariable für den alten Code)
+LIST = [
+    ("language", "choice", "auto", "Language", 'Language', ["auto", "en", "de", "es", "fr", "nl", "it"], None),
+    ("voters", "people", [], "People", 'May plan and vote', None, "WAEHLER"),
+    ("only_read", "people", [], "People", 'May only view', None, "ONLY_READ"),
+    ("only_listed_users", "bool", False, "People", 'Everyone else sees “No access”', None, "ONLY_LISTED_USERS"),
+    ("admins", "people", [], "People", '📌 May decide (fix dishes without a vote, clear days)', None, "ADMINS"),
+    ("days", "number", 7, 'Planning', 'Days in the plan (default)', (1, 14), "FOOODIE_DAYS"),
+    ("max_meat_days", "number", 7, 'Planning', 'At most this many meat days per week (AI plan)', (0, 7), None),
+    ("meat_not_in_a_row", "bool", True, 'Planning', 'No meat twice in a row', None, None),
+    ("side_not_in_a_row", "bool", True, 'Planning', 'Not the same side dish twice in a row', None, None),
+    ("fish_friday", "bool", False, 'Planning', 'Fish on Fridays (if there are fish recipes)', None, None),
+    ("veggie_day", "choice", "none", 'Planning', 'Vegetarian day', ["none"] + DAYS, None),
+    ("repeat_after_days", "number", 28, 'Planning', 'Same recipe again at the earliest after this many days (AI plan)', (0, 120), None),
+    ("same_kind_gap", "number", 7, 'Planning', 'Same kind of dish (burger, soup, curry …) again at the earliest after this many days', (0, 28), None),
+    ("only_main_dishes", "bool", True, 'Planning', 'AI plan only with main dishes (no cakes, desserts, sides)', None, None),
+    ("weekday_effort", "choice", "medium", 'Planning', 'Mon–Fri at most this much effort (AI plan)', ["simple", "medium", "any"], None),
+    ("weekday_cost", "choice", "medium", 'Planning', 'Mon–Fri at most this expensive (AI plan)', ["cheap", "medium", "any"], None),
+    ("recipes_search", "bool", True, 'Import', 'No matching recipe: search the web and import the best-rated one', None, None),
+    ("entscheidung", "choice", "majority", 'Voting', 'A dish is decided when …', ["majority", "all"], None),
+    ("draw_days_before", "number", 1, 'Voting', 'Without a decision, draw lots this many days before', (0, 7), None),
+    ("vote_remind", "bool", True, 'Reminders', 'Remind about open votes', None, None),
+    ("vote_time", "clock", "18:00", 'Reminders', "… at", None, None),
+    ("thaw_remind", "bool", True, 'Reminders', 'Remind in the evening to thaw (meat/fish the next day)', None, None),
+    ("thaw_time", "clock", "19:00", 'Reminders', "… at", None, None),
+    ("shopping_check", "bool", True, 'Reminders', "Notify when something for the next day hasn't been bought yet", None, None),
+    ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
+    ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
+    ("none_shopping_days", "days", ["So"], 'Shopping', 'Shopping is not possible on these days', None, None),
+    ("benachrichtigen", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
+    ("print_script", "text", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', None, "FOOODIE_PRINT_SCRIPT"),
+    ("tv_cast", "text", "", 'Planning', 'TV for the planning round (media player, optional)', None, "FOOODIE_TV_CAST"),
+    ("tv_einschalten", "text", "", 'Planning', 'Switch the TV on with (entity, optional)', None, "FOOODIE_TV_ON"),
+    ("pantry", "bool", False, 'Shopping', 'Show pantry (stock, scanning, minimum stock)', None, "FOOODIE_PANTRY"),
+    ("home_network_write", "choice", "only_with_key", 'Storage & security', 'Changes from the home network (without HA)', ["all", "only_with_key"], None),
+    ("nas_folder", "speicherort", "", "Storage & security", 'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
+    ("nas_mode", "choice", "if_full", "Storage & security", 'Move pictures there', ["never", "if_full", "always"], "FOOODIE_NAS_MODE"),
+    ("nas_from_mb", "number", 1024, "Storage & security", '“when full” = less than this many MB free', (100, 100000), "FOOODIE_NAS_FROM_MB"),
+    ("ai_ha", "ha_ai", "", "AI", 'AI from Home Assistant (uses the keys stored in HA – Fooodie never sees them)', None, "AI_HA_ENTITY"),
+    ("ai_providers", "providers", [], "AI", 'More AI providers (asked in this order)', None, None),
+    ("voice_assistant", "choice", "off", "Language", 'Voice assistant (Assist): “What\'s for dinner today?”, cooking step by step, shopping list',
+     ["off", "on"], None),
+    ("ai_images", "choice", "auto", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations", "off"], "AI_IMAGES"),
+    ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://192.168.1.20:7860', None, "IMAGE_SERVER"),
+    ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
+]
+_values = {}
+
+
+def _set_env(key, value):
+    e = next((x[6] for x in LIST if x[0] == key), None)
+    if not e:
+        return
+    if isinstance(value, bool):
+        os.environ[e] = "true" if value else "false"
+    elif isinstance(value, list):
+        os.environ[e] = ",".join(value)
+    else:
+        os.environ[e] = str(value)
+
+
+def load():
+    """Beim Start: die Einstellungen der App lesen (eigene Datei; beim ersten Mal aus der HA-App-Konfiguration übernommen)."""
+    import options
+    _values.clear()
+    _values.update(options.read(OPTIONS))
+
+
+def value(key):
+    if key in _values and _values[key] not in (None, ""):
+        return _values[key]
+    return next(x[2] for x in LIST if x[0] == key)
+
+
+def _phones():
+    """notify services of the HA companion app (mobile_app_…) -> [[service, label]]"""
+    import ha
+    if not ha.available():
+        return []
+    for d in ha._call("/services", timeout=10) or []:
+        if d.get("domain") == "notify":
+            return [[n, n.replace("mobile_app_", "").replace("_", " ").strip().title()]
+                    for n in sorted(d.get("services") or {}) if n.startswith("mobile_app_")]
+    return []
+
+
+def _ha_ai():
+    """AI task entities in HA (Google, OpenAI, Claude, Ollama … integrations) -> [[entity_id, name]]"""
+    import ha
+    if not ha.available():
+        return []
+    return [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
+            for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("ai_task.")]
+
+
+def _storage_places():
+    """network storage mounted in HA with usage “Share” appears under /share/<name>"""
+    try:
+        return [["/share/%s/fooodie" % n, n] for n in sorted(os.listdir("/share"))
+                if not n.startswith(".") and os.path.isdir(os.path.join("/share", n))]
+    except OSError:
+        return []
+
+
+def _ollama_models():
+    import urllib.request
+    url = (os.environ.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
+    if not url:
+        return []
+    try:
+        with urllib.request.urlopen(url + "/api/tags", timeout=4) as r:
+            return [[m["name"], m["name"]] for m in json.loads(r.read().decode()).get("models") or []]
+    except Exception:  # noqa: BLE001 – Ollama not reachable: free text
+        return []
+
+
+def _todo_lists():
+    """To-do lists in HA (shopping list, Bring!, Todoist, Mealie …) -> [[entity_id, name]]"""
+    import ha
+    if not ha.available():
+        return []
+    return [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
+            for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
+
+
+CATEGORIES = ["People", "Planning", "Voting", "Reminders", "Shopping", "AI", "Import", "Language", "Storage & security"]
+
+def _people():
+    import ha_users
+    return ha_users.people()
+
+
+_SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "speicherort": _storage_places, "model": _ollama_models}
+
+
+def all():
+    fields, values = [], {}
+    for k, t, s, g, b, a, _env in LIST:
+        f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
+             "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
+        if t in _SOURCES:
+            try:
+                f["classify"] = _SOURCES[t]()
+            except Exception:  # noqa: BLE001 – HA not reachable: no choices
+                f["classify"] = []
+        if t == "providers":                     # AI providers: keys never leave the app
+            import providers
+            f["kinds"] = {k: list(v) for k, v in providers.KINDS.items()}
+            values[k] = providers.for_browser()
+            fields.append(f)
+            continue
+        if t == "geheim":                       # keys never leave the app – only whether one is stored
+            f["is_set"] = bool(value(k))
+            values[k] = ""
+        else:
+            values[k] = value(k)
+        fields.append(f)
+    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES]}
+
+
+def _check(k, v):
+    entry = next((x for x in LIST if x[0] == k), None)
+    if not entry:
+        raise ValueError(_('Unknown setting: %s') % k)
+    _x, field_type, _x, _x, text, a, _x = entry
+    if field_type == "providers":
+        import providers
+        return providers.merge(v, providers.items())
+    if field_type == "bool":
+        return bool(v)
+    if field_type == "number":
+        n = int(v)
+        if a and not a[0] <= n <= a[1]:
+            raise ValueError(_("%s: allowed %d to %d") % (_(text), a[0], a[1]))
+        return n
+    if field_type == "choice":
+        if v not in a:
+            raise ValueError(_('%s: invalid') % _(text))
+        return v
+    if field_type == "clock":
+        h, m = str(v).split(":")
+        if not (0 <= int(h) < 24 and 0 <= int(m) < 60):
+            raise ValueError(_('%s: time hh:mm') % _(text))
+        return "%02d:%02d" % (int(h), int(m))
+    if field_type == "days":
+        return [t for t in DAYS if t in (v or [])]
+    if field_type in ("items", "phones", "people"):
+        return [str(x).strip() for x in (v or []) if str(x).strip()]
+    return str(v or "").strip()
+
+
+def apply(new):
+    """Admin-Änderung: prüfen, sofort übernehmen und in der Einstellungsdatei der App ablegen."""
+    checked = {k: _check(k, v) for k, v in (new or {}).items()}
+    if "voters" in checked and not checked["voters"]:
+        raise ValueError(_('At least one person must be allowed to plan.'))
+    if "admins" in checked and not checked["admins"]:
+        raise ValueError(_('At least one admin must remain.'))
+    import options
+    saved = options.save(checked)
+    _values.update(checked)
+    for k, v in checked.items():
+        _set_env(k, v)
+    return {"ok": True, "saved": saved, "values": all()["values"]}
+
+
+def _supervisor_save(checked):
+    """Optionen dauerhaft in die App-Konfiguration schreiben (braucht hassio_api). Ohne Supervisor (Tests): nur im Speicher."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return False
+    header = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+    with urllib.request.urlopen(urllib.request.Request("http://supervisor/addons/self/info", headers=header), timeout=15) as r:
+        options = json.loads(r.read())["data"]["options"]
+    options.update(checked)
+    req = urllib.request.Request("http://supervisor/addons/self/options", json.dumps({"options": options}).encode(), header, method="POST")
+    with urllib.request.urlopen(req, timeout=15) as r:
+        r.read()
+    return True
+
+
+load()

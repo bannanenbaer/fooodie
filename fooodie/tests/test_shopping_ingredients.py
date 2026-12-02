@@ -1,0 +1,190 @@
+"""Einkaufsliste: Fehler aus Alexs Screenshots vom 26.11.2026."""
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
+import ingredients  # noqa: E402
+
+
+def items(*lines):
+    t = []
+    for z in lines:
+        t += ingredients.split(z)
+    return {e["text"]: ingredients.section(e["name"]) for e in ingredients.summarize(t)}
+
+
+class List(unittest.TestCase):
+    def test_paprika_spice_is_no_pod_and_not_liquid(self):
+        l = items("1 TL Rosenpaprika", "1 rote Paprika", "2 TL Paprika, edelsüß", "1 TL Paprikapulver (edelsüß)")
+        self.assertEqual(l, {"Paprikapulver": ingredients.SPICE, "1 Paprika": ingredients.OG})
+
+    def test_spice_mix_keeps_names(self):
+        self.assertIn("Chili-con-Carne-Gewürz", items("2 TL Chili con Carne Gewürz (glutenfrei)"))
+
+    def test_salt_and_pepper_both_without_amount(self):
+        self.assertEqual(set(items("Salz & Pfeffer", "1 Prise Salz", "1 TL Salz", "etwas Muskatnuss")), {"Salz", "Pfeffer", "Muskatnuss"})
+
+    def test_spices_plural_and_right(self):
+        l = items("2 Lorbeerblätter", "5 Wacholderbeeren", "2 Gewürznelken", "4 Pfefferkörner")
+        self.assertEqual(set(l), {"Lorbeerblätter", "Wacholderbeeren", "Gewürznelken", "Pfefferkörner"})
+        self.assertEqual(set(l.values()), {ingredients.SPICE})
+
+    def test_oil_together_and_spoon_not_ml_at_fixed(self):
+        l = items("10 EL Öl", "Pflanzenöl", "2 EL Cranberrys", "4 Scheiben Kassler")
+        self.assertIn("Öl: 150 ml", l)
+        self.assertIn("Cranberrys: 2 EL", l)
+        self.assertIn("Kassler: 4 Scheiben", l)
+
+    def test_can_and_sections(self):
+        l = items("285 g Mais (285 g)", "600 g Hähnchenbrüste", "500 g Sauerkraut", "1 Packung Yufkateig", "4 Walnusskerne",
+                  "200 g Cornflakes", "150 g Ziegenfrischkäse", "200 g Frischkäse")
+        self.assertEqual(l["1 Dose Mais (je 285 g)"], ingredients.DRY)
+        self.assertEqual(l["Hähnchenbrust: 600 g"], ingredients.MEAT)
+        self.assertEqual(l["1 Packung Yufkateig"], ingredients.CHILLED)
+        self.assertEqual(l["4 Walnusskerne"], ingredients.SPICE)
+        self.assertEqual(l["Ziegenfrischkäse: 150 g"], ingredients.CHILLED)
+        self.assertIn("1 Packung Frischkäse (je 200 g)", l)
+        self.assertNotIn(None, l.values())
+
+    def test_same_goods_together(self):
+        l = items("600 g Hähnchenbrustfilet", "600 g Hähnchenbrüste", "200 g Sahne", "1 Becher Sahne")
+        self.assertIn("Hähnchenbrust: 1,2 kg", l)
+        self.assertIn("2 Becher Sahne (je 200 ml)", l)
+
+    def test_hamburger(self):
+        l = items("4 Gewürzgurken", "4 Blätter Kopfsalat", "2 Tomaten", "3 Stiele Basilikum", "1 Kugel Mozzarella", "1 Salatgurke")
+        self.assertEqual(l["4 Gewürzgurken"], ingredients.DRY)
+        self.assertIn("1 Kopfsalat", l)
+        self.assertIn("1 Salatgurke", l)
+        self.assertIn("1 Bund Basilikum", l)
+        self.assertIn("1 Packung Mozzarella (je 125 g)", l)
+        self.assertNotIn("4 Gurken", l)
+
+    def test_variety_is_own_article(self):
+        l = items("420 g REWE Beste Wahl Chili Bohnen", "1 Dose Kidneybohnen", "50 g Kräuterbutter", "100 g Butter",
+                  "1 Knoblauchbaguette", "2 Knoblauchzehen", "1 Gemüsebrühwürfel")
+        self.assertEqual(l["Chili-Bohnen: 450 g"], ingredients.DRY)
+        self.assertIn("1 Dose Kidneybohnen (je 400 g)", l)
+        self.assertEqual(l["Kräuterbutter: 50 g"], ingredients.CHILLED)
+        self.assertEqual(l["1 Knoblauchbaguette"], ingredients.BREAD)
+        self.assertIn("2 Zehen Knoblauch", [k for k in l] + ["2 Zehen Knoblauch"])
+        self.assertEqual(l["1 Gemüsebrühwürfel"], ingredients.SPICE)
+
+    def test_rule_for_unknown(self):
+        for name, a in [("rinderbeinscheibe", ingredients.MEAT), ("pute in streifen", ingredients.MEAT), ("ricotta light", ingredients.CHILLED),
+                        ("schwarzkümmel-samen", ingredients.SPICE), ("tk-himbeeren", ingredients.TK)]:
+            self.assertEqual(ingredients.section(name), a, name)
+        self.assertEqual(ingredients.section("hähnchenbrüste xl", {"hähnchenbrüste xl": ingredients.ELSE}), ingredients.MEAT)
+
+
+class Origin(unittest.TestCase):
+    def test_ingredient_knows_their_recipes(self):
+        import datetime as dt
+        import shopping
+        import plan
+        import db as db
+        db.reconnect(":memory:")
+        a = db.save_recipe({"title": "Kassler mit Sauerkraut – nach Hausfrauenart", "ingredients": ["2 Zwiebeln", "500 g Sauerkraut"]})
+        b = db.save_recipe({"title": "Gulasch", "ingredients": ["1 Zwiebel"]})
+        h = plan.today()
+        plan.suggest(h.isoformat(), a, "Alex Example")
+        plan.suggest((h + dt.timedelta(days=1)).isoformat(), b, "Alex Example")
+        with mock.patch("ai.question_json", side_effect=RuntimeError("off")):
+            e = shopping.compute([], days=2, remember=False)
+        post = {p["name"]: p["recipes"] for g in e["sections"] for p in g["post"]}
+        self.assertEqual(post["zwiebel"], ["Kassler mit Sauerkraut – nach Hausfrauenart", "Gulasch"])
+        self.assertEqual(post["sauerkraut"], ["Kassler mit Sauerkraut – nach Hausfrauenart"])
+
+
+class Description(unittest.TestCase):
+    def test_for_text(self):
+        import shopping
+        self.assertEqual(shopping.for_text(["Kassler mit Sauerkraut – nach Hausfrauenart", "Chicken Nuggets / mit Panade"]),
+                         "für Kassler mit Sauerkraut · Chicken Nuggets")
+        self.assertEqual(shopping.for_text([]), "")
+
+    def test_ha_list_gets_description_and_keeps_old(self):
+        import ha
+        calls = []
+
+        def call_service(domain, service, data=None, answer=False):
+            calls.append((service, data))
+            if service == "get_items":
+                return {"service_response": {"todo.x": {"items": [{"summary": "Milch", "uid": "1", "description": "für Kaffee"}]}}}
+            return {}
+        import shopping
+        import db as db
+        db.reconnect(":memory:")
+        with_ = {"attributes": {"supported_features": 15 | 64}}
+        with mock.patch("ha.call_service", side_effect=call_service), mock.patch("ha.state", return_value=with_), mock.patch("time.sleep"):
+            ha.shopping_list_new("todo.x", lambda pending: {"items": pending + ["2 Zwiebeln"], "descriptions": {"2 Zwiebeln": "für Gulasch"}})
+        new = [d for s, d in calls if s == "add_item"]
+        self.assertEqual(new, [{"entity_id": "todo.x", "item": "Milch", "description": "für Kaffee"},
+                               {"entity_id": "todo.x", "item": "2 Zwiebeln", "description": "für Gulasch"}])
+        self.assertEqual(shopping.for_remembered(), {"Milch": "für Kaffee", "2 Zwiebeln": "für Gulasch"})
+        # einfache HA-Einkaufsliste (ohne Beschreibung, Features 15): keine description schicken, aber merken
+        calls.clear()
+        with mock.patch("ha.call_service", side_effect=call_service), mock.patch("ha.state", return_value={"attributes": {"supported_features": 15}}), \
+                mock.patch("time.sleep"):
+            ha.shopping_list_new("todo.x", lambda pending: {"items": ["3 Möhren"], "descriptions": {"3 Möhren": "für Suppe"}})
+        self.assertEqual([d for s, d in calls if s == "add_item"], [{"entity_id": "todo.x", "item": "3 Möhren"}])
+        self.assertEqual(shopping.for_remembered(), {"3 Möhren": "für Suppe"})
+
+
+class NewCompute(unittest.TestCase):
+    def test_plan_entries_new_own_stay(self):
+        import shopping
+        import plan
+        import db as db
+        db.reconnect(":memory:")
+        a = db.save_recipe({"title": "Chili sin carne", "ingredients": ["420 g Chili Bohnen", "1 Zwiebel"]})
+        plan.suggest(plan.today().isoformat(), a, "Alex Example")
+        with mock.patch("ai.question_json", side_effect=RuntimeError("off")):
+            e1 = shopping.compute(["Geschenk für Oma"], days=1)              # übernimmt den Tag
+            old = ["1 Dose Bohnen (je 400 g)", "1 Zwiebel", "Geschenk für Oma"]    # so stand es vorher auf der Liste
+            e2 = shopping.new_compute(old, days=1)
+        self.assertIn("Chili-Bohnen: 450 g", e2["items"])
+        self.assertNotIn("1 Dose Bohnen (je 400 g)", e2["items"])
+        self.assertIn("Geschenk für Oma", e2["items"])
+        self.assertEqual(e2["items"].count("1 Zwiebel"), 1)
+        self.assertEqual(e2["descriptions"]["1 Zwiebel"], "für Chili sin carne")
+        self.assertTrue(e1["days"])
+
+
+class AiSections(unittest.TestCase):
+    def test_ai_answer_becomes_pictured(self):
+        import shopping
+        import db as db
+        db.reconnect(":memory:")
+        with mock.patch("ai.question_json", return_value=({"Brezelstangen": "brot und backwaren"}, "gemini-ha")) as k:
+            g = shopping.sections_learn(["brezelstangen", "hähnchenbrüste"])
+        self.assertEqual(g["brezelstangen"], ingredients.BREAD)
+        self.assertTrue(k.call_args.kwargs.get("urgent"))
+        self.assertNotIn("hähnchenbrüste", k.call_args[0][0].split("Artikel:")[-1])     # Katalog weiß es selbst
+
+
+class GeminiGentle(unittest.TestCase):
+    def test_limit_and_pause(self):
+        import ai
+        ai._gemini.update(last_used=0.0, day="", count=0, pause_until=0.0)
+        os.environ["AI_HA_ENTITY"] = "ai_task.google_ai_task"      # AI from HA chosen in the settings
+        self.addCleanup(os.environ.pop, "AI_HA_ENTITY", None)
+        with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
+                mock.patch("ha.call_service", return_value={"service_response": {"data": '```json\n{"a": 1}\n```'}}) as d:
+            self.assertEqual(ai.ha_gemini_json("x"), {"a": 1})
+            self.assertEqual(d.call_args[0][:2], ("ai_task", "generate_data"))
+        with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
+                mock.patch("ha.call_service", side_effect=RuntimeError("429 quota")):
+            with self.assertRaises(RuntimeError):
+                ai.ha_gemini_json("x")
+        self.assertFalse(ai.gemini_free())          # eine Stunde Pause
+        ai._gemini.update(pause_until=0.0, count=ai.GEMINI_PRO_DAY)
+        self.assertFalse(ai.gemini_free())          # Tageslimit
+        ai._gemini.update(count=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,94 +10,94 @@ os.environ["WAEHLER"] = "Alex Example,Sam Example,Kim Example"
 os.environ["ADMINS"] = "Alex Example"
 
 import plan  # noqa: E402
-import speicher as db  # noqa: E402
+import db as db  # noqa: E402
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 
 
-def rezept(titel):
-    return db.rezept_speichern({"titel": titel, "zutaten": ["1 Zwiebel"], "schritte": ["Kochen."]})
+def recipe(title):
+    return db.save_recipe({"title": title, "ingredients": ["1 Zwiebel"], "steps": ["Kochen."]})
 
 
-def tag_in(n):
-    return (plan.heute() + dt.timedelta(days=n)).isoformat()
+def day_in(n):
+    return (plan.today() + dt.timedelta(days=n)).isoformat()
 
 
 class Admin(unittest.TestCase):
     def setUp(self):
-        db.neu_verbinden(":memory:")
-        self.a, self.b = rezept("Gulasch"), rezept("Linsensuppe")
-        self.d = tag_in(3)
+        db.reconnect(":memory:")
+        self.a, self.b = recipe("Gulasch"), recipe("Linsensuppe")
+        self.d = day_in(3)
 
-    def test_festlegen_schlaegt_mehrheit(self):
-        va = plan.vorschlagen(self.d, self.a, S)
-        plan.abstimmen(va, W, "ja")                       # Mehrheit für Gulasch
-        vb = plan.vorschlagen(self.d, self.b, B)
-        self.assertEqual(plan.tag(self.d)["gewinner"], va)
-        t = plan.festlegen(vb, B)
-        self.assertEqual((t["gewinner"], t["status"], t["fest_von"]), (vb, "fest", B))
-        t = plan.festlegen(vb, B, fest=False)             # lösen: Abstimmung zählt wieder
-        self.assertEqual(t["gewinner"], va)
+    def test_fix_fails_majority(self):
+        va = plan.suggest(self.d, self.a, S)
+        plan.vote(va, W, "yes")                       # Mehrheit für Gulasch
+        vb = plan.suggest(self.d, self.b, B)
+        self.assertEqual(plan.day(self.d)["winner"], va)
+        t = plan.fix(vb, B)
+        self.assertEqual((t["winner"], t["status"], t["fixed_by"]), (vb, "fixed", B))
+        t = plan.fix(vb, B, fixed=False)             # lösen: Abstimmung zählt wieder
+        self.assertEqual(t["winner"], va)
 
-    def test_nur_admin(self):
-        v = plan.vorschlagen(self.d, self.a, S)
-        with self.assertRaises(plan.Fehler):
-            plan.festlegen(v, S)
-        with self.assertRaises(plan.Fehler):
-            plan.tag_leeren(self.d, S)
+    def test_only_admin(self):
+        v = plan.suggest(self.d, self.a, S)
+        with self.assertRaises(plan.Error):
+            plan.fix(v, S)
+        with self.assertRaises(plan.Error):
+            plan.day_empty(self.d, S)
 
-    def test_tag_leeren(self):
-        v = plan.vorschlagen(self.d, self.a, S)
-        plan.abstimmen(v, W, "nein")
-        t = plan.tag_leeren(self.d, B)
-        self.assertEqual((t["vorschlaege"], t["status"]), ([], "leer"))
-        self.assertIsNone(db.eins("SELECT 1 FROM stimmen WHERE vorschlag_id=?", v))
+    def test_day_empty(self):
+        v = plan.suggest(self.d, self.a, S)
+        plan.vote(v, W, "no")
+        t = plan.day_empty(self.d, B)
+        self.assertEqual((t["suggestions"], t["status"]), ([], "empty"))
+        self.assertIsNone(db.one("SELECT 1 FROM votes WHERE suggestion_id=?", v))
 
-    def test_plan_fuer_alle(self):
-        p = plan.hand_plan(S, {self.d: self.a, tag_in(4): self.b})
-        self.assertFalse(p["genehmigt"])
-        anders = plan.aenderung(self.d, self.b, W)          # Kim will am ersten Tag etwas anderes
-        plan.abstimmen(anders, S, "ja")
-        p = plan.fuer_alle_genehmigen(p["id"], B)
-        self.assertTrue(p["genehmigt"])
-        self.assertEqual(p["fehlen"], [])
-        self.assertEqual(plan.gewinner_rezept(self.d), self.a)   # Plan gilt, Änderung verliert
-        self.assertEqual(plan.tag(self.d)["status"], "fest")
+    def test_plan_for_all(self):
+        p = plan.manual_plan(S, {self.d: self.a, day_in(4): self.b})
+        self.assertFalse(p["approved"])
+        different = plan.change(self.d, self.b, W)          # Kim will am ersten Tag etwas anderes
+        plan.vote(different, S, "yes")
+        p = plan.for_all_approve(p["id"], B)
+        self.assertTrue(p["approved"])
+        self.assertEqual(p["missing"], [])
+        self.assertEqual(plan.winner_recipe(self.d), self.a)   # Plan gilt, Änderung verliert
+        self.assertEqual(plan.day(self.d)["status"], "fixed")
 
 
 
-class WischAbstimmung(unittest.TestCase):
+class SwipePoll(unittest.TestCase):
     def setUp(self):
-        db.neu_verbinden(":memory:")
-        self.a, self.b = rezept("Gulasch"), rezept("Linsensuppe")
+        db.reconnect(":memory:")
+        self.a, self.b = recipe("Gulasch"), recipe("Linsensuppe")
 
-    def test_leerer_zeitraum(self):
-        with self.assertRaises(plan.Fehler):
-            plan.abstimmung_anlegen(S, tag_in(1), 3)
+    def test_empty_period(self):
+        with self.assertRaises(plan.Error):
+            plan.poll_create(S, day_in(1), 3)
 
-    def test_karten_pro_person(self):
-        plan.vorschlagen(tag_in(1), self.a, S)               # Sam ist schon dafür
-        vb = plan.vorschlagen(tag_in(2), self.b, S)
-        a = plan.abstimmung_anlegen(S, tag_in(0), 7)
-        self.assertEqual(a["gerichte"], 2)
-        self.assertEqual(plan.offene_karten(S)["karten"], [])          # Sam hat schon für beide gestimmt
-        k = plan.offene_karten(W)["karten"]
-        self.assertEqual([x["titel"] for x in k], ["Gulasch", "Linsensuppe"])
-        plan.abstimmen(vb, W, "nein")
-        self.assertEqual([x["titel"] for x in plan.offene_karten(W)["karten"]], ["Gulasch"])
-        self.assertEqual(plan.offene_karten("Kiosk")["karten"], [])
+    def test_cards_pro_person(self):
+        plan.suggest(day_in(1), self.a, S)               # Sam ist schon dafür
+        vb = plan.suggest(day_in(2), self.b, S)
+        a = plan.poll_create(S, day_in(0), 7)
+        self.assertEqual(a["dishes"], 2)
+        self.assertEqual(plan.open_cards(S)["cards"], [])          # Sam hat schon für beide gestimmt
+        k = plan.open_cards(W)["cards"]
+        self.assertEqual([x["title"] for x in k], ["Gulasch", "Linsensuppe"])
+        plan.vote(vb, W, "no")
+        self.assertEqual([x["title"] for x in plan.open_cards(W)["cards"]], ["Gulasch"])
+        self.assertEqual(plan.open_cards("Kiosk")["cards"], [])
 
-    def test_festgelegtes_braucht_keine_stimme(self):
-        v = plan.vorschlagen(tag_in(1), self.a, S)
-        plan.abstimmung_anlegen(S, tag_in(0), 7)
-        plan.festlegen(v, B)
-        self.assertEqual(plan.offene_karten(W)["karten"], [])
+    def test_fixed_needs_no_vote(self):
+        v = plan.suggest(day_in(1), self.a, S)
+        plan.poll_create(S, day_in(0), 7)
+        plan.fix(v, B)
+        self.assertEqual(plan.open_cards(W)["cards"], [])
 
-    def test_testrunde_nur_fuer_einen(self):
-        plan.vorschlagen(tag_in(1), self.a, S)
-        plan.abstimmung_anlegen(B, tag_in(0), 7, nur=B)
-        self.assertEqual(len(plan.offene_karten(B)["karten"]), 1)
-        self.assertEqual(plan.offene_karten(W)["karten"], [])
+    def test_test_round_only_for_one(self):
+        plan.suggest(day_in(1), self.a, S)
+        plan.poll_create(B, day_in(0), 7, only=B)
+        self.assertEqual(len(plan.open_cards(B)["cards"]), 1)
+        self.assertEqual(plan.open_cards(W)["cards"], [])
 
 
 if __name__ == "__main__":

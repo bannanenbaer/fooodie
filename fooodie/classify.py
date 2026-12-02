@@ -1,0 +1,178 @@
+"""Rezepte einstufen: Art (Mittagsgericht, Kuchen/Dessert …), Aufwand und Kosten – damit der KI-Plan passend wählt.
+
+Erst eine schnelle Schätzung nach Regeln (Titel, Zeit, teure Zutaten), danach im Hintergrund die KI (genauer).
+Von Hand gesetzte Werte (einstufung='hand') überschreibt niemand.
+"""
+import re
+import threading
+import time
+import traceback
+
+import ai
+import db as db
+from i18n import _
+
+KINDS = {"main": 'Main dish', "sweet": 'Cake/dessert', "side": 'Side/dip/bread',
+         "breakfast": 'Breakfast', "snack": "Snack/Fingerfood", "other": "Sonstiges"}
+EFFORT = {"simple": "simple", "medium": "medium", "elaborate": "elaborate"}
+COST = {"cheap": 'cheap', "medium": "medium", "expensive": "expensive"}
+LEVEL = {"simple": 0, "cheap": 0, "medium": 1, "elaborate": 2, "expensive": 2, "any": 9}
+
+# herzhafte „…kuchen“ und süße Hauptgerichte bleiben Mittagessen
+_NONE_SWEET = r"(eier|pfann|flamm|zwiebel|kartoffel|reibe|fleisch|quiche|gemüse|lauch)kuchen"
+_SWEET = re.compile(r"(kuchen|torte|brownie|muffin|cupcake|cookie|keks|plätzchen|tiramisu|mousse|pudding|dessert|"
+                    r"nachtisch|\beis\b|crumble|mutzen|krapfen|berliner|waffel|kompott|panna cotta|cheesecake|"
+                    r"parfait|zimtschnecke|strudel|rohrnudel|dampfnudel|creme brûlée|blaubeersuppe|grütze)", re.I)
+_SIDE = re.compile(r"(\bdip\b|-dip\b|brot\b|brötchen|baguette|naan|chips|pesto|dressing|aufstrich|"
+                      r"marmelade|^\S*(soße|sauce)$)", re.I)
+_SNACK = re.compile(r"(fingerfood|snack|pizzaschnecke|pizza donut|quarkbällchen)", re.I)
+_EARLY = re.compile(r"(haferbrei|porridge|müsli|frühstück|french.toast|overnight oats)", re.I)
+_EXPENSIVE = re.compile(r"(rinderfilet|filetspitzen|roastbeef|entrec|steak|rinderbraten|ochsen|kalb|lamm|hirsch|reh|"
+                    r"wild|ente|gans|garnele|scampi|shrimp|jakobsmuschel|hummer|trüffel|pfifferling|steinpilz|"
+                    r"portwein|rouladen|sauerbraten|saltimbocca|parmaschinken|serrano|pinienkern)", re.I)
+_MEAT = re.compile(r"(fleisch|hack|hähnchen|huhn|hühner|pute|schwein|rind|speck|schinken|wurst|würst|"
+                      r"lachs|fisch|thunfisch|kassler|gyros|chicken|beef|pork)", re.I)
+_SWEET_MAIN = re.compile(r"(pfannkuchen|eierkuchen|milchreis|kaiserschmarrn|grießbrei|germknödel)", re.I)
+_SAVOURY_MAIN = re.compile(r"(burger|sandwich|wrap|currywurst|nugget|fried chicken|schnitzel|hot.?dog|döner|gyros)", re.I)
+_run = threading.Event()
+
+
+def plausible(kind, r):
+    """KI-Urteil zur Art prüfen (die kleine KI irrt sich gern): offensichtlich Falsches durch die Regel ersetzen."""
+    title, ingr = r.get("title") or "", " ".join(r.get("ingredients") or [])
+    rule = estimate(r)["kind"]
+    if _SWEET_MAIN.search(title) and rule == "main":
+        return "main"                                   # süße Hauptgerichte sind Mittagessen
+    if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and _MEAT.search(title + " " + ingr):
+        return "main"                                   # Burger, Sandwich, Nuggets … mit Fleisch: Mittagessen
+    if kind == "sweet" and rule != "sweet" and (_MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
+        return rule                                     # „Dessert“ mit Fleisch oder ohne Zucker: nein
+    return kind
+
+
+def estimate(r):
+    """Regel-Schätzung -> {art, aufwand, kosten}."""
+    title = (r.get("title") or "").strip()
+    ingr = " ".join(r.get("ingredients") or [])
+    if re.fullmatch(r"reste.*", title, re.I):
+        kind = "other"
+    elif _EARLY.search(title):
+        kind = "breakfast"
+    elif _SNACK.search(title):
+        kind = "snack"
+    elif _SWEET.search(title) and not re.search(_NONE_SWEET, title, re.I) and not _MEAT.search(title):
+        kind = "sweet"
+    elif _SIDE.search(title) and not _MEAT.search(title):
+        kind = "side"
+    else:
+        kind = "main"
+    m, steps = r.get("minutes"), len(r.get("steps") or [])
+    if m:
+        effort = "simple" if m <= 40 else ("medium" if m <= 75 else "elaborate")
+    else:
+        effort = "medium"
+    if steps > 12 and effort == "simple":
+        effort = "medium"
+    if _EXPENSIVE.search(title + " " + ingr):
+        cost = "expensive"
+    elif not _MEAT.search(title + " " + ingr):
+        cost = "cheap"
+    else:
+        cost = "medium"
+    return {"kind": kind, "effort": effort, "cost": cost}
+
+
+def author(r):
+    """Einstufung eines Rezepts (aus der Datenbank, sonst geschätzt)."""
+    if r.get("kind") and r.get("effort") and r.get("cost"):
+        return {"kind": r["kind"], "effort": r["effort"], "cost": r["cost"]}
+    return estimate(r)
+
+
+def save(rid, values, source):
+    w = {k: v for k, v in (values or {}).items() if v in {"kind": KINDS, "effort": EFFORT, "cost": COST}.get(k, ())}
+    if not w:
+        return
+    db.run("UPDATE recipes SET " + ",".join(k + "=?" for k in w) + ", classification=? WHERE id=?", *w.values(), source, rid)
+
+
+def by_manual(rid, values):
+    if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+        raise ValueError(_('Recipe does not exist.'))
+    save(rid, values, "manual")
+    r = db.one("SELECT kind, effort, cost FROM recipes WHERE id=?", rid)
+    full = dict(estimate(db.recipe(rid)), **{k: v for k, v in r.items() if v})
+    save(rid, full, "manual")
+    return full
+
+
+def recheck():
+    """Schon von der KI Eingestuftes noch einmal auf Plausibilität prüfen (z. B. nach besseren Regeln)."""
+    n = 0
+    for x in db.all("SELECT id, kind FROM recipes WHERE classification='ai'"):
+        new = plausible(x["kind"], db.recipe(x["id"]))
+        if new != x["kind"]:
+            db.run("UPDATE recipes SET kind=? WHERE id=?", new, x["id"])
+            n += 1
+    return n
+
+
+def rules_catch_up():
+    """Alles ohne Einstufung sofort schätzen (schnell) – die KI verfeinert danach."""
+    for r in db.all("SELECT id FROM recipes WHERE classification IS NULL"):
+        save(r["id"], estimate(db.recipe(r["id"])), "rule")
+
+
+PROMPT = 'Classify these recipes for a family (3 people, main meal). For each recipe:\n- kind: "main" = main dish (also soup, stew, bake, filling salad, burger, sweet main dishes such as pancakes, rice pudding, Kaiserschmarrn),\n  "sweet" = cake, pastry, dessert; "side" = side dish, bread, dip, sauce, basic recipe; "breakfast" = breakfast; "snack" = finger food/party; "other" = other\n- effort: "simple" (under 40 minutes, few steps, everyday), "medium", "elaborate" (braising/roasting over 1.5 h, yeast dough, many components)\n- cost: "cheap", "medium", "expensive" (beef roast, steak, fillet, veal, lamb, game, duck, seafood, expensive mushrooms)\nAnswer only as JSON: {"recipes": [{"id": 1, "kind": "...", "effort": "...", "cost": "..."}]}\n\nRecipes:\n%s'
+
+
+def ai_classify(rids):
+    lines = []
+    for rid in rids:
+        r = db.recipe(rid)
+        if r:
+            ingr = ", ".join(z[:40] for z in (r["ingredients"] or [])[:12])
+            lines.append(_('- id %d: %s | %s min | %d steps | ingredients: %s') % (
+                rid, r["title"], r.get("minutes") or "?", len(r.get("steps") or []), ingr))
+    answer, _x = ai.question_json(PROMPT % "\n".join(lines))
+    n = 0
+    for e in (answer or {}).get("recipes") or []:
+        try:
+            rid = int(e.get("id"))
+        except (TypeError, ValueError):
+            continue
+        old = db.one("SELECT classification FROM recipes WHERE id=?", rid)
+        if rid in rids and old and old["classification"] != "manual":
+            w = {k: str(e.get(k) or "").strip().lower() for k in ("kind", "effort", "cost")}
+            if w["kind"]:
+                w["kind"] = plausible(w["kind"], db.recipe(rid))
+            save(rid, w, "ai")
+            n += 1
+    return n
+
+
+def trigger():
+    _run.set()
+
+
+def background():
+    """Läuft in einem eigenen Faden: neue Rezepte schätzen, dann nach und nach von der KI einstufen lassen."""
+    time.sleep(60)
+    while True:
+        try:
+            rules_catch_up()
+            pending = [r["id"] for r in db.all("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
+            error = 0
+            for i in range(0, len(pending), 8):
+                try:
+                    ai_classify(pending[i:i + 8])
+                except Exception:  # noqa: BLE001 – KI weg: später noch mal
+                    traceback.print_exc()
+                    error += 1
+                    if error >= 2:
+                        break
+                time.sleep(5)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        _run.wait(6 * 3600)
+        _run.clear()

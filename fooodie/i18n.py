@@ -12,54 +12,54 @@ try:
     _DE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "de.json"), encoding="utf-8"))
 except (OSError, ValueError):
     pass
-_lokal = threading.local()
+_local = threading.local()
 
 
-def standard():
-    fest = os.environ.get("FOOODIE_LANGUAGE")
-    if fest:
-        return "de" if fest.lower().startswith("de") else "en"
-    import einstellungen
+def default():
+    fixed = os.environ.get("FOOODIE_LANGUAGE")
+    if fixed:
+        return "de" if fixed.lower().startswith("de") else "en"
+    import settings
     try:
-        w = einstellungen.wert("language")
+        w = settings.value("language")
     except Exception:  # noqa: BLE001
         w = "en"
     w = str(w).lower()
     if w.startswith("de"):
         return "de"
-    if w not in ("auto", "en", "") and _uebersetzt(w[:2]):
+    if w not in ("auto", "en", "") and _translated(w[:2]):
         return w[:2]                       # eine von der KI übersetzte Sprache
     return "en"     # auto/en -> English
 
 
-def _uebersetzt(code):
+def _translated(code):
     try:
-        import uebersetzung
-        return code in uebersetzung.vorhanden()
+        import translation
+        return code in translation.present()
     except Exception:  # noqa: BLE001
         return False
 
 
-def sprache():
-    return getattr(_lokal, "sprache", None) or standard()
+def language():
+    return getattr(_local, "language", None) or default()
 
 
-def setzen(s):
+def apply(s):
     """For the current request: 'de', 'en', a translated language or None (= app option)."""
     s = (s or "").strip().lower()[:3].rstrip("-_")
     if s.startswith("de"):
-        _lokal.sprache = "de"
+        _local.language = "de"
     elif s.startswith("en"):
-        _lokal.sprache = "en"
+        _local.language = "en"
     else:
-        _lokal.sprache = s[:2] if s and _uebersetzt(s[:2]) else None
+        _local.language = s[:2] if s and _translated(s[:2]) else None
 
 
 def _(text):
-    s = sprache()
+    s = language()
     if s == "de":
         return _DE.get(text, text)
     if s != "en":
-        import uebersetzung
-        return uebersetzung.texte(s).get(text, text)
+        import translation
+        return translation.texts(s).get(text, text)
     return text
