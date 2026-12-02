@@ -8,8 +8,9 @@ Only the latest release of Fooodie receives security fixes. Please update before
 
 Please do **not** open a public issue for security problems.
 
-Report them privately through GitHub instead: open the **Security** tab of this repository and click
-**Report a vulnerability**. Describe what is affected, how to reproduce it and what an attacker could do with it.
+Report them privately through GitHub instead: https://github.com/bannanenbaer/fooodie/security/advisories/new
+(or open the **Security** tab of this repository and click **Report a vulnerability**). Describe what is affected, how to reproduce it and what an attacker could do with it.
 
-You will get an answer within two weeks. Once a fix is released, the report is published as a security advisory,
-with credit to you if you want it.
+You will get an answer within 14 days. Please give us up to 90 days to release a fix before you disclose the
+vulnerability publicly. Once a fix is released, the report is published as a security advisory, with credit to you if
+you want it.
