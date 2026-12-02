@@ -42,6 +42,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       version: ${{ steps.version.outputs.version }}
       push: ${{ steps.version.outputs.push }}
+      source_date_epoch: ${{ steps.version.outputs.source_date_epoch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -54,6 +55,8 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          # time of the commit: fixed timestamps in the image (reproducible build, docs/reproducible-build.md)
+          echo "source_date_epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
           if [[ "${{ github.event_name }}" != "pull_request" && "${{ github.ref }}" == "refs/heads/main" ]]; then
             echo "push=true" >> "$GITHUB_OUTPUT"
           else
@@ -105,6 +108,8 @@ jobs:
           context: fooodie
           container-registry-password: ${{ secrets.GITHUB_TOKEN }}
           image: ${{ matrix.image }}
+          build-args: |
+            SOURCE_DATE_EPOCH=${{ needs.init.outputs.source_date_epoch }}
           image-tags: |
             ${{ needs.init.outputs.version }}
             latest
