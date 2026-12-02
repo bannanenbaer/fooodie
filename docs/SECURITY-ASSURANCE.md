@@ -42,7 +42,7 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 
 | Weakness (CWE) | Countermeasure | Checked by |
 | --- | --- | --- |
-| SQL injection (CWE-89) | Parameterised SQLite queries only | CodeQL |
+| SQL injection (CWE-89) | Values are always query parameters; only fixed table and column names from the code are joined into SQL | CodeQL |
 | Cross-site scripting (CWE-79) | HTML escaping in the interface, HTML stripped from imported content | CodeQL, tests |
 | Server-side request forgery (CWE-918) | `net.py` address guard | tests (`test_security*.py`) |
 | Path traversal (CWE-22) | Files only under fixed folders, names built by the app | CodeQL, tests |
