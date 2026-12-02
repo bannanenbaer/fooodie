@@ -1,0 +1,208 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Online demo (tools/demo.py, demo/mock.js): the mock layer answers like the real app, keeps nothing and sends nothing."""
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import subprocess  # noqa: S404 – runs node on our own mock.js
+import tempfile
+import unittest
+from unittest import mock as umock
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+NODE = shutil.which("node")
+spec = importlib.util.spec_from_file_location("demo_build", os.path.join(ROOT, "tools", "demo.py"))
+demo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(demo)
+
+
+def node(script, **values):
+    """Run a script with the mock layer loaded as `Demo` and the given values as JSON constants; -> what it prints (JSON)."""
+    head = "const Demo = require(%s);\n" % json.dumps(os.path.join(ROOT, "demo", "mock.js"))
+    head += "".join("const %s = %s;\n" % (k, json.dumps(v, ensure_ascii=False)) for k, v in values.items())
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(head + script)
+    try:
+        out = subprocess.run([NODE, f.name], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # noqa: S603
+    finally:
+        os.remove(f.name)
+    if out.returncode:
+        raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
+
+
+def normal(plan):
+    """Without what differs by nature (time stamps; votes in a different order)."""
+    for t in plan["days"]:
+        for v in t["suggestions"]:
+            v.pop("ts", None)
+            v["votes"] = sorted(v["votes"], key=lambda x: x["who"])
+            for k in ("for_it", "against", "must"):
+                v[k] = sorted(v[k])
+        for c in t["courses"]:
+            c.pop("ts", None)
+            c.pop("id", None)
+    return plan
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Mock(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.en = demo.recorded("en")
+        cls.texts = {"fr": {"Plan": "Plan"}}
+
+    def run_js(self, script, **values):
+        return node("const d = new Demo({en: rec}, texts, new Date(rec.built + 'T12:00'));\n" + script, rec=self.en, texts=self.texts, **values)
+
+    def test_plan_like_the_real_app(self):
+        mock = self.run_js("console.log(JSON.stringify(d.handle('GET', 'plan?days=7&who=Alex', null, 'en')[1]));")
+        self.assertEqual(normal(mock), normal(json.loads(json.dumps(self.en["plan"]))))
+        self.assertEqual([t["status"] for t in mock["days"]], ["majority", "fixed", "listed", "pending", "pending", "majority", "empty"])
+
+    def test_vote_poll_and_reload(self):
+        r = self.run_js("""
+const day = d.handle('GET', 'plan?days=7', null, 'en')[1].days[3];
+const before = d.handle('GET', 'poll?who=Alex', null, 'en')[1].cards.length;
+d.handle('POST', 'poll', {start: day.date, days: 7}, 'en');
+const cards = d.handle('GET', 'poll?who=Alex', null, 'en')[1].cards;
+const v = d.handle('POST', 'vote', {suggestion_id: day.suggestions[1].id, value: 'yes'}, 'en')[1];
+const again = new Demo({en: rec}, texts, new Date(rec.built + 'T12:00'));     // reloading the page
+console.log(JSON.stringify({before, cards: cards.map((c) => c.title), status: v.day.status, missing: v.day.missing,
+  fresh: again.handle('GET', 'plan?days=7', null, 'en')[1].days[3].status}));""")
+        self.assertEqual(r["before"], 0)
+        self.assertEqual(r["cards"], ["Vegetable curry with rice", "Mushroom risotto", "Tomato soup", "Chili sin carne", "Salmon with green beans"])
+        self.assertEqual((r["status"], r["missing"]), ("drawn", []))
+        self.assertEqual(r["fresh"], "pending")
+
+    def test_suggest_rate_comment(self):
+        r = self.run_js("""
+const today = rec.built;
+const s = d.handle('POST', 'suggestion', {date: today, recipe_id: 6}, 'en')[1];
+const rating = d.handle('POST', 'rating', {recipe_id: 1, date: today, stars: 5}, 'en')[1];
+const day = d.handle('GET', 'plan?days=1&who=Alex', null, 'en')[1].days[0];
+d.handle('POST', 'recipe/1/comment', {text: 'More garlic', step: 1}, 'en');
+const r1 = d.handle('GET', 'recipe/1', null, 'en')[1];
+const empty = d.handle('POST', 'recipe/1/comment', {text: ' '}, 'de');
+console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title), mine: day.my_stars, rating,
+  comments: r1.comments.map((c) => [c.who, c.text, c.step]), empty}));""")
+        self.assertEqual(r["titles"], ["Spaghetti Bolognese", "Pancakes with berries"])
+        self.assertEqual(r["mine"], {"1": 5})
+        self.assertEqual(r["rating"], {"average": 5, "count": 1})
+        self.assertEqual(r["comments"], [["Alex", "More garlic", 1]])
+        self.assertEqual(r["empty"], [400, {"error": "Die Notiz ist leer."}])
+
+    def test_ai_and_import_not_available(self):
+        r = self.run_js("""
+console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'settings', 'key'].map((p) => d.handle('POST', p, {}, 'de'))
+  .concat([d.handle('POST', 'import', {url: 'https://example.org'}, 'en'), d.handle('GET', 'mealie', null, 'en')])));""")
+        self.assertEqual(r[0], [400, {"error": "In der Demo nicht verfügbar – KI und Rezept-Import brauchen Fooodie in Home Assistant."}])
+        self.assertEqual(r[1], r[0])
+        self.assertEqual(r[2], r[0])
+        self.assertEqual(r[3], [400, {"error": "In der Demo nicht verfügbar."}])
+        self.assertEqual(r[4], r[3])
+        self.assertEqual(r[5][0], 400)
+        self.assertIn("AI and recipe import", r[5][1]["error"])
+        self.assertEqual(r[6], [400, {"error": "Not available in the demo."}])
+
+    def test_status_languages_and_texts(self):
+        r = self.run_js("""
+console.log(JSON.stringify([d.handle('GET', 'status', null, 'en')[1], d.handle('GET', 'language/fr', null, 'en')[1],
+  d.handle('GET', 'me', null, 'en')[1], d.handle('GET', 'recipes?status=preview,without_source,import_error', null, 'en')[1]]));""")
+        status, fr, me, review = r
+        self.assertEqual((status["configure"], status["setup"], status["languages"], status["recipes"]), (False, False, ["fr"], 13))
+        self.assertEqual(fr, {"code": "fr", "texts": {"Plan": "Plan"}})
+        self.assertEqual(me, {"who": "Alex"})
+        self.assertEqual(review, {"recipes": []})
+
+    def test_dates_follow_today(self):
+        r = self.run_js("""
+const later = new Date(rec.built + 'T12:00'); later.setDate(later.getDate() + 10);
+const e = new Demo({en: rec}, texts, later);
+const p = e.handle('GET', 'plan?days=7', null, 'en')[1];
+const st = e.handle('GET', 'stock', null, 'en')[1];
+const pk = st.pantry[0].packages[0];
+console.log(JSON.stringify({first: p.days[0].date, status: p.days[0].status, expiry: pk.expiry, days: pk.days}));""")
+        import datetime as dt
+        built = dt.date.fromisoformat(self.en["built"])
+        self.assertEqual(r["first"], (built + dt.timedelta(days=10)).isoformat())
+        self.assertEqual(r["status"], "majority")
+        first = self.en["stock"]["pantry"][0]["packages"][0]
+        self.assertEqual(r["expiry"], (dt.date.fromisoformat(first["expiry"]) + dt.timedelta(days=10)).isoformat())
+        self.assertEqual(r["days"], first["days"])
+
+    def test_shopping_and_pantry(self):
+        r = self.run_js("""
+const step1 = d.handle('POST', 'shopping', {only_days: true, days: 7}, 'en')[1];
+const one = d.handle('POST', 'shopping/preview', {days: 7, days_choice: [rec.built]}, 'en')[1];
+const pre = d.handle('GET', 'shopping/preview/' + one.job, null, 'en')[1];
+const fill = d.handle('POST', 'shopping/fill', {days: 7, classify: ['carrot'], days_choice: [rec.built]}, 'en')[1];
+const step1b = d.handle('POST', 'shopping', {only_days: true, days: 7}, 'en')[1];
+const pantry = d.handle('POST', 'pantry', {name: 'salt', staple: false}, 'en')[1];
+const st = d.handle('GET', 'stock', null, 'en')[1];
+const out = d.handle('POST', 'stock/out', {id: st.pantry[0].packages[0].id}, 'en')[1];
+console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...new Set(pre.result.sections.flatMap((g) => g.post.flatMap((e) => e.recipes)))],
+  fill: [fill.entries, fill.days.map((t) => t.title)], already: step1b.already.map((t) => t.title), pantry: pantry.pantry.map((x) => x.name), out}));""")
+        self.assertEqual(r["step1"][:3], ["+ Greek salad with feta", "Spaghetti Bolognese", "Pizza Margherita"])   # menu first, like the app
+        self.assertEqual(set(r["recipes"]), {"Spaghetti Bolognese", "Greek salad with feta"})
+        self.assertEqual(r["fill"], [1, ["+ Greek salad with feta", "Spaghetti Bolognese"]])
+        self.assertEqual(r["already"], ["Spaghetti Bolognese"])
+        self.assertNotIn("salt", r["pantry"])
+        self.assertTrue(r["out"]["ingredient"])
+
+    def test_no_network_in_the_mock(self):
+        js = io.open(os.path.join(ROOT, "demo", "mock.js"), encoding="utf-8").read()
+        urls = set(re.findall(r"https?://[^\s\"'`)>]+", js)) - {"https://github.com/bannanenbaer/fooodie"}   # minus the SPDX head
+        self.assertEqual(urls, {"https://github.com/bannanenbaer/fooodie#installation"})      # only the link in the banner
+        self.assertEqual(re.findall(r"realFetch\(([^)]*)\)", js), ["new URL(f, here", "input, init"])
+        self.assertNotIn("XMLHttpRequest", js)
+        self.assertNotIn("sendBeacon", js)
+
+
+class Data(unittest.TestCase):
+    def test_made_up_family_and_recipes(self):
+        d = demo.data()
+        self.assertEqual(d["people"], ["Alex", "Sam", "Robin", "Kim"])
+        self.assertTrue(10 <= len(d["recipes"]) <= 15)
+        for r in d["recipes"]:
+            self.assertEqual(set(r) & {"en", "de"}, {"en", "de"})
+            self.assertIn(r["style"], demo.STYLES)
+            for lang in ("en", "de"):
+                self.assertTrue(r[lang]["title"] and r[lang]["ingredients"] and r[lang]["steps"])
+        text = json.dumps(d)
+        self.assertNotRegex(text, r"https?://|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|@")
+        for s in d["plan"]:
+            for v in s["suggestions"]:
+                self.assertTrue(set(v["votes"]) <= set(d["people"]))
+
+    def test_page_keeps_panel_and_adds_the_mock(self):
+        panel = io.open(os.path.join(ROOT, "fooodie", "panel.html"), encoding="utf-8").read()
+        page = demo.page(panel)
+        self.assertLess(page.index('<script src="mock.js">'), page.index('<script src="card.js'))
+        self.assertEqual(page.replace('<script src="mock.js"></script>\n', "").replace("Fooodie – demo", "Fooodie"), panel)
+        with self.assertRaises(SystemExit):
+            demo.page("<html></html>")
+
+    def test_pictures_drawn_here(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        a, b = demo.picture("pizza", "pizza", (120, 80)), demo.picture("pizza", "pizza", (120, 80))
+        self.assertEqual(a.size, (120, 80))
+        self.assertEqual(a.tobytes(), b.tobytes())          # the same picture on every build
+        for style in demo.STYLES:
+            self.assertEqual(demo.picture(style, style).size, (960, 640))
+
+    def test_main_without_command(self):
+        with umock.patch("builtins.print"):
+            self.assertEqual(demo.main([]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

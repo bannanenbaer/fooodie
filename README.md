@@ -159,6 +159,17 @@ The shopping list understands ingredients, units and plurals in German, English,
 ([`ingredients.py`](fooodie/ingredients.py), [`ingredients_en.py`](fooodie/ingredients_en.py), [`ingredients_world.py`](fooodie/ingredients_world.py)) and writes units, packs and shop sections in that language. Lines in other
 languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
 
+### Online demo
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) publishes a demo on GitHub Pages on every push to `main`. It runs the unchanged
+[`panel.html`](fooodie/panel.html) and [`card.js`](fooodie/card.js) with a mock layer ([`demo/mock.js`](demo/mock.js)) that answers the API in the browser – no Home Assistant,
+no network, nothing is stored. The made-up family and recipes are in [`demo/recipes.json`](demo/recipes.json); the pictures are drawn
+by [`tools/demo.py`](tools/demo.py), which also runs the real app once on a temporary database to compute recipe details, filters,
+pantry and shopping list. Build and look at it locally:
+```
+python tools/demo.py build _site
+python -m http.server -d _site 8000     # then open http://localhost:8000 (?lang=de for German)
+```
+
 ### Ready-built images
 [`.github/workflows/images.yml`](.github/workflows/images.yml) builds the image for amd64 and aarch64 on every push to `main` that touches `fooodie/` and
 publishes it as `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (pull requests only build). [`config.yaml`](fooodie/config.yaml) points Home
