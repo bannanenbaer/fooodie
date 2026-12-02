@@ -160,7 +160,9 @@ console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...
     def test_no_network_in_the_mock(self):
         js = io.open(os.path.join(ROOT, "demo", "mock.js"), encoding="utf-8").read()
         urls = set(re.findall(r"https?://[^\s\"'`)>]+", js)) - {"https://github.com/bannanenbaer/fooodie"}   # minus the SPDX head
-        self.assertEqual(urls, {"https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"})      # only the link in the banner
+        install = ("https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
+                   "?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie")
+        self.assertEqual(urls, {install})      # only the link in the banner
         self.assertEqual(re.findall(r"realFetch\(([^)]*)\)", js), ["new URL(f, here", "input, init"])
         self.assertNotIn("XMLHttpRequest", js)
         self.assertNotIn("sendBeacon", js)
