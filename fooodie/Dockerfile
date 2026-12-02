@@ -1,5 +1,5 @@
 # Fooodie as a Home Assistant app. Chromium (Playwright) for importing recipes from web pages.
-FROM mcr.microsoft.com/playwright/python:v1.65.2-jammy
+FROM mcr.microsoft.com/playwright/python:v1.65.3-jammy
 # Text recognition (Tesseract, English + German) and PDF tools (pdftotext, pdftoppm) for photo/PDF import
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu poppler-utils \
  && rm -rf /var/lib/apt/lists/* \
