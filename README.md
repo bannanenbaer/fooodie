@@ -127,20 +127,20 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
   created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
-- The app runs under its own AppArmor profile (`fooodie/apparmor.txt`), which only allows what it needs; Home Assistant
+- The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 
 ## Development
-Python standard library HTTP server (`server.py`), SQLite (`db.py`), a single web component (`card.js`) for sidebar and
+Python standard library HTTP server ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), a single web component ([`card.js`](fooodie/card.js)) for sidebar and
 dashboard.
 ```
 cd fooodie
 python -m unittest discover -s tests
 ```
 The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts. Translations: the code contains English
-texts; German lives in `de.json` (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
+texts; German lives in [`de.json`](fooodie/de.json) (server) and `FOOODIE_DE` (card). Code, comments and data names are English; German remains
 only where it is data – the German recipe vocabulary (ingredient catalogue, classification patterns, voice sentences).
-`migrate.py` moves data written by 0.7.0 (German table, column, setting and file names) to the current names.
+[`migrate.py`](fooodie/migrate.py) moves data written by 0.7.0 (German table, column, setting and file names) to the current names.
 
 Built-in languages live in `fooodie/languages/<code>.json`. When you add or change an English text, keep them complete:
 ```
@@ -153,17 +153,17 @@ python tools/languages.py new pt --ai claude     # add a new built-in language
 ```
 Every translation is checked: placeholders and emoji kept, nothing left in English, the right script, informal address,
 line breaks, length. The same check runs inside the app after an AI translation (Settings → Language → Edit translation)
-and on GitHub for every push (`.github/workflows/check.yml`).
+and on GitHub for every push ([`.github/workflows/check.yml`](.github/workflows/check.yml)).
 
 The shopping list understands ingredients, units and plurals in German, English, Spanish, French, Dutch and Italian
-(`ingredients.py`, `ingredients_en.py`, `ingredients_world.py`) and writes units, packs and shop sections in that language. Lines in other
+([`ingredients.py`](fooodie/ingredients.py), [`ingredients_en.py`](fooodie/ingredients_en.py), [`ingredients_world.py`](fooodie/ingredients_world.py)) and writes units, packs and shop sections in that language. Lines in other
 languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
 
 ### Ready-built images
-`.github/workflows/images.yml` builds the image for amd64 and aarch64 on every push to `main` that touches `fooodie/` and
-publishes it as `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (pull requests only build). `config.yaml` points Home
+[`.github/workflows/images.yml`](.github/workflows/images.yml) builds the image for amd64 and aarch64 on every push to `main` that touches `fooodie/` and
+publishes it as `ghcr.io/bannanenbaer/{arch}-fooodie:<version>` (pull requests only build). [`config.yaml`](fooodie/config.yaml) points Home
 Assistant to it (`image:`), so installing and updating is a download instead of a build on the device. A published
-version is never overwritten: bump `version` in `config.yaml` for a new image, and merge the bump only when the code is
+version is never overwritten: bump `version` in [`config.yaml`](fooodie/config.yaml) for a new image, and merge the bump only when the code is
 final. Right after such a merge the update can fail for the few minutes the build takes. To test a local copy under
 `/addons`, remove the `image:` line there, then Home Assistant builds from the Dockerfile.
 The images are signed with Cosign (keyless, GitHub OIDC). Home Assistant's security rating does not count that today.

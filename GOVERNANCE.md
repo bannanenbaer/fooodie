@@ -47,7 +47,7 @@ Before a pull request is merged:
    - Security: untrusted input (web pages, pasted text, API requests, voice requests) is validated; no new network
      access to the local network; no secrets in code or logs; permissions stay minimal (AppArmor, workflow tokens).
    - Dependencies are pinned with hashes; new ones are necessary and maintained.
-   - Documentation and `fooodie/CHANGELOG.md` are updated.
+   - Documentation and [`fooodie/CHANGELOG.md`](fooodie/CHANGELOG.md) are updated.
 3. **CodeRabbit's findings** are fixed or answered in the pull request.
 
 A reviewer approves when all points are met. Changes that weaken a security measure need a written reason in the
