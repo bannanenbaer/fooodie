@@ -5,6 +5,7 @@
 """Access to Home Assistant through the Supervisor (only in the HA app, homeassistant_api: true)."""
 import json
 import os
+import re
 import time
 import urllib.request
 
@@ -29,6 +30,30 @@ def _call(path, data=None, timeout=30):
 
 def call_service(domain, service, data=None, answer=False):
     return _call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
+
+
+_versions = {}
+
+
+def _version(text):
+    """Only a plain version number (digits, letters, dots, dashes) – nothing else leaves the app in a bug report."""
+    return text if isinstance(text, str) and re.fullmatch(r"[0-9A-Za-z.+-]{1,24}", text) else ""
+
+
+def versions():
+    """Fooodie and Home Assistant version for the “Report a bug” form – read once from the Supervisor, empty outside HA."""
+    if not _versions.get("version") and available():
+        try:
+            req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + _token()})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                _versions["version"] = _version((json.loads(r.read()).get("data") or {}).get("version"))
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            _versions["ha_version"] = _version((_call("/config", timeout=10) or {}).get("version"))
+        except Exception:  # noqa: BLE001
+            pass
+    return {"version": _versions.get("version") or "", "ha_version": _versions.get("ha_version") or ""}
 
 
 def state(entity_id):

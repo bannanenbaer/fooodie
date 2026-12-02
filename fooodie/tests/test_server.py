@@ -353,6 +353,10 @@ class Http(unittest.TestCase):
         code, _ = self.call("/vote", {"who": B, "suggestion_id": v["id"], "value": "yes", "key": "fp_wrong"}, without_key=True)
         self.assertEqual(code, 400)
 
+    def test_about_only_versions(self):
+        with mock.patch("ha.versions", return_value={"version": "0.8.2", "ha_version": "2026.12.0"}):
+            self.assertEqual(self.call("/about"), (200, {"version": "0.8.2", "ha_version": "2026.12.0"}))
+
     def test_expiry(self):
         rid = recipe("Gulasch", ["500 g Gulasch"])
         self.assertEqual(self.call("/status")[1]["recipes"], 1)
