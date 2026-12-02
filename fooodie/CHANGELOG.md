@@ -1,31 +1,20 @@
 # Changelog
 
-## Unreleased
-- **Fooodie as a Home Assistant integration (HACS)**, also for Home Assistant Container and Core: the same panel, card and
-  features, installed through HACS (`custom_components/fooodie`, release asset `fooodie.zip`). Who is asking is the Home
-  Assistant login (no device keys); AI through `ai_task`, shopping list through the to-do services, reminders through
-  `notify`, voice assistant as Assist sentence triggers; data in `/config/fooodie`. Not in the integration: the import
-  browser (the page as delivered and the bookmarklet instead), text recognition without AI, the network storage and the
-  direct port – the settings and the import window say so. It warns when the app runs on the same Home Assistant. Runs
-  inside Home Assistant without blocking its event loop (executor, small worker pool, timers; checked by a test).
-- Settings: on wider screens the category bar wraps instead of hiding tabs off to the side (phones keep the sideways
-  scrolling); categories without a setting are left out.
-- Inside the app: the API moved from `server.py` into `api.py` (shared with the integration), settings and background work
-  go through `runtime.py`. No change for the app itself.
-- Settings look the same everywhere: the dialog keeps a fixed height and stays at the top, the category bar stays in one
-  line above the content (scrolls sideways when there is no room); every row has the label on the left and the control in a
-  column of the same width on the right. Glass drop-down lists instead of the browser's own (AI from Home Assistant, AI
-  provider type, phones → person, activity frequency, shopping list, network storage, the language button) – with keyboard
-  (arrows, Enter, Esc, typing jumps) and screen reader support. Numbers and times with −/＋ buttons instead of the browser's
-  arrows and clock. TV, “switch the TV on with” and the print script are picked by their name in Home Assistant (media
-  players, scripts …); typing an entity id still works. “Storage” shows “Loading …” until its numbers arrive.
-- Online demo: the settings can be opened (made-up choices, changes stay in memory). `tools/screenshots.py --settings DIR`
-  takes pictures of the settings dialog; the README pictures skip the allergy welcome.
-- Recipe import and the shopping preview show their progress in your language again (they were English in a German Fooodie).
-- Opened native drop-down lists (e.g. the recipe classification) use the colours of the Home Assistant theme instead of a white box.
-- Welcome: the first time a person ever opens Fooodie in the sidebar, Fooodie asks once for allergies and intolerances
-  (common ones as one-tap buttons, anything else typed in). Remembered per person on the server, so it does not come again on
-  another device; people who already entered allergies are not asked.
+## 0.9.0 – also as a Home Assistant integration (HACS), new settings, allergy welcome
+- **Also available as an integration through HACS** – for Home Assistant Container and Core, where apps are not
+  available. Same panel, card and features; the person is taken from the Home Assistant login. A few things only the app
+  can do (import browser, text recognition without AI, network storage, direct port); the settings say so. Use either
+  the app or the integration, not both (the integration warns if the app runs on the same Home Assistant).
+- **Allergy welcome:** the first time a person opens Fooodie, it asks once for allergies and intolerances (common ones as
+  one-tap buttons). Remembered per person, so it does not come back on another device; people who already entered
+  allergies are not asked.
+- **Settings look the same everywhere:** a fixed-size dialog, label on the left and control on the right, drop-down lists
+  in Fooodie's style with keyboard and screen reader support, −/＋ buttons for numbers and times. TV, “switch the TV on
+  with” and the print script are picked by their name in Home Assistant. On wide screens all categories are visible at once.
+- Recipe import and the shopping preview show their progress in your language again.
+- Opened drop-down lists (e.g. the recipe classification) use the colours of your Home Assistant theme.
+- Internal: the API moved into `api.py`, shared by app and integration; the online demo can open the settings; Pillow 13
+  in the integration tests too. No change in behaviour.
 
 ## 0.8.2 – dashboard cards confirm their device without a login token
 - The dashboard card no longer sends the Home Assistant login token of the browser. It sends a one-time random value
