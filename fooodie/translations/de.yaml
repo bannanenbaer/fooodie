@@ -1,0 +1,2 @@
+network:
+  8098/tcp: "Direkter API-Port (optional)"

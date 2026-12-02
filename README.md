@@ -1,0 +1,135 @@
+<p align="center"><img src="images/logo.png" alt="Fooodie" width="420"></p>
+
+# Fooodie for Home Assistant
+
+A Home Assistant app (add-on) for planning the family's meals together: import recipes, plan the week, let everyone vote,
+cook step by step and fill the shopping list – all inside Home Assistant.
+
+**Languages:** English, German, Spanish, French, Dutch and Italian are built in. For any other language, the AI you connect translates the whole app into the
+language set in Home Assistant (Settings → Language) – every text can be corrected afterwards in a built-in editor.
+
+## Features
+- **Recipes** – import from a link (schema.org recipe data, also step pictures), from pasted text, from photos or PDFs
+  (text recognition plus optional AI), via a bookmarklet for sites that block downloads, or write them yourself.
+- **Meal plan with voting** – suggest dishes per day, everyone votes (👍 / 👎 / ⭐), majority decides; admins can fix a day.
+  Swipe voting from a phone notification.
+- **AI plan** – fills free days with variety rules: main dishes only, simple and cheap on weekdays, no meat or the same side
+  twice in a row, the same kind of dish (burger, soup, curry …) at most once a week, the same recipe at most every 4 weeks.
+  Allergies are never planned, disliked dishes less often. If nothing fits, it can search the web for the best-rated recipe and
+  import it.
+- **Menus** – starter, sides and dessert for each day's dish (recipe or free text), included in the shopping list.
+- **Cooking mode** – step by step with the ingredients of each step, timers, servings scaling, landscape mode.
+- **Shopping list** – adds up the ingredients of the chosen dishes and fills a Home Assistant to-do list (built-in shopping
+  list, Bring!, Todoist …), sorted by supermarket section. Understands English and German units and names (“2 onions” +
+  “1 onion”, “1 lb ground beef” + “500 g beef mince”, “1 x 400g tin …”); lines in other languages (“2 oignons”,
+  “1 cucharada de aceite”) are rewritten once by the AI and then added up as well.
+- **Activities** – days without cooking (leftovers, eating out …) with their own frequency and weekdays.
+- **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant or a free service).
+- **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
+- **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner.
+- **Reminders** via the Home Assistant companion app (vote, thaw, missing groceries).
+- **Voice assistant** – “What's for dinner today?”, cooking step by step by voice, shopping list, planning and voting through
+  Home Assistant Assist, in every language Fooodie speaks.
+- **Languages** – English, German, Spanish, French, Dutch and Italian built in, any other language translated by the AI;
+  recipes can be translated on request.
+
+## Switching from Mealie
+Settings (⚙ in the sidebar) → **Import** → **Switch from Mealie** (also offered in the setup) → “Copy recipes from Mealie”. If the Mealie integration is set up in
+Home Assistant, that is all. Otherwise enter the Mealie address and an API token (Mealie → profile → API tokens); the token is
+used once and not stored. Recipes come over with ingredients, steps, servings, time, picture and source link; running it again
+skips what is already there. Mealie itself is not changed.
+
+## Installation
+1. In Home Assistant: **Settings → Apps → App store → ⋮ → Repositories**, add `https://github.com/bannanenbaer/fooodie`.
+2. Install and start **Fooodie**, then open it in the sidebar.
+3. A Home Assistant administrator gets a short **setup**: who plans and votes (people from Home Assistant), which AI to use,
+   which to-do list is the shopping list, recipes from Mealie and the bookmarklet, network storage for pictures, and the
+   language. Everything can be changed later under ⚙ Settings, and the setup can be run again from Settings → Tools.
+
+### AI (optional)
+Pick one in the setup or under Settings → AI:
+- **An AI already set up in Home Assistant** (Google, OpenAI, Anthropic, Ollama … integrations) – easiest; Fooodie never sees
+  the key.
+- **Ollama** (local): address (e.g. `http://192.168.1.10:11434`) and model (the list appears once Ollama answers).
+- **Google Gemini** or **Anthropic Claude** with your own API key (stored in the app options, never shown again).
+
+Without AI everything works except reading recipes from text/photos, the AI suggestion, translating the app and
+understanding shopping-list lines in other languages.
+
+### Dashboard card and voice assistant
+The dashboard card (`type: custom:fooodie-card`) and the voice assistant talk to Fooodie through two REST commands. Add them to
+`configuration.yaml` (or a package) and restart Home Assistant once. The host name is shown under **Settings → Apps → Fooodie**
+(“Hostname”, e.g. `a1b2c3d4-fooodie`):
+
+```yaml
+rest_command:
+  fooodie_get:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ pfad }}"
+    method: get
+    timeout: 20
+  fooodie_post:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ pfad }}"
+    method: post
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (daten | default({})) | to_json }}"
+    timeout: 60
+```
+
+Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
+(sentences in all its languages); switching it off removes it again.
+
+## Options (selection)
+| Option | Meaning |
+|---|---|
+| `language` | `auto` (HA user language, otherwise English), `en`, `de` |
+| `waehler`, `admins`, `nur_lesen` | who may plan/vote, who is admin, who may only view (HA display names) |
+| `einkaufsliste` | to-do entity the app fills (default `todo.shopping_list`, empty = off) |
+| `druck_skript` | optional script that prints the shopping list |
+| `benachrichtigen` | phones for reminders: `Name=mobile_app_xyz`, one per line |
+| `heimnetz_schreiben` | changes from the home network without HA only with an API key (default) |
+
+The option names are German for historical reasons; the labels in the app settings are translated.
+
+## Security notes
+- Only **Home Assistant administrators** can open and change Fooodie's settings (checked with Home Assistant for the
+  logged-in user). If Home Assistant cannot tell, the app's own `admins` list applies.
+- Admin actions (fix a day, clear a day, approve for everyone, delete) need a verified person: the sidebar (Ingress) or an API key.
+- Dashboard cards confirm their device with the Home Assistant login: Home Assistant itself says whose login it is; Fooodie
+  does not keep it and slows down failed attempts.
+- The voice assistant only answers requests from a real run of its own automation (Fooodie looks the run up in Home
+  Assistant) and uses the rights of the person who spoke; voice satellites count as the household and never vote.
+- Home Assistant records service calls (`call_service`) in its database, including the device keys of dashboard cards.
+  To keep them out of the database and backups, add `recorder: exclude: event_types: [call_service]`.
+- The recipe import browser cannot reach local-network addresses and gets no credentials.
+- The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
+- The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).
+- Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
+
+## Development
+Python standard library HTTP server, SQLite, a single web component (`karte.js`) for sidebar and dashboard.
+```
+cd fooodie
+python -m unittest discover -s tests
+```
+The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts. Translations: the code contains English
+texts; German lives in `de.json` (server) and `ESSEN_DE` (card). Code comments and identifiers are still largely German.
+
+Built-in languages live in `fooodie/sprachen/<code>.json`. When you add or change an English text, keep them complete:
+```
+python werkzeuge/sprachen.py pruefen                  # missing, extra and suspicious texts (exit code 1 on errors)
+python werkzeuge/sprachen.py nachtragen --ki claude   # translate missing texts with an AI (key from ANTHROPIC_API_KEY;
+                                                      # also openai, gemini, ollama), check and add them
+python werkzeuge/sprachen.py offen                    # or: export missing texts to werkzeuge/offen/ to translate by hand,
+python werkzeuge/sprachen.py einspielen               #     then check and add them
+python werkzeuge/sprachen.py neu pt --ki claude       # add a new built-in language
+```
+Every translation is checked: placeholders and emoji kept, nothing left in English, the right script, informal address,
+line breaks, length. The same check runs inside the app after an AI translation (Settings → Language → Edit translation)
+and on GitHub for every push (`.github/workflows/pruefen.yml`).
+
+The shopping list understands ingredients, units and plurals in German, English, Spanish, French, Dutch and Italian
+(`zutaten.py`, `zutaten_en.py`, `zutaten_welt.py`) and writes units, packs and shop sections in that language. Lines in other
+languages are rewritten once by the AI into the language of the list. Adding up works best with metric units.
+
+## License
+Fooodie is free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use is not permitted.

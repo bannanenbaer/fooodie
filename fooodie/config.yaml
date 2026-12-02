@@ -1,0 +1,32 @@
+name: Fooodie
+version: "0.7.0"
+slug: fooodie
+description: Meal plan with family voting, recipe import, cooking mode and shopping list
+url: https://github.com/bannanenbaer/fooodie
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+# Sidebar panel via Ingress (works over https / Nabu Casa too)
+ingress: true
+ingress_port: 8098
+panel_icon: mdi:silverware-fork-knife
+panel_title: Fooodie
+panel_admin: false
+# Fills a Home Assistant to-do list, sends notifications, optional print script
+homeassistant_api: true
+# Lets admins save the settings from inside the app (/addons/self/options)
+hassio_api: true
+# Optional: network shares from HA (Settings → System → Storage → Network storage, usage "Share") under /share/<name>
+map:
+  - share:rw
+# Direct port for images on a dashboard over http and for API keys – off by default
+ports:
+  8098/tcp: null
+ports_description:
+  8098/tcp: Fooodie API in the home network (optional)
+# Settings live in the app (Fooodie → ⚙ Settings), not here – they were moved on the first start of 0.6.0.
+options: {}
+schema: {}

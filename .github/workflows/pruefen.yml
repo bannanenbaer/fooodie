@@ -1,0 +1,22 @@
+name: Check
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests-and-languages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencies
+        run: pip install pillow==11.3.0 cryptography==43.0.3
+      - name: Tests
+        working-directory: fooodie
+        env:
+          FOOODIE_LANGUAGE: de
+        run: python -m unittest discover -s tests
+      - name: Built-in languages complete and correct
+        run: python werkzeuge/sprachen.py pruefen
