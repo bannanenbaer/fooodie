@@ -1,0 +1,64 @@
+# Security assurance case
+
+Why Fooodie meets its security requirements. The components and trust boundaries are described in
+[ARCHITECTURE.md](ARCHITECTURE.md); how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
+
+## What users can expect (security requirements)
+
+1. Only people Home Assistant knows can use Fooodie; only Home Assistant administrators can change its settings.
+2. Allergies, preferences, API keys and device keys cannot be read from the database or a backup in plain text.
+3. Content from the internet (recipe pages, AI answers, product data) cannot take over the app, reach other devices in
+   the home network or read the app's data.
+4. A defect in one part (for example the browser) does not give access to Home Assistant or to other apps.
+5. Installed images are built from this public repository and can be verified.
+
+Out of scope: an attacker who already controls Home Assistant, the host or the AI service a user configures.
+
+## Threat model
+
+| Threat | Where | Countermeasure |
+| --- | --- | --- |
+| Unauthenticated use of the API | direct port 8098 | Port disabled by default; writing requires an API key; keys stored as PBKDF2 hashes (200 000 iterations, app-wide pepper). |
+| A family member changes settings | Ingress | Settings only for HA administrators, checked with Home Assistant for the logged-in user. |
+| Forged voice requests | Assist | Fooodie looks the run of its own automation up in Home Assistant and answers only real runs; satellites never vote. |
+| Malicious recipe page (exploit, huge data) | import browser | Chromium runs as `pwuser` without root, under its own AppArmor child profile without access to `/data` or `/share`; page size and picture size are limited (decompression bomb limit); structured data that cannot be read is skipped (fuzz-tested). |
+| Server-side request forgery to the home network | import, pictures, AI | `net.py` refuses local-network addresses (HA, Supervisor, other apps, private ranges) for every fetch made for content. |
+| Stored cross-site scripting | sidebar, card | Text is HTML-escaped before display; HTML from imported pages is stripped (`_text`). |
+| Theft of a backup | `/data` | Allergies encrypted with Fernet; keys only as hashes; settings file readable by root only. |
+| Compromised dependency or build | supply chain | Actions pinned to commit hashes, base image to its digest, Python packages with `--require-hashes`; Dependabot, Scorecard and CodeQL watch them; images signed with Cosign. |
+| Leaked secrets in the repository | GitHub | Secret scanning with push protection; workflows use read-only tokens unless they need more. |
+
+## Secure design principles applied
+
+- **Least privilege**: AppArmor profile for the app and a stricter child profile for Chromium; the browser runs without
+  root; workflow tokens are read-only by default; the app declares only the Home Assistant APIs it uses.
+- **Fail-safe defaults**: direct port off; no AI service until one is configured; unreadable input is skipped.
+- **Complete mediation**: every API request is checked for the person or key behind it, admin actions for a verified person.
+- **Economy of mechanism**: one process, standard-library HTTP server, SQLite, few dependencies.
+- **Input validation**: lengths and sizes are limited (ingredient lines, pictures, pages); only known fields of recipe
+  data are used; local-network addresses are refused.
+
+## Common weaknesses and how they are countered
+
+| Weakness (CWE) | Countermeasure | Checked by |
+| --- | --- | --- |
+| SQL injection (CWE-89) | Parameterised SQLite queries only | CodeQL |
+| Cross-site scripting (CWE-79) | HTML escaping in the interface, HTML stripped from imported content | CodeQL, tests |
+| Server-side request forgery (CWE-918) | `net.py` address guard | tests (`test_security*.py`) |
+| Path traversal (CWE-22) | Files only under fixed folders, names built by the app | CodeQL, tests |
+| Uncontrolled resource consumption (CWE-400) | Size limits, decompression bomb limit, regex input limits | fuzz tests |
+| Improper input handling (CWE-20) | Odd recipe data is skipped | fuzz tests (`fuzz/`) |
+| Weak credential storage (CWE-916) | PBKDF2-HMAC-SHA256, 200 000 iterations | tests (`test_keys.py`) |
+
+## Hardening
+
+- AppArmor profile (`fooodie/apparmor.txt`), Home Assistant security rating 8.
+- Import browser as an unprivileged user in its own AppArmor child profile.
+- Helper programs (text recognition, PDF tools) run with memory and file-size limits (`prlimit`).
+- Images built only by GitHub Actions from pinned inputs and signed keyless with Cosign.
+
+## Verification
+
+Every pull request runs: unit tests, ruff, CodeQL, fuzz tests, app lint, image build for amd64 and aarch64, and a
+CodeRabbit review. OpenSSF Scorecard rates the repository weekly. A review of this assurance case is part of each
+minor release.
