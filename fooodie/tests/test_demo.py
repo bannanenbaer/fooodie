@@ -146,14 +146,16 @@ const step1b = d.handle('POST', 'shopping', {only_days: true, days: 7}, 'en')[1]
 const pantry = d.handle('POST', 'pantry', {name: 'salt', staple: false}, 'en')[1];
 const st = d.handle('GET', 'stock', null, 'en')[1];
 const out = d.handle('POST', 'stock/out', {id: st.pantry[0].packages[0].id}, 'en')[1];
+const ean = d.handle('POST', 'stock/out', {ean: '4006381333931'}, 'en');
 console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...new Set(pre.result.sections.flatMap((g) => g.post.flatMap((e) => e.recipes)))],
-  fill: [fill.entries, fill.days.map((t) => t.title)], already: step1b.already.map((t) => t.title), pantry: pantry.pantry.map((x) => x.name), out}));""")
+  fill: [fill.entries, fill.days.map((t) => t.title)], already: step1b.already.map((t) => t.title), pantry: pantry.pantry.map((x) => x.name), out, ean}));""")
         self.assertEqual(r["step1"][:3], ["+ Greek salad with feta", "Spaghetti Bolognese", "Pizza Margherita"])   # menu first, like the app
         self.assertEqual(set(r["recipes"]), {"Spaghetti Bolognese", "Greek salad with feta"})
         self.assertEqual(r["fill"], [1, ["+ Greek salad with feta", "Spaghetti Bolognese"]])
         self.assertEqual(r["already"], ["Spaghetti Bolognese"])
         self.assertNotIn("salt", r["pantry"])
         self.assertTrue(r["out"]["ingredient"])
+        self.assertEqual(r["ean"], [400, {"error": "Not available in the demo."}])     # no fake success for a scanned package
 
     def test_no_network_in_the_mock(self):
         js = io.open(os.path.join(ROOT, "demo", "mock.js"), encoding="utf-8").read()
@@ -184,6 +186,11 @@ class Data(unittest.TestCase):
         panel = io.open(os.path.join(ROOT, "fooodie", "panel.html"), encoding="utf-8").read()
         page = demo.page(panel)
         self.assertLess(page.index('<script src="mock.js">'), page.index('<script src="card.js'))
+        csp = re.search(r'\n<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
+        self.assertNotRegex(csp.group(1), r"https?:|\*|unpkg")       # no other server, also not card.js' barcode library
+        for rule in ("default-src 'self'", "connect-src 'self'", "script-src 'self' 'unsafe-inline';"):
+            self.assertIn(rule, csp.group(1))
+        page = page.replace(csp.group(0), "")
         self.assertEqual(page.replace('<script src="mock.js"></script>\n', "").replace("Fooodie – demo", "Fooodie"), panel)
         with self.assertRaises(SystemExit):
             demo.page("<html></html>")
