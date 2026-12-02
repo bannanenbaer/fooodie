@@ -1,10 +1,10 @@
 # Changelog
 
 ## Unreleased
-- Tests: about 170 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
+- Tests: about 190 new tests for the HTTP endpoints (who may do what: confirmed device, API key, sidebar, Home
   Assistant itself), the background jobs, the import browser, the AI providers, PDF/photo reading, the voice assistant,
-  translations, planning, pantry, data migration, Mealie, reminders and the Home Assistant WebSocket client. Test coverage 97 % of the lines and 92 % of the branches;
-  CI fails below 95 % / 85 %.
+  translations, planning, pantry, filters, ingredients, data migration, Mealie, reminders and the Home Assistant WebSocket
+  client. Test coverage 97.7 % of the lines and 93.5 % of the branches; CI fails below 95 % / 85 %.
 
 ## 0.8.1 – security updates
 - Pillow 13.0.0 (fixes all known Pillow vulnerabilities; 12.x stays affected). Pillow 13 needs Python 3.11 or newer, so the
