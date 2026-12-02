@@ -35,7 +35,7 @@ class Filter(unittest.TestCase):
 
     def test_rules(self):
         import server
-        rz = {r["id"]: r for r in server.recipes()}
+        rz = {r["id"]: r for r in server.api.recipes()}
         fid = {f["rule"]: f["id"] for f in filters.all()}
         self.assertIn(fid["veggie"], rz[self.a]["f"])
         self.assertIn(fid["meat"], rz[self.b]["f"])
@@ -53,7 +53,7 @@ class Filter(unittest.TestCase):
             self.assertEqual(filters.once(), 3)
             self.assertIn("Kindergeburtstag", k.call_args[0][0])
         import server
-        rz = {r["id"]: r for r in server.recipes()}
+        rz = {r["id"]: r for r in server.api.recipes()}
         self.assertIn(fid, rz[self.a]["f"])
         self.assertNotIn(fid, rz[self.b]["f"])
         st = next(x for x in filters.items()["filter"] if x["id"] == fid)

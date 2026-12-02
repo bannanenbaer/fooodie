@@ -172,23 +172,28 @@ def trigger():
     _run.set()
 
 
+def once(pause=5):
+    """One round: estimate new recipes, then let the AI classify them bit by bit (stops after two AI failures)."""
+    rules_catch_up()
+    pending = [r["id"] for r in db.all("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
+    error = 0
+    for i in range(0, len(pending), 8):
+        try:
+            ai_classify(pending[i:i + 8])
+        except Exception:  # noqa: BLE001 – AI gone: try again later
+            traceback.print_exc()
+            error += 1
+            if error >= 2:
+                break
+        time.sleep(pause)
+
+
 def background():
-    """Runs in its own thread: estimate new recipes, then let the AI classify them bit by bit."""
+    """Runs in its own thread (app): a round every 6 hours or when triggered."""
     time.sleep(60)
     while True:
         try:
-            rules_catch_up()
-            pending = [r["id"] for r in db.all("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
-            error = 0
-            for i in range(0, len(pending), 8):
-                try:
-                    ai_classify(pending[i:i + 8])
-                except Exception:  # noqa: BLE001 – AI gone: try again later
-                    traceback.print_exc()
-                    error += 1
-                    if error >= 2:
-                        break
-                time.sleep(5)
+            once()
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         _run.wait(6 * 3600)

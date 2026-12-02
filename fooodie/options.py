@@ -14,18 +14,19 @@ import threading
 import urllib.request
 
 import migrate
+import runtime
 
-PATH = os.environ.get("FOOODIE_SETTINGS", "/data/settings.json")
+PATH = runtime.get("FOOODIE_SETTINGS", "/data/settings.json")
 _lock = threading.Lock()
 
 
 def _may_write():
     """Only in the HA app (Supervisor) or with an explicitly set path – tests on the PC create nothing under /data."""
-    return bool(os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("FOOODIE_SETTINGS"))
+    return bool(runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_SETTINGS"))
 
 
 def _from_supervisor():
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = runtime.get("SUPERVISOR_TOKEN")
     if not token:
         return {}                      # not in HA (tests, local): nothing to take over
     try:

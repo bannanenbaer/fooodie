@@ -17,8 +17,9 @@ import time
 import urllib.parse
 
 import ha
+import runtime
 
-URL = os.environ.get("HA_WS", "http://supervisor/core/websocket")
+URL = runtime.get("HA_WS", "http://supervisor/core/websocket")
 _cache = {"ts": 0.0, "user": None}
 _lock = threading.Lock()
 
@@ -96,6 +97,8 @@ class _WS:
 
 
 def _user_load():
+    if ha.bridge is not None:                          # integration: Home Assistant's own user list, in-process
+        return ha.bridge.users()
     ws = _WS(URL)
     try:
         ws.receive()                                   # auth_required

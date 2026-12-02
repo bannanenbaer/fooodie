@@ -16,9 +16,10 @@ import os
 import re
 import threading
 import time
+import runtime
 
-FOLDER = os.environ.get("FOOODIE_LANGUAGES", "/data/languages")
-WITH = os.environ.get("FOOODIE_LANGUAGES_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "languages"))
+FOLDER = runtime.get("FOOODIE_LANGUAGES", "/data/languages")
+WITH = runtime.get("FOOODIE_LANGUAGES_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "languages"))
 PACKAGE = 25
 NAMES = {"fr": "French", "es": "Spanish", "it": "Italian", "nl": "Dutch", "pl": "Polish", "pt": "Portuguese", "sv": "Swedish",
          "there": "Danish", "nb": "Norwegian (Bokmål)", "no": "Norwegian", "fi": "Finnish", "cs": "Czech", "sk": "Slovak",
@@ -119,7 +120,7 @@ def texts(code):
     return d
 
 
-CARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "card.js")
+CARD = runtime.get("FOOODIE_CARD", os.path.join(os.path.dirname(os.path.abspath(__file__)), "card.js"))
 _card = {"ts": None, "texts": set()}
 
 
@@ -267,7 +268,7 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
             d.pop(en, None)
         _write(_path(code), d)
         _cache.pop(code, None)
-    threading.Thread(target=_run, args=(code, texts, question, retry), daemon=True).start()
+    runtime.spawn(_run, code, texts, question, retry)
     return state(code)
 
 

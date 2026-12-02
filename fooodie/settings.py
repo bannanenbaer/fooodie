@@ -11,8 +11,9 @@ import json
 import os
 import urllib.request
 from i18n import _
+import runtime
 
-OPTIONS = os.environ.get("FOOODIE_OPTIONS", "/data/options.json")
+OPTIONS = runtime.get("FOOODIE_OPTIONS", "/data/options.json")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 # (key, field type, default, group, label, choices/limits, environment variable for older code)
@@ -66,6 +67,8 @@ LIST = [
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
 _values = {}
+# Only the app has a network share (/share), a direct port and a Supervisor – the integration leaves these out
+APP_ONLY = {"nas_folder", "nas_mode", "nas_from_mb", "home_network_write"}
 
 
 def _set_env(key, value):
@@ -73,11 +76,11 @@ def _set_env(key, value):
     if not e:
         return
     if isinstance(value, bool):
-        os.environ[e] = "true" if value else "false"
+        runtime.put(e, "true" if value else "false")
     elif isinstance(value, list):
-        os.environ[e] = ",".join(value)
+        runtime.put(e, ",".join(value))
     else:
-        os.environ[e] = str(value)
+        runtime.put(e, value)
 
 
 def load():
@@ -85,6 +88,15 @@ def load():
     import options
     _values.clear()
     _values.update(options.read(OPTIONS))
+
+
+def export():
+    """Integration: read the stored settings again and hand them to the core (runtime) – the app does this from
+    options.json at start (server._options_load)."""
+    load()
+    for k, v in _values.items():
+        if v not in (None, ""):
+            _set_env(k, v)
 
 
 def value(key):
@@ -125,7 +137,7 @@ def _storage_places():
 
 def _ollama_models():
     import urllib.request
-    url = (os.environ.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
+    url = (runtime.get("OLLAMA_URL") or value("ollama_url") or "").rstrip("/")
     if not url:
         return []
     try:
@@ -167,6 +179,8 @@ _SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": 
 def all():  # noqa: A001 – module API, always called as settings.all()
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
+        if k in APP_ONLY and runtime.integration():
+            continue
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
              "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
         if t in _SOURCES:
@@ -192,11 +206,12 @@ def all():  # noqa: A001 – module API, always called as settings.all()
         else:
             values[k] = value(k)
         fields.append(f)
-    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES]}
+    used = {f["category"] for f in fields}             # no empty tab (the integration has no storage settings)
+    return {"fields": fields, "values": values, "categories": [[k, _(k)] for k in CATEGORIES if k in used]}
 
 
 def _check(k, v):
-    entry = next((x for x in LIST if x[0] == k), None)
+    entry = next((x for x in LIST if x[0] == k and not (k in APP_ONLY and runtime.integration())), None)
     if not entry:
         raise ValueError(_('Unknown setting: %s') % k)
     _x, field_type, _x, _x, text, a, _x = entry
@@ -243,7 +258,7 @@ def apply(new):
 
 def _supervisor_save(checked):
     """Write options permanently into the app configuration (needs hassio_api). Without Supervisor (tests): only in memory."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = runtime.get("SUPERVISOR_TOKEN")
     if not token:
         return False
     header = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}

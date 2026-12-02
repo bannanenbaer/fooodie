@@ -1,0 +1,322 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The places where the Home Assistant integration plugs into the shared core: runtime (settings, background work),
+the in-process bridge to Home Assistant, the voice assistant without an automation, import without the browser and
+PDFs without the poppler tools, and the job steps the integration runs from its timers."""
+import io
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+import urllib.error
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
+
+import api  # noqa: E402
+import assist  # noqa: E402
+import db  # noqa: E402
+import ha  # noqa: E402
+import ha_users  # noqa: E402
+import read  # noqa: E402
+import recipe_import  # noqa: E402
+import runtime  # noqa: E402
+import settings  # noqa: E402
+
+A = NAMES.split(",")[0]
+
+
+def png(width=400, height=300):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (width, height), (90, 160, 60)).save(b, "PNG")
+    return b.getvalue()
+
+
+class Integration:
+    """Context: the core runs as in the integration (settings in a dict, background work collected, not started)."""
+
+    def __init__(self, **extra):
+        self.store = {"FOOODIE_VARIANT": "integration", "FOOODIE_VOTERS": NAMES, **extra}
+        self.jobs = []
+
+    def __enter__(self):
+        runtime.use(self.store, lambda f, *a: self.jobs.append((f, a)))
+        return self
+
+    def __exit__(self, *a):
+        runtime.use(os.environ, None)
+
+
+class Bridge:
+    def __init__(self):
+        self.calls, self.voice_set = [], []
+
+    def call(self, path, data=None, timeout=30):
+        self.calls.append((path, data))
+        return {"version": "2026.12.0"} if path == "/config" else None
+
+    def versions(self):
+        return {"version": "0.8.2", "ha_version": "2026.12.0 <script>"}
+
+    def users(self):
+        return [{"id": "u1", "name": A, "is_admin": True}, {"id": "u2", "name": "Gast", "is_admin": False}]
+
+    def voice(self, triggers):
+        self.voice_set.append(triggers)
+
+
+class Runtime(unittest.TestCase):
+    def test_default_is_the_environment_and_threads(self):
+        self.assertFalse(runtime.integration())
+        os.environ["FOOODIE_TEST_X"] = "1"
+        try:
+            self.assertEqual(runtime.get("FOOODIE_TEST_X"), "1")
+            self.assertEqual(runtime.get("FOOODIE_TEST_MISSING", "d"), "d")
+        finally:
+            del os.environ["FOOODIE_TEST_X"]
+        done = []
+        runtime.spawn(done.append, 1).join(5)
+        self.assertEqual(done, [1])
+
+    def test_integration_store_and_pool(self):
+        with Integration() as i:
+            self.assertTrue(runtime.integration())
+            runtime.put("FOOODIE_DAYS", 5)
+            self.assertEqual(i.store["FOOODIE_DAYS"], "5")
+            self.assertNotIn("FOOODIE_DAYS_X", os.environ)
+            runtime.spawn(print, "x")
+            self.assertEqual(i.jobs, [(print, ("x",))])
+        self.assertFalse(runtime.integration())
+
+    def test_settings_written_into_the_store_not_the_environment(self):
+        with Integration() as i, mock.patch("options.save", return_value=True):
+            settings.apply({"days": 9})
+            self.assertEqual(i.store["FOOODIE_DAYS"], "9")
+            fields = [f["key"] for f in settings.all()["fields"]]
+            self.assertNotIn("nas_folder", fields)
+            with self.assertRaises(ValueError):
+                settings.apply({"home_network_write": "all"})
+        settings._values.pop("days", None)
+        self.assertIn("nas_folder", [f["key"] for f in settings.all()["fields"]])
+
+    def test_export_hands_the_stored_settings_to_a_new_store(self):
+        old = dict(settings._values)
+        try:
+            with Integration() as i, mock.patch("options.read", return_value={"voters": ["X Y"], "pantry": True, "print_script": ""}):
+                settings.export()
+                self.assertEqual(i.store["FOOODIE_VOTERS"], "X Y")
+                self.assertEqual(i.store["FOOODIE_PANTRY"], "true")
+                self.assertNotIn("FOOODIE_PRINT_SCRIPT", i.store)
+        finally:
+            settings._values.clear()
+            settings._values.update(old)
+
+
+class HaBridge(unittest.TestCase):
+    def tearDown(self):
+        ha.bridge = None
+        ha_users._cache.update(ts=0.0, user=None)
+
+    def test_calls_go_through_the_bridge(self):
+        b = ha.bridge = Bridge()
+        self.assertTrue(ha.available())
+        ha.call_service("notify", "mobile_app_x", {"message": "hi"})
+        self.assertEqual(b.calls[-1], ("/services/notify/mobile_app_x", {"message": "hi"}))
+        self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": ""})       # nothing odd leaves the app
+        self.assertEqual(ha_users.admins(), [A])
+        self.assertTrue(ha_users.is_ha_admin("u1"))
+        self.assertFalse(ha_users.is_ha_admin("u2"))
+
+    def test_without_bridge_or_token_not_available(self):
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": ""}):
+            self.assertFalse(ha.available())
+
+
+class Voice(unittest.TestCase):
+    def tearDown(self):
+        ha.bridge = None
+
+    def test_setup_registers_sentence_triggers(self):
+        b = ha.bridge = Bridge()
+        r = assist.setup(True, ai=False)
+        self.assertIn("meal", b.voice_set[-1])
+        self.assertIn("en", r["languages"])
+        self.assertFalse(any(p.startswith("/config/automation") for p, _d in b.calls))
+        assist.setup(False)
+        self.assertIsNone(b.voice_set[-1])
+
+    def test_answer_with_known_speaker(self):
+        db.reconnect(":memory:")
+        with mock.patch("assist.who_speaks", side_effect=AssertionError("not asked")):
+            r = assist.answer({"intent": "week", "language": "en"}, None, speaker=("household", None))
+        self.assertIn("answer", r)
+        r = assist.answer({"intent": "swap", "language": "en", "day": "today"}, None, speaker=("read", "Gast"))
+        self.assertIn("only look", r["answer"])
+
+
+class Jobs(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        while not api._imports.empty():
+            api._imports.get_nowait()
+
+    def test_import_next(self):
+        self.assertFalse(api.import_next())
+        jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
+                     None, A, "waiting", 1.0, 0, "Pasta\n200 g Nudeln\nKochen.")
+        api._imports.put(999)          # a job that no longer exists is skipped
+        r = {"title": "Pasta", "ingredients": ["200 g Nudeln", "Salz"], "steps": ["Kochen."], "image": None}
+        with mock.patch("recipe_import.off_pasted", return_value=r), mock.patch("classify.trigger"), mock.patch("filters.trigger"):
+            self.assertTrue(api.import_next())
+        self.assertEqual(db.one("SELECT status FROM imports WHERE id=?", jid)["status"], "done")
+        self.assertFalse(api.import_run(jid))
+
+    def test_step_images_once_steps(self):
+        self.assertEqual(api.step_images_once(wait=False), 3600)
+        locked = db.run("INSERT INTO recipes (title, status, source, steps) VALUES (?,?,?,?)", "R", "ok", "https://rewe.de/r", '["a"]')
+        self.assertIsNone(api.step_images_once(wait=False))
+        self.assertEqual(db.one("SELECT step_images FROM recipes WHERE id=?", locked)["step_images"], "[]")
+        rid = db.run("INSERT INTO recipes (title, status, source, steps) VALUES (?,?,?,?)", "S", "ok", "https://x.example/s", '["a"]')
+        db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", "https://y", A, "waiting", 1.0, 0)
+        self.assertEqual(api.step_images_once(wait=False), 15)          # imports first
+        db.run("DELETE FROM imports")
+        with mock.patch("recipe_import.step_images_by_page", return_value=[None]):
+            self.assertEqual(api.step_images_once(wait=False), 5)
+        self.assertEqual(db.one("SELECT step_images FROM recipes WHERE id=?", rid)["step_images"], "[]")
+
+
+class Callers(unittest.TestCase):
+    def test_admin_from_home_assistant(self):
+        db.reconnect(":memory:")
+        self.assertTrue(api.may_configure(api.Caller(A, "u1", admin=True)))
+        self.assertFalse(api.may_configure(api.Caller(A, "u1", admin=False)))
+        self.assertFalse(api.may_configure(api.Caller()))
+        with Integration():
+            code, r = api.handle(api.Caller(A, "u1", admin=True), "GET", "/api/status", {}, {})
+        self.assertEqual(code, 200)
+        self.assertEqual(r["variant"], "integration")
+        self.assertTrue(r["configure"])
+        self.assertEqual(api.handle(api.Caller(A, "u1"), "GET", "/card.js", {}, {})[1][0], "file")
+
+
+PAGE = """<html><head><title>Lasagne &amp; mehr</title><meta property="og:image" content="/img/l.jpg">
+<script type="application/ld+json">{"@type": "Recipe", "name": "Lasagne", "recipeIngredient": ["500 g Hack", "12 Platten", "1 Dose Tomaten"],
+"recipeInstructions": [{"@type": "HowToStep", "text": "Sauce kochen.", "image": "https://x.example/s1.jpg"},
+{"@type": "HowToStep", "text": "Schichten und backen."}]}</script><style>p {}</style></head>
+<body><p>Lasagne</p><script>var x = 1;</script><br>Text</body></html>"""
+
+
+class PlainImport(unittest.TestCase):
+    def fetch(self, url, header=None, timeout=20, max_bytes=0):
+        if url.endswith(".jpg"):
+            return png(), "image/jpeg", url
+        return PAGE.encode("latin-1", "replace"), "text/html; charset=latin-1", url
+
+    def test_recipe_data_picture_and_step_pictures(self):
+        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=self.fetch):
+            r = recipe_import.import_recipe("https://x.example/lasagne")
+        self.assertEqual(r["title"], "Lasagne")
+        self.assertTrue(r["image"])
+        self.assertTrue(r["step_images"][0])
+        self.assertIsNone(r["step_images"][1])
+        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=self.fetch):
+            s = recipe_import.page_load("https://x.example/lasagne", steps=["Sauce kochen.", "x"], still=True)
+            self.assertEqual(s["steps_base"], ["Sauce kochen.", "x"])
+            self.assertEqual(recipe_import.page_load("https://x.example/l", only_page=True), {"page": {}})
+            self.assertEqual(recipe_import.groups_by_page("https://x.example/l", ["a"]), ["a"])
+
+    def test_text_title_and_charset(self):
+        bad = (PAGE.encode(), "text/html; charset=nonsense-9", "https://x.example/l")
+        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=[bad, OSError()]):
+            s = recipe_import.page_load_plain("https://x.example/l")
+        self.assertEqual(s["title"], "Lasagne & mehr")
+        self.assertNotIn("var x", s["text"])
+        self.assertIsNone(s["image"])
+
+    def test_errors(self):
+        with Integration():
+            with mock.patch("net.internal", return_value=True), self.assertRaises(RuntimeError):
+                recipe_import.page_load_plain("http://192.168.1.2/")
+            with mock.patch("net.internal", return_value=False):
+                for code, kind in ((403, recipe_import.Locked), (404, RuntimeError)):
+                    e = urllib.error.HTTPError("u", code, "x", None, None)
+                    with mock.patch("net.fetch", side_effect=e), self.assertRaises(kind):
+                        recipe_import.page_load_plain("https://x.example/l")
+                page = (b"<title>Just a moment</title>", "text/html", "https://x.example/l")
+                with mock.patch("net.fetch", return_value=page), self.assertRaises(recipe_import.Locked):
+                    recipe_import.page_load_plain("https://x.example/l")
+
+
+class FakePage:
+    def __init__(self, text, images=()):
+        self._text, self._images = text, images
+
+    def extract_text(self):
+        return self._text
+
+    @property
+    def images(self):
+        if self._images is None:
+            raise ValueError("broken")
+        return [types.SimpleNamespace(data=d) for d in self._images]
+
+
+def fake_pypdf(pages):
+    return types.SimpleNamespace(PdfReader=lambda path: types.SimpleNamespace(pages=pages))
+
+
+class PdfWithoutTools(unittest.TestCase):
+    def test_text_pdf(self):
+        pages = [FakePage("Zutaten: 200 g Mehl, 2 Eier, 100 ml Milch. " * 5)]
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": fake_pypdf(pages)}), mock.patch("read._run") as run:
+            self.assertFalse(read.ocr_available())
+            text, images = read.pdf_text("x.pdf")
+        run.assert_not_called()
+        self.assertIn("Mehl", text)
+        self.assertEqual(images, [])
+
+    def test_scanned_pdf_gives_page_images(self):
+        pages = [FakePage("", [png(), png(50, 50), b"not an image", png(1200, 300)]), FakePage("", None), FakePage("", [png(800, 600)])]
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": fake_pypdf(pages)}):
+            text, images = read.pdf_text("x.pdf")
+            try:
+                self.assertEqual(text, "")
+                self.assertEqual(len(images), 2)
+                best = read.pdf_image("x.pdf")
+                self.assertTrue(best and os.path.exists(best))
+                os.remove(best)
+            finally:
+                import shutil
+                shutil.rmtree(os.path.dirname(images[0]), ignore_errors=True)
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": fake_pypdf([FakePage("")])}):
+            self.assertIsNone(read.pdf_image("x.pdf"))
+
+    def test_error_cleans_up(self):
+        reader = types.SimpleNamespace(PdfReader=mock.Mock(side_effect=[types.SimpleNamespace(pages=[FakePage("")]), RuntimeError("x")]))
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": reader}), self.assertRaises(RuntimeError):
+            read.pdf_text("x.pdf")
+
+    def test_photo_goes_to_the_image_model(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "foto.jpg")
+        with open(p, "wb") as f:
+            f.write(png())
+        r = {"title": "Kuchen", "ingredients": ["200 g Mehl", "2 Eier"], "steps": ["Backen."], "servings": None}
+        with Integration(), mock.patch("read.ocr_image", side_effect=AssertionError("no OCR here")), \
+                mock.patch("recipe_import.off_images_with_ai", return_value=(r, "gemini")) as m:
+            res = recipe_import.off_files([p])
+        m.assert_called_once()
+        self.assertEqual(res["title"], "Kuchen")
+        self.assertEqual(json.loads(json.dumps(res["ingredients"])), ["200 g Mehl", "2 Eier"])
+
+
+if __name__ == "__main__":
+    unittest.main()
