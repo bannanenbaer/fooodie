@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "fooodie")
 DEMO = os.path.join(ROOT, "demo")
 LANGUAGES = ("en", "de")
-INSTALL = "https://github.com/bannanenbaer/fooodie#installation"
+INSTALL = "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"
 
 
 def data():

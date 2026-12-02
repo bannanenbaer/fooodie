@@ -392,7 +392,7 @@
     const t = document.createElement("span");
     t.textContent = de ? "Demo – Daten werden nicht gespeichert" : "Demo – nothing you change is saved";
     const a = document.createElement("a");
-    a.href = "https://github.com/bannanenbaer/fooodie#installation"; a.target = "_blank"; a.rel = "noopener";
+    a.href = "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"; a.target = "_blank"; a.rel = "noopener";
     a.style.cssText = "color:#3a2600;text-decoration:underline";
     a.textContent = de ? "Fooodie in Home Assistant installieren" : "Install Fooodie in Home Assistant";
     b.append(t, a);
