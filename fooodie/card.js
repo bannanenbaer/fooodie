@@ -831,7 +831,7 @@ class AppleFooodieCard extends HTMLElement {
     return [iso === h ? T("Today") : iso === m ? T("Tomorrow") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" }), d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "long" })];
   }
   _sidebar() {
-    history.pushState(null, "", "/local_familie_fooodie");
+    history.pushState(null, "", "/local_familie_essen");
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
