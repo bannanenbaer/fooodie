@@ -8,9 +8,9 @@
 # (the overrides lift versions that Home Assistant pins lower, e.g. Pillow)
 pytest-homeassistant-custom-component==0.13.375
 # what the frontend and conversation components of this Home Assistant version need in the tests
-home-assistant-frontend==20260930.5
-hassil==3.12.1
-home-assistant-intents==2026.10.6
-gazetteer-matcher==1.1.0
+home-assistant-frontend==20261125.1
+hassil==3.13.0
+home-assistant-intents==2026.11.25
+gazetteer-matcher==1.2.0
 # the integration's own requirement (manifest.json)
 pypdf==7.2.0
