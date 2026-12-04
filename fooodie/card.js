@@ -747,6 +747,9 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._h || this._loading) return;
     this._loading = true; this._ts = Date.now();
     try {
+      // Confirm a dashboard card before its first data request. With "listed users only", /plan
+      // is denied until this one-time HA-authenticated confirmation has completed.
+      await this._deviceConfirm();
       let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
         this._api("stock").catch(() => null)]);
       if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
