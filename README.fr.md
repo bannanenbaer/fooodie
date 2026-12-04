@@ -114,7 +114,7 @@ Choisis-en une dans la configuration ou sous Réglages → IA :
 - **Une IA déjà configurée dans Home Assistant** (intégrations Google, OpenAI, Anthropic, Ollama …) – le plus simple ;
   Fooodie ne voit jamais la clé.
 - **Des fournisseurs d'IA** sous forme de liste, interrogés dans l'ordre que tu choisis : **Ollama** (local : adresse, par
-  ex. `http://192.168.1.10:11434`, et modèle), **Google Gemini**, **Anthropic Claude**, **OpenAI** et tout service
+  ex. `http://ollama.local:11434`, et modèle), **Google Gemini**, **Anthropic Claude**, **OpenAI** et tout service
   **compatible OpenAI** (OpenRouter, LM Studio, LocalAI …). Les clés sont stockées dans l'app et ne sont plus jamais affichées.
 
 Sans IA, tout fonctionne sauf : lire des recettes depuis du texte/des photos, la proposition du plan d'IA, les images par IA,
@@ -219,7 +219,14 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   foyer et ne votent jamais.
 - Home Assistant enregistre les appels de service (`call_service`) dans sa base de données. Les jetons de connexion n'y
   apparaissent jamais (ils ne sont plus envoyés), mais la clé d'appareil qu'une carte envoie avec chaque requête, si. Pour la
-  garder hors de la base de données et des sauvegardes, ajoute `recorder: exclude: event_types: [call_service]`.
+  garder hors de la base de données et des sauvegardes, ajoute cette exclusion Recorder :
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - Le navigateur d'import des recettes ne peut pas atteindre les adresses du réseau local et ne reçoit aucun identifiant.
 - La barre latérale utilise Home Assistant Ingress ; l'utilisateur HA connecté est fourni par le Supervisor.
 - Le port direct est désactivé par défaut. Si tu l'actives, écrire nécessite une clé API (créée dans les réglages de l'app).

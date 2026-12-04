@@ -113,7 +113,7 @@ Scegline una nella configurazione o in Impostazioni → IA:
 - **Un'IA già configurata in Home Assistant** (integrazioni Google, OpenAI, Anthropic, Ollama …) – la cosa più semplice;
   Fooodie non vede mai la chiave.
 - **Fornitori di IA** come elenco, interpellati nell'ordine che imposti: **Ollama** (locale: indirizzo, ad es.
-  `http://192.168.1.10:11434`, e modello), **Google Gemini**, **Anthropic Claude**, **OpenAI** e qualsiasi servizio
+  `http://ollama.local:11434`, e modello), **Google Gemini**, **Anthropic Claude**, **OpenAI** e qualsiasi servizio
   **compatibile con OpenAI** (OpenRouter, LM Studio, LocalAI …). Le chiavi sono salvate nell'app e non vengono più mostrate.
 
 Senza IA funziona tutto tranne: leggere ricette da testo/foto, la proposta del piano dell'IA, le immagini con IA, tradurre
@@ -216,7 +216,14 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   famiglia e non votano mai.
 - Home Assistant registra le chiamate di servizio (`call_service`) nel suo database. I token di accesso non vi compaiono mai
   (non vengono più inviati), ma la chiave del dispositivo che una scheda invia con ogni richiesta sì. Per tenerla fuori dal
-  database e dai backup, aggiungi `recorder: exclude: event_types: [call_service]`.
+  database e dai backup, aggiungi questa esclusione Recorder:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - Il browser di importazione delle ricette non può raggiungere indirizzi della rete locale e non riceve credenziali.
 - La barra laterale usa Home Assistant Ingress; l'utente HA connesso viene preso dal Supervisor.
 - La porta diretta è disattivata per impostazione predefinita. Se la attivi, scrivere richiede una chiave API (creata nelle
