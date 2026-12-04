@@ -148,12 +148,16 @@ def _ollama_models():
 
 
 def _todo_lists():
-    """To-do lists in HA (shopping list, Bring!, Todoist, Mealie …) -> [[entity_id, name]]"""
+    """To-do lists in HA plus Einkaufsliste when its services are available."""
     import ha
     if not ha.available():
         return []
-    return [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-            for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
+    lists = [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
+             for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
+    services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha._call("/services", timeout=10) or []}
+    if {"get_items", "add_item", "check_item"} <= services.get("einkaufsliste", set()):
+        lists.append(["einkaufsliste", "Einkaufsliste (HACS)"])
+    return lists
 
 
 def _entities(domains):
@@ -183,6 +187,8 @@ def all():  # noqa: A001 – module API, always called as settings.all()
             continue
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
              "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
+        if k == "shopping_list":
+            f["info_url"] = "https://github.com/misterm2310/einkaufslisten-card"
         if t in _SOURCES:
             try:
                 f["classify"] = _SOURCES[t]()
