@@ -4753,6 +4753,9 @@ li .brand { font-size:12px; font-weight:500; }
 .sett-nav .sett-cat { flex:none; white-space:nowrap; }
 .dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
 .sett-dialog .sett-nav, .sett-dialog .f-content { min-width:0; }
+.sett-dialog .f-content { overflow-x:hidden; }
+.sett-dialog .sett-content, .sett-dialog .sett-group, .sett-dialog .sett-row, .sett-dialog .provider-list, .sett-dialog .provider-fields { min-width:0; max-width:100%; box-sizing:border-box; }
+.sett-dialog .provider-fields { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .sett-window h4 { margin:20px 0 4px; font-size:15px; } .sett-window > h4:first-child, .sett-window > div > h4:first-child { margin-top:6px; }
 .sett-window h4 + .small, .sett-window h4 + .editor-help { margin:0 0 10px; font-size:13px; line-height:1.45; color: var(--ef-muted); }
 .sett-cat { border:0; border-radius:999px; padding:7px 13px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
