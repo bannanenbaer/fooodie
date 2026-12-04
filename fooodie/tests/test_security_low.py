@@ -138,5 +138,16 @@ class Barcode(unittest.TestCase):
         self.assertIn('sc.crossOrigin = "anonymous"', s)
 
 
+class CardConfirmation(unittest.TestCase):
+    def test_dashboard_card_confirms_before_loading_restricted_plan(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "card.js")
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+        start = source.index("  async _load() {")
+        end = source.index("  // ---------- swipe vote", start)
+        load = source[start:end]
+        self.assertLess(load.index("await this._deviceConfirm()"), load.index("let [p, s, v] = await Promise.all"))
+
+
 if __name__ == "__main__":
     unittest.main()

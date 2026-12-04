@@ -99,6 +99,8 @@ class Language(unittest.TestCase):
             for value, expected in (("de", "de"), ("auto", "en"), ("en", "en")):
                 with mock.patch("settings.value", return_value=value):
                     self.assertEqual(i18n.default(), expected)
+            with mock.patch("settings.value", return_value="auto"), mock.patch("i18n._ha_language", return_value="de"):
+                self.assertEqual(i18n.default(), "de")
             with mock.patch("settings.value", return_value="fr"), mock.patch("translation.present", return_value=["fr"]):
                 self.assertEqual(i18n.default(), "fr")
             with mock.patch("settings.value", return_value="xx"), mock.patch("translation.present", side_effect=RuntimeError()):
