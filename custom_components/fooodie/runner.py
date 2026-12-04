@@ -159,8 +159,12 @@ class Fooodie:
 
     @callback
     def _tick_reminders(self, _now: dt.datetime | None = None) -> None:
-        c = self.core
-        self.job("reminders", c.reminders.check, dt.datetime.now(), c.api.message, c.api._open_shopping_list)  # noqa: SLF001
+        self.job("reminders", self._reminders_round, dt.datetime.now())
+
+    def _reminders_round(self, now: dt.datetime) -> None:
+        # Worker threads are reused; a previous API request may have left its browser language here.
+        self.core.i18n.apply(None)
+        self.core.reminders.check(now, self.core.api.message, self.core.api._open_shopping_list)  # noqa: SLF001
 
     @callback
     def _tick_step_images(self, _now: dt.datetime | None = None) -> None:
