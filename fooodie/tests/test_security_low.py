@@ -150,15 +150,16 @@ class CardConfirmation(unittest.TestCase):
 
 
 class CardCooking(unittest.TestCase):
-    def test_cooking_mode_has_a_bottom_exit_button(self):
+    def test_cooking_mode_has_one_header_exit_button(self):
         path = os.path.join(os.path.dirname(__file__), "..", "card.js")
         with open(path, encoding="utf-8") as f:
             source = f.read()
         start = source.index("  async _cooking_mode(")
         end = source.index("  // ---------- pantry", start)
         cooking = source[start:end]
-        self.assertIn('this._button("✕", end_date, "button c-close")', cooking)
-        self.assertIn("bottom.append(close, to, before)", cooking)
+        self.assertIn('header.append(qk, this._button("✕", end_date, "closed"));', cooking)
+        self.assertEqual(cooking.count('this._button("✕", end_date'), 1)
+        self.assertIn("bottom.append(to, before)", cooking)
 
 
 if __name__ == "__main__":
