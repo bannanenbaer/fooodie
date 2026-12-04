@@ -8,6 +8,8 @@
 FROM mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
 # Time of the last commit (CI passes it); used for file timestamps and for the checked-hash .pyc files of pip
 ARG SOURCE_DATE_EPOCH=0
+# Ubuntu 24.04 (Python 3.12): allow the application requirements in this dedicated image.
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
 # One-time release exception for 0.9.0.1: use the moving Ubuntu sources supplied by
 # the pinned base image while snapshot.ubuntu.com returns 5xx. Restore the snapshot pin
 # immediately after publishing this release.
