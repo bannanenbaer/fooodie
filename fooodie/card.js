@@ -3456,7 +3456,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
     if (fd.info_url) {
-      const link = this._el("a", "small", "Einkaufsliste (HACS) – Projektseite ↗");
+      const link = this._el("a", "small", "Einkaufsliste in HACS öffnen ↗");
       link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
       el.append(link);
     }
