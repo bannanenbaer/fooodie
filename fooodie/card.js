@@ -3451,7 +3451,13 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._providersList(fd, w || [], mem);
     z.classList.add("wide");
   } else if (fd.field_type === "todo") {
-    el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –"));
+    el = this._el("div", "ha-ai-box");
+    el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
+    if (fd.info_url) {
+      const link = this._el("a", "small", "Einkaufsliste (HACS) – Projektseite ↗");
+      link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      el.append(link);
+    }
   } else if (fd.field_type === "storage_place") {
     el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– keep everything here –") : T("– no network storage in Home Assistant yet –"));
   } else if (fd.field_type === "model") {
