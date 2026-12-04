@@ -155,7 +155,7 @@ class CardCooking(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             source = f.read()
         start = source.index("  async _cooking_mode(")
-        end = source.index("  // ---------- recipes page", start)
+        end = source.index("  // ---------- pantry", start)
         cooking = source[start:end]
         self.assertIn('this._button("✕", end_date, "button c-close")', cooking)
         self.assertIn("bottom.append(close, to, before)", cooking)
