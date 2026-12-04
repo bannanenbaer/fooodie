@@ -188,7 +188,8 @@ def all():  # noqa: A001 – module API, always called as settings.all()
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
              "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
         if k == "shopping_list":
-            f["info_url"] = "https://github.com/misterm2310/einkaufslisten-card"
+            f["info_url"] = ("https://my.home-assistant.io/redirect/hacs_repository/"
+                             "?owner=misterm2310&repository=einkaufslisten-card&category=integration")
         if t in _SOURCES:
             try:
                 f["classify"] = _SOURCES[t]()
