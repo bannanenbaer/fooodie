@@ -149,5 +149,17 @@ class CardConfirmation(unittest.TestCase):
         self.assertLess(load.index("await this._deviceConfirm()"), load.index("let [p, s, v] = await Promise.all"))
 
 
+class CardCooking(unittest.TestCase):
+    def test_cooking_mode_has_a_bottom_exit_button(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "card.js")
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+        start = source.index("  async _cooking_mode(")
+        end = source.index("  // ---------- recipes page", start)
+        cooking = source[start:end]
+        self.assertIn('this._button("✕", end_date, "button c-close")', cooking)
+        self.assertIn("bottom.append(close, to, before)", cooking)
+
+
 if __name__ == "__main__":
     unittest.main()
