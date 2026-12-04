@@ -113,7 +113,7 @@ Elige una en la configuración o en Ajustes → IA:
 - **Una IA ya configurada en Home Assistant** (integraciones de Google, OpenAI, Anthropic, Ollama …): lo más sencillo;
   Fooodie nunca ve la clave.
 - **Proveedores de IA** como lista, consultados en el orden que elijas: **Ollama** (local: dirección, p. ej.
-  `http://192.168.1.10:11434`, y modelo), **Google Gemini**, **Anthropic Claude**, **OpenAI** y cualquier servicio
+  `http://ollama.local:11434`, y modelo), **Google Gemini**, **Anthropic Claude**, **OpenAI** y cualquier servicio
   **compatible con OpenAI** (OpenRouter, LM Studio, LocalAI …). Las claves se guardan en la app y no se vuelven a mostrar.
 
 Sin IA funciona todo excepto: leer recetas de texto/fotos, la propuesta del plan de IA, las imágenes con IA, traducir la app
@@ -213,7 +213,14 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   ejecución en Home Assistant) y usa los derechos de la persona que habló; los satélites de voz cuentan como el hogar y nunca votan.
 - Home Assistant guarda las llamadas a servicios (`call_service`) en su base de datos. Los tokens de inicio de sesión nunca
   aparecen ahí (ya no se envían), pero sí la clave de dispositivo que una tarjeta envía con cada petición. Para dejarla fuera
-  de la base de datos y de las copias de seguridad, añade `recorder: exclude: event_types: [call_service]`.
+  de la base de datos y de las copias de seguridad, añade esta exclusión del Recorder:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - El navegador de importación de recetas no puede llegar a direcciones de la red local y no recibe credenciales.
 - La barra lateral usa Home Assistant Ingress; el usuario de HA con sesión iniciada se toma del Supervisor.
 - El puerto directo está desactivado por defecto. Si lo activas, escribir requiere una clave API (creada en los ajustes de la app).

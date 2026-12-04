@@ -447,7 +447,7 @@ Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · n
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "Not in the integration: the import browser for sites that build their recipe with JavaScript (use the bookmarklet), text recognition without AI (photos and PDFs need an AI), moving pictures to a network storage (they stay in /config/fooodie), and the direct port with API keys (scripts use a Home Assistant access token on /api/fooodie/…).": "Nicht in der Integration: der Import-Browser für Seiten, die ihr Rezept per JavaScript aufbauen (nimm das Lesezeichen), Texterkennung ohne KI (Fotos und PDFs brauchen eine KI), das Auslagern der Bilder auf einen Netzwerkspeicher (sie bleiben in /config/fooodie) und der direkte Port mit API-Schlüsseln (Skripte nutzen ein Home-Assistant-Zugriffstoken auf /api/fooodie/…)."});
-Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://192.168.1.10:9000": "Mealie-Adresse, z. B. http://192.168.1.10:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
+Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
 Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
@@ -755,7 +755,7 @@ class AppleFooodieCard extends HTMLElement {
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
       this._loading = false;
       if (!same) this._render();
-      this._trLoad();
+      await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
         this._show("setup");
@@ -773,7 +773,7 @@ class AppleFooodieCard extends HTMLElement {
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
   async _trLoad(fresh) {
     const there = (this._status && this._status.languages) || [];
-    const wish = there;                                   // all translated languages (small) – the language button offers them
+    const wish = [...new Set(["en", "de", "es", "fr", "it", "nl", ...there])]; // shipped languages are always available
     const tr = window.__fooodieTr = window.__fooodieTr || {};
     let loaded = false;
     for (const c of wish) {
@@ -783,6 +783,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!loaded) return;
     const old = FOOODIE_LANGUAGE; FOOODIE_LANGUAGE = fooodieLanguage(this._h);
     if (old !== FOOODIE_LANGUAGE || fresh) { this._rz = null; this._rcache = {}; this._fl = null; this._ts = 0; this._render(); this._load(); }
+    else this._render();
   }
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
@@ -904,8 +905,10 @@ class AppleFooodieCard extends HTMLElement {
       (w.closest(".hg") || this.shadowRoot).append(list);
       const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
       const up = below < 180 && above > below;
-      Object.assign(list.style, { left: `${Math.max(8, r.left)}px`, minWidth: `${r.width}px`, maxWidth: `${Math.max(r.width, 260)}px`,
-        top: up ? "" : `${r.bottom + 6}px`, bottom: up ? `${window.innerHeight - r.top + 6}px` : "", maxHeight: `${Math.min(320, up ? above : below)}px` });
+      const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      Object.assign(list.style, { left: `${left}px`, width: `${width}px`, minWidth: "0", maxWidth: `${window.innerWidth - 16}px`,
+        top: up ? "" : `${Math.max(8, r.bottom + 6)}px`, bottom: up ? `${Math.max(8, window.innerHeight - r.top + 6)}px` : "", maxHeight: `${Math.max(96, Math.min(320, up ? above : below))}px` });
       btn.setAttribute("aria-expanded", "true"); w.classList.add("open");
       active = Math.max(0, model.selectedIndex); mark(); list.focus({ preventScroll: true });
       const outside = (x) => { if (!x.composedPath().includes(list) && !x.composedPath().includes(btn)) close(false); };
@@ -1208,7 +1211,7 @@ class AppleFooodieCard extends HTMLElement {
   // EN/DE: switches at once – no saving, no page reload; remembered per person
   _languageButton() {
     // cycles through English, German and the languages the AI translated
-    const all = ["en", "de", ...Object.keys(window.__fooodieTr || {}).filter((c) => !["en", "de"].includes(c))];
+    const all = [...new Set(["en", "de", "es", "fr", "it", "nl", ...Object.keys(window.__fooodieTr || {})])];
     // shows the CURRENT language; tapping opens the list (each language in its own name)
     const s = this._gselect("wk lang-choice");
     s.title = T("Language");
@@ -3033,17 +3036,20 @@ class AppleFooodieCard extends HTMLElement {
 
   // After an update: admins see once what is new in this version, in their language (sidebar only)
   async _newsCheck() {
-    if (!this._c.direct || !this._status || !this._status.configure || this._newsShown) return;
-    await this._rememberLoad();
-    const s = window.__fooodieRemembered;
-    if (!s || this.shadowRoot.querySelector(".level .dialog")) return;
-    let n = null;
-    try { n = await this._api("news"); } catch (e) { return; }
-    if (!n || !n.version || s.news_seen === n.version) return;
-    this._newsShown = true;
-    if (this._setupShown) { this._mem("news_seen", n.version); return; }      // a new installation: nothing is new yet
-    this._news = n;
-    this._show("news");
+    if (!this._c.direct || !this._status || !this._status.configure || this._newsShown || this._newsLoading) return;
+    this._newsLoading = true;
+    try {
+      await this._rememberLoad();
+      const s = window.__fooodieRemembered;
+      if (!s || this._levelOpen()) return;
+      let n = null;
+      try { n = await this._api("news"); } catch (e) { return; }
+      if (!n || !n.version || s.news_seen === n.version || this._newsShown || this._levelOpen()) return;
+      this._newsShown = true;
+      if (this._setupShown) { this._mem("news_seen", n.version); return; }      // a new installation: nothing is new yet
+      this._news = n;
+      this._show("news");
+    } finally { this._newsLoading = false; }
   }
 
   async _myPreferences(fresh) {
@@ -3729,7 +3735,7 @@ AppleFooodieCard.prototype._mealieBox = function (f) {
   f.append(this._el("h4", null, T("Switch from Mealie")));
   const mz = this._el("div", "mealie");
   const mtext = this._el("div", "small", T("Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged."));
-  const murl = Object.assign(this._el("input", "input"), { placeholder: T("Mealie address, e.g. http://192.168.1.10:9000"), autocomplete: "off" });
+  const murl = Object.assign(this._el("input", "input"), { placeholder: T("Mealie address, e.g. http://mealie.local:9000"), autocomplete: "off" });
   const mtoken = Object.assign(this._el("input", "input"), { type: "password", placeholder: T("API token from Mealie (profile → API tokens)"), autocomplete: "off" });
   const mstand = this._el("div", "small");
   const mbutton = this._button(T("Copy recipes from Mealie"), async () => {
@@ -4849,10 +4855,11 @@ li .brand { font-size:12px; font-weight:500; }
 .wk.blue:hover, .wk.red:hover { background-color: color-mix(in srgb, var(--wf) 30%, transparent); }
 .bar { justify-content:flex-end; }
 @media (max-width: 520px) {   /* phone: glass bar in one line across the full width */
-  .tool { flex-wrap:nowrap; width:100%; max-width:100%; box-sizing:border-box; justify-content:space-between; overflow-x:auto; scrollbar-width:none; }
+  .tool { flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:flex-start; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
   .wk.round { width:32px; height:32px; }
-  .wk-group { flex:1; justify-content:space-around; }
+  .wk-group { flex:0 0 auto; justify-content:flex-start; }
   .wk-group + .wk-group { margin-left:3px; padding-left:3px; }
+  .wk.lang-choice { flex:0 0 52px; width:52px; height:40px; padding:0 4px; justify-content:center; }
 }
 
 /* ---------- recipes (1.20.1): picture cards with floating glass labels ---------- */
@@ -4956,7 +4963,7 @@ select option, .wk.lang-choice option { color: var(--ef-text); background: var(-
 .button.wide.ai { color:#fff; border-color: rgba(255,255,255,.3); background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%), linear-gradient(135deg, #BF5AF2, #5E5CE6);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px rgba(140,80,240,.4); }
 .avatars i.photo { background-size:cover !important; background-position:center !important; }
-@media (max-width: 760px) { .wk span:not(.ik) { display:none; } .wk { padding:0; width:38px; height:38px; justify-content:center; } }
+@media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk { padding:0; width:38px; height:38px; justify-content:center; } .wk.lang-choice { width:52px; padding:0 4px; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }

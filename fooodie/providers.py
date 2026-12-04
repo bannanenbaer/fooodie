@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 
 KINDS = {   # art: (name, needs url, needs key, default model, default url)
-    "ollama": ("Ollama", True, False, "gemma3:4b", "http://192.168.1.10:11434"),
+    "ollama": ("Ollama", True, False, "gemma3:4b", "http://ollama.local:11434"),
     "gemini": ("Google Gemini", False, True, "gemini-2.5-flash", ""),
     "claude": ("Anthropic Claude", False, True, "claude-haiku-5-5", ""),
     "openai": ("OpenAI", False, True, "gpt-4.1-mini", ""),

@@ -108,7 +108,7 @@ data transfer yet: recipes come along via their links (batch import) or Mealie.
 Pick one in the setup or under Settings → AI:
 - **An AI already set up in Home Assistant** (Google, OpenAI, Anthropic, Ollama … integrations) – easiest; Fooodie never sees
   the key.
-- **AI providers** as a list, asked in the order you set: **Ollama** (local: address, e.g. `http://192.168.1.10:11434`, and
+- **AI providers** as a list, asked in the order you set: **Ollama** (local: address, e.g. `http://ollama.local:11434`, and
   model), **Google Gemini**, **Anthropic Claude**, **OpenAI** and any **OpenAI-compatible** service (OpenRouter, LM Studio,
   LocalAI …). Keys are stored in the app and never shown again.
 
@@ -205,8 +205,14 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - The voice assistant only answers requests from a real run of its own automation (Fooodie looks the run up in Home
   Assistant) and uses the rights of the person who spoke; voice satellites count as the household and never vote.
 - Home Assistant records service calls (`call_service`) in its database. Login tokens never appear there (they are not
-  sent anymore), but the device key a card sends with each request does. To keep it out of the database and backups, add
-  `recorder: exclude: event_types: [call_service]`.
+  sent anymore), but the device key a card sends with each request does. To keep it out of the database and backups, use this Recorder exclusion:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
 - The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).

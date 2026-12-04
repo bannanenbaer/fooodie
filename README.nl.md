@@ -114,7 +114,7 @@ Kies er een in de inrichting of onder Instellingen → AI:
 - **Een AI die al in Home Assistant is ingesteld** (integraties van Google, OpenAI, Anthropic, Ollama …) – het eenvoudigst;
   Fooodie ziet de sleutel nooit.
 - **AI-aanbieders** als lijst, gevraagd in de volgorde die je instelt: **Ollama** (lokaal: adres, bijv.
-  `http://192.168.1.10:11434`, en model), **Google Gemini**, **Anthropic Claude**, **OpenAI** en elke **met OpenAI
+  `http://ollama.local:11434`, en model), **Google Gemini**, **Anthropic Claude**, **OpenAI** en elke **met OpenAI
   compatibele** dienst (OpenRouter, LM Studio, LocalAI …). Sleutels worden in de app opgeslagen en nooit meer getoond.
 
 Zonder AI werkt alles behalve: recepten lezen uit tekst/foto's, het voorstel van het AI-plan, AI-afbeeldingen, de app of
@@ -215,8 +215,14 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
 - De spraakassistent beantwoordt alleen verzoeken uit een echte run van zijn eigen automatisering (Fooodie zoekt de run op
   in Home Assistant) en gebruikt de rechten van de persoon die sprak; spraaksatellieten tellen als het huishouden en stemmen nooit.
 - Home Assistant slaat serviceaanroepen (`call_service`) op in zijn database. Aanmeldtokens komen daar nooit in voor (ze
-  worden niet meer verstuurd), maar de apparaatsleutel die een kaart met elk verzoek meestuurt wel. Voeg
-  `recorder: exclude: event_types: [call_service]` toe om die buiten de database en de back-ups te houden.
+  worden niet meer verstuurd), maar de apparaatsleutel die een kaart met elk verzoek meestuurt wel. Voeg deze Recorder-uitzondering toe:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - De importbrowser voor recepten kan geen adressen in het lokale netwerk bereiken en krijgt geen inloggegevens.
 - De zijbalk gebruikt Home Assistant Ingress; de aangemelde HA-gebruiker komt van de Supervisor.
 - De directe poort staat standaard uit. Zet je hem aan, dan is voor schrijven een API-sleutel nodig (aangemaakt in de
