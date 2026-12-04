@@ -231,7 +231,8 @@ class Settings(unittest.TestCase):
             self.assertEqual(settings._ha_ai(), [["ai_task.google", "Google"]])
             self.assertEqual(settings._todo_lists(), [["todo.einkauf", "todo.einkauf"]])
         services = [{"domain": "einkaufsliste", "services": {"get_items": {}, "add_item": {}, "check_item": {}}}]
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=lambda path, timeout=None: services if path == "/services" else []):
+        with mock.patch("ha.available", return_value=True), \
+                mock.patch("ha._call", side_effect=lambda path, timeout=None: services if path == "/services" else []):
             self.assertEqual(settings._todo_lists(), [["einkaufsliste", "Einkaufsliste (HACS)"]])
         with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=[]):
             self.assertEqual(settings._phones(), [])
