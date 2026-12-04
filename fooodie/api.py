@@ -247,7 +247,7 @@ def barcode_scan(code, source=""):
             else:
                 # Add it right away (instant feedback on the tablet); sorting it into its shop section
                 # (asks the AI for new items – takes a while) runs in the background afterwards.
-                ha.call_service("todo", "add_item", {"entity_id": entity, "item": info["text"]})
+                ha.add_shopping_item(entity, info["text"])
                 info["on_list"] = True
                 runtime.spawn(_resort)
     parts = [_('%s is already on the shopping list') % info["text"] if info["already_on_it"] else
@@ -519,6 +519,8 @@ def _open_shopping_list():
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
+    if entity == ha.EINKAUFSLISTE:
+        return [ha._external_label(item) for item in ha._external_items() if ha._external_label(item)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
 

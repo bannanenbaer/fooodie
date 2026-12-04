@@ -2015,9 +2015,11 @@ class AppleFooodieCard extends HTMLElement {
       const sbx = sheet.querySelector(":scope > .s-image");
       if (sbx && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
       const bottom = this._el("div", "c-bottom");
+      const close = this._button("✕", end_date, "button c-close");
+      close.title = T("Close");
       const to = this._button(T("‹ Back"), () => go_to(-1), "button c-large"); to.disabled = i === 0;
       const before = this._button(i < n - 1 ? T("Next ›") : i === n - 1 ? T("Done ✓") : T("Close"), () => (i < n ? go_to(1) : end_date()), "button c-large blue");
-      bottom.append(to, before);
+      bottom.append(close, to, before);
       k.append(bottom);
     };
     draw();
@@ -3451,7 +3453,13 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._providersList(fd, w || [], mem);
     z.classList.add("wide");
   } else if (fd.field_type === "todo") {
-    el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –"));
+    el = this._el("div", "ha-ai-box");
+    el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
+    if (fd.info_url) {
+      const link = this._el("a", "small", "Einkaufsliste in HACS öffnen ↗");
+      link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      el.append(link);
+    }
   } else if (fd.field_type === "storage_place") {
     el = selectionField(fd.classify || [], (fd.classify || []).length ? T("– keep everything here –") : T("– no network storage in Home Assistant yet –"));
   } else if (fd.field_type === "model") {
@@ -4288,6 +4296,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
+.c-close { flex:0 0 52px; width:52px; min-height:48px; padding:0; border-radius:16px; font-size:20px; }
 .c-large:disabled { opacity:.35; }
 @media (max-width: 700px) { .c-middle { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
 /* phone in portrait: wrap the header (title on its own line), ingredients/picture smaller, so that the step text stays visible */

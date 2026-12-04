@@ -92,6 +92,24 @@ class Ha(unittest.TestCase):
             self.assertEqual(ha.shopping_tick_off("todo.e", "x", name="Vollmilch 1 l"), "Milch")
             self.assertIsNone(ha.shopping_tick_off("todo.e", "nichts"))
 
+    def test_optional_einkaufsliste_adapter(self):
+        calls = []
+        response = {"service_response": {"items": [{"name": "Milch", "quantity": "2 l", "store": "A"}]}}
+
+        def call_service(domain, service, payload=None, answer=False):
+            calls.append((domain, service, payload, answer))
+            return response if service == "get_items" else None
+
+        with mock.patch.object(ha, "call_service", side_effect=call_service):
+            result = ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot"]})
+            self.assertEqual(result["items"], ["2 l Milch", "Brot"])
+            self.assertEqual(ha.shopping_tick_off(ha.EINKAUFSLISTE, "milch"), "2 l Milch")
+            ha.add_shopping_item(ha.EINKAUFSLISTE, "Kaffee")
+
+        self.assertIn(("einkaufsliste", "add_item", {"name": "Brot", "added_by": "Fooodie"}, False), calls)
+        self.assertIn(("einkaufsliste", "check_item", {"name": "Milch", "store": "A"}, False), calls)
+        self.assertIn(("einkaufsliste", "add_item", {"name": "Kaffee", "added_by": "Fooodie"}, False), calls)
+
 
 class Language(unittest.TestCase):
     def test_default_from_settings(self):
