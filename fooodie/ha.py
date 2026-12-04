@@ -38,6 +38,29 @@ def call_service(domain, service, data=None, answer=False):
     return _call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
 
 
+EINKAUFSLISTE = "einkaufsliste"
+
+
+def _external_items():
+    """Open entries exposed by the optional Einkaufsliste integration."""
+    result = call_service(EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True) or {}
+    response = result.get("service_response") or result
+    return response.get("items", [])
+
+
+def _external_label(item):
+    quantity = str(item.get("quantity") or "").strip()
+    name = str(item.get("name") or "").strip()
+    return (quantity + " " + name).strip()
+
+
+def add_shopping_item(entity, name):
+    """Add a barcode/manual entry to either supported shopping list."""
+    if entity == EINKAUFSLISTE:
+        return call_service(EINKAUFSLISTE, "add_item", {"name": name, "added_by": "Fooodie"})
+    return call_service("todo", "add_item", {"entity_id": entity, "item": name})
+
+
 _versions = {}
 
 
@@ -73,7 +96,17 @@ def state(entity_id):
 
 
 def shopping_list_new(entity, items):
-    """Replace the open items of the HA to-do list with `liste(open_texts)` (completed items stay)."""
+    """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste."""
+    if entity == EINKAUFSLISTE:
+        pending = _external_items()
+        new = items([_external_label(item) for item in pending if _external_label(item)])
+        # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
+        present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
+                                                            _external_label(item).casefold()) if value}
+        for text in new["items"]:
+            if text.strip().casefold() not in present:
+                call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
+        return new
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
     import shopping
@@ -103,6 +136,17 @@ def shopping_list_new(entity, items):
 def shopping_tick_off(entity, ingredient, name=None):
     """Tick off the first open entry that matches the ingredient. -> ticked text or None."""
     import ingredients
+    if entity == EINKAUFSLISTE:
+        for item in _external_items():
+            label = _external_label(item)
+            parts = ingredients.split(label)
+            if any(t["name"] == ingredient for t in parts) or (name and label.lower() in name.lower()):
+                data = {"name": item["name"]}
+                if item.get("store"):
+                    data["store"] = item["store"]
+                call_service(EINKAUFSLISTE, "check_item", data)
+                return label
+        return None
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
     for e in pending:
