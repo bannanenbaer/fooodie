@@ -111,7 +111,7 @@ In der Einrichtung oder unter Einstellungen → KI auswählen:
 - **Eine schon in Home Assistant eingerichtete KI** (Integrationen für Google, OpenAI, Anthropic, Ollama …) – am einfachsten;
   Fooodie sieht den Schlüssel nie.
 - **KI-Anbieter** als Liste, gefragt in der eingestellten Reihenfolge: **Ollama** (lokal: Adresse, z. B.
-  `http://192.168.1.10:11434`, und Modell), **Google Gemini**, **Anthropic Claude**, **OpenAI** und jeder
+  `http://ollama.local:11434`, und Modell), **Google Gemini**, **Anthropic Claude**, **OpenAI** und jeder
   **OpenAI-kompatible** Dienst (OpenRouter, LM Studio, LocalAI …). Schlüssel werden in der App gespeichert und nie wieder
   angezeigt.
 
@@ -215,7 +215,14 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   nie ab.
 - Home Assistant speichert Dienstaufrufe (`call_service`) in seiner Datenbank. Anmelde-Tokens tauchen dort nie auf (sie
   werden nicht mehr geschickt), wohl aber der Geräteschlüssel, den eine Karte mit jeder Anfrage schickt. Um ihn aus Datenbank
-  und Sicherungen herauszuhalten, `recorder: exclude: event_types: [call_service]` eintragen.
+  und Sicherungen herauszuhalten:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - call_service
+  ```
 - Der Import-Browser für Rezepte erreicht keine Adressen im Heimnetz und bekommt keine Zugangsdaten.
 - Die Seitenleiste nutzt Home Assistant Ingress; der angemeldete HA-Benutzer kommt vom Supervisor.
 - Der direkte Port ist standardmäßig aus. Wenn du ihn einschaltest, braucht Schreiben einen API-Schlüssel (in den
