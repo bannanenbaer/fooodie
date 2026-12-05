@@ -154,7 +154,10 @@ def _todo_lists():
         return []
     lists = [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
              for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
-    services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha._call("/services", timeout=10) or []}
+    try:
+        services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha._call("/services", timeout=10) or []}
+    except Exception:  # noqa: BLE001 – the to-do lists are still offered
+        services = {}
     if {"get_items", "add_item", "check_item"} <= services.get("einkaufsliste", set()):
         lists.append(["einkaufsliste", "Einkaufsliste (HACS)"])
     return lists

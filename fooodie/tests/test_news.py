@@ -38,6 +38,12 @@ class Changelogs(unittest.TestCase):
             self.assertTrue(n["title"])
 
 
+    def test_four_part_versions_and_long_dash(self):
+        self.assertEqual(news._VERSION.match("## 0.9.0.2 – voice").group(1), "0.9.0.2")
+        self.assertEqual(news._VERSION.match("## 0.9.0.1 — build").groups(), ("0.9.0.1", "build"))
+        self.assertIsNone(news._VERSION.match("## Unreleased"))
+
+
 class Latest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()

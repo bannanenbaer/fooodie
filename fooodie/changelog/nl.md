@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.0.3 – foutoplossingen
+- Een scan vinkt geen losse korte items meer af („Ei” past niet meer bij „Weizenmehl”).
+- Een gescand artikel hernoemen in Einkaufsliste (HACS) vervangt het oude item in plaats van beide te laten staan.
+- **Nieuw** toont weer de nieuwste versie (versies met vier delen zoals 0.9.0.2 werden overgeslagen).
+- De instellingen tonen je takenlijsten ook als Home Assistant de vraag naar diensten niet beantwoordt.
+- Ontbrekende vertalingen toegevoegd.
+
 ## 0.9.0.2 – kookmodus met je stem bedienen
 - “Volgende stap”, “een stap terug”, “herhaal de stap” en “stop met koken” bedienen nu ook de geopende kookpagina, in de app en de HACS-integratie.
 

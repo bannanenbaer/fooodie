@@ -110,6 +110,27 @@ class Ha(unittest.TestCase):
         self.assertIn(("einkaufsliste", "check_item", {"name": "Milch", "store": "A"}, False), calls)
         self.assertIn(("einkaufsliste", "add_item", {"name": "Kaffee", "added_by": "Fooodie"}, False), calls)
 
+    def test_tick_off_needs_a_whole_word(self):
+        self.assertFalse(ha._name_matches("Ei", "Weizenmehl 1 kg"))
+        self.assertTrue(ha._name_matches("Ei", "Bio Ei Größe M"))
+        self.assertTrue(ha._name_matches("Milch", "Vollmilch 1 l"))
+        self.assertTrue(ha._name_matches("rote Linsen", "Bio rote Linsen 500 g"))
+        self.assertFalse(ha._name_matches("", "Milch"))
+        self.assertFalse(ha._name_matches("Milch", None))
+
+    def test_einkaufsliste_rename_ticks_off_the_old_entry(self):
+        calls = []
+        response = {"service_response": {"items": [{"name": "Milch", "quantity": "", "store": "A"}]}}
+
+        def call_service(domain, service, payload=None, answer=False):
+            calls.append((service, payload))
+            return response if service == "get_items" else None
+
+        with mock.patch.object(ha, "call_service", side_effect=call_service):
+            ha.shopping_rename(ha.EINKAUFSLISTE, "Milch", "Hafermilch")
+        self.assertIn(("check_item", {"name": "Milch", "store": "A"}), calls)
+        self.assertIn(("add_item", {"name": "Hafermilch", "added_by": "Fooodie"}), calls)
+
 
 class Language(unittest.TestCase):
     def test_default_from_settings(self):
