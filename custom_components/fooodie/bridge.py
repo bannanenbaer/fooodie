@@ -58,6 +58,11 @@ class Bridge:
                                                                     return_response=answer)
                 return {"changed_states": [], "service_response": r} if answer else []
             return self._wait(run(), max(timeout, 30))
+        if parts == ["events", "fooodie_cooking_step"]:
+            async def fire() -> dict[str, str]:
+                hass.bus.async_fire(parts[1], dict(data or {}))
+                return {"message": "Event fired"}
+            return self._wait(fire(), timeout)
         if parts == ["services"]:
             async def services() -> list[dict[str, Any]]:
                 return [{"domain": d, "services": {s: {} for s in v}} for d, v in hass.services.async_services().items()]

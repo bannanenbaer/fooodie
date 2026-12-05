@@ -38,6 +38,11 @@ def call_service(domain, service, data=None, answer=False):
     return _call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
 
 
+def fire_event(event_type, data=None):
+    """Publish an internal Home Assistant event (for example a voice cooking step)."""
+    return _call("/events/" + event_type, data or {})
+
+
 EINKAUFSLISTE = "einkaufsliste"
 
 

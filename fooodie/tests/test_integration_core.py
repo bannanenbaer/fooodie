@@ -130,6 +130,8 @@ class HaBridge(unittest.TestCase):
         self.assertTrue(ha.available())
         ha.call_service("notify", "mobile_app_x", {"message": "hi"})
         self.assertEqual(b.calls[-1], ("/services/notify/mobile_app_x", {"message": "hi"}))
+        ha.fire_event("fooodie_cooking_step", {"action": "step", "recipe_id": 1, "step": 2})
+        self.assertEqual(b.calls[-1], ("/events/fooodie_cooking_step", {"action": "step", "recipe_id": 1, "step": 2}))
         self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": ""})       # nothing odd leaves the app
         self.assertEqual(ha_users.admins(), [A])
         self.assertTrue(ha_users.is_ha_admin("u1"))

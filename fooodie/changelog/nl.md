@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.0.2 – kookmodus met je stem bedienen
+- “Volgende stap”, “een stap terug”, “herhaal de stap” en “stop met koken” bedienen nu ook de geopende kookpagina, in de app en de HACS-integratie.
+
 ## 0.9.0 – ook als Home Assistant-integratie (HACS), nieuwe instellingen, allergie-welkom
 - **Ook beschikbaar als integratie via HACS** – voor Home Assistant Container en Core, waar geen apps zijn. Hetzelfde paneel, dezelfde kaart en functies; de persoon komt uit de aanmelding bij Home Assistant. Een paar dingen kan alleen de app (importbrowser, tekstherkenning zonder AI, netwerkopslag, directe poort); de instellingen zeggen dat. Gebruik de app of de integratie, niet allebei (de integratie waarschuwt als de app op dezelfde Home Assistant draait).
 - **Allergie-welkom:** de eerste keer dat iemand Fooodie opent, vraagt het één keer naar allergieën en intoleranties (veelvoorkomende met één tik). Per persoon onthouden, dus het komt niet terug op een ander apparaat; wie al allergieën heeft ingevuld, krijgt de vraag niet.
