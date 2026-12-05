@@ -233,7 +233,8 @@ class Notify(Base):
 class Pictures(Base):
     def test_pdf_images_catch_up(self):
         rid = self.recipe()
-        pdf = os.path.join(self.tmp, "r.pdf")
+        os.makedirs(os.path.join(server.api.UPLOADS, "u1"), exist_ok=True)    # only files in the upload folder count (0.9.2)
+        pdf = os.path.join(server.api.UPLOADS, "u1", "r.pdf")
         open(pdf, "wb").write(b"%PDF-1.4")
         picture = os.path.join(self.tmp, "p.jpg")
         open(picture, "wb").write(jpeg())

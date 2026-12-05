@@ -297,7 +297,12 @@ def cook(device, dish, day, code, person=None):
     if not r.get("steps"):
         return _("No steps are saved for %s.") % _speakable(r["title"])
     with _lock:
-        _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": time.time(), "who": person}
+        now = time.time()
+        for k in [k for k, v in _cook.items() if now - v["ts"] > COOK_APPLIES]:
+            _cook.pop(k, None)                     # old sessions of devices that never came back
+        while len(_cook) >= 50:                   # a household has a few speakers, not thousands
+            _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
+        _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
     _cooking_event("start", r["id"], 0, person)
     return _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"]) + " " + _step_sentence(r, 0)
 

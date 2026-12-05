@@ -258,7 +258,9 @@ def barcode_scan(code, source=""):
     if not info["known"]:
         parts.append(_('please name it in the app under Pantry'))
     info["message"] = " · ".join(parts)
-    print("Scan (%s): %s -> %s" % (source or "?", ean, info["message"]), flush=True)
+    def plain(t, n):
+        return re.sub(r"[\x00-\x1f\x7f]", " ", str(t or ""))[:n]       # no forged log lines
+    print("Scan (%s): %s -> %s" % (plain(source, 40) or "?", ean, plain(info["message"], 200)), flush=True)
     return info
 
 
@@ -379,10 +381,35 @@ def files_save(files):
     return paths
 
 
+MARKER = "@@FILES@@"
+MARKER_SQL = "substr(text, 1, 9) = '@@FILES@@'"      # SQLite LIKE ignores case – compare exactly
+
+
+def upload_paths(text):
+    """File list behind the internal marker -> only real files in a folder directly below UPLOADS (never ../ or links out)."""
+    if not isinstance(text, str) or not text.startswith(MARKER):
+        return []
+    try:
+        paths = json.loads(text[len(MARKER):])
+    except ValueError:
+        return []
+    if not isinstance(paths, list):
+        return []
+    root = os.path.realpath(UPLOADS)
+    res = []
+    for x in paths:
+        if not isinstance(x, str):
+            continue
+        real = os.path.realpath(x)
+        if os.path.dirname(os.path.dirname(real)) == root and real == os.path.normpath(x):
+            res.append(real)
+    return res
+
+
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
     text = (text or "").strip() or None
-    if text and text.startswith("@@FILES@@"):          # internal marker for uploaded files – never from outside
+    if text and text.lstrip().lower().startswith("@@files"):   # internal marker for uploaded files – never from outside
         raise plan.Error(_('Invalid recipe text.'))
     paths = files_save(files)
     if paths:
@@ -454,7 +481,7 @@ def _search_report(title, text):
     if not ha.available():
         return
     try:
-        ha.call_service("persistent_notification", "create", {"notification_id": "fooodie_search", "title": title, "message": text})
+        ha.call_service("persistent_notification", "create", {"notification_id": "fooodie_search", "title": _notify_text(title), "message": _notify_text(text)})
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 
@@ -478,12 +505,18 @@ def _phones():
     return res
 
 
+def _notify_text(t):
+    """HA renders notify texts as a template: recipe titles from the web must never contain {{ }} / {% %} (or HTML)."""
+    return str(t or "").translate({ord("{"): "(", ord("}"): ")", ord("<"): "‹", ord(">"): "›"})[:1000]
+
+
 def message(names, title, text, target="vote"):
     """Phone notification to the given people (setting notify). Tapping opens the voting dashboard
     (dashboard links stay inside the HA app, links to the sidebar do not). -> list of people reached."""
     if not ha.available():
         return []
     phones, reached = _phones(), []
+    title, text = _notify_text(title), _notify_text(text)
     for name in names:
         for call_service in phones.get(name, []):
             try:
@@ -550,8 +583,8 @@ def poll_send(who, start, days, test=False):
                 try:
                     ha.call_service("notify", call_service, {
                         "title": _('🍽 Meal plan to vote on'),
-                        "message": _('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
-                                   % (who.split(" ")[0], period, a["dishes"]),
+                        "message": _notify_text(_('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
+                                                 % (who.split(" ")[0], period, a["dishes"])),
                         "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
                                  "tag": "fooodie-poll", "push": {"interruption-level": "active"}}})
                     sent.append(name)
@@ -717,13 +750,12 @@ def groups_catch_up():
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     try:
-        for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND text LIKE '@@FILES@@%'"):
+        for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND " + MARKER_SQL):
             try:
-                paths = json.loads(j["text"][len("@@FILES@@"):])
-            except ValueError:
-                paths = []
-            for o in {os.path.dirname(str(x)) for x in paths if str(x).startswith(UPLOADS + os.sep)}:
-                shutil.rmtree(o, ignore_errors=True)
+                for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
+                    shutil.rmtree(o, ignore_errors=True)
+            except Exception:  # noqa: BLE001 – one broken row must not stop the others
+                traceback.print_exc()
             db.run("UPDATE imports SET text='@@FILES_GONE@@' WHERE id=?", j["id"])
     except Exception:  # noqa: BLE001
         traceback.print_exc()
@@ -770,8 +802,8 @@ def import_run(jid):
     ai.on__wait = lambda jid=jid: _state.__setitem__(jid, (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …')))
     try:
         t = j.get("text") or ""
-        if t.startswith("@@FILES@@"):
-            r = recipe_import.off_files(json.loads(t[len("@@FILES@@"):]), j["url"])
+        if t.startswith(MARKER):
+            r = recipe_import.off_files(upload_paths(t), j["url"])
         elif t:
             r = recipe_import.off_pasted(t, j["url"])
         else:
@@ -779,6 +811,7 @@ def import_run(jid):
         _state[jid] = (95, _('Saving …'))
         target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
         data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
+        data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
         if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
             old = db.recipe(target["id"])
             data["mealie_slug"] = old["mealie_slug"]

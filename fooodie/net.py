@@ -100,23 +100,54 @@ class _FixedHTTPS(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)    # certificate for the name, not the address
 
 
-def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None):
-    """A single request without redirect, bound firmly to the checked address. -> (status, headers, bytes)"""
+def _cut(c):
+    """Deadline reached: break off the connection (also a read that is waiting right now)."""
+    try:
+        if c.sock is not None:
+            c.sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
+
+def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None, deadline=None):
+    """A single request without redirect, bound firmly to the checked address. -> (status, headers, bytes)
+    timeout applies to every single read; deadline (default 3 × timeout, at least 60 s) to the whole request –
+    a server that drips one byte every few seconds must not hold an import worker for ever."""
     u = urllib.parse.urlsplit(str(url))
     if u.scheme not in ("http", "https") or not u.hostname:
         raise Internal(url)
     ip = resolve(u.hostname)[0]
     kind = _FixedHTTPS if u.scheme == "https" else _FixedHTTP
     c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=timeout)
+    total = deadline or max(60, 3 * (timeout or 20))
+    end = time.monotonic() + total
+    watch = threading.Timer(total, _cut, (c,))
+    watch.daemon = True
+    watch.start()
     try:
         c.request(method, (u.path or "/") + ("?" + u.query if u.query else ""), body=data,
                   headers={"User-Agent": UA, "Accept": "*/*", **(header or {})})
         r = c.getresponse()
-        content = r.read(max_bytes + 1)
-        if len(content) > max_bytes:
-            raise ValueError("response too large")
-        return r.status, r.getheaders(), content
+        parts, size = [], 0
+        while True:
+            if time.monotonic() > end:
+                raise TimeoutError("request took too long")
+            b = r.read1(min(65536, max_bytes + 1 - size))     # read1: what is there, not wait for the full block
+            if not b:
+                break
+            parts.append(b)
+            size += len(b)
+            if size > max_bytes:
+                raise ValueError("response too large")
+        if time.monotonic() > end:
+            raise TimeoutError("request took too long")
+        return r.status, r.getheaders(), b"".join(parts)
+    except (OSError, http.client.HTTPException):
+        if time.monotonic() > end:
+            raise TimeoutError("request took too long") from None
+        raise
     finally:
+        watch.cancel()
         c.close()
 
 
@@ -171,5 +202,5 @@ def host_local(host_header, more=()):
 def md_text(t, length=120):
     """Put foreign text (e.g. a recipe title from the web) safely into an HA notification (HA shows it as Markdown):
     no links, images, HTML or emphasis."""
-    t = re.sub(r"[<>\[\]()!*_`#|\\~]", " ", str(t or ""))
+    t = re.sub(r"[<>\[\]()!*_`#|\\~{}%]", " ", str(t or ""))     # {} %: HA renders it as a template
     return re.sub(r"\s+", " ", t).strip()[:length]

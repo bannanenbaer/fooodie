@@ -493,5 +493,6 @@
  "Printed by Fooodie": "Gedruckt von Fooodie",
  "Shopping list": "Einkaufsliste",
  "Printing failed: %s": "Drucken fehlgeschlagen: %s",
- "Network printer for the shopping list (IP address, optional – “Find printer” in the setup)": "Netzwerkdrucker für die Einkaufsliste (IP-Adresse, optional – „Drucker suchen“ in der Einrichtung)"
+ "Network printer for the shopping list (IP address, optional – “Find printer” in the setup)": "Netzwerkdrucker für die Einkaufsliste (IP-Adresse, optional – „Drucker suchen“ in der Einrichtung)",
+ "At most %d entries per list.": "Höchstens %d Einträge pro Liste."
 }

@@ -132,7 +132,9 @@ def date_near(s):
 def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ballot=True):
     if source not in ("ai", "mealie", "voice"):
         check_who(who)
-    date_near(date)
+    date = _iso(date_near(date))
+    if note is not None:
+        note = str(note).strip()[:300] or None       # shown to everyone in plan, poll and TV
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
         raise Error(_('Recipe %s does not exist.') % recipe_id)
     old = db.one("SELECT id FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
@@ -188,7 +190,7 @@ def fallback(date, who):
 def move(author, after, who):
     """Move dishes (with all suggestions and votes) from one day to another; if the target day is taken, they are swapped."""
     check_who(who)
-    _date(author), _date(after)
+    author, after = _iso(date_near(author)), _iso(date_near(after))     # only real, canonical dates (2027-W50-5 hides dishes)
     if author == after:
         return
     if not is_admin(who):
@@ -518,14 +520,17 @@ def _conflict(a, b):
 def variety(sequence):
     """sequence: [(date, recipe_dict|None)] in the order of the days -> hints."""
     hints = []
-    eo = [(d, classification(r) if r else None, r) for d, r in sequence]
+
+    def counts(r):        # leftovers, eating out and dishes without ingredients say nothing about meat or sides
+        return bool(r) and r.get("status") != "activity" and bool(r.get("ingredients"))
+    eo = [(d, classification(r) if counts(r) else None, r) for d, r in sorted(sequence, key=lambda x: str(x[0]))]
     for (d1, a, _r1), (d2, b, _r2) in zip(eo, eo[1:], strict=False):
         if (_date(d2) - _date(d1)).days != 1:
             continue
         for reason in _conflict(a, b):
             hints.append({"days": [d1, d2], "text": _('%s and %s: %s in a row') % (
                 DAY_NAME[_date(d1).weekday()], DAY_NAME[_date(d2).weekday()], reason)})
-    return hints
+    return sorted(hints, key=lambda h: str((h.get("days") or [""])[0]))
 
 
 # ---------------------------------------------------------------- plans
@@ -633,8 +638,9 @@ def ai_day(who, date, reason=None, fixed=False, do_search=None):
         check_who(who)
     if fixed:
         check_admin(who)
-    if _date(date) < today():
-        raise Error(_('The AI no longer suggests anything for past days.'))
+    date = _iso(date_near(date))
+    if _date(date) < today() or (_date(date) - today()).days > 62:
+        raise Error(_('The AI no longer suggests anything for past days.') if _date(date) < today() else _('Date is too far away.'))
     if day(date)["status"] == "fixed" and not is_admin(who):
         raise Error(_('The day was fixed by the admin – please ask an admin.'))
     with _fallback_lock:
@@ -663,7 +669,9 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         check_who(who)
     do_search = (settings.value("search_recipes") if do_search is None else do_search) and SEARCH
     rnd = rnd or random.Random()
-    start = _date(start) if start else today()
+    start = date_near(start) if start else today()
+    if (start - today()).days > 62:
+        raise Error(_('Date is too far away.'))
     data = [_iso(start + dt.timedelta(days=i)) for i in range(days)]
     recipes = [db.recipe(r["id"]) for r in db.all("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")]
     if not recipes:
@@ -894,7 +902,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                                                                   _date(soon[z]["expiry"]).strftime("%d.%m.")) for z in uses[choice[d]]))
         suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
     info = plan_info(pid)
-    info["hints"] = hints
+    info["hints"] = sorted(hints, key=lambda h: str((h.get("days") or [""])[0]))       # by date, like in the week view
     info["searched"] = searched
     return info
 

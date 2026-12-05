@@ -33,8 +33,7 @@ const FOOODIE_DE = {
 "0 of {0} done": "0 von {0} fertig",
 "1 day left": "noch 1 Tag",
 "500 g potatoes\n1 onion\n2 tbsp oil\nsalt, pepper\n## For the sauce   ← subheading (or “For the sauce:”)\n200 g cream": "500 g Kartoffeln\n1 Zwiebel\n2 EL Öl\nSalz, Pfeffer\n## Für die Soße   ← Zwischenüberschrift (oder „Für die Soße:“)\n200 g Sahne",
-"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .photo { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .columns { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"columns\"><div><h2>Ingredients</h2><ul>{4}</ul></div>\n      <div><h2>Method</h2><ol>{5}</ol></div></div>\n      <div class=\"footer\">{6}Fooodie</div>\n    </body></html>": "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>{0}</title><style>\n      @page { size: A4; margin: 16mm 15mm; }\n      :root { color-scheme: light; } html, body { background:#fff; }\n      body { font: 11pt/1.45 -apple-system, \"Segoe UI\", Roboto, Arial, sans-serif; color:#111; margin:0; }\n      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }\n      .photo { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }\n      .columns { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }\n      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }\n      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }\n      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }\n      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }\n      .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }\n      @media screen { body { max-width: 190mm; margin: 12mm auto; } }\n    </style></head><body>\n      <h1>{1}</h1>\n      <div class=\"meta\">{2}</div>\n      {3}\n      <div class=\"columns\"><div><h2>Zutaten</h2><ul>{4}</ul></div>\n      <div><h2>Zubereitung</h2><ol>{5}</ol></div></div>\n      <div class=\"footer\">{6}Fooodie</div>\n    </body></html>",
-"<b>Scan groceries in</b><small>goes on the shelf, gets ticked off the list</small>": "<b>Einkauf einscannen</b><small>kommt ins Regal, wird auf der Liste abgehakt</small>",
+"goes on the shelf, gets ticked off the list": "kommt ins Regal, wird auf der Liste abgehakt",
 "AI hasn't assigned yet": "KI hat noch nicht zugeordnet",
 "AI is still classifying “{0}”": "KI ordnet „{0}“ noch zu",
 "AI plan": "KI-Plan",
@@ -172,7 +171,6 @@ const FOOODIE_DE = {
 "No dishes in this period.": "Keine Gerichte im Zeitraum.",
 "No duplicate recipes found. 👍": "Keine doppelten Rezepte gefunden. 👍",
 "No filters yet.": "Noch keine Filter.",
-"No ingredients detected in this step.": "Keine Zutaten in diesem Schritt erkannt.",
 "No ingredients stored.": "Keine Zutaten hinterlegt.",
 "No keys yet.": "Noch keine Schlüssel.",
 "No link, no photo? Family recipe or from memory:": "Kein Link, kein Foto? Familienrezept oder aus dem Kopf:",
@@ -466,9 +464,10 @@ Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
 Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "🐞 Fehler melden", "💡 Suggest an idea": "💡 Idee vorschlagen", "Please add logs yourself and remove personal data first.": "Logs bitte selbst einfügen und persönliche Daten vorher entfernen.", "Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.": "Öffnet ein Formular auf GitHub in einem neuen Tab. Vorausgefüllt werden nur die Version von Fooodie und Home Assistant, die Sprache und der Browser."});
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
-Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
+Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "HTML differs": "HTML anders als im Original", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie can print the shopping list itself on a network printer (AirPrint/IPP or port 9100). Search the home network or type the printer's IP address.": "Fooodie kann die Einkaufsliste selbst auf einem Netzwerkdrucker drucken (AirPrint/IPP oder Port 9100). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
+Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "Planning & AI": "Planung & KI", "Shopping & import": "Einkauf & Import", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
@@ -591,7 +590,9 @@ class AppleFooodieCard extends HTMLElement {
     if (this._rsort === undefined) this._rsort = this._remembered("sorting", "az");
     this._render();
   }
+  get hass() { return this._h; }      // panel.html reads k.hass.connection – without a getter that was undefined (Ingress console error)
   set hass(h) {
+    if (!h) return;
     const first = !this._h; this._h = h;
     FOOODIE_LANGUAGE = fooodieLanguage(h);
     if (this._c && this._c.size === "tv") {
@@ -988,9 +989,10 @@ class AppleFooodieCard extends HTMLElement {
   _segment(options, value, atChange) {
     const at = this._el("div", "toggle");
     at.value = value;
-    const buttons = options.map(([w, text]) => {
+    const buttons = options.map(([w, text, long]) => {
       const b = this._button(text, () => { at.value = w; buttons.forEach((k) => k.classList.toggle("on", k.dataset.w === w)); if (atChange) atChange(w); }, "seg" + (w === value ? " on" : ""));
       b.dataset.w = w;
+      if (long) { b.title = long; b.setAttribute("aria-label", long); }      // short label on the button, full text for tooltip and screen reader
       return b;
     });
     at.append(...buttons);
@@ -1055,7 +1057,16 @@ class AppleFooodieCard extends HTMLElement {
       if (z.children.length) b.append(z);
       k.append(b);
     }
-    if (!compact) for (const h of this._plan.hints || []) k.append(this._el("div", "hint", "⚠︎ " + h.text));
+    // hints (meat twice …): one collapsed line instead of a stack of boxes above “Today”; the days carry a ⚠︎ (0.9.2)
+    const hints = this._plan.hints || [];
+    if (!compact && hints.length) {
+      const box = this._el("details", "hints");
+      box.append(this._el("summary", null, hints.length === 1 ? T("⚠︎ 1 hint") : T`⚠︎ ${hints.length} hints`));
+      const ul = this._el("ul");
+      for (const h of hints) ul.append(this._el("li", null, h.text));
+      box.append(ul);
+      k.append(box);
+    }
 
     const days = compact ? this._plan.days.slice(0, 2) : this._plan.days;
     if (this._wide) {
@@ -1199,11 +1210,10 @@ class AppleFooodieCard extends HTMLElement {
       group_name().append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"),
         this._wk("plus", T("Recipe"), () => this._show("import")), this._wk("basket", T("Shopping"), () => this._show("shopping"), "green"));
       if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => this._show("review"), "orange"));
+      // the language is chosen in Settings → System (no “EN/DE” chip in the bar any more – it pushed the gear out on phones)
       const g3 = group_name();
-      g3.append(this._wk("help", "", () => this._show("admin"))); g3.lastChild.title = T("Help"); g3.lastChild.setAttribute("aria-label", T("Help"));
-      const language = this._languageButton();
-      g3.append(language);
-      if (this._status && this._status.configure && this._c.direct) { g3.append(this._wk("gear", "", () => this._show("settings"))); g3.lastChild.title = T("Settings"); }
+      g3.append(this._wk("help", "", () => this._show("admin"), null, T("Help")));
+      if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => this._show("settings"), null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", "nur ansehen"));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
@@ -1218,13 +1228,13 @@ class AppleFooodieCard extends HTMLElement {
     // cycles through English, German and the languages the AI translated
     const all = [...new Set(["en", "de", "es", "fr", "it", "nl", ...Object.keys(window.__fooodieTr || {})])];
     // shows the CURRENT language; tapping opens the list (each language in its own name)
-    const s = this._gselect("wk lang-choice");
+    const s = this._gselect("input select-field lang-choice");
     s.title = T("Language");
     s.setAttribute("aria-label", T("Language"));
     const ownName = (c) => { try { const n = new Intl.DisplayNames([c], { type: "language" }).of(c); return n[0].toUpperCase() + n.slice(1); } catch (e) { return c; } };
     for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
-    s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value); });
+    s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value).then(() => this._show("admin")); });
     return s;
   }
   async _languageSwitch(s) {
@@ -1236,9 +1246,18 @@ class AppleFooodieCard extends HTMLElement {
     try { await this._load(); } catch (e) { /* stays as it is */ }
     this._render();
   }
-  _wk(icon, text, fn, color) {
-    const b = this._button("", fn, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
+  // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
+  _wk(icon, text, fn, color, name) {
+    let held = null, shown = false;
+    const b = this._button("", () => { if (shown) { shown = false; return; } fn(); }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
     b.append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
+    const label = name || text;
+    if (label) {
+      b.title = label; b.setAttribute("aria-label", label);
+      b.addEventListener("touchstart", () => { shown = false; clearTimeout(held); held = setTimeout(() => { shown = true; this._message(label); }, 550); }, { passive: true });
+      for (const ev of ["touchend", "touchmove", "touchcancel"]) b.addEventListener(ev, () => clearTimeout(held), { passive: true });
+      b.addEventListener("contextmenu", (e) => { if (shown) e.preventDefault(); });
+    }
     return b;
   }
   _icon(n) {
@@ -1310,6 +1329,7 @@ class AppleFooodieCard extends HTMLElement {
     if (g) h.append(this._imageBox(g, "hero-image", true));
     const about = this._el("div", "about");
     const line = this._el("div", "hero-day"); line.append(this._el("b", null, name), this._el("span", null, date));
+    const hm = this._hintMark(t.date); if (hm) line.append(hm);
     if (t.suggestions.length > 1) line.append(this._el("span", "number", T`${t.suggestions.length} suggestions`));
     about.append(line);
     if (g) {
@@ -1366,7 +1386,16 @@ class AppleFooodieCard extends HTMLElement {
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
     const p = this._el("div", "badge" + (iso === h ? " today" : ""));
     p.append(this._el("span", null, iso === h ? T("Today") : d.toLocaleDateString(fooodieLocale(), { weekday: "short" }).replace(".", "")), this._el("b", null, String(d.getDate())));
+    const mark = this._hintMark(iso); if (mark) p.append(mark);
     return p;
+  }
+  // ⚠︎ on a day that a hint is about; the text as tooltip and for screen readers
+  _hintMark(iso) {
+    const texts = ((this._plan && this._plan.hints) || []).filter((x) => (x.days || []).includes(iso)).map((x) => x.text);
+    if (!texts.length) return null;
+    const m = this._el("span", "day-hint", "⚠︎");
+    m.title = texts.join("\n"); m.setAttribute("role", "img"); m.setAttribute("aria-label", texts.join(". "));
+    return m;
   }
   // who is in favour – coloured circles with initials (⭐ = must)
   _avatars(g) {
@@ -1618,8 +1647,11 @@ class AppleFooodieCard extends HTMLElement {
     const w = this._el("div", "recipe-page");
     const z = this._el("div", "row");
     const term = this._el("input", "input"); term.placeholder = T("Search recipes …"); term.value = this._rsuche || "";
-    const sort = this._segment([["az", "A–Z"], ["long", T("Not cooked for a while")], ["often", T("Cooked often")], ["new", T("New")]], this._rsort || "az",
+    // short labels: the segment must never wrap (iPhone, iPad) – the full text is the tooltip
+    const sort = this._segment([["az", "A–Z", T("Alphabetical")], ["long", T("Rarely"), T("Not cooked for a while")], ["often", T("Often"), T("Cooked often")],
+      ["new", T("New"), T("Newest first")]], this._rsort || "az",
       (w) => { this._rsort = w; this._mem("sorting", w); if (this._rz) fill(this._rz); });
+    sort.classList.add("sort-seg");
     z.append(term, sort);
     const filter = this._filterBar("filter_recipes", false, () => { if (this._rz) fill(this._rz); });
     const hint = this._el("div", "small filter-hint");
@@ -1657,11 +1689,18 @@ class AppleFooodieCard extends HTMLElement {
     top.append(image);
     top.append(this._el("div", "kname", r.title));
     const year = r.last_used && r.last_used.slice(0, 4) !== String(new Date().getFullYear()) ? "numeric" : undefined;
-    const when = r.last_used ? T`last cooked ${new Date(r.last_used + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: year })}` + (r.times > 1 ? ` · ${r.times}×` : "") : T("never cooked");
-    top.append(this._el("div", "meta", when + (r.status === "without_source" ? T(" · no source") : "")));
+    // “last cooked …” only when it was cooked; otherwise an empty line of the same height (all tiles equally tall)
+    const when = r.last_used ? T`last cooked ${new Date(r.last_used + "T12:00").toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: year })}` + (r.times > 1 ? ` · ${r.times}×` : "") : "";
+    const source = r.status === "without_source" ? (when ? T(" · no source") : T("no source")) : "";
+    const meta = this._el("div", "meta", (when + source) || "\u00a0");
+    if (!when && !source) meta.setAttribute("aria-hidden", "true");
+    top.append(meta);
     top.addEventListener("click", () => this._show("recipe", { id: r.id }));
     k.append(top);
-    if (this._may) { const p = this._button("", () => this._show("day_choice", { recipe: r }), "c-plus"); p.append(this._icon("plus")); p.title = T("Suggest for the plan"); k.append(p); }
+    if (this._may) {
+      const p = this._button("", () => this._show("day_choice", { recipe: r }), "c-plus"); p.append(this._icon("plus"));
+      p.title = T("Suggest for the plan"); p.setAttribute("aria-label", T`Suggest “${r.title}” for the plan`); k.append(p);
+    }
     return k;
   }
 
@@ -1735,6 +1774,10 @@ class AppleFooodieCard extends HTMLElement {
     let defs = [];
     let isOn = new Set();
     const el = this._el("div", "filter-bar");
+    // fade at the right edge as long as there are more chips to scroll to (phone)
+    const fade = () => el.classList.toggle("more", el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    el.addEventListener("scroll", fade, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(fade).observe(el);
     const buttons = {};
     const paint = () => { for (const f of defs) buttons[f.id].classList.toggle("on", isOn.has(f.id)); };
     const remember = () => { if (memName) this._mem(memName, [...isOn]); };
@@ -1752,7 +1795,7 @@ class AppleFooodieCard extends HTMLElement {
         buttons[f.id].title = f.description || "";
         el.append(buttons[f.id]);
       }
-      paint(); atChange();
+      paint(); atChange(); requestAnimationFrame(fade);
     }).catch(() => { /* continue without filters */ });
     const apply_now = (items, text) => {
       const q = this._searchUnderstand(text);
@@ -1899,13 +1942,17 @@ class AppleFooodieCard extends HTMLElement {
     if (this._awakeVideo) { this._awakeVideo.pause(); this._awakeVideo.remove(); this._awakeVideo = null; }
   }
   async _cooking_mode(r0, date) {
-    this._to();
+    this._cookCleanup?.();
+    const e = this.shadowRoot.querySelector(".level");
+    // opened from the recipe dialog: the dialog stays underneath (hidden) and comes back when the cooking mode closes
+    const under = [...e.children];
+    if (!under.length) this._to();
     let r = r0;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
-    const e = this.shadowRoot.querySelector(".level");
     const k = this._el("div", "cook");
-    this._cookCleanup?.();
-    e.replaceChildren(k);
+    const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
+    hidden.forEach(([x]) => { x.style.display = "none"; });
+    e.append(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
     let unsubscribe = null, sessionOpen = true;
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
@@ -1925,7 +1972,8 @@ class AppleFooodieCard extends HTMLElement {
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
-      e.replaceChildren();
+      k.remove();
+      hidden.forEach(([x, d]) => { if (x.isConnected) x.style.display = d; });
     };
     this._cookCleanup = end_date;
     const keyBtn = (ev) => {
@@ -1987,9 +2035,12 @@ class AppleFooodieCard extends HTMLElement {
         box.append(this._el("div", "c-ingr-head", T("For this step")));
         if (here.length) {
           const ul = this._el("ul"); for (const j of here) ul.append(this._el("li", null, this._scale(r.ingredients[j], factor))); box.append(ul);
-        } else box.append(this._el("div", "small", T("No ingredients detected in this step.")));
+        }
       }
-      middle.append(box);
+      // a step without ingredients: no empty box – the text gets the whole width
+      const withBox = allIngredients || i >= n || here.length > 0;
+      if (withBox) middle.append(box);
+      middle.classList.toggle("no-ingr", !withBox);
       const sheet = this._el("div", "c-sheet");
       if (i < n) {
         sheet.append(this._el("div", "c-number", T`Step ${i + 1} of ${n}`));
@@ -2027,7 +2078,7 @@ class AppleFooodieCard extends HTMLElement {
       k.append(middle);
       // side by side (tablet, PC, phone in landscape): step picture below the ingredients on the left – there is room, the text on the right does not squeeze it
       const sbx = sheet.querySelector(":scope > .s-image");
-      if (sbx && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
+      if (sbx && withBox && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
       const bottom = this._el("div", "c-bottom");
       const to = this._button(T("‹ Back"), () => go_to(-1), "button c-large"); to.disabled = i === 0;
       const before = this._button(i < n - 1 ? T("Next ›") : i === n - 1 ? T("Done ✓") : T("Close"), () => (i < n ? go_to(1) : end_date()), "button c-large blue");
@@ -2077,7 +2128,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._may) {
       const ak = this._el("div", "vr-actions");
       const large = this._button("", () => this._show("scan", { mode: "rein" }), "vr-scan");
-      large.append(this._el("span", "vr-ic", "📷"), Object.assign(this._el("span", "vr-tx"), { innerHTML: T("<b>Scan groceries in</b><small>goes on the shelf, gets ticked off the list</small>") }));
+      large.append(this._el("span", "vr-ic", "📷"), (() => { const tx = this._el("span", "vr-tx"); tx.append(this._el("b", null, T("Scan groceries in")), this._el("small", null, T("goes on the shelf, gets ticked off the list"))); return tx; })());
       ak.append(large,
         this._button(T("➖ Used up"), () => this._show("scan", { mode: "out" }), "vr-side"),
         this._button(T("✍️ Without barcode"), () => this._show("check_in", { p: { name: "", ingredient: "", amount: 1, unit: "stk", shelf_life_days: 7 } }), "vr-side"));
@@ -3104,7 +3155,8 @@ class AppleFooodieCard extends HTMLElement {
     const base = this._int ? "" : this._c.direct || (location.protocol === "http:" ? this._c.base : "");
     const cached = this._int && r.image ? this._images[`${r.id}:${r.image}`] : "";      // integration: the picture as already loaded
     const image = r.image && (base || cached) ? `<img class="photo" src="${cached || `${base}/image/${r.id}.jpg?v=${r.image}`}">` : "";
-    const html = T`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
+    // fixed markup – only escaped plain-text pieces are translated (an AI translation must never bring its own HTML)
+    const html = `<!doctype html><html lang="${esc(fooodieLocale())}"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
       @page { size: A4; margin: 16mm 15mm; }
       :root { color-scheme: light; } html, body { background:#fff; }
       body { font: 11pt/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:#111; margin:0; }
@@ -3119,14 +3171,15 @@ class AppleFooodieCard extends HTMLElement {
       @media screen { body { max-width: 190mm; margin: 12mm auto; } }
     </style></head><body>
       <h1>${esc(r.title)}</h1>
-      <div class="meta">${[port ? port + T(" servings") : "", r.minutes ? r.minutes + T(" min") : ""].filter(Boolean).join(" · ")}</div>
+      <div class="meta">${esc([port ? port + T(" servings") : "", r.minutes ? r.minutes + T(" min") : ""].filter(Boolean).join(" · "))}</div>
       ${image}
-      <div class="columns"><div><h2>Ingredients</h2><ul>${r.ingredients.map((z) => this._about(z) ? `<li class="g">${esc(this._about(z))}</li>` : `<li>${esc(this._scale(z, f))}</li>`).join("")}</ul></div>
-      <div><h2>Method</h2><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div>
-      <div class="footer">${r.source ? T("Source: ") + esc(r.source) + " · " : ""}Fooodie</div>
+      <div class="columns"><div><h2>${esc(T("Ingredients"))}</h2><ul>${r.ingredients.map((z) => this._about(z) ? `<li class="g">${esc(this._about(z))}</li>` : `<li>${esc(this._scale(z, f))}</li>`).join("")}</ul></div>
+      <div><h2>${esc(T("Method"))}</h2><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div>
+      <div class="footer">${r.source ? esc(T("Source: ")) + esc(r.source) + " · " : ""}Fooodie</div>
     </body></html>`;
     const fr = document.createElement("iframe");
     fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    fr.setAttribute("sandbox", "allow-modals allow-same-origin");     // print dialog yes, scripts no
     document.body.append(fr);
     const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
     const go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { this._message(T("Printing failed: ") + e.message, true); } setTimeout(() => fr.remove(), 60000); };
@@ -3277,6 +3330,10 @@ class AppleFooodieCard extends HTMLElement {
 }
 AppleFooodieCard.prototype._f_admin = async function () {
   const f = this._window(T("Help"));
+  // own language (per person) – moved here from the top bar in 0.9.2
+  const lr = this._el("label", "row help-language");
+  lr.append(this._el("span", null, T("Language")), this._languageButton());
+  f.append(lr);
   const part = (title, text) => f.append(this._el("h4", null, title), this._el("div", "small", text));
   part(T("Plan"), T("“AI plan” fills free days (no meat or the same side dish twice in a row). Tap a day to suggest something yourself ")
     + T("– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day."));
@@ -3538,6 +3595,20 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     });
     free.addEventListener("input", () => mem(fd.key, free.value.trim()));
     el.append(sel, free);
+  } else if (fd.field_type === "choice" && fd.key === "language") {
+    // many languages: a list instead of a segment that is cut off on narrow screens (0.9.2)
+    el = this._gselect("input select-field");
+    el.setAttribute("aria-label", fd.text);
+    for (const a of fd.classify) { const o = this._el("option", null, a === "auto" ? (NAMES[a] || a) : `${NAMES[a] || fooodieLanguageName(a)}`); o.value = a; el.append(o); }
+    el.value = w || "auto";
+    el.addEventListener("change", async () => {
+      const v = el.value;
+      window.FOOODIE_LANGUAGE = v === "auto" ? undefined : v;
+      this._mem("language", null);
+      await this._run(() => this._api("settings", { values: { language: v } }), false);
+      FOOODIE_LANGUAGE = fooodieLanguage(this._h); this._rz = null; this._rcache = {}; this._ts = 0;
+      await this._load(); this._render(); this._show("settings", { category: "Language" });
+    });
   } else if (fd.field_type === "choice") {
     el = this._segment(fd.classify.map((a) => [a, fd.key === "home_network_write" && a === "all" ? T("All") : fd.key === "ai_images" && a === "auto" ? T("Automatic") : NAMES[a] || a]), w,
       fd.key === "language" ? async (v) => {        // applies at once, no reload needed
@@ -3611,26 +3682,24 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   }
   const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
   const kats = [...(e.categories || []), ["Tools", T("Tools")]];
+  // four groups instead of ten tabs (0.9.2) – a category the server adds later goes to “System”
+  const GROUPS = [["family", "👪", T("Family"), ["People", "Voting", "Reminders"]], ["planning", "🗓", T("Planning & AI"), ["Planning", "AI"]],
+    ["shopping", "🛒", T("Shopping & import"), ["Shopping", "Import"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
+  const known = new Set(GROUPS.flatMap((g) => g[3]));
+  for (const [k] of kats) if (!known.has(k)) GROUPS[3][3].push(k);
+  const groupOf = (k) => (GROUPS.find((g) => g[0] === k || g[3].includes(k)) || GROUPS[0])[0];
   const nav = this._el("div", "sett-nav");
   const content = this._el("div", "sett-content");
   const status = this._el("div", "small sett-status");
   nav.setAttribute("role", "tablist");
   f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
-  const render_view = (k) => {
-    if (mem) mem.now();                         // still typing? save before switching
-    this._settCat = k;
-    nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === k); b.setAttribute("aria-selected", String(b.dataset.k === k)); });
-    const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
-    f.scrollTop = 0;
-    content.replaceChildren();
-    status.textContent = "";
-    mem = this._settSaver(e.values, status);
+  const renderCat = (k, content) => {
     const fields = e.fields.filter((fd) => fd.category === k);
     if (fields.length) {
       const box = this._el("div", "sett-group");
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, mem));
-      content.append(box, status);
+      content.append(box);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
     if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
@@ -3671,11 +3740,32 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       content.append(wz);
     }
   };
-  for (const [k, name] of kats) {
-    const b = this._button(`${ICON[k] || ""} ${name}`, () => render_view(k), "sett-cat"); b.dataset.k = k; b.type = "button"; b.setAttribute("role", "tab");
+  const render_view = (g) => {
+    if (mem) mem.now();                         // still typing? save before switching
+    this._settCat = g;
+    nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
+    const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+    f.scrollTop = 0;
+    content.replaceChildren();
+    status.textContent = "";
+    mem = this._settSaver(e.values, status);
+    const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
+    for (const k of group[3]) {
+      const name = (kats.find(([x]) => x === k) || [])[1];
+      if (!name) continue;
+      const part = this._el("section", "sett-part");
+      part.append(this._el("h3", "sett-part-head", `${ICON[k] || ""} ${name}`.trim()));
+      renderCat(k, part);
+      if (part.children.length > 1) content.append(part);
+    }
+    content.append(status);
+  };
+  for (const [g, icon, name, members] of GROUPS) {
+    if (!members.some((k) => kats.some(([x]) => x === k))) continue;
+    const b = this._button(`${icon} ${name}`, () => render_view(g), "sett-cat"); b.dataset.k = g; b.type = "button"; b.setAttribute("role", "tab");
     nav.append(b);
   }
-  render_view(kats.some(([k]) => k === (o.category || this._settCat)) ? (o.category || this._settCat) : kats[0][0]);
+  render_view(groupOf(o.category || this._settCat || "People"));
 };
 
 // ---------- AI providers: list with kind, address, model, key; order = order asked
@@ -3847,7 +3937,7 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   box.append(this._el("div", "small", T("Another language:")), other, z2);
 };
 
-const TR_REASON = { empty: () => T("empty"), placeholder: () => T("placeholders differ"), font: () => T("wrong script"),
+const TR_REASON = { empty: () => T("empty"), markup: () => T("HTML differs"), placeholder: () => T("placeholders differ"), font: () => T("wrong script"),
   untranslated: () => T("not translated"), salutation: () => T("formal address"), emoji: () => T("emoji missing"),
   breaks: () => T("line breaks differ"), length: () => T("much longer than the original") };
 AppleFooodieCard.prototype._f_translation = async function ({ code }) {
@@ -4495,6 +4585,19 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .chip.on { background: rgba(48,209,88,.3); }
 .filter-bar { display:flex; gap:6px; overflow-x:auto; padding:2px 1px 4px; scrollbar-width:none; -webkit-overflow-scrolling:touch; flex:none; }
 .filter-bar::-webkit-scrollbar { display:none; }
+.hints { border-radius:16px; padding:8px 14px; font-size:14px; background: color-mix(in srgb, #FF9F0A 14%, transparent); border:.5px solid color-mix(in srgb, #FF9F0A 40%, transparent); }
+.hints > summary { cursor:pointer; font-weight:600; list-style-position:inside; }
+.hints ul { margin:6px 0 2px; padding-left:20px; line-height:1.5; }
+.badge { position:relative; }
+.badge .day-hint { position:absolute; top:-6px; right:-6px; font-size:12px; line-height:1; color:#FF9F0A; }
+.hero-day .day-hint { color:#FFB340; font-size:14px; }
+.filter-bar.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+/* recipes: the sort segment never wraps (0.9.2) */
+.sort-seg { flex-wrap:nowrap; flex:none; } .sort-seg .seg { white-space:nowrap; }
+@media (max-width: 600px) {
+  .recipe-page > .row { flex-wrap:wrap; } .recipe-page > .row > .input { flex:1 1 100%; min-width:0; }
+  .sort-seg { display:flex; width:100%; box-sizing:border-box; } .sort-seg .seg { flex:1 1 0; min-width:0; padding:7px 4px; text-align:center; }
+}
 .filter-chip { flex:none; white-space:nowrap; border:.5px solid var(--ef-glass-edge, transparent); color:inherit; cursor:pointer; font:inherit; font-size:13.5px; }
 .filter-chip.on { background: rgba(10,132,255,.38); border-color: rgba(10,132,255,.7); }
 .filter-hint { min-height:1.2em; opacity:.75; }
@@ -4607,12 +4710,13 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .gsel-option { padding:9px 12px; border-radius:10px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .gsel-option.active { background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
 .gsel-option.on { font-weight:700; } .gsel-option.on::before { content:"✓ "; }
-.wk.lang-choice { flex:0 0 68px; width:68px; min-width:68px; height:40px; padding:0; display:flex; align-items:center; justify-content:center; }
-.wk.lang-choice .gsel-btn { all:unset; box-sizing:border-box; width:100%; min-height:40px; padding:0 8px; border-radius:999px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:inherit; font-weight:700; font-size:12px; letter-spacing:.04em; color:var(--ef-text); background:color-mix(in srgb, var(--ef-text) 8%, transparent); border:.5px solid var(--ef-glass-edge, var(--ef-line)); }
-.wk.lang-choice .gsel-label { flex:0 1 auto; }
-.wk.lang-choice .gsel-chev { display:block; width:6px; height:6px; border-width:1.5px; margin:0 1px 3px 0; }
-.wk.lang-choice .gsel-chev { width:5px; height:5px; border-width:1.5px; margin-bottom:3px; }
 .stepper { display:flex; align-items:center; gap:6px; }
+/* number fields in the settings: a compact stepper on the right, also on phones (0.9.2) */
+.sett-row > .stepper { width:132px; justify-self:end; gap:4px; }
+.sett-row > .stepper .step-btn { width:36px; height:36px; }
+.sett-row > .stepper .step-value { flex:1 1 52px; min-width:52px; padding-left:4px; padding-right:4px; }
+.sett-row:has(> .stepper) { grid-template-columns: minmax(0, 1fr) 132px; }
+.sett-row:has(> .stepper) > .stepper { grid-column:2; }
 .stepper .step-value, .sett-row .stepper .step-value { flex:1 1 auto; width:auto; min-width:0; text-align:center; font-variant-numeric: tabular-nums; }
 .sett-row > .toggle .seg { white-space:nowrap; flex:none; }
 .step-btn { all:unset; flex:none; width:40px; height:40px; border-radius:12px; display:grid; place-items:center; cursor:pointer; font-size:18px; font-weight:700;
@@ -4630,8 +4734,6 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .star { font-size:22px; line-height:1; padding:2px 3px; color: var(--ef-muted); cursor:pointer; }
 .star.on { color:#FFD60A; }
 .rate { align-items:center; gap:10px; margin-top:6px; }
-.wk.lang-choice { font-weight:700; font-size:12px; letter-spacing:.04em; min-width:34px; -webkit-appearance:none; appearance:none; text-align:center; text-align-last:center; cursor:pointer; color:inherit; font-family:inherit; }
-.wk.lang-choice option { font-weight:500; text-align:left; }
 .sett-row.wide { flex-wrap:wrap; } .sett-row.wide .sett-text { flex-basis:100%; }
 .phone-list { display:flex; flex-direction:column; gap:6px; width:100%; }
 .phone-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
@@ -4663,6 +4765,7 @@ li .brand { font-size:12px; font-weight:500; }
 .button.small { padding:4px 10px; font-size:12.5px; }
 .button.fixed.on { background-color: rgba(255,159,10,.30); border-color: rgba(255,159,10,.55); }
 .admin-choice { align-items:center; gap:8px; }
+.help-language { align-items:center; gap:12px; margin-bottom:6px; } .help-language > span { font-weight:600; } .help-language .lang-choice { flex:0 1 240px; min-width:0; }
 .button.red { background-color: rgba(255,69,58,.32); border-color: rgba(255,69,58,.55); color:#fff; }
 .chip.on { background-color: rgba(48,209,88,.32); border-color: rgba(48,209,88,.55); }
 .seg { border:.5px solid transparent; }
@@ -4671,9 +4774,10 @@ li .brand { font-size:12px; font-weight:500; }
 /* today tile: text in a floating glass bubble above the picture */
 .hero { box-shadow: var(--ef-shadow); border:.5px solid var(--ef-glass-edge); }
 .hero:not(.free) .about { margin:10px; width:calc(100% - 20px); box-sizing:border-box; padding:12px 16px 14px; border-radius:18px;
-  background: rgba(20,20,22,.32); background-image: var(--ef-sheen); border:.5px solid rgba(255,255,255,.22);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 8px 24px rgba(0,0,0,.25);
-  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
+  /* darker glass (0.9.2): white text stays ≥ 4.5:1 even on a white photo (16·.66 + 255·.34 ≈ 97 → 5.9:1) */
+  background: rgba(16,16,18,.66); background-image: none; border:.5px solid rgba(255,255,255,.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 8px 24px rgba(0,0,0,.25);
+  -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.85); backdrop-filter: blur(18px) saturate(140%) brightness(.85); }
 .hero.active { box-shadow: var(--ef-shadow), 0 0 0 3px var(--ef-accent); }
 .hero:not(.free) .hero-day b { color:#FFD27A; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .image, .mini, .detail-image, .tile-image { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.25); }
@@ -4930,12 +5034,11 @@ li .brand { font-size:12px; font-weight:500; }
 .wk.blue, .wk.red { background-color: color-mix(in srgb, var(--wf) 20%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--wf) 55%, transparent), inset 0 1px 0 rgba(255,255,255,.18); }
 .wk.blue:hover, .wk.red:hover { background-color: color-mix(in srgb, var(--wf) 30%, transparent); }
 .bar { justify-content:flex-end; }
-@media (max-width: 520px) {   /* phone: glass bar in one line across the full width */
-  .tool { flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:flex-start; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
-  .wk.round { width:32px; height:32px; }
-  .wk-group { flex:1 1 0; justify-content:space-evenly; min-width:0; }
-  .wk-group + .wk-group { margin-left:3px; padding-left:3px; }
-  .wk.lang-choice { flex:0 0 68px; width:68px; min-width:68px; height:40px; padding:0; justify-content:center; }
+@media (max-width: 520px) {   /* phone: glass bar in one line across the full width – every button the same size, spread evenly (0.9.2) */
+  .tool { display:flex; flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:space-evenly; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .tool .wk, .tool .wk.round { flex:0 0 36px; width:36px; height:36px; padding:0; justify-content:center; }
+  .wk-group { flex:0 0 auto; gap:2px; justify-content:center; min-width:0; }
+  .wk-group + .wk-group { margin-left:4px; padding-left:4px; }
 }
 
 /* ---------- recipes (1.20.1): picture cards with floating glass labels ---------- */
@@ -5000,7 +5103,7 @@ select { appearance:none; -webkit-appearance:none; font:inherit; font-size:14px;
   border:.5px solid var(--ef-glass-edge); background-color: color-mix(in srgb, var(--ef-text) 7%, transparent);
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 16px center, right 11px center; background-size:5px 5px; background-repeat:no-repeat; }
-select option, .wk.lang-choice option { color: var(--ef-text); background: var(--card-background-color, #1c1c1e); }   /* the open list follows the theme instead of a white box */
+select option { color: var(--ef-text); background: var(--card-background-color, #1c1c1e); }   /* the open list follows the theme instead of a white box */
 /* ---------- cooking mode (1.20.3): glass over moving light ---------- */
 .cook { background: var(--apple-glas-hg, var(--ha-card-background, rgba(28,28,30,.85))); -webkit-backdrop-filter: blur(50px) saturate(190%); backdrop-filter: blur(50px) saturate(190%); }
 .c-progress i { height:6px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
@@ -5039,7 +5142,8 @@ select option, .wk.lang-choice option { color: var(--ef-text); background: var(-
 .button.wide.ai { color:#fff; border-color: rgba(255,255,255,.3); background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%), linear-gradient(135deg, #BF5AF2, #5E5CE6);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px rgba(140,80,240,.4); }
 .avatars i.photo { background-size:cover !important; background-position:center !important; }
-@media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk { padding:0; width:38px; height:38px; justify-content:center; } .wk.lang-choice { width:68px; min-width:68px; height:40px; padding:0; } }
+@media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk, .wk.round { padding:0; width:38px; height:38px; justify-content:center; } }
+@media (max-width: 520px) { .tool .wk, .tool .wk.round { width:36px; height:36px; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }

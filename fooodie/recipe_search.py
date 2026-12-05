@@ -123,7 +123,7 @@ def rating(url):
         return None
     if any(a in target for a in SKIP):
         return None
-    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.S | re.I):
+    for block in recipe_import.ld_json_blocks(page):
         try:
             r = recipe_import._search_recipe(json.loads(block, strict=False))
         except ValueError:
@@ -186,10 +186,14 @@ def best_for(b, tries=3):
     return None
 
 
+MAX_RUNNING = 8
+
+
 def launch(who, start, days, needed):
     """needed: [{date, weekday, vegetarian, fish}] for the days on which nothing suitable was there."""
     with _lock:
-        needed = [b for b in needed if b["date"] not in running]
+        free = max(0, MAX_RUNNING - len(running))       # web/AI searches cost money: never more than a few at a time
+        needed = [b for b in needed if b["date"] not in running][:free]
         for b in needed:
             running[b["date"]] = time.time()
     if needed:

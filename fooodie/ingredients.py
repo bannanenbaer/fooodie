@@ -506,7 +506,9 @@ def split(line):
             amount = _number(m.group(2) or m.group(1))   # range "2-3": the upper number
             if amount is not None:
                 amount *= factor_times
-        except (ValueError, ZeroDivisionError):
+            if amount is not None and not 0 <= amount <= 1_000_000:
+                amount = None          # “999…9½ sugar” on the shared list must not break fill/scan/reminder
+        except (ValueError, ZeroDivisionError, OverflowError):
             amount = None
         s = s[m.end():]
     s = re.sub(r"^(\w+)\((?:n|en|e|s|er)\)", r"\1", s)
@@ -823,6 +825,12 @@ _FILL = {"in", "im", "an", "am", "zu", "es", "ab", "um", "so", "da", "je", "ca",
          "frisch", "gehackt", "gerieben", "klein", "groß", "etwas", "nach", "belieben", "packung", "stück", "dose", "becher",
           "prise", "bund", "zehe", "zehen", "gramm", "liter", "esslöffel", "teelöffel", "scheiben", "scheibe", "rewe", "bio",
           "beste", "wahl", "zum", "für", "und", "oder", "mit", "type"}
+# words that describe the state of an ingredient, not the ingredient – they occur in many steps
+_DESCRIBING = {"zimmerwarm", "zimmerwarme", "zimmertemperatur", "raumtemperatur", "weich", "weiche", "kalt", "kalte", "kaltes",
+               "warm", "warme", "gesiebt", "gemahlen", "gemahlene", "geschmolzen", "geschmolzene", "flüssig", "flüssige",
+               "größe", "groß", "große", "kleine", "mittelgroß", "mittelgroße", "fein", "feine", "grob", "grobe",
+               "bestreichen", "optional", "ggf", "evtl", "softened", "melted", "large", "small", "medium", "room", "temperature",
+               "chopped", "sifted", "ground"}
 
 
 def step_mapping(ingredients_list, steps):
@@ -843,8 +851,10 @@ def step_mapping(ingredients_list, steps):
                 terms.add(k)
             if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
-        terms |= set(re.findall(r"[a-zäöüß]{4,}", re.sub(r"\([^)]*\)", " ", z.lower())))
-        words_per.append({w for w in terms if w not in _FILL})
+        # words of the line itself: only the main part – “4 Eigelbe (Größe M), zimmerwarm” must not hit a step about warm butter
+        main = re.split(r"[,;:]| - | – |\boder\b|\bor\b|\bzum\b|\bfor\b", re.sub(r"\([^)]*\)", " ", z.lower()))[0]
+        terms |= set(re.findall(r"[a-zäöüß]{4,}", main))
+        words_per.append({w for w in terms if w not in _FILL and w not in _DESCRIBING})
 
     def fits(w, z):
         if w == z:
@@ -859,14 +869,17 @@ def step_mapping(ingredients_list, steps):
         for z in ws:
             exact.setdefault(z, set()).add(i)
             if len(z) >= 4:
-                begin.setdefault(z[:4], []).append((z, i))
+                begin.setdefault(z[:4], {}).setdefault(z, set()).add(i)     # each word once per beginning
     remembered = {}
 
     def hits(w):
         if w not in remembered:
             t = set(exact.get(w, ()))
-            if len(w) >= 4:
-                t |= {i for z, i in begin.get(w[:4], ()) if fits(w, z)}
+            bucket = begin.get(w[:4], {}) if len(w) >= 4 else {}
+            if len(bucket) <= 200:       # a crafted recipe (all words “aaaa…”) must not cost minutes per view
+                for z, i in bucket.items():
+                    if fits(w, z):
+                        t |= i
             remembered[w] = t
         return remembered[w]
 

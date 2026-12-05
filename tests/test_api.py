@@ -7,6 +7,8 @@ the static panel and card."""
 
 from __future__ import annotations
 
+import asyncio
+
 import io
 import json
 import os
@@ -149,8 +151,15 @@ async def test_large_uploads_one_at_a_time(hass: HomeAssistant, setup_fooodie: M
     c = await hass_client()
     await views._LARGE.acquire()
     try:
-        assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status == 503
+        big = {"Content-Length": str(8 * 1024 * 1024), "Content-Type": "application/json"}
+        assert (await c.post("/api/fooodie/import", data=b" " * (8 * 1024 * 1024), headers=big)).status == 503
+        # a small URL import does not need the lock (0.9.2)
+        assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status != 503
     finally:
         views._LARGE.release()
+    with patch.object(views, "READ_TIME", 0.01), patch.object(views, "_read", side_effect=lambda *a: asyncio.sleep(1)):
+        r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(8 * 1024 * 1024)})
+        assert r.status == 408
+    assert not views._LARGE.locked()
     r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(80 * 1024 * 1024)})
     assert r.status == 413

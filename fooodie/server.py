@@ -11,7 +11,6 @@ the sidebar directly (there the logged-in HA user comes from the Supervisor). Th
 import datetime as dt
 import glob
 import secrets
-import shutil
 import json
 import os
 
@@ -114,11 +113,11 @@ def pdf_images_catch_up():
     """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
     try:
-        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND text LIKE '@@FILES@@%'"):
+        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
             r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
             if not r or r["image"]:
                 continue
-            for p in json.loads(j["text"][len("@@FILES@@"):]):
+            for p in api.upload_paths(j["text"]):
                 if os.path.exists(p) and read.is_pdf(p):
                     b = read.pdf_image(p)
                     if b:
@@ -143,7 +142,11 @@ def nas_care():
                     target = recipe_import.write_folder()
                     n = 0
                     for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                        shutil.move(f, os.path.join(target, os.path.basename(f)))
+                        if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
+                            continue
+                        # never shutil.move: its copy follows a link planted at the target name on the share
+                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), open(f, "rb").read())
+                        os.remove(f)
                         n += 1
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
@@ -157,6 +160,10 @@ def nas_care():
                         source.backup(target_db)
                     target_db.close()
                     source.close()
+                    try:
+                        os.chmod(today + ".neu", 0o600)        # holds the allergies (encrypted) and names
+                    except OSError:
+                        pass
                     os.replace(today + ".neu", today)
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)

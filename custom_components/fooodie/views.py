@@ -23,6 +23,7 @@ from homeassistant.components.http import KEY_HASS, KEY_HASS_USER, HomeAssistant
 from .const import API_URL, DOMAIN, MAX_BODY, MAX_UPLOAD, PARSE_IN_EXECUTOR, UPLOAD_PATH
 
 _LARGE = asyncio.Semaphore(1)          # one large upload in memory at a time
+READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 
 def _error(message: str, status: int) -> web.Response:
@@ -66,13 +67,17 @@ class FooodieApiView(HomeAssistantView):
             limit = MAX_UPLOAD if UPLOAD_PATH.match(p) else MAX_BODY
             if (request.content_length or 0) > limit:
                 return _error("Request too large.", 413)
-            large = limit > MAX_BODY
+            # large by the declared size, not by the path: a small URL import never waits for a photo upload
+            large = limit > MAX_BODY and (request.content_length is None or request.content_length > MAX_BODY)
             if large:
                 if _LARGE.locked():
                     return _error("A large upload is already running – please try again in a moment.", 503)
                 await _LARGE.acquire()
             try:
-                raw = await _read(request, limit)
+                try:
+                    raw = await asyncio.wait_for(_read(request, limit), READ_TIME)
+                except asyncio.TimeoutError:
+                    return _error("The upload took too long.", 408)
                 if raw is None:
                     return _error("Request too large.", 413)
                 if raw:

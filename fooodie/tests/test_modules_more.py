@@ -221,6 +221,10 @@ class Net(unittest.TestCase):
             def read(self, n):
                 return self._b[:n]
 
+            def read1(self, n):            # net.request reads piece by piece (overall deadline, 0.9.2)
+                b, self._b = self._b[:n], self._b[n:]
+                return b
+
         answers = []
 
         class Conn:
