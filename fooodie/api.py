@@ -58,7 +58,7 @@ REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
 ADMIN_PATH = re.compile(r"^/(?:settings|setup|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
-FREE = {"/device", "/remember", "/preferences", "/preferences/away"}      # every confirmed person, not only those who vote
+FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking"}  # every confirmed person, not only voters
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
 PAGES = {"": ("panel.html", "text/html; charset=utf-8"), "/index.html": ("panel.html", "text/html; charset=utf-8"),
@@ -899,6 +899,10 @@ def _route(c, method, p, q, d, own=None):
         if not c.from_ha:
             raise plan.Error(_("Only for the Home Assistant voice assistant."))
         return assist_answer(d)
+    if p == "/assist/cooking" and method == "POST":
+        if not safe:
+            raise plan.Error(_("This device is not confirmed yet."))
+        return assist.ui_cooking(safe, d)
     if p == "/assist/setup" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         try:

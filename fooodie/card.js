@@ -612,7 +612,7 @@ class AppleFooodieCard extends HTMLElement {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     if (this._ro) this._ro.observe(this);
   }
-  disconnectedCallback() { clearInterval(this._clock); if (this._ro) this._ro.disconnect(); this._awakeOff(); }
+  disconnectedCallback() { clearInterval(this._clock); if (this._ro) this._ro.disconnect(); this._cookCleanup?.(); this._awakeOff(); }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
     if (wide !== this._wide) { this._wide = wide; this._render(); }
@@ -1902,8 +1902,17 @@ class AppleFooodieCard extends HTMLElement {
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
     const e = this.shadowRoot.querySelector(".level");
     const k = this._el("div", "cook");
+    this._cookCleanup?.();
     e.replaceChildren(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
+    let unsubscribe = null, sessionOpen = true;
+    const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
+    const stopCooking = () => {
+      if (!sessionOpen) return;
+      sessionOpen = false;
+      if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+      syncCooking("close");
+    };
     this._awakeOn(k);
     // hold the page behind while the cooking mode is open (otherwise the plan scrolls along on the iPad)
     const roots = [document.documentElement, document.body];
@@ -1912,8 +1921,11 @@ class AppleFooodieCard extends HTMLElement {
     const end_date = () => {
       clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
+      stopCooking();
+      if (this._cookCleanup === end_date) this._cookCleanup = null;
       e.replaceChildren();
     };
+    this._cookCleanup = end_date;
     const keyBtn = (ev) => {
       const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
       if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // do not page while typing a note
@@ -1924,7 +1936,7 @@ class AppleFooodieCard extends HTMLElement {
     document.addEventListener("keydown", keyBtn);
     const steps = r.steps, n = steps.length;
     const mapping = r.step_ingredients || steps.map(() => []);
-    const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); } };
+    const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step", i); } };
     const timer = (min, button) => {
       clearInterval(clock);
       let rest = min * 60;
@@ -2021,6 +2033,19 @@ class AppleFooodieCard extends HTMLElement {
       k.append(bottom);
     };
     draw();
+    syncCooking("open", i);
+    const connection = this._h && this._h.connection;
+    if (connection && connection.subscribeEvents) {
+      connection.subscribeEvents((event) => {
+        const data = event && event.data;
+        if (!sessionOpen || !data || Number(data.recipe_id) !== Number(r.id) || (data.who && data.who !== this._who)) return;
+        if (data.action === "end") { end_date(); return; }
+        const target = Number(data.step);
+        if (Number.isInteger(target) && target >= 0 && target <= n && target !== i) { i = target; draw(); }
+      }, "fooodie_cooking_step").then((off) => {
+        if (sessionOpen) unsubscribe = off; else off();
+      }).catch(() => {});
+    }
   }
 
   // ---------- pantry
