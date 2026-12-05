@@ -5,6 +5,12 @@
 ## 0.9.0.2 – voice controlled cooking mode
 - “Next step”, “step back”, “repeat the step” and “stop cooking” now also control the recipe's open cooking page, in the app and HACS integration.
 
+## 0.9.0.2 — Mobile controls and voice cooking
+- Voice commands can now advance, go back, repeat and end an open cooking session. The mobile toolbar and provider controls fit narrow screens better.
+
+## 0.9.0.1 — Release build correction
+- Technical correction to the release build; no visible app changes.
+
 ## 0.9.0 – also as a Home Assistant integration (HACS), new settings, allergy welcome
 - **Also available as an integration through HACS** – for Home Assistant Container and Core, where apps are not
   available. Same panel, card and features; the person is taken from the Home Assistant login. A few things only the app
