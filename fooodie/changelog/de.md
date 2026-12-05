@@ -5,6 +5,9 @@
 ## 0.9.0.2 – Kochmodus per Sprache steuern
 - „Nächster Schritt“, „einen Schritt zurück“, „Schritt wiederholen“ und „Kochen beenden“ steuern jetzt auch die offene Kochseite – in der App und HACS-Integration.
 
+## 0.9.0.1 — Korrektur des Release-Builds
+- Technische Korrektur des Release-Builds; keine sichtbaren Änderungen an der App.
+
 ## 0.9.0 – auch als Home-Assistant-Integration (HACS), neue Einstellungen, Allergie-Begrüßung
 - **Auch als Integration über HACS** – für Home Assistant Container und Core, wo es keine Apps gibt. Gleiche Oberfläche, Karte und Funktionen; die Person kommt aus der Home-Assistant-Anmeldung. Ein paar Dinge kann nur die App (Import-Browser, Texterkennung ohne KI, Netzwerkspeicher, direkter Port); die Einstellungen sagen das. Entweder die App oder die Integration nutzen, nicht beides (die Integration warnt, wenn die App auf demselben Home Assistant läuft).
 - **Allergie-Begrüßung:** Wenn eine Person Fooodie zum ersten Mal öffnet, fragt es einmal nach Allergien und Unverträglichkeiten (häufige mit einem Tipp). Pro Person gemerkt, kommt also auf einem anderen Gerät nicht wieder; wer schon Allergien eingetragen hat, wird nicht gefragt.
