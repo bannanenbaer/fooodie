@@ -244,32 +244,113 @@ def _step_sentence(r, i):
     return sentence
 
 
-def cook(device, dish, day, code):
+def _cooking_event(action, recipe_id, step_index, who=None):
+    """Best-effort event for a visible cooking page."""
+    try:
+        import ha
+        if ha.available():
+            data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
+            if who:
+                data["who"] = who
+            ha.fire_event("fooodie_cooking_step", data)
+    except Exception:  # noqa: BLE001 -- visual sync must not break voice answers
+        pass
+
+
+def _ui_key(who):
+    return "ui:" + (str(who) if who else "household")
+
+
+def _voice_sessions(recipe_id, who):
+    return [(key, value) for key, value in _cook.items() if not key.startswith("ui:") and
+            value.get("recipe_id") == recipe_id and (not who or not value.get("who") or value.get("who") == who)]
+
+
+def ui_cooking(who, data):
+    """Register, update, or close the cooking page shown to a confirmed person."""
+    action = str(data.get("action") or "")
+    try:
+        recipe_id = int(data.get("recipe_id"))
+        step_index = int(data.get("step", 0))
+    except (TypeError, ValueError):
+        raise Error(_("Invalid cooking page.")) from None
+    r = db.recipe(recipe_id)
+    if not r or not r.get("steps") or not 0 <= step_index <= len(r["steps"]):
+        raise Error(_("Invalid cooking page."))
+    key = _ui_key(who)
+    with _lock:
+        if action == "close":
+            current = _cook.get(key)
+            if current and current.get("ui") and current.get("recipe_id") == recipe_id:
+                _cook.pop(key, None)
+            return {"ok": True}
+        if action not in ("open", "step"):
+            raise Error(_("Invalid cooking page action."))
+        _cook[key] = {"recipe_id": recipe_id, "step": step_index, "ts": time.time(), "ui": True, "who": who}
+        for _voice_key, voice in _voice_sessions(recipe_id, who):
+            voice.update(step=step_index, ts=time.time())
+    return {"ok": True}
+
+
+def cook(device, dish, day, code, person=None):
     r = _recipe_off(dish, day, code)
     if not r.get("steps"):
         return _("No steps are saved for %s.") % _speakable(r["title"])
     with _lock:
-        _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": time.time()}
+        _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": time.time(), "who": person}
+    _cooking_event("start", r["id"], 0, person)
     return _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"]) + " " + _step_sentence(r, 0)
 
 
-def step(device, how):
+def step(device, how, person=None):
+    event = None
     with _lock:
-        k = _cook.get(device)
-        if not k or time.time() - k["ts"] > COOK_APPLIES:
+        now = time.time()
+        voice = _cook.get(device)
+        if voice and now - voice["ts"] > COOK_APPLIES:
+            _cook.pop(device, None)
+            voice = None
+        ui = _cook.get(_ui_key(person)) if person else None
+        if person is None:
+            active = [v for k, v in _cook.items() if k.startswith("ui:") and now - v["ts"] <= COOK_APPLIES]
+            ui = active[0] if len(active) == 1 else None
+        if ui and now - ui["ts"] > COOK_APPLIES:
+            ui = None
+        k = ui if ui and (not voice or ui["recipe_id"] == voice["recipe_id"]) else voice or ui
+        if not k:
             raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
         r = db.recipe(k["recipe_id"])
         n = len(r.get("steps") or [])
         if how == "end":
             _cook.pop(device, None)
-            return _("Enjoy your meal!")
-        new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
-        if new >= n:
-            _cook.pop(device, None)
-            return _("That was the last step. Enjoy your meal!")
-        k.update(step=max(0, new), ts=time.time())
-        return _step_sentence(r, k["step"])
-
+            if k.get("ui"):
+                _cook.pop(_ui_key(k.get("who")), None)
+            for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+                _cook.pop(key, None)
+            event = ("end", r["id"], n, k.get("who") or person)
+            answer = _("Enjoy your meal!")
+        else:
+            new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
+            if new >= n:
+                _cook.pop(device, None)
+                if k.get("ui"):
+                    _cook.pop(_ui_key(k.get("who")), None)
+                for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
+                    _cook.pop(key, None)
+                event = ("step", r["id"], n, k.get("who") or person)
+                answer = _("That was the last step. Enjoy your meal!")
+            else:
+                k.update(step=max(0, new), ts=now)
+                linked = _cook.get(_ui_key(k.get("who") or person)) if (k.get("who") or person) else ui
+                if linked and linked.get("recipe_id") == r["id"]:
+                    linked.update(step=k["step"], ts=now)
+                for _voice_key, voice_session in _voice_sessions(r["id"], k.get("who") or person):
+                    voice_session.update(step=k["step"], ts=now)
+                event = ("step", r["id"], k["step"], k.get("who") or person)
+                answer = _step_sentence(r, k["step"])
+    if event:
+        _cooking_event(*event)
+    return answer
 
 def pantry_question(ingredient):
     import pantry
@@ -419,9 +500,9 @@ def answer(d, fill, speaker=None):
         elif a == "ingredients":
             s = ingredients(dish, day, code)
         elif a == "cook":
-            s = cook(device, dish, day, code)
+            s = cook(device, dish, day, code, person)
         elif a in ("next", "back", "retry", "end"):
-            s = step(device, a)
+            s = step(device, a, person)
         elif a == "shopping":
             s = shopping(day, code, fill)
         elif a == "pantry":

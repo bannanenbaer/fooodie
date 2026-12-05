@@ -101,7 +101,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } catch (e) { /* defaults */ }
     if (!who) who = new URLSearchParams(location.search).get("who") || "";   // only in the home network without Ingress (test)
     k.setConfig({ direct: ".", days, size: "large" });
-    k.hass = { user: { name: who } };
+    // The app still uses its Ingress API, but the same-origin HA connection is needed to receive Assist cooking events.
+    const ha = () => { try { return window.parent.document.querySelector("home-assistant").hass || null; } catch (e) { return null; } };
+    const currentHA = ha();
+    k.hass = { user: { name: who }, connection: currentHA && currentHA.connection };
+    setInterval(() => { const x = ha(); if (x && x.connection && x.connection !== k.hass.connection) k.hass = { ...k.hass, connection: x.connection }; }, 60000);
   })();
 </script>
 </body>

@@ -28,6 +28,7 @@ Settings → Language → Voice assistant: **On**. Fooodie then creates the auto
 Assistant with sentences in all its languages (built in: English, German, Spanish, French, Dutch, Italian; AI-translated languages
 get AI-written sentences). Ask for example “What's for dinner today?”, “What do I need for lasagne?”, “Start the cooking mode” /
 “next step”, “Add the ingredients for tomorrow to the shopping list”, “Plan lasagne for Saturday”, “I vote for lasagne”.
+When a recipe's cooking mode is open, “next step”, “step back”, “repeat the step” and “stop cooking” also update that visible page.
 It needs `rest_command.fooodie_post` (see “Dashboard card” below). Voice satellites count as the household: they may suggest,
 swap and fill the shopping list but never vote; voting works where Home Assistant knows the person (Assist in the app).
 

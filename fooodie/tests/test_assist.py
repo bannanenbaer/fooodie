@@ -81,6 +81,32 @@ class Answer(Reason):
         self.assertIn("Schritt 2 von 3", self.ask(intent="retry", device="k", language="de"))
         self.assertIn("Nothing is being cooked", self.ask(intent="next", device="other", language="en"))
 
+    def test_voice_steps_follow_the_open_cooking_page(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.fire_event") as fire:
+            self.assertIn("Step 2 of 3", self.ask(intent="next", device="kitchen", language="en"))
+            self.assertEqual(A._cook["ui:" + P]["step"], 1)
+            fire.assert_called_once_with("fooodie_cooking_step", {"action": "step", "recipe_id": self.lasagne,
+                                                                    "step": 1, "who": P})
+            A.ui_cooking(P, {"action": "step", "recipe_id": self.lasagne, "step": 2})
+            self.assertIn("Step 2 of 3", self.ask(intent="back", device="kitchen", language="en"))
+            self.assertEqual(A._cook["ui:" + P]["step"], 1)
+            A.ui_cooking(P, {"action": "close", "recipe_id": self.lasagne, "step": 1})
+            self.assertNotIn("ui:" + P, A._cook)
+
+    def test_household_voice_uses_only_unambiguous_open_page(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        A.ui_cooking("Another person", {"action": "open", "recipe_id": self.curry, "step": 0})
+        self.assertIn("Nothing is being cooked", self.ask(intent="next", device="kitchen", language="en"))
+
+    def test_voice_end_closes_the_visible_cooking_page(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.fire_event") as fire:
+            self.assertEqual(self.ask(intent="end", device="kitchen", language="en"), "Enjoy your meal!")
+            self.assertNotIn("ui:" + P, A._cook)
+            fire.assert_called_once_with("fooodie_cooking_step", {"action": "end", "recipe_id": self.lasagne,
+                                                                    "step": 3, "who": P})
+
     def test_household_plans_matches_but_not(self):
         a = self.ask(intent="plan_days", dish="vegetable curry", day="tomorrow", language="en")
         self.assertIn("Vegetable curry is planned for tomorrow", a)

@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.0.2 – voice controlled cooking mode
+- “Next step”, “step back”, “repeat the step” and “stop cooking” now also control the recipe's open cooking page, in the app and HACS integration.
+
 ## 0.9.0 – also as a Home Assistant integration (HACS), new settings, allergy welcome
 - **Also available as an integration through HACS** – for Home Assistant Container and Core, where apps are not
   available. Same panel, card and features; the person is taken from the Home Assistant login. A few things only the app
