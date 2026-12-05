@@ -1199,8 +1199,8 @@ class AppleFooodieCard extends HTMLElement {
       if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => this._show("review"), "orange"));
       const g3 = group_name();
       g3.append(this._wk("help", "", () => this._show("admin"))); g3.lastChild.title = T("Help"); g3.lastChild.setAttribute("aria-label", T("Help"));
-      g3.append(this._languageButton());
-      g3.lastChild.title = T("Help");
+      const language = this._languageButton();
+      g3.append(language);
       if (this._status && this._status.configure && this._c.direct) { g3.append(this._wk("gear", "", () => this._show("settings"))); g3.lastChild.title = T("Settings"); }
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", "nur ansehen"));
@@ -2015,11 +2015,9 @@ class AppleFooodieCard extends HTMLElement {
       const sbx = sheet.querySelector(":scope > .s-image");
       if (sbx && getComputedStyle(middle).flexDirection === "row") { sbx.classList.add("left"); box.append(sbx); }
       const bottom = this._el("div", "c-bottom");
-      const close = this._button("✕", end_date, "button c-close");
-      close.title = T("Close");
       const to = this._button(T("‹ Back"), () => go_to(-1), "button c-large"); to.disabled = i === 0;
       const before = this._button(i < n - 1 ? T("Next ›") : i === n - 1 ? T("Done ✓") : T("Close"), () => (i < n ? go_to(1) : end_date()), "button c-large blue");
-      bottom.append(close, to, before);
+      bottom.append(to, before);
       k.append(bottom);
     };
     draw();
@@ -4551,7 +4549,10 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .gsel-option { padding:9px 12px; border-radius:10px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .gsel-option.active { background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
 .gsel-option.on { font-weight:700; } .gsel-option.on::before { content:"✓ "; }
-.wk.lang-choice { width:auto; display:inline-block; } .wk.lang-choice .gsel-btn { all:unset; display:flex; align-items:center; gap:4px; cursor:pointer; font:inherit; font-weight:700; font-size:12px; letter-spacing:.04em; }
+.wk.lang-choice { flex:0 0 68px; width:68px; min-width:68px; height:40px; padding:0; display:flex; align-items:center; justify-content:center; }
+.wk.lang-choice .gsel-btn { all:unset; box-sizing:border-box; width:100%; min-height:40px; padding:0 8px; border-radius:999px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:inherit; font-weight:700; font-size:12px; letter-spacing:.04em; color:var(--ef-text); background:color-mix(in srgb, var(--ef-text) 8%, transparent); border:.5px solid var(--ef-glass-edge, var(--ef-line)); }
+.wk.lang-choice .gsel-label { flex:0 1 auto; }
+.wk.lang-choice .gsel-chev { display:block; width:6px; height:6px; border-width:1.5px; margin:0 1px 3px 0; }
 .wk.lang-choice .gsel-chev { width:5px; height:5px; border-width:1.5px; margin-bottom:3px; }
 .stepper { display:flex; align-items:center; gap:6px; }
 .stepper .step-value, .sett-row .stepper .step-value { flex:1 1 auto; width:auto; min-width:0; text-align:center; font-variant-numeric: tabular-nums; }
@@ -4752,6 +4753,9 @@ li .brand { font-size:12px; font-weight:500; }
 .sett-nav .sett-cat { flex:none; white-space:nowrap; }
 .dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
 .sett-dialog .sett-nav, .sett-dialog .f-content { min-width:0; }
+.sett-dialog .f-content { overflow-x:hidden; }
+.sett-dialog .sett-content, .sett-dialog .sett-group, .sett-dialog .sett-row, .sett-dialog .provider-list, .sett-dialog .provider-fields { min-width:0; max-width:100%; box-sizing:border-box; }
+.sett-dialog .provider-fields { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .sett-window h4 { margin:20px 0 4px; font-size:15px; } .sett-window > h4:first-child, .sett-window > div > h4:first-child { margin-top:6px; }
 .sett-window h4 + .small, .sett-window h4 + .editor-help { margin:0 0 10px; font-size:13px; line-height:1.45; color: var(--ef-muted); }
 .sett-cat { border:0; border-radius:999px; padding:7px 13px; font:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
@@ -4871,7 +4875,7 @@ li .brand { font-size:12px; font-weight:500; }
   .wk.round { width:32px; height:32px; }
   .wk-group { flex:0 0 auto; justify-content:flex-start; }
   .wk-group + .wk-group { margin-left:3px; padding-left:3px; }
-  .wk.lang-choice { flex:0 0 52px; width:52px; height:40px; padding:0 4px; justify-content:center; }
+  .wk.lang-choice { flex:0 0 68px; width:68px; min-width:68px; height:40px; padding:0; justify-content:center; }
 }
 
 /* ---------- recipes (1.20.1): picture cards with floating glass labels ---------- */
@@ -4975,7 +4979,7 @@ select option, .wk.lang-choice option { color: var(--ef-text); background: var(-
 .button.wide.ai { color:#fff; border-color: rgba(255,255,255,.3); background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%), linear-gradient(135deg, #BF5AF2, #5E5CE6);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px rgba(140,80,240,.4); }
 .avatars i.photo { background-size:cover !important; background-position:center !important; }
-@media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk { padding:0; width:38px; height:38px; justify-content:center; } .wk.lang-choice { width:52px; padding:0 4px; } }
+@media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk { padding:0; width:38px; height:38px; justify-content:center; } .wk.lang-choice { width:68px; min-width:68px; height:40px; padding:0; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
