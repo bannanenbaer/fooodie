@@ -39,6 +39,7 @@ import net
 import news
 import pantry
 import plan
+import printer
 import preferences
 import recipe_import
 import recipe_translate
@@ -57,7 +58,7 @@ REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", 
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
-ADMIN_PATH = re.compile(r"^/(?:settings|setup|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
+ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
 FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking"}  # every confirmed person, not only voters
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
@@ -515,6 +516,14 @@ def _ha_language():
             _ha_language_cache["value"] = None
         _ha_language_cache["ts"] = time.time()
     return _ha_language_cache["value"]
+
+
+def _print(address, title, items):
+    """Print on the network printer (setting printer) -> {"ok", "way"}."""
+    try:
+        return {"ok": True, "way": printer.print_list(address, title, items)}
+    except printer.Error as e:
+        raise plan.Error(_("Printing failed: %s") % e) from e
 
 
 def _open_shopping_list():
@@ -1323,8 +1332,21 @@ def _route(c, method, p, q, d, own=None):
             raise plan.Error(_('tage_wahl must be a list of days.'))
         return shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
                                new=bool(d.get("new")))
+    if p == "/printer/find" and method == "POST":
+        plan.check_admin(c.sidebar_who or "")
+        return {"printers": printer.find(ha.host_addresses())}
+    if p == "/printer/test" and method == "POST":
+        plan.check_admin(c.sidebar_who or "")
+        address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
+        if not address:
+            raise plan.Error(_("No printer set."))
+        return _print(address, _("Fooodie test page"), [(_("The printer works."), _("Printed by Fooodie"))])
     if p == "/print" and method == "POST":
         plan.check_who(who)
+        address = (runtime.get("FOOODIE_PRINTER") or "").strip()
+        if address:
+            notes = shopping.for_remembered()
+            return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in _open_shopping_list()])
         script = (runtime.get("FOOODIE_PRINT_SCRIPT") or "").strip()
         if not script:
             raise plan.Error(_('No print script set (app option print_script).'))

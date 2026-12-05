@@ -93,6 +93,19 @@ def versions():
     return {"version": _versions.get("version") or "", "ha_version": _versions.get("ha_version") or ""}
 
 
+def host_addresses():
+    """IPv4 addresses of the Home Assistant host (Supervisor network info) – for finding printers. Empty outside the app."""
+    if bridge is not None or not available():
+        return []
+    import printer
+
+    def call():
+        req = urllib.request.Request("http://supervisor/network/info", headers={"Authorization": "Bearer " + _token()})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read())
+    return printer.supervisor_addresses(call)
+
+
 def state(entity_id):
     try:
         return _call("/states/" + entity_id)
