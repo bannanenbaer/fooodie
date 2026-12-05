@@ -5,9 +5,6 @@
 ## 0.9.0.2 – kookmodus met je stem bedienen
 - “Volgende stap”, “een stap terug”, “herhaal de stap” en “stop met koken” bedienen nu ook de geopende kookpagina, in de app en de HACS-integratie.
 
-## 0.9.0.2 — Mobiele bediening en koken met spraak
-- Spraakopdrachten kunnen nu een open kooksessie vooruit en terug bladeren, stappen herhalen en het koken beëindigen. De mobiele balk en leveranciersvelden passen beter op smalle schermen.
-
 ## 0.9.0.1 — Correctie van de releasebuild
 - Technische correctie van de releasebuild; geen zichtbare wijzigingen in de app.
 
