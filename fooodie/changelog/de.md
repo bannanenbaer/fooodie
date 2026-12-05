@@ -5,9 +5,6 @@
 ## 0.9.0.2 – Kochmodus per Sprache steuern
 - „Nächster Schritt“, „einen Schritt zurück“, „Schritt wiederholen“ und „Kochen beenden“ steuern jetzt auch die offene Kochseite – in der App und HACS-Integration.
 
-## 0.9.0.2 — Handybedienung und Sprachsteuerung
-- Sprachbefehle können einen geöffneten Kochmodus jetzt vor- und zurückblättern, Schritte wiederholen und das Kochen beenden. Die Leisten und KI-Anbieterfelder passen besser auf schmale Bildschirme.
-
 ## 0.9.0.1 — Korrektur des Release-Builds
 - Technische Korrektur des Release-Builds; keine sichtbaren Änderungen an der App.
 
