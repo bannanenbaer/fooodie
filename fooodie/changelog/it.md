@@ -5,9 +5,6 @@
 ## 0.9.0.2 – modalità cucina controllata con la voce
 - «Prossimo passaggio», «torna indietro», «ripeti il passaggio» e «termina la cucina» controllano ora anche la pagina di cucina aperta, nell’app e nell’integrazione HACS.
 
-## 0.9.0.2 — Comandi mobili e cucina vocale
-- I comandi vocali ora consentono di avanzare, tornare indietro, ripetere un passaggio e terminare una sessione di cucina aperta. La barra mobile e i campi dei fornitori si adattano meglio agli schermi stretti.
-
 ## 0.9.0.1 — Correzione della versione
 - Correzione tecnica della compilazione della versione; nessuna modifica visibile nell’app.
 
