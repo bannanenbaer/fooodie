@@ -852,7 +852,7 @@ def step_mapping(ingredients_list, steps):
             if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
         # words of the line itself: only the main part – “4 Eigelbe (Größe M), zimmerwarm” must not hit a step about warm butter
-        main = re.split(r"[,;:]| - | – |\boder\b|\bor\b|\bzum\b|\bfor\b", re.sub(r"\([^)]*\)", " ", z.lower()))[0]
+        main = re.split(r"[,;:]| - | – |\bzum\b|\bfor\b", re.sub(r"\([^)]*\)", " ", z.lower()))[0]
         terms |= set(re.findall(r"[a-zäöüß]{4,}", main))
         words_per.append({w for w in terms if w not in _FILL and w not in _DESCRIBING})
 

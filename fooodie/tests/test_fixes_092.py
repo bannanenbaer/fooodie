@@ -28,6 +28,9 @@ class StepMapping(unittest.TestCase):
         self.assertEqual(ingredients.step_mapping(["4 Eigelbe"], ["Das Eigelb verquirlen."]), [[0]])
         self.assertEqual(ingredients.step_mapping(["1 Eigelb"], ["Die Eigelbe verquirlen."]), [[0]])
 
+    def test_alternatives_in_a_line_stay(self):
+        self.assertEqual(ingredients.step_mapping(["2 EL Öl oder Butter"], ["Die Butter schmelzen."]), [[0]])
+
     def test_crafted_recipe_is_fast(self):
         z = [" ".join("aaaa%s%s%s" % (chr(97 + (i * 7 + j) % 26), chr(97 + j % 26), chr(97 + i % 26)) for j in range(47))
              for i in range(200)]
