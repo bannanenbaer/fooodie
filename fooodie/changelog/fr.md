@@ -5,6 +5,9 @@
 ## 0.9.0.2 – mode cuisine contrôlé par la voix
 - « Étape suivante », « revenir en arrière », « répéter l’étape » et « arrêter la cuisine » contrôlent aussi la page de cuisine ouverte, dans l’app et l’intégration HACS.
 
+## 0.9.0.1 — Correction de la version
+- Correction technique de la compilation de la version ; aucun changement visible dans l’application.
+
 ## 0.9.0 – aussi en intégration Home Assistant (HACS), nouveaux réglages, accueil allergies
 - **Aussi disponible en intégration via HACS** – pour Home Assistant Container et Core, où les apps ne sont pas disponibles. Même panneau, même carte et mêmes fonctions ; la personne est prise de la connexion Home Assistant. Quelques fonctions n'existent que dans l'app (navigateur d'import, reconnaissance de texte sans IA, stockage réseau, port direct) ; les réglages le signalent. Utilise soit l'app, soit l'intégration, pas les deux (l'intégration avertit si l'app tourne sur le même Home Assistant).
 - **Accueil allergies :** la première fois qu'une personne ouvre Fooodie, il demande une fois les allergies et intolérances (les plus courantes en un geste). Mémorisé par personne, donc pas de nouvelle question sur un autre appareil ; les personnes qui ont déjà saisi des allergies ne sont pas interrogées.

@@ -5,6 +5,9 @@
 ## 0.9.0.2 – modalità cucina controllata con la voce
 - «Prossimo passaggio», «torna indietro», «ripeti il passaggio» e «termina la cucina» controllano ora anche la pagina di cucina aperta, nell’app e nell’integrazione HACS.
 
+## 0.9.0.1 — Correzione della versione
+- Correzione tecnica della compilazione della versione; nessuna modifica visibile nell’app.
+
 ## 0.9.0 – anche come integrazione di Home Assistant (HACS), nuove impostazioni, benvenuto allergie
 - **Disponibile anche come integrazione tramite HACS** – per Home Assistant Container e Core, dove le app non ci sono. Stesso pannello, stessa scheda e stesse funzioni; la persona viene presa dall'accesso a Home Assistant. Alcune cose le fa solo l'app (browser di importazione, riconoscimento del testo senza IA, archivio di rete, porta diretta); le impostazioni lo indicano. Usa l'app oppure l'integrazione, non entrambe (l'integrazione avvisa se l'app gira sullo stesso Home Assistant).
 - **Benvenuto allergie:** la prima volta che una persona apre Fooodie, chiede una volta allergie e intolleranze (quelle comuni con un tocco). Ricordato per persona, quindi non ricompare su un altro dispositivo; chi ha già inserito allergie non riceve la domanda.

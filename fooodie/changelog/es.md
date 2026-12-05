@@ -5,6 +5,9 @@
 ## 0.9.0.2 – modo de cocina controlado por voz
 - «Siguiente paso», «retroceder», «repetir el paso» y «terminar de cocinar» también controlan ahora la pantalla de cocina abierta, tanto en la app como en la integración HACS.
 
+## 0.9.0.1 — Corrección de la compilación
+- Corrección técnica de la compilación de la versión; sin cambios visibles en la aplicación.
+
 ## 0.9.0 – también como integración de Home Assistant (HACS), nuevos ajustes, bienvenida de alergias
 - **También como integración a través de HACS** – para Home Assistant Container y Core, donde no hay apps. El mismo panel, tarjeta y funciones; la persona se toma del inicio de sesión de Home Assistant. Algunas cosas solo las hace la app (navegador de importación, reconocimiento de texto sin IA, almacenamiento en red, puerto directo); los ajustes lo indican. Usa la app o la integración, no ambas (la integración avisa si la app se ejecuta en el mismo Home Assistant).
 - **Bienvenida de alergias:** la primera vez que una persona abre Fooodie, pregunta una vez por alergias e intolerancias (las comunes con un toque). Se recuerda por persona, así que no vuelve a aparecer en otro dispositivo; quien ya introdujo alergias no recibe la pregunta.
