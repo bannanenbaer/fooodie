@@ -4820,14 +4820,16 @@ li .brand { font-size:12px; font-weight:500; }
 .person-row .p-name { flex:1; font-weight:600; }
 .provider-list { display:flex; flex-direction:column; gap:8px; width:100%; }
 .provider { display:flex; flex-direction:column; gap:6px; padding:10px; border-radius:14px; background: color-mix(in srgb, var(--ef-text) 6%, transparent); }
-.provider-head { display:flex; gap:6px; align-items:center; } .provider-head select { flex:1; min-width:0; }
+.provider-head { display:flex; gap:6px; align-items:center; min-width:0; }
+.provider-head > .gsel { flex:1 1 0; min-width:0; }
+.provider-head .button { min-width:36px; min-height:36px; flex:none; }
 .provider-no { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:700;
   background: color-mix(in srgb, var(--ef-text) 12%, transparent); flex:none; }
 .provider-fields { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:6px; }
 .ha-ai-box { display:flex; flex-direction:column; gap:4px; min-width:0; } .ha-ai-hint { opacity:.85; }
 .ha-ai-box .select-field { flex:none; width:100%; }
 .provider-plus { align-self:flex-start; width:auto; min-height:36px; }
-.provider-head .button { min-width:36px; min-height:36px; }
+
 .sett-row.wide { flex-wrap:wrap; } .sett-row.wide > .provider-list { flex-basis:100%; }
 .act-list { display:flex; flex-direction:column; gap:10px; margin:6px 0 10px; }
 .act-row { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:14px; background: color-mix(in srgb, var(--ef-text) 6%, transparent); }
