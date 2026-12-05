@@ -11,7 +11,7 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-_VERSION = re.compile(r"^## (\d+\.\d+\.\d+)(?:\s+[–-]\s+(.*))?$")
+_VERSION = re.compile(r"^## (\d+(?:\.\d+){2,3})(?:\s+[–—-]\s+(.*))?$")
 
 
 def _file(language):

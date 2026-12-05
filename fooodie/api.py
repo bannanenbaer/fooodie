@@ -276,7 +276,9 @@ def barcode_name(ean, name):
     if ha.available():
         try:
             entity = _items()
-            if t["old"] in _open_shopping_list():
+            if t["old"] in _open_shopping_list() and entity == ha.EINKAUFSLISTE:
+                ha.shopping_rename(entity, t["old"], t["new"])
+            elif t["old"] in _open_shopping_list():
                 ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
                                                             or [o for o in pending if o != t["old"]]})
         except Exception:  # noqa: BLE001 – the name is remembered anyway
