@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.1 – imprime tú mismo la lista de la compra
+- **Impresora de red:** Fooodie imprime la lista de la compra por sí mismo, sin script de Home Assistant. En la configuración (🛒 Lista de la compra), «🔎 Buscar impresora» busca en la red de casa, o escribes la dirección IP de la impresora; «Imprimir una página de prueba» lo comprueba. Funciona con impresoras AirPrint/IPP (PDF) y con impresoras en el puerto 9100 (PostScript).
+- El botón 🖨 Imprimir usa la impresora si hay una configurada; si no, el script de impresión como antes.
+
 ## 0.9.0.3 – correcciones
 - Escanear un producto ya no marca entradas cortas ajenas («Ei» ya no coincide con «Weizenmehl»).
 - Al renombrar un artículo escaneado en Einkaufsliste (HACS) se sustituye la entrada antigua en lugar de dejar ambas.

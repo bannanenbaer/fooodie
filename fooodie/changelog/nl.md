@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.1 – boodschappenlijstje zelf afdrukken
+- **Netwerkprinter:** Fooodie drukt het boodschappenlijstje zelf af – zonder Home Assistant-script. In de installatie (🛒 Boodschappenlijst) zoekt „🔎 Printer zoeken” in het thuisnetwerk, of je typt het IP-adres van de printer; „Testpagina afdrukken” controleert het. Werkt met AirPrint/IPP-printers (PDF) en printers op poort 9100 (PostScript).
+- De knop 🖨 Afdrukken gebruikt de printer als er een is ingesteld, anders zoals vroeger het printscript.
+
 ## 0.9.0.3 – foutoplossingen
 - Een scan vinkt geen losse korte items meer af („Ei” past niet meer bij „Weizenmehl”).
 - Een gescand artikel hernoemen in Einkaufsliste (HACS) vervangt het oude item in plaats van beide te laten staan.

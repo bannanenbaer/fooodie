@@ -468,6 +468,7 @@ Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, not
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
+Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie can print the shopping list itself on a network printer (AirPrint/IPP or port 9100). Search the home network or type the printer's IP address.": "Fooodie kann die Einkaufsliste selbst auf einem Netzwerkdrucker drucken (AirPrint/IPP oder Port 9100). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
@@ -3905,6 +3906,36 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
 };
 
 // ---------- First start: guided setup (HA administrators only)
+// Network printer for the shopping list: search the home network or type the address, then a test page.
+AppleFooodieCard.prototype._printerBox = function (z, values, mem) {
+  z.append(this._el("h4", null, T("🖨 Printer")));
+  z.append(this._el("p", "small", T("Fooodie can print the shopping list itself on a network printer (AirPrint/IPP or port 9100). Search the home network or type the printer's IP address.")));
+  const input = Object.assign(this._el("input", "input"), { placeholder: T("IP address, e.g. 192.168.1.20"), autocomplete: "off", value: values.printer || "" });
+  input.setAttribute("aria-label", T("🖨 Printer"));
+  input.addEventListener("change", () => mem("printer", input.value.trim(), true));
+  const found = this._el("div", "people-list");
+  const res = this._el("div", "small");
+  const search = this._button(T("🔎 Find printer"), async () => {
+    res.textContent = T("Searching the home network …"); found.replaceChildren();
+    const r = await this._run(() => this._api("printer/find", {}), false);
+    const list = (r && r.printers) || [];
+    res.textContent = list.length ? T("Tap your printer:") : T("No printer found – type its IP address.");
+    for (const pr of list) {
+      found.append(this._button(`${pr.name || T("Printer")} · ${pr.address}`, () => {
+        input.value = pr.address; mem("printer", pr.address, true); res.textContent = T`✓ ${pr.address} chosen.`;
+      }, "button"));
+    }
+  }, "button");
+  const test = this._button(T("Print a test page"), async () => {
+    await mem.now(); res.textContent = T("Printing …");
+    const r = await this._run(() => this._api("printer/test", { address: input.value.trim() }), false);
+    res.textContent = r && r.ok ? T("✓ Sent – is the page coming out?") : "";
+  }, "button");
+  const row = this._el("div", "row");
+  row.append(search, test);
+  z.append(input, row, found, res);
+};
+
 AppleFooodieCard.prototype._f_setup = async function () {
   const f = this._window(T("Welcome to Fooodie"));
   f.classList.add("setup"); (f.closest(".dialog") || f).classList.add("wide-dialog");
@@ -3955,6 +3986,7 @@ AppleFooodieCard.prototype._f_setup = async function () {
     [T("🛒 Shopping list"), (z) => {
       z.append(this._el("p", null, T("Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.")));
       fields(z, ["shopping_list", "no_shopping_days"]);
+      this._printerBox(z, e.values, mem);
     }],
     [T("📥 Recipes"), (z) => {
       z.append(this._el("p", null, T("Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).")));

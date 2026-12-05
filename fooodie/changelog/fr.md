@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.1 – imprimer soi-même la liste de courses
+- **Imprimante réseau :** Fooodie imprime lui-même la liste de courses, sans script Home Assistant. Dans la configuration (🛒 Liste de courses), « 🔎 Chercher l’imprimante » cherche dans le réseau domestique, ou tu saisis l’adresse IP de l’imprimante ; « Imprimer une page de test » le vérifie. Fonctionne avec les imprimantes AirPrint/IPP (PDF) et celles sur le port 9100 (PostScript).
+- Le bouton 🖨 Imprimer utilise l’imprimante si elle est définie, sinon le script d’impression comme avant.
+
 ## 0.9.0.3 – corrections
 - Scanner un produit ne coche plus d’entrées courtes sans rapport (« Ei » ne correspond plus à « Weizenmehl »).
 - Renommer un article scanné dans Einkaufsliste (HACS) remplace l’ancienne entrée au lieu de garder les deux.
