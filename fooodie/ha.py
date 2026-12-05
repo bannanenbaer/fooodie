@@ -138,6 +138,30 @@ def shopping_list_new(entity, items):
     return new
 
 
+def _name_matches(entry, name):
+    """Does a list entry stand for the scanned product? Whole words only, so "Ei" does not tick off "Weizenmehl";
+    a word of four letters or more may end a compound ("Milch" -> "Vollmilch")."""
+    entry, name = (entry or "").strip().casefold(), (name or "").casefold()
+    if not entry or not name:
+        return False
+    if " " in entry:
+        return re.search(r"(?<!\w)" + re.escape(entry) + r"(?!\w)", name) is not None
+    return any(w == entry or (len(entry) >= 4 and w.endswith(entry)) for w in re.findall(r"\w+", name))
+
+
+def shopping_rename(entity, old, new):
+    """Only for the Einkaufsliste integration: its entries are changed by name, so a renamed entry is ticked off
+    and the new name added (the HA to-do lists are rewritten as a whole by shopping_list_new)."""
+    for item in _external_items():
+        if _external_label(item) == old or str(item.get("name") or "").strip() == old:
+            data = {"name": item["name"]}
+            if item.get("store"):
+                data["store"] = item["store"]
+            call_service(EINKAUFSLISTE, "check_item", data)
+            break
+    call_service(EINKAUFSLISTE, "add_item", {"name": new, "added_by": "Fooodie"})
+
+
 def shopping_tick_off(entity, ingredient, name=None):
     """Tick off the first open entry that matches the ingredient. -> ticked text or None."""
     import ingredients
@@ -145,7 +169,7 @@ def shopping_tick_off(entity, ingredient, name=None):
         for item in _external_items():
             label = _external_label(item)
             parts = ingredients.split(label)
-            if any(t["name"] == ingredient for t in parts) or (name and label.lower() in name.lower()):
+            if any(t["name"] == ingredient for t in parts) or _name_matches(label, name):
                 data = {"name": item["name"]}
                 if item.get("store"):
                     data["store"] = item["store"]
@@ -156,7 +180,7 @@ def shopping_tick_off(entity, ingredient, name=None):
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
     for e in pending:
         parts = ingredients.split(e["summary"])
-        if any(t["name"] == ingredient for t in parts) or (name and e["summary"].lower() in name.lower()):
+        if any(t["name"] == ingredient for t in parts) or _name_matches(e["summary"], name):
             call_service("todo", "update_item", {"entity_id": entity, "item": e["uid"], "status": "completed"})
             return e["summary"]
     return None

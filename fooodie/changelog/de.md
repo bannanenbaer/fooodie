@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.0.3 – Fehlerbehebungen
+- Ein Scan hakt keine fremden kurzen Einträge mehr ab („Ei“ passt nicht mehr zu „Weizenmehl“).
+- Wird ein gescannter Artikel auf der Einkaufsliste (HACS) umbenannt, ersetzt er den alten Eintrag, statt beide stehen zu lassen.
+- **Neuigkeiten** zeigt wieder die neueste Version (vierstellige Versionen wie 0.9.0.2 wurden übersprungen).
+- Die Einstellungen zeigen deine To-do-Listen auch dann, wenn Home Assistant die Dienst-Abfrage nicht beantwortet.
+- Fehlende Übersetzungen ergänzt.
+
 ## 0.9.0.2 – Kochmodus per Sprache steuern
 - „Nächster Schritt“, „einen Schritt zurück“, „Schritt wiederholen“ und „Kochen beenden“ steuern jetzt auch die offene Kochseite – in der App und HACS-Integration.
 
