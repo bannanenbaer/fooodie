@@ -721,6 +721,28 @@ class Shopping(Base):
             self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True})
         cs.assert_called_once_with("script", "drucken")
 
+    def test_network_printer(self):
+        with (
+            mock.patch.dict(os.environ, {"FOOODIE_PRINTER": "192.168.1.20"}),
+            mock.patch("api._open_shopping_list", return_value=["Milch", "Brot"]),
+            mock.patch("shopping.for_remembered", return_value={"Milch": "für Kuchen"}),
+            mock.patch("printer.print_list", return_value="ipp-pdf") as pl,
+        ):
+            self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True, "way": "ipp-pdf"})
+        self.assertEqual(pl.call_args[0][2], [("Milch", "für Kuchen"), ("Brot", "")])
+        with (
+            mock.patch("printer.find", return_value=[{"address": "192.168.1.20", "name": "HP", "ports": [631]}]),
+            mock.patch("ha.host_addresses", return_value=["192.168.1.10/24"]),
+        ):
+            self.assertEqual(self.ingress(A, "/api/printer/find", {})[1]["printers"][0]["name"], "HP")
+            self.assertEqual(self.ingress(B, "/api/printer/find", {})[0], 400)      # only admins
+            self.assertEqual(self.as_device(A, "/api/printer/find", {})[0], 400)    # only in the sidebar
+        self.assertEqual(self.ingress(A, "/api/printer/test", {})[0], 400)         # no printer set
+        with mock.patch("printer.print_list", side_effect=__import__("printer").Error("down")):
+            r = self.ingress(A, "/api/printer/test", {"address": "192.168.1.20"})
+        self.assertEqual(r[0], 400)
+        self.assertIn("down", r[1]["error"])
+
 
 class Scanner(Base):
     def test_barcode_and_names(self):

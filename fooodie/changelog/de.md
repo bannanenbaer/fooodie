@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.1 – Einkaufsliste selbst drucken
+- **Netzwerkdrucker:** Fooodie druckt die Einkaufsliste selbst – ohne Home-Assistant-Skript. In der Einrichtung (🛒 Einkaufsliste) sucht „🔎 Drucker suchen“ im Heimnetz, oder du gibst die IP-Adresse des Druckers ein; „Testseite drucken“ prüft es. Klappt mit AirPrint-/IPP-Druckern (PDF) und Druckern an Port 9100 (PostScript).
+- Der Knopf 🖨 Drucken nutzt den Drucker, wenn einer eingestellt ist, sonst wie bisher das Druckskript.
+
 ## 0.9.0.3 – Fehlerbehebungen
 - Ein Scan hakt keine fremden kurzen Einträge mehr ab („Ei“ passt nicht mehr zu „Weizenmehl“).
 - Wird ein gescannter Artikel auf der Einkaufsliste (HACS) umbenannt, ersetzt er den alten Eintrag, statt beide stehen zu lassen.

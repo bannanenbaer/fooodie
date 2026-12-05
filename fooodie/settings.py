@@ -48,6 +48,8 @@ LIST = [
     ("notify", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
     ("print_script", "entity", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', ["script"],
      "FOOODIE_PRINT_SCRIPT"),
+    ("printer", "text", "", 'Shopping', 'Network printer for the shopping list (IP address, optional – “Find printer” in the setup)', None,
+     "FOOODIE_PRINTER"),
     ("tv_cast", "entity", "", 'Planning', 'TV for the planning round (media player, optional)', ["media_player"], "FOOODIE_TV_CAST"),
     ("tv_switch_on", "entity", "", 'Planning', 'Switch the TV on with (entity, optional)', ["script", "switch", "remote", "media_player"],
      "FOOODIE_TV_ON"),

@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.1 – stampa da solo la lista della spesa
+- **Stampante di rete:** Fooodie stampa da solo la lista della spesa, senza script di Home Assistant. Nella configurazione (🛒 Lista della spesa) «🔎 Cerca stampante» cerca nella rete di casa, oppure inserisci l’indirizzo IP della stampante; «Stampa una pagina di prova» lo verifica. Funziona con stampanti AirPrint/IPP (PDF) e con stampanti sulla porta 9100 (PostScript).
+- Il pulsante 🖨 Stampa usa la stampante se è impostata, altrimenti lo script di stampa come prima.
+
 ## 0.9.0.3 – correzioni
 - La scansione di un prodotto non spunta più voci brevi non correlate («Ei» non corrisponde più a «Weizenmehl»).
 - Rinominare un articolo scansionato in Einkaufsliste (HACS) sostituisce la voce vecchia invece di tenerle entrambe.

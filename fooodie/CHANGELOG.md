@@ -2,6 +2,10 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.1 – print the shopping list yourself
+- **Network printer:** Fooodie prints the shopping list itself – no Home Assistant script needed. In the setup (🛒 Shopping list) “🔎 Find printer” searches the home network, or you type the printer's IP address; “Print a test page” checks it. Works with AirPrint/IPP printers (PDF) and printers on port 9100 (PostScript).
+- The 🖨 Print button uses the printer when one is set, otherwise the print script as before.
+
 ## 0.9.0.3 – bug fixes
 - Scanning a product no longer ticks off unrelated short entries (“Ei” no longer matches “Weizenmehl”).
 - Renaming a scanned item on the Einkaufsliste (HACS) replaces the old entry instead of keeping both.
