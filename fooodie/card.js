@@ -4900,7 +4900,7 @@ li .brand { font-size:12px; font-weight:500; }
 @media (max-width: 520px) {   /* phone: glass bar in one line across the full width */
   .tool { flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:flex-start; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
   .wk.round { width:32px; height:32px; }
-  .wk-group { flex:0 0 auto; justify-content:flex-start; }
+  .wk-group { flex:1 1 0; justify-content:space-evenly; min-width:0; }
   .wk-group + .wk-group { margin-left:3px; padding-left:3px; }
   .wk.lang-choice { flex:0 0 68px; width:68px; min-width:68px; height:40px; padding:0; justify-content:center; }
 }
