@@ -5,9 +5,6 @@
 ## 0.9.0.2 – modo de cocina controlado por voz
 - «Siguiente paso», «retroceder», «repetir el paso» y «terminar de cocinar» también controlan ahora la pantalla de cocina abierta, tanto en la app como en la integración HACS.
 
-## 0.9.0.2 — Controles móviles y cocina por voz
-- Los comandos de voz ahora permiten avanzar, retroceder, repetir pasos y terminar una sesión de cocina abierta. La barra móvil y los campos de proveedores se adaptan mejor a pantallas estrechas.
-
 ## 0.9.0.1 — Corrección de la compilación
 - Corrección técnica de la compilación de la versión; sin cambios visibles en la aplicación.
 
