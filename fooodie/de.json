@@ -483,5 +483,8 @@
  "🛒 Still to buy": "🛒 Noch einkaufen",
  "🥔 Potatoes": "🥔 Kartoffeln",
  "🥦 Vegetarian": "🥦 Ohne Fleisch",
- "🧊 Remember to thaw": "🧊 Ans Auftauen denken"
+ "🧊 Remember to thaw": "🧊 Ans Auftauen denken",
+ "Invalid cooking page.": "Ungültige Kochseite.",
+ "Invalid cooking page action.": "Ungültige Aktion für die Kochseite.",
+ "This device is not confirmed yet.": "Dieses Gerät ist noch nicht bestätigt."
 }

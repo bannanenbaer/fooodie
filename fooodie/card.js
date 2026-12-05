@@ -467,6 +467,7 @@ Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "�
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
+Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
@@ -3479,7 +3480,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     el = this._el("div", "ha-ai-box");
     el.append(selectionField(fd.classify || [], (fd.classify || []).length ? T("– no shopping list –") : T("– no to-do list in Home Assistant yet –")));
     if (fd.info_url) {
-      const link = this._el("a", "small", "Einkaufsliste in HACS öffnen ↗");
+      const link = this._el("a", "small", T("Open Einkaufsliste in HACS ↗"));
       link.href = fd.info_url; link.target = "_blank"; link.rel = "noopener noreferrer";
       el.append(link);
     }

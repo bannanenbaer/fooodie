@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.0.3 – corrections
+- Scanner un produit ne coche plus d’entrées courtes sans rapport (« Ei » ne correspond plus à « Weizenmehl »).
+- Renommer un article scanné dans Einkaufsliste (HACS) remplace l’ancienne entrée au lieu de garder les deux.
+- **Nouveautés** affiche de nouveau la version la plus récente (les versions à quatre chiffres comme 0.9.0.2 étaient ignorées).
+- Les réglages affichent toujours vos listes de tâches même si Home Assistant ne répond pas à la requête des services.
+- Traductions manquantes ajoutées.
+
 ## 0.9.0.2 – mode cuisine contrôlé par la voix
 - « Étape suivante », « revenir en arrière », « répéter l’étape » et « arrêter la cuisine » contrôlent aussi la page de cuisine ouverte, dans l’app et l’intégration HACS.
 

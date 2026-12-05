@@ -2,6 +2,13 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.0.3 – bug fixes
+- Scanning a product no longer ticks off unrelated short entries (“Ei” no longer matches “Weizenmehl”).
+- Renaming a scanned item on the Einkaufsliste (HACS) replaces the old entry instead of keeping both.
+- **What's new** shows the newest version again (four-part versions like 0.9.0.2 were skipped).
+- The settings still list your to-do lists if Home Assistant does not answer the services query.
+- Missing translations added.
+
 ## 0.9.0.2 – voice controlled cooking mode
 - “Next step”, “step back”, “repeat the step” and “stop cooking” now also control the recipe's open cooking page, in the app and HACS integration.
 

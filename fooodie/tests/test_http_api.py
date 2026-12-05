@@ -302,7 +302,7 @@ class Remember(Base):
         # admins in the sidebar get the newest changelog entry in the language of the request; others are refused
         code, n = self.ingress(A, "/api/news", headers={"X-Language": "de"})
         self.assertEqual((code, n["language"]), (200, "de"))
-        self.assertRegex(n["version"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(n["version"], r"^\d+(?:\.\d+){2,3}$")
         self.assertTrue(n["items"])
         self.assertEqual(self.ingress(A, "/api/news", headers={"X-Language": "en"})[1]["version"], n["version"])
         self.assertEqual(self.ingress(B, "/api/news", admin=False)[0], 400)
