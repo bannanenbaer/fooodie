@@ -48,6 +48,18 @@ def regular_file(path):
         return False
 
 
+def read_regular(path, limit=60 * 1024 * 1024):
+    """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
+    A link swapped in after regular_file() (another app on the share) is refused -> OSError."""
+    import stat
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+            raise OSError("not a regular picture file")
+        return f.read(limit + 1)[:limit]
+
+
 def write_safely(path, data):
     """Write bytes without following a link at the target name: new file next to it, then rename over it."""
     tmp = "%s.%d.tmp" % (path, os.getpid())

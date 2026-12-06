@@ -315,7 +315,10 @@ class Handler(BaseHTTPRequestHandler):
             self._header(200, res[2], len(b))
             return self.wfile.write(b)
         if isinstance(res, tuple) and res[0] == "image":
-            b = open(res[1], "rb").read()
+            try:
+                b = recipe_import.read_regular(res[1])      # no link swapped in after the check (F4)
+            except OSError:
+                return self._json({"error": "not found"}, 404)
             self._header(200, "image/jpeg", len(b))
             return self.wfile.write(b)
         return self._json(res, code)

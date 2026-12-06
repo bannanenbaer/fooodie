@@ -7,7 +7,7 @@
 Who is asking is the logged-in Home Assistant user (requires_auth): the panel and dashboard cards of a person, or a
 script with that person's long-lived access token. Administrators are Home Assistant administrators. Device keys and
 nonces of the app are not needed here. Bodies are read with a size limit and parsed outside the event loop when large;
-pictures are streamed from disk.
+pictures are read by the core without following links.
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ from homeassistant.components.http import KEY_HASS, KEY_HASS_USER, HomeAssistant
 
 from .const import API_URL, DOMAIN, MAX_BODY, MAX_UPLOAD, PARSE_IN_EXECUTOR, UPLOAD_PATH
 
-_LARGE = asyncio.Semaphore(1)          # one large upload in memory at a time
+_LARGE: set[str] = set()               # HA users with a large upload in memory right now
+MAX_LARGE = 3                          # large uploads at the same time; one per user, so one user cannot block the others
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 
@@ -69,10 +70,11 @@ class FooodieApiView(HomeAssistantView):
                 return _error("Request too large.", 413)
             # large by the declared size, not by the path: a small URL import never waits for a photo upload
             large = limit > MAX_BODY and (request.content_length is None or request.content_length > MAX_BODY)
+            user_id = getattr(request.get(KEY_HASS_USER), "id", None) or ""
             if large:
-                if _LARGE.locked():
+                if user_id in _LARGE or len(_LARGE) >= MAX_LARGE:
                     return _error("A large upload is already running – please try again in a moment.", 503)
-                await _LARGE.acquire()
+                _LARGE.add(user_id)
             try:
                 try:
                     raw = await asyncio.wait_for(_read(request, limit), READ_TIME)
@@ -89,13 +91,15 @@ class FooodieApiView(HomeAssistantView):
                         return _error("Not valid JSON.", 400)
             finally:
                 if large:
-                    _LARGE.release()
+                    _LARGE.discard(user_id)
             if not isinstance(data, dict):
                 return _error("JSON object expected.", 400)
         q = dict(request.query.items())
         language = request.headers.get("X-Language") or q.get("lang") or (request.headers.get("Accept-Language") or "")[:2]
         code, body, kind = await fooodie.async_api(request[KEY_HASS_USER], method, p, q, data, language)
-        if kind in ("file", "image"):
-            return web.FileResponse(body, headers={"Cache-Control": "max-age=86400" if kind == "image" else "no-cache"})
+        if kind == "image":          # bytes, read by the core without following links
+            return web.Response(body=body, content_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+        if kind == "file":
+            return web.FileResponse(body, headers={"Cache-Control": "no-cache"})
         return web.Response(body=body, status=code, content_type="application/json", charset="utf-8",
                             headers={"Cache-Control": "no-cache"})

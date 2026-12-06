@@ -210,5 +210,61 @@ class Texts(unittest.TestCase):
         self.assertEqual(pantry._amount_check("2.5"), 2.5)
 
 
+class TriageFixes(unittest.TestCase):
+    def test_f4_picture_read_refuses_links_and_specials(self):
+        import shutil
+        import tempfile
+
+        import recipe_import
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        good = os.path.join(tmp, "1.jpg")
+        with open(good, "wb") as f:
+            f.write(b"\xff\xd8 picture")
+        self.assertEqual(recipe_import.read_regular(good), b"\xff\xd8 picture")
+        self.assertRaises(OSError, recipe_import.read_regular, tmp)                  # a folder
+        self.assertRaises(OSError, recipe_import.read_regular, good, limit=3)        # too large
+        secret = os.path.join(tmp, "secret.key")
+        with open(secret, "wb") as f:
+            f.write(b"secret")
+        link = os.path.join(tmp, "2.jpg")
+        try:
+            os.symlink(secret, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks here")
+        if not getattr(os, "O_NOFOLLOW", 0):
+            self.skipTest("no O_NOFOLLOW on this system")
+        self.assertRaises(OSError, recipe_import.read_regular, link)
+
+    def test_f7_searches_limited_per_day_and_one_job_in_the_integration(self):
+        from unittest import mock
+
+        import recipe_search
+        import runtime
+        started = []
+        self.addCleanup(recipe_search.running.clear)
+        self.addCleanup(recipe_search._started.clear)
+        self.addCleanup(recipe_search._jobs.__setitem__, 0, 0)
+        recipe_search._started.clear()
+        recipe_search._jobs[0] = 0
+
+        def day(n):
+            return {"date": "2027-01-%02d" % n}
+        with mock.patch.object(runtime, "spawn", side_effect=lambda f, *a: started.append(a)), \
+                mock.patch.object(recipe_search, "MAX_PER_DAY", 3):
+            self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(1), day(2)]), ["2027-01-01", "2027-01-02"])
+            recipe_search._finished([day(1), day(2)])          # the job is done – the daily budget stays used
+            self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(3), day(4)]), ["2027-01-03"])
+            recipe_search._finished([day(3)])
+            self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(5)]), [])
+            recipe_search._started.clear()
+            with mock.patch.object(runtime, "integration", return_value=True):
+                self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(6)]), ["2027-01-06"])
+                self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(7)]), [])      # one job at a time
+                recipe_search._finished([day(6)])
+                self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(7)]), ["2027-01-07"])
+        self.assertEqual(len(started), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

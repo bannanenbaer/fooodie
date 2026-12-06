@@ -146,20 +146,29 @@ async def test_not_ready_and_not_set_up(hass: HomeAssistant, setup_fooodie: Mock
     hass.data[DOMAIN] = fooodie
 
 
-async def test_large_uploads_one_at_a_time(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client, hass_admin_user) -> None:
     from custom_components.fooodie import views
     c = await hass_client()
-    await views._LARGE.acquire()
+    big = {"Content-Length": str(8 * 1024 * 1024), "Content-Type": "application/json"}
+    views._LARGE.add(hass_admin_user.id)          # this user's large upload is still running
     try:
-        big = {"Content-Length": str(8 * 1024 * 1024), "Content-Type": "application/json"}
         assert (await c.post("/api/fooodie/import", data=b" " * (8 * 1024 * 1024), headers=big)).status == 503
-        # a small URL import does not need the lock (0.9.2)
+        # a small URL import does not need a slot (0.9.2)
         assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status != 503
     finally:
-        views._LARGE.release()
+        views._LARGE.discard(hass_admin_user.id)
+    # another user's stalled upload does not block this user (F38); only when all slots are taken
+    views._LARGE.add("someone-else")
+    try:
+        with patch.object(views, "_read", side_effect=lambda *a: asyncio.sleep(0, b"{}")):
+            assert (await c.post("/api/fooodie/import", data=b"{}", headers=big)).status != 503
+        views._LARGE.update({"b", "c"})
+        assert (await c.post("/api/fooodie/import", data=b"{}", headers=big)).status == 503
+    finally:
+        views._LARGE.clear()
     with patch.object(views, "READ_TIME", 0.01), patch.object(views, "_read", side_effect=lambda *a: asyncio.sleep(1)):
         r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(8 * 1024 * 1024)})
         assert r.status == 408
-    assert not views._LARGE.locked()
+    assert not views._LARGE
     r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(80 * 1024 * 1024)})
     assert r.status == 413
