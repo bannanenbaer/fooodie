@@ -220,8 +220,21 @@ class Upload(unittest.TestCase):
 
 class CardStatus(unittest.TestCase):
     def test_chip_text_is_not_repeated(self):
+        import re
+        import subprocess
         s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
-        self.assertIn('st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip && st === chip.textContent ? "" : st)', s)
+        expr = re.search(r"rest = (st && chip .*?);\n", s).group(1)
+        cases = [("✨ AI plan", "✨ AI plan", ""), ("📌 fixed", "📌 fixed by Alice", "by Alice"),
+                 ("✓ Majority", "✓ Majority · for: Anna", "for: Anna"),
+                 ("⏳ open", "⏳ still open – missing Ben · for: Anna", "⏳ still open – missing Ben · for: Anna"),
+                 (None, "Proposal", "Proposal")]
+        js = ("const out = []; for (const [c, st] of %s) { const chip = c === null ? null : { textContent: c };"
+              " out.push(%s); } console.log(JSON.stringify(out));") % (json.dumps([[c, t] for c, t, _ in cases]), expr)
+        try:
+            run = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest("no node here")
+        self.assertEqual(json.loads(run.stdout), [r for _, _, r in cases])
 
 
 class Translation(unittest.TestCase):
