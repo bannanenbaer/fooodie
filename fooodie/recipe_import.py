@@ -916,7 +916,18 @@ def title_clean(title):
     (with spaces around – “1/2” or “Hack/Gemüse” stay). Only for new imports; saved titles are not touched."""
     t = re.sub(r"\s+", " ", str(title or "")).strip()
     first = re.split(r" [|/] ", t, maxsplit=1)[0].strip(" -–—·:")
-    return first if len(first) >= 3 else t
+    first = first if len(first) >= 3 else t
+    # “… – dein neues Lieblingsrezept”, “… - so gelingt es”: advertising after a dash (“Pasta – mit Tomaten” stays)
+    parts = re.split(r" [-–—] ", first)
+    while len(parts) > 1 and _ADVERT.search(parts[-1].strip()):
+        parts.pop()                    # only the advertising at the end (“Pasta – mit Tomaten – dein neues Lieblingsrezept”)
+    cleaned = " – ".join(p.strip() for p in parts)
+    return cleaned if len(cleaned) >= 2 else first          # “Ei – so gelingt es” -> “Ei”
+
+
+_ADVERT = re.compile(r"lieblingsrezept|^(?:das|dein|mein|unser)?\s*(?:beste[ns]?|neues?|liebstes?|perfekte[ns]?)?\s*rezept\b|"
+                     r"so gelingt|gelingt (?:immer|garantiert)|einfach (?:und|&) lecker|schnell (?:und|&) einfach|"
+                     r"^(?:fertig )?in \d+ minuten|^(?:the )?best\b|recipe$|^(?:super )?easy\b|^quick (?:and|&) easy|favou?rite", re.I)
 
 
 def import_recipe(url):

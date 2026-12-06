@@ -363,6 +363,27 @@ def groups_normal(items):
     return off
 
 
+_BROKEN_HYPHEN = re.compile(r"(?<=[a-zäöüß]) -(?=[A-ZÄÖÜ][a-zäöüß])")            # “Thai-Curry -Paste”
+_OPEN_END = re.compile(r"^[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/ -]*(?:[A-Za-zÄÖÜäöü]{1,6}\.? )?((?:[a-zäöüß]+ )*[a-zäöüß]+(?:e|en|er|es|em))$")
+
+
+def lines_join(items):
+    """New imports: “3 EL rote” + “vegane Thai-Curry -Paste” (one ingredient over two lines of the page) -> one line;
+    “Thai-Curry -Paste” -> “Thai-Curry-Paste”. A line is joined only if the line before has an amount and ends in an
+    inflected adjective that is no ingredient, and the next line starts in lower case and holds a capitalized noun
+    (German: “salt to taste” after “grains of paradise” stays apart). Saved recipes are not touched."""
+    out = []
+    for z in items or []:
+        t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)).strip())
+        m = _OPEN_END.match(out[-1]) if out else None
+        if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not t.endswith(":")
+                and not catalog_hits(m.group(1).split()[-1])):
+            out[-1] += " " + t
+        else:
+            out.append(t)
+    return out
+
+
 def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 

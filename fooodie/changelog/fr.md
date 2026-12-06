@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.1 – imports plus propres
+- **Recettes téléversées et importées :** un ingrédient que la page ou le scan coupe sur deux lignes redevient une seule ligne, et la publicité après un tiret disparaît du titre. Les recettes déjà enregistrées restent inchangées.
+- **Les étapes longues** qui contiennent la moitié de la recette s'affichent en plusieurs étapes plus courtes (recette, mode cuisine, voix) ; la recette enregistrée reste inchangée.
+- La vue de la semaine n'affiche plus « ✨ Plan IA » deux fois à côté d'un plat.
+
 ## 0.9.2 – sécurité et finitions
 - **Important pour vos automatisations :** remplir la liste de courses et scanner des codes-barres demandent maintenant une clé API (en-tête `X-Api-Key`) – l'adresse de Home Assistant seule ne suffit plus. Créez sous ⚙ Réglages → Clés API une clé avec le nouveau droit **« Courses uniquement »** et voyez le README (« Vos propres automatisations »). Les cartes et la barre latérale fonctionnent comme avant.
 - **Clés d'appareil :** chaque navigateur ou app reçoit exactement une clé au nom de l'appareil (« Appareil : iPad (App) ») ; une clé valide est conservée ; une clé supprimée dans Fooodie est remplacée à la confirmation suivante. Si le stockage du navigateur est vidé, l'appareil reçoit une nouvelle clé ; l'ancienne expire après 90 jours sans utilisation (ou supprime-la dans Clés API).

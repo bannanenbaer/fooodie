@@ -198,6 +198,47 @@ class CardNames(unittest.TestCase):
         self.assertEqual(methods & state, set())
 
 
+class Upload(unittest.TestCase):
+    def test_ingredient_over_two_lines_is_joined(self):
+        self.assertEqual(ingredients.lines_join(["1 EL Kokosöl", "3 EL rote", "vegane Thai-Curry -Paste", "200 g Spinat",
+                                                 "gekochter Reis zum Servieren"]),
+                         ["1 EL Kokosöl", "3 EL rote vegane Thai-Curry-Paste", "200 g Spinat", "gekochter Reis zum Servieren"])
+        self.assertEqual(ingredients.lines_join(["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"]),
+                         ["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"])
+        self.assertEqual(ingredients.lines_join(["2 EL frische", "für die Soße:", "200 ml Sahne"]),
+                         ["2 EL frische", "für die Soße:", "200 ml Sahne"])           # a heading stays a heading
+        self.assertEqual(ingredients.lines_join(["1 tsp grains of paradise", "salt to taste"]),
+                         ["1 tsp grains of paradise", "salt to taste"])
+
+    def test_advertising_after_a_dash_leaves_the_title(self):
+        import recipe_import
+        self.assertEqual(recipe_import.title_clean("Süßkartoffel-Erdnuss-Curry – dein neues Lieblingsrezept"), "Süßkartoffel-Erdnuss-Curry")
+        self.assertEqual(recipe_import.title_clean("Chili - so gelingt es"), "Chili")
+        self.assertEqual(recipe_import.title_clean("Ei – so gelingt es"), "Ei")
+        self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten"), "Pasta – mit Tomaten")
+        self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten – dein neues Lieblingsrezept"), "Pasta – mit Tomaten")
+        self.assertEqual(recipe_import.title_clean("Pasta – mit schneller Tomatensauce"), "Pasta – mit schneller Tomatensauce")
+
+
+class CardStatus(unittest.TestCase):
+    def test_chip_text_is_not_repeated(self):
+        import re
+        import subprocess
+        s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
+        expr = re.search(r"rest = (st && chip .*?);\n", s).group(1)
+        cases = [("✨ AI plan", "✨ AI plan", ""), ("📌 fixed", "📌 fixed by Alice", "by Alice"),
+                 ("✓ Majority", "✓ Majority · for: Anna", "for: Anna"),
+                 ("⏳ open", "⏳ still open – missing Ben · for: Anna", "⏳ still open – missing Ben · for: Anna"),
+                 (None, "Proposal", "Proposal")]
+        js = ("const out = []; for (const [c, st] of %s) { const chip = c === null ? null : { textContent: c };"
+              " out.push(%s); } console.log(JSON.stringify(out));") % (json.dumps([[c, t] for c, t, _ in cases]), expr)
+        try:
+            run = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest("no node here")
+        self.assertEqual(json.loads(run.stdout), [r for _, _, r in cases])
+
+
 class Translation(unittest.TestCase):
     def test_rejected_markup_is_translated_again(self):
         import translation

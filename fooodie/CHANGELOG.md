@@ -2,6 +2,11 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.1 – cleaner uploads
+- **Uploaded and imported recipes:** an ingredient that the page or the scan breaks over two lines (“3 EL rote” + “vegane Thai-Curry -Paste”) becomes one line again, and advertising after a dash leaves the title (“… – dein neues Lieblingsrezept”). Recipes saved before stay as they are.
+- **Long steps** that hold half the recipe are shown as several shorter steps (recipe, cooking mode, voice); the stored recipe stays unchanged.
+- The week view no longer shows “✨ AI plan” twice next to a meal.
+
 ## 0.9.2 – security and polish
 - **Important for your own automations:** filling the shopping list and scanning barcodes now need an API key (header `X-Api-Key`) – the Home Assistant address alone is no proof any more. Create a key with the new right **“Shopping only”** under ⚙ Settings → API keys and see the README (“Your own automations”). Dashboard cards and the sidebar work as before.
 - **Device keys:** every browser or app gets exactly one key, named after the device (“Device: iPad (App)”); a valid key stays, a key deleted in Fooodie is replaced by the next confirmation. If the browser's storage is cleared, the device gets a new key; the old one expires after 90 days unused (or delete it under API keys).

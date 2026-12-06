@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.1 – sauberere Uploads
+- **Hochgeladene und importierte Rezepte:** Eine Zutat, die die Seite oder der Scan auf zwei Zeilen verteilt („3 EL rote“ + „vegane Thai-Curry -Paste“), wird wieder eine Zeile, und Werbung nach einem Gedankenstrich verschwindet aus dem Titel („… – dein neues Lieblingsrezept“). Schon gespeicherte Rezepte bleiben, wie sie sind.
+- **Lange Schritte**, die das halbe Rezept enthalten, werden als mehrere kürzere Schritte gezeigt (Rezept, Kochmodus, Sprache); das gespeicherte Rezept bleibt unverändert.
+- Die Wochenansicht zeigt „✨ KI-Plan“ neben einem Gericht nicht mehr doppelt.
+
 ## 0.9.2 – Sicherheit und Feinschliff
 - **Wichtig für eigene Automationen:** Einkaufsliste füllen und Strichcodes scannen brauchen jetzt einen API-Schlüssel (Header `X-Api-Key`) – die Home-Assistant-Adresse allein beweist nichts mehr. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem neuen Recht **„Nur Einkauf“** an, siehe README („Eigene Automationen“). Dashboard-Karten und Seitenleiste funktionieren wie bisher.
 - **Geräteschlüssel:** Jeder Browser und jede App bekommt genau einen Schlüssel mit dem Namen des Geräts („Gerät: iPad (App)“); ein gültiger Schlüssel bleibt, ein in Fooodie gelöschter wird bei der nächsten Bestätigung ersetzt. Wird der Browser-Speicher geleert, bekommt das Gerät einen neuen Schlüssel; der alte verfällt nach 90 Tagen ohne Nutzung (oder lösche ihn unter API-Schlüssel).
