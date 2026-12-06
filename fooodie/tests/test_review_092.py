@@ -205,18 +205,22 @@ class Upload(unittest.TestCase):
                          ["1 EL Kokosöl", "3 EL rote vegane Thai-Curry-Paste", "200 g Spinat", "gekochter Reis zum Servieren"])
         self.assertEqual(ingredients.lines_join(["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"]),
                          ["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"])
+        self.assertEqual(ingredients.lines_join(["1 tsp grains of paradise", "salt to taste"]),
+                         ["1 tsp grains of paradise", "salt to taste"])
 
     def test_advertising_after_a_dash_leaves_the_title(self):
         import recipe_import
         self.assertEqual(recipe_import.title_clean("Süßkartoffel-Erdnuss-Curry – dein neues Lieblingsrezept"), "Süßkartoffel-Erdnuss-Curry")
         self.assertEqual(recipe_import.title_clean("Chili - so gelingt es"), "Chili")
         self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten"), "Pasta – mit Tomaten")
+        self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten – dein neues Lieblingsrezept"), "Pasta – mit Tomaten")
+        self.assertEqual(recipe_import.title_clean("Pasta – mit schneller Tomatensauce"), "Pasta – mit schneller Tomatensauce")
 
 
 class CardStatus(unittest.TestCase):
     def test_chip_text_is_not_repeated(self):
         s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
-        self.assertIn('st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip ? "" : st)', s)
+        self.assertIn('st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip && t.status === "steht" ? "" : st)', s)
 
 
 class Translation(unittest.TestCase):

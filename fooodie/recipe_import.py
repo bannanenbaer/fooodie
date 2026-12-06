@@ -918,14 +918,15 @@ def title_clean(title):
     first = re.split(r" [|/] ", t, maxsplit=1)[0].strip(" -–—·:")
     first = first if len(first) >= 3 else t
     # “… – dein neues Lieblingsrezept”, “… - so gelingt es”: advertising after a dash (“Pasta – mit Tomaten” stays)
-    parts = re.split(r" [-–—] ", first, maxsplit=1)
-    if len(parts) == 2 and len(parts[0]) >= 3 and _ADVERT.search(parts[1]):
-        return parts[0].strip()
-    return first
+    parts = re.split(r" [-–—] ", first)
+    while len(parts) > 1 and _ADVERT.search(parts[-1].strip()):
+        parts.pop()                    # only the advertising at the end (“Pasta – mit Tomaten – dein neues Lieblingsrezept”)
+    return " – ".join(p.strip() for p in parts) if len(parts[0]) >= 3 else first
 
 
-_ADVERT = re.compile(r"lieblings|rezept|recipe|einfach|schnell|lecker|beste|perfekt|gelingt|klassiker|blitz|minuten|"
-                     r"easy|best|perfect|quick|delicious|favou?rite", re.I)
+_ADVERT = re.compile(r"lieblingsrezept|^(?:das|dein|mein|unser)?\s*(?:beste[ns]?|neues?|liebstes?|perfekte[ns]?)?\s*rezept\b|"
+                     r"so gelingt|gelingt (?:immer|garantiert)|einfach (?:und|&) lecker|schnell (?:und|&) einfach|"
+                     r"^(?:fertig )?in \d+ minuten|^(?:the )?best\b|recipe$|^(?:super )?easy\b|^quick (?:and|&) easy|favou?rite", re.I)
 
 
 def import_recipe(url):

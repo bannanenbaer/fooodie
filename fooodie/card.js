@@ -1537,7 +1537,7 @@ class AppleFooodieCard extends HTMLElement {
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       // the text after the chip: its first part is what the chip says (“✨ AI plan · for: …”) – not twice
-      const st = this._statusText(t, g), rest = st && st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip ? "" : st);
+      const st = this._statusText(t, g), rest = st && st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip && t.status === "steht" ? "" : st);
       if (rest) bottom.append(this._el("span", "meta", rest));
       d.append(bottom);
       const ingr = this._el("div", "ingredients"); d.append(ingr);
