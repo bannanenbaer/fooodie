@@ -494,5 +494,8 @@
  "Shopping list": "Einkaufsliste",
  "Printing failed: %s": "Drucken fehlgeschlagen: %s",
  "Network printer for the shopping list (IP address, optional – “Find printer” in the setup)": "Netzwerkdrucker für die Einkaufsliste (IP-Adresse, optional – „Drucker suchen“ in der Einrichtung)",
- "At most %d entries per list.": "Höchstens %d Einträge pro Liste."
+ "At most %d entries per list.": "Höchstens %d Einträge pro Liste.",
+ "Too many invalid keys – please wait a few minutes.": "Zu viele ungültige Schlüssel – bitte ein paar Minuten warten.",
+ "Too many requests at once – please try again in a moment.": "Zu viele Anfragen gleichzeitig – bitte gleich noch einmal versuchen.",
+ "Reading from the home network only with an API key or a confirmed device.": "Lesen aus dem Heimnetz nur mit API-Schlüssel oder bestätigtem Gerät."
 }

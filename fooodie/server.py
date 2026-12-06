@@ -75,6 +75,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
 _LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in memory at the same time
+_ANONYMOUS = threading.BoundedSemaphore(8)      # bodies of callers without key from outside HA at the same time (F22)
+_PUBLIC_GET = re.compile(r"^(?:/api)?(?:|/index\.html|/card\.js|/status|/languages|/language/[a-z]{2,3}|/image/[\w.]+)$")   # F25
 _ha_names_cache = {"ts": 0.0, "names": (), "origins": ()}
 
 
@@ -107,6 +109,15 @@ def _allowed_origins():
         for scheme in ("http", "https"):
             res.update(("%s://%s" % (scheme, h), "%s://%s:8123" % (scheme, h)))
     return res
+
+
+DEVICE_DAYS = 90                 # a device key nobody used for 90 days is removed (F32) – the card simply confirms again
+
+
+def expire_device_keys():
+    n = db.run("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?", time.time() - DEVICE_DAYS * 86400)
+    keys.forget()
+    return n
 
 
 def pdf_images_catch_up():
@@ -232,42 +243,56 @@ class Handler(BaseHTTPRequestHandler):
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
+        internal = ip in (SUPERVISOR, HA_CORE)
+        # API keys (for shortcuts, scripts …): “X-Api-Key: …” or “Authorization: Bearer …” – act as the stored person.
+        # Careful: the sidebar (Supervisor) and HA itself send their own “Authorization” – that is not an
+        # API key of the app. “Bearer” therefore only counts from outside the HA-internal network (172.30.x).
+        raw = (self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s*", "", self.headers.get("Authorization") or ""))).strip()
+        k = None
+        if raw:          # looked up once, before anything is read (F2, F6, F15)
+            try:
+                k = keys.lookup(raw, ip)
+            except keys.Throttled:
+                return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            if not k:
+                return self._json({"error": _('Invalid API key.')}, 401)
+            if method == "POST" and k["permission"] not in ("full", "person"):
+                return self._json({"error": _('This API key may only read.')}, 403)
+        local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
         if method == "POST":
             # check first, then read (F24): from the home network without a key do not even accept it; large bodies only for uploads
-            internal0 = ip in (SUPERVISOR, HA_CORE)
-            if not internal0 and not self.headers.get("X-Api-Key") and not self.headers.get("Authorization") \
-                    and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
-                    and settings.value("home_network_write") == "only_with_key":
+            if not internal and not k and not local_test and settings.value("home_network_write") == "only_with_key":
                 return self._json({"error": _("Changes from the home network need an API key (setting home_network_write).")}, 403)
-            raw0 = self.headers.get("X-Api-Key") or ("" if internal0 else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
-            if not internal0 and not raw0:          # without a key: JSON only and only from our own page (no foreign web page)
+            if not internal and not k:          # without a key: JSON only and only from our own page (no foreign web page)
                 if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
                     return self._json({"error": _("JSON only.")}, 415)
                 if self.headers.get("Origin") and not self._cors_origin():
                     return self._json({"error": _("Foreign origin.")}, 403)
-            if raw0 and not db.one("SELECT 1 FROM api_keys WHERE hash=?", keys.key_hash(raw0)):
-                return self._json({"error": _("Invalid API key.")}, 401)
             try:
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._json({"error": _("Invalid length.")}, 400)
-            safe_header = bool(raw0) or (ip == SUPERVISOR and bool(self.headers.get("X-Remote-User-Display-Name")))
+            sidebar = self.headers.get("X-Remote-User-Display-Name") if ip == SUPERVISOR else None
+            # large uploads only for someone who may change things: a write key or a sidebar user who may plan (F2)
+            writer = bool(k) or bool(sidebar and plan.access(sidebar) == "full")
             limit = 4 * 1024 * 1024
-            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):      # large uploads only with a known person in the header
-                limit = MAX_REQUEST if safe_header else 25 * 1024 * 1024 if ip == HA_CORE else limit
+            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
+                limit = MAX_REQUEST if writer else 25 * 1024 * 1024 if ip == HA_CORE else limit
             if n > limit or n < 0:
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024
-                if large and not _LARGE.acquire(blocking=False):
-                    return self._json({"error": _("Two large uploads are already running – please try again in a moment.")}, 503)
+                gate = _LARGE if large else None if (internal or k) else _ANONYMOUS     # unknown callers: few bodies at a time (F22)
+                if gate is not None and not gate.acquire(blocking=False):
+                    return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
+                                       if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
                     data = json.loads(self.rfile.read(n).decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
                 finally:
-                    if large:
-                        _LARGE.release()
+                    if gate is not None:
+                        gate.release()
             if isinstance(data, str):          # rest_command sometimes sends JSON as text
                 data = json.loads(data or "{}")
             data = migrate.legacy_fields(data)
@@ -275,38 +300,31 @@ class Handler(BaseHTTPRequestHandler):
         self._ingress_id = None
         self._safe_who = None
         self._read = False
-        if self.client_address[0] == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
+        if ip == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
             self._ingress_who = self.headers.get("X-Remote-User-Display-Name")
             self._ingress_id = self.headers.get("X-Remote-User-Id")
             data["who"] = self._ingress_who          # in the sidebar only the real HA user counts
-        # API keys (for shortcuts, scripts …): “X-Api-Key: …” or “Authorization: Bearer …” – act as the stored person
-        # Careful: the sidebar (Supervisor) and HA itself send their own “Authorization” – that is not an
-        # API key of the app. “Bearer” therefore only counts from outside the HA-internal network (172.30.x).
-        internal = ip in (SUPERVISOR, HA_CORE)
-        raw = self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
-        if raw and not (internal and not self.headers.get("X-Api-Key")):
-            k = db.one("SELECT * FROM api_keys WHERE hash=?", keys.key_hash(raw))
-            if not k:
-                return self._json({"error": _('Invalid API key.')}, 401)
-            if method == "POST" and k["permission"] not in ("full", "person"):
-                return self._json({"error": _('This API key may only read.')}, 403)
+        if k:
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
             data["who"] = k["who"] if k["permission"] in ("full", "person") else ""
             self._read = k["permission"] == "read"
             q["who"] = data["who"]
             self._safe_who = data["who"] or None
-        if method == "POST" and not raw and not internal and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
-                and settings.value("home_network_write") == "only_with_key":
-            return self._json({"error": _('Changes from the home network only with an API key (setting home_network_write).')}, 403)
         pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # device (card), also when reading
         if pk and not self._safe_who and not self._ingress_who:
-            k = db.one("SELECT * FROM api_keys WHERE hash=? AND permission='person'",
-                        keys.key_hash(pk))
-            if k:
-                db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
-                data["who"] = q["who"] = self._safe_who = k["who"]
+            try:
+                d = keys.lookup(pk, ip)
+            except keys.Throttled:
+                return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            if d and d["permission"] == "person":
+                db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
+                data["who"] = q["who"] = self._safe_who = d["who"]
         if isinstance(data, dict):
             data.pop("key", None)
+        # other apps and the home network without any key: only the page, pictures and texts – no family data (F25)
+        if not internal and not k and not self._safe_who and not local_test and method == "GET" \
+                and not _PUBLIC_GET.match(migrate.legacy_path(u.path).rstrip("/")):
+            return self._json({"error": _("Reading from the home network only with an API key or a confirmed device.")}, 401)
         self._safe_who = self._safe_who or self._ingress_who
         c = self._caller()
         code, res = api.handle(c, method, u.path, q, data, own=self._own)
@@ -354,12 +372,16 @@ class Handler(BaseHTTPRequestHandler):
         if plan.access(person) == "none":
             raise plan.Error(_("No access to Fooodie – please ask an admin."))
         old = str(d.get("old") or "").strip()
-        if old and db.one("SELECT 1 FROM api_keys WHERE hash=? AND permission='person' AND who=?",
-                           keys.key_hash(old), person):
+        try:
+            known = keys.lookup(old, self._ip()) if old else None
+        except keys.Throttled:
+            known = None
+        if known and known["permission"] == "person" and known["who"] == person:
             return {"key": old, "who": person}             # still valid
         raw = "fp_" + secrets.token_urlsafe(32)
-        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-              _("Device (dashboard)"), keys.key_hash(raw), person, "person", time.time())
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+              _("Device (dashboard)"), keys.key_hash(raw), person, "person", time.time(), keys.fast_hash(raw))
+        expire_device_keys()
         for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             keys.forget()
@@ -379,8 +401,8 @@ class Handler(BaseHTTPRequestHandler):
             if permission == "full":
                 plan.check_who(as_person)
             raw = "fe_" + secrets.token_urlsafe(32)
-            db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                  name, keys.key_hash(raw), as_person if permission == "full" else "", permission, time.time())
+            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+                  name, keys.key_hash(raw), as_person if permission == "full" else "", permission, time.time(), keys.fast_hash(raw))
             return {"key": raw, "name": name, "permission": permission, "as_person": as_person if permission == "full" else None}
         if p == "/key/away" and method == "POST":
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
@@ -412,6 +434,7 @@ def main():
     for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
         api._imports.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
+    expire_device_keys()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()

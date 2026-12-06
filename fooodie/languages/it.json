@@ -1234,5 +1234,8 @@
 "Shopping & import": "Spesa e importazione",
 "System": "Sistema",
 "HTML differs": "HTML diverso dall’originale",
-"At most %d entries per list.": "Al massimo %d voci per elenco."
+"At most %d entries per list.": "Al massimo %d voci per elenco.",
+"Too many invalid keys – please wait a few minutes.": "Troppe chiavi non valide – attendi qualche minuto.",
+"Too many requests at once – please try again in a moment.": "Troppe richieste contemporaneamente – riprova tra un momento.",
+"Reading from the home network only with an API key or a confirmed device.": "Lettura dalla rete di casa solo con chiave API o dispositivo confermato."
 }

@@ -807,5 +807,56 @@ class Uploads(Base):
         self.assertNotEqual(self.as_key(k, "/api/import", raw=big)[0], 413)      # with a key: large uploads are fine
 
 
+
+class Triage092(Base):
+    """F2, F6/F15/F16, F22, F25: keys are checked cheaply and before any body is read; no family data without identity."""
+
+    def lan(self, *a, **kw):
+        """A caller from the home network or another app (not HA, not the sidebar, no local test switch)."""
+        env = {k: v for k, v in os.environ.items() if k != "FOOODIE_LOCAL_TEST"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            return self.call(*a, **kw)
+
+    def test_f25_no_family_data_without_identity(self):
+        self.assertEqual(self.lan("/api/plan")[0], 401)
+        self.assertEqual(self.lan("/api/poll")[0], 401)
+        self.assertEqual(self.lan("/api/status")[0], 200)
+        self.assertEqual(self.lan("/card.js")[0], 200)
+        k = new_key(A)
+        self.assertEqual(self.lan("/api/plan?key=" + k)[0], 200)                 # confirmed device
+        self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)
+
+    def test_f22_blank_bearer_is_no_key(self):
+        s, r = self.lan("/api/vote", {"suggestion_id": 1}, headers={"Authorization": "Bearer "})
+        self.assertEqual(s, 403)
+        self.assertIn("home_network_write", r["error"])
+
+    def test_f2_read_key_is_refused_before_the_body(self):
+        k = new_key("", "read")
+        h = {"X-Api-Key": k, "Content-Length": str(150 * 1024 * 1024)}
+        s, _r = self.call("/api/import", raw=b"{}", headers=h)
+        self.assertEqual(s, 403)                                  # not 413/200: nothing was read
+
+    def test_f6_unknown_keys_are_cheap_and_throttled(self):
+        k = new_key(A)
+        self.assertEqual(keys.lookup(k, "x")["who"], A)          # first use: stores the fast hash
+        with mock.patch.object(keys, "key_hash", side_effect=AssertionError("no PBKDF2")):
+            self.assertEqual(keys.lookup(k, "x")["who"], A)
+            self.assertIsNone(keys.lookup("fe_" + "y" * 40, "x"))      # every key has its fast hash: no PBKDF2
+            self.assertIsNone(keys.lookup("short", "x"))
+        keys._fails.clear()
+        self.addCleanup(keys._fails.clear)
+        for i in range(keys.MAX_FAILS):
+            self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong%040d" % i})[0], 401)
+        self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong_again" + "z" * 30})[0], 429)
+        self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)      # a known key still works
+
+    def test_new_keys_have_the_fast_hash(self):
+        with mock.patch("ha_users.is_ha_admin", return_value=True):
+            s, r = self.ingress(A, "/api/key", {"name": "Script", "permission": "full"})
+        self.assertEqual(s, 200, r)
+        self.assertIsNotNone(db.one("SELECT fast FROM api_keys WHERE fast=?", keys.fast_hash(r["key"])))
+
+
 if __name__ == "__main__":
     unittest.main()

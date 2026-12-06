@@ -78,6 +78,74 @@ def key_hash(key):
     return h
 
 
+def fast_hash(key):
+    """Cheap lookup hash (HMAC-SHA256 with the pepper) – stored next to the slow hash, so a known key needs no PBKDF2
+    and an unknown key costs nothing once every stored key has its fast hash (F6/F15/F16)."""
+    import hmac
+    return hmac.new(_load_pepper(), b"fooodie-key:" + str(key or "").strip().encode(), hashlib.sha256).hexdigest()
+
+
+class Throttled(Exception):
+    """Too many unknown keys from this address – answer 429 without computing anything."""
+
+
+MAX_FAILS = 20                 # unknown keys per address within FAIL_WINDOW
+FAIL_WINDOW = 600
+_fails = {}                    # address -> times of unknown keys
+_slow = threading.BoundedSemaphore(2)          # at most two PBKDF2 computations for unknown keys at the same time
+_PLAUSIBLE = __import__("re").compile(r"[A-Za-z0-9_\-.~+/=]{8,200}")
+
+
+def _failed(address):
+    now = time.time()
+    with _lock:
+        t = [x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW] + [now]
+        _fails[address] = t[-MAX_FAILS:]
+        if len(_fails) > 4096:                 # many addresses: forget the oldest
+            for a in list(_fails)[:1024]:
+                _fails.pop(a, None)
+
+
+def _throttled(address):
+    now = time.time()
+    with _lock:
+        return len([x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW]) >= MAX_FAILS
+
+
+def lookup(key, address=""):
+    """The api_keys row of an API or device key, or None. Known keys: one cheap HMAC and an index lookup.
+    Unknown keys: PBKDF2 only while some stored key has no fast hash yet (keys from before 0.9.2), at most two at a
+    time and at most MAX_FAILS per address and 10 minutes -> Throttled."""
+    import db
+    key = str(key or "").strip()
+    if not _PLAUSIBLE.fullmatch(key):
+        _failed(address)
+        return None
+    f = fast_hash(key)
+    row = db.one("SELECT * FROM api_keys WHERE fast=?", f)
+    if row:
+        return row
+    if _throttled(address):
+        raise Throttled()
+    if not db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
+        _failed(address)
+        return None
+    if not _slow.acquire(timeout=10):
+        raise Throttled()
+    try:
+        h = key_hash(key)
+    finally:
+        _slow.release()
+    row = db.one("SELECT * FROM api_keys WHERE hash=?", h)
+    if not row:
+        _failed(address)
+        return None
+    db.run("UPDATE api_keys SET fast=? WHERE id=?", f, row["id"])       # from now on the cheap way
+    row = dict(row)
+    row["fast"] = f
+    return row
+
+
 def forget():
     """Empty the cache (after a key was deleted or replaced)."""
     with _lock:

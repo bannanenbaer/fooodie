@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
-  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL
+  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL, fast TEXT
 );
 CREATE TABLE IF NOT EXISTS polls (
   id INTEGER PRIMARY KEY, author TEXT, start TEXT, end_date TEXT, ts REAL
@@ -102,6 +102,9 @@ def _upgrade(c):
             c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
     if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+    if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
+        c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
+    c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")
 
 
 def reconnect(path):

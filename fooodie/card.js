@@ -727,7 +727,18 @@ class AppleFooodieCard extends HTMLElement {
     return k ? `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(k)}` : path;
   }
   _personKey() { try { return localStorage.getItem("fooodie_person:" + this._who) || undefined; } catch (e) { return undefined; } }
+  // F32: keep only the key of the HA user logged in now – another user of the same browser must not find it
+  _forgetOtherKeys() {
+    try {
+      const mine = "fooodie_person:" + this._who;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("fooodie_person:") && (k !== mine || this._int)) localStorage.removeItem(k);
+      }
+    } catch (e) { /* no storage */ }
+  }
   async _deviceConfirm() {
+    if (this._who && !this._keysCleaned) { this._keysCleaned = true; this._forgetOtherKeys(); }
     if (!this._who || this._deviceRuns || this._int) return;      // the integration knows the HA user of every request
     this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
