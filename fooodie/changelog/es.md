@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.1 – subidas más limpias
+- **Recetas subidas e importadas:** un ingrediente que la página o el escaneo reparte en dos líneas vuelve a ser una sola línea, y la publicidad tras un guion desaparece del título. Las recetas ya guardadas no cambian.
+- **Los pasos largos** que contienen media receta se muestran como varios pasos más cortos (receta, modo cocina, voz); la receta guardada no cambia.
+- La vista semanal ya no muestra «✨ Plan IA» dos veces junto a un plato.
+
 ## 0.9.2 – seguridad y pulido
 - **Importante para tus automatizaciones:** llenar la lista de la compra y escanear códigos de barras requieren ahora una clave API (cabecera `X-Api-Key`); la dirección de Home Assistant sola ya no basta. Crea en ⚙ Ajustes → Claves API una clave con el nuevo permiso **«Solo compra»** y consulta el README («Tus propias automatizaciones»). Las tarjetas del panel y la barra lateral funcionan como antes.
 - **Claves de dispositivo:** cada navegador o app recibe exactamente una clave con el nombre del dispositivo («Dispositivo: iPad (App)»); una clave válida se mantiene; una clave borrada en Fooodie se reemplaza en la siguiente confirmación. Si se vacía el almacenamiento del navegador, el dispositivo recibe una clave nueva; la anterior caduca tras 90 días sin uso (o bórrala en Claves API).

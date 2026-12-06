@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.1 – nettere uploads
+- **Geüploade en geïmporteerde recepten:** een ingrediënt dat de pagina of de scan over twee regels verdeelt, wordt weer één regel, en reclame na een gedachtestreepje verdwijnt uit de titel. Al opgeslagen recepten blijven zoals ze zijn.
+- **Lange stappen** met het halve recept worden als meerdere kortere stappen getoond (recept, kookmodus, spraak); het opgeslagen recept blijft ongewijzigd.
+- Het weekoverzicht toont „✨ AI-plan” niet meer dubbel naast een gerecht.
+
 ## 0.9.2 – veiligheid en afwerking
 - **Belangrijk voor je eigen automatiseringen:** de boodschappenlijst vullen en barcodes scannen vereisen nu een API-sleutel (header `X-Api-Key`) – het Home Assistant-adres alleen bewijst niets meer. Maak onder ⚙ Instellingen → API-sleutels een sleutel met het nieuwe recht **„Alleen boodschappen”** en zie de README („Je eigen automatiseringen”). Dashboardkaarten en de zijbalk werken zoals voorheen.
 - **Apparaatsleutels:** elke browser of app krijgt precies één sleutel met de naam van het apparaat („Apparaat: iPad (App)”); een geldige sleutel blijft; een in Fooodie verwijderde sleutel wordt bij de volgende bevestiging vervangen. Wordt de browseropslag gewist, dan krijgt het apparaat een nieuwe sleutel; de oude verloopt na 90 dagen zonder gebruik (of verwijder hem onder API-sleutels).

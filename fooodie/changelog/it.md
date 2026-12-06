@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.1 – caricamenti più puliti
+- **Ricette caricate e importate:** un ingrediente che la pagina o la scansione divide su due righe torna a essere una sola riga, e la pubblicità dopo un trattino sparisce dal titolo. Le ricette già salvate restano invariate.
+- **I passaggi lunghi** che contengono mezza ricetta vengono mostrati come più passaggi brevi (ricetta, modalità cucina, voce); la ricetta salvata resta invariata.
+- La vista settimanale non mostra più «✨ Piano IA» due volte accanto a un piatto.
+
 ## 0.9.2 – sicurezza e rifinitura
 - **Importante per le tue automazioni:** riempire la lista della spesa e scansionare codici a barre richiedono ora una chiave API (intestazione `X-Api-Key`); l'indirizzo di Home Assistant da solo non basta più. Crea in ⚙ Impostazioni → Chiavi API una chiave con il nuovo permesso **«Solo spesa»** e leggi il README («Le tue automazioni»). Schede e barra laterale funzionano come prima.
 - **Chiavi dei dispositivi:** ogni browser o app riceve esattamente una chiave con il nome del dispositivo («Dispositivo: iPad (App)»); una chiave valida resta; una chiave eliminata in Fooodie viene sostituita alla conferma successiva. Se la memoria del browser viene svuotata, il dispositivo riceve una nuova chiave; quella vecchia scade dopo 90 giorni senza uso (oppure eliminala in Chiavi API).
