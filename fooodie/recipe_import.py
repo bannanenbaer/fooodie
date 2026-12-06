@@ -921,7 +921,8 @@ def title_clean(title):
     parts = re.split(r" [-–—] ", first)
     while len(parts) > 1 and _ADVERT.search(parts[-1].strip()):
         parts.pop()                    # only the advertising at the end (“Pasta – mit Tomaten – dein neues Lieblingsrezept”)
-    return " – ".join(p.strip() for p in parts) if len(parts[0]) >= 3 else first
+    cleaned = " – ".join(p.strip() for p in parts)
+    return cleaned if len(cleaned) >= 2 else first          # “Ei – so gelingt es” -> “Ei”
 
 
 _ADVERT = re.compile(r"lieblingsrezept|^(?:das|dein|mein|unser)?\s*(?:beste[ns]?|neues?|liebstes?|perfekte[ns]?)?\s*rezept\b|"

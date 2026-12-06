@@ -212,6 +212,7 @@ class Upload(unittest.TestCase):
         import recipe_import
         self.assertEqual(recipe_import.title_clean("Süßkartoffel-Erdnuss-Curry – dein neues Lieblingsrezept"), "Süßkartoffel-Erdnuss-Curry")
         self.assertEqual(recipe_import.title_clean("Chili - so gelingt es"), "Chili")
+        self.assertEqual(recipe_import.title_clean("Ei – so gelingt es"), "Ei")
         self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten"), "Pasta – mit Tomaten")
         self.assertEqual(recipe_import.title_clean("Pasta – mit Tomaten – dein neues Lieblingsrezept"), "Pasta – mit Tomaten")
         self.assertEqual(recipe_import.title_clean("Pasta – mit schneller Tomatensauce"), "Pasta – mit schneller Tomatensauce")
@@ -220,7 +221,7 @@ class Upload(unittest.TestCase):
 class CardStatus(unittest.TestCase):
     def test_chip_text_is_not_repeated(self):
         s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
-        self.assertIn('st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip && t.status === "steht" ? "" : st)', s)
+        self.assertIn('st.includes("·") ? st.replace(/^[^·]*· ?/, "") : (chip && st === chip.textContent ? "" : st)', s)
 
 
 class Translation(unittest.TestCase):
