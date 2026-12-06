@@ -123,7 +123,7 @@ def rating(url):
         return None
     if any(a in target for a in SKIP):
         return None
-    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.S | re.I):
+    for block in recipe_import.ld_json_blocks(page):
         try:
             r = recipe_import._search_recipe(json.loads(block, strict=False))
         except ValueError:
@@ -186,15 +186,40 @@ def best_for(b, tries=3):
     return None
 
 
+MAX_RUNNING = 8
+MAX_PER_DAY = 30          # searched days per 24 hours – repeated clicks must not burn the search/AI quota without end
+_started = []             # start times of searched days (last 24 hours)
+_jobs = [0]               # running search jobs
+
+
 def launch(who, start, days, needed):
     """needed: [{date, weekday, vegetarian, fish}] for the days on which nothing suitable was there."""
     with _lock:
-        needed = [b for b in needed if b["date"] not in running]
+        now = time.time()
+        _started[:] = [t for t in _started if now - t < 86400]
+        free = max(0, min(MAX_RUNNING - len(running), MAX_PER_DAY - len(_started)))   # searches cost money: few at a time
+        if runtime.integration() and _jobs[0]:
+            free = 0        # integration: a job waits up to 30 minutes in the small worker pool – one at a time
+        needed = [b for b in needed if b["date"] not in running][:free]
         for b in needed:
-            running[b["date"]] = time.time()
+            running[b["date"]] = now
+            _started.append(now)
+        if needed:
+            _jobs[0] += 1
     if needed:
-        runtime.spawn(_expiry, who, start, days, needed)
+        try:
+            runtime.spawn(_expiry, who, start, days, needed)
+        except BaseException:
+            _finished(needed)
+            raise
     return [b["date"] for b in needed]
+
+
+def _finished(needed):
+    with _lock:
+        for b in needed:
+            running.pop(b["date"], None)
+        _jobs[0] = max(0, _jobs[0] - 1)
 
 
 def _wait(jobs, until):
@@ -250,6 +275,4 @@ def _expiry(who, start, days, needed):
     except Exception:  # noqa: BLE001
         traceback.print_exc()
     finally:
-        with _lock:
-            for b in needed:
-                running.pop(b["date"], None)
+        _finished(needed)

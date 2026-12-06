@@ -170,6 +170,7 @@ _calls = {}                    # nonce -> (user_id, time)
 _calls_lock = threading.Condition()
 _watch = {"running": False}
 KEEP = 60                      # a nonce is valid for one minute and only once
+PER_USER = 5                   # open nonces per HA user
 
 
 def _nonce_from(service_data):
@@ -188,7 +189,10 @@ def remember_call(event):
     data = (event or {}).get("data") or {}
     if data.get("domain") != "rest_command" or data.get("service") != "fooodie_post":
         return False
-    nonce = _nonce_from(data.get("service_data"))
+    sd = data.get("service_data") if isinstance(data.get("service_data"), dict) else {}
+    if str(sd.get("path") or sd.get("pfad") or "").split("?")[0].strip("/") not in ("device", "api/device"):
+        return False                   # only the device confirmation brings a nonce
+    nonce = _nonce_from(sd)
     context = (event or {}).get("context") or {}
     user_id = context.get("user_id")
     if not nonce or not user_id or context.get("parent_id"):      # automations/scripts: parent context or no user
@@ -197,7 +201,8 @@ def remember_call(event):
     with _calls_lock:
         for k in [k for k, (_u, t) in _calls.items() if now - t > KEEP]:
             del _calls[k]
-        if len(_calls) < 500 and nonce not in _calls:
+        mine = sum(1 for u, _t in _calls.values() if u == user_id)
+        if len(_calls) < 500 and mine < PER_USER and nonce not in _calls:      # one user cannot fill the table (F27)
             _calls[nonce] = (user_id, now)
         _calls_lock.notify_all()
     return True
@@ -253,13 +258,46 @@ def caller(nonce, wait=3.0):
     return u.get("name") if u and u.get("name") and not u.get("system_generated") and u.get("is_active", True) else None
 
 
+RUN_AGE = 120                  # a voice run counts only shortly after it started …
+_used_runs = {}                # … and only once (F8): run id -> time
+_runs_lock = threading.Lock()
+
+
+def _run_fresh(trace):
+    """True if the run started at most RUN_AGE seconds ago."""
+    import datetime as dt
+    try:
+        start = dt.datetime.fromisoformat(str((trace.get("timestamp") or {}).get("start") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=dt.timezone.utc)
+    return abs(time.time() - start.timestamp()) <= RUN_AGE
+
+
+def _use_run(run_id):
+    """Mark a run id as used -> False if it was used before."""
+    now = time.time()
+    with _runs_lock:
+        for k in [k for k, t in _used_runs.items() if now - t > 2 * RUN_AGE]:
+            del _used_runs[k]
+        if run_id in _used_runs:
+            return False
+        _used_runs[run_id] = now
+        return True
+
+
 def run(item_id, run_id):
     """Did the request really come from a run of the voice automation `item_id`? The app trusts nothing sent along,
-    but looks for the trace with the id `run_id` (context.id) – only HA itself can create it.
+    but looks for the trace with the id `run_id` (context.id) – only HA itself can create it. A run counts once and only
+    within RUN_AGE seconds, so another HA user cannot replay someone else's run (F8).
     -> None (no such run) or {"user_id": HA user who spoke – None for speakers}."""
     run_id = str(run_id or "").strip()
     if not run_id or not item_id or not ha.available():
         return None
+    with _runs_lock:
+        if run_id in _used_runs:
+            return None
     ws = _WS(URL)
     try:
         ws.receive()
@@ -282,6 +320,8 @@ def run(item_id, run_id):
             d = question({"type": "trace/get", "domain": "automation", "item_id": item_id, "run_id": t.get("run_id")}) or {}
             if (d.get("context") or {}).get("id") != run_id:
                 continue
+            if not _run_fresh(t) or not _use_run(run_id):
+                return None
             for step, entries in (d.get("trace") or {}).items():
                 if not step.startswith("trigger"):
                     continue

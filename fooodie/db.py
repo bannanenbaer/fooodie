@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS ingredient_line_cache (raw TEXT, language TEXT, new TEXT, ts REAL, PRIMARY KEY (raw, language));
 CREATE TABLE IF NOT EXISTS remembered (who TEXT, name TEXT, value TEXT, PRIMARY KEY (who, name));
 CREATE TABLE IF NOT EXISTS api_keys (
-  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL
+  id INTEGER PRIMARY KEY, name TEXT, hash TEXT UNIQUE, who TEXT, permission TEXT, created REAL, last_used REAL, fast TEXT, device TEXT
 );
 CREATE TABLE IF NOT EXISTS polls (
   id INTEGER PRIMARY KEY, author TEXT, start TEXT, end_date TEXT, ts REAL
@@ -102,6 +102,11 @@ def _upgrade(c):
             c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
     if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+    if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
+        c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
+    c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")
+    if "device" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:   # 0.9.2: one key per device
+        c.execute("ALTER TABLE api_keys ADD COLUMN device TEXT")
 
 
 def reconnect(path):
@@ -163,7 +168,7 @@ def save_recipe(d, rid=None):
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(_text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
-                  "steps": json.dumps(_text_list(d.get("steps"), 150, 4000), ensure_ascii=False), "status": d.get("status", "ok"),
+                  "steps": json.dumps(_text_list(d.get("steps"), 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),
                   "origin": d.get("origin"), "hint": d.get("hint"), "mealie_slug": d.get("mealie_slug")}
     if "image" in d:
         fields["image"] = (d["image"] if isinstance(d["image"], int) and d["image"] > 1 else 1) if d["image"] else 0

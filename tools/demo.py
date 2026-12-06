@@ -24,6 +24,7 @@ import shutil
 import subprocess  # noqa: S404 – runs this script itself for each language
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "fooodie")
@@ -102,10 +103,14 @@ def record(lang):
             with opener.open(req, timeout=60) as r:   # local test server only (127.0.0.1)
                 return json.loads(r.read().decode())
 
+        import keys
+        device = "fp_demo_device_key_of_the_family"            # the plan as the confirmed device of d["who"] sees it (own stars)
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+               "Demo", keys.key_hash(device), d["who"], "person", time.time(), keys.fast_hash(device))
         with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: opener.open(*a, **k)):
             out = {"lang": lang, "built": today.isoformat(), "ids": ids, "who": d["who"], "people": d["people"], "admins": d["admins"],
                    "status": get("status"), "recipes": get("recipes")["recipes"], "filter": get("filter"), "activities": get("activities"),
-                   "pantry": get("pantry")["pantry"], "stock": get("stock"), "plan": get("plan?days=7&who=" + d["who"])}
+                   "pantry": get("pantry")["pantry"], "stock": get("stock"), "plan": get("plan?days=7&key=" + device)}
             out["recipe"] = {str(i): get("recipe/%d" % i) for i in sorted({r["id"] for r in out["recipes"]})}
             out["settings"] = demo_settings(d)
             out["shopping"] = shopping.compute([], days=7, remember=False)

@@ -16,6 +16,7 @@ import ipaddress
 import re
 import socket
 import struct
+import time
 import urllib.request
 
 IPP_PORT, RAW_PORT = 631, 9100
@@ -34,9 +35,12 @@ def parse(address):
     if not m or not _HOST.match(m.group(1)):
         raise Error("invalid printer address")
     port = int(m.group(2)) if m.group(2) else None
-    if port is not None and not 0 < port < 65536:
-        raise Error("invalid printer address")
+    if port is not None and port not in (IPP_PORT, RAW_PORT):        # only printer ports – no probe of other services (F33)
+        raise Error("only the printer ports 631 and 9100 are allowed")
     return m.group(1), port, m.group(3)
+
+
+_HASSIO = ipaddress.ip_network("172.30.32.0/23")
 
 
 def _private(host):
@@ -47,14 +51,17 @@ def _private(host):
         raise Error("printer not found: %s" % host) from e
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if not (ip.is_private or ip.is_link_local) or ip.is_loopback:
+        # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
+        if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
             raise Error("only printers in the home network")
     return infos[0][4][0]
 
 
 # ---------------------------------------------------------------- documents
 def _latin(s):
-    return str(s).encode("cp1252", "replace").decode("cp1252")
+    # no control characters: ESC %-12345X (PJL) or Ctrl-D in a list entry would start a job of its own on port 9100
+    s = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(s))
+    return s.encode("cp1252", "replace").decode("cp1252")
 
 
 def _esc(s):
@@ -173,11 +180,29 @@ def _ipp_parse(body):
     return status, attrs
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None              # a printer never redirects – a "printer" that does wants to send us elsewhere
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+MAX_ANSWER = 256 * 1024
+
+
 def _ipp(host, port, path, data, timeout=20):
     url = "http://%s:%d%s" % (host if ":" not in host else "[%s]" % host, port, path)
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as r:                      # noqa: S310 – home-network printer
-        return _ipp_parse(r.read())
+    deadline = time.monotonic() + timeout * 2
+    with _OPENER.open(req, timeout=timeout) as r:                                 # noqa: S310 – home-network printer
+        buf = b""
+        while len(buf) <= MAX_ANSWER:          # a fake printer must not stream gigabytes or trickle forever
+            if time.monotonic() > deadline:
+                raise Error("printer answer too slow or too long")
+            part = r.read(16384)
+            if not part:
+                return _ipp_parse(buf)
+            buf += part
+        raise Error("printer answer too slow or too long")
 
 
 def _ipp_paths(path):

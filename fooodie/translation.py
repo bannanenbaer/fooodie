@@ -35,6 +35,20 @@ SALUTATION = ("Address the user informally and ALWAYS the same way: the informal
           "Dutch “je”, Portuguese “tu/você” as usual in the country, Polish “ty”) – never the formal form (no “vous”, “usted”, “Lei”, “u”). "
           "Short button texts use the infinitive or imperative in the same informal form.")
 _SPACE = re.compile(r"\{\d+\}|%\(\w+\)[sd]|%[sd]")
+# markup must never come from a translation (AI or by hand) – real HTML tags only, “<port>”-style placeholders may be translated
+_TAG = re.compile(r"</?(?:"
+                  r"a|b|i|u|s|em|strong|small|big|br|hr|span|div|p|code|pre|ul|ol|li|img|script|style|iframe|frame|svg|"
+                  r"math|object|embed|form|input|button|textarea|select|option|link|meta|base|body|head|html|title|"
+                  r"table|tr|td|th|h[1-6]|video|audio|source|details|summary|template|label|font|center|marquee|"
+                  r"noscript|xmp|plaintext|!--|!doctype"
+                  r")(?=[\s/>])[^<>]*>?"
+                  r"|<[a-z][\w-]*[\s/][^<>]*=[^<>]*>?", re.I)      # any element with attributes (onclick=…) counts as markup too
+
+
+def _same_markup(en, tr):
+    return _TAG.findall(en) == _TAG.findall(str(tr or ""))
+
+
 _lock = threading.Lock()
 _state = {}            # code -> {running, done, total, error}
 _cache = {}            # code -> (mtime, dict)
@@ -115,7 +129,7 @@ def texts(code):
     d = _read(_path(code))
     d.update(bundled(code))          # the shipped (checked) translation comes before an AI run
     d.update({k: v for k, v in _read(_path(code, ".hand")).items() if v})
-    d = {k: _edge(k, v) for k, v in d.items() if v}
+    d = {k: _edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
     _cache[code] = (stamp, d)
     return d
 
@@ -162,7 +176,7 @@ def _edge(en, t):
 
 
 def _fits(en, tr):
-    return isinstance(tr, str) and tr.strip() and sorted(_SPACE.findall(en)) == sorted(_SPACE.findall(tr))
+    return isinstance(tr, str) and tr.strip() and sorted(_SPACE.findall(en)) == sorted(_SPACE.findall(tr)) and _same_markup(en, tr)
 
 
 # ---------------------------------------------------------------- check: does the translation fit?
@@ -180,9 +194,9 @@ FONT = {"yes": "[\u3040-\u30ff\u4e00-\u9fff]", "zh": "[\u4e00-\u9fff]", "ko": "[
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u23F0-\u23FF]")
 # proper names may stay the same (products, dishes)
 NAMES_RE = re.compile(r"Home Assistant|Fooodie|Google Gemini|Gemini|Google|Anthropic|Claude|OpenAI|OpenRouter|Ollama|Mealie|"
-                      r"Pollinations|Open Food Facts|Chili sin carne|LM Studio|LocalAI|Bring!|Todoist|HA|API|via")
-HARD = ("empty", "placeholder", "font")          # such a thing is not taken over at all
-REASONS = ("empty", "placeholder", "font", "untranslated", "salutation", "emoji", "breaks", "length")
+                      r"Pollinations|Open Food Facts|Chili sin carne|LM Studio|LocalAI|Bring!|Todoist|\bHA\b|\bAPI\b|\bvia\b")
+HARD = ("empty", "placeholder", "font", "markup")          # such a thing is not taken over at all
+REASONS = ("empty", "placeholder", "font", "markup", "untranslated", "salutation", "emoji", "breaks", "length")
 
 
 def technical(en):
@@ -192,6 +206,8 @@ def technical(en):
 
 def verify(code, en, text):
     """Reasons why a translation does not fit (empty = fits)."""
+    if not _same_markup(en, text):
+        return ["markup"]
     if technical(en):
         return []
     t = str(text or "")
@@ -219,6 +235,11 @@ def check(code):
     """Check all texts of a language -> [{en, text, reasons, manual, with}] (only those with a hint)."""
     t = texts(code)
     manual, with_ = _read(_path(code, ".hand")), bundled(code)
+    if valid(code) and code not in ("en", "de"):      # also the stored texts texts() leaves out (wrong markup)
+        raw = _read(_path(code))
+        raw.update(with_)
+        raw.update({k: v for k, v in manual.items() if v})
+        t = {**{k: v for k, v in raw.items() if v}, **t}
     res = []
     for en in sources():
         if en not in t:
@@ -278,7 +299,7 @@ def _run(code, texts, question, retry=False):
         question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
-        pending = [t for t in texts if t not in d]
+        pending = [t for t in texts if not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
         terms = _read(_path(code, ".glossary"))
         if pending and not terms:
             try:

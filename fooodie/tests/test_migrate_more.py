@@ -91,6 +91,27 @@ class Files(unittest.TestCase):
         with open(os.path.join(self.tmp, "settings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"days": 5})
 
+    def test_file_held_open_for_a_moment(self):
+        # Windows: a virus scanner holds the just copied settings.json open – os.replace fails once (flaky test before)
+        real = os.replace
+        calls = []
+
+        def replace(a, b):
+            calls.append(a)
+            if len(calls) == 1:
+                raise PermissionError(13, "in use")
+            return real(a, b)
+        with open(os.path.join(self.tmp, "einstellungen.json"), "w", encoding="utf-8") as f:
+            json.dump({"tage": 5}, f)
+        with mock.patch("os.replace", side_effect=replace), mock.patch("time.sleep"):
+            migrate.files(self.tmp)
+        self.assertEqual(len(calls), 2)
+        with open(os.path.join(self.tmp, "settings.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"days": 5})
+        with mock.patch("os.replace", side_effect=PermissionError(13, "in use")), mock.patch("time.sleep"):
+            with self.assertRaises(PermissionError):           # held open for good: the error stays visible
+                migrate._replace(os.path.join(self.tmp, "x"), os.path.join(self.tmp, "y"))
+
 
 if __name__ == "__main__":
     unittest.main()

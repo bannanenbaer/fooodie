@@ -128,20 +128,58 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+Die `headers`-Zeilen (neu in 0.9.2) tragen den Geräteschlüssel der Karte in einem Header. Sobald Fooodie ihn dort sieht,
+schreibt die Karte ihn nicht mehr in Adresse und Daten. Ohne sie geht alles weiter, der Schlüssel reist dann nur auf dem alten Weg.
 
 Bis Version 0.7.0 hießen diese Variablen `pfad` und `daten`. Karte und Sprachassistent schicken beide Namen, eine ältere
 Konfiguration funktioniert also weiter – bitte stell sie aber auf `path` und `data` um, wenn du sie ohnehin anfasst.
 
 Danach **Einstellungen → Sprache → Sprachassistent** einschalten. Fooodie legt die Automation „Fooodie – voice assistant“
 selbst an (Sätze in all seinen Sprachen); ausschalten entfernt sie wieder.
+
+**Eigene Automationen** (Einkaufsliste füllen, Barcode scannen) brauchen seit 0.9.2 einen API-Schlüssel – die HA-Adresse
+allein beweist nichts, andere Apps im Host-Netz teilen sie. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit
+dem Recht **„Nur Einkauf“** an (er darf die Einkaufsliste füllen und Strichcodes scannen, sonst nichts), trage ihn in
+`secrets.yaml` als `fooodie_api_key` ein und gib deinen Automationen einen eigenen
+REST-Befehl (nicht `fooodie_post`, den die Karten mit ihrem Geräteschlüssel nutzen):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
+
+### Geräteschlüssel der Dashboard-Karten
+Jeder Browser und jede App, die eine Fooodie-Karte zeigt, bekommt nach der Bestätigung **einen** Schlüssel, unter
+⚙ Einstellungen → API-Schlüssel zu sehen als „Gerät: iPad (App)“ (oder mit dem Namen aus der Kartenoption `device_name`).
+Bestätigt sich dasselbe Gerät erneut, ersetzt das seinen Schlüssel, statt einen weiteren anzulegen. Unbenutzte
+Geräteschlüssel verfallen nach 90 Tagen von selbst.
+
+Von Hand aufräumen: Ein Geräteschlüssel, der „nie“ oder seit Wochen nicht benutzt wurde, gehört zu einem Browser, den es so
+nicht mehr gibt (Speicher geleert, altes Tablet). Lösche ihn dort – dabei geht nichts kaputt: Ein Gerät, das es noch gibt,
+bestätigt sich beim nächsten Öffnen der Karte einfach neu (die Person muss wie bisher in Home Assistant angemeldet sein).
+Schlüssel der Art „Nur Einkauf“, „Voll“ oder „Nur lesen“ nur löschen, wenn du weißt, dass keine Automation sie mehr nutzt.
 
 ## Installation mit HACS (Integration)
 Für **Home Assistant Container oder Core** (dort gibt es keine Apps) – oder wenn du lieber eine Integration möchtest – gibt
@@ -226,7 +264,10 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
 - Der Import-Browser für Rezepte erreicht keine Adressen im Heimnetz und bekommt keine Zugangsdaten.
 - Die Seitenleiste nutzt Home Assistant Ingress; der angemeldete HA-Benutzer kommt vom Supervisor.
 - Der direkte Port ist standardmäßig aus. Wenn du ihn einschaltest, braucht Schreiben einen API-Schlüssel (in den
-  App-Einstellungen angelegt).
+  App-Einstellungen angelegt) und Lesen der Familiendaten einen API-Schlüssel oder ein bestätigtes Gerät.
+- Einkaufsliste füllen und Barcodes scannen brauchen einen API-Schlüssel oder ein bestätigtes Gerät, auch aus Home Assistant.
+- Zu viele unbekannte Schlüssel von einer Adresse werden zehn Minuten lang mit 429 beantwortet; Geräteschlüssel, die 90 Tage
+  nicht benutzt wurden, werden gelöscht.
 - API- und Geräteschlüssel werden nur als PBKDF2-Hashes mit einem app-weiten Pepper (`/data/key_pepper`) gespeichert. Seit
   0.8.0 sind mit 0.7.0 angelegte API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren
   Geräteschlüssel selbst.

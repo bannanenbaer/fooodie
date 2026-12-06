@@ -104,8 +104,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The app still uses its Ingress API, but the same-origin HA connection is needed to receive Assist cooking events.
     const ha = () => { try { return window.parent.document.querySelector("home-assistant").hass || null; } catch (e) { return null; } };
     const currentHA = ha();
-    k.hass = { user: { name: who }, connection: currentHA && currentHA.connection };
-    setInterval(() => { const x = ha(); if (x && x.connection && x.connection !== k.hass.connection) k.hass = { ...k.hass, connection: x.connection }; }, 60000);
+    const mine = { user: { name: who }, connection: currentHA && currentHA.connection };
+    k.hass = { ...mine };
+    setInterval(() => {
+      const x = ha();
+      if (x && x.connection && x.connection !== mine.connection) { mine.connection = x.connection; k.hass = { ...mine }; }
+    }, 60000);
   })();
 </script>
 </body>

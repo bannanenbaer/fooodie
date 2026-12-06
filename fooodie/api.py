@@ -56,6 +56,10 @@ POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large mea
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
+_FILL_LOCK = threading.Lock()
+_FILL_LAST = [0, None, None]           # time, request, answer of the last shopping list fill
+FILL_REPEAT = 10
+
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
 ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
@@ -258,7 +262,9 @@ def barcode_scan(code, source=""):
     if not info["known"]:
         parts.append(_('please name it in the app under Pantry'))
     info["message"] = " · ".join(parts)
-    print("Scan (%s): %s -> %s" % (source or "?", ean, info["message"]), flush=True)
+    def plain(t, n):
+        return re.sub(r"[\x00-\x1f\x7f]", " ", str(t or ""))[:n]       # no forged log lines
+    print("Scan (%s): %s -> %s" % (plain(source, 40) or "?", ean, plain(info["message"], 200)), flush=True)
     return info
 
 
@@ -379,10 +385,43 @@ def files_save(files):
     return paths
 
 
+MARKER = "@@FILES@@"
+MARKER_SQL = "substr(text, 1, 9) = '@@FILES@@'"      # SQLite LIKE ignores case – compare exactly
+
+
+def upload_paths(text):
+    """File list behind the internal marker -> only real files in a folder directly below UPLOADS (never ../ or links out)."""
+    if not isinstance(text, str) or not text.startswith(MARKER):
+        return []
+    try:
+        paths = json.loads(text[len(MARKER):])
+    except ValueError:
+        return []
+    if not isinstance(paths, list):
+        return []
+    root = os.path.realpath(UPLOADS)
+    bases = {os.path.normpath(UPLOADS), root}      # /config may itself be a link: then the stored path is unresolved
+    res = []
+    for x in paths:
+        if not isinstance(x, str):
+            continue
+        real = os.path.realpath(x)
+        for base in bases:
+            try:
+                rel = os.path.relpath(os.path.normpath(x), base)
+            except ValueError:                     # Windows: another drive
+                continue
+            # exactly folder/file below the uploads, and no link inside that part (resolved == literal)
+            if not rel.startswith("..") and rel.count(os.sep) == 1 and real == os.path.join(root, rel):
+                res.append(real)
+                break
+    return res
+
+
 def import_trigger(url, who, auto=False, text=None, files=None):
     url = (url or "").strip() or None
     text = (text or "").strip() or None
-    if text and text.startswith("@@FILES@@"):          # internal marker for uploaded files – never from outside
+    if text and text.lstrip().lower().startswith("@@files"):   # internal marker for uploaded files – never from outside
         raise plan.Error(_('Invalid recipe text.'))
     paths = files_save(files)
     if paths:
@@ -454,7 +493,7 @@ def _search_report(title, text):
     if not ha.available():
         return
     try:
-        ha.call_service("persistent_notification", "create", {"notification_id": "fooodie_search", "title": title, "message": text})
+        ha.call_service("persistent_notification", "create", {"notification_id": "fooodie_search", "title": _notify_text(title), "message": _notify_text(text)})
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 
@@ -478,12 +517,18 @@ def _phones():
     return res
 
 
+def _notify_text(t):
+    """HA renders notify texts as a template: recipe titles from the web must never contain {{ }} / {% %} (or HTML)."""
+    return str(t or "").translate({ord("{"): "(", ord("}"): ")", ord("<"): "‹", ord(">"): "›"})[:1000]
+
+
 def message(names, title, text, target="vote"):
     """Phone notification to the given people (setting notify). Tapping opens the voting dashboard
     (dashboard links stay inside the HA app, links to the sidebar do not). -> list of people reached."""
     if not ha.available():
         return []
     phones, reached = _phones(), []
+    title, text = _notify_text(title), _notify_text(text)
     for name in names:
         for call_service in phones.get(name, []):
             try:
@@ -550,8 +595,8 @@ def poll_send(who, start, days, test=False):
                 try:
                     ha.call_service("notify", call_service, {
                         "title": _('🍽 Meal plan to vote on'),
-                        "message": _('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
-                                   % (who.split(" ")[0], period, a["dishes"]),
+                        "message": _notify_text(_('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
+                                                 % (who.split(" ")[0], period, a["dishes"])),
                         "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
                                  "tag": "fooodie-poll", "push": {"interruption-level": "active"}}})
                     sent.append(name)
@@ -717,13 +762,12 @@ def groups_catch_up():
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     try:
-        for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND text LIKE '@@FILES@@%'"):
+        for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND " + MARKER_SQL):
             try:
-                paths = json.loads(j["text"][len("@@FILES@@"):])
-            except ValueError:
-                paths = []
-            for o in {os.path.dirname(str(x)) for x in paths if str(x).startswith(UPLOADS + os.sep)}:
-                shutil.rmtree(o, ignore_errors=True)
+                for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
+                    shutil.rmtree(o, ignore_errors=True)
+            except Exception:  # noqa: BLE001 – one broken row must not stop the others
+                traceback.print_exc()
             db.run("UPDATE imports SET text='@@FILES_GONE@@' WHERE id=?", j["id"])
     except Exception:  # noqa: BLE001
         traceback.print_exc()
@@ -770,8 +814,8 @@ def import_run(jid):
     ai.on__wait = lambda jid=jid: _state.__setitem__(jid, (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …')))
     try:
         t = j.get("text") or ""
-        if t.startswith("@@FILES@@"):
-            r = recipe_import.off_files(json.loads(t[len("@@FILES@@"):]), j["url"])
+        if t.startswith(MARKER):
+            r = recipe_import.off_files(upload_paths(t), j["url"])
         elif t:
             r = recipe_import.off_pasted(t, j["url"])
         else:
@@ -779,6 +823,7 @@ def import_run(jid):
         _state[jid] = (95, _('Saving …'))
         target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
         data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
+        data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
         if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
             old = db.recipe(target["id"])
             data["mealie_slug"] = old["mealie_slug"]
@@ -900,6 +945,10 @@ def _route(c, method, p, q, d, own=None):
         if p not in FREE:
             plan.check_who(safe)
     elif method == "POST" and p in SYSTEM and not safe:
+        # filling the list and scanning change family data: an automation sends an API key (header X-Api-Key) – the HA
+        # address alone proves nothing, other apps in the host network share it (F21). The voice assistant proves its run.
+        if p != "/assist":
+            raise plan.Error(_("Only with an API key (header X-Api-Key) or from a confirmed device."))
         d["who"] = who = ""            # only sent along: does not count
     if own:
         res = own(c, method, p, q, d)
@@ -942,7 +991,8 @@ def _route(c, method, p, q, d, own=None):
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
     if p == "/plan":
-        return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), who)
+        # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
+        return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
     if p == "/recipes":
         return {"recipes": recipes(d.get("search") or q.get("search", ""), d.get("status") or q.get("status", "ok,uebernahme,import_fehler,ohne_quelle"))}
     # ---- ratings, preferences (allergies, dislikes), duplicate recipes
@@ -1116,6 +1166,13 @@ def _route(c, method, p, q, d, own=None):
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
             r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
+            # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
+            # view_origin = index of the stored step (step pictures and notes belong to it)
+            view = ingredients.view_steps(r["steps"])
+            r["view_steps"] = [t for t, _ in view]
+            r["view_origin"] = [o for _, o in view]
+            split = len(view) != len(r["steps"])
+            r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
             r["comments"] = db.all("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
             return r
         if act == "comment" and method == "POST":
@@ -1330,13 +1387,23 @@ def _route(c, method, p, q, d, own=None):
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):
             raise plan.Error(_('tage_wahl must be a list of days.'))
-        return shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
-                               new=bool(d.get("new")))
+        # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
+        # seconds gets the answer of the first instead of filling again
+        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
+                         sort_keys=True, default=str)
+        with _FILL_LOCK:
+            t, last_sig, last = _FILL_LAST
+            if last_sig == sig and time.time() - t < FILL_REPEAT:
+                return last
+            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
+                                new=bool(d.get("new")))
+            _FILL_LAST[:] = [time.time(), sig, res]
+            return res
     if p == "/printer/find" and method == "POST":
-        plan.check_admin(c.sidebar_who or "")
+        configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}
     if p == "/printer/test" and method == "POST":
-        plan.check_admin(c.sidebar_who or "")
+        configure_check(c)
         address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
         if not address:
             raise plan.Error(_("No printer set."))

@@ -2,6 +2,13 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2 – security and polish
+- **Important for your own automations:** filling the shopping list and scanning barcodes now need an API key (header `X-Api-Key`) – the Home Assistant address alone is no proof any more. Create a key with the new right **“Shopping only”** under ⚙ Settings → API keys and see the README (“Your own automations”). Dashboard cards and the sidebar work as before.
+- **Device keys:** every browser or app gets exactly one key, named after the device (“Device: iPad (App)”); a valid key stays, a key deleted in Fooodie is replaced by the next confirmation. If the browser's storage is cleared, the device gets a new key; the old one expires after 90 days unused (or delete it under API keys).
+- **Cooking mode** keeps the screen on when Home Assistant rearranges the dashboard (the screen of iPads used to go dark).
+- Cards no longer get errors that make Home Assistant write device keys into its log; keys can travel in a header (README).
+- Many fixes from a complete test and a security review: safer uploads, pictures, printer, searches and limits; step ingredients ignore notes and finished mixtures; clearer week hints, settings in four groups, equal recipe tiles.
+
 ## 0.9.1 – print the shopping list yourself
 - **Network printer:** Fooodie prints the shopping list itself – no Home Assistant script needed. In the setup (🛒 Shopping list) “🔎 Find printer” searches the home network, or you type the printer's IP address; “Print a test page” checks it. Works with AirPrint/IPP printers (PDF) and printers on port 9100 (PostScript).
 - The 🖨 Print button uses the printer when one is set, otherwise the print script as before.

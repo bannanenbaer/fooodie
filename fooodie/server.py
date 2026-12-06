@@ -11,7 +11,6 @@ the sidebar directly (there the logged-in HA user comes from the Supervisor). Th
 import datetime as dt
 import glob
 import secrets
-import shutil
 import json
 import os
 
@@ -76,6 +75,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the logged-in HA user in the header
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
 _LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in memory at the same time
+_ANONYMOUS = threading.BoundedSemaphore(8)      # bodies of callers without key from outside HA at the same time (F22)
+SHOPPING_KEY_PATHS = {"/shopping/fill", "/shopping/barcode", "/shopping/descriptions", "/status"}   # key “shopping only”
+_PUBLIC_GET = re.compile(r"^(?:/api)?(?:|/index\.html|/card\.js|/status|/languages|/language/[a-z]{2,3}|/image/[\w.]+)$")   # F25
 _ha_names_cache = {"ts": 0.0, "names": (), "origins": ()}
 
 
@@ -110,15 +112,30 @@ def _allowed_origins():
     return res
 
 
+_DEVICE_LOCK = threading.Lock()
+DEVICE_DAYS = 90                 # a device key nobody used for 90 days is removed (F32) – the card simply confirms again
+
+
+def device_expired(row):
+    """A device key nobody used for DEVICE_DAYS – also while the app runs without a restart."""
+    return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
+
+
+def expire_device_keys():
+    n = db.run("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?", time.time() - DEVICE_DAYS * 86400)
+    keys.forget()
+    return n
+
+
 def pdf_images_catch_up():
     """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
     try:
-        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND text LIKE '@@FILES@@%'"):
+        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
             r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
             if not r or r["image"]:
                 continue
-            for p in json.loads(j["text"][len("@@FILES@@"):]):
+            for p in api.upload_paths(j["text"]):
                 if os.path.exists(p) and read.is_pdf(p):
                     b = read.pdf_image(p)
                     if b:
@@ -143,7 +160,11 @@ def nas_care():
                     target = recipe_import.write_folder()
                     n = 0
                     for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                        shutil.move(f, os.path.join(target, os.path.basename(f)))
+                        if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
+                            continue
+                        # never shutil.move: its copy follows a link planted at the target name on the share
+                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), open(f, "rb").read())
+                        os.remove(f)
                         n += 1
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
@@ -157,6 +178,10 @@ def nas_care():
                         source.backup(target_db)
                     target_db.close()
                     source.close()
+                    try:
+                        os.chmod(today + ".neu", 0o600)        # holds the allergies (encrypted) and names
+                    except OSError:
+                        pass
                     os.replace(today + ".neu", today)
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
@@ -202,6 +227,12 @@ class Handler(BaseHTTPRequestHandler):
         return next((a for a in sorted(_allowed_origins()) if a == o), None)
 
     def _json(self, o, code=200):
+        if code >= 400 and getattr(self, "_quiet", False) and isinstance(o, dict):
+            # a card through rest_command: Home Assistant writes the whole payload (device key, nonce) into its log for every
+            # answer >= 400 – the card gets 200 with the error and its code instead
+            o, code = dict(o, failed=code), 200
+        if getattr(self, "_key_gone", False) and isinstance(o, dict):
+            o = dict(o, key_gone=True)      # the card's device key expired or was deleted: it confirms itself again
         b = json.dumps(o, ensure_ascii=False).encode()
         self._header(code, "application/json; charset=utf-8", len(b))
         self.wfile.write(b)
@@ -216,90 +247,111 @@ class Handler(BaseHTTPRequestHandler):
         self._go("POST")
 
     def _go(self, method):
+        self._key_gone = False             # the handler serves several requests of one connection
         u = urllib.parse.urlparse(self.path)
         u = u._replace(path=migrate.legacy_path(u.path))          # scripts/automations written for 0.7.0
         q = migrate.legacy_fields({k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()})
         i18n.apply(self.headers.get("X-Language") or q.get("lang") or (self.headers.get("Accept-Language") or "")[:2])
         data = {}
         ip = self.client_address[0]
+        header_key = (self.headers.get("X-Fooodie-Key") or "").strip()      # device key of a card, via the rest_command header
+        self._quiet = ip == HA_CORE and (bool(header_key) or "key" in q or bool(self.headers.get("X-Fooodie-Card")))
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
+        internal = ip in (SUPERVISOR, HA_CORE)
+        # API keys (for shortcuts, scripts …): “X-Api-Key: …” or “Authorization: Bearer …” – act as the stored person.
+        # Careful: the sidebar (Supervisor) and HA itself send their own “Authorization” – that is not an
+        # API key of the app. “Bearer” therefore only counts from outside the HA-internal network (172.30.x).
+        raw = (self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s*", "", self.headers.get("Authorization") or ""))).strip()
+        k = None
+        if raw:          # looked up once, before anything is read (F2, F6, F15)
+            try:
+                k = keys.lookup(raw, ip)
+            except keys.Throttled:
+                return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            if not k:
+                return self._json({"error": _('Invalid API key.')}, 401)
+            if k["permission"] == "shopping" and u.path.rstrip("/").removeprefix("/api") not in SHOPPING_KEY_PATHS:
+                return self._json({"error": _("This API key may only fill the shopping list and scan barcodes.")}, 403)
+            if method == "POST" and k["permission"] not in ("full", "person", "shopping"):
+                return self._json({"error": _('This API key may only read.')}, 403)
+        local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
         if method == "POST":
             # check first, then read (F24): from the home network without a key do not even accept it; large bodies only for uploads
-            internal0 = ip in (SUPERVISOR, HA_CORE)
-            if not internal0 and not self.headers.get("X-Api-Key") and not self.headers.get("Authorization") \
-                    and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
-                    and settings.value("home_network_write") == "only_with_key":
+            if not internal and not k and not local_test and settings.value("home_network_write") == "only_with_key":
                 return self._json({"error": _("Changes from the home network need an API key (setting home_network_write).")}, 403)
-            raw0 = self.headers.get("X-Api-Key") or ("" if internal0 else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
-            if not internal0 and not raw0:          # without a key: JSON only and only from our own page (no foreign web page)
+            if not internal and not k:          # without a key: JSON only and only from our own page (no foreign web page)
                 if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
                     return self._json({"error": _("JSON only.")}, 415)
                 if self.headers.get("Origin") and not self._cors_origin():
                     return self._json({"error": _("Foreign origin.")}, 403)
-            if raw0 and not db.one("SELECT 1 FROM api_keys WHERE hash=?", keys.key_hash(raw0)):
-                return self._json({"error": _("Invalid API key.")}, 401)
             try:
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._json({"error": _("Invalid length.")}, 400)
-            safe_header = bool(raw0) or (ip == SUPERVISOR and bool(self.headers.get("X-Remote-User-Display-Name")))
+            sidebar = self.headers.get("X-Remote-User-Display-Name") if ip == SUPERVISOR else None
+            # large uploads only for someone who may change things: a write key or a sidebar user who may plan (F2)
+            writer = bool(k) or bool(sidebar and plan.access(sidebar) == "full")
             limit = 4 * 1024 * 1024
-            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):      # large uploads only with a known person in the header
-                limit = MAX_REQUEST if safe_header else 25 * 1024 * 1024 if ip == HA_CORE else limit
+            if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
+                limit = MAX_REQUEST if writer else 25 * 1024 * 1024 if ip == HA_CORE else limit
             if n > limit or n < 0:
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024
-                if large and not _LARGE.acquire(blocking=False):
-                    return self._json({"error": _("Two large uploads are already running – please try again in a moment.")}, 503)
+                gate = _LARGE if large else None if (internal or k) else _ANONYMOUS     # unknown callers: few bodies at a time (F22)
+                if gate is not None and not gate.acquire(blocking=False):
+                    return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
+                                       if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
                     data = json.loads(self.rfile.read(n).decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
                 finally:
-                    if large:
-                        _LARGE.release()
+                    if gate is not None:
+                        gate.release()
             if isinstance(data, str):          # rest_command sometimes sends JSON as text
                 data = json.loads(data or "{}")
             data = migrate.legacy_fields(data)
+            if ip == HA_CORE and isinstance(data, dict) and any(x in data for x in ("key", "nonce", "ha_token", "old")):
+                self._quiet = True              # a card (older cards send the key in the body)
         self._ingress_who = None
         self._ingress_id = None
         self._safe_who = None
         self._read = False
-        if self.client_address[0] == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
+        if ip == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
             self._ingress_who = self.headers.get("X-Remote-User-Display-Name")
             self._ingress_id = self.headers.get("X-Remote-User-Id")
             data["who"] = self._ingress_who          # in the sidebar only the real HA user counts
-        # API keys (for shortcuts, scripts …): “X-Api-Key: …” or “Authorization: Bearer …” – act as the stored person
-        # Careful: the sidebar (Supervisor) and HA itself send their own “Authorization” – that is not an
-        # API key of the app. “Bearer” therefore only counts from outside the HA-internal network (172.30.x).
-        internal = ip in (SUPERVISOR, HA_CORE)
-        raw = self.headers.get("X-Api-Key") or ("" if internal else re.sub(r"^Bearer\s+", "", self.headers.get("Authorization") or ""))
-        if raw and not (internal and not self.headers.get("X-Api-Key")):
-            k = db.one("SELECT * FROM api_keys WHERE hash=?", keys.key_hash(raw))
-            if not k:
-                return self._json({"error": _('Invalid API key.')}, 401)
-            if method == "POST" and k["permission"] not in ("full", "person"):
-                return self._json({"error": _('This API key may only read.')}, 403)
+        if k:
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
-            data["who"] = k["who"] if k["permission"] in ("full", "person") else ""
+            data["who"] = k["who"] if k["permission"] in ("full", "person", "shopping") else ""
             self._read = k["permission"] == "read"
             q["who"] = data["who"]
             self._safe_who = data["who"] or None
-        if method == "POST" and not raw and not internal and not (self.client_address[0] == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")) \
-                and settings.value("home_network_write") == "only_with_key":
-            return self._json({"error": _('Changes from the home network only with an API key (setting home_network_write).')}, 403)
-        pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # device (card), also when reading
+        # device (card), also when reading: best in the header X-Fooodie-Key (rest_command), older cards in the query/body
+        pk = header_key or q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)
+        q.pop("key", None)
         if pk and not self._safe_who and not self._ingress_who:
-            k = db.one("SELECT * FROM api_keys WHERE hash=? AND permission='person'",
-                        keys.key_hash(pk))
-            if k:
-                db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
-                data["who"] = q["who"] = self._safe_who = k["who"]
+            try:
+                d = keys.lookup(pk, ip)
+            except keys.Throttled:
+                return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            if d and d["permission"] == "person" and device_expired(d):
+                db.run("DELETE FROM api_keys WHERE id=?", d["id"])     # unused for DEVICE_DAYS: gone, not renewed
+                keys.forget()
+                d = None
+            self._key_gone = not d
+            if d and d["permission"] == "person":
+                db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
+                data["who"] = q["who"] = self._safe_who = d["who"]
         if isinstance(data, dict):
             data.pop("key", None)
+        # other apps and the home network without any key: only the page, pictures and texts – no family data (F25)
+        if not internal and not k and not self._safe_who and not local_test and method == "GET" \
+                and not _PUBLIC_GET.match(migrate.legacy_path(u.path).rstrip("/")):
+            return self._json({"error": _("Reading from the home network only with an API key or a confirmed device.")}, 401)
         self._safe_who = self._safe_who or self._ingress_who
         c = self._caller()
         code, res = api.handle(c, method, u.path, q, data, own=self._own)
@@ -307,8 +359,13 @@ class Handler(BaseHTTPRequestHandler):
             b = open(os.path.join(HERE, res[1]), "rb").read()
             self._header(200, res[2], len(b))
             return self.wfile.write(b)
+        if isinstance(res, dict) and u.path.rstrip("/") in ("/status", "/api/status", "/device", "/api/device"):
+            res = dict(res, key_header=bool(header_key and self._safe_who))      # the card may stop sending its key in the payload
         if isinstance(res, tuple) and res[0] == "image":
-            b = open(res[1], "rb").read()
+            try:
+                b = recipe_import.read_regular(res[1])      # no link swapped in after the check (F4)
+            except OSError:
+                return self._json({"error": "not found"}, 404)
             self._header(200, "image/jpeg", len(b))
             return self.wfile.write(b)
         return self._json(res, code)
@@ -343,13 +400,27 @@ class Handler(BaseHTTPRequestHandler):
             raise plan.Error(_("This device could not be confirmed – open “Fooodie” once in the sidebar."))
         if plan.access(person) == "none":
             raise plan.Error(_("No access to Fooodie – please ask an admin."))
-        old = str(d.get("old") or "").strip()
-        if old and db.one("SELECT 1 FROM api_keys WHERE hash=? AND permission='person' AND who=?",
-                           keys.key_hash(old), person):
-            return {"key": old, "who": person}             # still valid
+        headers = getattr(self, "headers", None) or {}
+        old = str(headers.get("X-Fooodie-Key") or d.get("old") or "").strip()
+        device = keys.fast_hash("device:" + str(d.get("device") or "")[:64]) if d.get("device") else None
+        label = re.sub(r"[^\w .,()+/-]", "", str(d.get("label") or ""))[:40].strip() or _("Dashboard")
+        name = _("Device: %s") % label
+        try:
+            known = keys.lookup(old, self._ip()) if old else None
+        except keys.Throttled:
+            known = None
+        if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
+            db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
+            return {"key": old, "who": person}             # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
-        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-              _("Device (dashboard)"), keys.key_hash(raw), person, "person", time.time())
+        hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
+        with _DEVICE_LOCK:             # delete + insert as one step: two confirmations of one device leave one key
+            if device:                 # the same device asks again (key lost or deleted): it replaces its old key
+                db.run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=?", person, device)
+                keys.forget()
+            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
+                  name, hashed, person, "person", time.time(), fast, device)
+        expire_device_keys()
         for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             keys.forget()
@@ -362,21 +433,31 @@ class Handler(BaseHTTPRequestHandler):
         api.configure_check(c)          # API keys: HA administrators only (F18)
         if p == "/key" and method == "POST":
             name = str(d.get("name") or "").strip()[:60]
-            permission = "full" if d.get("permission") == "full" else "read"
+            permission = d.get("permission") if d.get("permission") in ("full", "shopping") else "read"
             as_person = c.sidebar_who          # a key only acts as the person who creates it
             if not name:
                 raise plan.Error(_('Please give the key a name (what is it for?).'))
             if permission == "full":
                 plan.check_who(as_person)
+            keep = as_person if permission in ("full", "shopping") else ""
             raw = "fe_" + secrets.token_urlsafe(32)
-            db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                  name, keys.key_hash(raw), as_person if permission == "full" else "", permission, time.time())
-            return {"key": raw, "name": name, "permission": permission, "as_person": as_person if permission == "full" else None}
+            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+                  name, keys.key_hash(raw), keep, permission, time.time(), keys.fast_hash(raw))
+            return {"key": raw, "name": name, "permission": permission, "as_person": keep or None}
         if p == "/key/away" and method == "POST":
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
             keys.forget()
             return {"ok": True}
         return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A client that hung up (closed page, rest_command timeout) is no error worth a traceback in the log."""
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
 
 
 def _assist_refresh():
@@ -402,6 +483,7 @@ def main():
     for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
         api._imports.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
+    expire_device_keys()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
@@ -420,7 +502,7 @@ def main():
     recipe_search.report = api._search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
+    Server(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
 
 
 if __name__ == "__main__":

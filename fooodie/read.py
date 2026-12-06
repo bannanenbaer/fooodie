@@ -19,14 +19,45 @@ import tempfile
 MAX_PAGES = 6
 
 
-def _run(command, timeout=180):
+def _run(command, timeout=180, max_output=50 * 1024 * 1024):
+    """Helper program with a time limit and a cap on what it prints (a crafted PDF can make pdfimages -list
+    print hundreds of MB – that must not end up in the memory of the server)."""
     import shutil
+    import threading
     if shutil.which("prlimit"):        # helper programs: at most 1.5 GB of memory and 200 MB per written file
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
-    r = subprocess.run(command, capture_output=True, timeout=timeout)  # noqa: S603 – fixed helper programs, list arguments, no shell
-    if r.returncode != 0:
-        raise RuntimeError("%s: %s" % (command[0], r.stderr.decode(errors="replace")[:300]))
-    return r.stdout
+    with tempfile.TemporaryFile() as err:
+        pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # noqa: S603 – fixed helper programs, list arguments, no shell
+        late = []
+        timer = threading.Timer(timeout, lambda: (late.append(1), pr.kill()))
+        timer.start()
+        parts, size, too_much = [], 0, False
+        try:
+            while True:
+                b = pr.stdout.read(65536)
+                if not b:
+                    break
+                size += len(b)
+                if size > max_output:
+                    too_much = True
+                    pr.kill()
+                    break
+                parts.append(b)
+            pr.stdout.close()
+            code = pr.wait()
+        finally:
+            timer.cancel()
+            if pr.poll() is None:
+                pr.kill()
+                pr.wait()
+        if too_much:
+            raise RuntimeError("%s: output too large" % command[0])
+        if late:
+            raise subprocess.TimeoutExpired(command, timeout)
+        if code != 0:
+            err.seek(0)
+            raise RuntimeError("%s: %s" % (command[0], err.read(300).decode(errors="replace")))
+        return b"".join(parts)
 
 
 def _prepare(path, target):
@@ -95,10 +126,13 @@ def pdf_image(path):
 
 def _pdf_image(path, folder, Image):
     try:          # look first: too many or huge images -> do not unpack at all
-        items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60).decode("utf-8", "replace").splitlines()[2:]
-        lines = [z.split() for z in items if z.strip()]
-        if len(lines) > 200 or any(len(z) > 4 and z[3].isdigit() and z[4].isdigit() and int(z[3]) * int(z[4]) > 40_000_000
-                                    for z in lines):
+        # 202 lines of about 100 bytes – more output means too many images anyway
+        items = _run(["pdfimages", "-list", "-l", str(MAX_PAGES), path], timeout=60,
+                     max_output=64 * 1024).decode("utf-8", "replace").splitlines()[2:]
+        lines = [z.split() for z in items[:202] if z.strip()]
+        sizes = [int(z[3]) * int(z[4]) for z in lines if len(z) > 4 and z[3].isdigit() and z[4].isdigit()]
+        # count, single image and total: pdfimages -png must not fill the disk with one image drawn 200 times
+        if len(lines) > 200 or any(x > 40_000_000 for x in sizes) or sum(sizes) > 150_000_000:
             return None
         _run(["pdfimages", "-png", "-l", str(MAX_PAGES), path, os.path.join(folder, "b")], timeout=120)
     except Exception:  # noqa: BLE001
@@ -162,7 +196,10 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
     for n, page in enumerate(PdfReader(path).pages[:MAX_PAGES]):
         page_best, page_area = None, 0
         try:
-            items = list(page.images)[:20]
+            # only the first 20 names – list(page.images) would decode every image first (thousands of names
+            # pointing to the same picture cost minutes and gigabytes inside Home Assistant)
+            images = page.images
+            items = [images[k] for k in list(images.keys())[:20]]
         except Exception:  # noqa: BLE001 – broken image data: next page
             continue
         for i, img in enumerate(items):

@@ -506,7 +506,9 @@ def split(line):
             amount = _number(m.group(2) or m.group(1))   # range "2-3": the upper number
             if amount is not None:
                 amount *= factor_times
-        except (ValueError, ZeroDivisionError):
+            if amount is not None and not 0 <= amount <= 1_000_000:
+                amount = None          # “999…9½ sugar” on the shared list must not break fill/scan/reminder
+        except (ValueError, ZeroDivisionError, OverflowError):
             amount = None
         s = s[m.end():]
     s = re.sub(r"^(\w+)\((?:n|en|e|s|er)\)", r"\1", s)
@@ -823,6 +825,67 @@ _FILL = {"in", "im", "an", "am", "zu", "es", "ab", "um", "so", "da", "je", "ca",
          "frisch", "gehackt", "gerieben", "klein", "groß", "etwas", "nach", "belieben", "packung", "stück", "dose", "becher",
           "prise", "bund", "zehe", "zehen", "gramm", "liter", "esslöffel", "teelöffel", "scheiben", "scheibe", "rewe", "bio",
           "beste", "wahl", "zum", "für", "und", "oder", "mit", "type"}
+# words that describe the state of an ingredient, not the ingredient – they occur in many steps
+_DESCRIBING = {"zimmerwarm", "zimmerwarme", "zimmertemperatur", "raumtemperatur", "weich", "weiche", "kalt", "kalte", "kaltes",
+               "warm", "warme", "gesiebt", "gemahlen", "gemahlene", "geschmolzen", "geschmolzene", "flüssig", "flüssige",
+               "größe", "groß", "große", "kleine", "mittelgroß", "mittelgroße", "fein", "feine", "grob", "grobe",
+               "bestreichen", "optional", "ggf", "evtl", "softened", "melted", "large", "small", "medium", "room", "temperature",
+               "chopped", "sifted", "ground", "zart", "zarte", "weichen", "fest", "feste", "fester", "softly", "tender"}
+
+
+# hyphenated compounds that name a finished mixture, not the raw ingredient (“Mehl-Mischung”, “Butter-Zucker-Masse”)
+# (only from the start of a word: without the lookbehind every letter of a long word is a new start – quadratic)
+_MIXTURE = re.compile(r"(?<![a-zäöüß-])[a-zäöüß]+(?:-[a-zäöüß]+)*-(?:masse|mischung|teig|creme)\b")
+
+
+STEP_LONG = 320          # longer steps (“the whole recipe in step 1”) are split at sentence ends …
+STEP_PART = 250          # … into parts of about this length
+_JOIN = "⁠"          # word joiner: no whitespace, so “z. B.” is never cut between its two letters
+_TWO_LETTERS = re.compile(r"\b([zudo])\. ([a-zA-Z])\.")         # z. B., u. a., d. h., o. Ä.
+_ABBREVIATION = re.compile(r"(?:\b[zudo]\.⁠?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|min|std|max|inkl|vgl|etc|bspw|usw|tl|el|gr|pkg|pck)\.)$",
+                           re.I)
+
+
+_SENTENCE_START = re.compile(r"[A-ZÄÖÜ0-9„\"(]")
+
+
+def split_long(t):
+    """A very long step -> several steps of whole sentences (about STEP_PART characters each), nothing left out.
+    The one place for this: every recipe is shown with it (view_steps) – the stored steps stay as they are."""
+    if len(t) <= STEP_LONG:
+        return [t]
+    pieces = []          # split after . ! ? – a sentence starts with a capital, a digit or a quote, else it goes on
+    for x in re.split(r"(?<=[.!?])\s+", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
+        if pieces and not _SENTENCE_START.match(x):
+            pieces[-1].append(x)
+        else:
+            pieces.append([x])
+    groups = []
+    for x in (" ".join(p) for p in pieces):
+        if groups and _ABBREVIATION.search(groups[-1][-1]):
+            groups[-1].append(x)              # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
+        else:
+            groups.append([x])
+    sentences = [" ".join(g) for g in groups]   # joined once: no growing sentence rescanned per fragment
+    parts = []
+    for x in sentences:
+        if parts and len(parts[-1]) + 1 + len(x) <= STEP_PART:
+            parts[-1] += " " + x
+        else:
+            parts.append(x)
+    if len(parts) > 1 and len(parts[-1]) < 60:     # no tiny last step: it goes to the part before
+        last = parts.pop()
+        parts[-1] += " " + last
+    return [p.replace(_JOIN, " ") for p in parts]
+
+
+STEP_MAX = 20000         # longest stored step: kept whole (no index shift for step pictures and notes), shown split
+
+
+def view_steps(steps):
+    """Steps as shown (recipe, cooking mode, voice): [(text, index of the stored step)]. Long stored steps become
+    several; the stored recipe is never changed (old recipes too, without migrating anything)."""
+    return [(p, i) for i, s in enumerate(steps or []) for p in split_long(str(s))]
 
 
 def step_mapping(ingredients_list, steps):
@@ -843,8 +906,15 @@ def step_mapping(ingredients_list, steps):
                 terms.add(k)
             if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
-        terms |= set(re.findall(r"[a-zäöüß]{4,}", re.sub(r"\([^)]*\)", " ", z.lower())))
-        words_per.append({w for w in terms if w not in _FILL})
+        # words of the line itself without notes in brackets; state words (“zimmerwarm”, “Größe M”) are dropped below
+        line = str(z)[:500]                # bracket patterns below are quadratic on a crafted line of “((((…”
+        line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", line))
+        head, comma, _rest = line.partition(",")
+        nouns = [w for w in re.findall(r"\b[A-ZÄÖÜ][a-zäöüß]{2,}", head) if w.lower() not in _DESCRIBING | _FILL]
+        if comma and nouns:      # “Butter, zimmerwarm” – but “(Gemahlene|gemahlene), geschälte Mandeln” keeps all
+            line = head
+        terms |= set(re.findall(r"[a-zäöüß]{4,}", line.lower()))
+        words_per.append({w for w in terms if w not in _FILL and w not in _DESCRIBING})
 
     def fits(w, z):
         if w == z:
@@ -859,20 +929,29 @@ def step_mapping(ingredients_list, steps):
         for z in ws:
             exact.setdefault(z, set()).add(i)
             if len(z) >= 4:
-                begin.setdefault(z[:4], []).append((z, i))
+                begin.setdefault(z[:4], {}).setdefault(z, set()).add(i)     # each word once per beginning
     remembered = {}
 
     def hits(w):
         if w not in remembered:
             t = set(exact.get(w, ()))
-            if len(w) >= 4:
-                t |= {i for z, i in begin.get(w[:4], ()) if fits(w, z)}
+            bucket = begin.get(w[:4], {}) if len(w) >= 4 else {}
+            if len(bucket) <= 200:       # a crafted recipe (all words “aaaa…”) must not cost minutes per view
+                for z, i in bucket.items():
+                    if fits(w, z):
+                        t |= i
             remembered[w] = t
         return remembered[w]
 
+    listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
+
+    def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
+        return m.group(0) if m.group(0) in listed else " "
+
     res = []
     for s in steps:
-        words = set(re.findall(r"[a-zäöüß]{2,}", str(s).lower()[:4000])) - _FILL
+        text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)

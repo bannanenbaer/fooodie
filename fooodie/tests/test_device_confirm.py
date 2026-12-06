@@ -56,6 +56,20 @@ class Caller(unittest.TestCase):
         self.assertFalse(ha_users.remember_call({"data": {"domain": "rest_command", "service_data": "x"}}))
         self.assertEqual(ha_users._calls, {})
 
+    def test_one_user_cannot_fill_the_table(self):
+        """F27: at most PER_USER open nonces per HA user, and only the device confirmation brings one."""
+        for i in range(30):
+            ha_users.remember_call(event(nonce="fn_flood%024d" % i, user_id="u-flood"))
+        self.assertEqual(len(ha_users._calls), ha_users.PER_USER)
+        self.assertTrue(ha_users.remember_call(event()))                     # everyone else still gets confirmed
+        self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
+        other = event(nonce="fn_" + "Z9y8X7w6" * 4)
+        other["data"]["service_data"]["path"] = "vote?lang=de"
+        self.assertFalse(ha_users.remember_call(other))
+        ok = event(nonce="fn_" + "Q1w2E3r4" * 4)
+        ok["data"]["service_data"]["path"] = "device?lang=de"
+        self.assertTrue(ha_users.remember_call(ok))
+
     def test_system_user_or_unknown_is_nobody(self):
         ha_users.remember_call(event(user_id="sys"))
         self.assertIsNone(ha_users.caller(NONCE, wait=0))

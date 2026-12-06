@@ -268,7 +268,23 @@ class FakePage:
     def images(self):
         if self._images is None:
             raise ValueError("broken")
-        return [types.SimpleNamespace(data=d) for d in self._images]
+        return FakeImages(self._images)
+
+
+class FakeImages:
+    """Like pypdf's lazy image list: keys() are the names, an image is only decoded when it is fetched."""
+    def __init__(self, data):
+        self._data, self.fetched = list(data), []
+
+    def keys(self):
+        return ["/Im%d" % i for i in range(len(self._data))]
+
+    def __getitem__(self, key):
+        self.fetched.append(key)
+        return types.SimpleNamespace(data=self._data[int(key[3:])])
+
+    def __iter__(self):
+        raise AssertionError("must not decode all images")
 
 
 def fake_pypdf(pages):

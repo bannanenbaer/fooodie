@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2 – sicurezza e rifinitura
+- **Importante per le tue automazioni:** riempire la lista della spesa e scansionare codici a barre richiedono ora una chiave API (intestazione `X-Api-Key`); l'indirizzo di Home Assistant da solo non basta più. Crea in ⚙ Impostazioni → Chiavi API una chiave con il nuovo permesso **«Solo spesa»** e leggi il README («Le tue automazioni»). Schede e barra laterale funzionano come prima.
+- **Chiavi dei dispositivi:** ogni browser o app riceve esattamente una chiave con il nome del dispositivo («Dispositivo: iPad (App)»); una chiave valida resta; una chiave eliminata in Fooodie viene sostituita alla conferma successiva. Se la memoria del browser viene svuotata, il dispositivo riceve una nuova chiave; quella vecchia scade dopo 90 giorni senza uso (oppure eliminala in Chiavi API).
+- **La modalità cucina** tiene acceso lo schermo anche quando Home Assistant riorganizza la dashboard (sull'iPad lo schermo si spegneva).
+- Le schede non ricevono più errori che facevano scrivere le chiavi dei dispositivi nel log di Home Assistant; le chiavi possono viaggiare in un'intestazione (README).
+- Molte correzioni da un test completo e da una verifica di sicurezza: caricamenti, immagini, stampante, ricerche e limiti più sicuri; gli ingredienti per passo ignorano note e impasti già pronti; avvisi settimanali più chiari, impostazioni in quattro gruppi, riquadri delle ricette uguali.
+
 ## 0.9.1 – stampa da solo la lista della spesa
 - **Stampante di rete:** Fooodie stampa da solo la lista della spesa, senza script di Home Assistant. Nella configurazione (🛒 Lista della spesa) «🔎 Cerca stampante» cerca nella rete di casa, oppure inserisci l’indirizzo IP della stampante; «Stampa una pagina di prova» lo verifica. Funziona con stampanti AirPrint/IPP (PDF) e con stampanti sulla porta 9100 (PostScript).
 - Il pulsante 🖨 Stampa usa la stampante se è impostata, altrimenti lo script di stampa come prima.

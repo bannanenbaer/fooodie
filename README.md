@@ -125,20 +125,57 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+The `headers` lines (new in 0.9.2) carry the device key of the card in a header. As soon as Fooodie sees it there, the card
+stops putting it into the address and the payload. Without them everything still works, the key just travels the old way.
 
 Up to version 0.7.0 these variables were called `pfad` and `daten`. The card and the voice assistant send both names, so an
 older configuration keeps working – but please switch to `path` and `data` when you touch it.
 
 Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
 (sentences in all its languages); switching it off removes it again.
+
+**Your own automations** (fill the shopping list, scan a barcode) need an API key since 0.9.2 – the HA address alone is no
+proof, other apps in the host network share it. Create a key with the right **“Shopping only”** under ⚙ Settings → API keys
+(it can fill the shopping list and scan barcodes, nothing else), put it into
+`secrets.yaml` as `fooodie_api_key` and give your automations a REST command of their own (not `fooodie_post`, which the
+cards use with their device key):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+The key belongs only in the `X-Api-Key` header – never in the address (`?key=…`) or in `data`.
+
+### Device keys of the dashboard cards
+Each browser or app that shows a Fooodie card gets **one** key after its confirmation, listed under ⚙ Settings → API keys
+as “Device: iPad (App)” (or the name from the card option `device_name`). Confirming the same device again replaces its key
+instead of adding one. Unused device keys expire after 90 days by themselves.
+
+To clean up by hand: a device key that was “never” used or not for weeks belongs to a browser that is gone (cleared storage,
+old tablet). Delete it there – nothing breaks: a device that still exists simply confirms itself again the next time
+the card opens (the user must be logged in to Home Assistant as before). Delete keys of the type “Shopping only”, “Full” or
+“Read only” only if you know no automation uses them any more.
 
 ## Installation via HACS (integration)
 For **Home Assistant Container or Core** (no apps there) – or if you prefer an integration – Fooodie is also available as
@@ -215,7 +252,10 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   ```
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
-- The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).
+- The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings), and
+  reading family data requires an API key or a confirmed device.
+- Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
+- Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
 - API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
   created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.

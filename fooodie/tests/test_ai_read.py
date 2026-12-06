@@ -201,13 +201,18 @@ class Read(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_run_limits_and_errors(self):
-        done = subprocess.CompletedProcess([], 0, b"out", b"")
-        with mock.patch("shutil.which", return_value="/usr/bin/prlimit"), mock.patch("subprocess.run", return_value=done) as run:
+        py = sys.executable
+        with mock.patch("shutil.which", return_value=None):
+            self.assertEqual(read._run([py, "-c", "print('out', end='')"]), b"out")
+            self.assertRaisesRegex(RuntimeError, "kaputt", read._run, [py, "-c", "import sys; sys.stderr.write('kaputt'); sys.exit(1)"])
+            # a helper that prints too much is stopped (crafted PDF and pdfimages -list, 0.9.2)
+            self.assertRaisesRegex(RuntimeError, "too large", read._run, [py, "-c", "print('x' * 200000)"], 10, 1000)
+            self.assertRaises(subprocess.TimeoutExpired, read._run, [py, "-c", "import time; time.sleep(5)"], 0.5)
+        with mock.patch("shutil.which", return_value="/usr/bin/prlimit"), mock.patch("subprocess.Popen") as popen:
+            popen.return_value.stdout.read.side_effect = [b"out", b""]
+            popen.return_value.wait.return_value = 0
             self.assertEqual(read._run(["tesseract", "x"]), b"out")
-        self.assertEqual(run.call_args[0][0][0], "prlimit")
-        with mock.patch("shutil.which", return_value=None), \
-                mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"", b"kaputt")):
-            self.assertRaisesRegex(RuntimeError, "kaputt", read._run, ["tesseract"])
+        self.assertEqual(popen.call_args[0][0][0], "prlimit")
 
     def test_ocr_prepares_the_picture(self):
         small = picture(os.path.join(self.tmp, "s.jpg"), (300, 200))
@@ -246,7 +251,7 @@ class Read(unittest.TestCase):
     def test_pdf_image_takes_the_largest_photo(self):
         listing = b"page num type width height\n----\n1 0 image 800 600\n1 1 image 50 50\n"
 
-        def run(command, timeout=180):
+        def run(command, timeout=180, max_output=None):
             if "-list" in command:
                 return listing
             folder = os.path.dirname(command[-1])
@@ -263,6 +268,9 @@ class Read(unittest.TestCase):
             self.assertEqual(i.size, (800, 600))
         huge = b"x\n-\n" + b"\n".join(b"1 %d image 9000 9000" % i for i in range(2))
         with mock.patch.object(read, "_run", return_value=huge):
+            self.assertIsNone(read.pdf_image("r.pdf"))
+        many = b"x\n-\n" + b"\n".join(b"1 %d image 6000 6000" % i for i in range(5))      # each one allowed, together too much
+        with mock.patch.object(read, "_run", return_value=many):
             self.assertIsNone(read.pdf_image("r.pdf"))
         with mock.patch.object(read, "_run", side_effect=RuntimeError()):
             self.assertIsNone(read.pdf_image("r.pdf"))

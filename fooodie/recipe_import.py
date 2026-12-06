@@ -9,11 +9,13 @@ import io
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import urllib.parse
 
 import ai
+import ingredients
 from i18n import _
 import runtime
 
@@ -28,9 +30,56 @@ except ImportError:
 
 # ---------------------------------------------------------------- pictures on the NAS if needed (setting nas_folder)
 def nas_images():
-    """Picture folder on the NAS or None (not set, or the share is not there right now)."""
+    """Picture folder on the NAS or None (not set, or the share is not there right now).
+    The share can be written by others: a folder that is a link (or points elsewhere) is not used."""
     n = (runtime.get("FOOODIE_NAS") or "").strip()
-    return os.path.join(n, "images") if n and os.path.isdir(n) else None
+    if not n or not os.path.isdir(n) or os.path.islink(n):
+        return None
+    d = os.path.join(n, "images")
+    if os.path.islink(d) or (os.path.exists(d) and os.path.realpath(d) != os.path.join(os.path.realpath(n), "images")):
+        return None
+    return d
+
+
+def regular_file(path):
+    """True only for a real file – never a link planted on the share (it could point at /data)."""
+    import stat
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_regular(path, limit=60 * 1024 * 1024):
+    """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
+    A link swapped in after regular_file() (another app on the share) is refused -> OSError."""
+    import stat
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+            raise OSError("not a regular picture file")
+        return f.read(limit + 1)[:limit]
+
+
+def write_safely(path, data):
+    """Write bytes without following a link at the target name: new file next to it, then rename over it."""
+    tmp = "%s.%d.%s.tmp" % (path, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
+    try:
+        os.remove(tmp) if os.path.lexists(tmp) else None
+    except OSError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)          # replaces a planted link itself, never its target
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def free_mb(path):
@@ -57,17 +106,20 @@ def write_folder():
 def image_find(name):
     """Find a picture file – first on the VM, then on the NAS. If it is nowhere: path on the VM."""
     for d in (IMAGES, nas_images()):
-        if d and os.path.exists(os.path.join(d, name)):
+        if d and regular_file(os.path.join(d, name)):
             return os.path.join(d, name)
     return os.path.join(IMAGES, name)
 
 
 def _save(in_, name, **kw):
     """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
+    import io
     target = write_folder()
-    in_.save(os.path.join(target, name), "JPEG", **kw)
+    b = io.BytesIO()
+    in_.save(b, "JPEG", **kw)
+    write_safely(os.path.join(target, name), b.getvalue())
     for d in (IMAGES, nas_images()):
-        if d and d != target and os.path.exists(os.path.join(d, name)):
+        if d and d != target and os.path.lexists(os.path.join(d, name)):
             try:
                 os.remove(os.path.join(d, name))
             except OSError:
@@ -84,7 +136,8 @@ def _text(x):
         return _text(x.get("text") or x.get("name") or "")
     if isinstance(x, list):
         return " ".join(_text(y) for y in x)
-    t = re.sub(r"<[^>]+>", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(x))))     # also &lt;img&gt; after decoding
+    # <[^<>]*> instead of <[^>]+>: linear even on "<<<<…" (otherwise quadratic, the whole process stops)
+    t = re.sub(r"<[^<>]*>", " ", html.unescape(re.sub(r"<[^<>]*>", " ", str(x)[:200000])))     # also &lt;img&gt; after decoding
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -108,7 +161,8 @@ def _search_recipe(o):
 
 
 def _step_pairs(x):
-    """recipeInstructions -> [(step text, picture URL or None)]"""
+    """recipeInstructions -> [(step text, picture URL or None)] – stored as the page has them; long steps are split
+    only when shown (ingredients.view_steps), so step pictures keep their steps"""
     if not x:
         return []
     if isinstance(x, str):
@@ -133,7 +187,7 @@ def _steps(x):
 
 def _text_with_wrap(s):
     s = re.sub(r"<\s*(br|/p|/li)\s*/?>", "\n", str(s), flags=re.I)
-    return html.unescape(re.sub(r"<[^>]+>", " ", s))
+    return html.unescape(re.sub(r"<[^<>]*>", " ", s))
 
 
 def _image_url(x):
@@ -535,7 +589,9 @@ def page_load(url, steps=None, still=False, only_page=False):
     except Exception:  # noqa: BLE001
         language = None
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
-                "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright")}
+                "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
+                # the Playwright driver (Node) must not look for optional modules in HOME – the browser could plant them there
+                "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
     with BROWSER:
         # our own script without a shell (S603); /tmp is only the working folder of the browser process (S108)
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],  # noqa: S603
@@ -688,16 +744,70 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             b.close()
 
 
-_SCRIPT_LD = re.compile(r"<script[^>]*type=[\"']?application/ld\+json[\"']?[^>]*>(.*?)</script>", re.S | re.I)
-_OG_IMAGE = re.compile(r"<meta[^>]+(?:property|name)=[\"']og:image[\"'][^>]*>", re.I)
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascii_lower(s):
+    """Lower case with the same length: str.lower() makes “İ” two characters, and offsets in the lowered text would
+    no longer fit the page (tag names are ASCII anyway)."""
+    return s.translate(_ASCII_LOWER)
+
+
+def tag_blocks(page, name, limit=50):
+    """[(opening tag, content)] of <name …>…</name> – a linear scan, also on broken pages (a lazy regex like
+    <script…>(.*?)</script> needs quadratic time on many unclosed tags)."""
+    low, res, pos, close = _ascii_lower(page), [], 0, "</" + name
+    opening = re.compile(r"<%s\b[^<>]*>" % name, re.I)
+    while len(res) < limit:
+        m = opening.search(page, pos)
+        if not m:
+            break
+        end = low.find(close, m.end())
+        if end < 0:
+            break
+        res.append((m.group(0), page[m.end():end]))
+        pos = end + len(close)
+    return res
+
+
+def ld_json_blocks(page, limit=50):
+    return [b for t, b in tag_blocks(page, "script", 400) if re.search(r"application/ld\+json", t, re.I)][:limit]
+
+
+def og_images(page):
+    return [m for m in re.findall(r"<meta\b[^<>]*>", page[:3000000], re.I)[:2000]
+            if re.search(r"(?:property|name)=[\"']og:image[\"']", m, re.I)]
+
+
+_SKIP_BLOCK = re.compile(r"<(script|style|noscript|template|svg)\b[^<>]*>", re.I)
+
+
+def _without_blocks(h):
+    """Drop script/style/… blocks – linear (an unclosed block cuts off the rest)."""
+    low, out, pos = _ascii_lower(h), [], 0
+    while True:
+        m = _SKIP_BLOCK.search(h, pos)
+        if not m:
+            out.append(h[pos:])
+            break
+        out.append(h[pos:m.start()])
+        out.append(" ")
+        end = low.find("</" + m.group(1).lower(), m.end())
+        if end < 0:
+            break
+        gt = h.find(">", end)
+        pos = gt + 1 if gt >= 0 else len(h)
+    return "".join(out)
+
+
 _CONTENT = re.compile(r"content=[\"']([^\"']+)[\"']", re.I)
 
 
 def _html_text(h):
     """Visible text of an HTML page (rough, for the AI): no scripts, styles or tags."""
-    h = re.sub(r"(?is)<(script|style|noscript|template|svg)[^>]*>.*?</\1>", " ", h)
+    h = _without_blocks(h)
     h = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", h)
-    t = html.unescape(re.sub(r"<[^>]+>", " ", h))
+    t = html.unescape(re.sub(r"<[^<>]*>", " ", h))
     return "\n".join(z for z in (re.sub(r"[ \t\xa0]+", " ", x).strip() for x in t.splitlines()) if z)
 
 
@@ -724,16 +834,16 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
         page = raw.decode(m.group(1) if m else "utf-8", "replace")
     except LookupError:
         page = raw.decode("utf-8", "replace")
-    t = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
-    title = html.unescape(t.group(1)).strip() if t else ""
+    t = tag_blocks(page, "title", 1)
+    title = html.unescape(t[0][1][:500]).strip() if t else ""
     text = _html_text(page)
     if any(w in (title + " " + text[:600]).lower() for w in LOCK):
         raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, copy '
                        'and paste it under “Paste text”.'))
     if not still:
         report(40, _('Reading recipe …'))
-    r = off_jsonld([b[:2000000] for b in _SCRIPT_LD.findall(page)[:50]])
-    og = [c.group(1) for c in (_CONTENT.search(x) for x in _OG_IMAGE.findall(page)) if c]
+    r = off_jsonld([b[:2000000] for b in ld_json_blocks(page)])
+    og = [c.group(1) for c in (_CONTENT.search(x) for x in og_images(page)) if c]
     image_url = (r or {}).get("image_url") or (html.unescape(og[0]) if og else None)
     if image_url:
         image_url = urllib.parse.urljoin(final, image_url)
@@ -801,6 +911,14 @@ def _off_source(r, text, title):
     return r, _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
 
 
+def title_clean(title):
+    """“Spritzgebäck | Chefkoch”, “Spritzgebäck / Rezept / Seite” -> “Spritzgebäck”: page and site names after “ | ” or “ / ”
+    (with spaces around – “1/2” or “Hack/Gemüse” stay). Only for new imports; saved titles are not touched."""
+    t = re.sub(r"\s+", " ", str(title or "")).strip()
+    first = re.split(r" [|/] ", t, maxsplit=1)[0].strip(" -–—·:")
+    return first if len(first) >= 3 else t
+
+
 def import_recipe(url):
     """-> dict(title, ingredients, steps, servings, minutes, source, image(bytes|None), hint)."""
     report(5, _('Loading page …') if runtime.integration() else _('Starting browser …'))
@@ -816,7 +934,6 @@ def import_recipe(url):
     r, hint2 = _off_source(r, s["text"], s["title"])
     hint = hint or hint2
     if h.get("ingredients"):      # recipe data know no subheadings – take them from the page
-        import ingredients
         r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
     # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None

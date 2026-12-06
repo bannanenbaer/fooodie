@@ -233,7 +233,8 @@ class Notify(Base):
 class Pictures(Base):
     def test_pdf_images_catch_up(self):
         rid = self.recipe()
-        pdf = os.path.join(self.tmp, "r.pdf")
+        os.makedirs(os.path.join(server.api.UPLOADS, "u1"), exist_ok=True)    # only files in the upload folder count (0.9.2)
+        pdf = os.path.join(server.api.UPLOADS, "u1", "r.pdf")
         open(pdf, "wb").write(b"%PDF-1.4")
         picture = os.path.join(self.tmp, "p.jpg")
         open(picture, "wb").write(jpeg())
@@ -332,7 +333,7 @@ class Start(Base):
         self.job(url="https://www.example.org/x", status="running")
         waiting = self.job(url="https://www.example.org/y")
         started = []
-        with mock.patch("threading.Thread") as th, mock.patch.object(server, "ThreadingHTTPServer") as srv, \
+        with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=True), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
                 mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "_imports") as q:

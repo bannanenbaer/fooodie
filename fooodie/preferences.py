@@ -88,6 +88,11 @@ def enter(who, kind, value):
     value = str(value or "").strip()[:60]
     if len(_norm(value)) < 3:
         raise ValueError(_('Please at least 3 letters (e.g. “nuts”, “coriander”).'))
+    mine = owned(who)
+    if any(e["kind"] == kind and _norm(e["value"]) == _norm(value) for e in mine):
+        return next(e["id"] for e in mine if e["kind"] == kind and _norm(e["value"]) == _norm(value))
+    if sum(1 for e in mine if e["kind"] == kind) >= MAX_PER_KIND:     # every plan view decrypts all entries
+        raise ValueError(_('At most %d entries per list.') % MAX_PER_KIND)
     vid = db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", who, kind,
                 _fernet().encrypt(value.encode()).decode(), time.time())
     return vid
@@ -96,6 +101,9 @@ def enter(who, kind, value):
 def delete(who, vid):
     _tables()
     db.run("DELETE FROM preferences WHERE id=? AND who=?", int(vid), who)
+
+
+MAX_PER_KIND = 100
 
 
 def owned(who):

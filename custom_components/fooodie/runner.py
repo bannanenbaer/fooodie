@@ -200,7 +200,7 @@ class Fooodie:
     # ------------------------------------------------------------------ API
     async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
                         language: str) -> tuple[int, Any, str]:
-        """One API request in the executor -> (status, body, kind): kind "json" (bytes), "file" or "image" (a path)."""
+        """One API request in the executor -> (status, body, kind): kind "json" or "image" (bytes), "file" (a path)."""
         if not self.ready.is_set():
             try:
                 await asyncio.wait_for(self.ready.wait(), 20)
@@ -220,7 +220,10 @@ class Fooodie:
         if isinstance(res, tuple) and res[0] == "file":
             return code, os.path.join(self.www, res[1]), "file"
         if isinstance(res, tuple) and res[0] == "image":
-            return code, res[1], "image"
+            try:          # read here without following a link (the share is writable by other apps)
+                return code, c.api.recipe_import.read_regular(res[1]), "image"
+            except OSError:
+                return 404, json.dumps({"error": "not found"}).encode(), "json"
         return code, json.dumps(res, ensure_ascii=False).encode(), "json"
 
     def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:

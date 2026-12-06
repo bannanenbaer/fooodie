@@ -358,8 +358,9 @@ class Http(unittest.TestCase):
             self.assertEqual(self.call("/about"), (200, {"version": "0.8.2", "ha_version": "2026.12.0"}))
 
     def test_expiry(self):
+        before = self.call("/status")[1]["recipes"]          # the class shares one database (other tests may run first)
         rid = recipe("Gulasch", ["500 g Gulasch"])
-        self.assertEqual(self.call("/status")[1]["recipes"], 1)
+        self.assertEqual(self.call("/status")[1]["recipes"], before + 1)
         code, v = self.call("/suggestion", {"who": B, "date": day_in(2), "recipe_id": rid})
         self.assertEqual(code, 200)
         self.assertEqual(self.call("/vote", {"who": "Kiosk", "suggestion_id": v["id"], "value": "yes"})[0], 400)

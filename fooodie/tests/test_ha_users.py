@@ -243,11 +243,18 @@ class VoiceRuns(Base):
                        "r1": {"context": {"id": "ctx-1"}, "trace": {}}}}
 
     def test_run_is_found_with_its_speaker(self):
+        ha_users._used_runs.clear()
+        self.addCleanup(ha_users._used_runs.clear)
         h = self.ha(ha_script(traces=self.TRACES), greeting=[frame({"type": "auth_required"})])
         with mock.patch.object(ha_users, "URL", h.url):
+            self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # started days ago: too old (F8)
+        h = self.ha(ha_script(traces=self.TRACES), greeting=[frame({"type": "auth_required"})])
+        with mock.patch.object(ha_users, "URL", h.url), mock.patch.object(ha_users, "_run_fresh", return_value=True):
             self.assertEqual(ha_users.run("auto1", "ctx-2"), {"user_id": "u1"})
+            self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # a run counts only once (F8)
             self.assertEqual(ha_users.run("auto1", "ctx-1"), {"user_id": None})
             self.assertIsNone(ha_users.run("auto1", "ctx-unknown"))
+        ha_users._used_runs.clear()
         self.assertIsNone(ha_users.run("auto1", ""))
         h2 = self.ha(ha_script(auth_ok=False), greeting=[frame({"type": "auth_required"})])
         with mock.patch.object(ha_users, "URL", h2.url):
@@ -256,6 +263,17 @@ class VoiceRuns(Base):
                      greeting=[frame({"type": "auth_required"})])
         with mock.patch.object(ha_users, "URL", h3.url), mock.patch("builtins.print"):
             self.assertIsNone(ha_users.run("auto1", "ctx-2"))
+
+
+class FreshRuns(unittest.TestCase):
+    def test_run_age(self):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc)
+        self.assertTrue(ha_users._run_fresh({"timestamp": {"start": now.isoformat()}}))
+        self.assertTrue(ha_users._run_fresh({"timestamp": {"start": now.replace(tzinfo=None).isoformat()}}))
+        self.assertFalse(ha_users._run_fresh({"timestamp": {"start": (now - dt.timedelta(minutes=5)).isoformat()}}))
+        self.assertFalse(ha_users._run_fresh({"timestamp": {"start": "rubbish"}}))
+        self.assertFalse(ha_users._run_fresh({}))
 
 
 if __name__ == "__main__":
