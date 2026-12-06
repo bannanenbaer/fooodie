@@ -161,11 +161,8 @@ def _search_recipe(o):
 
 
 def _step_pairs(x):
-    """recipeInstructions -> [(step text, picture URL or None)]; long steps split, the picture stays with the first part"""
-    return [(p, b if i == 0 else None) for t, b in _step_pairs_raw(x) for i, p in enumerate(ingredients.split_long(t) if t else [t])]
-
-
-def _step_pairs_raw(x):
+    """recipeInstructions -> [(step text, picture URL or None)] – stored as the page has them; long steps are split
+    only when shown (ingredients.view_steps), so step pictures keep their steps"""
     if not x:
         return []
     if isinstance(x, str):
@@ -173,14 +170,14 @@ def _step_pairs_raw(x):
         return [(re.sub(r"^\d+[.)]\s*", "", t), None) for t in parts]
     if isinstance(x, dict):
         if x.get("itemListElement"):
-            return _step_pairs_raw(x["itemListElement"])
+            return _step_pairs(x["itemListElement"])
         t = _text(x.get("text") or x.get("name"))
         return [(t, _image_url(x.get("image")))] if t else []
     res = []
     if not isinstance(x, list):
         return []                                  # numbers or other odd values from a page
     for y in x:
-        res += _step_pairs_raw(y)
+        res += _step_pairs(y)
     return res
 
 
@@ -931,7 +928,7 @@ def import_recipe(url):
     if not complete(r) and h.get("ingredients") and h.get("steps"):
         k = {"title": (r or {}).get("title") or h.get("title") or s["title"], "servings": (r or {}).get("servings"),
              "minutes": (r or {}).get("minutes"), "ingredients": [_text(z) for z in h["ingredients"] if _text(z)],
-             "steps": [p for x in steps_clean([_text(x) for x in h["steps"] if _text(x)]) for p in ingredients.split_long(x)]}
+             "steps": steps_clean([_text(x) for x in h["steps"] if _text(x)])}
         if complete(k) and len(k["ingredients"]) >= 3:
             r, hint = k, _('Ingredients and steps read directly from the page – please check briefly.')
     r, hint2 = _off_source(r, s["text"], s["title"])

@@ -4,7 +4,7 @@
 
 ## 0.9.2 – sécurité et finitions
 - **Important pour vos automatisations :** remplir la liste de courses et scanner des codes-barres demandent maintenant une clé API (en-tête `X-Api-Key`) – l'adresse de Home Assistant seule ne suffit plus. Créez sous ⚙ Réglages → Clés API une clé avec le nouveau droit **« Courses uniquement »** et voyez le README (« Vos propres automatisations »). Les cartes et la barre latérale fonctionnent comme avant.
-- **Clés d'appareil :** chaque navigateur ou app reçoit exactement une clé au nom de l'appareil (« Appareil : iPad (App) ») ; une clé valide est conservée ; ce n'est que si elle est perdue ou supprimée qu'une nouvelle confirmation la remplace. Les clés inutilisées expirent après 90 jours.
+- **Clés d'appareil :** chaque navigateur ou app reçoit exactement une clé au nom de l'appareil (« Appareil : iPad (App) ») ; une clé valide est conservée ; une clé supprimée dans Fooodie est remplacée à la confirmation suivante. Si le stockage du navigateur est vidé, l'appareil reçoit une nouvelle clé ; l'ancienne expire après 90 jours sans utilisation (ou supprime-la dans Clés API).
 - **Le mode cuisine** garde l'écran allumé même quand Home Assistant réorganise le tableau de bord (l'écran de l'iPad s'éteignait).
 - Les cartes ne reçoivent plus d'erreurs qui faisaient écrire les clés d'appareil dans le journal de Home Assistant ; les clés peuvent passer dans un en-tête (README).
 - De nombreuses corrections issues d'un test complet et d'un audit de sécurité : envois, images, imprimante, recherches et limites plus sûrs ; les ingrédients par étape ignorent les notes et les appareils déjà préparés ; conseils de la semaine plus clairs, réglages en quatre groupes, vignettes de recettes égales.

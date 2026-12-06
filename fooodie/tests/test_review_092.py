@@ -121,11 +121,34 @@ class LongSteps(unittest.TestCase):
         self.assertFalse(any(p.startswith("B. Rote") for p in parts))          # “z. B.” is no sentence end
         self.assertEqual(ingredients.split_long("Kurz rühren."), ["Kurz rühren."])
 
-    def test_picture_stays_with_the_first_part(self):
+    def test_import_stores_steps_as_the_page_has_them(self):
         import recipe_import
-        pairs = recipe_import._step_pairs([{"@type": "HowToStep", "text": self.STEP, "image": "https://x.example/1.jpg"}])
-        self.assertEqual(pairs[0][1], "https://x.example/1.jpg")
-        self.assertTrue(all(b is None for _, b in pairs[1:]))
+        pairs = recipe_import._step_pairs([{"@type": "HowToStep", "text": self.STEP, "image": "https://x.example/1.jpg"},
+                                           {"@type": "HowToStep", "text": "Servieren.", "image": "https://x.example/2.jpg"}])
+        self.assertEqual(pairs, [(self.STEP, "https://x.example/1.jpg"), ("Servieren.", "https://x.example/2.jpg")])
+
+    def test_tiny_last_part_goes_to_the_part_before(self):
+        a = "Das Fleisch " + "sehr " * 58 + "langsam anbraten."           # about 310 characters
+        self.assertEqual(ingredients.split_long(a + " Heiß servieren."), [a + " Heiß servieren."])
+        b, c = "Erst " + "x" * 230 + " rühren.", "Dann " + "y" * 230 + " rühren."
+        self.assertEqual(ingredients.split_long(b + " " + c + " Heiß servieren."), [b, c + " Heiß servieren."])
+
+    def test_two_letter_abbreviation_at_a_part_border(self):
+        head = "Das Gemüse " + "fein " * 46 + "schneiden,"                   # about 245 characters
+        t = head + " z. B. Rote Bete und Pastinaken. " + "Dann alles im Ofen bei 200 Grad etwa 40 Minuten garen und abschmecken."
+        parts = ingredients.split_long(t)
+        self.assertEqual(" ".join(parts), t)
+        self.assertTrue(any("z. B. Rote Bete" in p for p in parts))
+        self.assertFalse(any(p.startswith("B.") for p in parts))
+
+    def test_nothing_is_cut_off(self):
+        t = " ".join("Satz %d wird gerührt." % i for i in range(1500))        # far more than 20 000 characters
+        self.assertGreater(len(t), 25000)
+        self.assertEqual(" ".join(ingredients.split_long(t)), t)
+
+    def test_heading_is_no_listed_ingredient(self):
+        m = ingredients.step_mapping(["## Mehl-Mischung", "250 g Mehl", "100 g Butter"], ["Die Mehl-Mischung unter die Butter heben."])
+        self.assertEqual(m, [[2]])
 
 
 class ShownSteps(unittest.TestCase):

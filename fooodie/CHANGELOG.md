@@ -4,7 +4,7 @@
 
 ## 0.9.2 – security and polish
 - **Important for your own automations:** filling the shopping list and scanning barcodes now need an API key (header `X-Api-Key`) – the Home Assistant address alone is no proof any more. Create a key with the new right **“Shopping only”** under ⚙ Settings → API keys and see the README (“Your own automations”). Dashboard cards and the sidebar work as before.
-- **Device keys:** every browser or app gets exactly one key, named after the device (“Device: iPad (App)”); a valid key stays; only when it is lost or deleted does a new confirmation replace it. Unused device keys expire after 90 days.
+- **Device keys:** every browser or app gets exactly one key, named after the device (“Device: iPad (App)”); a valid key stays, a key deleted in Fooodie is replaced by the next confirmation. If the browser's storage is cleared, the device gets a new key; the old one expires after 90 days unused (or delete it under API keys).
 - **Cooking mode** keeps the screen on when Home Assistant rearranges the dashboard (the screen of iPads used to go dark).
 - Cards no longer get errors that make Home Assistant write device keys into its log; keys can travel in a header (README).
 - Many fixes from a complete test and a security review: safer uploads, pictures, printer, searches and limits; step ingredients ignore notes and finished mixtures; clearer week hints, settings in four groups, equal recipe tiles.

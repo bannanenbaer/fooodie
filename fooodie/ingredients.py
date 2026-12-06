@@ -840,18 +840,21 @@ _MIXTURE = re.compile(r"(?<![a-zäöüß-])[a-zäöüß]+(?:-[a-zäöüß]+)*-(?
 
 STEP_LONG = 320          # longer steps (“the whole recipe in step 1”) are split at sentence ends …
 STEP_PART = 250          # … into parts of about this length
-_ABBREVIATION = re.compile(r"(?:\b(?:z|u|d|o)\.\s?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|min|std|max|inkl|vgl|etc|bspw|usw|tl|el|gr|pkg|pck)\.)$", re.I)
+_JOIN = "⁠"          # word joiner: no whitespace, so “z. B.” is never cut between its two letters
+_TWO_LETTERS = re.compile(r"\b([zudo])\. ([a-zA-Z])\.")         # z. B., u. a., d. h., o. Ä.
+_ABBREVIATION = re.compile(r"(?:\b[zudo]\.⁠?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|min|std|max|inkl|vgl|etc|bspw|usw|tl|el|gr|pkg|pck)\.)$",
+                           re.I)
 
 
 def split_long(t):
-    """A very long step -> several steps of whole sentences (about STEP_PART characters each).
-    The one place for this: the import uses it, and every recipe is shown with it (view_steps) – stored steps stay."""
+    """A very long step -> several steps of whole sentences (about STEP_PART characters each), nothing left out.
+    The one place for this: every recipe is shown with it (view_steps) – the stored steps stay as they are."""
     if len(t) <= STEP_LONG:
         return [t]
     sentences = []
-    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", t[:20000]):
+    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
         if sentences and _ABBREVIATION.search(sentences[-1]):
-            sentences[-1] += " " + x          # “z. B. Rote Bete” is no sentence end
+            sentences[-1] += " " + x          # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
         else:
             sentences.append(x)
     parts = []
@@ -860,9 +863,10 @@ def split_long(t):
             parts[-1] += " " + x
         else:
             parts.append(x)
-    if len(parts) > 1 and len(parts[-1]) < 60:     # no tiny last step
-        parts[-2] += " " + parts.pop()
-    return parts
+    if len(parts) > 1 and len(parts[-1]) < 60:     # no tiny last step: it goes to the part before
+        last = parts.pop()
+        parts[-1] += " " + last
+    return [p.replace(_JOIN, " ") for p in parts]
 
 
 def view_steps(steps):
@@ -925,7 +929,7 @@ def step_mapping(ingredients_list, steps):
             remembered[w] = t
         return remembered[w]
 
-    listed = " ".join(str(z).lower()[:500] for z in ingredients_list)
+    listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
 
     def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
         return m.group(0) if m.group(0) in listed else " "
