@@ -834,7 +834,8 @@ _DESCRIBING = {"zimmerwarm", "zimmerwarme", "zimmertemperatur", "raumtemperatur"
 
 
 # hyphenated compounds that name a finished mixture, not the raw ingredient (“Mehl-Mischung”, “Butter-Zucker-Masse”)
-_MIXTURE = re.compile(r"[a-zäöüß]+(?:-[a-zäöüß]+)*-(?:masse|mischung|teig|creme)\b")
+# (only from the start of a word: without the lookbehind every letter of a long word is a new start – quadratic)
+_MIXTURE = re.compile(r"(?<![a-zäöüß-])[a-zäöüß]+(?:-[a-zäöüß]+)*-(?:masse|mischung|teig|creme)\b")
 
 
 def step_mapping(ingredients_list, steps):

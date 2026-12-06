@@ -78,6 +78,13 @@ class StepMapping(unittest.TestCase):
              "Gemeinsam mit 2 EL Milch rührst du die Mehl-Mischung unter die Butter-Zucker-Masse."]
         self.assertEqual(ingredients.step_mapping(z, s), [[], [0, 2, 4], [5], [1, 3, 6, 8], [7]])
 
+    def test_mixture_compounds_stay_fast(self):
+        """A crafted step (one 4000-letter word, endless hyphen chains) must not make the mixture regex quadratic."""
+        steps = ["x" * 3999 + "-", "a-" * 2000, "-".join(["butter"] * 570)] * 20
+        t = time.monotonic()
+        ingredients.step_mapping(["250 g Butter"] * 50, steps)
+        self.assertLess(time.monotonic() - t, 2)
+
     def test_comma_keeps_the_noun_after_an_adjective(self):
         self.assertEqual(ingredients.step_mapping(["50 g gemahlene, geschälte Mandeln"], ["Die Mandeln rösten."]), [[0]])
         self.assertEqual(ingredients.step_mapping(["250 g Butter, zimmerwarm"], ["Den Teig zimmerwarm ruhen lassen."]), [[]])
