@@ -131,20 +131,57 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+Les lignes `headers` (nouvelles en 0.9.2) transportent la clé d'appareil de la carte dans un en-tête. Dès que Fooodie l'y
+voit, la carte ne la met plus dans l'adresse ni dans les données. Sans elles tout fonctionne encore ; la clé passe simplement par l'ancien chemin.
 
 Jusqu'à la version 0.7.0, ces variables s'appelaient `pfad` et `daten`. La carte et l'assistant vocal envoient les deux
 noms, une ancienne configuration continue donc de fonctionner – mais passe à `path` et `data` quand tu y touches.
 
 Active ensuite **Réglages → Langue → Assistant vocal**. Fooodie crée lui-même l'automatisation « Fooodie – voice assistant »
 (phrases dans toutes ses langues) ; la désactiver la supprime.
+
+**Vos propres automatisations** (remplir la liste de courses, scanner un code-barres) ont besoin d'une clé API depuis 0.9.2 :
+l'adresse de HA seule ne prouve rien, d'autres apps du réseau de l'hôte la partagent. Créez sous ⚙ Réglages → Clés API une clé
+avec le droit **« Courses uniquement »** (elle peut remplir la liste de courses et scanner des codes-barres, rien d'autre),
+mettez-la dans `secrets.yaml` sous `fooodie_api_key` et donnez à vos automatisations leur propre commande REST (pas
+`fooodie_post`, que les cartes utilisent avec leur clé d'appareil) :
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+La clé va uniquement dans l'en-tête `X-Api-Key` – jamais dans l'adresse (`?key=…`) ni dans `data`.
+
+### Clés d'appareil des cartes du tableau de bord
+Chaque navigateur ou app qui affiche une carte Fooodie reçoit **une** clé après sa confirmation, visible sous ⚙ Réglages →
+Clés API comme « Appareil : iPad (App) » (ou avec le nom de l'option de carte `device_name`). Si le même appareil se confirme à
+nouveau, sa clé est remplacée au lieu d'en ajouter une. Les clés d'appareil inutilisées expirent d'elles-mêmes après 90 jours.
+
+Nettoyer à la main : une clé d'appareil « jamais » utilisée ou plus depuis des semaines appartient à un navigateur qui n'existe
+plus (stockage effacé, ancienne tablette). Supprimez-la – rien ne casse : un appareil qui existe encore se confirme simplement
+à nouveau à la prochaine ouverture de la carte (la personne doit être connectée à Home Assistant comme avant). Ne supprimez des
+clés de type « Courses uniquement », « Complète » ou « Lecture seule » que si vous savez qu'aucune automatisation ne les utilise.
 
 ## Installation via HACS (intégration)
 Pour **Home Assistant Container ou Core** (pas d'apps là-bas) – ou si tu préfères une intégration – Fooodie existe aussi en
@@ -230,6 +267,11 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
 - Le navigateur d'import des recettes ne peut pas atteindre les adresses du réseau local et ne reçoit aucun identifiant.
 - La barre latérale utilise Home Assistant Ingress ; l'utilisateur HA connecté est fourni par le Supervisor.
 - Le port direct est désactivé par défaut. Si tu l'actives, écrire nécessite une clé API (créée dans les réglages de l'app).
+- Lire les données de la famille via le port direct nécessite une clé API ou un appareil confirmé.
+- Remplir la liste de courses et scanner des codes-barres nécessitent une clé API ou un appareil confirmé, même depuis Home
+  Assistant lui-même.
+- Trop de clés inconnues depuis une adresse reçoivent une réponse 429 pendant dix minutes ; les clés d'appareil inutilisées
+  depuis 90 jours sont supprimées.
 - Les clés API et d'appareil sont stockées uniquement sous forme de hachages PBKDF2 avec un poivre commun à l'app
   (`/data/key_pepper`). Depuis 0.8.0, les clés API créées avec 0.7.0 ne sont plus valides et doivent être recréées ; les
   cartes du tableau de bord renouvellent elles-mêmes leur clé d'appareil.

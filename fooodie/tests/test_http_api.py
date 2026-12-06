@@ -249,10 +249,57 @@ class Device(Base):
         with mock.patch("ha_users.caller", return_value=B) as c:          # a nonce straight from the home network: ignored
             self.assertEqual(self.call("/api/device", {"nonce": nonce})[0], 400)
         c.assert_not_called()
+        # cards through rest_command get 200 with “failed”: Home Assistant logs the whole payload of every answer >= 400
         with mock.patch("ha_users.caller", return_value=None):
-            self.assertEqual(self.from_ha("/api/device", {"nonce": nonce})[0], 400)
-        self.assertEqual(self.from_ha("/api/device", {"ha_token": "a.b.c"})[0], 400)   # login tokens are not used anymore
+            code, v = self.from_ha("/api/device", {"nonce": nonce})
+        self.assertEqual((code, v["failed"]), (200, 400))
+        code, v = self.from_ha("/api/device", {"ha_token": "a.b.c"})                 # login tokens are not used anymore
+        self.assertEqual((code, v["failed"]), (200, 400))
         self.assertEqual(self.call("/api/device", {})[0], 400)
+
+    def confirm(self, who, **data):
+        with mock.patch("ha_users.caller", return_value=who):
+            return self.from_ha("/api/device", dict({"nonce": "fn_" + "Q" * 32}, **data), headers=data.pop("headers", None))
+
+    def test_one_device_one_key_with_its_name(self):
+        code, v = self.confirm(B, device="abc123", label="iPad (App)")
+        self.assertEqual(code, 200)
+        rows = db.all("SELECT name, device FROM api_keys WHERE who=?", B)
+        self.assertEqual([r["name"] for r in rows], ["Gerät: iPad (App)"])
+        self.assertTrue(rows[0]["device"] and "abc123" not in rows[0]["device"])     # only a hash of the id is stored
+        # same device, key lost (browser storage cleared): the new key replaces the old one, no orphan stays
+        code, v2 = self.confirm(B, device="abc123", label="iPad (App)")
+        self.assertNotEqual(v2["key"], v["key"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+        # same device with a valid key: it keeps it; a new name is taken over; odd characters are dropped
+        code, v3 = self.confirm(B, device="abc123", label="Küche <b>", old=v2["key"])
+        self.assertEqual(v3["key"], v2["key"])
+        self.assertEqual(db.one("SELECT name FROM api_keys WHERE who=?", B)["name"], "Gerät: Küche b")
+        # another device of the same person: a second key
+        self.confirm(B, device="zzz999", label="Handy")
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 2)
+
+    def test_key_in_the_header_not_in_address_or_payload(self):
+        code, v = self.confirm(B, device="hdr1")
+        key = v["key"]
+        self.assertFalse(v["key_header"])                    # old YAML: no header yet
+        # the card sends the key only in the header X-Fooodie-Key – it counts like the key in the payload
+        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+        self.assertEqual(code, 200)
+        self.assertTrue(s["key_header"])
+        code, v2 = self.confirm(B, device="hdr1", headers={"X-Fooodie-Key": key})
+        self.assertEqual((v2["key"], v2["key_header"]), (key, True))
+        # an invalid key in the header: 200 with “failed” for the card, and the answer repeats no key or nonce
+        with mock.patch("ha_users.caller", return_value=None):
+            code, bad = self.from_ha("/api/device", {"nonce": "fn_" + "W" * 32}, headers={"X-Fooodie-Key": "fp_wrong"})
+        self.assertEqual((code, bad["failed"]), (200, 400))
+        self.assertNotIn("fp_wrong", json.dumps(bad))
+        self.assertNotIn("W" * 32, json.dumps(bad))
+
+    def test_errors_stay_real_for_others(self):
+        # not a card (no key, nonce or card header): real status codes, e.g. for automations and the home network
+        self.assertEqual(self.from_ha("/api/device", {})[0], 400)
+        self.assertEqual(self.call("/api/device", {"nonce": "fn_" + "Z" * 32})[0], 400)
 
     def test_no_access_and_old_keys_pruned(self):
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
@@ -276,6 +323,20 @@ class Keys(Base):
         self.assertEqual(len(listed), 2)
         self.assertEqual(self.ingress(A, "/api/key/away", {"id": listed[0]["id"]})[1], {"ok": True})
         self.assertEqual(len(self.ingress(A, "/api/key")[1]["key"]), 1)
+
+    def test_shopping_only_key(self):
+        code, v = self.ingress(A, "/api/key", {"name": "Automation Einkauf", "permission": "shopping"})
+        self.assertEqual((code, v["permission"], v["as_person"]), (200, "shopping", A))
+        k = v["key"]
+        self.assertEqual(self.as_key(k, "/api/status")[0], 200)
+        # everything apart from filling the list and scanning is refused – reading the plan, voting, settings
+        for path, data in (("/api/plan", None), ("/api/ballot", {"suggestion_id": 1, "value": "yes"}),
+                           ("/api/settings", {"name": "x", "value": "y"}), ("/api/key", None)):
+            self.assertEqual(self.as_key(k, path, data)[0], 403, path)
+        # a key in the address is no key: refused before anything else
+        self.assertNotEqual(self.call("/api/shopping/fill?key=" + k, {"days": 3})[0], 200)
+        # unknown permissions become “read”
+        self.assertEqual(self.ingress(A, "/api/key", {"name": "x", "permission": "admin"})[1]["permission"], "read")
 
     def test_ha_unknown_admin_falls_back_to_app_admins(self):
         self.assertEqual(self.ingress(A, "/api/key", admin=None)[0], 200)
@@ -677,7 +738,7 @@ class Shopping(Base):
             self.assertEqual(self.call("/api/shopping/fill", {})[0], 400)             # no list set
             with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
                     mock.patch("ha.shopping_list_new", return_value={"items": ["Milch"], "days": [], "left_out": []}):
-                k = new_key(A, "full")
+                k = new_key(A, "shopping")
                 self.assertEqual(self.from_ha("/api/shopping/fill", {"days": 3})[0], 400)          # HA address alone: no (F21)
                 with mock.patch.object(self.server, "HA_CORE", LOCAL):
                     self.assertEqual(self.as_key(k, "/api/shopping/fill", {"days": 3})[1]["entries"], 1)   # automation with key
@@ -758,7 +819,7 @@ class Shopping(Base):
 class Scanner(Base):
     def test_barcode_and_names(self):
         self.assertEqual(self.from_ha("/api/shopping/barcode", {"code": "4006381333931"})[0], 400)   # no key (F21)
-        k = new_key(A, "full")
+        k = new_key(A, "shopping")          # the README key: “shopping only”
         self.assertEqual(self.as_key(k, "/api/shopping/barcode", {"code": "abc"})[0], 400)
         with mock.patch("scanner.detect", return_value={"ean": "4000000000000", "text": "Milch", "ingredient": "milch", "known": False}):
             v = self.as_key(k, "/api/shopping/barcode", {"code": "4006381333931", "source": "tablet"})[1]

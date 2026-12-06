@@ -76,6 +76,7 @@ SUPERVISOR = "172.30.32.2"       # Ingress requests come from here, with the log
 HA_CORE = "172.30.32.1"          # HA itself (rest_command of dashboard cards, automations) – other apps in the 172.30.x network are not
 _LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in memory at the same time
 _ANONYMOUS = threading.BoundedSemaphore(8)      # bodies of callers without key from outside HA at the same time (F22)
+SHOPPING_KEY_PATHS = {"/shopping/fill", "/shopping/barcode", "/shopping/descriptions", "/status"}   # key “shopping only”
 _PUBLIC_GET = re.compile(r"^(?:/api)?(?:|/index\.html|/card\.js|/status|/languages|/language/[a-z]{2,3}|/image/[\w.]+)$")   # F25
 _ha_names_cache = {"ts": 0.0, "names": (), "origins": ()}
 
@@ -220,6 +221,10 @@ class Handler(BaseHTTPRequestHandler):
         return next((a for a in sorted(_allowed_origins()) if a == o), None)
 
     def _json(self, o, code=200):
+        if code >= 400 and getattr(self, "_quiet", False) and isinstance(o, dict):
+            # a card through rest_command: Home Assistant writes the whole payload (device key, nonce) into its log for every
+            # answer >= 400 – the card gets 200 with the error and its code instead
+            o, code = dict(o, failed=code), 200
         b = json.dumps(o, ensure_ascii=False).encode()
         self._header(code, "application/json; charset=utf-8", len(b))
         self.wfile.write(b)
@@ -240,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
         i18n.apply(self.headers.get("X-Language") or q.get("lang") or (self.headers.get("Accept-Language") or "")[:2])
         data = {}
         ip = self.client_address[0]
+        header_key = (self.headers.get("X-Fooodie-Key") or "").strip()      # device key of a card, via the rest_command header
+        self._quiet = ip == HA_CORE and (bool(header_key) or "key" in q or bool(self.headers.get("X-Fooodie-Card")))
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
@@ -256,7 +263,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
-            if method == "POST" and k["permission"] not in ("full", "person"):
+            if k["permission"] == "shopping" and u.path.rstrip("/").removeprefix("/api") not in SHOPPING_KEY_PATHS:
+                return self._json({"error": _("This API key may only fill the shopping list and scan barcodes.")}, 403)
+            if method == "POST" and k["permission"] not in ("full", "person", "shopping"):
                 return self._json({"error": _('This API key may only read.')}, 403)
         local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
         if method == "POST":
@@ -296,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(data, str):          # rest_command sometimes sends JSON as text
                 data = json.loads(data or "{}")
             data = migrate.legacy_fields(data)
+            if ip == HA_CORE and isinstance(data, dict) and any(x in data for x in ("key", "nonce", "ha_token", "old")):
+                self._quiet = True              # a card (older cards send the key in the body)
         self._ingress_who = None
         self._ingress_id = None
         self._safe_who = None
@@ -306,11 +317,13 @@ class Handler(BaseHTTPRequestHandler):
             data["who"] = self._ingress_who          # in the sidebar only the real HA user counts
         if k:
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), k["id"])
-            data["who"] = k["who"] if k["permission"] in ("full", "person") else ""
+            data["who"] = k["who"] if k["permission"] in ("full", "person", "shopping") else ""
             self._read = k["permission"] == "read"
             q["who"] = data["who"]
             self._safe_who = data["who"] or None
-        pk = q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)   # device (card), also when reading
+        # device (card), also when reading: best in the header X-Fooodie-Key (rest_command), older cards in the query/body
+        pk = header_key or q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)
+        q.pop("key", None)
         if pk and not self._safe_who and not self._ingress_who:
             try:
                 d = keys.lookup(pk, ip)
@@ -332,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
             b = open(os.path.join(HERE, res[1]), "rb").read()
             self._header(200, res[2], len(b))
             return self.wfile.write(b)
+        if isinstance(res, dict) and u.path.rstrip("/") in ("/status", "/api/status", "/device", "/api/device"):
+            res = dict(res, key_header=bool(header_key and self._safe_who))      # the card may stop sending its key in the payload
         if isinstance(res, tuple) and res[0] == "image":
             try:
                 b = recipe_import.read_regular(res[1])      # no link swapped in after the check (F4)
@@ -371,16 +386,24 @@ class Handler(BaseHTTPRequestHandler):
             raise plan.Error(_("This device could not be confirmed – open “Fooodie” once in the sidebar."))
         if plan.access(person) == "none":
             raise plan.Error(_("No access to Fooodie – please ask an admin."))
-        old = str(d.get("old") or "").strip()
+        headers = getattr(self, "headers", None) or {}
+        old = str(headers.get("X-Fooodie-Key") or d.get("old") or "").strip()
+        device = keys.fast_hash("device:" + str(d.get("device") or "")[:64]) if d.get("device") else None
+        label = re.sub(r"[^\w .,()+/-]", "", str(d.get("label") or ""))[:40].strip() or _("Dashboard")
+        name = _("Device: %s") % label
         try:
             known = keys.lookup(old, self._ip()) if old else None
         except keys.Throttled:
             known = None
         if known and known["permission"] == "person" and known["who"] == person:
-            return {"key": old, "who": person}             # still valid
+            db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
+            return {"key": old, "who": person}             # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
-        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
-              _("Device (dashboard)"), keys.key_hash(raw), person, "person", time.time(), keys.fast_hash(raw))
+        if device:                     # the same device asks again (key lost or deleted): it replaces its old key
+            db.run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=?", person, device)
+            keys.forget()
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
+              name, keys.key_hash(raw), person, "person", time.time(), keys.fast_hash(raw), device)
         expire_device_keys()
         for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])
@@ -394,21 +417,31 @@ class Handler(BaseHTTPRequestHandler):
         api.configure_check(c)          # API keys: HA administrators only (F18)
         if p == "/key" and method == "POST":
             name = str(d.get("name") or "").strip()[:60]
-            permission = "full" if d.get("permission") == "full" else "read"
+            permission = d.get("permission") if d.get("permission") in ("full", "shopping") else "read"
             as_person = c.sidebar_who          # a key only acts as the person who creates it
             if not name:
                 raise plan.Error(_('Please give the key a name (what is it for?).'))
             if permission == "full":
                 plan.check_who(as_person)
+            keep = as_person if permission in ("full", "shopping") else ""
             raw = "fe_" + secrets.token_urlsafe(32)
             db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
-                  name, keys.key_hash(raw), as_person if permission == "full" else "", permission, time.time(), keys.fast_hash(raw))
-            return {"key": raw, "name": name, "permission": permission, "as_person": as_person if permission == "full" else None}
+                  name, keys.key_hash(raw), keep, permission, time.time(), keys.fast_hash(raw))
+            return {"key": raw, "name": name, "permission": permission, "as_person": keep or None}
         if p == "/key/away" and method == "POST":
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
             keys.forget()
             return {"ok": True}
         return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A client that hung up (closed page, rest_command timeout) is no error worth a traceback in the log."""
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
 
 
 def _assist_refresh():
@@ -453,7 +486,7 @@ def main():
     recipe_search.report = api._search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
+    Server(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
 
 
 if __name__ == "__main__":

@@ -131,20 +131,57 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+De regels `headers` (nieuw in 0.9.2) dragen de apparaatsleutel van de kaart in een header. Zodra Fooodie hem daar ziet,
+zet de kaart hem niet meer in het adres en de gegevens. Zonder deze regels werkt alles nog; de sleutel gaat dan gewoon de oude weg.
 
 Tot versie 0.7.0 heetten deze variabelen `pfad` en `daten`. De kaart en de spraakassistent sturen beide namen mee, dus een
 oudere configuratie blijft werken – maar stap over op `path` en `data` als je er toch mee bezig bent.
 
 Zet daarna **Instellingen → Taal → Spraakassistent** aan. Fooodie maakt zelf de automatisering „Fooodie – voice assistant”
 aan (zinnen in al zijn talen); uitzetten verwijdert haar weer.
+
+**Je eigen automatiseringen** (boodschappenlijst vullen, barcode scannen) hebben sinds 0.9.2 een API-sleutel nodig: het
+HA-adres alleen bewijst niets, andere apps in het hostnetwerk delen het. Maak onder ⚙ Instellingen → API-sleutels een sleutel met
+het recht **„Alleen boodschappen”** (hij mag de boodschappenlijst vullen en barcodes scannen, verder niets), zet hem in
+`secrets.yaml` als `fooodie_api_key` en geef je automatiseringen een eigen REST-commando (niet `fooodie_post`, dat de kaarten met
+hun apparaatsleutel gebruiken):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=…`) of in `data`.
+
+### Apparaatsleutels van de dashboardkaarten
+Elke browser of app die een Fooodie-kaart toont, krijgt na de bevestiging **één** sleutel, te zien onder ⚙ Instellingen →
+API-sleutels als „Apparaat: iPad (App)” (of met de naam uit de kaartoptie `device_name`). Bevestigt hetzelfde apparaat zich
+opnieuw, dan wordt zijn sleutel vervangen in plaats van er een bij te maken. Ongebruikte apparaatsleutels verlopen na 90 dagen vanzelf.
+
+Met de hand opruimen: een apparaatsleutel die „nooit” of al weken niet gebruikt is, hoort bij een browser die er niet meer is
+(opslag gewist, oude tablet). Verwijder hem – er gaat niets stuk: een apparaat dat nog bestaat, bevestigt zich de volgende keer
+dat de kaart opent gewoon opnieuw (de persoon moet zoals altijd in Home Assistant ingelogd zijn). Verwijder sleutels van het
+type „Alleen boodschappen”, „Volledig” of „Alleen lezen” alleen als je weet dat geen automatisering ze nog gebruikt.
 
 ## Installeren via HACS (integratie)
 Voor **Home Assistant Container of Core** (daar zijn geen apps) – of als je liever een integratie hebt – is Fooodie ook
@@ -227,6 +264,10 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
 - De zijbalk gebruikt Home Assistant Ingress; de aangemelde HA-gebruiker komt van de Supervisor.
 - De directe poort staat standaard uit. Zet je hem aan, dan is voor schrijven een API-sleutel nodig (aangemaakt in de
   instellingen van de app).
+- Familiegegevens lezen via de directe poort vereist een API-sleutel of een bevestigd apparaat.
+- De boodschappenlijst vullen en barcodes scannen vereisen een API-sleutel of een bevestigd apparaat, ook vanuit Home Assistant zelf.
+- Te veel onbekende sleutels vanaf één adres krijgen tien minuten lang 429; apparaatsleutels die 90 dagen niet gebruikt zijn,
+  worden verwijderd.
 - API- en apparaatsleutels worden alleen als PBKDF2-hashes opgeslagen, met een app-brede pepper (`/data/key_pepper`). Sinds
   0.8.0 zijn met 0.7.0 aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen
   hun apparaatsleutel zelf.

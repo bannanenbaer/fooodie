@@ -129,20 +129,57 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+Las líneas `headers` (nuevas en 0.9.2) llevan la clave de dispositivo de la tarjeta en una cabecera. En cuanto Fooodie la ve
+ahí, la tarjeta deja de ponerla en la dirección y en los datos. Sin ellas todo sigue funcionando; la clave solo viaja por el camino antiguo.
 
 Hasta la versión 0.7.0 estas variables se llamaban `pfad` y `daten`. La tarjeta y el asistente de voz envían ambos nombres,
 así que una configuración antigua sigue funcionando, pero cámbiala a `path` y `data` cuando la toques.
 
 Después activa **Ajustes → Idioma → Asistente de voz**. Fooodie crea por sí mismo la automatización «Fooodie – voice
 assistant» (frases en todos sus idiomas); al desactivarlo la vuelve a quitar.
+
+**Tus propias automatizaciones** (llenar la lista de la compra, escanear un código de barras) necesitan una clave API desde 0.9.2:
+la dirección de HA por sí sola no demuestra nada, otras apps de la red del host la comparten. Crea en ⚙ Ajustes → Claves API una
+clave con el permiso **«Solo compra»** (puede llenar la lista de la compra y escanear códigos de barras, nada más), ponla en
+`secrets.yaml` como `fooodie_api_key` y da a tus automatizaciones un comando REST propio (no `fooodie_post`, que las tarjetas
+usan con su clave de dispositivo):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`) ni en `data`.
+
+### Claves de dispositivo de las tarjetas del panel
+Cada navegador o app que muestra una tarjeta de Fooodie recibe **una** clave tras confirmarse, visible en ⚙ Ajustes → Claves API
+como «Dispositivo: iPad (App)» (o con el nombre de la opción de tarjeta `device_name`). Si el mismo dispositivo se confirma de
+nuevo, su clave se reemplaza en lugar de añadir otra. Las claves de dispositivo sin usar caducan solas a los 90 días.
+
+Limpieza a mano: una clave de dispositivo que «nunca» se usó o no se usa desde hace semanas pertenece a un navegador que ya no
+existe (almacenamiento borrado, tableta antigua). Bórrala allí, no se rompe nada: un dispositivo que sigue existiendo se
+confirma de nuevo la próxima vez que abre la tarjeta (la persona debe tener la sesión iniciada en Home Assistant, como siempre).
+Borra claves de tipo «Solo compra», «Completa» o «Solo lectura» solo si sabes que ninguna automatización las usa.
 
 ## Instalación con HACS (integración)
 Para **Home Assistant Container o Core** (allí no hay apps) – o si prefieres una integración – Fooodie también está disponible
@@ -224,6 +261,11 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
 - El navegador de importación de recetas no puede llegar a direcciones de la red local y no recibe credenciales.
 - La barra lateral usa Home Assistant Ingress; el usuario de HA con sesión iniciada se toma del Supervisor.
 - El puerto directo está desactivado por defecto. Si lo activas, escribir requiere una clave API (creada en los ajustes de la app).
+- Leer los datos de la familia por el puerto directo requiere una clave API o un dispositivo confirmado.
+- Llenar la lista de la compra y escanear códigos de barras requieren una clave API o un dispositivo confirmado, también desde
+  el propio Home Assistant.
+- Demasiadas claves desconocidas desde una dirección se responden con 429 durante diez minutos; las claves de dispositivo sin
+  usar durante 90 días se eliminan.
 - Las claves API y de dispositivo se guardan solo como hashes PBKDF2 con una pimienta común a toda la app
   (`/data/key_pepper`). Desde 0.8.0, las claves API creadas con 0.7.0 no son válidas y hay que volver a crearlas; las
   tarjetas del panel renuevan su clave de dispositivo por sí mismas.

@@ -333,7 +333,7 @@ class Start(Base):
         self.job(url="https://www.example.org/x", status="running")
         waiting = self.job(url="https://www.example.org/y")
         started = []
-        with mock.patch("threading.Thread") as th, mock.patch.object(server, "ThreadingHTTPServer") as srv, \
+        with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=True), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
                 mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "_imports") as q:

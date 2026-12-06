@@ -130,20 +130,57 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
+    headers:
+      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
+
+Le righe `headers` (nuove in 0.9.2) portano la chiave del dispositivo della scheda in un'intestazione. Appena Fooodie la vede
+lì, la scheda non la mette più nell'indirizzo né nei dati. Senza di esse tutto funziona ancora; la chiave viaggia solo per la vecchia strada.
 
 Fino alla versione 0.7.0 queste variabili si chiamavano `pfad` e `daten`. La scheda e l'assistente vocale inviano entrambi
 i nomi, quindi una configurazione più vecchia continua a funzionare – ma passa a `path` e `data` quando la modifichi.
 
 Poi attiva **Impostazioni → Lingua → Assistente vocale**. Fooodie crea da solo l'automazione «Fooodie – voice assistant»
 (frasi in tutte le sue lingue); disattivarlo la rimuove di nuovo.
+
+**Le tue automazioni** (riempire la lista della spesa, scansionare un codice a barre) richiedono una chiave API dalla 0.9.2:
+l'indirizzo di HA da solo non prova nulla, altre app della rete dell'host lo condividono. Crea in ⚙ Impostazioni → Chiavi API una
+chiave con il permesso **«Solo spesa»** (può riempire la lista della spesa e scansionare codici a barre, nient'altro), mettila in
+`secrets.yaml` come `fooodie_api_key` e dai alle tue automazioni un comando REST proprio (non `fooodie_post`, che le schede usano
+con la loro chiave del dispositivo):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
+La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`) né in `data`.
+
+### Chiavi dei dispositivi delle schede della dashboard
+Ogni browser o app che mostra una scheda Fooodie riceve **una** chiave dopo la conferma, visibile in ⚙ Impostazioni → Chiavi API
+come «Dispositivo: iPad (App)» (o con il nome dell'opzione della scheda `device_name`). Se lo stesso dispositivo si conferma di
+nuovo, la sua chiave viene sostituita invece di aggiungerne un'altra. Le chiavi dei dispositivi inutilizzate scadono da sole dopo 90 giorni.
+
+Pulizia a mano: una chiave del dispositivo «mai» usata o non usata da settimane appartiene a un browser che non esiste più
+(memoria cancellata, vecchio tablet). Eliminala: non si rompe nulla, un dispositivo che esiste ancora si conferma di nuovo alla
+prossima apertura della scheda (la persona deve aver effettuato l'accesso a Home Assistant come sempre). Elimina chiavi di tipo
+«Solo spesa», «Completa» o «Sola lettura» solo se sai che nessuna automazione le usa più.
 
 ## Installazione con HACS (integrazione)
 Per **Home Assistant Container o Core** (lì non ci sono app) – o se preferisci un'integrazione – Fooodie è disponibile anche
@@ -228,6 +265,11 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
 - La barra laterale usa Home Assistant Ingress; l'utente HA connesso viene preso dal Supervisor.
 - La porta diretta è disattivata per impostazione predefinita. Se la attivi, scrivere richiede una chiave API (creata nelle
   impostazioni dell'app).
+- Leggere i dati della famiglia dalla porta diretta richiede una chiave API o un dispositivo confermato.
+- Riempire la lista della spesa e scansionare codici a barre richiedono una chiave API o un dispositivo confermato, anche da
+  Home Assistant stesso.
+- Troppe chiavi sconosciute da un indirizzo ricevono 429 per dieci minuti; le chiavi dei dispositivi inutilizzate per 90 giorni
+  vengono rimosse.
 - Le chiavi API e dei dispositivi sono salvate solo come hash PBKDF2 con un pepe comune all'app (`/data/key_pepper`).
   Dalla 0.8.0 le chiavi API create con la 0.7.0 non sono valide e vanno ricreate; le schede della dashboard rinnovano da sole
   la chiave del dispositivo.

@@ -289,8 +289,20 @@ def _rewrite_json(path, convert):
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(new, f, ensure_ascii=False, indent=1, sort_keys=True)
-        os.replace(tmp, path)
+        _replace(tmp, path)
         _log("%s converted" % path)
+
+
+def _replace(tmp, path, tries=5):
+    """os.replace – on Windows a just written file can be held open for a moment (virus scanner): then try again."""
+    import time
+    for i in range(tries):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.1 * (i + 1))
 
 
 def files(data=None):

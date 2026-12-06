@@ -10,6 +10,7 @@ import os
 import socket
 import struct
 import sys
+import shutil
 import tempfile
 import threading
 import unittest
@@ -124,10 +125,15 @@ class ForeignLines(unittest.TestCase):
 class Translation(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
-        translation.FOLDER = self.folder
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.addCleanup(setattr, translation, "FOLDER", translation.FOLDER)   # the test French must not stay for the
+        translation.FOLDER = self.folder                                     # next tests (they expect the shipped one)
         self._with_ = translation.WITH
         translation.WITH = tempfile.mkdtemp()               # without built-in languages
+        self.addCleanup(shutil.rmtree, translation.WITH, True)
         self.addCleanup(setattr, translation, "WITH", self._with_)
+        self.addCleanup(translation._cache.clear)
+        self.addCleanup(translation._state.clear)
         translation._cache.clear()
         translation._state.clear()
 

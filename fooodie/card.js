@@ -441,6 +441,7 @@ const FOOODIE_DE = {
 "🤖 Suggestion for {0}: {1}": "🤖 Vorschlag für {0}: {1}",
 "🥜 My allergies & preferences": "🥜 Meine Allergien & Vorlieben"
 };
+Object.assign(FOOODIE_DE, {"“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.": "„Nur Einkauf“ darf nur die Einkaufsliste füllen und Strichcodes scannen – der richtige für Automationen. Einen Schlüssel nie in eine Adresse oder in die Daten schreiben.", "full, as {0}": "voll, als {0}", "shopping only, as {0}": "nur Einkauf, als {0}", "device of {0}": "Gerät von {0}", "Shopping only": "Nur Einkauf"});
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
@@ -615,7 +616,13 @@ class AppleFooodieCard extends HTMLElement {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     if (this._ro) this._ro.observe(this);
   }
-  disconnectedCallback() { clearInterval(this._clock); if (this._ro) this._ro.disconnect(); this._cookCleanup?.(); this._awakeOff(); }
+  disconnectedCallback() {
+    clearInterval(this._clock); if (this._ro) this._ro.disconnect();
+    // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
+    // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
+    clearTimeout(this._goneTimer);
+    this._goneTimer = setTimeout(() => { if (!this.isConnected) { this._cookCleanup?.(); this._awakeOff(); } }, 3000);
+  }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
     if (wide !== this._wide) { this._wide = wide; this._render(); }
@@ -709,17 +716,51 @@ class AppleFooodieCard extends HTMLElement {
       if (!r.ok) throw new Error((content && content.error) || T`App not responding (${r.status})`);
       return content;
     }
-    const url = post ? path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE : this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE);
-    const body = { who: this._who, key: this._personKey(), ...data };
+    // The device key goes as the rest_command variable “key” into the header X-Fooodie-Key (README YAML). Once Fooodie
+    // reports that it arrives there (key_header), it no longer goes into the address or the payload.
+    const inHeader = this._keyHeader();
+    const url = post || inHeader ? path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE : this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE);
+    const body = inHeader ? { who: this._who, ...data } : { who: this._who, key: this._personKey(), ...data };
+    const key = this._personKey() || "";
     // path/data are the variables of the rest_command YAML; pfad/daten are the names used up to 0.7.0 (old YAML keeps working)
-    const sd = post ? { path: url, data: body, pfad: url, daten: body } : { path: url, pfad: url };
+    const sd = post ? { path: url, data: body, pfad: url, daten: body, key } : { path: url, pfad: url, key };
     const r = await this._h.callWS({ type: "call_service", domain: "rest_command", service: post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get"),
       service_data: sd, return_response: true });
     const a = (r && r.response) || {};
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
+    // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
+    if (content && typeof content === "object" && content.failed) throw new Error(content.error || T`App not responding (${content.failed})`);
+    if (content && typeof content === "object" && "key_header" in content) this._keyHeader(!!content.key_header);
     return content;
+  }
+  _keyHeader(v) {           // does the rest_command YAML put the key into the header? (remembered per browser)
+    try {
+      if (v === undefined) return localStorage.getItem("fooodie_key_header") === "1";
+      if (v) localStorage.setItem("fooodie_key_header", "1"); else localStorage.removeItem("fooodie_key_header");
+    } catch (e) { /* no storage */ }
+    return !!v;
+  }
+  _deviceId() {             // a random id of this browser: one device keeps one key, a new confirmation replaces it
+    try {
+      let id = localStorage.getItem("fooodie_device");
+      if (!id) {
+        const b = new Uint8Array(12); crypto.getRandomValues(b);
+        id = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("fooodie_device", id);
+      }
+      return id;
+    } catch (e) { return undefined; }
+  }
+  _deviceLabel() {          // “Device: iPad (Safari)” in the key list – or the name from the card setting device_name
+    if (this._c.device_name) return String(this._c.device_name).slice(0, 40);
+    const ua = navigator.userAgent || "";
+    const os = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(ua) ? "iPhone"
+      : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+    const app = /Home ?Assistant/i.test(ua) ? "App" : /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox"
+      : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+    return os && app ? `${os} (${app})` : os || app || "";
   }
   // Dashboard cards: this device belongs to this person (the sidebar gets the key, where HA says for sure who you are)
   _withKey(path) {          // reading via rest_command (GET): send the device key (for "registered only")
@@ -743,7 +784,7 @@ class AppleFooodieCard extends HTMLElement {
     this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
       const old = this._personKey() || "";
-      const data = { old };
+      const data = { old: this._keyHeader() ? "" : old, device: this._deviceId(), label: this._deviceLabel() };
       if (!this._c.direct) {
         // Dashboard card: a one-time random value goes along with the service call; Home Assistant records who made the call,
         // and Fooodie reads that from Home Assistant itself. The HA login token never leaves the browser.
@@ -1923,10 +1964,12 @@ class AppleFooodieCard extends HTMLElement {
     this._awake = true;
     const grab = async () => {
       if (!this._awake || document.visibilityState !== "visible") return;
+      // iPad/iPhone: in the HA app (web view) the lock often reports success but does not hold – there the video always runs too
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       try {
         if (navigator.wakeLock) {
           if (!this._lock || this._lock.released) this._lock = await navigator.wakeLock.request("screen");
-          return;
+          if (!ios) return;
         }
       } catch (x) { /* refused -> fallback */ }
       if (!this._awakeVideo) {
@@ -4276,7 +4319,8 @@ AppleFooodieCard.prototype._filterTags = function (r) {
 AppleFooodieCard.prototype._f_key = async function () {
   const f = this._window(T("API keys"));
   f.append(this._el("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
-    + T("to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.")));
+    + T("to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.")
+    + " " + T("“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.")));
   const items = this._el("div", "list"); f.append(items);
   const fresh = this._el("div", "key-new");
   f.append(this._el("h4", null, T("New key")), fresh);
@@ -4288,7 +4332,8 @@ AppleFooodieCard.prototype._f_key = async function () {
       const tx = this._el("div", "text");
       const when = (t) => (t ? new Date(t * 1000).toLocaleDateString(fooodieLocale()) : "never");
       tx.append(this._el("div", "v-name", k.name), this._el("div", "meta",
-        T`${k.permission === "full" ? "voll, als " + this._before(k.who) : T("read only")} · created ${when(k.created)} · last used ${when(k.last_used)}`));
+        T`${k.permission === "full" ? T`full, as ${this._before(k.who)}` : k.permission === "shopping" ? T`shopping only, as ${this._before(k.who)}`
+          : k.permission === "person" ? T`device of ${this._before(k.who)}` : T("read only")} · created ${when(k.created)} · last used ${when(k.last_used)}`));
       z.append(tx, this._button(T("Delete"), async () => {
         if (!confirm(T`Delete key “${k.name}”? Whatever uses it will lose access.`)) return;
         if (await this._run(() => this._api("key/away", { id: k.id }), false)) load().catch(() => {});
@@ -4299,7 +4344,7 @@ AppleFooodieCard.prototype._f_key = async function () {
   };
   const name = this._el("input", "input"); name.placeholder = T("What for? e.g. “iPhone shortcut Alex”");
   let permission = "read";
-  const kind = this._segment([["read", T("Read only")], ["full", T("Full")]], permission, (w) => { permission = w; });
+  const kind = this._segment([["read", T("Read only")], ["shopping", T("Shopping only")], ["full", T("Full")]], permission, (w) => { permission = w; });
   const asPerson = this._segment(this._plan.voters.map((w) => [w, this._before(w)]), this._who, () => {}); asPerson.hidden = true;
   const off = this._el("div");
   fresh.append(name, kind, asPerson, this._button(T("Create key"), async () => {
