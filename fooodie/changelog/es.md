@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2 – seguridad y pulido
+- **Importante para tus automatizaciones:** llenar la lista de la compra y escanear códigos de barras requieren ahora una clave API (cabecera `X-Api-Key`); la dirección de Home Assistant sola ya no basta. Crea en ⚙ Ajustes → Claves API una clave con el nuevo permiso **«Solo compra»** y consulta el README («Tus propias automatizaciones»). Las tarjetas del panel y la barra lateral funcionan como antes.
+- **Claves de dispositivo:** cada navegador o app recibe exactamente una clave con el nombre del dispositivo («Dispositivo: iPad (App)»); confirmar de nuevo la reemplaza. Las claves sin usar caducan a los 90 días.
+- **El modo cocina** mantiene la pantalla encendida aunque Home Assistant reordene el panel (en el iPad se apagaba).
+- Las tarjetas ya no reciben errores que hacían que Home Assistant escribiera claves de dispositivo en su registro; las claves pueden ir en una cabecera (README).
+- Muchas correcciones de una prueba completa y una revisión de seguridad: subidas, imágenes, impresora, búsquedas y límites más seguros; los ingredientes por paso ignoran notas y masas ya hechas; avisos semanales más claros, ajustes en cuatro grupos, fichas de recetas iguales.
+
 ## 0.9.1 – imprime tú mismo la lista de la compra
 - **Impresora de red:** Fooodie imprime la lista de la compra por sí mismo, sin script de Home Assistant. En la configuración (🛒 Lista de la compra), «🔎 Buscar impresora» busca en la red de casa, o escribes la dirección IP de la impresora; «Imprimir una página de prueba» lo comprueba. Funciona con impresoras AirPrint/IPP (PDF) y con impresoras en el puerto 9100 (PostScript).
 - El botón 🖨 Imprimir usa la impresora si hay una configurada; si no, el script de impresión como antes.
