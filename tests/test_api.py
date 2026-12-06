@@ -8,7 +8,6 @@ the static panel and card."""
 from __future__ import annotations
 
 import asyncio
-
 import io
 import json
 import os
@@ -157,17 +156,23 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
         assert (await c.post("/api/fooodie/import", json={"url": "https://x.example/r"})).status != 503
     finally:
         views._LARGE.discard(hass_admin_user.id)
-    # another user's stalled upload does not block this user (F38); only when all slots are taken
+    # another user's stalled upload does not block this user (F38); only when all slots are taken.
+    # Real bodies of the declared size, read by the real _read.
+    large = b"{}" + b" " * (5 * 1024 * 1024)                # above MAX_BODY: needs a slot, still valid JSON
     views._LARGE.add("someone-else")
     try:
-        with patch.object(views, "_read", side_effect=lambda *a: asyncio.sleep(0, b"{}")):
-            assert (await c.post("/api/fooodie/import", data=b"{}", headers=big)).status != 503
+        assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status != 503
+        assert not views._LARGE - {"someone-else"}           # the slot is given back after reading
         views._LARGE.update({"b", "c"})
-        assert (await c.post("/api/fooodie/import", data=b"{}", headers=big)).status == 503
+        assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status == 503
     finally:
         views._LARGE.clear()
-    with patch.object(views, "READ_TIME", 0.01), patch.object(views, "_read", side_effect=lambda *a: asyncio.sleep(1)):
-        r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(8 * 1024 * 1024)})
+
+    async def stalled(*_a):                                 # a real coroutine function: patch.object would make
+        await asyncio.sleep(1)                                # an AsyncMock that returns the lambda's coroutine unawaited
+
+    with patch.object(views, "READ_TIME", 0.01), patch.object(views, "_read", new=stalled):
+        r = await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})
         assert r.status == 408
     assert not views._LARGE
     r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(80 * 1024 * 1024)})
