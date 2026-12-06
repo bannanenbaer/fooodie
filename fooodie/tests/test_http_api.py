@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from unittest import mock
 
@@ -676,9 +677,13 @@ class Shopping(Base):
             self.assertEqual(self.call("/api/shopping/fill", {})[0], 400)             # no list set
             with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), \
                     mock.patch("ha.shopping_list_new", return_value={"items": ["Milch"], "days": [], "left_out": []}):
-                self.assertEqual(self.from_ha("/api/shopping/fill", {"days": 3})[1]["entries"], 1)
-                self.assertEqual(self.call("/api/shopping/fill", {"only_sort": True, "new": True})[0], 200)
-                self.assertEqual(self.call("/api/shopping/fill", {"days_choice": "x"})[0], 400)
+                k = new_key(A, "full")
+                self.assertEqual(self.from_ha("/api/shopping/fill", {"days": 3})[0], 400)          # HA address alone: no (F21)
+                with mock.patch.object(self.server, "HA_CORE", LOCAL):
+                    self.assertEqual(self.as_key(k, "/api/shopping/fill", {"days": 3})[1]["entries"], 1)   # automation with key
+                self.assertEqual(self.as_key(k, "/api/shopping/fill", {"only_sort": True, "new": True})[0], 200)
+                self.assertEqual(self.as_device(A, "/api/shopping/fill", {"only_sort": True})[0], 200)
+                self.assertEqual(self.as_key(k, "/api/shopping/fill", {"days_choice": "x"})[0], 400)
 
     def test_shopping_compute_and_preview(self):
         rid = self.recipe("Dal", ["200 g Linsen"])
@@ -735,31 +740,39 @@ class Shopping(Base):
             mock.patch("ha.host_addresses", return_value=["192.168.1.10/24"]),
         ):
             self.assertEqual(self.ingress(A, "/api/printer/find", {})[1]["printers"][0]["name"], "HP")
-            self.assertEqual(self.ingress(B, "/api/printer/find", {})[0], 400)      # only admins
+            self.assertEqual(self.ingress(B, "/api/printer/find", {}, admin=False)[0], 400)      # only HA admins (F33)
+            self.assertEqual(self.ingress(A, "/api/printer/find", {}, admin=False)[0], 400)      # a Fooodie admin is not enough
             self.assertEqual(self.as_device(A, "/api/printer/find", {})[0], 400)    # only in the sidebar
         self.assertEqual(self.ingress(A, "/api/printer/test", {})[0], 400)         # no printer set
         with mock.patch("printer.print_list", side_effect=__import__("printer").Error("down")):
             r = self.ingress(A, "/api/printer/test", {"address": "192.168.1.20"})
         self.assertEqual(r[0], 400)
         self.assertIn("down", r[1]["error"])
+        import printer
+        self.assertRaises(printer.Error, printer.parse, "192.168.1.20:22")      # only printer ports (F33)
+        self.assertRaises(printer.Error, printer.parse, "nas.local:8123")
+        self.assertEqual(printer.parse("192.168.1.20:9100")[1], 9100)
+        self.assertEqual(printer.parse("ipp://drucker.local:631/ipp/print")[1:], (631, "/ipp/print"))
 
 
 class Scanner(Base):
     def test_barcode_and_names(self):
-        self.assertEqual(self.call("/api/shopping/barcode", {"code": "abc"})[0], 400)
+        self.assertEqual(self.from_ha("/api/shopping/barcode", {"code": "4006381333931"})[0], 400)   # no key (F21)
+        k = new_key(A, "full")
+        self.assertEqual(self.as_key(k, "/api/shopping/barcode", {"code": "abc"})[0], 400)
         with mock.patch("scanner.detect", return_value={"ean": "4000000000000", "text": "Milch", "ingredient": "milch", "known": False}):
-            v = self.from_ha("/api/shopping/barcode", {"code": "4006381333931", "source": "tablet"})[1]
+            v = self.as_key(k, "/api/shopping/barcode", {"code": "4006381333931", "source": "tablet"})[1]
             self.assertFalse(v["on_list"])
             self.assertIn("Milch", v["message"])
-            self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333931"})[1]["duplicate"])
+            self.assertTrue(self.as_key(k, "/api/shopping/barcode", {"code": "4006381333931"})[1]["duplicate"])
         with mock.patch("scanner.detect", return_value={"ean": "x", "text": "Butter", "ingredient": "butter", "known": True}), \
                 mock.patch("scanner.duplicate", return_value=False), mock.patch("ha.available", return_value=True), \
                 mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.call_service") as cs, \
                 mock.patch.object(self.server.api, "_open_shopping_list", return_value=[]), mock.patch.object(self.server.api, "_resort"):
-            self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["on_list"])
+            self.assertTrue(self.as_key(k, "/api/shopping/barcode", {"code": "4006381333948"})[1]["on_list"])
             self.assertEqual(cs.call_args[0][:2], ("todo", "add_item"))
             with mock.patch.object(self.server.api, "_open_shopping_list", return_value=["Butter"]):
-                self.assertTrue(self.call("/api/shopping/barcode", {"code": "4006381333948"})[1]["already_on_it"])
+                self.assertTrue(self.as_key(k, "/api/shopping/barcode", {"code": "4006381333948"})[1]["already_on_it"])
         self.assertIn("unknown", self.call("/api/products/unknown")[1])
         with mock.patch("scanner.set_name", side_effect=ValueError("no")):
             self.assertEqual(self.as_device(A, "/api/products/unknown", {"ean": "1", "name": "x"})[0], 400)
@@ -850,6 +863,13 @@ class Triage092(Base):
             self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong%040d" % i})[0], 401)
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong_again" + "z" * 30})[0], 429)
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)      # a known key still works
+
+    def test_f40_own_stars_only_for_a_verified_person(self):
+        with mock.patch("preferences.my_at", return_value={"1": 5}):
+            p = self.from_ha("/api/plan?days=2&who=" + urllib.parse.quote(A))[1]                     # name only sent along
+            self.assertFalse(any("my_stars" in t for t in p["days"]))
+            p = self.as_device(A, "/api/plan?days=2")[1]                          # confirmed device
+            self.assertTrue(any(t.get("my_stars") == {"1": 5} for t in p["days"]))
 
     def test_new_keys_have_the_fast_hash(self):
         with mock.patch("ha_users.is_ha_admin", return_value=True):

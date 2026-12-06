@@ -140,6 +140,23 @@ older configuration keeps working – but please switch to `path` and `data` whe
 Then switch on **Settings → Language → Voice assistant**. Fooodie creates the automation “Fooodie – voice assistant” itself
 (sentences in all its languages); switching it off removes it again.
 
+**Your own automations** (fill the shopping list, scan a barcode) need an API key since 0.9.2 – the HA address alone is no
+proof, other apps in the host network share it. Create a key with the right “full” under ⚙ Settings → API keys, put it into
+`secrets.yaml` as `fooodie_api_key` and give your automations a REST command of their own (not `fooodie_post`, which the
+cards use with their device key):
+
+```yaml
+rest_command:
+  fooodie_automation:
+    url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
+    method: post
+    headers:
+      X-Api-Key: !secret fooodie_api_key
+    content_type: "application/json; charset=utf-8"
+    payload: "{{ (data | default({})) | to_json }}"
+    timeout: 60
+```
+
 ## Installation via HACS (integration)
 For **Home Assistant Container or Core** (no apps there) – or if you prefer an integration – Fooodie is also available as
 a custom integration through [HACS](https://hacs.xyz). Read [App or integration?](#app-or-integration) first.
@@ -215,7 +232,10 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   ```
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
-- The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings).
+- The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings), and
+  reading family data requires an API key or a confirmed device.
+- Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
+- Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
 - API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
   created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
 - Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.

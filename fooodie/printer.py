@@ -35,8 +35,8 @@ def parse(address):
     if not m or not _HOST.match(m.group(1)):
         raise Error("invalid printer address")
     port = int(m.group(2)) if m.group(2) else None
-    if port is not None and not 0 < port < 65536:
-        raise Error("invalid printer address")
+    if port is not None and port not in (IPP_PORT, RAW_PORT):        # only printer ports – no probe of other services (F33)
+        raise Error("only the printer ports 631 and 9100 are allowed")
     return m.group(1), port, m.group(3)
 
 

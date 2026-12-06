@@ -1237,5 +1237,6 @@
 "At most %d entries per list.": "Como mucho %d entradas por lista.",
 "Too many invalid keys – please wait a few minutes.": "Demasiadas claves no válidas: espera unos minutos.",
 "Too many requests at once – please try again in a moment.": "Demasiadas solicitudes a la vez: inténtalo de nuevo en un momento.",
-"Reading from the home network only with an API key or a confirmed device.": "Lectura desde la red doméstica solo con clave API o un dispositivo confirmado."
+"Reading from the home network only with an API key or a confirmed device.": "Lectura desde la red doméstica solo con clave API o un dispositivo confirmado.",
+"Only with an API key (header X-Api-Key) or from a confirmed device.": "Solo con clave API (cabecera X-Api-Key) o desde un dispositivo confirmado."
 }

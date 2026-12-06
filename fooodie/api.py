@@ -933,6 +933,10 @@ def _route(c, method, p, q, d, own=None):
         if p not in FREE:
             plan.check_who(safe)
     elif method == "POST" and p in SYSTEM and not safe:
+        # filling the list and scanning change family data: an automation sends an API key (header X-Api-Key) – the HA
+        # address alone proves nothing, other apps in the host network share it (F21). The voice assistant proves its run.
+        if p != "/assist":
+            raise plan.Error(_("Only with an API key (header X-Api-Key) or from a confirmed device."))
         d["who"] = who = ""            # only sent along: does not count
     if own:
         res = own(c, method, p, q, d)
@@ -975,7 +979,8 @@ def _route(c, method, p, q, d, own=None):
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
     if p == "/plan":
-        return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), who)
+        # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
+        return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
     if p == "/recipes":
         return {"recipes": recipes(d.get("search") or q.get("search", ""), d.get("status") or q.get("status", "ok,uebernahme,import_fehler,ohne_quelle"))}
     # ---- ratings, preferences (allergies, dislikes), duplicate recipes
@@ -1366,10 +1371,10 @@ def _route(c, method, p, q, d, own=None):
         return shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
                                new=bool(d.get("new")))
     if p == "/printer/find" and method == "POST":
-        plan.check_admin(c.sidebar_who or "")
+        configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}
     if p == "/printer/test" and method == "POST":
-        plan.check_admin(c.sidebar_who or "")
+        configure_check(c)
         address = str(d.get("address") or "").strip() or (runtime.get("FOOODIE_PRINTER") or "").strip()
         if not address:
             raise plan.Error(_("No printer set."))

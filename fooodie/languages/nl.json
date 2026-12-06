@@ -1237,5 +1237,6 @@
 "At most %d entries per list.": "Hoogstens %d items per lijst.",
 "Too many invalid keys – please wait a few minutes.": "Te veel ongeldige sleutels – wacht een paar minuten.",
 "Too many requests at once – please try again in a moment.": "Te veel verzoeken tegelijk – probeer het zo opnieuw.",
-"Reading from the home network only with an API key or a confirmed device.": "Lezen vanuit het thuisnetwerk alleen met API-sleutel of bevestigd apparaat."
+"Reading from the home network only with an API key or a confirmed device.": "Lezen vanuit het thuisnetwerk alleen met API-sleutel of bevestigd apparaat.",
+"Only with an API key (header X-Api-Key) or from a confirmed device.": "Alleen met API-sleutel (header X-Api-Key) of vanaf een bevestigd apparaat."
 }

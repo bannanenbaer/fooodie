@@ -105,9 +105,14 @@ class Identity(unittest.TestCase):
         self.h._api("POST", "/remember", {}, {"name": "language", "value": "fr"})
         self.assertEqual(self.h._api("GET", "/remember", {}, {})["language"], "fr")
 
-    def test_automation_shopping_list_without_person(self):
+    def test_automation_shopping_list_needs_a_key(self):
+        """F21: the HA address alone is no proof – an automation sends an API key; a name sent along never counts."""
         with mock.patch.object(server.api, "shopping_fill", return_value={"ok": True}) as f:
-            self.assertEqual(self.h._api("POST", "/shopping/fill", {}, {"only_sort": True, "who": "Fremd"}), {"ok": True})
+            with self.assertRaises(plan.Error):
+                self.h._api("POST", "/shopping/fill", {}, {"only_sort": True, "who": "Fremd"})
+            f.assert_not_called()
+            self.h._safe_who = self.who                     # API key / confirmed device
+            self.assertEqual(self.h._api("POST", "/shopping/fill", {}, {"only_sort": True}), {"ok": True})
             f.assert_called_once()
 
 
