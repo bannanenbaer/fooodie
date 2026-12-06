@@ -114,19 +114,35 @@ class LongSteps(unittest.TestCase):
             "dazugeben. Bei 140 Grad etwa 2,5 Stunden im Ofen schmoren.")
 
     def test_a_long_step_is_split_at_sentence_ends(self):
-        import recipe_import
-        parts = recipe_import.split_long(self.STEP)
+        parts = ingredients.split_long(self.STEP)
         self.assertGreater(len(parts), 1)
         self.assertEqual(" ".join(parts), self.STEP)
         self.assertTrue(all(p.endswith(".") for p in parts))
         self.assertFalse(any(p.startswith("B. Rote") for p in parts))          # “z. B.” is no sentence end
-        self.assertEqual(recipe_import.split_long("Kurz rühren."), ["Kurz rühren."])
+        self.assertEqual(ingredients.split_long("Kurz rühren."), ["Kurz rühren."])
 
     def test_picture_stays_with_the_first_part(self):
         import recipe_import
         pairs = recipe_import._step_pairs([{"@type": "HowToStep", "text": self.STEP, "image": "https://x.example/1.jpg"}])
         self.assertEqual(pairs[0][1], "https://x.example/1.jpg")
         self.assertTrue(all(b is None for _, b in pairs[1:]))
+
+
+class ShownSteps(unittest.TestCase):
+    def test_view_keeps_short_steps_and_points_to_the_stored_step(self):
+        self.assertEqual(ingredients.view_steps(["Waschen.", "Kochen."]), [("Waschen.", 0), ("Kochen.", 1)])
+        self.assertEqual(ingredients.view_steps([]), [])
+        long_step = LongSteps.STEP + " " + LongSteps.STEP
+        view = ingredients.view_steps(["Vorheizen.", long_step])
+        self.assertEqual(view[0], ("Vorheizen.", 0))
+        self.assertEqual({o for _, o in view[1:]}, {1})
+        self.assertEqual(" ".join(t for t, _ in view[1:]), long_step)
+
+    def test_voice_counts_the_parts(self):
+        import assist
+        r = assist._as_shown({"id": 1, "title": "Braten", "steps": [LongSteps.STEP]})
+        self.assertGreater(len(r["steps"]), 1)
+        self.assertIsNone(assist._as_shown(None))
 
 
 class Translation(unittest.TestCase):

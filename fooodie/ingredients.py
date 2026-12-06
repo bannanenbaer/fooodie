@@ -838,6 +838,39 @@ _DESCRIBING = {"zimmerwarm", "zimmerwarme", "zimmertemperatur", "raumtemperatur"
 _MIXTURE = re.compile(r"(?<![a-zäöüß-])[a-zäöüß]+(?:-[a-zäöüß]+)*-(?:masse|mischung|teig|creme)\b")
 
 
+STEP_LONG = 320          # longer steps (“the whole recipe in step 1”) are split at sentence ends …
+STEP_PART = 250          # … into parts of about this length
+_ABBREVIATION = re.compile(r"(?:\b(?:z|u|d|o)\.\s?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|min|std|max|inkl|vgl|etc|bspw|usw|tl|el|gr|pkg|pck)\.)$", re.I)
+
+
+def split_long(t):
+    """A very long step -> several steps of whole sentences (about STEP_PART characters each).
+    The one place for this: the import uses it, and every recipe is shown with it (view_steps) – stored steps stay."""
+    if len(t) <= STEP_LONG:
+        return [t]
+    sentences = []
+    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", t[:20000]):
+        if sentences and _ABBREVIATION.search(sentences[-1]):
+            sentences[-1] += " " + x          # “z. B. Rote Bete” is no sentence end
+        else:
+            sentences.append(x)
+    parts = []
+    for x in sentences:
+        if parts and len(parts[-1]) + 1 + len(x) <= STEP_PART:
+            parts[-1] += " " + x
+        else:
+            parts.append(x)
+    if len(parts) > 1 and len(parts[-1]) < 60:     # no tiny last step
+        parts[-2] += " " + parts.pop()
+    return parts
+
+
+def view_steps(steps):
+    """Steps as shown (recipe, cooking mode, voice): [(text, index of the stored step)]. Long stored steps become
+    several; the stored recipe is never changed (old recipes too, without migrating anything)."""
+    return [(p, i) for i, s in enumerate(steps or []) for p in split_long(str(s))]
+
+
 def step_mapping(ingredients_list, steps):
     """For every step the indices of the ingredients that occur in the step text.
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:

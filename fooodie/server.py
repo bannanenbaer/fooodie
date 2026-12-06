@@ -231,6 +231,8 @@ class Handler(BaseHTTPRequestHandler):
             # a card through rest_command: Home Assistant writes the whole payload (device key, nonce) into its log for every
             # answer >= 400 – the card gets 200 with the error and its code instead
             o, code = dict(o, failed=code), 200
+        if getattr(self, "_key_gone", False) and isinstance(o, dict):
+            o = dict(o, key_gone=True)      # the card's device key expired or was deleted: it confirms itself again
         b = json.dumps(o, ensure_ascii=False).encode()
         self._header(code, "application/json; charset=utf-8", len(b))
         self.wfile.write(b)
@@ -245,6 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         self._go("POST")
 
     def _go(self, method):
+        self._key_gone = False             # the handler serves several requests of one connection
         u = urllib.parse.urlparse(self.path)
         u = u._replace(path=migrate.legacy_path(u.path))          # scripts/automations written for 0.7.0
         q = migrate.legacy_fields({k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()})
@@ -339,6 +342,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("DELETE FROM api_keys WHERE id=?", d["id"])     # unused for DEVICE_DAYS: gone, not renewed
                 keys.forget()
                 d = None
+            self._key_gone = not d
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
                 data["who"] = q["who"] = self._safe_who = d["who"]

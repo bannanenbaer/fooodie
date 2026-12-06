@@ -698,7 +698,7 @@ class AppleFooodieCard extends HTMLElement {
   get _admin() { return !!(this._c && this._c.direct && this._plan && (this._plan.admins || []).includes(this._who)); }
   _before(n) { return n.split(" ")[0]; }
 
-  async _api(path, data) {
+  async _api(path, data, again = false) {
     const post = data !== undefined;
     if (this._int) {
       const url = "fooodie/" + path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE;
@@ -731,6 +731,17 @@ class AppleFooodieCard extends HTMLElement {
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
+    // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
+    // One confirmation at a time – several requests of one load must not create several keys.
+    if (content && typeof content === "object" && content.key_gone && !again && !/^device/.test(path)) {
+      if (key && this._personKey() === key && !this._reconfirm) {
+        try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
+        this._deviceRuns = false;
+        this._reconfirm = this._deviceConfirm().finally(() => { this._reconfirm = null; });
+      }
+      if (this._reconfirm) await this._reconfirm;
+      if (content.failed) return this._api(path, data, true);
+    }
     // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
     if (content && typeof content === "object" && content.failed) throw new Error(content.error || T`App not responding (${content.failed})`);
     if (content && typeof content === "object" && "key_header" in content) this._keyHeader(service, !!content.key_header);
@@ -883,6 +894,16 @@ class AppleFooodieCard extends HTMLElement {
     if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
       .finally(() => { delete running[key]; });
     running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
+  }
+  // steps as shown: Fooodie sends long stored steps split into parts (view_steps); origin = index of the stored step,
+  // its picture and notes belong to it. Older Fooodie versions send no view – then the stored steps as they are.
+  _view(r) {
+    const vs = r.view_steps;
+    if (Array.isArray(vs) && vs.length && Array.isArray(r.view_origin) && r.view_origin.length === vs.length) {
+      return { steps: vs, origin: r.view_origin, mapping: r.view_ingredients || vs.map(() => []) };
+    }
+    const steps = r.steps || [];
+    return { steps, origin: steps.map((_, i) => i), mapping: r.step_ingredients || steps.map(() => []) };
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
@@ -1949,7 +1970,7 @@ class AppleFooodieCard extends HTMLElement {
     for (const k of items) {
       const z = this._el("div", "note");
       const when = new Date(k.ts * 1000).toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: "2-digit" });
-      z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${k.step + 1}` : "")),
+      z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${((j) => (j >= 0 ? j : k.step))(this._view(r).origin.indexOf(k.step)) + 1}` : "")),
         this._el("div", "note-text", k.text));
       if (this._may && k.who === this._who) z.append(this._button(T("delete"), async () => {
         if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) { r.comments = r.comments.filter((x) => x.id !== k.id); afterSave(); }
@@ -2059,8 +2080,10 @@ class AppleFooodieCard extends HTMLElement {
       if (ev.key === "Escape") { ev.preventDefault(); end_date(); }
     };
     document.addEventListener("keydown", keyBtn);
-    const steps = r.steps, n = steps.length;
-    const mapping = r.step_ingredients || steps.map(() => []);
+    const shown = this._view(r);
+    const steps = shown.steps, n = steps.length, origin = shown.origin;
+    const mapping = shown.mapping;
+    const firstPart = (j) => j === 0 || origin[j] !== origin[j - 1];       // the step picture only on the first part
     const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step", i); } };
     const timer = (min, button) => {
       clearInterval(clock);
@@ -2120,7 +2143,7 @@ class AppleFooodieCard extends HTMLElement {
       if (i < n) {
         sheet.append(this._el("div", "c-number", T`Step ${i + 1} of ${n}`));
         // only real step pictures – the recipe photo (finished dish) does not belong to a step, it comes at the end
-        const sb = this._remembered("cook_images", true) && this._stepImage(r, i, false);
+        const sb = firstPart(i) && this._remembered("cook_images", true) && this._stepImage(r, origin[i], false);
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
         const m = steps[i].match(/(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
@@ -2129,7 +2152,7 @@ class AppleFooodieCard extends HTMLElement {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, tk), "button c-timer");
           sheet.append(tk);
         }
-        sheet.append(this._notes(r, i, draw));
+        sheet.append(this._notes(r, origin[i], draw));
       } else {
         sheet.append(this._el("div", "c-number", T("Done!")));
         const fb = this._remembered("cook_images", true) && r.image && this._stepImage({ ...r, step_images: [] }, -1, true);
@@ -2908,9 +2931,11 @@ class AppleFooodieCard extends HTMLElement {
     target.append(zkopf, ul);
     target.append(this._el("h4", null, T("Method")));
     const ol = this._el("ol");
-    r.steps.forEach((s, i) => {
+    const shown = this._view(r);
+    shown.steps.forEach((s, i) => {
       const li = this._el("li", null, s);
-      const b = this._remembered("cook_images", true) && this._stepImage(r, i, false);
+      const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
+      const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
       ol.append(li);
     });

@@ -1166,6 +1166,13 @@ def _route(c, method, p, q, d, own=None):
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
             r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
+            # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
+            # view_origin = index of the stored step (step pictures and notes belong to it)
+            view = ingredients.view_steps(r["steps"])
+            r["view_steps"] = [t for t, _ in view]
+            r["view_origin"] = [o for _, o in view]
+            split = len(view) != len(r["steps"])
+            r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
             r["comments"] = db.all("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
             return r
         if act == "comment" and method == "POST":

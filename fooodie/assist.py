@@ -235,6 +235,16 @@ def ingredients(dish, day, code):
     return _("For %s you need: %s.") % (_speakable(r["title"]), _enumerate(z))
 
 
+def _as_shown(r):
+    """The recipe with its steps as the card shows them (long steps split) – voice and cooking page count alike."""
+    if not r:
+        return r
+    import ingredients
+    r = dict(r)
+    r["steps"] = [t for t, _ in ingredients.view_steps(r.get("steps"))]
+    return r
+
+
 def _step_sentence(r, i):
     s = r["steps"][i]
     sentence = _("Step %d of %d: %s") % (i + 1, len(r["steps"]), s)
@@ -274,7 +284,7 @@ def ui_cooking(who, data):
         step_index = int(data.get("step", 0))
     except (TypeError, ValueError):
         raise Error(_("Invalid cooking page.")) from None
-    r = db.recipe(recipe_id)
+    r = _as_shown(db.recipe(recipe_id))
     if not r or not r.get("steps") or not 0 <= step_index <= len(r["steps"]):
         raise Error(_("Invalid cooking page."))
     key = _ui_key(who)
@@ -293,7 +303,7 @@ def ui_cooking(who, data):
 
 
 def cook(device, dish, day, code, person=None):
-    r = _recipe_off(dish, day, code)
+    r = _as_shown(_recipe_off(dish, day, code))
     if not r.get("steps"):
         return _("No steps are saved for %s.") % _speakable(r["title"])
     with _lock:
@@ -324,7 +334,7 @@ def step(device, how, person=None):
         k = ui if ui and (not voice or ui["recipe_id"] == voice["recipe_id"]) else voice or ui
         if not k:
             raise Error(_("Nothing is being cooked right now. Say for example: let's cook lasagne."))
-        r = db.recipe(k["recipe_id"])
+        r = _as_shown(db.recipe(k["recipe_id"]))
         n = len(r.get("steps") or [])
         if how == "end":
             _cook.pop(device, None)

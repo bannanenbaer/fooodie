@@ -279,6 +279,64 @@ class Device(Base):
         self.confirm(B, device="zzz999", label="Handy")
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 2)
 
+    def test_expired_device_key_confirms_again_quietly(self):
+        """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
+        code, v = self.confirm(B, device="tab90", label="Tablet")
+        key = v["key"]
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+        self.assertEqual(code, 200)                                      # no error for reading
+        self.assertTrue(s["key_gone"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)     # gone, not renewed
+        code, bad = self.from_ha("/api/remember", {"name": "x", "value": 1}, headers={"X-Fooodie-Key": key})
+        self.assertEqual((code, bad["failed"], bad["key_gone"]), (200, 400, True))           # quiet for HA's log
+        code, v2 = self.confirm(B, device="tab90", label="Tablet")       # what the card does on key_gone
+        self.assertNotEqual(v2["key"], key)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+        code, s2 = self.from_ha("/api/status", headers={"X-Fooodie-Key": v2["key"]})
+        self.assertNotIn("key_gone", s2)
+        # the card still sends the expired key when it confirms: a new key replaces it, still one key per device
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        code, v3 = self.confirm(B, device="tab90", label="Tablet", old=v2["key"])
+        self.assertNotEqual(v3["key"], v2["key"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_long_steps_are_shown_split_and_stored_unchanged(self):
+        long_step = ("Suppengemüse putzen und in grobe Stücke schneiden, Zwiebeln schälen und würfeln. Pfeffer, Piment, "
+                     "Wacholder, Lorbeer, Rosmarin, Thymian und etwas Salz fein mörsern und den Braten damit einreiben. Das "
+                     "Fleisch in etwas Öl in einer Pfanne anbraten, anschließend in einen Bräter geben. In der Pfanne "
+                     "anschließend das Gemüse und die Zwiebeln anbraten, Tomatenmark dazugeben. Nach und nach mit Glühwein "
+                     "ablöschen. Zum Schluss die Rinderbrühe dazugeben. Gemüse und Flüssigkeit über den Braten im Bräter "
+                     "geben. Bei 140 Grad etwa 2,5 Stunden im Ofen schmoren. Für die Soße den Soßenlebkuchen in der Sahne "
+                     "einweichen. Das Fleisch aus dem Bräter nehmen und warm stellen. Den Schmorsud durch ein Sieb in einen "
+                     "Topf geben. Preiselbeeren und Lebkuchensahne dazugeben. Mit Salz und Pfeffer abschmecken.")
+        self.assertGreater(len(long_step), 750)                          # the NDR roast beef: 790 characters in one step
+        rid = self.recipe("Rinderbraten", ("1,5 kg Rinderbraten", "200 g Suppengemüse", "0,5 l Glühwein", "200 ml Sahne"),
+                          steps=["Den Ofen vorheizen.", long_step, "Servieren."])
+        code, r = self.as_device(B, "/api/recipe/%d" % rid)
+        self.assertEqual(code, 200)
+        self.assertEqual(r["steps"], ["Den Ofen vorheizen.", long_step, "Servieren."])       # stored: unchanged
+        self.assertGreater(len(r["view_steps"]), 3)
+        self.assertEqual(" ".join(r["view_steps"][1:-1]), long_step)
+        self.assertTrue(all(len(t) <= 320 for t in r["view_steps"]))
+        self.assertEqual(r["view_origin"][0], 0)
+        self.assertEqual(set(r["view_origin"][1:-1]), {1})
+        self.assertEqual(r["view_origin"][-1], 2)
+        parts = r["view_ingredients"]
+        self.assertEqual(len(parts), len(r["view_steps"]))
+        self.assertIn(1, parts[1])                                       # Suppengemüse in the first part only
+        self.assertNotIn(3, parts[1])                                    # the cream is no part of the first part …
+        sauce = next(i for i, t in enumerate(r["view_steps"]) if "in der Sahne" in t)
+        self.assertIn(3, parts[sauce])                                   # … but of the part with the sauce
+        self.assertIn(2, parts[next(i for i, t in enumerate(r["view_steps"]) if "Glühwein" in t)])
+        self.assertEqual(db.one("SELECT steps FROM recipes WHERE id=?", rid)["steps"],
+                         json.dumps(["Den Ofen vorheizen.", long_step, "Servieren."], ensure_ascii=False))
+        rid2 = self.recipe("Kurz", steps=["Linsen waschen.", "Kochen."])
+        code, r2 = self.as_device(B, "/api/recipe/%d" % rid2)
+        self.assertEqual((r2["view_steps"], r2["view_origin"]), (["Linsen waschen.", "Kochen."], [0, 1]))
+        self.assertEqual(r2["view_ingredients"], r2["step_ingredients"])
+
     def test_key_in_the_header_not_in_address_or_payload(self):
         code, v = self.confirm(B, device="hdr1")
         key = v["key"]

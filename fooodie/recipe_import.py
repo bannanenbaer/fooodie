@@ -15,6 +15,7 @@ import time
 import urllib.parse
 
 import ai
+import ingredients
 from i18n import _
 import runtime
 
@@ -159,35 +160,9 @@ def _search_recipe(o):
     return None
 
 
-STEP_LONG = 320          # longer steps (“the whole recipe in step 1”) are split at sentence ends …
-STEP_PART = 250          # … into parts of about this length
-_ABBREVIATION = re.compile(r"(?:\b(?:z|u|d|o)\.\s?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|min|std|max|inkl|vgl|etc|bspw|usw|tl|el|gr|pkg|pck)\.)$", re.I)
-
-
-def split_long(t):
-    """A very long step -> several steps of whole sentences (about STEP_PART characters each)."""
-    if len(t) <= STEP_LONG:
-        return [t]
-    sentences = []
-    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", t[:20000]):
-        if sentences and _ABBREVIATION.search(sentences[-1]):
-            sentences[-1] += " " + x          # “z. B. Rote Bete” is no sentence end
-        else:
-            sentences.append(x)
-    parts = []
-    for x in sentences:
-        if parts and len(parts[-1]) + 1 + len(x) <= STEP_PART:
-            parts[-1] += " " + x
-        else:
-            parts.append(x)
-    if len(parts) > 1 and len(parts[-1]) < 60:     # no tiny last step
-        parts[-2] += " " + parts.pop()
-    return parts
-
-
 def _step_pairs(x):
     """recipeInstructions -> [(step text, picture URL or None)]; long steps split, the picture stays with the first part"""
-    return [(p, b if i == 0 else None) for t, b in _step_pairs_raw(x) for i, p in enumerate(split_long(t) if t else [t])]
+    return [(p, b if i == 0 else None) for t, b in _step_pairs_raw(x) for i, p in enumerate(ingredients.split_long(t) if t else [t])]
 
 
 def _step_pairs_raw(x):
@@ -956,13 +931,12 @@ def import_recipe(url):
     if not complete(r) and h.get("ingredients") and h.get("steps"):
         k = {"title": (r or {}).get("title") or h.get("title") or s["title"], "servings": (r or {}).get("servings"),
              "minutes": (r or {}).get("minutes"), "ingredients": [_text(z) for z in h["ingredients"] if _text(z)],
-             "steps": [p for x in steps_clean([_text(x) for x in h["steps"] if _text(x)]) for p in split_long(x)]}
+             "steps": [p for x in steps_clean([_text(x) for x in h["steps"] if _text(x)]) for p in ingredients.split_long(x)]}
         if complete(k) and len(k["ingredients"]) >= 3:
             r, hint = k, _('Ingredients and steps read directly from the page – please check briefly.')
     r, hint2 = _off_source(r, s["text"], s["title"])
     hint = hint or hint2
     if h.get("ingredients"):      # recipe data know no subheadings – take them from the page
-        import ingredients
         r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
     # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None
