@@ -733,7 +733,7 @@ class AppleFooodieCard extends HTMLElement {
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
     // One confirmation at a time – several requests of one load must not create several keys.
-    if (content && typeof content === "object" && content.key_gone && !again && !/^device/.test(path)) {
+    if (content && typeof content === "object" && content.key_gone && !again && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
         try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
         this._deviceRuns = false;
@@ -897,7 +897,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // steps as shown: Fooodie sends long stored steps split into parts (view_steps); origin = index of the stored step,
   // its picture and notes belong to it. Older Fooodie versions send no view – then the stored steps as they are.
-  _view(r) {
+  _recipeSteps(r) {
     const vs = r.view_steps;
     if (Array.isArray(vs) && vs.length && Array.isArray(r.view_origin) && r.view_origin.length === vs.length) {
       return { steps: vs, origin: r.view_origin, mapping: r.view_ingredients || vs.map(() => []) };
@@ -1970,7 +1970,7 @@ class AppleFooodieCard extends HTMLElement {
     for (const k of items) {
       const z = this._el("div", "note");
       const when = new Date(k.ts * 1000).toLocaleDateString(fooodieLocale(), { day: "numeric", month: "short", year: "2-digit" });
-      z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${((j) => (j >= 0 ? j : k.step))(this._view(r).origin.indexOf(k.step)) + 1}` : "")),
+      z.append(this._el("div", "meta", `💬 ${this._before(k.who || "?")} · ${when}` + (step === undefined && k.step != null ? T` · for step ${((j) => (j >= 0 ? j : k.step))(this._recipeSteps(r).origin.indexOf(k.step)) + 1}` : "")),
         this._el("div", "note-text", k.text));
       if (this._may && k.who === this._who) z.append(this._button(T("delete"), async () => {
         if (await this._run(() => this._api(`recipe/${r.id}/comment_away`, { id: k.id }), false)) { r.comments = r.comments.filter((x) => x.id !== k.id); afterSave(); }
@@ -2080,7 +2080,7 @@ class AppleFooodieCard extends HTMLElement {
       if (ev.key === "Escape") { ev.preventDefault(); end_date(); }
     };
     document.addEventListener("keydown", keyBtn);
-    const shown = this._view(r);
+    const shown = this._recipeSteps(r);
     const steps = shown.steps, n = steps.length, origin = shown.origin;
     const mapping = shown.mapping;
     const firstPart = (j) => j === 0 || origin[j] !== origin[j - 1];       // the step picture only on the first part
@@ -2931,7 +2931,7 @@ class AppleFooodieCard extends HTMLElement {
     target.append(zkopf, ul);
     target.append(this._el("h4", null, T("Method")));
     const ol = this._el("ol");
-    const shown = this._view(r);
+    const shown = this._recipeSteps(r);
     shown.steps.forEach((s, i) => {
       const li = this._el("li", null, s);
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];

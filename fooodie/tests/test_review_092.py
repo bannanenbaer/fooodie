@@ -168,6 +168,17 @@ class ShownSteps(unittest.TestCase):
         self.assertIsNone(assist._as_shown(None))
 
 
+class CardNames(unittest.TestCase):
+    def test_no_method_is_overwritten_by_state(self):
+        # a method and a state field of the same name (this._view = "week") replace each other: the card breaks
+        import re
+        s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
+        methods = set(re.findall(r"^  (?:async )?(_?\w+)\s*\([^)]*\)\s*\{", s, re.M))
+        state = set(re.findall(r"this\.(\w+)\s*=[^=>]", s))
+        self.assertGreater(len(methods), 50)
+        self.assertEqual(methods & state, set())
+
+
 class Translation(unittest.TestCase):
     def test_rejected_markup_is_translated_again(self):
         import translation
