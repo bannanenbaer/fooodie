@@ -846,13 +846,22 @@ _ABBREVIATION = re.compile(r"(?:\b[zudo]\.⁠?[a-zA-Z]\.|\b(?:ca|bzw|evtl|ggf|mi
                            re.I)
 
 
+_SENTENCE_START = re.compile(r"[A-ZÄÖÜ0-9„\"(]")
+
+
 def split_long(t):
     """A very long step -> several steps of whole sentences (about STEP_PART characters each), nothing left out.
     The one place for this: every recipe is shown with it (view_steps) – the stored steps stay as they are."""
     if len(t) <= STEP_LONG:
         return [t]
+    pieces = []          # split after . ! ? – a sentence starts with a capital, a digit or a quote, else it goes on
+    for x in re.split(r"(?<=[.!?])\s+", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
+        if pieces and not _SENTENCE_START.match(x):
+            pieces[-1].append(x)
+        else:
+            pieces.append([x])
     groups = []
-    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
+    for x in (" ".join(p) for p in pieces):
         if groups and _ABBREVIATION.search(groups[-1][-1]):
             groups[-1].append(x)              # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
         else:
