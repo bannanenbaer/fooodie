@@ -376,7 +376,7 @@ def lines_join(items):
     for z in items or []:
         t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)).strip())
         m = _OPEN_END.match(out[-1]) if out else None
-        if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t)
+        if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not t.endswith(":")
                 and not catalog_hits(m.group(1).split()[-1])):
             out[-1] += " " + t
         else:

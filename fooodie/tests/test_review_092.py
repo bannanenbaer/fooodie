@@ -205,6 +205,8 @@ class Upload(unittest.TestCase):
                          ["1 EL Kokosöl", "3 EL rote vegane Thai-Curry-Paste", "200 g Spinat", "gekochter Reis zum Servieren"])
         self.assertEqual(ingredients.lines_join(["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"]),
                          ["1 cup rice", "salt and pepper", "2 große", "Zwiebeln"])
+        self.assertEqual(ingredients.lines_join(["2 EL frische", "für die Soße:", "200 ml Sahne"]),
+                         ["2 EL frische", "für die Soße:", "200 ml Sahne"])           # a heading stays a heading
         self.assertEqual(ingredients.lines_join(["1 tsp grains of paradise", "salt to taste"]),
                          ["1 tsp grains of paradise", "salt to taste"])
 
