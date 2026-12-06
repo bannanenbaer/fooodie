@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Embedded PDF images without poppler (read._pdf_images_pure) – with the real pypdf, skipped when it is missing."""
 import importlib.util
 import io
