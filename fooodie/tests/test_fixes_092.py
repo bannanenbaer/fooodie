@@ -28,6 +28,60 @@ class StepMapping(unittest.TestCase):
         self.assertEqual(ingredients.step_mapping(["4 Eigelbe"], ["Das Eigelb verquirlen."]), [[0]])
         self.assertEqual(ingredients.step_mapping(["1 Eigelb"], ["Die Eigelbe verquirlen."]), [[0]])
 
+    def test_spritzgebaeck_from_the_complete_test(self):
+        """The recipe of the complete test (0.9.1 put the egg yolks into step 2, butter into step 6, chocolate into step 9)."""
+        z = ["250 g Butter, zimmerwarm (bitte echte Markenbutter (Süßrahm) verwenden und keine Streichzart-Variante)",
+             "250 g Mehl (Type 405)", "150 g Zucker", "100 g Speisestärke (alternativ Maisstärke)",
+             "1 Päck. Bourbon Vanillezucker (alternativ das Mark einer Vanilleschote)", "4 Eigelbe, zimmerwarm",
+             "50 g gemahlene, geschälte Mandeln (blanchiert)", "2 EL Milch", "1 Prise Salz", "200 g Zartbitterkuvertüre (alternativ Kuchenglasur)"]
+        s = ["Den Backofen heizt du rechtzeitig auf 180 °C Ober- / Unterhitze vor.",
+             "In einer Rührschüssel verrührst du 250 g zimmerwarme, sehr weiche Butter, 150 g Zucker und 1 Päckchen Bourbon Vanillezucker "
+             "mit den Quirlen des Handmixers oder der Küchenmaschine ca. 2 bis 3 Minuten hellcremig.",
+             "Danach rührst du die 4 Eigelbe vorsichtig und sanft für ca. 15 Sekunden unter.",
+             "Im Anschluss vermengst du in einer zweiten, kleineren Schüssel 250 g Mehl, 100 g Speisestärke, 1 Prise Salz sowie 50 g gemahlene Mandeln.",
+             "Gemeinsam mit 2 EL Milch rührst du die Mehl-Mischung unter die Butter-Zucker-Masse.",
+             "Den kompakten, leicht weichen Teig füllst du in einen (Einweg-)Spritzbeutel mit einer gezackten Spritztülle. Ich habe für die "
+             "Bilder eine 12-mm-Spritztülle verwendet für etwas größeres Spritzgebäck. Du kannst aber selbstverständlich auch schmalere "
+             "Spritztüllen für kleinere Plätzchen verwenden. TIPP: Den Spritzbeutel stabilisierst du beim Befüllen in einem Rührbecher.",
+             "Nun spritzt du dein Spritzgebäck in beliebige Formen wie zum Beispiel Kringel, S-Form und / oder Stäbchen auf ein Backblech. "
+             "Im vorgeheizten Backofen für ca. 10 bis 15 Minuten backen, bis sie leicht gebräunt sind. Danach komplett auskühlen lassen.",
+             "Die 200 g Zartbitterkuvertüre hackst du klein und lässt sie im Wasserbad schmelzen. Alternativ Kuchenglasur nach "
+             "Packungsanweisung zubereiten. Je eine Hälfte des erkalteten Spritzgebäcks in die Schokolade tauchen.",
+             "Das Spritzgebäck am besten in einer Keksdose aufbewahren. Es bleibt dann bis zu 3 Wochen zart und mürbe.",
+             "Ich wünsche dir mit meinem Spritzgebäck-Rezept viel Freude und einen süßen Appetit."]
+        m = ingredients.step_mapping(z, s)
+        self.assertEqual(m[1], [0, 2, 4])          # butter, sugar, vanilla sugar – no egg yolks
+        self.assertEqual(m[2], [5])
+        self.assertEqual(m[3], [1, 3, 6, 8])
+        self.assertEqual(m[5], [])                 # “verwendet” is not the butter line's “verwenden”
+        self.assertEqual(m[7], [9])
+        self.assertEqual(m[8], [])                 # “zart und mürbe” is no Zartbitterkuvertüre
+
+    def test_a2_live_recipe_156(self):
+        """Recipe 156 of the live check: notes after the comma or in brackets must not assign anything,
+        and “Mehl-Mischung” / “Butter-Zucker-Masse” mean a finished mixture, not the raw flour or butter."""
+        z = ["250 g Butter, zimmerwarm (bitte echte Markenbutter (Süßrahm) verwenden und keine Streichzart-Variante)",
+             "250 g Mehl (Type 405)",
+             "150 g Zucker",
+             "100 g Speisestärke (alternativ Maisstärke)",
+             "1 Päck. Bourbon Vanillezucker (alternativ das Mark einer Vanilleschote)",
+             "4 Eigelbe, zimmerwarm",
+             "50 g gemahlene, geschälte Mandeln (blanchiert)",
+             "2 EL Milch",
+             "1 Prise Salz",
+             "200 g Zartbitterkuvertüre (alternativ Kuchenglasur)"]
+        s = ["Den Backofen heizt du rechtzeitig auf 180 °C Ober- / Unterhitze vor.",
+             "In einer Rührschüssel verrührst du 250 g zimmerwarme, sehr weiche Butter, 150 g Zucker und 1 Päckchen Bourbon Vanillezucker "
+             "mit den Quirlen des Handmixers oder der Küchenmaschine ca. 2 bis 3 Minuten hellcremig.",
+             "Danach rührst du die 4 Eigelbe vorsichtig und sanft für ca. 15 Sekunden unter.",
+             "Im Anschluss vermengst du in einer zweiten, kleineren Schüssel 250 g Mehl, 100 g Speisestärke, 1 Prise Salz sowie 50 g gemahlene Mandeln.",
+             "Gemeinsam mit 2 EL Milch rührst du die Mehl-Mischung unter die Butter-Zucker-Masse."]
+        self.assertEqual(ingredients.step_mapping(z, s), [[], [0, 2, 4], [5], [1, 3, 6, 8], [7]])
+
+    def test_comma_keeps_the_noun_after_an_adjective(self):
+        self.assertEqual(ingredients.step_mapping(["50 g gemahlene, geschälte Mandeln"], ["Die Mandeln rösten."]), [[0]])
+        self.assertEqual(ingredients.step_mapping(["250 g Butter, zimmerwarm"], ["Den Teig zimmerwarm ruhen lassen."]), [[]])
+
     def test_alternatives_in_a_line_stay(self):
         self.assertEqual(ingredients.step_mapping(["2 EL Öl oder Butter"], ["Die Butter schmelzen."]), [[0]])
 

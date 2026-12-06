@@ -830,7 +830,11 @@ _DESCRIBING = {"zimmerwarm", "zimmerwarme", "zimmertemperatur", "raumtemperatur"
                "warm", "warme", "gesiebt", "gemahlen", "gemahlene", "geschmolzen", "geschmolzene", "flüssig", "flüssige",
                "größe", "groß", "große", "kleine", "mittelgroß", "mittelgroße", "fein", "feine", "grob", "grobe",
                "bestreichen", "optional", "ggf", "evtl", "softened", "melted", "large", "small", "medium", "room", "temperature",
-               "chopped", "sifted", "ground"}
+               "chopped", "sifted", "ground", "zart", "zarte", "weichen", "fest", "feste", "fester", "softly", "tender"}
+
+
+# hyphenated compounds that name a finished mixture, not the raw ingredient (“Mehl-Mischung”, “Butter-Zucker-Masse”)
+_MIXTURE = re.compile(r"[a-zäöüß]+(?:-[a-zäöüß]+)*-(?:masse|mischung|teig|creme)\b")
 
 
 def step_mapping(ingredients_list, steps):
@@ -851,9 +855,12 @@ def step_mapping(ingredients_list, steps):
                 terms.add(k)
             if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
-        # words of the line itself: only the main part – “4 Eigelbe (Größe M), zimmerwarm” must not hit a step about warm butter
-        main = re.split(r"[,;:]| - | – |\bzum\b|\bfor\b", re.sub(r"\([^)]*\)", " ", z.lower()))[0]
-        terms |= set(re.findall(r"[a-zäöüß]{4,}", main))
+        # words of the line itself without notes in brackets; state words (“zimmerwarm”, “Größe M”) are dropped below
+        line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", str(z)))
+        head, comma, _rest = line.partition(",")
+        if comma and re.search(r"\b[A-ZÄÖÜ][a-zäöüß]{2,}", head):    # “Butter, zimmerwarm” – but “gemahlene, geschälte Mandeln” keeps all
+            line = head
+        terms |= set(re.findall(r"[a-zäöüß]{4,}", line.lower()))
         words_per.append({w for w in terms if w not in _FILL and w not in _DESCRIBING})
 
     def fits(w, z):
@@ -885,7 +892,8 @@ def step_mapping(ingredients_list, steps):
 
     res = []
     for s in steps:
-        words = set(re.findall(r"[a-zäöüß]{2,}", str(s).lower()[:4000])) - _FILL
+        text = _MIXTURE.sub(" ", str(s).lower()[:4000])     # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)
