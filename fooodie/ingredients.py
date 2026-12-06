@@ -879,28 +879,7 @@ def split_long(t):
     return [p.replace(_JOIN, " ") for p in parts]
 
 
-STEP_MAX = 4000          # longest stored step (db.save_recipe)
-
-
-def fit_steps(steps, pictures=None):
-    """Before saving: a step longer than STEP_MAX is split (sentence ends, else spaces) instead of being cut off;
-    its picture stays with the first part. -> (steps, pictures). Shorter steps are stored as they are."""
-    steps = list(steps or [])
-    if not any(len(str(s)) > STEP_MAX for s in steps):
-        return steps, pictures
-    out, pics = [], []
-    for i, s in enumerate(steps):
-        parts = []
-        for p in (split_long(str(s)) if len(str(s)) > STEP_MAX else [s]):
-            while len(p) > STEP_MAX:                       # no sentence end in reach: at the last space
-                cut = p.rfind(" ", 0, STEP_MAX)
-                cut = cut if cut > 0 else STEP_MAX
-                parts.append(p[:cut])
-                p = p[cut:].lstrip()
-            parts.append(p)
-        out += parts
-        pics += [pictures[i] if pictures is not None and i < len(pictures) else None] + [None] * (len(parts) - 1)
-    return out, (pics if pictures is not None else None)
+STEP_MAX = 20000         # longest stored step: kept whole (no index shift for step pictures and notes), shown split
 
 
 def view_steps(steps):
@@ -971,7 +950,7 @@ def step_mapping(ingredients_list, steps):
 
     res = []
     for s in steps:
-        text = _MIXTURE.sub(mixture, str(s).lower()[:4000])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
         words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
