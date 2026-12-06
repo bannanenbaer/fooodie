@@ -107,6 +107,28 @@ class Import(unittest.TestCase):
             self.assertEqual(api.upload_paths(api.MARKER + json.dumps([os.path.join(tmp, "x", "y")])), [])
 
 
+class LongSteps(unittest.TestCase):
+    STEP = ("Pfeffer, Piment, Wacholder und etwas Salz fein mörsern und den Braten damit einreiben. Das Fleisch in etwas Öl "
+            "in einer Pfanne anbraten, anschließend in einen Bräter geben. In der Pfanne das Gemüse - z. B. Rote Bete - und die "
+            "Zwiebeln anbraten, Tomatenmark dazugeben. Nach und nach mit Glühwein ablöschen. Zum Schluss die Rinderbrühe "
+            "dazugeben. Bei 140 Grad etwa 2,5 Stunden im Ofen schmoren.")
+
+    def test_a_long_step_is_split_at_sentence_ends(self):
+        import recipe_import
+        parts = recipe_import.split_long(self.STEP)
+        self.assertGreater(len(parts), 1)
+        self.assertEqual(" ".join(parts), self.STEP)
+        self.assertTrue(all(p.endswith(".") for p in parts))
+        self.assertFalse(any(p.startswith("B. Rote") for p in parts))          # “z. B.” is no sentence end
+        self.assertEqual(recipe_import.split_long("Kurz rühren."), ["Kurz rühren."])
+
+    def test_picture_stays_with_the_first_part(self):
+        import recipe_import
+        pairs = recipe_import._step_pairs([{"@type": "HowToStep", "text": self.STEP, "image": "https://x.example/1.jpg"}])
+        self.assertEqual(pairs[0][1], "https://x.example/1.jpg")
+        self.assertTrue(all(b is None for _, b in pairs[1:]))
+
+
 class Translation(unittest.TestCase):
     def test_rejected_markup_is_translated_again(self):
         import translation
