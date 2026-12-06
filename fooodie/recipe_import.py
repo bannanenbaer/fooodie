@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import urllib.parse
@@ -62,7 +63,7 @@ def read_regular(path, limit=60 * 1024 * 1024):
 
 def write_safely(path, data):
     """Write bytes without following a link at the target name: new file next to it, then rename over it."""
-    tmp = "%s.%d.tmp" % (path, os.getpid())
+    tmp = "%s.%d.%s.tmp" % (path, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
     try:
         os.remove(tmp) if os.path.lexists(tmp) else None
     except OSError:
@@ -741,10 +742,19 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             b.close()
 
 
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascii_lower(s):
+    """Lower case with the same length: str.lower() makes “İ” two characters, and offsets in the lowered text would
+    no longer fit the page (tag names are ASCII anyway)."""
+    return s.translate(_ASCII_LOWER)
+
+
 def tag_blocks(page, name, limit=50):
     """[(opening tag, content)] of <name …>…</name> – a linear scan, also on broken pages (a lazy regex like
     <script…>(.*?)</script> needs quadratic time on many unclosed tags)."""
-    low, res, pos, close = page.lower(), [], 0, "</" + name
+    low, res, pos, close = _ascii_lower(page), [], 0, "</" + name
     opening = re.compile(r"<%s\b[^<>]*>" % name, re.I)
     while len(res) < limit:
         m = opening.search(page, pos)
@@ -772,7 +782,7 @@ _SKIP_BLOCK = re.compile(r"<(script|style|noscript|template|svg)\b[^<>]*>", re.I
 
 def _without_blocks(h):
     """Drop script/style/… blocks – linear (an unclosed block cuts off the rest)."""
-    low, out, pos = h.lower(), [], 0
+    low, out, pos = _ascii_lower(h), [], 0
     while True:
         m = _SKIP_BLOCK.search(h, pos)
         if not m:

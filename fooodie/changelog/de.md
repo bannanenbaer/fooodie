@@ -4,7 +4,7 @@
 
 ## 0.9.2 – Sicherheit und Feinschliff
 - **Wichtig für eigene Automationen:** Einkaufsliste füllen und Strichcodes scannen brauchen jetzt einen API-Schlüssel (Header `X-Api-Key`) – die Home-Assistant-Adresse allein beweist nichts mehr. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem neuen Recht **„Nur Einkauf“** an, siehe README („Eigene Automationen“). Dashboard-Karten und Seitenleiste funktionieren wie bisher.
-- **Geräteschlüssel:** Jeder Browser und jede App bekommt genau einen Schlüssel mit dem Namen des Geräts („Gerät: iPad (App)“); eine neue Bestätigung ersetzt ihn. Unbenutzte Geräteschlüssel verfallen nach 90 Tagen.
+- **Geräteschlüssel:** Jeder Browser und jede App bekommt genau einen Schlüssel mit dem Namen des Geräts („Gerät: iPad (App)“); ein gültiger Schlüssel bleibt; erst wenn er verloren oder gelöscht ist, ersetzt ihn eine neue Bestätigung. Unbenutzte Geräteschlüssel verfallen nach 90 Tagen.
 - **Kochmodus** lässt den Bildschirm an, auch wenn Home Assistant das Dashboard neu anordnet (am iPad ging das Display aus).
 - Karten bekommen keine Fehler mehr, bei denen Home Assistant Geräteschlüssel ins Log schreibt; Schlüssel können im Header reisen (README).
 - Viele Korrekturen aus einem Komplett-Test und einer Sicherheitsprüfung: sicherere Uploads, Bilder, Drucker, Suchen und Grenzen; Schritt-Zutaten übergehen Hinweise und fertige Massen; klarere Wochenhinweise, Einstellungen in vier Gruppen, gleich große Rezeptkacheln.

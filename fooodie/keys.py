@@ -82,7 +82,9 @@ def fast_hash(key):
     """Cheap lookup hash (HMAC-SHA256 with the pepper) – stored next to the slow hash, so a known key needs no PBKDF2
     and an unknown key costs nothing once every stored key has its fast hash (F6/F15/F16)."""
     import hmac
-    return hmac.new(_load_pepper(), b"fooodie-key:" + str(key or "").strip().encode(), hashlib.sha256).hexdigest()
+    with _lock:                        # the first pepper is created once, not by two threads at the same time
+        pepper = _load_pepper()
+    return hmac.new(pepper, b"fooodie-key:" + str(key or "").strip().encode(), hashlib.sha256).hexdigest()
 
 
 class Throttled(Exception):

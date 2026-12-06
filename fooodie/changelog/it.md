@@ -4,7 +4,7 @@
 
 ## 0.9.2 – sicurezza e rifinitura
 - **Importante per le tue automazioni:** riempire la lista della spesa e scansionare codici a barre richiedono ora una chiave API (intestazione `X-Api-Key`); l'indirizzo di Home Assistant da solo non basta più. Crea in ⚙ Impostazioni → Chiavi API una chiave con il nuovo permesso **«Solo spesa»** e leggi il README («Le tue automazioni»). Schede e barra laterale funzionano come prima.
-- **Chiavi dei dispositivi:** ogni browser o app riceve esattamente una chiave con il nome del dispositivo («Dispositivo: iPad (App)»); una nuova conferma la sostituisce. Le chiavi inutilizzate scadono dopo 90 giorni.
+- **Chiavi dei dispositivi:** ogni browser o app riceve esattamente una chiave con il nome del dispositivo («Dispositivo: iPad (App)»); una chiave valida resta; solo se è persa o eliminata una nuova conferma la sostituisce. Le chiavi inutilizzate scadono dopo 90 giorni.
 - **La modalità cucina** tiene acceso lo schermo anche quando Home Assistant riorganizza la dashboard (sull'iPad lo schermo si spegneva).
 - Le schede non ricevono più errori che facevano scrivere le chiavi dei dispositivi nel log di Home Assistant; le chiavi possono viaggiare in un'intestazione (README).
 - Molte correzioni da un test completo e da una verifica di sicurezza: caricamenti, immagini, stampante, ricerche e limiti più sicuri; gli ingredienti per passo ignorano note e impasti già pronti; avvisi settimanali più chiari, impostazioni in quattro gruppi, riquadri delle ricette uguali.

@@ -717,28 +717,30 @@ class AppleFooodieCard extends HTMLElement {
       return content;
     }
     // The device key goes as the rest_command variable “key” into the header X-Fooodie-Key (README YAML). Once Fooodie
-    // reports that it arrives there (key_header), it no longer goes into the address or the payload.
-    const inHeader = this._keyHeader();
+    // reports that it arrives there (key_header), it no longer goes into the address or the payload – per rest_command:
+    // GET may already use the new YAML while POST still has the old one.
+    const service = post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get");
+    const inHeader = this._keyHeader(service);
     const url = post || inHeader ? path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE : this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE);
     const body = inHeader ? { who: this._who, ...data } : { who: this._who, key: this._personKey(), ...data };
     const key = this._personKey() || "";
     // path/data are the variables of the rest_command YAML; pfad/daten are the names used up to 0.7.0 (old YAML keeps working)
     const sd = post ? { path: url, data: body, pfad: url, daten: body, key } : { path: url, pfad: url, key };
-    const r = await this._h.callWS({ type: "call_service", domain: "rest_command", service: post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get"),
-      service_data: sd, return_response: true });
+    const r = await this._h.callWS({ type: "call_service", domain: "rest_command", service, service_data: sd, return_response: true });
     const a = (r && r.response) || {};
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
     if (content && typeof content === "object" && content.failed) throw new Error(content.error || T`App not responding (${content.failed})`);
-    if (content && typeof content === "object" && "key_header" in content) this._keyHeader(!!content.key_header);
+    if (content && typeof content === "object" && "key_header" in content) this._keyHeader(service, !!content.key_header);
     return content;
   }
-  _keyHeader(v) {           // does the rest_command YAML put the key into the header? (remembered per browser)
+  _keyHeader(service, v) {  // does this rest_command's YAML put the key into the header? (remembered per browser)
+    const name = "fooodie_key_header:" + service;
     try {
-      if (v === undefined) return localStorage.getItem("fooodie_key_header") === "1";
-      if (v) localStorage.setItem("fooodie_key_header", "1"); else localStorage.removeItem("fooodie_key_header");
+      if (v === undefined) return localStorage.getItem(name) === "1";
+      if (v) localStorage.setItem(name, "1"); else localStorage.removeItem(name);
     } catch (e) { /* no storage */ }
     return !!v;
   }
@@ -784,7 +786,7 @@ class AppleFooodieCard extends HTMLElement {
     this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
       const old = this._personKey() || "";
-      const data = { old: this._keyHeader() ? "" : old, device: this._deviceId(), label: this._deviceLabel() };
+      const data = { old: this._keyHeader(this._c.post || "fooodie_post") ? "" : old, device: this._deviceId(), label: this._deviceLabel() };
       if (!this._c.direct) {
         // Dashboard card: a one-time random value goes along with the service call; Home Assistant records who made the call,
         // and Fooodie reads that from Home Assistant itself. The HA login token never leaves the browser.
@@ -864,7 +866,9 @@ class AppleFooodieCard extends HTMLElement {
     catch (e) { this._message(String(e.message || e), true); return null; }
   }
   _message(text, error) {
+    this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
     const m = this._el("div", "toast" + (error ? " red" : ""), text);
+    m.setAttribute("role", error ? "alert" : "status");
     this.shadowRoot.append(m); setTimeout(() => m.remove(), error ? 6000 : 3500);
   }
 
@@ -1052,7 +1056,17 @@ class AppleFooodieCard extends HTMLElement {
   }
   _el(t, c, x) { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   _button(text, fn, cls = "button") {
-    const b = this._el("button", cls, text); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+    const b = this._el("button", cls, text);
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (b.dataset.busy) return;               // impatient taps: one request at a time per button
+      const r = fn();
+      if (r && typeof r.then === "function") {
+        b.dataset.busy = "1"; b.setAttribute("aria-busy", "true");
+        const done = () => { delete b.dataset.busy; b.removeAttribute("aria-busy"); };
+        r.then(done, done);
+      }
+    });
     if (text === "✕" || text === "–") b.setAttribute("aria-label", text === "✕" ? T("Close") : T("Minimize"));   // symbol without a name for screen readers
     return b;
   }
@@ -1920,6 +1934,7 @@ class AppleFooodieCard extends HTMLElement {
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
     if (!r.servings) z.append(this._el("span", "small", T("(recipe gives no number – 4 assumed)")));
     reveal();
+    z._reveal = reveal;
     return z;
   }
   _factor(r) {
@@ -1997,12 +2012,14 @@ class AppleFooodieCard extends HTMLElement {
   }
   async _cooking_mode(r0, date) {
     this._cookCleanup?.();
+    const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     const e = this.shadowRoot.querySelector(".level");
     // opened from the recipe dialog: the dialog stays underneath (hidden) and comes back when the cooking mode closes
     const under = [...e.children];
     if (!under.length) this._to();
     let r = r0;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
+    if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
     hidden.forEach(([x]) => { x.style.display = "none"; });
@@ -2027,7 +2044,11 @@ class AppleFooodieCard extends HTMLElement {
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
       k.remove();
-      hidden.forEach(([x, d]) => { if (x.isConnected) x.style.display = d; });
+      hidden.forEach(([x, d]) => {
+        if (!x.isConnected) return;
+        x.querySelectorAll("[data-servings]").forEach((u) => u._refreshServings && u._refreshServings());
+        x.style.display = d;
+      });
     };
     this._cookCleanup = end_date;
     const keyBtn = (ev) => {
@@ -2877,7 +2898,12 @@ class AppleFooodieCard extends HTMLElement {
       }
     };
     this._myPreferences().then(() => fill(r.id ? this._factor(r) : 1));
-    if (r.id && r.ingredients.length) zkopf.append(this._portionsChoice(r, fill));
+    if (r.id && r.ingredients.length) {
+      const choice = this._portionsChoice(r, fill);
+      zkopf.append(choice);
+      ul.dataset.servings = r.id;      // the cooking mode may change the servings: redraw when the dialog comes back
+      ul._refreshServings = () => { choice._reveal(); fill(this._factor(r)); };
+    }
     fill(r.id ? this._factor(r) : 1);
     target.append(zkopf, ul);
     target.append(this._el("h4", null, T("Method")));
@@ -3140,7 +3166,7 @@ class AppleFooodieCard extends HTMLElement {
         this._button("⭐", () => ballot("must"), "w-button top"),
         this._button("👍", () => ballot("yes"), "w-button yes"),
         this._button(T("Later"), () => { this._swipeSeen.add(k.suggestion_id); i++; show(); }, "link"));
-      this._swipeButton = (e) => { if (!card.isConnected) return; if (e.key === "ArrowRight") ballot("yes"); if (e.key === "ArrowLeft") ballot("no"); if (e.key === "ArrowUp") ballot("must"); };
+      this._swipeButton = (e) => { if (!card.isConnected || this._cookCleanup) return; if (e.key === "ArrowRight") ballot("yes"); if (e.key === "ArrowLeft") ballot("no"); if (e.key === "ArrowUp") ballot("must"); };
     };
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
     show();
@@ -3360,7 +3386,13 @@ class AppleFooodieCard extends HTMLElement {
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
-      if (r) { this._shoppingState = null; this._to(); this._message(T`Shopping list: ${r.entries} items` + (r.days.length ? T` (new: ${r.days.map((t) => t.title).join(", ")})` : "")); }
+      if (r) {
+        this._shoppingState = null; this._to();
+        // short: dish names can be long – the first two, shortened, then “+3”
+        const names = r.days.map((t) => t.title.split(/ – | - | \/ |: /)[0]).map((t) => (t.length > 28 ? t.slice(0, 27) + "…" : t));
+        const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
+        this._message(T`Shopping list: ${r.entries} items` + (names.length ? T` (new: ${shown})` : ""));
+      }
     }, "button blue");
     go.disabled = !v.items.length;
     z.append(go, this._button(T("🖨 Print"), async () => { if (await this._run(() => this._api("print", {}), false)) this._message(T("Printing …")); }));
@@ -4672,7 +4704,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .filter-buttons { display:grid; grid-template-columns: repeat(4, 40px); gap:4px; flex:none; }
 .filter-buttons .button { padding:6px 0; text-align:center; }
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
-.toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; box-shadow: 0 8px 30px rgba(0,0,0,.4); max-width:90vw; }
+.toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
+[data-busy] { opacity:.6; cursor:progress; }
 .toast.red { background: rgba(160,30,30,.95); }
 .f-buttons { gap:8px; flex-wrap:nowrap; }
 .f-bar { display:flex; flex-direction:column; gap:6px; margin:4px 0 6px; }
@@ -5126,7 +5159,7 @@ li .brand { font-size:12px; font-weight:500; }
 .input { border-radius:14px; padding:11px 14px; background: color-mix(in srgb, var(--ef-text) 6%, transparent); }
 .input:focus { outline:none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-accent) 40%, transparent); border-color: var(--ef-accent); }
 .chip { border-radius:999px; padding:7px 13px; }
-.toast { border-radius:999px; padding:12px 20px; border:.5px solid var(--ef-glass-edge); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.toast { border-radius:22px; padding:11px 18px; border:.5px solid var(--ef-glass-edge); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 
 /* ---------- dialog contents (1.20.3): recipe, shopping, choice ---------- */
 .dialog:has(.image-slot) { width:min(880px, 100%); }

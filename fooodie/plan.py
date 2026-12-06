@@ -874,9 +874,14 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                        or wish[d]["without_meat"], "replace": d in replace, "reason": reason,
                        "fish": bool(fish_fr and _date(d).weekday() == 4)} for d in free]
             searched = SEARCH(who, _iso(start), days, needed) if needed else []
-            if free:
-                hints = [{"days": free, "text": _("Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few "
-                                                  "minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in free)}]
+            import recipe_search
+            busy = [d for d in free if d in (searched or ()) or d in recipe_search.running]   # the search limits may say no
+            rest = [d for d in free if d not in busy]
+            if busy:
+                hints = [{"days": busy, "text": _("Nothing suitable for %s – I'm searching the web for well-rated recipes and will add them in a few "
+                                                  "minutes") % ", ".join(DAY_NAME[_date(d).weekday()] for d in busy)}]
+            if rest:
+                hints.append({"days": rest, "text": _('No matching recipe for %s') % ", ".join(DAY_NAME[_date(d).weekday()] for d in rest)})
         else:
             search(0, False, skip=True)
             hints = variety([(d, db.recipe(choice[d])) for d in empty if choice.get(d)])

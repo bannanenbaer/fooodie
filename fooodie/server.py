@@ -112,7 +112,13 @@ def _allowed_origins():
     return res
 
 
+_DEVICE_LOCK = threading.Lock()
 DEVICE_DAYS = 90                 # a device key nobody used for 90 days is removed (F32) – the card simply confirms again
+
+
+def device_expired(row):
+    """A device key nobody used for DEVICE_DAYS – also while the app runs without a restart."""
+    return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
 
 
 def expire_device_keys():
@@ -329,6 +335,10 @@ class Handler(BaseHTTPRequestHandler):
                 d = keys.lookup(pk, ip)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            if d and d["permission"] == "person" and device_expired(d):
+                db.run("DELETE FROM api_keys WHERE id=?", d["id"])     # unused for DEVICE_DAYS: gone, not renewed
+                keys.forget()
+                d = None
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
                 data["who"] = q["who"] = self._safe_who = d["who"]
@@ -395,15 +405,17 @@ class Handler(BaseHTTPRequestHandler):
             known = keys.lookup(old, self._ip()) if old else None
         except keys.Throttled:
             known = None
-        if known and known["permission"] == "person" and known["who"] == person:
+        if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
             db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
             return {"key": old, "who": person}             # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
-        if device:                     # the same device asks again (key lost or deleted): it replaces its old key
-            db.run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=?", person, device)
-            keys.forget()
-        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
-              name, keys.key_hash(raw), person, "person", time.time(), keys.fast_hash(raw), device)
+        hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
+        with _DEVICE_LOCK:             # delete + insert as one step: two confirmations of one device leave one key
+            if device:                 # the same device asks again (key lost or deleted): it replaces its old key
+                db.run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=?", person, device)
+                keys.forget()
+            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
+                  name, hashed, person, "person", time.time(), fast, device)
         expire_device_keys()
         for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])

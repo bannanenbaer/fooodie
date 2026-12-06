@@ -134,7 +134,7 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
         raise plan.Error(_('None of it is in the pantry.'))
     r = rows[0]
     amount = _amount_check(amount) if amount not in (None, "") else None     # no -inf: Infinity breaks the JSON for everyone
-    if amount and amount < r["amount"]:
+    if amount is not None and amount < r["amount"]:      # an explicit 0 takes nothing out (as before 0.9.2)
         db.run("UPDATE stock SET amount=? WHERE id=?", r["amount"] - amount, r["id"])
     else:
         db.run("DELETE FROM stock WHERE id=?", r["id"])

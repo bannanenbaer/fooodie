@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""0.9.2: points from the review of the pull request (CodeRabbit)."""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+
+import db  # noqa: E402
+import ingredients  # noqa: E402
+import keys  # noqa: E402
+
+
+class StepMapping(unittest.TestCase):
+    def test_listed_compound_stays(self):
+        self.assertEqual(ingredients.step_mapping(["200 g Nuss-Nougat-Creme"], ["Nuss-Nougat-Creme unterrühren."]), [[0]])
+        self.assertEqual(ingredients.step_mapping(["250 g Mehl"], ["Die Mehl-Mischung unterheben."]), [[]])
+
+    def test_brackets_line_is_fast(self):
+        t = time.monotonic()
+        ingredients.step_mapping(["(" * 50000 + "Mehl"], ["Mehl sieben."])
+        self.assertLess(time.monotonic() - t, 2)
+
+
+class Pantry(unittest.TestCase):
+    def setUp(self):
+        import pantry
+        db.reconnect(":memory:")
+        pantry.setup()
+        p = mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "Anna", "ADMINS": "Anna", "FOOODIE_READ_ONLY": ""})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_zero_takes_nothing(self):
+        import pantry
+        db.run("INSERT INTO stock (ingredient, amount, unit) VALUES ('mehl', 500, 'g')")
+        pantry.use_up("Anna", ingredient="mehl", amount="0")
+        self.assertEqual(db.one("SELECT amount FROM stock")["amount"], 500)
+        pantry.use_up("Anna", ingredient="mehl", amount="100")
+        self.assertEqual(db.one("SELECT amount FROM stock")["amount"], 400)
+        pantry.use_up("Anna", ingredient="mehl")
+        self.assertIsNone(db.one("SELECT amount FROM stock"))
+
+
+class DeviceKeys(unittest.TestCase):
+    def test_expired_by_last_use_or_creation(self):
+        import server
+        old = time.time() - (server.DEVICE_DAYS + 1) * 86400
+        self.assertTrue(server.device_expired({"last_used": old, "created": time.time()}))
+        self.assertTrue(server.device_expired({"last_used": None, "created": old}))
+        self.assertFalse(server.device_expired({"last_used": time.time(), "created": old}))
+
+    def test_pepper_is_created_once(self):
+        with mock.patch.object(keys, "_pepper", None):
+            seen = []
+            threads = [threading.Thread(target=lambda: seen.append(keys.fast_hash("fp_x"))) for _ in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(len(set(seen)), 1)
+
+
+class Import(unittest.TestCase):
+    def test_offsets_with_dotted_capital_i(self):
+        import recipe_import
+        page = "<p>İİİİ</p><script type=\"application/ld+json\">{\"a\": 1}</script>"
+        self.assertEqual(recipe_import.tag_blocks(page, "script")[0][1], '{"a": 1}')
+        self.assertEqual(recipe_import._without_blocks("İİ<script>x</script>ok").replace(" ", ""), "İİok")
+
+    def test_own_temporary_name_per_call(self):
+        import recipe_import
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        names = []
+        real = os.replace
+        with mock.patch("os.replace", side_effect=lambda a, b: (names.append(a), real(a, b))):
+            recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"1")
+            recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"2")
+        self.assertNotEqual(names[0], names[1])
+        self.assertEqual(open(os.path.join(tmp, "p.jpg"), "rb").read(), b"2")
+
+    def test_upload_root_behind_a_link(self):
+        import api
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, "real", "uploads", "j1"))
+        try:
+            os.symlink(os.path.join(tmp, "real"), os.path.join(tmp, "config"), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symbolic links here")
+        uploads = os.path.join(tmp, "config", "uploads")
+        good = os.path.join(uploads, "j1", "a.pdf")
+        open(good, "wb").write(b"%PDF-")
+        with mock.patch.object(api, "UPLOADS", uploads):
+            self.assertEqual(api.upload_paths(api.MARKER + json.dumps([good])), [os.path.realpath(good)])
+            self.assertEqual(api.upload_paths(api.MARKER + json.dumps([os.path.join(tmp, "x", "y")])), [])
+
+
+class Translation(unittest.TestCase):
+    def test_rejected_markup_is_translated_again(self):
+        import translation
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        state = mock.patch.dict(translation._state, {"pl": {"running": True}})
+        with mock.patch.object(translation, "FOLDER", tmp), mock.patch.object(translation, "_cache", {}), state:
+            translation._write(translation._path("pl"), {"Save": "<b>Zapisz</b>", "Cancel": "Anuluj"})
+            self.assertNotIn("Save", translation.texts("pl"))
+            with mock.patch.object(translation, "sources", return_value=["Save", "Cancel"]):
+                self.assertIn("Save", [h["en"] for h in translation.check("pl")])
+            asked = []
+
+            def question(prompt):
+                asked.append(prompt)
+                return {}, "test"
+            translation._run("pl", ["Save", "Cancel"], question)
+            self.assertTrue(asked and "Save" in asked[-1] and '"Cancel"' not in asked[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

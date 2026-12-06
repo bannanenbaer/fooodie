@@ -857,7 +857,8 @@ def step_mapping(ingredients_list, steps):
             if t["name"].endswith("öl"):        # olive oil, sesame oil: the step often just says “Öl”
                 terms.add("öl")
         # words of the line itself without notes in brackets; state words (“zimmerwarm”, “Größe M”) are dropped below
-        line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", str(z)))
+        line = str(z)[:500]                # bracket patterns below are quadratic on a crafted line of “((((…”
+        line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", line))
         head, comma, _rest = line.partition(",")
         if comma and re.search(r"\b[A-ZÄÖÜ][a-zäöüß]{2,}", head):    # “Butter, zimmerwarm” – but “gemahlene, geschälte Mandeln” keeps all
             line = head
@@ -891,9 +892,14 @@ def step_mapping(ingredients_list, steps):
             remembered[w] = t
         return remembered[w]
 
+    listed = " ".join(str(z).lower()[:500] for z in ingredients_list)
+
+    def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
+        return m.group(0) if m.group(0) in listed else " "
+
     res = []
     for s in steps:
-        text = _MIXTURE.sub(" ", str(s).lower()[:4000])     # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        text = _MIXTURE.sub(mixture, str(s).lower()[:4000])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
         words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:

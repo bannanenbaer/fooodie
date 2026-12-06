@@ -56,6 +56,10 @@ POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large mea
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
+_FILL_LOCK = threading.Lock()
+_FILL_LAST = [0, None, None]           # time, request, answer of the last shopping list fill
+FILL_REPEAT = 10
+
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
 ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
@@ -396,13 +400,21 @@ def upload_paths(text):
     if not isinstance(paths, list):
         return []
     root = os.path.realpath(UPLOADS)
+    bases = {os.path.normpath(UPLOADS), root}      # /config may itself be a link: then the stored path is unresolved
     res = []
     for x in paths:
         if not isinstance(x, str):
             continue
         real = os.path.realpath(x)
-        if os.path.dirname(os.path.dirname(real)) == root and real == os.path.normpath(x):
-            res.append(real)
+        for base in bases:
+            try:
+                rel = os.path.relpath(os.path.normpath(x), base)
+            except ValueError:                     # Windows: another drive
+                continue
+            # exactly folder/file below the uploads, and no link inside that part (resolved == literal)
+            if not rel.startswith("..") and rel.count(os.sep) == 1 and real == os.path.join(root, rel):
+                res.append(real)
+                break
     return res
 
 
@@ -1368,8 +1380,18 @@ def _route(c, method, p, q, d, own=None):
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):
             raise plan.Error(_('tage_wahl must be a list of days.'))
-        return shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
-                               new=bool(d.get("new")))
+        # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
+        # seconds gets the answer of the first instead of filling again
+        sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
+                         sort_keys=True, default=str)
+        with _FILL_LOCK:
+            t, last_sig, last = _FILL_LAST
+            if last_sig == sig and time.time() - t < FILL_REPEAT:
+                return last
+            res = shopping_fill(bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw,
+                                new=bool(d.get("new")))
+            _FILL_LAST[:] = [time.time(), sig, res]
+            return res
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}

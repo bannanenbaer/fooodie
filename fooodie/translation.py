@@ -235,6 +235,11 @@ def check(code):
     """Check all texts of a language -> [{en, text, reasons, manual, with}] (only those with a hint)."""
     t = texts(code)
     manual, with_ = _read(_path(code, ".hand")), bundled(code)
+    if valid(code) and code not in ("en", "de"):      # also the stored texts texts() leaves out (wrong markup)
+        raw = _read(_path(code))
+        raw.update(with_)
+        raw.update({k: v for k, v in manual.items() if v})
+        t = {**{k: v for k, v in raw.items() if v}, **t}
     res = []
     for en in sources():
         if en not in t:
@@ -294,7 +299,7 @@ def _run(code, texts, question, retry=False):
         question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
-        pending = [t for t in texts if t not in d]
+        pending = [t for t in texts if not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
         terms = _read(_path(code, ".glossary"))
         if pending and not terms:
             try:

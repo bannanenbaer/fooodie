@@ -4,7 +4,7 @@
 
 ## 0.9.2 – veiligheid en afwerking
 - **Belangrijk voor je eigen automatiseringen:** de boodschappenlijst vullen en barcodes scannen vereisen nu een API-sleutel (header `X-Api-Key`) – het Home Assistant-adres alleen bewijst niets meer. Maak onder ⚙ Instellingen → API-sleutels een sleutel met het nieuwe recht **„Alleen boodschappen”** en zie de README („Je eigen automatiseringen”). Dashboardkaarten en de zijbalk werken zoals voorheen.
-- **Apparaatsleutels:** elke browser of app krijgt precies één sleutel met de naam van het apparaat („Apparaat: iPad (App)”); opnieuw bevestigen vervangt hem. Ongebruikte apparaatsleutels verlopen na 90 dagen.
+- **Apparaatsleutels:** elke browser of app krijgt precies één sleutel met de naam van het apparaat („Apparaat: iPad (App)”); een geldige sleutel blijft; alleen als hij kwijt of verwijderd is, vervangt een nieuwe bevestiging hem. Ongebruikte apparaatsleutels verlopen na 90 dagen.
 - **De kookmodus** houdt het scherm aan, ook als Home Assistant het dashboard herschikt (op de iPad ging het scherm uit).
 - Kaarten krijgen geen fouten meer waardoor Home Assistant apparaatsleutels in zijn log schreef; sleutels kunnen in een header mee (README).
 - Veel correcties uit een volledige test en een veiligheidscontrole: veiligere uploads, afbeeldingen, printer, zoekopdrachten en limieten; ingrediënten per stap negeren opmerkingen en kant-en-klare mengsels; duidelijkere weektips, instellingen in vier groepen, gelijke recepttegels.
