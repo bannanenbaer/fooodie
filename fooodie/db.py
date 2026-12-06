@@ -168,7 +168,8 @@ def save_recipe(d, rid=None):
     fields = {"title": str(d.get("title") or "Ohne Titel")[:200], "source": (str(d["source"])[:1000] if d.get("source") else None),
                   "servings": _number(d.get("servings")), "minutes": _number(d.get("minutes")),
                   "ingredients": json.dumps(_z.groups_normal(_text_list(d.get("ingredients"), 200, 300)), ensure_ascii=False),
-                  "steps": json.dumps(_text_list(d.get("steps"), 150, 4000), ensure_ascii=False), "status": d.get("status", "ok"),
+                  "steps": json.dumps(_text_list(_z.fit_steps(d.get("steps"))[0] if isinstance(d.get("steps"), (list, tuple))
+                                                 else None, 150, _z.STEP_MAX), ensure_ascii=False), "status": d.get("status", "ok"),
                   "origin": d.get("origin"), "hint": d.get("hint"), "mealie_slug": d.get("mealie_slug")}
     if "image" in d:
         fields["image"] = (d["image"] if isinstance(d["image"], int) and d["image"] > 1 else 1) if d["image"] else 0

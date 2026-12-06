@@ -937,6 +937,7 @@ def import_recipe(url):
         r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
     # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None
+    r["steps"], r["step_images"] = ingredients.fit_steps(r.get("steps"), r["step_images"])   # nothing cut off when saved
     r["source"] = url
     r["image"] = s["image"]
     r["hint"] = hint
@@ -971,6 +972,9 @@ def off_pasted(text, url=None):
     if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
         urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"], strict=False)), None, image_url)
         r["step_images"] = [image_load(u) if u else None for u in urls[:20]]
+    r["steps"], images = ingredients.fit_steps(r.get("steps"), r.get("step_images"))       # nothing cut off when saved
+    if r.get("step_images") is not None:
+        r["step_images"] = images
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
     return r
 

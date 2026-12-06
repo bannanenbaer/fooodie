@@ -146,6 +146,29 @@ class LongSteps(unittest.TestCase):
         self.assertGreater(len(t), 25000)
         self.assertEqual(" ".join(ingredients.split_long(t)), t)
 
+    def test_many_abbreviations_are_fast(self):
+        t = time.monotonic()
+        self.assertEqual(" ".join(ingredients.split_long("Ca. " * 40000 + "Ende.")), "Ca. " * 40000 + "Ende.")
+        self.assertLess(time.monotonic() - t, 2)
+
+    def test_oversized_step_is_split_before_saving_not_cut_off(self):
+        words = "Wort " * 1700
+        long_step = words + "Ende. " + words.strip()
+        steps, pictures = ingredients.fit_steps(["Vorheizen.", long_step, "Servieren."], ["a", "b", "c"])
+        self.assertEqual(" ".join(steps[1:-1]), long_step)
+        self.assertTrue(all(len(s) <= ingredients.STEP_MAX for s in steps))
+        self.assertEqual(pictures, ["a", "b"] + [None] * (len(steps) - 3) + ["c"])
+        self.assertEqual(ingredients.fit_steps(["x" * 9000])[0], ["x" * 4000, "x" * 4000, "x" * 1000])
+        self.assertEqual(ingredients.fit_steps(["Kurz."], None), (["Kurz."], None))
+        db.reconnect(":memory:")
+        rid = db.save_recipe({"title": "Braten", "ingredients": ["1 kg Rind", "1 Zwiebel"], "steps": [long_step]})
+        stored = json.loads(db.one("SELECT steps FROM recipes WHERE id=?", rid)["steps"])
+        self.assertEqual(" ".join(stored), long_step)
+
+    def test_capitalized_preparation_word_keeps_the_ingredient(self):
+        self.assertEqual(ingredients.step_mapping(["50 g Gemahlene, geschälte Mandeln"], ["Die Mandeln rösten."]), [[0]])
+        self.assertEqual(ingredients.step_mapping(["100 g Butter, zimmerwarm"], ["Zimmerwarm stellen."]), [[]])
+
     def test_heading_is_no_listed_ingredient(self):
         m = ingredients.step_mapping(["## Mehl-Mischung", "250 g Mehl", "100 g Butter"], ["Die Mehl-Mischung unter die Butter heben."])
         self.assertEqual(m, [[2]])

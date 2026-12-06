@@ -851,12 +851,13 @@ def split_long(t):
     The one place for this: every recipe is shown with it (view_steps) – the stored steps stay as they are."""
     if len(t) <= STEP_LONG:
         return [t]
-    sentences = []
+    groups = []
     for x in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(])", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
-        if sentences and _ABBREVIATION.search(sentences[-1]):
-            sentences[-1] += " " + x          # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
+        if groups and _ABBREVIATION.search(groups[-1][-1]):
+            groups[-1].append(x)              # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
         else:
-            sentences.append(x)
+            groups.append([x])
+    sentences = [" ".join(g) for g in groups]   # joined once: no growing sentence rescanned per fragment
     parts = []
     for x in sentences:
         if parts and len(parts[-1]) + 1 + len(x) <= STEP_PART:
@@ -867,6 +868,30 @@ def split_long(t):
         last = parts.pop()
         parts[-1] += " " + last
     return [p.replace(_JOIN, " ") for p in parts]
+
+
+STEP_MAX = 4000          # longest stored step (db.save_recipe)
+
+
+def fit_steps(steps, pictures=None):
+    """Before saving: a step longer than STEP_MAX is split (sentence ends, else spaces) instead of being cut off;
+    its picture stays with the first part. -> (steps, pictures). Shorter steps are stored as they are."""
+    steps = list(steps or [])
+    if not any(len(str(s)) > STEP_MAX for s in steps):
+        return steps, pictures
+    out, pics = [], []
+    for i, s in enumerate(steps):
+        parts = []
+        for p in (split_long(str(s)) if len(str(s)) > STEP_MAX else [s]):
+            while len(p) > STEP_MAX:                       # no sentence end in reach: at the last space
+                cut = p.rfind(" ", 0, STEP_MAX)
+                cut = cut if cut > 0 else STEP_MAX
+                parts.append(p[:cut])
+                p = p[cut:].lstrip()
+            parts.append(p)
+        out += parts
+        pics += [pictures[i] if pictures is not None and i < len(pictures) else None] + [None] * (len(parts) - 1)
+    return out, (pics if pictures is not None else None)
 
 
 def view_steps(steps):
@@ -897,7 +922,8 @@ def step_mapping(ingredients_list, steps):
         line = str(z)[:500]                # bracket patterns below are quadratic on a crafted line of “((((…”
         line = re.sub(r"\([^)]*\)", " ", re.sub(r"\([^()]*\([^)]*\)[^)]*\)", " ", line))
         head, comma, _rest = line.partition(",")
-        if comma and re.search(r"\b[A-ZÄÖÜ][a-zäöüß]{2,}", head):    # “Butter, zimmerwarm” – but “gemahlene, geschälte Mandeln” keeps all
+        nouns = [w for w in re.findall(r"\b[A-ZÄÖÜ][a-zäöüß]{2,}", head) if w.lower() not in _DESCRIBING | _FILL]
+        if comma and nouns:      # “Butter, zimmerwarm” – but “(Gemahlene|gemahlene), geschälte Mandeln” keeps all
             line = head
         terms |= set(re.findall(r"[a-zäöüß]{4,}", line.lower()))
         words_per.append({w for w in terms if w not in _FILL and w not in _DESCRIBING})
