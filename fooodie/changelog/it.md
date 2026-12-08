@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.3 – niente FAQ nei passaggi
+- Le ricette importate non prendono più come passaggi le domande e risposte di una pagina («Perché si chiama …?», «Quanto si conserva?»). Le ricette già salvate mantengono i loro passaggi; rimuovili con ✏️ Modifica.
+
 ## 0.9.2.2 – stampare da iPhone e iPad
 - **🖨 Stampa in una ricetta funziona nell'app di Home Assistant su iPhone e iPad:** Fooodie stampa da sé il foglio sulla stampante di rete – foto, ingredienti per le porzioni scelte, passaggi con le loro foto. I passaggi lunghi vengono divisi come nella modalità cucina e sopra ogni passaggio c'è ciò che serve. A colori e fronte-retro se la stampante può.
 - **Scelta della stampante:** senza stampante impostata, Fooodie cerca nella rete domestica – una trovata viene usata e ricordata, più di una: scegli tu, nessuna: un avviso con la strada per le impostazioni. Vedi sempre «✓ Stampato» o un motivo chiaro.
