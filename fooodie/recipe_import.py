@@ -169,6 +169,8 @@ def _step_pairs(x):
         parts = [t.strip() for t in re.split(r"\n+|(?<=\.)\s+(?=\d+\.\s)", _text_with_wrap(x)) if t.strip()]
         return [(re.sub(r"^\d+[.)]\s*", "", t), None) for t in parts]
     if isinstance(x, dict):
+        if _faq(x.get("name")):                    # questions and answers in the steps (“Wie lange ist … haltbar?”): no step
+            return []
         if x.get("itemListElement"):
             return _step_pairs(x["itemListElement"])
         t = _text(x.get("text") or x.get("name"))
@@ -179,6 +181,16 @@ def _step_pairs(x):
     for y in x:
         res += _step_pairs(y)
     return res
+
+
+def _faq(name):
+    """Name of a step or section that is a question or an FAQ heading – some pages (Dr. Oetker) put their FAQ into
+    recipeInstructions as HowToSteps."""
+    n = _text(name or "").strip()
+    return n.endswith("?") or bool(_FAQ_HEADING.fullmatch(n))
+
+
+_FAQ_HEADING = re.compile(r"(?i)(faqs?|häufig(e| gestellte) fragen|fragen (und|&) antworten|(frequently asked )?questions( (and|&) answers)?)\W*")
 
 
 def _steps(x):

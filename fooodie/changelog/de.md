@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.3 – keine FAQ in den Schritten
+- Importierte Rezepte übernehmen Fragen und Antworten einer Seite nicht mehr als Schritte („Warum heißt … so?“, „Wie lange ist … haltbar?“ – Dr. Oetker packt seine FAQ in die Rezeptdaten). Schon gespeicherte Rezepte behalten ihre Schritte; solche Schritte mit ✏️ Bearbeiten entfernen.
+
 ## 0.9.2.2 – Drucken vom iPhone und iPad
 - **🖨 Drucken im Rezept funktioniert in der Home-Assistant-App auf iPhone und iPad:** Fooodie druckt das Blatt selbst auf dem Netzwerkdrucker – Bild, Zutaten in der gewählten Portion, Schritte mit ihren Bildern. Lange Schritte werden wie im Kochmodus geteilt, und über jedem Schritt steht, was er braucht. In Farbe und beidseitig, wenn der Drucker es kann.
 - **Druckerwahl:** Ist kein Drucker eingetragen, sucht Fooodie im Heimnetz – einer gefunden: wird genommen und gemerkt, mehrere: du wählst (wird auch gemerkt), keiner: ein Hinweis mit dem Weg zu den Einstellungen. Du siehst immer „✓ Gedruckt“ oder einen verständlichen Grund (Drucker aus, Format nicht unterstützt …). Drucker ohne PDF bekommen AirPrint-/IPP-Everywhere-Bilder.

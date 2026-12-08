@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.3 – no FAQ in the steps
+- Imported recipes no longer take a page's questions and answers as steps (“Why is it called …?”, “How long does it keep?” – Dr. Oetker puts its FAQ into the recipe data). Recipes saved before keep their steps; remove such steps with ✏️ Edit.
+
 ## 0.9.2.2 – printing from iPhone and iPad
 - **🖨 Print in a recipe works in the Home Assistant app on iPhone and iPad:** Fooodie prints the sheet itself on the network printer – picture, ingredients in the chosen servings, steps with their pictures. Long steps are split as in the cooking mode, and above each step stands what it needs. In colour and on both sides when the printer can.
 - **Printer choice:** with no printer set, Fooodie searches the home network – one found is used and kept, several: you pick one (kept too), none: a hint with the way to the settings. You always see “✓ Printed” or a clear reason (printer off, format not supported …). Printers that take no PDF get AirPrint/IPP Everywhere pictures.

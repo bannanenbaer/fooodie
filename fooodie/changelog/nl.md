@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.3 – geen FAQ in de stappen
+- Geïmporteerde recepten nemen de vragen en antwoorden van een pagina niet meer als stappen over (‘Waarom heet het …?’, ‘Hoe lang blijft het goed?’). Eerder opgeslagen recepten houden hun stappen; verwijder zulke stappen met ✏️ Bewerken.
+
 ## 0.9.2.2 – afdrukken vanaf iPhone en iPad
 - **🖨 Afdrukken in een recept werkt in de Home Assistant-app op iPhone en iPad:** Fooodie drukt het blad zelf af op de netwerkprinter – foto, ingrediënten voor de gekozen porties, stappen met hun foto's. Lange stappen worden gesplitst zoals in de kookmodus, en boven elke stap staat wat hij nodig heeft. In kleur en dubbelzijdig als de printer het kan.
 - **Printerkeuze:** zonder ingestelde printer zoekt Fooodie in het thuisnetwerk – één gevonden wordt gebruikt en onthouden, meerdere: jij kiest, geen: een tip met de weg naar de instellingen. Je ziet altijd ‘✓ Afgedrukt’ of een duidelijke reden.

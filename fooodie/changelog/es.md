@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.3 – sin preguntas frecuentes en los pasos
+- Las recetas importadas ya no toman como pasos las preguntas y respuestas de una página («¿Por qué se llama …?», «¿Cuánto se conserva?»). Las recetas guardadas antes conservan sus pasos; elimina esos pasos con ✏️ Editar.
+
 ## 0.9.2.2 – imprimir desde iPhone y iPad
 - **🖨 Imprimir en una receta funciona en la app de Home Assistant en iPhone y iPad:** Fooodie imprime la hoja en la impresora de red – foto, ingredientes en las raciones elegidas, pasos con sus fotos. Los pasos largos se dividen como en el modo cocina y encima de cada paso aparece lo que necesita. En color y a doble cara si la impresora puede.
 - **Elección de impresora:** sin impresora configurada, Fooodie busca en la red doméstica – una encontrada se usa y se guarda, varias: eliges una, ninguna: un aviso con el camino a los ajustes. Siempre ves «✓ Impreso» o un motivo claro.

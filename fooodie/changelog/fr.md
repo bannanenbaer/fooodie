@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.3 – pas de FAQ dans les étapes
+- Les recettes importées ne prennent plus les questions-réponses d'une page pour des étapes (« Pourquoi s'appelle-t-il … ? », « Combien de temps se conserve-t-il ? »). Les recettes déjà enregistrées gardent leurs étapes ; supprime-les avec ✏️ Modifier.
+
 ## 0.9.2.2 – imprimer depuis l'iPhone et l'iPad
 - **🖨 Imprimer dans une recette fonctionne dans l'app Home Assistant sur iPhone et iPad :** Fooodie imprime lui-même la feuille sur l'imprimante réseau – photo, ingrédients pour les portions choisies, étapes avec leurs photos. Les longues étapes sont découpées comme dans le mode cuisine, et au-dessus de chaque étape figure ce dont elle a besoin. En couleur et recto verso si l'imprimante le peut.
 - **Choix de l'imprimante :** sans imprimante réglée, Fooodie cherche dans le réseau domestique – une trouvée est utilisée et gardée, plusieurs : tu choisis, aucune : un conseil avec le chemin vers les réglages. Tu vois toujours « ✓ Imprimé » ou une raison claire.
