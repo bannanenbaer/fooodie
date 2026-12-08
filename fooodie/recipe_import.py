@@ -187,7 +187,7 @@ def _faq(name):
     """Name of a step or section that is a question or an FAQ heading – some pages (Dr. Oetker) put their FAQ into
     recipeInstructions as HowToSteps."""
     n = _text(name or "").strip()
-    return n.endswith("?") or bool(re.fullmatch(r"(?i)(faq|häufige fragen|fragen (und|&) antworten|frequently asked questions)\W*", n))
+    return n.endswith("?") or bool(re.fullmatch(r"(?i)(faqs?|häufig(e| gestellte) fragen|fragen (und|&) antworten|(frequently asked )?questions( (and|&) answers)?)\W*", n))
 
 
 def _steps(x):

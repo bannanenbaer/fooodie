@@ -133,7 +133,9 @@ class LongSteps(unittest.TestCase):
                  {"@type": "HowToStep", "name": "", "text": "Scheiben schneiden und backen."},
                  {"@type": "HowToStep", "name": "Warum wird Heidesand in Zucker gewälzt?", "text": "Der Zuckerrand sorgt für Biss."},
                  {"@type": "HowToStep", "name": "Wie lange ist Heidesand haltbar?", "text": "Etwa drei Wochen."},
-                 {"@type": "HowToSection", "name": "Häufige Fragen", "itemListElement": [{"@type": "HowToStep", "text": "Ja."}]}]
+                 {"@type": "HowToSection", "name": "Häufige Fragen", "itemListElement": [{"@type": "HowToStep", "text": "Ja."}]},
+                 {"@type": "HowToSection", "name": "Häufig gestellte Fragen:", "itemListElement": [{"@type": "HowToStep", "text": "Nein."}]},
+                 {"@type": "HowToSection", "name": "FAQs", "itemListElement": [{"@type": "HowToStep", "text": "Vielleicht."}]}]
         self.assertEqual(recipe_import._steps(steps), ["Butter bräunen.", "Scheiben schneiden und backen."])
 
     def test_tiny_last_part_goes_to_the_part_before(self):
