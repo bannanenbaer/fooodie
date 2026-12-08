@@ -467,7 +467,8 @@ Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, not
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "HTML differs": "HTML anders als im Original", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
-Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie can print the shopping list itself on a network printer (AirPrint/IPP or port 9100). Search the home network or type the printer's IP address.": "Fooodie kann die Einkaufsliste selbst auf einem Netzwerkdrucker drucken (AirPrint/IPP oder Port 9100). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
+Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.": "Fooodie druckt Rezepte und die Einkaufsliste selbst auf einem Netzwerkdrucker (AirPrint/IPP, in Farbe und beidseitig, wenn er es kann). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
+Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
 Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "Planning & AI": "Planung & KI", "Shopping & import": "Einkauf & Import", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h) {
@@ -2882,6 +2883,7 @@ class AppleFooodieCard extends HTMLElement {
     if ((r.steps || []).length && r.id && r.status !== "preview") buttons.append(this._button(T("👩‍🍳 Cooking mode – step by step"), () => this._cooking_mode(r), "button blue"));
     if (r.id && this._may) buttons.append(this._button(T("✏️ Edit"), () => this._recipeEditor(target, r, newDraw), "button"));
     if (r.id) buttons.append(this._button(T("🖨 Print"), () => this._print(r), "button"));
+    if (r.id) buttons.append(this._button(T("📄 Save as PDF"), () => this._savePdf(r), "button"));
     if (r.id && this._admin && r.status !== "preview") {
       // delete in two steps (without a browser dialog): first “Really delete?”, then tap again within 5 s
       let sharp = null;
@@ -3255,43 +3257,52 @@ class AppleFooodieCard extends HTMLElement {
     }
     return kind;
   }
-  // print a recipe or save it as PDF: a clean sheet (A4) with picture, ingredients in the chosen servings, steps
+  // print a recipe: the app prints the sheet (A4: picture, ingredients in the chosen servings, steps) on the network
+  // printer itself – the HA app on iPhone/iPad cannot print a page
   _print(r) {
-    const f = this._factor(r), port = Math.round((r.servings || 4) * f);
-    const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-    const base = this._int ? "" : this._c.direct || (location.protocol === "http:" ? this._c.base : "");
-    const cached = this._int && r.image ? this._images[`${r.id}:${r.image}`] : "";      // integration: the picture as already loaded
-    const image = r.image && (base || cached) ? `<img class="photo" src="${cached || `${base}/image/${r.id}.jpg?v=${r.image}`}">` : "";
-    // fixed markup – only escaped plain-text pieces are translated (an AI translation must never bring its own HTML)
-    const html = `<!doctype html><html lang="${esc(fooodieLocale())}"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
-      @page { size: A4; margin: 16mm 15mm; }
-      :root { color-scheme: light; } html, body { background:#fff; }
-      body { font: 11pt/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:#111; margin:0; }
-      h1 { font-size: 20pt; margin: 0 0 4pt; } .meta { color:#555; font-size: 9.5pt; margin-bottom: 10pt; }
-      .photo { width: 100%; max-height: 70mm; object-fit: cover; border-radius: 6pt; margin: 4pt 0 10pt; }
-      .columns { display: grid; grid-template-columns: 34% 1fr; gap: 14pt; }
-      h2 { font-size: 12pt; margin: 0 0 6pt; border-bottom: 1px solid #ccc; padding-bottom: 3pt; }
-      ul { padding-left: 14pt; margin: 0; } li { margin: 0 0 3pt; break-inside: avoid; }
-      li.g { list-style: none; margin: 7pt 0 2pt -14pt; font-weight: 700; break-after: avoid; } li.g:first-child { margin-top: 0; }
-      ol { padding-left: 16pt; margin: 0; } ol li { margin-bottom: 6pt; }
-      .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }
-      @media screen { body { max-width: 190mm; margin: 12mm auto; } }
-    </style></head><body>
-      <h1>${esc(r.title)}</h1>
-      <div class="meta">${esc([port ? port + T(" servings") : "", r.minutes ? r.minutes + T(" min") : ""].filter(Boolean).join(" · "))}</div>
-      ${image}
-      <div class="columns"><div><h2>${esc(T("Ingredients"))}</h2><ul>${r.ingredients.map((z) => this._about(z) ? `<li class="g">${esc(this._about(z))}</li>` : `<li>${esc(this._scale(z, f))}</li>`).join("")}</ul></div>
-      <div><h2>${esc(T("Method"))}</h2><ol>${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div></div>
-      <div class="footer">${r.source ? esc(T("Source: ")) + esc(r.source) + " · " : ""}Fooodie</div>
-    </body></html>`;
-    const fr = document.createElement("iframe");
-    fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
-    fr.setAttribute("sandbox", "allow-modals allow-same-origin");     // print dialog yes, scripts no
-    document.body.append(fr);
-    const doc = fr.contentDocument; doc.open(); doc.write(html); doc.close();
-    const go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { this._message(T("Printing failed: ") + e.message, true); } setTimeout(() => fr.remove(), 60000); };
-    const img = doc.querySelector("img");
-    if (img && !img.complete) { img.onload = go; img.onerror = go; } else setTimeout(go, 100);
+    return this._serverPrint(`recipe/${r.id}/print`, { servings: Math.round((r.servings || 4) * this._factor(r)) });
+  }
+  // “Save as PDF”: the same sheet as a file – shared (iPhone/iPad: Files, AirDrop …) or downloaded
+  async _savePdf(r) {
+    const servings = Math.round((r.servings || 4) * this._factor(r));
+    this._message(T("Making the PDF …"));
+    const a = await this._run(() => this._api(`recipe/${r.id}/pdf?servings=${servings}`), false);
+    if (!a || !a.pdf) return;
+    const bytes = Uint8Array.from(atob(a.pdf), (c) => c.charCodeAt(0));
+    const file = new File([bytes], a.name || "Fooodie.pdf", { type: "application/pdf" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: r.title }); return; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    const url = URL.createObjectURL(file);
+    const link = Object.assign(document.createElement("a"), { href: url, download: file.name });
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    this._message(T("✓ PDF saved"));
+  }
+  // printing on the server (recipe and shopping list): the printer of the settings, otherwise the one found in the
+  // home network; several found: the person picks one (kept for next time). Never silent: printed or a reason.
+  async _serverPrint(path, data) {
+    this._message(T("Printing …"));
+    const r = await this._run(() => this._api(path, data), false);
+    if (!r) return;                                       // _run already showed the error
+    if (r.ok) { this._message(r.printer ? T`✓ Printed on ${r.printer}` : T("✓ Printed")); return; }
+    if (r.choose) { this._printerChoice(r.choose, (address) => this._serverPrint(path, { ...data, printer: address })); return; }
+    if (r.no_printer) { this._noPrinter(); return; }
+    this._message(r.error || T("Printing failed"), true);
+  }
+  _printerChoice(list, pick) {
+    const f = this._window(T("Which printer?"));
+    f.append(this._el("p", "small", T("Fooodie found several printers in the home network. The one you pick is kept for next time.")));
+    const box = this._el("div", "people-list");
+    for (const pr of list) box.append(this._button(`🖨 ${pr.name || T("Printer")} · ${pr.address}`, () => { this._to(); pick(pr.address); }, "button"));
+    f.append(box);
+  }
+  _noPrinter() {
+    const f = this._window(T("No printer found"));
+    f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
+    if (this._status && this._status.configure) {
+      f.append(this._button(T("🖨 Printer settings"), () => { this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
+    } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.")));
   }
 
   async _f_recipe({ id }) {
@@ -3422,7 +3433,7 @@ class AppleFooodieCard extends HTMLElement {
       }
     }, "button blue");
     go.disabled = !v.items.length;
-    z.append(go, this._button(T("🖨 Print"), async () => { if (await this._run(() => this._api("print", {}), false)) this._message(T("Printing …")); }));
+    z.append(go, this._button(T("🖨 Print"), () => this._serverPrint("print", {})));
     bottom.append(z);
     const chips = this._el("div", "chips");
     const pantryShow = async () => {
@@ -4112,7 +4123,7 @@ AppleFooodieCard.prototype._f_translation = async function ({ code }) {
 // Network printer for the shopping list: search the home network or type the address, then a test page.
 AppleFooodieCard.prototype._printerBox = function (z, values, mem) {
   z.append(this._el("h4", null, T("🖨 Printer")));
-  z.append(this._el("p", "small", T("Fooodie can print the shopping list itself on a network printer (AirPrint/IPP or port 9100). Search the home network or type the printer's IP address.")));
+  z.append(this._el("p", "small", T("Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.")));
   const input = Object.assign(this._el("input", "input"), { placeholder: T("IP address, e.g. 192.168.1.20"), autocomplete: "off", value: values.printer || "" });
   input.setAttribute("aria-label", T("🖨 Printer"));
   input.addEventListener("change", () => mem("printer", input.value.trim(), true));

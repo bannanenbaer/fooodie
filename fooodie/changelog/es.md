@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.2 – imprimir desde iPhone y iPad
+- **🖨 Imprimir en una receta funciona en la app de Home Assistant en iPhone y iPad:** Fooodie imprime la hoja en la impresora de red – foto, ingredientes en las raciones elegidas, pasos con sus fotos. Los pasos largos se dividen como en el modo cocina y encima de cada paso aparece lo que necesita. En color y a doble cara si la impresora puede.
+- **Elección de impresora:** sin impresora configurada, Fooodie busca en la red doméstica – una encontrada se usa y se guarda, varias: eliges una, ninguna: un aviso con el camino a los ajustes. Siempre ves «✓ Impreso» o un motivo claro.
+- **📄 Guardar como PDF** en una receta: la misma hoja como archivo.
+- La lista de la compra usa la misma elección de impresora y nunca imprime una hoja vacía. El puerto 9100 solo se usa si la dirección lo indica.
+
 ## 0.9.2.1 – subidas más limpias
 - **Recetas subidas e importadas:** un ingrediente que la página o el escaneo reparte en dos líneas vuelve a ser una sola línea, y la publicidad tras un guion desaparece del título. Las recetas ya guardadas no cambian.
 - **Los pasos largos** que contienen media receta se muestran como varios pasos más cortos (receta, modo cocina, voz); la receta guardada no cambia.

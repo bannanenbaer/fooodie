@@ -2,12 +2,13 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Printing the shopping list on a network printer – without a print server or extra packages.
+"""Printing on a network printer (shopping list, recipes) – without a print server or extra packages.
 
-Two ways, tried in this order:
-- IPP (port 631, AirPrint / IPP Everywhere – almost every network printer): a PDF, or PostScript if the printer
-  only takes that;
-- raw printing on port 9100 (JetDirect): PostScript.
+- IPP (port 631, AirPrint / IPP Everywhere – almost every network printer). First get-printer-attributes: a PDF if
+  the printer takes application/pdf, otherwise PostScript (if the document has it) or page pictures as PWG raster
+  (IPP Everywhere) or Apple URF (AirPrint).
+- raw printing on port 9100 (JetDirect) only if the address says so (“192.168.1.20:9100”): a printer there must
+  understand PostScript or PDF, which Fooodie cannot ask on that port.
 find() looks for printers in the home network (the /24 network Home Assistant is in) by trying these two ports.
 """
 import concurrent.futures
@@ -24,7 +25,11 @@ _HOST = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 
 class Error(Exception):
-    pass
+    """kind: "address" (not valid / not in the home network), "off" (no answer), "format", "refused" or "" (other)."""
+
+    def __init__(self, text, kind=""):
+        super().__init__(text)
+        self.kind = kind
 
 
 # ---------------------------------------------------------------- address
@@ -33,10 +38,10 @@ def parse(address):
     a = (address or "").strip()
     m = re.match(r"^(?:ipps?://)?\[?([^\]/:\s]+)\]?(?::(\d{1,5}))?(/[\w./-]*)?$", a)
     if not m or not _HOST.match(m.group(1)):
-        raise Error("invalid printer address")
+        raise Error("invalid printer address", "address")
     port = int(m.group(2)) if m.group(2) else None
     if port is not None and port not in (IPP_PORT, RAW_PORT):        # only printer ports – no probe of other services (F33)
-        raise Error("only the printer ports 631 and 9100 are allowed")
+        raise Error("only the printer ports 631 and 9100 are allowed", "address")
     return m.group(1), port, m.group(3)
 
 
@@ -48,12 +53,12 @@ def _private(host):
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError as e:
-        raise Error("printer not found: %s" % host) from e
+        raise Error("printer not found: %s" % host, "address") from e
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
         # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
         if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
-            raise Error("only printers in the home network")
+            raise Error("only printers in the home network", "address")
     return infos[0][4][0]
 
 
@@ -146,12 +151,15 @@ def _attr(tag, name, value):
     return struct.pack(">BH", tag, len(n)) + n + struct.pack(">H", len(v)) + v
 
 
-def _ipp_request(op, uri, extra=b"", fmt=None):
+def _ipp_request(op, uri, extra=b"", fmt=None, job=None):
     a = _attr(0x47, "attributes-charset", "utf-8") + _attr(0x48, "attributes-natural-language", "en")
     a += _attr(0x45, "printer-uri", uri) + _attr(0x42, "requesting-user-name", "Fooodie")
     if fmt:
         a += _attr(0x42, "job-name", "Fooodie") + _attr(0x49, "document-format", fmt)
-    return struct.pack(">BBHI", 1, 1, op, 1) + b"\x01" + a + extra + b"\x03"
+    a += extra
+    if job:                                  # job template attributes (sides, print-color-mode) – keywords
+        a += b"\x02" + b"".join(_attr(0x44, k, v) for k, v in job.items())
+    return struct.pack(">BBHI", 1, 1, op, 1) + b"\x01" + a + b"\x03"
 
 
 def _ipp_parse(body):
@@ -175,7 +183,10 @@ def _ipp_parse(body):
         i += 2 + vl
         if name:
             last = name
-        if last and tag >= 0x40:
+        if last and tag == 0x32 and len(value) == 9:             # resolution: x, y, units (3 = dots per inch)
+            x, y, unit = struct.unpack(">iib", value)
+            attrs.setdefault(last, []).append("%dx%d%s" % (x, y, "" if unit == 3 else "dpcm"))
+        elif last and tag >= 0x40:
             attrs.setdefault(last, []).append(value.decode("utf-8", "replace"))
     return status, attrs
 
@@ -209,10 +220,16 @@ def _ipp_paths(path):
     return [path] if path else ["/ipp/print", "/ipp", "/"]
 
 
+_ASKED = ("document-format-supported", "printer-name", "pwg-raster-document-resolution-supported",
+          "pwg-raster-document-type-supported", "urf-supported", "print-color-mode-supported", "sides-supported",
+          "pwg-raster-document-sheet-back")
+
+
 def ipp_info(host, port=IPP_PORT, path=None, timeout=4):
-    """Name and accepted formats of an IPP printer -> {"name", "formats", "path"} or None."""
+    """Name and accepted formats of an IPP printer -> {"name", "formats", "path", "pwg_resolutions", "pwg_types", "urf"}
+    or None."""
     want = _attr(0x44, "requested-attributes", "printer-make-and-model")
-    for extra in ("document-format-supported", "printer-name"):
+    for extra in _ASKED:
         want += struct.pack(">BH", 0x44, 0) + struct.pack(">H", len(extra)) + extra.encode()
     for p in _ipp_paths(path):
         try:
@@ -221,7 +238,11 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4):
             continue
         if status < 0x0100:
             name = (attrs.get("printer-make-and-model") or attrs.get("printer-name") or [""])[0]
-            return {"name": name, "formats": attrs.get("document-format-supported") or [], "path": p}
+            return {"name": name, "formats": attrs.get("document-format-supported") or [], "path": p,
+                    "pwg_resolutions": attrs.get("pwg-raster-document-resolution-supported") or [],
+                    "pwg_types": attrs.get("pwg-raster-document-type-supported") or [], "urf": attrs.get("urf-supported") or [],
+                    "color_modes": attrs.get("print-color-mode-supported") or [], "sides": attrs.get("sides-supported") or [],
+                    "sheet_back": (attrs.get("pwg-raster-document-sheet-back") or ["normal"])[0]}
     return None
 
 
@@ -230,32 +251,190 @@ def _send_raw(host, port, data, timeout=20):
         s.sendall(data)
 
 
-# ---------------------------------------------------------------- print
-def print_list(address, title, items, date_text=None):
-    """Print the list on the printer at address. -> how it was sent ("ipp-pdf", "ipp-ps" or "raw-ps")."""
+# ---------------------------------------------------------------- raster (PWG 5102.4 and Apple URF – the same run coding)
+def _runs(row, n):
+    """One pixel line -> PackBits-like runs: 0..127 = the next pixel n+1 times, 129..255 = 257-n pixels follow as they are."""
+    out = bytearray()
+    literal = []
+
+    def flush():
+        while literal:
+            part = literal[:128]
+            del literal[:128]
+            if len(part) == 1:
+                out.append(0)
+            else:
+                out.append(257 - len(part))
+            out.extend(b"".join(part))
+
+    for m in re.finditer(b"(.{%d})\\1*" % n, row, re.S):
+        count = (m.end() - m.start()) // n
+        if count == 1:
+            literal.append(m.group(1))
+            continue
+        flush()
+        while count:
+            k = min(count, 128)
+            out.append(k - 1)
+            out.extend(m.group(1))
+            count -= k
+    flush()
+    return bytes(out)
+
+
+def _page_data(raw, width, height, n):
+    """Pixel data of one page -> lines with a repeat count (identical lines once)."""
+    out = bytearray()
+    line_len = width * n
+    y = 0
+    while y < height:
+        row = raw[y * line_len:(y + 1) * line_len]
+        same = 1
+        while y + same < height and same < 256 and raw[(y + same) * line_len:(y + same + 1) * line_len] == row:
+            same += 1
+        out.append(same - 1)
+        out.extend(_runs(row, n))
+        y += same
+    return bytes(out)
+
+
+def _pixels(im, color, dpi):
+    """Pillow page (A4 at any dpi) -> raw pixels at dpi in gray or RGB."""
+    w, h = round(8.2677 * dpi), round(11.6929 * dpi)
+    if im.size != (w, h):
+        im = im.resize((w, h))
+    im = im.convert("RGB" if color else "L")
+    return im.tobytes(), w, h
+
+
+def _back_sides(images, duplex, sheet_back):
+    """Two-sided: every second page as the printer wants its back side (pwg-raster-document-sheet-back)."""
+    if not duplex or sheet_back in ("normal", "manual-tumble"):
+        return list(images)
+    from PIL import Image
+    turn = Image.Transpose.ROTATE_180 if sheet_back == "rotated" else Image.Transpose.FLIP_TOP_BOTTOM
+    return [im.transpose(turn) if i % 2 else im for i, im in enumerate(images)]
+
+
+def pwg_raster(images, dpi=300, color=False, duplex=False, sheet_back="normal"):
+    """Pages -> image/pwg-raster (IPP Everywhere)."""
+    out = bytearray(b"RaS2")
+    for im in _back_sides(images, duplex, sheet_back):
+        raw, w, h = _pixels(im, color, dpi)
+        n = 3 if color else 1
+        head = bytearray(1796)
+        head[0:9] = b"PwgRaster"
+        struct.pack_into(">I", head, 272, 1 if duplex else 0)               # Duplex (long edge: Tumble stays 0)
+        struct.pack_into(">II", head, 276, dpi, dpi)                       # HWResolution
+        struct.pack_into(">I", head, 340, 1)                               # NumCopies
+        struct.pack_into(">II", head, 352, 595, 842)                       # PageSize in points
+        struct.pack_into(">III", head, 372, w, h, 0)                      # Width, Height
+        struct.pack_into(">IIIII", head, 384, 8, 8 * n, w * n, 0, 19 if color else 18)   # bits, line bytes, sRGB / sGray
+        struct.pack_into(">I", head, 420, n)                               # NumColors
+        struct.pack_into(">IIIIIIII", head, 452, len(images), 1, 1, 0, 0, w, h, 0xFFFFFF)
+        head[1732:1732 + 14] = b"iso_a4_210x297"
+        out += head + _page_data(raw, w, h, n)
+    return bytes(out)
+
+
+def urf_raster(images, dpi=300, color=False, duplex=False):
+    """Pages -> image/urf (AirPrint)."""
+    out = bytearray(b"UNIRAST\x00" + struct.pack(">I", len(images)))
+    for im in images:
+        raw, w, h = _pixels(im, color, dpi)
+        n = 3 if color else 1
+        out += struct.pack(">BBBBIIIIIII", 8 * n, 1 if color else 0, 3 if duplex else 1, 4, 0, 0, w, h, dpi, 0, 0)    # 3 = long edge
+        out += _page_data(raw, w, h, n)
+    return bytes(out)
+
+
+def _dpi(values, keep=(300, 150, 600, 200, 360)):
+    """'300x300' / 'RS300-600' -> the resolution to use (300 if offered)."""
+    offered = []
+    for v in values:
+        offered += [int(x) for x in re.findall(r"\d+", v.split("x")[0] if "x" in v else v)]
+    for d in keep:
+        if d in offered:
+            return d
+    return min(offered) if offered else 300
+
+
+def choose_format(info, has_ps=False):
+    """What to send to an IPP printer -> (document-format, details) or (None, None) if it takes nothing we can make."""
+    fmts = info.get("formats") or []
+    if not fmts or "application/pdf" in fmts:
+        return "application/pdf", None
+    if has_ps and "application/postscript" in fmts:
+        return "application/postscript", None
+    if "image/pwg-raster" in fmts:
+        types = info.get("pwg_types") or []
+        return "image/pwg-raster", {"dpi": _dpi(info.get("pwg_resolutions") or []), "color": "srgb_8" in types}
+    urf = info.get("urf") or []
+    if "image/urf" in fmts:
+        res = [v[2:] for v in urf if v.startswith("RS")]
+        return "image/urf", {"dpi": _dpi(res), "color": "SRGB24" in urf}
+    return None, None
+
+
+class Document:
+    """What is printed: pdf() always, ps() if there is a PostScript form, pages(dpi) as Pillow pictures for raster."""
+
+    def __init__(self, pdf, pages, ps=None):
+        self.pdf, self.pages, self.ps = pdf, pages, ps
+
+
+def send(address, doc):
+    """Print doc on the printer at address -> how it was sent ("ipp-pdf", "ipp-ps", "ipp-pwg", "ipp-urf", "raw-ps", "raw-pdf")."""
     host, port, path = parse(address)
     _private(host)
-    date_text = date_text if date_text is not None else datetime.date.today().strftime("%d.%m.%Y")
-    if port != RAW_PORT:
-        info = ipp_info(host, port or IPP_PORT, path)
-        if info:
-            fmts = info["formats"]
-            fmt = "application/pdf" if not fmts or "application/pdf" in fmts else \
-                "application/postscript" if "application/postscript" in fmts else None
-            if fmt:
-                doc = pdf(title, items, date_text) if fmt == "application/pdf" else postscript(title, items, date_text)
-                p = info["path"]
-                status, _ = _ipp(host, port or IPP_PORT, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port or IPP_PORT, p), fmt=fmt) + doc)
-                if status >= 0x0100:
-                    raise Error("printer refused the job (IPP status 0x%04x)" % status)
-                return "ipp-pdf" if fmt == "application/pdf" else "ipp-ps"
-        if port:                              # an explicit IPP port that does not answer
-            raise Error("printer does not answer on port %d" % port)
+    if port == RAW_PORT:                     # the address names port 9100: its printer understands PostScript or PDF
+        try:
+            _send_raw(host, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
+        except OSError as e:
+            raise Error("printer does not answer on port 9100", "off") from e
+        return "raw-ps" if doc.ps else "raw-pdf"
+    port = port or IPP_PORT
+    info = ipp_info(host, port, path)
+    if not info:
+        raise Error("no answer on IPP port %d" % port, "off")
+    fmt, how = choose_format(info, bool(doc.ps))
+    job = {}
+    if "color" in (info.get("color_modes") or []):            # always in colour when the printer can
+        job["print-color-mode"] = "color"
+    duplex = "two-sided-long-edge" in (info.get("sides") or [])
+    if duplex:                                                 # and on both sides of the sheet
+        job["sides"] = "two-sided-long-edge"
+    if not fmt:
+        raise Error("offered: %s" % ", ".join(info["formats"][:6]), "format")
+    if fmt == "application/pdf":
+        data, way = doc.pdf(), "ipp-pdf"
+    elif fmt == "application/postscript":
+        data, way = doc.ps(), "ipp-ps"
+    else:
+        pictures = doc.pages(how["dpi"])
+        if fmt == "image/pwg-raster":
+            data = pwg_raster(pictures, how["dpi"], how["color"], duplex, info.get("sheet_back") or "normal")
+        else:
+            data = urf_raster(pictures, how["dpi"], how["color"], duplex)
+        way = "ipp-pwg" if fmt == "image/pwg-raster" else "ipp-urf"
+    p = info["path"]
     try:
-        _send_raw(host, RAW_PORT, postscript(title, items, date_text))
-    except OSError as e:
-        raise Error("printer does not answer (IPP 631 / port 9100)") from e
-    return "raw-ps"
+        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60)
+    except OSError as e:                     # switched off or gone while sending (URLError, timeout, reset)
+        raise Error("no answer while sending: %s" % e, "off") from e
+    if status >= 0x0100:
+        raise Error("IPP status 0x%04x" % status, "refused")
+    return way
+
+
+def print_list(address, title, items, date_text=None):
+    """Print the shopping list on the printer at address -> how it was sent (see send)."""
+    date_text = date_text if date_text is not None else datetime.date.today().strftime("%d.%m.%Y")
+
+    def pictures(dpi):
+        import recipe_print
+        return recipe_print.list_pages(title, items, date_text, dpi)
+    return send(address, Document(lambda: pdf(title, items, date_text), pictures, lambda: postscript(title, items, date_text)))
 
 
 # ---------------------------------------------------------------- find printers in the home network
@@ -321,4 +500,5 @@ def supervisor_addresses(call):
     return out
 
 
-__all__ = ["Error", "find", "print_list", "pdf", "postscript", "parse", "ipp_info", "supervisor_addresses"]
+__all__ = ["Error", "find", "print_list", "send", "Document", "choose_format", "pwg_raster", "urf_raster", "pdf", "postscript",
+           "parse", "ipp_info", "supervisor_addresses"]
