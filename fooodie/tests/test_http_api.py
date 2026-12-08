@@ -840,7 +840,9 @@ class Shopping(Base):
         self.assertIn("pantry", self.call("/api/pantry")[1])
         self.assertEqual(self.as_device(A, "/api/pantry", {"name": "salz", "staple": True})[0], 200)
         self.assertEqual(self.as_device(A, "/api/pantry", {"name": "milch", "all": True})[0], 200)
-        self.assertEqual(self.as_device(A, "/api/print", {})[0], 400)
+        r = self.as_device(A, "/api/print", {})               # empty list: no blank sheet
+        self.assertEqual(r[0], 200)
+        self.assertTrue(r[1]["failed"] and r[1]["empty"])
         with mock.patch.dict(os.environ, {"FOOODIE_PRINT_SCRIPT": "script.drucken"}), mock.patch("ha.call_service") as cs:
             self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True})
         cs.assert_called_once_with("script", "drucken")
@@ -852,7 +854,7 @@ class Shopping(Base):
             mock.patch("shopping.for_remembered", return_value={"Milch": "für Kuchen"}),
             mock.patch("printer.print_list", return_value="ipp-pdf") as pl,
         ):
-            self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True, "way": "ipp-pdf"})
+            self.assertEqual(self.as_device(A, "/api/print", {})[1], {"ok": True, "way": "ipp-pdf", "printer": "192.168.1.20"})
         self.assertEqual(pl.call_args[0][2], [("Milch", "für Kuchen"), ("Brot", "")])
         with (
             mock.patch("printer.find", return_value=[{"address": "192.168.1.20", "name": "HP", "ports": [631]}]),

@@ -42,6 +42,7 @@ import plan
 import printer
 import preferences
 import recipe_import
+import recipe_print
 import recipe_translate
 import reminders
 import runtime
@@ -563,12 +564,90 @@ def _ha_language():
     return _ha_language_cache["value"]
 
 
+def _printer_error(e):
+    """printer.Error -> a message people understand (German/English …), the technical detail in brackets."""
+    text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
+            "format": _("The printer takes no format Fooodie can send (PDF, PWG raster or AirPrint)."),
+            "refused": _("The printer refused the print job."),
+            "address": _("The printer address is not valid or not in the home network.")}.get(getattr(e, "kind", ""))
+    return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
+
+
 def _print(address, title, items):
-    """Print on the network printer (setting printer) -> {"ok", "way"}."""
+    """Print the list on the network printer (setting printer) -> {"ok", "way", "printer"}."""
     try:
-        return {"ok": True, "way": printer.print_list(address, title, items)}
+        return {"ok": True, "way": printer.print_list(address, title, items), "printer": address}
     except printer.Error as e:
-        raise plan.Error(_("Printing failed: %s") % e) from e
+        raise _printer_error(e) from e
+
+
+# printers found by the last search (the address a person picks must be one of them) – searching takes a few seconds
+_FOUND = {"ts": 0.0, "printers": []}
+_FIND_LOCK = threading.Lock()
+FIND_AGAIN = 60
+
+
+def _find_printers():
+    with _FIND_LOCK:
+        if time.time() - _FOUND["ts"] > FIND_AGAIN:
+            _FOUND["printers"] = printer.find(ha.host_addresses())
+            _FOUND["ts"] = time.time()
+        return list(_FOUND["printers"])
+
+
+def _printer_for(d):
+    """Which printer prints (recipe and shopping list alike) -> (address, None) or (None, answer for the card).
+    The printer of the settings; none set: search the home network – exactly one found: take it and keep it;
+    several: the card shows them (d["printer"] = the picked one, kept); none: a hint with the way to the settings."""
+    picked = str(d.get("printer") or "").strip()
+    if picked:
+        if picked not in [x["address"] for x in _FOUND["printers"]]:
+            raise plan.Error(_("Please search for printers again."))
+        settings.apply({"printer": picked})
+        return picked, None
+    saved = (runtime.get("FOOODIE_PRINTER") or "").strip()
+    if saved:
+        return saved, None
+    found = _find_printers()
+    if len(found) == 1:
+        settings.apply({"printer": found[0]["address"]})
+        return found[0]["address"], None
+    if not found:
+        return None, {"failed": True, "no_printer": True, "error": _("No printer found")}
+    return None, {"choose": found}
+
+
+def _recipe_document(rid, servings):
+    """Recipe -> (sheet, printer.Document); the PDF is made once, only when needed."""
+    r = db.recipe(rid)
+    if not r:
+        raise plan.Error(_('Recipe does not exist.'))
+    image = None
+    path = _image_path(rid, False)
+    if r.get("image") and os.path.exists(path):
+        with open(path, "rb") as f:
+            image = f.read()
+    step_images = []
+    for i, v in enumerate(r.get("step_images") or []):
+        sp = _image_path(rid, False, i) if v else None
+        if sp and os.path.exists(sp):
+            with open(sp, "rb") as f:
+                step_images.append(f.read())
+        else:
+            step_images.append(None)
+    s = recipe_print.sheet(r, servings, image, step_images)
+    made = {}
+
+    def pdf():
+        if "pdf" not in made:
+            made["pdf"] = recipe_print.pdf(s, i18n.language())
+        return made["pdf"]
+    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi))
+
+
+def _pdf_name(title):
+    name = re.sub(r"[^\w äöüÄÖÜß-]+", "", title).strip()[:80] or "Fooodie"
+    return name + ".pdf"
 
 
 def _open_shopping_list():
@@ -1177,6 +1256,19 @@ def _route(c, method, p, q, d, own=None):
             r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
             r["comments"] = db.all("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
             return r
+        if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
+            s, doc = _recipe_document(rid, q.get("servings"))
+            return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
+        if act == "print" and method == "POST":      # print on the network printer (the HA app on iPhone/iPad cannot print a page)
+            plan.check_who(who)
+            address, answer = _printer_for(d)
+            if answer:
+                return answer
+            s, doc = _recipe_document(rid, d.get("servings"))
+            try:
+                return {"ok": True, "way": printer.send(address, doc), "printer": address}
+            except printer.Error as e:
+                raise _printer_error(e) from e
         if act == "comment" and method == "POST":
             plan.check_who(who)
             text = (d.get("text") or "").strip()
@@ -1412,15 +1504,19 @@ def _route(c, method, p, q, d, own=None):
         return _print(address, _("Fooodie test page"), [(_("The printer works."), _("Printed by Fooodie"))])
     if p == "/print" and method == "POST":
         plan.check_who(who)
-        address = (runtime.get("FOOODIE_PRINTER") or "").strip()
-        if address:
-            notes = shopping.for_remembered()
-            return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in _open_shopping_list()])
         script = (runtime.get("FOOODIE_PRINT_SCRIPT") or "").strip()
-        if not script:
-            raise plan.Error(_('No print script set (app option print_script).'))
-        ha.call_service("script", script.replace("script.", "", 1))
-        return {"ok": True}
+        if script and not (runtime.get("FOOODIE_PRINTER") or "").strip() and not d.get("printer"):
+            ha.call_service("script", script.replace("script.", "", 1))       # the own print script of the setup
+            return {"ok": True}
+        items = _open_shopping_list()
+        if not items:                                # no blank sheet: say which list was empty
+            return {"failed": True, "empty": True,
+                    "error": _("The shopping list %s is empty – nothing printed.") % (_items() or "–")}
+        address, answer = _printer_for(d)            # the same printer choice as for recipes
+        if answer:
+            return answer
+        notes = shopping.for_remembered()
+        return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
     if p == "/round":
         if method == "POST":
             action = d.get("action")

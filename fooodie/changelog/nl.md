@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.2 – afdrukken vanaf iPhone en iPad
+- **🖨 Afdrukken in een recept werkt in de Home Assistant-app op iPhone en iPad:** Fooodie drukt het blad zelf af op de netwerkprinter – foto, ingrediënten voor de gekozen porties, stappen met hun foto's. Lange stappen worden gesplitst zoals in de kookmodus, en boven elke stap staat wat hij nodig heeft. In kleur en dubbelzijdig als de printer het kan.
+- **Printerkeuze:** zonder ingestelde printer zoekt Fooodie in het thuisnetwerk – één gevonden wordt gebruikt en onthouden, meerdere: jij kiest, geen: een tip met de weg naar de instellingen. Je ziet altijd ‘✓ Afgedrukt’ of een duidelijke reden.
+- **📄 Opslaan als PDF** in een recept: hetzelfde blad als bestand.
+- De boodschappenlijst gebruikt dezelfde printerkeuze en drukt nooit een leeg blad af. Poort 9100 wordt alleen gebruikt als het adres hem noemt.
+
 ## 0.9.2.1 – nettere uploads
 - **Geüploade en geïmporteerde recepten:** een ingrediënt dat de pagina of de scan over twee regels verdeelt, wordt weer één regel, en reclame na een gedachtestreepje verdwijnt uit de titel. Al opgeslagen recepten blijven zoals ze zijn.
 - **Lange stappen** met het halve recept worden als meerdere kortere stappen getoond (recept, kookmodus, spraak); het opgeslagen recept blijft ongewijzigd.

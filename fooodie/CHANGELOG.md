@@ -2,6 +2,12 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.2 – printing from iPhone and iPad
+- **🖨 Print in a recipe works in the Home Assistant app on iPhone and iPad:** Fooodie prints the sheet itself on the network printer – picture, ingredients in the chosen servings, steps with their pictures. Long steps are split as in the cooking mode, and above each step stands what it needs. In colour and on both sides when the printer can.
+- **Printer choice:** with no printer set, Fooodie searches the home network – one found is used and kept, several: you pick one (kept too), none: a hint with the way to the settings. You always see “✓ Printed” or a clear reason (printer off, format not supported …). Printers that take no PDF get AirPrint/IPP Everywhere pictures.
+- **📄 Save as PDF** in a recipe: the same sheet as a file (share or download).
+- The shopping list uses the same printer choice and never prints an empty sheet. Port 9100 is only used when the address names it (“192.168.1.20:9100”).
+
 ## 0.9.2.1 – cleaner uploads
 - **Uploaded and imported recipes:** an ingredient that the page or the scan breaks over two lines (“3 EL rote” + “vegane Thai-Curry -Paste”) becomes one line again, and advertising after a dash leaves the title (“… – dein neues Lieblingsrezept”). Recipes saved before stay as they are.
 - **Long steps** that hold half the recipe are shown as several shorter steps (recipe, cooking mode, voice); the stored recipe stays unchanged.

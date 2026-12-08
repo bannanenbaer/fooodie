@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.2 – Drucken vom iPhone und iPad
+- **🖨 Drucken im Rezept funktioniert in der Home-Assistant-App auf iPhone und iPad:** Fooodie druckt das Blatt selbst auf dem Netzwerkdrucker – Bild, Zutaten in der gewählten Portion, Schritte mit ihren Bildern. Lange Schritte werden wie im Kochmodus geteilt, und über jedem Schritt steht, was er braucht. In Farbe und beidseitig, wenn der Drucker es kann.
+- **Druckerwahl:** Ist kein Drucker eingetragen, sucht Fooodie im Heimnetz – einer gefunden: wird genommen und gemerkt, mehrere: du wählst (wird auch gemerkt), keiner: ein Hinweis mit dem Weg zu den Einstellungen. Du siehst immer „✓ Gedruckt“ oder einen verständlichen Grund (Drucker aus, Format nicht unterstützt …). Drucker ohne PDF bekommen AirPrint-/IPP-Everywhere-Bilder.
+- **📄 Als PDF speichern** im Rezept: dasselbe Blatt als Datei (teilen oder herunterladen).
+- Die Einkaufsliste nutzt dieselbe Druckerwahl und druckt nie ein leeres Blatt. Port 9100 wird nur genutzt, wenn die Adresse ihn nennt („192.168.1.20:9100“).
+
 ## 0.9.2.1 – sauberere Uploads
 - **Hochgeladene und importierte Rezepte:** Eine Zutat, die die Seite oder der Scan auf zwei Zeilen verteilt („3 EL rote“ + „vegane Thai-Curry -Paste“), wird wieder eine Zeile, und Werbung nach einem Gedankenstrich verschwindet aus dem Titel („… – dein neues Lieblingsrezept“). Schon gespeicherte Rezepte bleiben, wie sie sind.
 - **Lange Schritte**, die das halbe Rezept enthalten, werden als mehrere kürzere Schritte gezeigt (Rezept, Kochmodus, Sprache); das gespeicherte Rezept bleibt unverändert.

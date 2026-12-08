@@ -91,7 +91,9 @@ class Ipp(unittest.TestCase):
                 raise OSError()
             return printer._ipp_parse(ipp_answer(0, [("printer-make-and-model", "Brother")]))
         with mock.patch.object(printer, "_ipp", ipp):
-            self.assertEqual(printer.ipp_info("192.168.1.20"), {"name": "Brother", "formats": [], "path": "/ipp"})
+            self.assertEqual(printer.ipp_info("192.168.1.20"),
+                             {"name": "Brother", "formats": [], "path": "/ipp", "pwg_resolutions": [], "pwg_types": [], "urf": [],
+                              "color_modes": [], "sides": [], "sheet_back": "normal"})
         self.assertEqual(calls, ["/ipp/print", "/ipp"])
         with mock.patch.object(printer, "_ipp", side_effect=OSError()):
             self.assertIsNone(printer.ipp_info("192.168.1.20"))
@@ -130,11 +132,13 @@ class PrintList(unittest.TestCase):
         with self.assertRaises(printer.Error):
             printer.print_list("192.168.1.20", "Liste", ITEMS)
 
-    def test_no_ipp_falls_back_to_port_9100(self):
-        self.assertEqual(printer.print_list("192.168.1.20", "Liste", ITEMS), "raw-ps")
-        self.assertEqual(self.sent, [("raw", 9100, b"%!PS")])
-        self.sent.clear()
+    def test_port_9100_only_when_named(self):
+        with self.assertRaises(printer.Error) as e:                # no IPP answer: printer off, no guessing on 9100
+            printer.print_list("192.168.1.20", "Liste", ITEMS)
+        self.assertEqual(e.exception.kind, "off")
+        self.assertEqual(self.sent, [])
         self.assertEqual(printer.print_list("192.168.1.20:9100", "Liste", ITEMS), "raw-ps")
+        self.assertEqual(self.sent, [("raw", 9100, b"%!PS")])
 
     def test_explicit_ipp_port_without_answer(self):
         with self.assertRaises(printer.Error):
