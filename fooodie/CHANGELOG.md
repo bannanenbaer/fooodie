@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.7 – tidier code
+- For developers: the long explanations of the meal plan, the learning and the barcode scanner moved from the code to docs/how-it-works.md; comments that only repeated the code are gone. Nothing changes in use.
+
 ## 0.9.2.6 – small fixes found by the tests
 - Pantry: “goes on the list” stays marked after reloading the page.
 - 🖨 Print / 📄 PDF: a recipe picture that no longer fits on the first page is now printed on the next one instead of being left out.

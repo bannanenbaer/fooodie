@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.7 – code plus net
+- Pour les développeurs : les longues explications du plan de repas, de l’apprentissage et du scanner de codes-barres sont passées du code à docs/how-it-works.md ; les commentaires qui ne faisaient que répéter le code ont disparu. Rien ne change à l’utilisation.
+
 ## 0.9.2.6 – petites erreurs trouvées par les tests
 - Réserve : « va sur la liste » reste coché après le rechargement de la page.
 - 🖨 Imprimer / 📄 PDF : une image de recette qui ne tient plus sur la première page est désormais imprimée sur la suivante au lieu d’être omise.

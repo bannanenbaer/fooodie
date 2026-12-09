@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.7 – opgeruimde code
+- Voor ontwikkelaars: de lange uitleg over het maaltijdplan, het leren en de barcodescanner staat nu in docs/how-it-works.md in plaats van in de code; opmerkingen die alleen de code herhaalden zijn weg. In het gebruik verandert er niets.
+
 ## 0.9.2.6 – kleine fouten die de tests vonden
 - Voorraad: „komt op de lijst” blijft gemarkeerd na het herladen van de pagina.
 - 🖨 Afdrukken / 📄 PDF: een receptafbeelding die niet meer op de eerste pagina past, wordt nu op de volgende afgedrukt in plaats van weggelaten.
