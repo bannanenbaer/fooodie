@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Codecov: coverage report and two statuses on every pull request (uploaded by .github/workflows/check.yml).
-# project: the whole coverage may not drop by more than 0.5 points against the base branch.
-# patch: the changed lines of a pull request must be covered to at least 90 %.
+# Both statuses can fail (no "informational") and are required checks for main:
+# project (codecov/project): the whole coverage never below 95 %.
+# patch (codecov/patch): every changed line of a pull request is covered by tests.
 codecov:
   require_ci_to_pass: true
 
@@ -14,11 +15,12 @@ coverage:
   status:
     project:
       default:
-        target: auto
-        threshold: 0.5%
+        target: 95%
+        threshold: 0%
     patch:
       default:
-        target: 90%
+        target: 100%
+        threshold: 0%
 
 comment:
   layout: "condensed_header, diff, flags, files"

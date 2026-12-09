@@ -24,10 +24,12 @@ does and how to install it.
    ruff check fooodie tools fuzz
    cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests
    python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
-   cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 95 --branches 85
+   cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 99 --branches 98
    python tools/languages.py check
    ```
-   The test coverage must stay at **95 % of the lines and 85 % of the branches** or more – CI fails below that.
+   The test coverage must stay at **99 % of the lines and 98 % of the branches** or more – CI fails below that.
+   On the pull request, Codecov also checks that the total coverage stays at 95 % or more (`codecov/project`)
+   and that every changed line is covered by a test (`codecov/patch`).
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
 5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
    `reuse lint` checks it.
