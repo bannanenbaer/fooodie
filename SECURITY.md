@@ -43,7 +43,9 @@ and the Dependabot alert is dismissed with the same reason.
 - Should a secret ever be needed, it is stored only as a GitHub Actions secret with the smallest possible scope,
   never written to logs or the repository, rotated at least once a year and immediately when a leak is suspected,
   and listed in [GOVERNANCE.md](GOVERNANCE.md).
-- Secret scanning with push protection blocks credentials from being committed.
+- Secret scanning with push protection blocks credentials of the token types GitHub recognises from being committed.
+  It does not detect every kind of credential (for example unsupported token types or generic passwords), so it is a
+  safety net, not a guarantee: never put credentials into the repository.
 - Credentials of users (API keys, device keys) are stored by the app only as PBKDF2 hashes; AI service keys stay in the
   app's settings under `/data`, readable by root only.
 

@@ -13,9 +13,9 @@ on:
   release:
     types: [published]
   workflow_dispatch:        # sign an existing release by hand (e.g. one published from a Release Drafter draft,
-    inputs:                 # which does not trigger the release event)
+    inputs:                 # which does not trigger the release event); "Use workflow from" must be the same tag
       tag:
-        description: "Release tag, e.g. v0.9.1 or v0.9.0.1"
+        description: "Release tag, e.g. v0.9.1 or v0.9.0.1 (start the workflow from this tag)"
         required: true
         type: string
 
@@ -32,9 +32,13 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      # The provenance and the signing certificate record the ref and commit the workflow runs from (OIDC claims).
+      # They must name the tag whose source is archived, so a manual run has to start from that tag, not from main.
       - name: Check the tag
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || { echo "Not a release tag: $RELEASE_TAG"; exit 1; }
+          [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]] || {
+            echo "::error::Run this workflow from the tag $RELEASE_TAG (Use workflow from), not from $GITHUB_REF"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
@@ -72,10 +76,7 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: cp "$BUNDLE" "fooodie-${TAG}.tar.gz.intoto.jsonl"
-      - name: Version of the app in this release
-        id: version
-        run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
-      # Software bill of materials (SPDX) for the source and for both app images of this version
+      # Software bill of materials (SPDX) for the source
       - name: SBOM of the source
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -84,6 +85,20 @@ jobs:
           output-file: fooodie-${{ env.RELEASE_TAG }}.tar.gz.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      # Attached before the image SBOMs: the images are built separately (images.yml on main), so a missing image tag
+      # must not keep the signed source, its provenance and SBOM off the release. Rerun the job once the images exist.
+      - name: Attach the source assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.RELEASE_TAG }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
+          gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie.zip* --repo "$REPO" --clobber
+      - name: Version of the app in this release
+        id: version
+        run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
+      # SBOMs of both app images of this version
       - name: SBOM of the amd64 image
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -102,10 +117,9 @@ jobs:
           output-file: fooodie-${{ env.RELEASE_TAG }}-aarch64-image.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - name: Attach to the release
+      - name: Attach the image SBOMs to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
-        run: |
-          shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
-          gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip* --repo "${{ github.repository }}" --clobber
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" fooodie-"$TAG"-*-image.spdx.json --repo "$REPO" --clobber

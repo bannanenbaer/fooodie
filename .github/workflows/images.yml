@@ -86,7 +86,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Log in to the GitHub Container Registry
+        if: needs.init.outputs.push == 'true'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "${TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
+
       # A published version is skipped by the builder – then this run builds nothing and must not attest anything.
+      # Only a confirmed "not found" counts as missing (same answers as the builder's own check); any other error
+      # stops the job, so a temporary lookup failure never leads to provenance for an image this run did not push.
       - name: Is this version already published?
         id: before
         if: needs.init.outputs.push == 'true'
@@ -94,14 +103,20 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-fooodie
           VERSION: ${{ needs.init.outputs.version }}
         run: |
-          if docker buildx imagetools inspect "${IMAGE}:${VERSION}" > /dev/null 2>&1; then
+          image_ref="${IMAGE}:${VERSION}"
+          if result=$(docker buildx imagetools inspect "${image_ref}" 2>&1); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "${IMAGE}:${VERSION} is already published – no new build, no attestation"
-          else
+            echo "${image_ref} is already published – no new build, no attestation"
+          elif [[ "${result}" == *"${image_ref}: not found"* || "${result}" == *"manifest unknown"* || "${result}" == *"MANIFEST_UNKNOWN"* ]]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "${result}" >&2
+            echo "::error::Could not check whether ${image_ref} already exists"
+            exit 1
           fi
 
       - name: Build image
+        id: build
         uses: home-assistant/builder/actions/build-image@7412f0023ea9b6e58e8bb5059f1660f51376f49a # 2026.09.0
         with:
           arch: ${{ matrix.arch }}
@@ -124,27 +139,19 @@ jobs:
 
       # SLSA build provenance for the pushed image: who built it, from which commit and workflow (verifiable with
       # `gh attestation verify oci://ghcr.io/<owner>/<arch>-fooodie:<version> --owner <owner>`).
+      # The digest comes from the build step itself, not from a second registry lookup that could fail after the push.
       - name: Digest of the pushed image
         id: digest
         if: needs.init.outputs.push == 'true' && steps.before.outputs.exists == 'false'
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-fooodie
-          VERSION: ${{ needs.init.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r '.digest')
-          if [[ "${digest}" != sha256:* ]]; then
-            echo "::error::No digest found for ${IMAGE}:${VERSION}"
+          if [[ "${DIGEST}" != sha256:* ]]; then
+            echo "::error::The build step reported no image digest"
             exit 1
           fi
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "${IMAGE}:${VERSION} = ${digest}"
-
-      - name: Log in to the GitHub Container Registry (attestation upload)
-        if: needs.init.outputs.push == 'true' && steps.before.outputs.exists == 'false'
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ACTOR: ${{ github.actor }}
-        run: echo "${TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Pushed image digest: ${DIGEST}"
 
       - name: Build provenance attestation
         if: needs.init.outputs.push == 'true' && steps.before.outputs.exists == 'false'
