@@ -18,7 +18,7 @@ spec.loader.exec_module(shots)
 FOLDER = os.path.join(ROOT, "images", "screenshots")
 try:
     from PIL import Image
-except ImportError:      # pragma: no cover
+except ImportError:          # Pillow missing: these tests are skipped
     Image = None
 
 

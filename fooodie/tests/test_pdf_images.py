@@ -16,7 +16,7 @@ import read
 HAVE_PYPDF = importlib.util.find_spec("pypdf") is not None
 try:
     from PIL import Image
-except ImportError:  # pragma: no cover
+except ImportError:          # Pillow missing: these tests are skipped
     Image = None
 
 
