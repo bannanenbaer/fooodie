@@ -5,6 +5,10 @@
 ## [Unreleased]
 - **Integration (HACS):** the integration now has its own repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – the Home Assistant marketplace takes no repository that also contains an app. It is published there automatically with every release, with the same version and the signed `fooodie.zip`. Installed through HACS from `bannanenbaer/fooodie` before? In HACS remove that custom repository (your data in `/config/fooodie` stays), add `bannanenbaer/fooodie-integration` and download Fooodie again. The app does not change.
 
+## 0.9.2.8 – Home Assistant theme in the sidebar
+- The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
+- New setting under ❓ Help → Design: “Use the Home Assistant theme” (default) or “Fooodie's own”. It is remembered per person, like the language. Fooodie's own look follows light/dark mode of the device.
+
 ## 0.9.2.7 – tidier code
 - For developers: the long explanations of the meal plan, the learning and the barcode scanner moved from the code to docs/how-it-works.md; comments that only repeated the code are gone. Nothing changes in use.
 

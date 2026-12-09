@@ -5,6 +5,10 @@
 ## [Unreleased]
 - **Integration (HACS):** Die Integration hat jetzt ein eigenes Repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – der Home-Assistant-Marketplace nimmt kein Repository, das auch eine App enthält. Sie wird dort mit jedem Release automatisch veröffentlicht, mit derselben Version und dem signierten `fooodie.zip`. Bisher über HACS aus `bannanenbaer/fooodie` installiert? In HACS dieses benutzerdefinierte Repository entfernen (deine Daten in `/config/fooodie` bleiben), `bannanenbaer/fooodie-integration` hinzufügen und Fooodie neu herunterladen. Für die App ändert sich nichts.
 
+## 0.9.2.8 – Home-Assistant-Theme in der Seitenleiste
+- Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
+- Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.
+
 ## 0.9.2.7 – aufgeräumter Code
 - Für Entwickler: Die langen Erklärungen zu Essensplan, Lernen und Barcode-Scanner stehen jetzt in docs/how-it-works.md statt im Code; Kommentare, die nur den Code wiederholten, sind weg. In der Nutzung ändert sich nichts.
 

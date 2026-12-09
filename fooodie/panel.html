@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fooodie</title>
 <style>
+  /* Fooodie's own look: light, dark from the system (class set by the theme script below, before anything is drawn) */
   :root { color-scheme: light dark; --primary-background-color: #f2f2f7; --primary-text-color: #1c1c1e;
           --secondary-text-color: rgba(60,60,67,.65); --card-background-color: #fff; --primary-color: #0A84FF;
           --divider-color: rgba(60,60,67,.18);
@@ -17,18 +18,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
           --apple-glas-hg: linear-gradient(180deg, rgba(255,255,255,.84) 0%, rgba(255,255,255,.60) 100%);
           --apple-glas-schatten: inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 .5px rgba(255,255,255,.7), 0 10px 30px rgba(40,50,70,.10);
           --apple-glas-rand: rgba(255,255,255,.75); --apple-glanz-top: rgba(255,255,255,.6); }
-  @media (prefers-color-scheme: dark) {
-    :root { --primary-background-color: #000; --primary-text-color: #f2f2f7; --secondary-text-color: rgba(235,235,245,.62);
-            --card-background-color: #1c1c1e; --divider-color: rgba(84,84,88,.6);
-            --apple-hg-neutral: radial-gradient(120% 80% at 80% 0%, #1c1c24 0%, #000 70%) fixed;
-            --apple-glas-hg: linear-gradient(180deg, rgba(50,50,56,.62) 0%, rgba(24,24,28,.72) 100%);
-            --apple-glas-schatten: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 .5px rgba(255,255,255,.08), 0 12px 32px rgba(0,0,0,.38);
-            --apple-glas-rand: rgba(255,255,255,.16); --apple-glanz-top: rgba(255,255,255,.06); }
-  }
+  :root.dark { color-scheme: dark; --primary-background-color: #000; --primary-text-color: #f2f2f7; --secondary-text-color: rgba(235,235,245,.62);
+          --card-background-color: #1c1c1e; --divider-color: rgba(84,84,88,.6);
+          --apple-hg-neutral: radial-gradient(120% 80% at 80% 0%, #1c1c24 0%, #000 70%) fixed;
+          --apple-glas-hg: linear-gradient(180deg, rgba(50,50,56,.62) 0%, rgba(24,24,28,.72) 100%);
+          --apple-glas-schatten: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 .5px rgba(255,255,255,.08), 0 12px 32px rgba(0,0,0,.38);
+          --apple-glas-rand: rgba(255,255,255,.16); --apple-glanz-top: rgba(255,255,255,.06); }
+  :root.light { color-scheme: light; }
   /* Moving light behind the glass: warm kitchen colours drift slowly, the glass card refracts them */
   .glow { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
   .glow i { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; mix-blend-mode: screen; will-change: transform; }
-  .glow .a { width: 60vw; height: 60vh; left: -10vw; top: -15vh; background: radial-gradient(closest-side, #FF9F0A, transparent); animation: l1 41s ease-in-out infinite alternate; }
+  .glow .a { width: 60vw; height: 60vh; left: -10vw; top: -15vh; background: radial-gradient(closest-side, var(--fooodie-accent, #FF9F0A), transparent); animation: l1 41s ease-in-out infinite alternate; }
   .glow .b { width: 55vw; height: 55vh; right: -12vw; bottom: -18vh; background: radial-gradient(closest-side, #FF375F, transparent); animation: l2 53s ease-in-out infinite alternate; opacity: .4; }
   .glow .c { width: 90vw; height: 26vh; left: 5vw; top: 42vh; background: radial-gradient(closest-side, #FFD60A, transparent); animation: l3 33s ease-in-out infinite alternate; opacity: .3; }
   @keyframes l1 { 50% { transform: translate(18vw, 10vh) scale(1.2); } 100% { transform: translate(6vw, 24vh) scale(.9); } }
@@ -36,42 +36,93 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   @keyframes l3 { 50% { transform: translate(8vw, -9vh) rotate(5deg) scaleY(1.5); } 100% { transform: translate(-4vw, 7vh) rotate(-3deg); } }
   @media (prefers-reduced-motion: reduce) { .glow i { animation: none; } }
   html.light .glow i { mix-blend-mode: multiply; opacity: .42; }
+  html.ha-plain .glow { display: none; }    /* a plain Home Assistant theme: its own background, no kitchen light */
   .frame { position: relative; z-index: 1; }
-  html, body { margin: 0; height: 100%; background: var(--apple-hg-neutral, var(--primary-background-color)); color: var(--primary-text-color); }
+  html, body { margin: 0; height: 100%; background: var(--apple-hg-neutral, var(--primary-background-color)); color: var(--primary-text-color);
+               font-family: var(--fooodie-font, inherit); }
   .frame { box-sizing: border-box; height: 100%; width: 100%; padding: 16px; }   /* full width of the sidebar */
   @media (max-width: 520px) { .frame { padding: 8px; } }
 </style>
+<script>
+  // Design (setting “Design”, per person): take over the Home Assistant theme of the surrounding page (default) or Fooodie's
+  // own look. The page runs in HA's iframe (Ingress panel or integration panel, same origin), so it can read HA's theme
+  // variables and follow every change live: theme picked, light/dark switched. Other origin or own look: light/dark from the system.
+  (() => {
+    // Fooodie variable ← HA variables (first one set wins)
+    const VARS = [["primary-color"], ["fooodie-accent", "accent-color"], ["primary-text-color"], ["secondary-text-color"],
+      ["primary-background-color"], ["card-background-color"], ["divider-color"], ["ha-card-background"],
+      ["ha-card-border-radius"], ["ha-card-box-shadow"], ["fooodie-font", "paper-font-body1_-_font-family", "ha-font-family-body"],
+      ["apple-glas-hg"], ["apple-glas-schatten"], ["apple-glas-rand"], ["apple-glanz-top"], ["apple-hg-neutral"]];
+    const root = document.documentElement, system = window.matchMedia("(prefers-color-scheme: dark)");
+    const set = new Set();
+    let design = "ha", watched = null, timer = 0;
+    try { design = JSON.parse(localStorage.getItem("fooodie_design") || '"ha"') === "own" ? "own" : "ha"; } catch (e) { /* default */ }
+    const haPage = () => {   // the surrounding Home Assistant page, null for another origin or a page of its own
+      try { const p = window.parent; return p && p !== window && p.document.documentElement ? p : null; } catch (e) { return null; }
+    };
+    const brightness = (v) => {   // 0…255, null if not a plain colour
+      const hx = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})\b/i);
+      let c;
+      if (hx) { const h = hx[1].length === 3 ? hx[1].replace(/./g, "$&$&") : hx[1]; c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); }
+      else { const m = v.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i); c = m && [+m[1], +m[2], +m[3]]; }
+      return c ? 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] : null;
+    };
+    function apply() {
+      const p = design === "ha" ? haPage() : null, got = new Map();
+      if (p) {
+        try {
+          const cs = p.getComputedStyle(p.document.documentElement);
+          for (const [mine, ...from] of VARS) {
+            for (const n of from.length ? from : [mine]) { const v = cs.getPropertyValue("--" + n).trim(); if (v) { got.set(mine, v); break; } }
+          }
+        } catch (e) { got.clear(); }
+      }
+      const ha = got.has("primary-background-color");
+      // a plain HA theme (no Fooodie glass variables): HA's own page background instead of Fooodie's gradient
+      const plain = ha && !got.has("apple-hg-neutral");
+      if (plain) got.set("apple-hg-neutral", got.get("primary-background-color"));
+      for (const n of set) if (!got.has(n)) root.style.removeProperty("--" + n);
+      set.clear();
+      for (const [n, v] of got) { root.style.setProperty("--" + n, v); set.add(n); }
+      const b = ha ? brightness(got.get("primary-background-color")) : null;
+      const light = b === null ? !system.matches : b > 150;
+      root.classList.toggle("light", light); root.classList.toggle("dark", !light);
+      root.classList.toggle("ha-theme", ha); root.classList.toggle("ha-plain", plain);
+      root.dataset.design = design;
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(apply, 30); };
+    function watch() {   // HA sets its theme as inline style on <html>/<body>; light/dark also follows the system
+      if (watched) return;
+      const p = haPage();
+      if (!p) return;
+      try {
+        watched = new MutationObserver(later);
+        for (const e of [p.document.documentElement, p.document.body]) if (e) watched.observe(e, { attributes: true, attributeFilter: ["style", "class"] });
+        p.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", later);
+      } catch (e) { watched = null; }
+    }
+    system.addEventListener("change", later);
+    // called by the card (setting “Design”, also when it arrives from the server for this person)
+    window.fooodieDesign = (v) => {
+      if (v === undefined) return design;
+      design = v === "own" ? "own" : "ha";
+      try { localStorage.setItem("fooodie_design", JSON.stringify(design)); } catch (e) { /* never mind */ }
+      apply();
+      return design;
+    };
+    apply(); watch();
+    window.addEventListener("load", () => { apply(); watch(); });   // HA may still be drawing its theme
+  })();
+</script>
 </head>
 <body>
 <!-- Sidebar panel: app (Ingress – the logged-in HA user comes from the Supervisor, /api/me) or integration (?integration:
      Home Assistant's own hass object of the surrounding page talks to /api/fooodie/…).
-     Colours come from the HA theme of the surrounding page (same origin), otherwise light/dark from the system. -->
+     Colours: see the theme script in <head>. -->
 <div class="glow"><i class="a"></i><i class="b"></i><i class="c"></i></div>
 <div class="frame"><fooodie-card id="card"></fooodie-card></div>
 <script src="card.js?v=0.8.0"></script>
 <script>
-  const COLORS = ["primary-background-color", "primary-text-color", "secondary-text-color", "card-background-color",
-    "primary-color", "divider-color", "ha-card-background", "ha-card-border-radius", "ha-card-box-shadow",
-    "apple-glas-hg", "apple-glas-schatten", "apple-glas-rand", "apple-glanz-top", "apple-hg-neutral"];
-  function colorsByHA() {
-    try {
-      const source = window.parent && window.parent !== window ? window.parent.document.documentElement : null;
-      if (!source) return;
-      const cs = window.parent.getComputedStyle(source);
-      for (const n of COLORS) {
-        const v = cs.getPropertyValue("--" + n).trim();
-        if (v) document.documentElement.style.setProperty("--" + n, v);
-      }
-    } catch (e) { /* anderer Ursprung: Systemfarben */ }
-  }
-  function mode() {   // light/dark from the page background (for the background light)
-    const v = getComputedStyle(document.documentElement).getPropertyValue("--primary-background-color").trim();
-    const hx = v.match(/^#([0-9a-f]{6})/i), m = v.match(/\d+(\.\d+)?/g) || [];
-    const r = hx ? parseInt(hx[1].slice(0, 2), 16) : +m[0], g = hx ? parseInt(hx[1].slice(2, 4), 16) : +m[1], b = hx ? parseInt(hx[1].slice(4, 6), 16) : +m[2];
-    document.documentElement.classList.toggle("light", isFinite(r) && (0.299 * r + 0.587 * g + 0.114 * b) > 150);
-  }
-  colorsByHA(); mode();
-  setInterval(() => { colorsByHA(); mode(); }, 30000);
   (async () => {
     const k = document.getElementById("card");
     if (new URLSearchParams(location.search).has("integration")) {

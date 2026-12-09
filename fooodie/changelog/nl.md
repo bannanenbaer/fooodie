@@ -5,6 +5,10 @@
 ## [Unreleased]
 - **Integratie (HACS):** de integratie heeft nu een eigen repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – de Home Assistant-marketplace neemt geen repository op dat ook een app bevat. Ze wordt daar bij elke release automatisch gepubliceerd, met hetzelfde versienummer en de ondertekende `fooodie.zip`. Eerder via HACS uit `bannanenbaer/fooodie` geïnstalleerd? Verwijder in HACS die aangepaste repository (je gegevens in `/config/fooodie` blijven), voeg `bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw. Voor de app verandert er niets.
 
+## 0.9.2.8 – Home Assistant-thema in de zijbalk
+- De Fooodie-pagina in de zijbalk neemt nu je Home Assistant-thema over: kleuren, accentkleur, lettertype, hoeken en schaduwen van kaarten. Een ander thema of licht/donker in Home Assistant werkt meteen, zonder herladen.
+- Nieuwe instelling onder ❓ Help → Uiterlijk: ‘Thema van Home Assistant gebruiken’ (standaard) of ‘Eigen stijl van Fooodie’. Die wordt per persoon onthouden, net als de taal. De eigen stijl van Fooodie volgt licht/donker van het apparaat.
+
 ## 0.9.2.7 – opgeruimde code
 - Voor ontwikkelaars: de lange uitleg over het maaltijdplan, het leren en de barcodescanner staat nu in docs/how-it-works.md in plaats van in de code; opmerkingen die alleen de code herhaalden zijn weg. In het gebruik verandert er niets.
 
