@@ -6,7 +6,7 @@
 
 Health data (allergies) are stored encrypted with AES-256-GCM-SIV (AES-256-GCM where the library offers no GCM-SIV): a
 random nonce per entry, and the person and the kind of entry as associated data, so an entry cannot be moved to another
-person unnoticed. The key is only on the VM (/data/preferences.key2), not in the database – so the NAS backup only
+person unnoticed. The key is only on the VM (preferences.key2 in /data, /config/fooodie in the integration), not in the database – so the NAS backup only
 contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
 out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
@@ -23,7 +23,7 @@ import ingredients
 from i18n import _
 import runtime
 
-KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # Fernet key up to 0.9.2.8: only read once
+KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # Fernet key up to 0.9.2.8: read to convert
 KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
