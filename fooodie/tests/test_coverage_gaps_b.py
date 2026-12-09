@@ -106,8 +106,26 @@ class BusyFile(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_busy_file_removed_when_the_write_fails(self):
+        real_open = open
+
+        def half(path, mode="r", *a, **k):
+            f = real_open(path, mode, *a, **k)
+            if path == self.busy and mode == "x":
+                f.write = mock.Mock(side_effect=OSError("disk full"))
+            return f
+        with mock.patch("builtins.open", side_effect=half):
+            with ai.BusyLock() as lk:
+                self.assertTrue(lk.own)                          # created, so ours – even though nothing was written
+        self.assertFalse(os.path.exists(self.busy))              # no empty marker left for the next request
+
+    def test_busy_file_made_by_another_program_meanwhile(self):
+        with mock.patch("builtins.open", side_effect=FileExistsError()):
+            with ai.BusyLock() as lk:
+                self.assertFalse(lk.own)
+
     def test_busy_file_not_writable(self):
-        with mock.patch("pathlib.Path.write_text", side_effect=PermissionError("read-only")):
+        with mock.patch("builtins.open", side_effect=PermissionError("read-only")):
             with ai.BusyLock() as lk:
                 self.assertFalse(lk.own)
         self.assertFalse(os.path.exists(self.busy))

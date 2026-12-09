@@ -56,8 +56,9 @@ class BusyLock:
             time.sleep(2)
         try:
             if os.path.isdir(os.path.dirname(BUSY)) and not os.path.exists(BUSY):
-                pathlib.Path(BUSY).write_text("fooodie")
-                self.own = True
+                with open(BUSY, "x") as f:      # "x": never take over a file another program just made
+                    self.own = True             # ours from here on: removed on exit even if the write fails
+                    f.write("fooodie")
         except OSError:
             pass
         return self
