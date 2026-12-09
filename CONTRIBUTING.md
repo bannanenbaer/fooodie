@@ -21,7 +21,7 @@ does and how to install it.
 4. Run the checks locally:
    ```
    pip install --require-hashes -r tools/requirements-ci.txt
-   ruff check fooodie tools fuzz
+   ruff check --ignore-noqa fooodie tools fuzz custom_components tests
    cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests -t .
    python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
    cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 99 --branches 98
@@ -31,6 +31,9 @@ does and how to install it.
    On the pull request, Codecov also checks that the total coverage stays at 95 % or more (`codecov/project`)
    and that every changed line is covered by a test (`codecov/patch`).
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
+   Inline `# noqa` comments are not honoured (CI runs ruff with `--ignore-noqa`): fix the finding, and put a deliberate
+   exception into `ruff.toml` with its reason. Catch the exceptions a block can really raise; for work that must go on
+   after any error (background loops, optional extras) use `runtime.keep_going()`, which logs the traceback.
 5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
    `reuse lint` checks it.
 6. Open a pull request against `main` and describe what changes and why. Note it in [`fooodie/CHANGELOG.md`](fooodie/CHANGELOG.md).
