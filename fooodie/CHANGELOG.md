@@ -4,7 +4,7 @@
 
 ## 0.9.2.9 – stronger encryption
 - Allergies and preferences are now encrypted with AES-256-GCM-SIV (AES-256-GCM where the system has no GCM-SIV) and bound to the person they belong to. Existing entries are converted once at the start; the old key is kept as `preferences.key.old`.
-- API and device keys are now stored as Argon2id hashes (64 MiB, random salt per key; PBKDF2 with 600 000 iterations where the system has no Argon2id) instead of PBKDF2 with 200 000. Existing keys keep working and are converted as soon as a use can upgrade them. Two exceptions: keys must be created again if the key pepper file was damaged (it is replaced and kept as `key_pepper.short`), or if a backup with Argon2id hashes is restored on a system without Argon2id.
+- API and device keys are now stored as Argon2id hashes (64 MiB, random salt per key; PBKDF2 with 600 000 iterations where the system has no Argon2id) instead of PBKDF2 with 200 000. Existing keys keep working and are converted as soon as a use can upgrade them. Two exceptions: keys must be created again if the key pepper file was damaged (it is replaced and kept as `key_pepper.short`), or if a backup with Argon2id hashes is restored on a system without Argon2id. If the app cannot replace the damaged pepper file, it says so in the log: then fix the storage of `/data` and restart before creating keys again.
 
 ## 0.9.2.8 – Home Assistant theme in the sidebar
 - The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
