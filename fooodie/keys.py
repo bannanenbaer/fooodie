@@ -125,6 +125,7 @@ def verify(key, stored_hash):
             _cache.move_to_end((key, stored))
             return True
         pepper = _load_pepper()
+    from cryptography.exceptions import UnsupportedAlgorithm
     parts = stored.split("$")
     try:
         if stored.startswith("$argon2id$v=19$"):
@@ -140,6 +141,9 @@ def verify(key, stored_hash):
         else:
             return False
     except (ValueError, KeyError, IndexError):    # a broken stored hash matches nothing
+        return False
+    except UnsupportedAlgorithm:       # an Argon2id hash on a system without Argon2id (backup moved): create the key again
+        print("API or device key cannot be checked here (no Argon2id) – please create it again", flush=True)
         return False
     if not hmac.compare_digest(want, got):
         return False
@@ -222,12 +226,16 @@ def lookup(key, address=""):
     if row.get("fast") != f or not is_current(row["hash"]):        # from now on the cheap way, with the current hash
         if not _slow.acquire(timeout=10):
             return row                 # busy: the key is valid, it is upgraded next time
+        old_fast, old_hash = row.get("fast"), row["hash"]
         try:
-            row["fast"], row["hash"] = f, key_hash(key)
+            new_hash = key_hash(key)
         finally:
             _slow.release()
-        db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", f, row["hash"], row["id"])
-        _remember(key, row["hash"])
+        with db.transaction():         # only the row that was checked – not a new key that got its id meanwhile
+            if db.one("SELECT 1 FROM api_keys WHERE id=? AND hash=? AND fast IS ?", row["id"], old_hash, old_fast):
+                db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", f, new_hash, row["id"])
+                row["fast"], row["hash"] = f, new_hash
+                _remember(key, new_hash)
     return row
 
 

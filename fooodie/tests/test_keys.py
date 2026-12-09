@@ -140,6 +140,34 @@ class Keys(unittest.TestCase):
                 self.assertEqual(stored["fast"], keys.fast_hash("fe_oldkey123"))
                 self.assertEqual(keys.lookup("fe_oldkey123", "x")["id"], row["id"])
 
+    def test_argon2_hash_where_argon2_is_missing(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        h = keys.key_hash("abc")
+        keys.forget()
+        with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")), \
+                mock.patch("builtins.print") as said:
+            self.assertFalse(keys.verify("abc", h))
+        self.assertIn("create it again", said.call_args[0][0])
+
+    def test_upgrade_leaves_a_row_alone_that_changed_meanwhile(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+                     old, keys.fast_hash("fe_oldkey123"))
+        real = keys.key_hash
+
+        def deleted_and_reused(key):
+            db.run("DELETE FROM api_keys WHERE id=?", rid)             # an admin deletes the key …
+            db.run("INSERT INTO api_keys (id, name, hash, who, permission, created, fast) "
+                   "VALUES (?, 'new', 'other', 'Bo', 'read', 2.0, 'f2')", rid)   # … and a new key gets the same id
+            return real(key)
+        with mock.patch.object(keys, "key_hash", side_effect=deleted_and_reused):
+            keys.lookup("fe_oldkey123", "x")
+        self.assertEqual(db.one("SELECT hash, fast, who FROM api_keys WHERE id=?", rid),
+                         {"hash": "other", "fast": "f2", "who": "Bo"})            # the new key is untouched
+        self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
+
     def test_lookup_unknown_key_while_old_hashes_exist(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
