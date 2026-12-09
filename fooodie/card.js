@@ -735,6 +735,14 @@ class AppleFooodieCard extends HTMLElement {
     const a = (r && r.response) || {};
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
+    // Refused although the key went only in the header: this rest_command may have its old YAML again (rollback, partial
+    // update). Forget the remembered header capability before the error ends this request, and try once with the key in
+    // the address/payload as well – the next status or device answer turns it back on when the header does arrive.
+    const failed = content && typeof content === "object" ? content.failed : undefined;
+    if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && !(content && content.key_gone)) {
+      this._keyHeader(service, false);
+      return this._api(path, data, true);
+    }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
     // One confirmation at a time – several requests of one load must not create several keys.
@@ -3231,10 +3239,12 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._c.direct || !this._may || this._welcomeShown) return;
     await this._rememberLoad();
     const s = window.__fooodieRemembered;
-    if (!s || s.welcome || this.shadowRoot.querySelector(".level .dialog")) return;
+    if (!s || s.welcome || this._levelOpen()) return;
     this._welcomeShown = true;
     const own = await this._myPreferences(true);
-    if (own.length) { this._mem("welcome", true); return; }
+    if (own.some((p) => p.kind === "allergy")) { this._mem("welcome", true); return; }     // only "don't like" entries: still ask
+    // the swipe vote (or anything else) may have opened while the preferences loaded: do not replace it, ask on a later load
+    if (this._levelOpen()) { this._welcomeShown = false; return; }
     this._show("welcome");
   }
 
