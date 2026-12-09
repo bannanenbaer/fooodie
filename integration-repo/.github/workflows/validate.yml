@@ -4,11 +4,16 @@
 
 name: Validate
 
-# Home Assistant's hassfest and the HACS checks for the published integration.
+# Home Assistant's hassfest and the HACS checks for the published integration, and the signature of every release:
+# fooodie.zip must be the file signed by "Sign release" of the main repository – also if someone with write access to
+# this repository replaced it.
 # Tests and everything else run in the main repository (bannanenbaer/fooodie), where this repository is generated from.
 on:
   push:
   pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
   schedule:
     - cron: "17 4 * * 1"
 
@@ -30,3 +35,28 @@ jobs:
       - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration
+
+  signature:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Every published release carries the signed fooodie.zip of the main repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tags=$(gh release list --repo "$REPO" --exclude-drafts --limit 200 --json tagName --jq '.[].tagName')
+          [[ -n "$tags" ]] || { echo "No release yet."; exit 0; }
+          for tag in $tags; do
+            dir=$(mktemp -d)
+            gh release download "$tag" --repo "$REPO" --pattern 'fooodie.zip*' --dir "$dir"
+            for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+              [[ -f "$dir/$f" ]] || { echo "::error::$tag has no $f"; exit 1; }
+            done
+            ( cd "$dir"
+              sha256sum --check --strict fooodie.zip.sha256
+              cosign verify-blob --bundle fooodie.zip.sigstore.json \
+                --certificate-identity-regexp '^https://github\.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie.zip )
+            echo "$tag: fooodie.zip signed by bannanenbaer/fooodie"
+          done

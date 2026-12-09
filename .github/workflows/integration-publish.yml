@@ -92,7 +92,8 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1      # the run's own commit = the tag's (resolve)
+      # the run's own commit – resolve checked that it is the tag's commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -184,11 +185,10 @@ jobs:
           newest=$( { gh release list --repo "$TARGET" --exclude-drafts --limit 200 --json tagName --jq '.[].tagName'
                       if [[ -n "$current" ]]; then echo "v$current"; fi; } | sort -V | tail -1)
           if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
-            move=false; latest=false
+            move=false
           else
-            move=true; latest=true
+            move=true
           fi
-          [[ "$PRERELEASE" == "false" ]] || latest=false             # a pre-release is never the "latest" release
           # 0. an empty repository gets main first: the first branch pushed becomes the default branch, and the default
           #    branch must never be the staging branch (it could not be deleted, and later runs would clone it)
           if [[ "$empty" == "true" ]]; then
@@ -199,7 +199,12 @@ jobs:
           git push -q origin --delete "$staging" 2>/dev/null || true
           git push -q origin "HEAD:refs/heads/$staging"
           # 2. the release with all its files – a new one as a draft first, nobody sees it before it is complete
-          if gh release view "$RELEASE_TAG" --repo "$TARGET" >/dev/null 2>&1; then
+          if draft=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" == "true" ]]; then
+              # left over from a run that stopped before publishing: point it at this run's commit (its old staging commit
+              # may no longer exist anywhere) – the tag is only created when it is published
+              gh release edit "$RELEASE_TAG" --repo "$TARGET" --target "$(git rev-parse HEAD)"
+            fi
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --clobber
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --draft --target "$(git rev-parse HEAD)" \
@@ -214,8 +219,20 @@ jobs:
           if [[ "$move" == "true" ]]; then
             git push -q origin "HEAD:refs/heads/$branch"
           fi
-          gh release edit "$RELEASE_TAG" --repo "$TARGET" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
+          gh release edit "$RELEASE_TAG" --repo "$TARGET" --draft=false --prerelease="$PRERELEASE" --latest=false
           git push -q origin --delete "$staging"
+          # 4. "Latest" is never decided early: it is the highest published stable release, set again at the end of every
+          #    run – a run that finishes later corrects one that finished earlier – and checked against a fresh listing
+          stable() { gh release list --repo "$TARGET" --exclude-drafts --exclude-pre-releases --limit 200 --json tagName --jq '.[].tagName' | sort -V | tail -1; }
+          for attempt in 1 2 3; do
+            highest=$(stable)
+            [[ -n "$highest" ]] || break                                # only pre-releases so far: no Latest
+            gh release edit "$highest" --repo "$TARGET" --latest=true
+            if [[ "$(gh api "repos/$TARGET/releases/latest" --jq .tag_name)" == "$highest" && "$(stable)" == "$highest" ]]; then
+              break
+            fi
+            [[ "$attempt" != 3 ]] || { echo "::error::Latest in $TARGET is not $highest – another publication is running; re-run this one"; exit 1; }
+          done
           # a real release with the asset HACS downloads (hacs.json: zip_release, filename fooodie.zip)
           gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")' | grep -qx true \
             || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }
