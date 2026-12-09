@@ -253,7 +253,7 @@ class WebSocketEdges(unittest.TestCase):
 class Watching(unittest.TestCase):
     def test_loop_reconnects_after_a_pause(self):
         out = io.StringIO()
-        with mock.patch.object(ha_users, "_watch_once", side_effect=RuntimeError("HA restart")) as once, \
+        with mock.patch.object(ha_users, "_watch_once", side_effect=ConnectionError("HA restart")) as once, \
                 mock.patch("time.sleep", side_effect=[None, _Stop()]) as sleep, redirect_stdout(out):
             with self.assertRaises(_Stop):
                 ha_users._watch_loop()

@@ -19,13 +19,13 @@ def main():
     # started with python -I (isolated mode): the app's folder is not on the import path
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import recipe_import
+    import runtime
+    from playwright.sync_api import Error as PlaywrightError
 
     a = json.loads(sys.stdin.read() or "{}")
-    try:
+    with runtime.keep_going():
         import i18n
         i18n.apply(a.get("language"))
-    except Exception:  # noqa: BLE001
-        pass
     recipe_import.report = lambda p, t: print("##%d %s" % (p, t), file=sys.stderr, flush=True)
     try:
         r = dict(recipe_import.page_load_direct(a["url"], a.get("steps"), a.get("still", False), a.get("only_page", False)))
@@ -36,7 +36,7 @@ def main():
         print(json.dumps({"ok": r}))
     except recipe_import.Locked as e:
         print(json.dumps({"locked": str(e)}))
-    except Exception as e:  # noqa: BLE001
+    except (PlaywrightError, RuntimeError, OSError, KeyError) as e:      # page errors, own messages, missing input
         print(json.dumps({"error": str(e)[:1000]}))
 
 

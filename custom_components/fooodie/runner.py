@@ -24,10 +24,13 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 
-from .bridge import Bridge
+from .bridge import Bridge, BridgeError
 from .const import (
     AI_ROUND_EVERY,
     AI_TRIGGER_CHECK,
@@ -91,6 +94,9 @@ class Fooodie:
         mods = SimpleNamespace(**{m: importlib.import_module(".core." + m, __package__) for m in CORE_MODULES})
         mods.settings.export()             # the stored settings into this run's store
         mods.ha.bridge = Bridge(self.hass, self.version, self._voice_set)
+        # what a call through the bridge raises besides network errors: a failing service (also invalid service data)
+        # and a path the integration does not answer
+        mods.ha.ERRORS = (*mods.ha.ERRORS, HomeAssistantError, vol.Invalid, BridgeError)
         return mods
 
     # ------------------------------------------------------------------ background work

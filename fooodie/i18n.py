@@ -25,11 +25,11 @@ def _ha_language():
     """Home Assistant language for background messages when Fooodie's setting is automatic."""
     import time
     if time.time() - _ha_language_cache["ts"] > 300:
+        import ha
         try:
-            import ha
             config = ha.call("/config", timeout=10) if ha.available() else {}
             _ha_language_cache["value"] = str((config or {}).get("language") or "").split("-")[0].lower()[:2]
-        except Exception:  # noqa: BLE001
+        except ha.ERRORS:
             _ha_language_cache["value"] = None
         _ha_language_cache["ts"] = time.time()
     code = _ha_language_cache["value"]
@@ -41,10 +41,9 @@ def default():
     if fixed and fixed.lower() != "auto":
         return "de" if fixed.lower().startswith("de") else "en"
     import settings
-    try:
+    w = "en"
+    with runtime.keep_going():
         w = settings.value("language")
-    except Exception:  # noqa: BLE001
-        w = "en"
     w = str(w).lower()
     if w.startswith("de"):
         return "de"
@@ -56,11 +55,11 @@ def default():
 
 
 def _translated(code):
-    try:
+    found = False
+    with runtime.keep_going():
         import translation
-        return code in translation.present()
-    except Exception:  # noqa: BLE001
-        return False
+        found = code in translation.present()
+    return found
 
 
 def language():

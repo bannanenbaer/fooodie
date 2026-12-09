@@ -120,11 +120,12 @@ def planning_entries():
     if not rows:
         return []
     f = _fernet()
+    from cryptography.fernet import InvalidToken
     res = []
     for r in rows:
         try:
             res.append((r["who"], r["kind"], _stem(f.decrypt(r["value"].encode()).decode())))
-        except Exception:  # noqa: BLE001 – key gone/broken: ignore the entry
+        except (InvalidToken, ValueError):     # key gone/broken: ignore the entry
             continue
     return res
 

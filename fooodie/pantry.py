@@ -9,6 +9,7 @@ Amounts in stock are in base units (g, ml or stk), assigned to an ingredient fro
 Product data come from Open Food Facts (only the barcode is queried) and are remembered.
 """
 import datetime as dt
+import http.client
 import json
 import re
 import time
@@ -86,7 +87,7 @@ def product(ean):
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
             source = "openfoodfacts"
-    except Exception:  # noqa: BLE001 – without network: enter by hand
+    except (OSError, ValueError, http.client.HTTPException):     # without network / unreadable answer: enter by hand
         pass
     ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"

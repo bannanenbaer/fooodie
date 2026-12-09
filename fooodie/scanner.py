@@ -55,7 +55,7 @@ def detect(code, look_up=None):
     if not p or not (p.get("name") or p.get("ingredient")):
         try:
             p = (look_up or pantry.product)(ean)
-        except Exception:  # noqa: BLE001 – without network: unknown
+        except OSError:            # without network: unknown
             p = {"ean": ean, "name": "", "brand": "", "ingredient": "", "amount": 1, "unit": "stk", "shelf_life_days": None}
         # remember – also unknown ones (empty name), so that they show up in the app for naming later
         db.run("INSERT OR REPLACE INTO products (ean, name, brand, ingredient, amount, unit, shelf_life_days, ts) VALUES (?,?,?,?,?,?,?,?)",

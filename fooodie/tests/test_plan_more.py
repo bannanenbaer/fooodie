@@ -6,6 +6,7 @@
 the AI replacement after a rejection and the overview with preferences and a running web search."""
 import datetime as dt
 import os
+import sqlite3
 import unittest
 from unittest import mock
 
@@ -122,7 +123,8 @@ class AiPlan(Base):
     def test_web_search_when_nothing_fits(self):
         with mock.patch.object(plan, "SEARCH", return_value=[day_in(0)]) as search, \
                 mock.patch.dict(settings.current, {"search_recipes": True, "repeat_after_days": 300}), \
-                mock.patch("preferences.planning_entries", side_effect=RuntimeError()), mock.patch("pantry.soon_expiring", side_effect=RuntimeError()), \
+                mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")), \
+                mock.patch("pantry.soon_expiring", side_effect=sqlite3.OperationalError("database is locked")), \
                 mock.patch("learning.learned", side_effect=RuntimeError()), mock.patch("traceback.print_exc"):
             db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES (?,?,?,?)", day_in(-3), self.dal, A, 1.0)
             db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES (?,?,?,?)", day_in(-2), self.curry, A, 1.0)
@@ -131,7 +133,8 @@ class AiPlan(Base):
 
     def test_overview_marks_running_search(self):
         import recipe_search
-        with mock.patch.dict(recipe_search.running, {day_in(0): 1.0}), mock.patch("preferences.planning_entries", side_effect=RuntimeError()):
+        with mock.patch.dict(recipe_search.running, {day_in(0): 1.0}), \
+                mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")):
             o = plan.overview(days=1, who=A)
         self.assertTrue(o["days"][0]["searches"])
         v = plan.suggest(day_in(0), self.dal, A)

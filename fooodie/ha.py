@@ -6,6 +6,7 @@
 
 The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
 the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
+import http.client
 import json
 import re
 import time
@@ -14,6 +15,9 @@ import runtime
 
 URL = runtime.get("HA_URL", "http://supervisor/core/api")
 bridge = None
+# What a call to Home Assistant can raise: network and HTTP errors, an answer that is no JSON. The integration adds
+# Home Assistant's own errors when it sets the bridge.
+ERRORS = (OSError, ValueError, http.client.HTTPException)
 
 
 def token():
@@ -83,12 +87,12 @@ def versions():
             req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + token()})
             with urllib.request.urlopen(req, timeout=10) as r:
                 _versions["version"] = _version((json.loads(r.read()).get("data") or {}).get("version"))
-        except Exception:  # noqa: BLE001
+        except ERRORS:
             pass
     if available() and not _versions.get("ha_version"):      # each one on its own: one failing does not block the other
         try:
             _versions["ha_version"] = _version((call("/config", timeout=10) or {}).get("version"))
-        except Exception:  # noqa: BLE001
+        except ERRORS:
             pass
     return {"version": _versions.get("version") or "", "ha_version": _versions.get("ha_version") or ""}
 
@@ -109,7 +113,7 @@ def host_addresses():
 def state(entity_id):
     try:
         return call("/states/" + entity_id)
-    except Exception:  # noqa: BLE001
+    except ERRORS:
         return None
 
 

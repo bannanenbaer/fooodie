@@ -179,7 +179,7 @@ class GeminiGentle(unittest.TestCase):
             self.assertEqual(ai.ha_gemini_json("x"), {"a": 1})
             self.assertEqual(d.call_args[0][:2], ("ai_task", "generate_data"))
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("429 quota")):
+                mock.patch("ha.call_service", side_effect=OSError("429 quota")):
             with self.assertRaises(RuntimeError):
                 ai.ha_gemini_json("x")
         self.assertFalse(ai.gemini_free())          # an hour's pause

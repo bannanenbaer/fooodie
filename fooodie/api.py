@@ -11,6 +11,7 @@ else – routing, access rules, the import queue, the background jobs – exists
 import base64
 import datetime as dt
 import glob
+import http.client
 import json
 import os
 import queue
@@ -109,6 +110,18 @@ def handle(c, method, path, q, d, own=None):
     page itself and ("image", path) for a recipe picture – the transport sends those.
     own(c, method, path, q, d): routes only this transport has (answer or None)."""
     plan.request_set(c.safe_who)
+    answer = None
+    try:
+        with runtime.keep_going() as outcome:      # anything unforeseen: in the log with its traceback
+            answer = _answer(c, method, path, q, d, own)
+    finally:
+        plan.request_end()
+    if outcome.error is not None:
+        return 500, {"error": _('Internal error: %s') % outcome.error}
+    return answer
+
+
+def _answer(c, method, path, q, d, own):
     try:
         path = path.rstrip("/")
         # Sidebar “Fooodie”: whoever may neither plan nor read (setting only_listed_users) only gets the page
@@ -144,11 +157,6 @@ def handle(c, method, path, q, d, own=None):
     except (ValueError, TypeError) as e:
         traceback.print_exc()
         return 400, {"error": _('Invalid value: %s') % e}
-    except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
-        return 500, {"error": _('Internal error: %s') % e}
-    finally:
-        plan.request_end()
 
 
 def _uploads_size():
@@ -197,13 +205,20 @@ def preview_start(start, days, days_choice):
 
     def go():
         i18n.apply(language)        # threads do not inherit the language of the request
-        try:
-            j["result"] = shopping.compute([], start=start, days=days, remember=False, days_choice=days_choice,
-                                              progress=lambda p, t: j.update(progress=p, step=t))
-            j.update(progress=100, step=_('Done'))
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            j.update(error=str(e) or _('Calculation failed'), progress=100, step=_('Error'))
+        error = _('Calculation failed')
+        with runtime.keep_going() as outcome:
+            try:
+                j["result"] = shopping.compute([], start=start, days=days, remember=False, days_choice=days_choice,
+                                                  progress=lambda p, t: j.update(progress=p, step=t))
+                j.update(progress=100, step=_('Done'))
+                error = None
+            except (plan.Error, ValueError) as e:      # e.g. no valid start date
+                traceback.print_exc()
+                error = str(e) or error
+        if outcome.error is not None:
+            error = str(outcome.error) or error
+        if error:
+            j.update(error=error, progress=100, step=_('Error'))
         j["done"] = True
     runtime.spawn(go)
     return jid
@@ -213,24 +228,25 @@ def shopping_tick_off(ingredient, name=None):
     """After scanning: tick off the matching open entry on the HA shopping list. -> text or None."""
     if not ha.available():
         return None
-    try:
-        if not _items():
-            return None
-        return ha.shopping_tick_off(_items(), ingredient, name)
-    except Exception:  # noqa: BLE001 – checking in works anyway
-        traceback.print_exc()
-        return None
+    ticked = None
+    with runtime.keep_going():          # checking in works anyway
+        if _items():
+            ticked = ha.shopping_tick_off(_items(), ingredient, name)
+    return ticked
 
 
 def min_check():
     """If something falls below its minimum stock, it goes on the shopping list (only when switched on)."""
     if not pantry.low():
         return False
-    try:
-        shopping_fill(only_sort=True)
-        return True
-    except Exception:  # noqa: BLE001 – not switched on or HA not reachable
-        return False
+    filled = False
+    with runtime.keep_going():          # HA not reachable
+        try:
+            shopping_fill(only_sort=True)
+            filled = True
+        except plan.Error:              # not switched on
+            pass
+    return filled
 
 
 # ---------------------------------------------------------------- barcode scanner (wall tablet)
@@ -270,10 +286,8 @@ def barcode_scan(code, source=""):
 
 
 def _resort():
-    try:
+    with runtime.keep_going():          # otherwise the “resort” automation sorts after a minute
         shopping_fill(only_sort=True)
-    except Exception:  # noqa: BLE001 – otherwise the “resort” automation sorts after a minute
-        traceback.print_exc()
 
 
 def barcode_name(ean, name):
@@ -282,15 +296,13 @@ def barcode_name(ean, name):
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if ha.available():
-        try:
+        with runtime.keep_going():          # the name is remembered anyway
             entity = _items()
             if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
                 ha.shopping_rename(entity, t["old"], t["new"])
             elif t["old"] in open_shopping_list():
                 ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
                                                             or [o for o in pending if o != t["old"]]})
-        except Exception:  # noqa: BLE001 – the name is remembered anyway
-            traceback.print_exc()
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
 
 
@@ -305,12 +317,10 @@ def round_send():
     _round["state"] += 1
     if not ha.available():
         return
-    try:
+    with runtime.keep_going():          # then the TV just shows nothing new
         ha.call("/states/" + ROUND_SENSOR, {"state": "active" if _round["active"] else "off",
                                             "attributes": dict(_round, friendly_name="Fooodie Planungsrunde",
                                                                icon="mdi:television-play")})
-    except Exception:  # noqa: BLE001 – then the TV just shows nothing new
-        traceback.print_exc()
 
 
 def round_start(who, start=None, days=None):
@@ -324,15 +334,13 @@ def round_start(who, start=None, days=None):
     round_send()
     uom = runtime.get("FOOODIE_TV_ON")
     if uom:
-        try:
+        with runtime.keep_going():          # maybe already on
             ha.call_service("media_player", "turn_on", {"entity_id": uom})
             time.sleep(4)
-        except Exception:  # noqa: BLE001 – maybe already on
-            pass
-    try:
+    with runtime.keep_going() as outcome:
         ha.call_service("cast", "show_lovelace_view", {"entity_id": cast, "dashboard_path": TV_DASHBOARD, "view_path": TV_VIEW})
-    except Exception as e:  # noqa: BLE001
-        raise plan.Error(_('TV could not be started: %s') % e) from e
+    if outcome.error is not None:
+        raise plan.Error(_('TV could not be started: %s') % outcome.error)
     return dict(_round)
 
 
@@ -352,10 +360,8 @@ def round_end(who):
     round_send()
     cast = runtime.get("FOOODIE_TV_CAST")
     if cast and ha.available():
-        try:
+        with runtime.keep_going():
             ha.call_service("media_player", "turn_off", {"entity_id": cast})   # only ends casting, does not switch the TV off
-        except Exception:  # noqa: BLE001
-            pass
     return dict(_round)
 
 
@@ -481,22 +487,18 @@ def _batch_report(sid):
         lines += ["", _('**Already there (skipped):**')] + ["- %s" % net.md_text(n, 200) for n in s["already"]]
     if error:
         lines += ["", _('**Failed:**')] + ["- %s" % f for f in error]
-    try:
+    with runtime.keep_going():
         ha.call_service("persistent_notification", "create", {
             "notification_id": "fooodie_import",
             "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % len(error)) if error else ""),
             "message": "\n".join(lines) or _("Nothing new.")})
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def search_report(title, text):
     if not ha.available():
         return
-    try:
+    with runtime.keep_going():
         ha.call_service("persistent_notification", "create", {"notification_id": "fooodie_search", "title": _notify_text(title), "message": _notify_text(text)})
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def _batch_check(jid):
@@ -532,13 +534,11 @@ def message(names, title, text, target="vote"):
     title, text = _notify_text(title), _notify_text(text)
     for name in names:
         for call_service in phones.get(name, []):
-            try:
+            with runtime.keep_going():
                 ha.call_service("notify", call_service, {"title": title, "message": text,
                                              "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
                                                       "tag": "fooodie-" + target}})
                 reached.append(name)
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
     return sorted(set(reached))
 
 
@@ -556,10 +556,9 @@ _ha_language_cache = {"ts": 0, "value": None}
 def _ha_language():
     """Language of Home Assistant (Settings → System → General)."""
     if time.time() - _ha_language_cache["ts"] > 300:
-        try:
+        _ha_language_cache["value"] = None
+        with runtime.keep_going():
             _ha_language_cache["value"] = (ha.call("/config", timeout=10) or {}).get("language") if ha.available() else None
-        except Exception:  # noqa: BLE001
-            _ha_language_cache["value"] = None
         _ha_language_cache["ts"] = time.time()
     return _ha_language_cache["value"]
 
@@ -671,7 +670,7 @@ def poll_send(who, start, days, test=False):
             if (name == who) != bool(test):
                 continue
             for call_service in phones.get(name, []):
-                try:
+                with runtime.keep_going():          # one phone not reachable: the others anyway
                     ha.call_service("notify", call_service, {
                         "title": _('🍽 Meal plan to vote on'),
                         "message": _notify_text(_('%s sent the plan for %s (%d dishes). Tap and swipe: 👍 right, 👎 left.')
@@ -679,8 +678,6 @@ def poll_send(who, start, days, test=False):
                         "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
                                  "tag": "fooodie-poll", "push": {"interruption-level": "active"}}})
                     sent.append(name)
-                except Exception:  # noqa: BLE001 – one phone not reachable: the others anyway
-                    traceback.print_exc()
     a["notified"] = sorted(set(sent))
     return a
 
@@ -732,7 +729,7 @@ def _small_step_images_new():
     brand = os.path.join(recipe_import.IMAGES, ".schrittbilder_large")
     if os.path.exists(brand):
         return
-    try:
+    with runtime.keep_going():
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = 40_000_000
         new = set()
@@ -749,8 +746,6 @@ def _small_step_images_new():
             print(_('Step pictures are fetched again in a larger size for %d recipes') % len(new), flush=True)
         os.makedirs(recipe_import.IMAGES, exist_ok=True)
         open(brand, "w").write("1")
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def _imports_busy():
@@ -772,11 +767,12 @@ def step_images_once(wait=True):
             return 15
         time.sleep(15)
     steps = json.loads(r["steps"])
-    try:
-        images = recipe_import.step_images_by_page(r["source"], steps)
-    except Exception as e:  # noqa: BLE001 – page gone/blocked: remember as done
-        print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
-        images = []
+    images = []
+    with runtime.keep_going():          # anything else: in the log, remembered as done all the same
+        try:
+            images = recipe_import.step_images_by_page(r["source"], steps)
+        except RuntimeError as e:       # page gone/blocked: remember as done
+            print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
     items = recipe_import.step_images_save(r["id"], images) if any(images) else []
     db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(items), r["id"])
     if any(items):
@@ -789,12 +785,13 @@ def step_images_catch_up():
     _small_step_images_new()
     time.sleep(60)
     while True:
-        try:
+        done = False
+        with runtime.keep_going():
             n = step_images_once()
             if n:
                 time.sleep(n)
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            done = True
+        if not done:
             time.sleep(300)
 
 
@@ -811,7 +808,8 @@ def groups_catch_up():
                   json.dumps([z for z in ingr if not ingredients.is_heading(z)], ensure_ascii=False), r["id"], r["ingredients"])
     time.sleep(120)
     while True:
-        try:
+        done = False
+        with runtime.keep_going():
             r = db.one("""SELECT id, source, ingredients FROM recipes WHERE groups_checked IS NULL AND status='ok'
                            AND source LIKE 'http%' ORDER BY id""")
             if not r:
@@ -823,11 +821,12 @@ def groups_catch_up():
                 continue
             while _imports_busy():
                 time.sleep(15)
-            try:
-                new = recipe_import.groups_by_page(r["source"], ingr)
-            except Exception as e:  # noqa: BLE001 – page gone/blocked: remember as done
-                print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
-                new = ingr
+            new = ingr
+            with runtime.keep_going():          # anything else: in the log, remembered as done all the same
+                try:
+                    new = recipe_import.groups_by_page(r["source"], ingr)
+                except RuntimeError as e:       # page gone/blocked: remember as done
+                    print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
             # only insert if nothing changed since reading (e.g. being edited right now)
             if new != ingr:
                 db.run("UPDATE recipes SET ingredients=?, groups_checked=2 WHERE id=? AND ingredients=?",
@@ -835,23 +834,19 @@ def groups_catch_up():
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
             db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
             time.sleep(5)
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            done = True
+        if not done:
             time.sleep(300)
 
 
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
-    try:
+    with runtime.keep_going():
         for j in db.rows("SELECT id, text FROM imports WHERE status IN ('done','error') AND " + MARKER_SQL):
-            try:
+            with runtime.keep_going():          # one broken row must not stop the others
                 for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
                     shutil.rmtree(o, ignore_errors=True)
-            except Exception:  # noqa: BLE001 – one broken row must not stop the others
-                traceback.print_exc()
             db.run("UPDATE imports SET text='@@FILES_GONE@@' WHERE id=?", j["id"])
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def import_worker():
@@ -893,55 +888,68 @@ def import_run(jid):
     _state[jid] = (2, _('Starting …'))
     recipe_import.report = lambda percent, text, jid=jid: _state.__setitem__(jid, (percent, text))
     ai.on__wait = lambda jid=jid: _state.__setitem__(jid, (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …')))
-    try:
-        t = j.get("text") or ""
-        if t.startswith(MARKER):
-            r = recipe_import.off_files(upload_paths(t), j["url"])
-        elif t:
-            r = recipe_import.off_pasted(t, j["url"])
-        else:
-            r = recipe_import.import_recipe(j["url"])
-        _state[jid] = (95, _('Saving …'))
-        target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
-        data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
-        data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
-        if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
-            data["ingredients"] = ingredients.lines_join(data["ingredients"])
-        if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
-            old = db.recipe(target["id"])
-            data["mealie_slug"] = old["mealie_slug"]
-            data["image"] = bool(r["image"]) or bool(old["image"])
-            rid = db.save_recipe(data, target["id"])
-        else:
-            data["image"] = bool(r["image"])
-            rid = db.save_recipe(data)
-        if r["image"]:
-            try:
-                recipe_import.image_save(rid, r["image"])
-            except Exception:  # noqa: BLE001
-                db.run("UPDATE recipes SET image=0 WHERE id=?", rid)
-        if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
-            db.run("UPDATE recipes SET step_images=? WHERE id=?",
-                  json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
-        if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
-            classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
-            classify.trigger()
-            filters.trigger()
-        db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
-        _state.pop(jid, None)
-        _batch_check(jid)
-    except Exception as e:  # noqa: BLE001
-        if isinstance(e, recipe_import.Locked) or (type(e) is RuntimeError and len(str(e)) < 300):
-            print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # expected: short, without traceback
-        else:
-            traceback.print_exc()
-        db.run("UPDATE imports SET status='error', error=? WHERE id=?", str(e)[:500], jid)
+    error = _('Error')
+    with runtime.keep_going() as outcome:      # something unforeseen: in the log with its traceback
+        try:
+            _import_job(jid, j)
+            error = None
+        except (RuntimeError, OSError, ValueError, http.client.HTTPException) as e:   # blocked, not found, no recipe, AI or network gone
+            if isinstance(e, recipe_import.Locked) or (type(e) is RuntimeError and len(str(e)) < 300):
+                print("Import %s: %s" % (j.get("url") or "Text/Datei", e), flush=True)      # expected: short, without traceback
+            else:
+                traceback.print_exc()
+            error = str(e)
+    if outcome.error is not None:
+        error = str(outcome.error) or error
+    if error is not None:
+        db.run("UPDATE imports SET status='error', error=? WHERE id=?", error[:500], jid)
         _state.pop(jid, None)
         _batch_check(jid)
         if j["auto"]:
             db.run("UPDATE recipes SET status='import_error', hint=? WHERE source=? AND mealie_slug IS NOT NULL AND status<>'ok'",
-                  _('Re-import failed: %s') % str(e)[:200], j["url"])
+                  _('Re-import failed: %s') % error[:200], j["url"])
     return True
+
+
+def _import_job(jid, j):
+    t = j.get("text") or ""
+    if t.startswith(MARKER):
+        r = recipe_import.off_files(upload_paths(t), j["url"])
+    elif t:
+        r = recipe_import.off_pasted(t, j["url"])
+    else:
+        r = recipe_import.import_recipe(j["url"])
+    _state[jid] = (95, _('Saving …'))
+    target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
+    data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
+    data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
+    if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
+        data["ingredients"] = ingredients.lines_join(data["ingredients"])
+    if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
+        old = db.recipe(target["id"])
+        data["mealie_slug"] = old["mealie_slug"]
+        data["image"] = bool(r["image"]) or bool(old["image"])
+        rid = db.save_recipe(data, target["id"])
+    else:
+        data["image"] = bool(r["image"])
+        rid = db.save_recipe(data)
+    if r["image"]:
+        saved = False
+        with runtime.keep_going():
+            recipe_import.image_save(rid, r["image"])
+            saved = True
+        if not saved:
+            db.run("UPDATE recipes SET image=0 WHERE id=?", rid)
+    if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
+        db.run("UPDATE recipes SET step_images=? WHERE id=?",
+              json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
+    if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
+        classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
+        classify.trigger()
+        filters.trigger()
+    db.run("UPDATE imports SET status='done', recipe_id=? WHERE id=?", rid, jid)
+    _state.pop(jid, None)
+    _batch_check(jid)
 
 
 # ---------------------------------------------------------------- recipes
@@ -984,16 +992,12 @@ def recipes(search="", status="ok"):
         r["stars"] = stars.get(r["id"])
         g = cooked.get(r["id"])
         r["last_used"], r["times"] = (g["last_used"], g["times"]) if g else (None, 0)
-        try:
+        with runtime.keep_going():          # filters are only a help
             r.update(_filter_features(r))
-        except Exception:  # noqa: BLE001 – filters are only a help
-            traceback.print_exc()
         r.pop("ingredients", None)
         r.pop("steps", None)
-    try:
+    with runtime.keep_going():
         filters.matching(res)
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
     if search:
         s = search.lower()
         res = [r for r in res if s in r["title"].lower()]
@@ -1052,7 +1056,7 @@ def route(c, method, p, q, d, own=None):
             return assist.setup(settings.value("voice_assistant") == "on")
         except assist.Error as e:
             raise plan.Error(str(e)) from e
-        except Exception as e:  # noqa: BLE001
+        except (OSError, ValueError, RuntimeError) as e:     # REST call of the app; integration: event loop gone
             raise plan.Error(_("Home Assistant did not accept the automation: %s") % e) from e
     if p == "/assist/state":
         return assist.state()
@@ -1121,7 +1125,7 @@ def route(c, method, p, q, d, own=None):
         configure_check(c)
         try:
             answer, source = ai.question_json('Answer ONLY with the JSON object {"ok": true}.', urgent=True)
-        except Exception as e:  # noqa: BLE001
+        except RuntimeError as e:          # no AI reachable
             return {"ok": False, "error": str(e)[:300]}
         return {"ok": bool(isinstance(answer, dict) and answer.get("ok")), "source": source}
     if p == "/languages":
@@ -1215,12 +1219,12 @@ def route(c, method, p, q, d, own=None):
                     # voice assistant on/off: create or remove the automation in HA right away
                     try:
                         res["voice_assistant"] = assist.setup(settings.value("voice_assistant") == "on")
-                    except Exception as e:  # noqa: BLE001
+                    except (OSError, ValueError, RuntimeError) as e:     # REST call of the app; integration: event loop gone
                         res["voice_assistant"] = {"message": _("Home Assistant did not accept the automation: %s") % e}
                 return res
             except (ValueError, KeyError) as e:
                 raise plan.Error(str(e)) from e
-            except Exception as e:  # noqa: BLE001 – Supervisor not reachable
+            except OSError as e:          # Supervisor not reachable
                 raise plan.Error(_('Could not save the settings: %s') % e) from e
         return settings.form()
     if p == "/reminders/test" and method == "POST":
@@ -1243,11 +1247,9 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(_('Recipe does not exist.'))
         if not act:
             r["classification"] = plan.classification(r)
-            try:
+            with runtime.keep_going():
                 r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
                 r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
             r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
             # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
             # view_origin = index of the stored step (step pictures and notes belong to it)
@@ -1354,24 +1356,30 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_('No image given.'))
             if len(raw) > MAX_FILE:
                 raise plan.Error(_('Image too large (max. 20 MB).'))
-            try:
+            saved = False
+            with runtime.keep_going():
                 recipe_import.image_save(rid, raw)
-            except Exception:  # noqa: BLE001
-                raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).')) from None
+                saved = True
+            if not saved:
+                raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
             version = int(time.time())
             db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
             return {"image": version}
         if act == "ai_image" and method == "POST":
             # ✨ AI picture on request (mainly for recipes written by hand)
             plan.check_who(who)
-            try:
-                raw, whence = image_ai.generate(r)
-                recipe_import.image_save(rid, raw)
-            except image_ai.Error as e:
-                raise plan.Error(str(e)) from e
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
-                raise plan.Error(_("The AI image could not be saved.")) from None
+            failure, saved = None, False
+            with runtime.keep_going():
+                try:
+                    raw, whence = image_ai.generate(r)
+                    recipe_import.image_save(rid, raw)
+                    saved = True
+                except image_ai.Error as e:
+                    failure = e
+            if failure:
+                raise plan.Error(str(failure)) from failure
+            if not saved:
+                raise plan.Error(_("The AI image could not be saved."))
             version = int(time.time())
             db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
             return {"image": version, "away": whence}

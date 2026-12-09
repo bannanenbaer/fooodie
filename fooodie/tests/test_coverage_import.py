@@ -164,6 +164,10 @@ class StepPictures(unittest.TestCase):
         self.assertEqual([c[0][0] for c in f.call_args_list], ["https://a.example/bild.jpg", "https://a.example/bild-225x150.jpg"])
 
 
+class PlaywrightError(Exception):
+    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
+
+
 class FakePage:
     def __init__(self, blocks=(), og=(), page=None, step_js_fails=False):
         self.blocks, self.og, self.page, self.step_js_fails = list(blocks), list(og), page, step_js_fails
@@ -191,7 +195,7 @@ class FakePage:
         if arg is not None:
             self.step_js_called = True
             if self.step_js_fails:
-                raise RuntimeError("page closed")
+                raise PlaywrightError("page closed")
             return json.dumps([None] * len(arg))
         return json.dumps(self.page or {})
 
@@ -213,6 +217,7 @@ def fake_playwright(page):
             return False
     module = types.ModuleType("playwright.sync_api")
     module.sync_playwright = Ctx
+    module.Error = PlaywrightError
     package = types.ModuleType("playwright")
     package.sync_api = module
     return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": module})
@@ -225,14 +230,14 @@ class DirectBrowser(Tmp):
             return recipe_import.page_load_direct("https://www.example.org/dal"), f
 
     def test_page_without_recipe_steps_and_pictures(self):
-        r, f = self.load(FakePage(), RuntimeError("no fetch expected"))
+        r, f = self.load(FakePage(), AssertionError("no fetch expected"))
         self.assertIsNone(r["recipe"])
         self.assertEqual((r["step_images"], r["steps_base"], r["image"]), ([], [], None))
         f.assert_not_called()
 
     def test_step_picture_script_fails_and_picture_unreachable(self):
         page = FakePage(blocks=[json.dumps(dict(RECIPE, image="https://img.example/dal.jpg"))], step_js_fails=True)
-        r, f = self.load(page, RuntimeError("timeout"))
+        r, f = self.load(page, TimeoutError("timed out"))
         self.assertTrue(page.step_js_called)
         self.assertEqual(r["steps_base"], ["Die Zwiebel fein würfeln.", "Linsen zugeben und köcheln lassen."])
         self.assertEqual(r["step_images"], [])

@@ -4,6 +4,7 @@
 
 """Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
+import sqlite3
 import time
 
 import ai
@@ -37,7 +38,7 @@ def sections_learn(names):
                     db.run("INSERT OR REPLACE INTO section_memory VALUES (?,?)", n, a)
                     remembered[n] = a
             print(_('Sections via AI (%s): %d of %d') % (source, sum(1 for n in pending if n in remembered), len(pending)), flush=True)
-        except Exception as e:  # noqa: BLE001 – without AI it ends up under “Sonstiges” (not remembered, asked again next time)
+        except (RuntimeError, AttributeError) as e:     # no AI / no JSON object: “Sonstiges” (not remembered, asked again next time)
             print(_('Sections via AI failed: %s') % e, flush=True)
     return remembered
 
@@ -79,7 +80,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                     lines_all += (db.recipe(rid) or {}).get("ingredients") or []
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
-        except Exception as e:  # noqa: BLE001
+        except (RuntimeError, sqlite3.Error) as e:
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
     for t in present or []:
         for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
@@ -140,7 +141,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                               "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
                               "display": ingredients.display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                               "known": True, "mz": None})
-    except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
+    except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
     for r in db.rows("SELECT name FROM pantry WHERE used_up=1"):
         if not any(x["name"] == r["name"] for x in parts):

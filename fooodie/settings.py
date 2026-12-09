@@ -145,7 +145,7 @@ def _ollama_models():
     try:
         with urllib.request.urlopen(url + "/api/tags", timeout=4) as r:
             return [[m["name"], m["name"]] for m in json.loads(r.read().decode()).get("models") or []]
-    except Exception:  # noqa: BLE001 – Ollama not reachable: free text
+    except (OSError, ValueError):         # Ollama not reachable: free text
         return []
 
 
@@ -158,7 +158,7 @@ def _todo_lists():
              for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
     try:
         services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha.call("/services", timeout=10) or []}
-    except Exception:  # noqa: BLE001 – the to-do lists are still offered
+    except ha.ERRORS:                     # the to-do lists are still offered
         services = {}
     if {"get_items", "add_item", "check_item"} <= services.get("einkaufsliste", set()):
         lists.append(["einkaufsliste", "Einkaufsliste (HACS)"])
@@ -186,6 +186,8 @@ SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _
 
 
 def form():
+    import ha
+
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
         if k in APP_ONLY and runtime.integration():
@@ -198,13 +200,13 @@ def form():
         if t in SOURCES:
             try:
                 f["classify"] = SOURCES[t]()
-            except Exception:  # noqa: BLE001 – HA not reachable: no choices
+            except ha.ERRORS:              # HA not reachable: no choices
                 f["classify"] = []
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
             f["domains"] = a
             try:
                 f["classify"] = _entities(a)
-            except Exception:  # noqa: BLE001 – HA not reachable: free text only
+            except ha.ERRORS:              # HA not reachable: free text only
                 f["classify"] = []
         if t == "providers":                     # AI providers: keys never leave the app
             import providers

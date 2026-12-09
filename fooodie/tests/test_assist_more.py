@@ -182,7 +182,7 @@ class Automation(Base):
             with mock.patch.object(A, "_ai_generate", side_effect=RuntimeError("no AI")), mock.patch("builtins.print"):
                 go()
         self.assertIn("/config/automation/config/" + A.AUTOMATION, calls)
-        with mock.patch("ha.call", side_effect=RuntimeError()):
+        with mock.patch("ha.call", side_effect=OSError()):
             self.assertIsNone(A._rest_command_there())
         with mock.patch("ha.call", return_value=[{"domain": "light"}]):
             self.assertFalse(A._rest_command_there())

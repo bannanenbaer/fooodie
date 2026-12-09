@@ -78,7 +78,7 @@ def prepare(lines):
               % (language, units, language, json.dumps({str(i + 1): z for i, z in enumerate(pending)}, ensure_ascii=False)))
     try:
         answer, source = ai.question_json(prompt, urgent=True)
-    except Exception as e:  # noqa: BLE001 – without AI the line stays as it is
+    except RuntimeError as e:          # without AI the line stays as it is
         print(_("Ingredient lines via AI failed: %s") % e, flush=True)
         return 0
     n = 0

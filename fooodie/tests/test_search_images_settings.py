@@ -71,7 +71,7 @@ class Search(unittest.TestCase):
 
     def test_rating_of_a_page(self):
         self.assertIsNone(recipe_search.rating("https://www.chefkoch.de/r"))
-        with mock.patch.object(recipe_search, "_fetch", side_effect=RuntimeError()):
+        with mock.patch.object(recipe_search, "_fetch", side_effect=OSError("unreachable")):
             self.assertIsNone(recipe_search.rating("https://a.example/r"))
         with mock.patch.object(recipe_search, "_fetch", return_value=("https://www.rewe.de/r", "")):
             self.assertIsNone(recipe_search.rating("https://a.example/r"))
@@ -271,7 +271,7 @@ class Settings(unittest.TestCase):
         self.assertEqual(settings._check("tv_cast", " media_player.other "), "media_player.other")    # free text stays possible
 
     def test_all_survives_a_missing_ha(self):
-        with mock.patch.dict(settings.SOURCES, {"todo": mock.Mock(side_effect=RuntimeError())}):
+        with mock.patch.dict(settings.SOURCES, {"todo": mock.Mock(side_effect=OSError("HA not reachable"))}):
             f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["shopping_list"]["classify"], [])
 

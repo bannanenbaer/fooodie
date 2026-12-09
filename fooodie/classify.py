@@ -10,11 +10,11 @@ Values set by hand (classification='manual') are never overwritten.
 import re
 import threading
 import time
-import traceback
 
 import ai
 import db as db
 from i18n import _
+import runtime
 
 KINDS = {"main": 'Main dish', "sweet": 'Cake/dessert', "side": 'Side/dip/bread',
          "breakfast": 'Breakfast', "snack": "Snack/Fingerfood", "other": "Sonstiges"}
@@ -178,10 +178,11 @@ def once(pause=5):
     pending = [r["id"] for r in db.rows("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
     error = 0
     for i in range(0, len(pending), 8):
-        try:
+        ok = False
+        with runtime.keep_going():         # AI gone: try again later
             ai_classify(pending[i:i + 8])
-        except Exception:  # noqa: BLE001 – AI gone: try again later
-            traceback.print_exc()
+            ok = True
+        if not ok:
             error += 1
             if error >= 2:
                 break
@@ -192,9 +193,7 @@ def background():
     """Runs in its own thread (app): a round every 6 hours or when triggered."""
     time.sleep(60)
     while True:
-        try:
+        with runtime.keep_going():
             once()
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
         wake.wait(6 * 3600)
         wake.clear()

@@ -19,7 +19,6 @@ import os
 import re
 import threading
 import time
-import traceback
 import unicodedata
 
 import assist_sentences as S
@@ -256,15 +255,13 @@ def _step_sentence(r, i):
 
 def _cooking_event(action, recipe_id, step_index, who=None):
     """Best-effort event for a visible cooking page."""
-    try:
+    with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
             data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
             if who:
                 data["who"] = who
             ha.fire_event("fooodie_cooking_step", data)
-    except Exception:  # noqa: BLE001 -- visual sync must not break voice answers
-        pass
 
 
 def _ui_key(who):
@@ -457,12 +454,10 @@ def ballot(person, dish, day, value, code):
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand)."""
-    try:
+    run = None
+    with runtime.keep_going():
         import ha_users
         run = ha_users.run(AUTOMATION, d.get("run"))
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-        run = None
     if run is None:
         return "no", None
     if not run.get("user_id"):
@@ -619,7 +614,7 @@ def _rest_command_there():
         for d in ha.call("/services") or []:
             if d.get("domain") == "rest_command":
                 return "fooodie_post" in (d.get("services") or {})
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError):
         return None
     return False
 
@@ -638,7 +633,7 @@ def setup(on=True, ai=True):
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
                                                                 headers={"Authorization": "Bearer " + ha.token()}, method="DELETE")
             __import__("urllib.request").request.urlopen(req, timeout=30).read()
-        except Exception:  # noqa: BLE001 – does not exist anyway
+        except OSError:                   # does not exist anyway
             pass
         _state.update(message=_("Voice assistant switched off."), languages=[])
         return dict(_state)
@@ -659,7 +654,7 @@ def setup(on=True, ai=True):
                 for c in missing:
                     try:
                         _ai_generate(c)
-                    except Exception as e:  # noqa: BLE001
+                    except (Error, RuntimeError, OSError, ValueError, AttributeError) as e:  # AttributeError: AI answer of another shape
                         print("Voice assistant: no sentences for %s: %s" % (c, e), flush=True)
                 setup(True, ai=False)
             finally:

@@ -11,6 +11,7 @@ Ways (setting ai_images):
 - auto:           Home Assistant first, if that does not work: Pollinations
 - off:            no AI button
 """
+import http.client
 import json
 import random
 import re
@@ -108,7 +109,7 @@ def _about_providers(text):
         if a["kind"] in ("openai", "gemini"):
             try:
                 return providers.image(a, text)
-            except Exception as x:  # noqa: BLE001
+            except providers.ERRORS as x:
                 reasons.append("%s: %s" % (providers.KINDS[a["kind"]][0], x))
     raise Error("; ".join(reasons) or _("No AI provider that can create images (OpenAI or Google Gemini with a key)"))
 
@@ -158,6 +159,7 @@ def generate(r):
         if _counter["n"] >= PRO_DAY:
             raise Error(_("Enough AI images for today (%d). Try again tomorrow.") % PRO_DAY)
         _counter["n"] += 1
+    import providers
     text = description(r)
     reasons = []
     ways = {"auto": ["home_assistant", "providers", "custom", "pollinations"], "home_assistant": ["home_assistant"],
@@ -169,13 +171,13 @@ def generate(r):
             break
         try:
             return {"home_assistant": _about_ha, "providers": _about_providers, "custom": _own_server}[name](text), name
-        except Exception as x:  # noqa: BLE001
+        except (Error, *providers.ERRORS, *ha.ERRORS) as x:
             reasons.append(str(x))
     if "pollinations" not in ways:
         raise Error("; ".join(reasons))
     try:
         return _pollinations(text), "pollinations"
-    except Exception as x:  # noqa: BLE001
+    except (Error, OSError, http.client.HTTPException) as x:
         reasons.append(str(x))
     raise Error(_("No AI image possible: ") + "; ".join(reasons))
 

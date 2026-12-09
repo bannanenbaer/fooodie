@@ -16,7 +16,6 @@ import net
 import re
 import runtime
 import threading
-import traceback
 import urllib.parse
 import urllib.request
 
@@ -118,11 +117,12 @@ def ha_integration():
     if not ha.available():
         return None
     try:
-        for e in ha.call("/config/config_entries/entry") or []:
-            if e.get("domain") == "mealie" and e.get("state") == "loaded":
-                return e["entry_id"]
-    except Exception:  # noqa: BLE001
+        entries = ha.call("/config/config_entries/entry") or []
+    except ha.ERRORS:          # HA not reachable; the integration does not answer this path
         return None
+    for e in entries:
+        if isinstance(e, dict) and e.get("domain") == "mealie" and e.get("state") == "loaded":
+            return e.get("entry_id")
     return None
 
 
@@ -153,43 +153,39 @@ def launch(url, token, who):
 
 def _expiry(z, who):
     try:
-        slugs = z.items()
-        state.update(total=len(slugs), text=_("Copying recipes …"))
-        for slug in slugs:
-            try:
-                if db.one("SELECT 1 FROM recipes WHERE mealie_slug=?", slug):
-                    state["already"] += 1
-                    continue
-                r = z.recipe(slug)
-                ingredients = [t for t in r["ingredients"] if t]
-                steps = [s for s in r["steps"] if s]
-                source = (r.get("source") or "").strip() or None
-                hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
-                rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
-                                           "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
-                                           "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})
-                if r.get("id"):
-                    try:
-                        b = z.image(r["id"])
-                        if b:
-                            recipe_import.image_save(rid, b)
-                            db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
-                    except Exception:  # noqa: BLE001 – without a picture is fine
-                        pass
-                state["new"] += 1
-            except Exception as e:  # noqa: BLE001
-                traceback.print_exc()
-                state["error"].append("%s: %s" % (slug, str(e)[:120]))
-            finally:
-                state["completed"] += 1
-        state["text"] = _("Done: %d new, %d already there.") % (state["new"], state["already"])
-    except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
-        state["text"] = _("Mealie could not be read: %s") % str(e)[:200]
+        with runtime.keep_going() as reading:
+            slugs = z.items()
+            state.update(total=len(slugs), text=_("Copying recipes …"))
+            for slug in slugs:
+                try:
+                    with runtime.keep_going() as copying:
+                        if db.one("SELECT 1 FROM recipes WHERE mealie_slug=?", slug):
+                            state["already"] += 1
+                            continue
+                        r = z.recipe(slug)
+                        ingredients = [t for t in r["ingredients"] if t]
+                        steps = [s for s in r["steps"] if s]
+                        source = (r.get("source") or "").strip() or None
+                        hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
+                        rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
+                                                   "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
+                                                   "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})
+                        if r.get("id"):
+                            with runtime.keep_going():      # without a picture is fine
+                                b = z.image(r["id"])
+                                if b:
+                                    recipe_import.image_save(rid, b)
+                                    db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
+                        state["new"] += 1
+                    if copying.error is not None:
+                        state["error"].append("%s: %s" % (slug, str(copying.error)[:120]))
+                finally:
+                    state["completed"] += 1
+            state["text"] = _("Done: %d new, %d already there.") % (state["new"], state["already"])
+        if reading.error is not None:
+            state["text"] = _("Mealie could not be read: %s") % str(reading.error)[:200]
     finally:
         state.update(running=False, done=True)
-        try:
+        with runtime.keep_going():
             import classify
             classify.trigger()           # classify the new recipes (main dish, effort, cost)
-        except Exception:  # noqa: BLE001
-            pass

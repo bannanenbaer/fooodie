@@ -234,7 +234,7 @@ class PlainImport(unittest.TestCase):
 
     def test_text_title_and_charset(self):
         bad = (PAGE.encode(), "text/html; charset=nonsense-9", "https://x.example/l")
-        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=[bad, OSError()]):
+        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=[bad, OSError(), OSError()]):
             s = recipe_import.page_load_plain("https://x.example/l")
         self.assertEqual(s["title"], "Lasagne & mehr")
         self.assertNotIn("var x", s["text"])

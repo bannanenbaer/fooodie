@@ -191,11 +191,25 @@ class Layout(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- print_run.py (the pwuser process, run here in-process)
+class PlaywrightError(Exception):
+    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
+
+
+def playwright_module():
+    """A replacement for the playwright package: print_run.py only takes its Error from it."""
+    module = types.ModuleType("playwright.sync_api")
+    module.Error = PlaywrightError
+    package = types.ModuleType("playwright")
+    package.sync_api = module
+    return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": module})
+
+
 class PrintRun(unittest.TestCase):
     def run_script(self, stdin, render):
         out = io.StringIO()
         with mock.patch.object(recipe_print, "render_pdf", render), mock.patch.object(sys, "path", list(sys.path)), \
-             mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out):
+             mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out), \
+             playwright_module():
             runpy.run_path(os.path.join(HERE, "print_run.py"))
         return json.loads(out.getvalue())
 
@@ -205,7 +219,7 @@ class PrintRun(unittest.TestCase):
         render.assert_called_once_with("<p>a</p>")
 
     def test_error_is_reported(self):
-        answer = self.run_script(json.dumps({"html": "<p>a</p>"}), mock.MagicMock(side_effect=RuntimeError("x" * 2000)))
+        answer = self.run_script(json.dumps({"html": "<p>a</p>"}), mock.MagicMock(side_effect=PlaywrightError("x" * 2000)))
         self.assertEqual(answer, {"error": "x" * 1000})
 
     def test_empty_input(self):

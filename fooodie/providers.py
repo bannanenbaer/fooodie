@@ -7,6 +7,7 @@
 and never go back to the browser (only “stored”).
 """
 import base64
+import http.client
 import json
 import time
 import urllib.error
@@ -19,6 +20,10 @@ KINDS = {   # art: (name, needs url, needs key, default model, default url)
     "openai": ("OpenAI", False, True, "gpt-4.1-mini", ""),
     "compatible": ("OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)", True, False, "", "https://openrouter.ai/api/v1"),
 }
+
+# What asking a provider can raise: network and HTTP errors (_post turns HTTP error codes into RuntimeError), an answer
+# that is no JSON, or JSON of an unexpected shape (r["candidates"][0] …).
+ERRORS = (OSError, http.client.HTTPException, RuntimeError, ValueError, KeyError, IndexError, TypeError, AttributeError)
 
 
 def items():
@@ -152,5 +157,5 @@ def models(url):
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=5) as r:
             return [m["name"] for m in json.loads(r.read()).get("models") or []]
-    except Exception:  # noqa: BLE001
+    except ERRORS:
         return []

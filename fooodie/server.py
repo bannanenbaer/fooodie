@@ -47,7 +47,6 @@ migrate.nas(os.environ.get("FOOODIE_NAS"))
 import re
 import threading
 import time
-import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -63,6 +62,7 @@ import plan
 import recipe_import
 import recipe_search
 import reminders
+import runtime
 import settings
 import ai
 import assist
@@ -91,7 +91,7 @@ def _ha_names():
             _ha_names_cache["names"] = tuple(u.hostname or "" for u in urls)
             _ha_names_cache["origins"] = tuple("%s://%s" % (u.scheme, u.netloc.lower()) for u in urls
                                                if u.scheme in ("http", "https") and u.hostname)
-        except Exception:  # noqa: BLE001
+        except ha.ERRORS:
             pass
     return _ha_names_cache["names"] + tuple(x.strip() for x in os.environ.get("FOOODIE_HOSTS", "").split(",") if x.strip())
 
@@ -130,7 +130,7 @@ def expire_device_keys():
 def pdf_images_catch_up():
     """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
-    try:
+    with runtime.keep_going():
         for j in db.rows("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
             r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
             if not r or r["image"]:
@@ -143,8 +143,6 @@ def pdf_images_catch_up():
                         db.run("UPDATE recipes SET image=1 WHERE id=?", r["id"])
                         print(_('Picture from PDF added for recipe %d') % r["id"], flush=True)
                         break
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def nas_care():
@@ -153,7 +151,7 @@ def nas_care():
     can break when the connection drops."""
     import sqlite3
     while True:
-        try:
+        with runtime.keep_going():          # NAS gone right now: try again next hour
             nas = (os.environ.get("FOOODIE_NAS") or "").strip()
             if nas and os.path.isdir(nas):
                 if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
@@ -186,8 +184,6 @@ def nas_care():
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
                     print(_('Database backup to the NAS: %s') % today, flush=True)
-        except Exception:  # noqa: BLE001 – NAS gone right now: try again next hour
-            traceback.print_exc()
         time.sleep(3600)
 
 
@@ -462,11 +458,9 @@ class Server(ThreadingHTTPServer):
 
 def _assist_refresh():
     """Write the voice assistant automation again on every start (the one of 0.7.0 still used German field names)."""
-    try:
+    with runtime.keep_going():            # HA not ready yet: stays as it is until the next start or switch
         assist.setup(True, ai=False)
         print("Voice assistant automation updated", flush=True)
-    except Exception:  # noqa: BLE001 – HA not ready yet: stays as it is until the next start or switch
-        traceback.print_exc()
 
 
 def main():

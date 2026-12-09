@@ -66,7 +66,7 @@ class Ha(unittest.TestCase):
             self.assertEqual(ha.state("todo.x"), {"ok": 1})
         self.assertTrue(seen[2].full_url.endswith("/services/todo/get_items?return_response"))
         self.assertEqual(seen[0].get_header("Authorization"), "Bearer t")
-        with mock.patch.object(ha, "call", side_effect=RuntimeError()):
+        with mock.patch.object(ha, "call", side_effect=OSError()):
             self.assertIsNone(ha.state("todo.x"))
 
     def test_shopping_list_new_and_tick_off(self):
@@ -435,7 +435,7 @@ class Mealie(unittest.TestCase):
         with mock.patch("ha.available", return_value=False):
             self.assertIsNone(mealie.ha_integration())
             self.assertRaises(ValueError, mealie.access, "", "")
-        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=RuntimeError()):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=OSError("connection refused")):
             self.assertIsNone(mealie.ha_integration())
         entries = [{"domain": "mealie", "state": "loaded", "entry_id": "e1"}]
         answers = {"get_recipes": {"recipes": {"items": [{"slug": "dal"}]}},

@@ -5,6 +5,7 @@
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import net
 import html
+import http.client
 import io
 import json
 import os
@@ -494,7 +495,7 @@ def _step_images_load(ctx, urls, referer):
                     b = content
                     total += len(b)
                     break
-            except Exception:  # noqa: BLE001
+            except (OSError, ValueError, http.client.HTTPException):
                 continue
         res.append(b)
     return res + [None] * (len(urls) - len(res))
@@ -509,17 +510,15 @@ def step_images_save(rid, images):
         if not data:
             res.append(None)
             continue
-        try:
+        version = None                          # broken picture: the step just goes without
+        with runtime.keep_going():
             with _IMAGE_LOCK:
                 in_ = ImageOps.exif_transpose(image_open(data, 1600)).convert("RGB")
-            if min(in_.size) < 120:
-                res.append(None)
-                continue
-            in_.thumbnail((1200, 1200))
-            _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
-            res.append(v)
-        except Exception:  # noqa: BLE001 – broken picture: the step just goes without
-            res.append(None)
+            if min(in_.size) >= 120:
+                in_.thumbnail((1200, 1200))
+                _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
+                version = v
+        res.append(version)
     return res
 
 
@@ -542,6 +541,7 @@ _BROWSER_INFO = []
 def _awake(route):
     """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
     otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
+    from playwright.sync_api import Error as PlaywrightError
     req = route.request
     u = req.url
     if u.startswith(("data:", "blob:")):
@@ -564,10 +564,10 @@ def _awake(route):
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
-    except Exception:  # noqa: BLE001 – when in doubt, do not load
+    except (OSError, ValueError, http.client.HTTPException, PlaywrightError):      # when in doubt, do not load
         try:
             route.abort()
-        except Exception:  # noqa: BLE001
+        except PlaywrightError:
             pass
 
 
@@ -607,11 +607,10 @@ def page_load(url, steps=None, still=False, only_page=False):
     import json
     import subprocess
     import sys
-    try:
+    language = None
+    with runtime.keep_going():
         import i18n
         language = i18n.language()
-    except Exception:  # noqa: BLE001
-        language = None
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                 "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                 # the Playwright driver (Node) must not look for optional modules in HOME – the browser could plant them there
@@ -675,7 +674,7 @@ def page_load(url, steps=None, still=False, only_page=False):
 def page_load_direct(url, steps=None, still=False, only_page=False):
     """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
     with BROWSER, sync_playwright() as pw:
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
@@ -686,7 +685,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             try:
                 b = pw.chromium.launch(chromium_sandbox=True, **kw)        # without root: with the Chromium sandbox if the kernel allows it
                 print("#I sandbox=1", file=sys.stderr, flush=True)
-            except Exception:  # noqa: BLE001
+            except PlaywrightError:
                 b = pw.chromium.launch(**kw)
                 print("#I sandbox=0", file=sys.stderr, flush=True)
         else:
@@ -706,14 +705,14 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 report(15, _('Loading page …'))
             try:
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            except Exception as e:  # noqa: BLE001 – e.g. net::ERR_NETWORK_CHANGED: try once more
+            except PlaywrightError as e:          # e.g. net::ERR_NETWORK_CHANGED: try once more
                 if "net::" not in str(e):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
             try:
                 p.wait_for_load_state("networkidle", timeout=12000)
-            except Exception:  # noqa: BLE001 – some pages keep loading forever
+            except PlaywrightError:          # some pages keep loading forever
                 pass
             title = p.title()
             text = p.inner_text("body")
@@ -732,7 +731,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             r = off_jsonld(blocks)
             try:
                 page = _small(p.evaluate(_as_json(HTML_RECIPE_JS)))
-            except Exception:  # noqa: BLE001
+            except PlaywrightError:
                 page = None
             if only_page:
                 return {"page": page or {}}
@@ -748,7 +747,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                         p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # pictures that only load when scrolling
                         p.wait_for_timeout(1200)
                         dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base))
-                    except Exception:  # noqa: BLE001
+                    except PlaywrightError:
                         dom = None
                 urls = step_image_urls(base, ld_pairs, dom, image_url)
                 if any(urls):
@@ -762,7 +761,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 report(48, _('Loading picture …'))
                 try:
                     image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
-                except Exception:  # noqa: BLE001
+                except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
                     "step_images": step_images, "steps_base": base}
@@ -889,7 +888,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
         report(48, _('Loading picture …'))
         try:
             image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
-        except Exception:  # noqa: BLE001
+        except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
             "step_images": step_images, "steps_base": base}
@@ -986,7 +985,7 @@ def image_load(url):
     try:
         data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024)[0]
         return data or None
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 

@@ -153,7 +153,7 @@ def ha_gemini_json(prompt):
         try:
             r = ha.call_service("ai_task", "generate_data", {"task_name": "fooodie", "entity_id": _ha_ai(),
                                                         "instructions": prompt}, answer=True)
-        except Exception as e:  # noqa: BLE001 – e.g. quota used up: an hour of rest
+        except ha.ERRORS as e:          # e.g. quota used up: an hour of rest
             _gemini["sequence"] = _gemini.get("sequence", 0) + 1
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))
@@ -181,14 +181,14 @@ def question_json(prompt, images=None, urgent=False):
     for name, f in ways:
         try:
             return (f(prompt, images=images) if images else f(prompt)), name
-        except Exception as e:  # noqa: BLE001 – every failure means: next option
+        except providers.ERRORS as e:   # every failure means: next option
             error.append("%s: %s" % (name, e))
             rest = _gemini["pause_until"] - time.time()
             if urgent and f is ha_gemini_json and 0 < rest <= 90:      # briefly overloaded: wait once and try again
                 time.sleep(rest)
                 try:
                     return f(prompt), name
-                except Exception as e2:  # noqa: BLE001
+                except providers.ERRORS as e2:
                     error.append("%s: %s" % (name, e2))
     raise RuntimeError(_('AI not reachable – ') + " | ".join(error))
 

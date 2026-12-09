@@ -16,6 +16,7 @@ Rules:
 """
 import datetime as dt
 import random
+import sqlite3
 import time
 
 import settings
@@ -172,19 +173,17 @@ _fallback_lock = __import__("threading").Lock()   # two 👎 at the same time (t
 def fallback(date, who):
     """If all suggestions of a day are rejected, the AI suggests another dish on its own (and learns from the rejection).
     -> plan info or None. Errors here must never disturb voting."""
-    try:
-        with _fallback_lock:
-            if _date(date) < today() or day(date)["status"] != "rejected":
-                return None
-            if db.one("SELECT COUNT(*) n FROM suggestions WHERE date=? AND source='ai'", date)["n"] >= MAX_FALLBACK:
-                return None
-            return ai_plan(who, date, 1)
-    except Error:          # e.g. no matching recipe – then the day stays “rejected”
-        return None
-    except Exception:  # noqa: BLE001
-        import traceback
-        traceback.print_exc()
-        return None
+    with runtime.keep_going():
+        try:
+            with _fallback_lock:
+                if _date(date) < today() or day(date)["status"] != "rejected":
+                    return None
+                if db.one("SELECT COUNT(*) n FROM suggestions WHERE date=? AND source='ai'", date)["n"] >= MAX_FALLBACK:
+                    return None
+                return ai_plan(who, date, 1)
+        except Error:          # e.g. no matching recipe – then the day stays “rejected”
+            return None
+    return None
 
 
 def move(author, after, who):
@@ -232,12 +231,9 @@ def day_empty(date, who):
     """Admin: take everything of a day out of the plan (suggestions and votes)."""
     check_admin(who)
     _date(date)
-    try:
+    with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
-    except Exception:  # noqa: BLE001 – learning must never prevent deleting
-        import traceback
-        traceback.print_exc()
     for v in db.rows("SELECT id FROM suggestions WHERE date=?", date):
         db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
     db.run("DELETE FROM suggestions WHERE date=?", date)
@@ -318,12 +314,9 @@ def suggestion_delete(vid, who):
     if not is_admin(who):
         withdraw(vid, who)
         return day(v["date"])
-    try:
+    with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_suggestion(v, who)
-    except Exception:  # noqa: BLE001 – learning must never prevent deleting
-        import traceback
-        traceback.print_exc()
     db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
     db.run("DELETE FROM suggestions WHERE id=?", vid)
     if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
@@ -679,7 +672,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     import preferences
     try:
         entries = preferences.planning_entries()
-    except Exception:  # noqa: BLE001 – without key/library: plan without preferences
+    except (ImportError, OSError, ValueError):     # without key/library: plan without preferences
         entries = []
     W = voters()
     hits = {r["id"]: preferences.hits(r, entries) for r in recipes} if entries else {}
@@ -700,7 +693,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         soon = {}
         for b in pantry.soon_expiring(5):
             soon.setdefault(b["ingredient"], b)
-    except Exception:  # noqa: BLE001
+    except sqlite3.Error:
         soon = {}
     uses = {r["id"]: [z for z in soon if any(t["name"] == z for x in r["ingredients"] for t in ingredients.split(x))] for r in recipes}
     gap = int(settings.value("same_kind_gap"))
@@ -725,21 +718,15 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     # distribute activities (leftovers, eating out …) first – not if “something else” is wanted for a day
     act_choice = {}
     if not replace:
-        try:
+        with runtime.keep_going():     # keep planning without activities
             import activities
             act_choice = activities.distribute([d for d in empty if not already_there[d]], winner_recipe, rnd)
-        except Exception:  # noqa: BLE001 – keep planning without activities
-            import traceback
-            traceback.print_exc()
         fixed.update(act_choice)
         empty = [d for d in empty if d not in act_choice]
-    try:
+    learned = {}
+    with runtime.keep_going():         # plan without what was learned
         g = learning.learned({r["id"]: r for r in recipes})
         learned = {r["id"]: learning.points(r, g) for r in recipes}
-    except Exception:  # noqa: BLE001 – plan without what was learned
-        import traceback
-        traceback.print_exc()
-        learned = {}
     used = set(fixed.values())
     # Days already planned (past and future) within the repeat gap: not the same recipe shortly before/after
     # (before, only dishes already eaten counted – so e.g. a dish from Saturday came again the next Saturday)
@@ -919,7 +906,7 @@ def overview(start=None, days=7, who=None):
     start = _date(start) if start else today()
     try:
         entries = preferences.planning_entries()
-    except Exception:  # noqa: BLE001
+    except (ImportError, OSError, ValueError):     # without key/library: without preferences
         entries = []
     stars = preferences.sections()
     res = []

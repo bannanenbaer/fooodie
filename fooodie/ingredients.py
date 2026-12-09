@@ -15,6 +15,7 @@ import re
 
 import ingredients_en as _en
 import ingredients_world as _world
+import runtime
 
 SECTIONS = [
     "Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Nudeln, Reis & Konserven",
@@ -149,11 +150,10 @@ CATALOG_LANGUAGES = ("de", "en") + tuple(_world.LANGUAGES)
 
 
 def _language():
-    try:
+    with runtime.keep_going():
         import i18n
         return i18n.language()
-    except Exception:  # noqa: BLE001
-        return "de"
+    return "de"
 
 
 def list_language():

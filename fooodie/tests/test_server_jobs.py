@@ -196,7 +196,7 @@ class Notify(Base):
 
     def test_ha_names_and_language_survive_errors(self):
         with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
-                mock.patch("ha.call", side_effect=RuntimeError()):
+                mock.patch("ha.call", side_effect=OSError("HA not reachable")):
             server._ha_names()
         with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
                 mock.patch("ha.call", return_value={"internal_url": "http://ha.example:8123", "external_url": "https://x.example"}), \

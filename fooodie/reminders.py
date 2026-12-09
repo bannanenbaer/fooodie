@@ -9,13 +9,13 @@ Runs as its own thread and looks at the clock every minute. What was already sen
 """
 import datetime as dt
 import time
-import traceback
 
 import settings
 import plan
 import db as db
 import ingredients
 from i18n import _
+import runtime
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -139,8 +139,6 @@ def check(now, send, open_list):
 
 def run(send, open_list):
     while True:
-        try:
+        with runtime.keep_going():
             check(dt.datetime.now(), send, open_list)
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
         time.sleep(60)

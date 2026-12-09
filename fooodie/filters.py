@@ -14,11 +14,11 @@
 import datetime as dt
 import threading
 import time
-import traceback
 
 import ai
 import db as db
 from i18n import _
+import runtime
 
 STATUS = ("ok", "takeover", "import_error", "without_source")
 DEFAULT = [   # (rule, name, description, group, preselected)
@@ -239,10 +239,11 @@ def once(stack=12):
     for f in [f for f in rows() if not f["rule"]]:
         rids = pending(f)
         for i in range(0, len(rids), stack):
-            try:
+            ok = False
+            with runtime.keep_going():     # AI gone: try again later
                 n += ai_assign(f, rids[i:i + stack])
-            except Exception:  # noqa: BLE001 – AI gone: try again later
-                traceback.print_exc()
+                ok = True
+            if not ok:
                 error += 1
                 if error >= 2:
                     return n
@@ -261,9 +262,8 @@ def background():
         wake.clear()
         works[0] = True
         try:
-            once()
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
+            with runtime.keep_going():
+                once()
         finally:
             works[0] = False
         wake.wait(6 * 3600)

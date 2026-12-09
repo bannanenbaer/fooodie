@@ -49,14 +49,23 @@ def spawn(target, *args):
     return t
 
 
+class Outcome:
+    """What keep_going() caught: error is None when the block ran through."""
+
+    error = None
+
+
 @contextlib.contextmanager
 def keep_going(log=None):
     """For work that must go on whatever fails (background loops, optional extras): the error is written to the log
     with its traceback and the code after the with block runs on. The only place that catches every exception.
-    log(traceback_text) replaces the default output on stderr (the integration writes to Home Assistant's log)."""
+    log(traceback_text) replaces the default output on stderr (the integration writes to Home Assistant's log).
+    `with keep_going() as outcome:` – outcome.error is the exception afterwards, e.g. to show its text."""
+    outcome = Outcome()
     try:
-        yield
-    except Exception:
+        yield outcome
+    except Exception as e:
+        outcome.error = e
         if log is None:
             traceback.print_exc()
         else:

@@ -309,7 +309,7 @@ def _run(code, texts, question, retry=False):
                                      "Pick the most natural everyday word for a family app and keep it short.\n"
                                      "Answer ONLY as a JSON object {\"English term\": \"translation\"}.\nTerms:\n%s"
                                      % (name(code), json.dumps(TERMS, ensure_ascii=False)))
-            except Exception:  # noqa: BLE001 – it also works without a glossary
+            except RuntimeError:          # it also works without a glossary
                 answer = None
             if isinstance(answer, dict):
                 terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()}
@@ -342,7 +342,7 @@ def _run(code, texts, question, retry=False):
                 packages.append((bad, True))
             _write(_path(code), d)
             _state[code]["done_packages"] = n
-    except Exception as e:  # noqa: BLE001 – what was translated so far stays, starting again continues
+    except (RuntimeError, OSError, ValueError) as e:   # what was translated so far stays, starting again continues
         _state[code]["error"] = str(e)[:300]
     finally:
         _state[code]["running"] = False

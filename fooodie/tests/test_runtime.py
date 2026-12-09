@@ -35,6 +35,15 @@ class KeepGoing(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertIn("ValueError: odd", seen[0])
 
+    def test_outcome_holds_the_error(self):
+        with mock.patch("sys.stderr", new_callable=io.StringIO), runtime.keep_going() as outcome:
+            raise OSError("401 Unauthorized")
+        self.assertIsInstance(outcome.error, OSError)
+        self.assertEqual(str(outcome.error), "401 Unauthorized")
+        with runtime.keep_going() as outcome:
+            pass
+        self.assertIsNone(outcome.error)
+
     def test_stop_signals_pass_through(self):
         with self.assertRaises(KeyboardInterrupt), runtime.keep_going():
             raise KeyboardInterrupt

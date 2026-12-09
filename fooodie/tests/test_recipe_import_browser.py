@@ -36,6 +36,14 @@ def jpeg(width=400, height=300):
     return b.getvalue()
 
 
+class PlaywrightError(Exception):
+    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
+
+
+class PlaywrightTimeout(PlaywrightError):
+    """Stands in for playwright.sync_api.TimeoutError, a subclass of its Error."""
+
+
 class FakePage:
     def __init__(self, status=200, title="Linsen-Dal | Kochseite", text="Rezept " * 50, blocks=None, page=PAGE,
                  goto_errors=()):
@@ -50,7 +58,7 @@ class FakePage:
         return types.SimpleNamespace(status=self.status) if self.status else None
 
     def wait_for_load_state(self, *a, **kw):
-        raise TimeoutError("still loading")
+        raise PlaywrightTimeout("still loading")
 
     def title(self):
         return self._title
@@ -67,7 +75,7 @@ class FakePage:
         if arg is not None:                          # STEP_IMAGE_JS
             return json.dumps(["https://img.example/dom-%d.jpg" % i for i, _s in enumerate(arg)])
         if self.page is None:
-            raise RuntimeError("js error")
+            raise PlaywrightError("js error")
         return json.dumps(self.page)
 
     def wait_for_timeout(self, _ms):
@@ -104,7 +112,7 @@ def fake_playwright(page, launch_error=False):
     def launch(**kw):
         calls.append(kw)
         if launch_error and kw.get("chromium_sandbox"):
-            raise RuntimeError("no user namespaces")
+            raise PlaywrightError("no user namespaces")
         return browser
 
     pw = types.SimpleNamespace(chromium=types.SimpleNamespace(launch=launch))
@@ -117,6 +125,7 @@ def fake_playwright(page, launch_error=False):
             return False
     module = types.ModuleType("playwright.sync_api")
     module.sync_playwright = Ctx
+    module.Error = PlaywrightError
     package = types.ModuleType("playwright")
     package.sync_api = module
     return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": module}), browser, calls
@@ -150,7 +159,7 @@ class DirectBrowser(Base):
         self.assertEqual(len(browser.routes), 1)
 
     def test_still_only_page_and_net_retry(self):
-        r, _b, _c = self.load(FakePage(goto_errors=[RuntimeError("net::ERR_NETWORK_CHANGED")]), still=True,
+        r, _b, _c = self.load(FakePage(goto_errors=[PlaywrightError("net::ERR_NETWORK_CHANGED")]), still=True,
                               steps=["Die Zwiebel fein würfeln und in Öl glasig dünsten."])
         self.assertEqual(set(r), {"step_images", "steps_base"})
         with mock.patch("time.sleep"):
@@ -161,7 +170,7 @@ class DirectBrowser(Base):
         self.assertRaises(recipe_import.Locked, self.load, FakePage(status=403))
         self.assertRaises(recipe_import.Locked, self.load, FakePage(title="Just a moment..."))
         self.assertRaisesRegex(RuntimeError, "404", self.load, FakePage(status=404))
-        self.assertRaises(RuntimeError, self.load, FakePage(goto_errors=[RuntimeError("other")]))
+        self.assertRaises(PlaywrightError, self.load, FakePage(goto_errors=[PlaywrightError("other")]))
         patch, _b, _c = fake_playwright(FakePage())
         with patch:
             self.assertRaises(RuntimeError, recipe_import.page_load_direct, "http://192.168.1.2/x")
@@ -186,7 +195,7 @@ class Route:
     def abort(self):
         self.did.append("abort")
         if self.location == "abort fails":
-            raise RuntimeError()
+            raise PlaywrightError("route closed")
 
     def fetch(self, **kw):
         return types.SimpleNamespace(headers={"location": self.location} if self.location else {})
@@ -196,6 +205,12 @@ class Route:
 
 
 class NetworkGuard(Base):
+    def setUp(self):
+        super().setUp()
+        patch = fake_playwright(FakePage())[0]
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_every_request_is_checked(self):
         r = Route("data:image/png;base64,xx")
         recipe_import._awake(r)
@@ -212,9 +227,10 @@ class NetworkGuard(Base):
             recipe_import._awake(r)
         self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
         self.assertNotIn("X-Secret", req.call_args[0][1])
-        with mock.patch("net.request", side_effect=RuntimeError()):
+        with mock.patch("net.request", side_effect=OSError("connection refused")):
             r = Route("http://cdn.example/x", location="abort fails")
             recipe_import._awake(r)
+        self.assertEqual(r.did, ["abort"])
 
     def test_small_and_as_json(self):
         self.assertEqual(recipe_import._small('{"a": 1}'), {"a": 1})
@@ -227,7 +243,7 @@ class StepPictures(Base):
     def test_load_large_first_and_limits(self):
         def fetch(u, header=None, timeout=None, max_bytes=None):
             if u.endswith("bild.jpg"):
-                raise RuntimeError("404")
+                raise OSError("404")
             return (b"x" * 2000, "image/jpeg", "")
         with mock.patch("net.fetch", side_effect=fetch) as f:
             res = recipe_import._step_images_load(None, ["https://a.example/bild-225x150.jpg", None], "https://a.example/")
@@ -307,7 +323,8 @@ class SeparateProcess(Base):
         def run(stdin, result=None, error=None):
             out = io.StringIO()
             load = mock.patch.object(recipe_import, "page_load_direct", return_value=result, side_effect=error)
-            with load, mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+            with load, fake_playwright(FakePage())[0], mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), \
+                    mock.patch("sys.stderr", io.StringIO()):
                 runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
             return json.loads(out.getvalue())
         a = run(json.dumps({"url": "u", "language": "en"}), {"image": b"i", "step_images": [b"s", None]})
@@ -354,7 +371,7 @@ class Readers(Base):
         self.assertTrue(r.get("step_images"))
 
     def test_image_load(self):
-        with mock.patch("net.fetch", side_effect=RuntimeError()):
+        with mock.patch("net.fetch", side_effect=OSError("unreachable")):
             self.assertIsNone(recipe_import.image_load("https://img.example/x.jpg"))
         with mock.patch("net.fetch", return_value=(b"", "", "")):
             self.assertIsNone(recipe_import.image_load("https://img.example/x.jpg"))

@@ -140,7 +140,7 @@ class GeminiViaHa(unittest.TestCase):
                 mock.patch("ha.call_service", return_value={"service_response": {"data": '{"ok": 2}'}}):
             self.assertEqual(ai.ha_gemini_json("x"), {"ok": 2})
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("503 UNAVAILABLE")):
+                mock.patch("ha.call_service", side_effect=OSError("503 UNAVAILABLE")):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
         self.assertLess(ai._gemini["pause_until"] - time.time(), 100)      # overloaded: a minute
         self.assertFalse(ai.gemini_free())
@@ -148,7 +148,7 @@ class GeminiViaHa(unittest.TestCase):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")         # paused
         ai._gemini.update(pause_until=0)
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("quota")):
+                mock.patch("ha.call_service", side_effect=OSError("quota")):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
         self.assertGreater(ai._gemini["pause_until"] - time.time(), 3000)  # anything else: an hour
 
