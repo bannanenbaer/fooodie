@@ -462,6 +462,7 @@ Object.assign(FOOODIE_DE, {"New in Fooodie {0}": "Neu in Fooodie {0}", "📰 Wha
 Object.assign(FOOODIE_DE, {"Welcome to Fooodie": "Willkommen bei Fooodie", "Do you have food allergies or intolerances? Fooodie then never plans dishes with them and highlights them for you in recipes. Only you see this list; it is stored encrypted.": "Hast du Lebensmittel-Allergien oder Unverträglichkeiten? Dann plant Fooodie nie Gerichte damit und markiert sie dir in Rezepten. Nur du siehst diese Liste, sie wird verschlüsselt gespeichert.", "Common allergies – tap to add:": "Häufige Allergien – antippen zum Hinzufügen:", "Other allergy, e.g. kiwi": "Andere Allergie, z. B. Kiwi", "Your allergies:": "Deine Allergien:", "You can change this any time in the menu under “🥜 My allergies & preferences” – also what you don't like.": "Du kannst das jederzeit im Menü unter „🥜 Meine Allergien & Vorlieben“ ändern – auch, was du nicht magst.", "✓ Done": "✓ Fertig", "I have no allergies": "Ich habe keine Allergien", "nuts": "Nüsse", "peanuts": "Erdnüsse", "gluten": "Gluten", "milk": "Milch", "eggs": "Eier", "fish": "Fisch", "shellfish": "Schalentiere", "soy": "Soja", "celery": "Sellerie", "mustard": "Senf", "sesame": "Sesam"});
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
+Object.assign(FOOODIE_DE, {"Design": "Design", "Use the Home Assistant theme": "HA-Theme übernehmen", "Fooodie's own": "Fooodie-eigenes"});
 Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "🐞 Fehler melden", "💡 Suggest an idea": "💡 Idee vorschlagen", "Please add logs yourself and remove personal data first.": "Logs bitte selbst einfügen und persönliche Daten vorher entfernen.", "Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.": "Öffnet ein Formular auf GitHub in einem neuen Tab. Vorausgefüllt werden nur die Version von Fooodie und Home Assistant, die Sprache und der Browser."});
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
@@ -650,7 +651,7 @@ class AppleFooodieCard extends HTMLElement {
     const s = await window.__fooodieMemLoad;
     if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
     // First time: take over what was only remembered locally to the server
-    for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings"]) {
+    for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings", "design"]) {
       if (!(n in s)) { try { const v = localStorage.getItem("fooodie_" + n); if (v !== null) { s[n] = JSON.parse(v); this._api("remember", { name: n, value: s[n] }).catch(() => {}); } } catch (e) { /* never mind */ } }
     }
     window.__fooodieRemembered = s;
@@ -664,6 +665,7 @@ class AppleFooodieCard extends HTMLElement {
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
     if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
     if (s.servings) this._servings = s.servings;
+    if (s.design && typeof window.fooodieDesign === "function") window.fooodieDesign(s.design);   // chosen on another device
     if (fresh && !this._levelOpen()) this._render();
   }
   _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length); }
@@ -1323,6 +1325,16 @@ class AppleFooodieCard extends HTMLElement {
     for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
     s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value).then(() => this._show("admin")); });
+    return s;
+  }
+  // Design of the sidebar page: the Home Assistant theme (default) or Fooodie's own look – per person, like the language
+  _designButton() {
+    const s = this._gselect("input select-field lang-choice design-choice");
+    s.title = T("Design");
+    s.setAttribute("aria-label", T("Design"));
+    for (const [v, t] of [["ha", T("Use the Home Assistant theme")], ["own", T("Fooodie's own")]]) { const o = this._el("option", null, t); o.value = v; s.append(o); }
+    s.value = window.fooodieDesign();
+    s.addEventListener("change", () => { this._mem("design", s.value); window.fooodieDesign(s.value); });
     return s;
   }
   async _languageSwitch(s) {
@@ -3458,6 +3470,11 @@ AppleFooodieCard.prototype._f_admin = async function () {
   const lr = this._el("label", "row help-language");
   lr.append(this._el("span", null, T("Language")), this._languageButton());
   f.append(lr);
+  if (typeof window.fooodieDesign === "function") {
+    const dr = this._el("label", "row help-language");
+    dr.append(this._el("span", null, T("Design")), this._designButton());
+    f.append(dr);
+  }
   const part = (title, text) => f.append(this._el("h4", null, title), this._el("div", "small", text));
   part(T("Plan"), T("“AI plan” fills free days (no meat or the same side dish twice in a row). Tap a day to suggest something yourself ")
     + T("– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day."));
@@ -4434,8 +4451,8 @@ AppleFooodieCard.css = `
   --ef-muted: var(--secondary-text-color, rgba(235,235,245,.62));
   --ef-accent: var(--primary-color, #0A84FF);
   --ef-surface: rgba(120,120,128,.14); --ef-surface2: rgba(120,120,128,.24); --ef-line: var(--divider-color, rgba(120,120,128,.3));
-  --ef-today: #FF9F0A; --ef-good: #30D158;
-  --ef-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif; }
+  --ef-today: var(--fooodie-accent, #FF9F0A); --ef-good: #30D158;      /* --fooodie-*: set by the sidebar page from the HA theme */
+  --ef-font: var(--fooodie-font, -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, system-ui, sans-serif); }
 .card { box-sizing:border-box; height:100%; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:14px; padding:16px;
   border-radius: var(--ha-card-border-radius, 22px); background: var(--apple-glas-hg, var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.72))));
   border:.5px solid var(--apple-glas-rand, var(--ef-line)); box-shadow: var(--apple-glas-schatten, var(--ha-card-box-shadow, none));
@@ -4748,7 +4765,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .f-buttons { gap:8px; flex-wrap:nowrap; }
 .f-bar { display:flex; flex-direction:column; gap:6px; margin:4px 0 6px; }
 .f-track { height:8px; border-radius:999px; background: rgba(120,120,128,.24); overflow:hidden; }
-.f-fill { height:100%; width:0; border-radius:inherit; background: linear-gradient(90deg, #0A84FF, #5E5CE6); transition: width .5s linear; }
+.f-fill { height:100%; width:0; border-radius:inherit; background: linear-gradient(90deg, var(--ef-accent, #0A84FF), color-mix(in srgb, var(--ef-accent, #0A84FF) 45%, #5E5CE6)); transition: width .5s linear; }
 .f-bar.green .f-fill { background: linear-gradient(90deg, #30D158, #34C759); }
 .f-bar.red .f-fill { background: linear-gradient(90deg, #FF453A, #FF375F); }
 .f-text { font-size:13px; color: var(--ef-muted); }
@@ -4892,7 +4909,7 @@ li .brand { font-size:12px; font-weight:500; }
 .button.small { padding:4px 10px; font-size:12.5px; }
 .button.fixed.on { background-color: rgba(255,159,10,.30); border-color: rgba(255,159,10,.55); }
 .admin-choice { align-items:center; gap:8px; }
-.help-language { align-items:center; gap:12px; margin-bottom:6px; } .help-language > span { font-weight:600; } .help-language .lang-choice { flex:0 1 240px; min-width:0; }
+.help-language { align-items:center; gap:12px; margin-bottom:6px; } .help-language > span { font-weight:600; min-width:6.5em; } .help-language .lang-choice { flex:0 1 240px; min-width:0; }
 .button.red { background-color: rgba(255,69,58,.32); border-color: rgba(255,69,58,.55); color:#fff; }
 .chip.on { background-color: rgba(48,209,88,.32); border-color: rgba(48,209,88,.55); }
 .seg { border:.5px solid transparent; }
@@ -4931,8 +4948,8 @@ li .brand { font-size:12px; font-weight:500; }
 .vr-scan, .vr-side { all:unset; box-sizing:border-box; cursor:pointer; border-radius:18px; border:.5px solid var(--ef-glass-edge); transition: transform .12s; }
 .vr-scan:active, .vr-side:active { transform: scale(.97); }
 .vr-scan { display:flex; align-items:center; gap:12px; padding:12px 16px; color:#fff;
-  background: linear-gradient(135deg, #0A84FF, #5E5CE6); background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%), linear-gradient(135deg, #0A84FF, #5E5CE6);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px rgba(10,132,255,.35); }
+  background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%), linear-gradient(135deg, var(--ef-accent, #0A84FF), color-mix(in srgb, var(--ef-accent, #0A84FF) 45%, #5E5CE6));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px color-mix(in srgb, var(--ef-accent, #0A84FF) 35%, transparent); }
 .vr-ic { font-size:26px; width:44px; height:44px; border-radius:14px; display:grid; place-items:center; background: rgba(255,255,255,.2); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
 .vr-tx { display:flex; flex-direction:column; min-width:0; } .vr-tx b { font-size:16px; } .vr-tx small { font-size:12px; opacity:.85; }
 .vr-side { display:grid; place-items:center; padding:12px; font-size:14px; font-weight:600; text-align:center;
@@ -5011,7 +5028,7 @@ li .brand { font-size:12px; font-weight:500; }
   background-color: color-mix(in srgb, var(--ef-text) 8%, transparent); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss); }
 .badge span { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color: var(--ef-muted); }
 .badge b { font-size:22px; font-weight:800; line-height:1; letter-spacing:-.02em; }
-.badge.today { background: linear-gradient(160deg, #FF9F0A, #FF375F); color:#fff; border-color: rgba(255,255,255,.35); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 14px rgba(255,55,95,.35); }
+.badge.today { background: linear-gradient(160deg, var(--ef-today, #FF9F0A), #FF375F); color:#fff; border-color: rgba(255,255,255,.35); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 14px rgba(255,55,95,.35); }
 .badge.today span { color: rgba(255,255,255,.9); }
 .bottom { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .status-chip, .number-chip { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; border:.5px solid transparent; }
@@ -5235,7 +5252,7 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 .cook { background: var(--apple-glas-hg, var(--ha-card-background, rgba(28,28,30,.85))); -webkit-backdrop-filter: blur(50px) saturate(190%); backdrop-filter: blur(50px) saturate(190%); }
 .c-progress i { height:6px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); }
 .c-progress i.done { background: linear-gradient(90deg, #30D158, #34C759); }
-.c-progress i.now { background: linear-gradient(90deg, #FF9F0A, #FF375F); box-shadow: 0 0 10px rgba(255,120,60,.5); }
+.c-progress i.now { background: linear-gradient(90deg, var(--ef-today, #FF9F0A), #FF375F); box-shadow: 0 0 10px rgba(255,120,60,.5); }
 .c-ingr { background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss), var(--ef-shadow); }
 .c-number { display:inline-block; padding:5px 12px; border-radius:999px; color:#fff; letter-spacing:.04em; font-size:13px;
   background: linear-gradient(160deg, #FF9F0A, #FF375F); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 14px rgba(255,55,95,.3); }

@@ -2,6 +2,10 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.7 – Home Assistant theme in the sidebar
+- The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
+- New setting under ❓ Help → Design: “Use the Home Assistant theme” (default) or “Fooodie's own”. It is remembered per person, like the language. Fooodie's own look follows light/dark mode of the device.
+
 ## 0.9.2.5 – type checks
 - For developers: the code is now checked with mypy in CI and before every commit (prek); a few inconsistencies it found are fixed. Nothing changes in use.
 

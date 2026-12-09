@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.7 – Home-Assistant-Theme in der Seitenleiste
+- Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
+- Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.
+
 ## 0.9.2.5 – Typprüfung
 - Für Entwickler: Der Code wird jetzt in der CI und vor jedem Commit (prek) mit mypy geprüft; ein paar dabei gefundene Ungereimtheiten sind behoben. In der Nutzung ändert sich nichts.
 

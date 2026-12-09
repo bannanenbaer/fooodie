@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.7 – thème Home Assistant dans la barre latérale
+- La page Fooodie dans la barre latérale reprend maintenant ton thème Home Assistant : couleurs, couleur d’accent, police, coins et ombres des cartes. Si tu changes de thème ou passes en mode clair/sombre dans Home Assistant, c’est appliqué tout de suite, sans recharger.
+- Nouveau réglage dans ❓ Aide → Apparence : « Utiliser le thème de Home Assistant » (par défaut) ou « Celle de Fooodie ». Il est mémorisé pour chaque personne, comme la langue. L’apparence propre à Fooodie suit le mode clair/sombre de ton appareil.
+
 ## 0.9.2.5 – vérification des types
 - Pour les développeurs : le code est désormais vérifié avec mypy dans la CI et avant chaque commit (prek) ; quelques incohérences trouvées sont corrigées. Rien ne change à l’utilisation.
 
