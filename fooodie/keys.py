@@ -8,7 +8,7 @@ Keys are stored only as hashes:
 - `fast`: HMAC-SHA256 with an app-wide random “pepper” – finds the row with one index lookup.
 - `hash`: Argon2id (RFC 9106, 64 MiB, 3 passes, 4 lanes) with a random salt per key and the pepper as secret, checked
   after the lookup; where the library offers no Argon2id, PBKDF2-HMAC-SHA256 with 600 000 iterations.
-  Both store their parameters, so they can be raised later. Hashes of 0.8.0 to 0.9.2.7 (PBKDF2, 200 000 iterations,
+  Both store their parameters, so they can be raised later. Hashes of 0.8.0 to 0.9.2.8 (PBKDF2, 200 000 iterations,
   the pepper as salt) are still accepted and replaced at the next use.
 The pepper is created once, stored in /data with rights 600 and never logged or sent anywhere.
 Every card request checks its key, so checked keys are kept in a small in-memory cache (bounded, with expiry).
@@ -24,7 +24,7 @@ import time
 import runtime
 
 PEPPER_PATH = runtime.get("FOOODIE_KEY_PEPPER", "/data/key_pepper")
-OLD_ITERATIONS = 200_000         # hashes of 0.8.0 to 0.9.2.7
+OLD_ITERATIONS = 200_000         # hashes of 0.8.0 to 0.9.2.8
 LENGTH = 48                      # their 96 hex characters – SHA-256 hashes of 0.7.0 have 64, so they can never match
 ARGON2 = {"memory_cost": 64 * 1024, "iterations": 3, "lanes": 4}      # RFC 9106, second recommended option
 PBKDF2_ITERATIONS = 600_000
@@ -101,7 +101,7 @@ def key_hash(key):
 
 
 def _old_hash(key):
-    """PBKDF2 with the pepper as salt, as stored up to 0.9.2.7 (deterministic: found with WHERE hash=?)."""
+    """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?)."""
     with _lock:
         pepper = _load_pepper()
     return hashlib.pbkdf2_hmac("sha256", str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH).hex()

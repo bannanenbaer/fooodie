@@ -23,7 +23,7 @@ import ingredients
 from i18n import _
 import runtime
 
-KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # Fernet key up to 0.9.2.7: only read once
+KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # Fernet key up to 0.9.2.8: only read once
 KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
@@ -92,7 +92,7 @@ def _cipher():
 
 
 def _move(ciphers):
-    """Entries encrypted with Fernet (up to 0.9.2.7) are encrypted again in one transaction; only then does the old key
+    """Entries encrypted with Fernet (up to 0.9.2.8) are encrypted again in one transaction; only then does the old key
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read."""
     if not os.path.exists(KEY_OLD):
         return

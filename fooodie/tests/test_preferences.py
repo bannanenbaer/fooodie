@@ -94,7 +94,7 @@ class Preferences(unittest.TestCase):
 
 @unittest.skipUnless(CRYPTO, "cryptography fehlt")
 class Encryption(unittest.TestCase):
-    """AES-256-GCM-SIV per entry, the person and kind as associated data, moving the Fernet entries of 0.9.2.7."""
+    """AES-256-GCM-SIV per entry, the person and kind as associated data, moving the Fernet entries of 0.9.2.8."""
 
     def setUp(self):
         db.reconnect(":memory:")
