@@ -10,6 +10,7 @@ import runpy
 import struct
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -48,6 +49,13 @@ class Scale(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- recipe_print: Chromium (mocked)
+def playwright_module(sync):
+    """Playwright as a stand-in module: the CI has no Playwright installed (only the app image has it)."""
+    api = types.ModuleType("playwright.sync_api")
+    api.sync_playwright = sync
+    return mock.patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"), "playwright.sync_api": api})
+
+
 class RenderPdf(unittest.TestCase):
     def fake_playwright(self, set_content=None):
         browser = mock.MagicMock()
@@ -65,7 +73,7 @@ class RenderPdf(unittest.TestCase):
     def test_pdf_without_secrets_and_without_network(self):
         sync, pw, browser, ctx, page = self.fake_playwright()
         env = {"PATH": "/bin", "SUPERVISOR_TOKEN": "x", "GEMINI_KEY": "y", "CLAUDE_KEY": "z"}
-        with mock.patch("playwright.sync_api.sync_playwright", sync), mock.patch.dict(os.environ, env, clear=True):
+        with playwright_module(sync), mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(recipe_print.render_pdf("<p>Hallo</p>"), b"%PDF-fake")
         launched_env = pw.chromium.launch.call_args.kwargs["env"]
         self.assertEqual(launched_env, {"PATH": "/bin"})
@@ -86,7 +94,7 @@ class RenderPdf(unittest.TestCase):
 
     def test_browser_closed_on_error(self):
         sync, _pw, browser, _ctx, _page = self.fake_playwright(set_content=RuntimeError("kaputt"))
-        with mock.patch("playwright.sync_api.sync_playwright", sync), self.assertRaises(RuntimeError):
+        with playwright_module(sync), self.assertRaises(RuntimeError):
             recipe_print.render_pdf("<p>x</p>")
         browser.close.assert_called_once_with()
 
