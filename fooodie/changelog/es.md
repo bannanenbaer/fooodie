@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.9 – cifrado más fuerte
+- Las alergias y preferencias se cifran ahora con AES-256-GCM-SIV y quedan ligadas a la persona a la que pertenecen. Las entradas existentes se convierten una vez al arrancar; la clave antigua se conserva como `preferences.key.old`.
+- Las claves API y de dispositivo se guardan ahora como hashes Argon2id (64 MiB, sal aleatoria por clave) en lugar de PBKDF2. Las claves existentes siguen funcionando y se convierten en su próximo uso: no hay que volver a crear nada.
+
 ## 0.9.2.8 – tema de Home Assistant en la barra lateral
 - La página de Fooodie en la barra lateral ahora adopta tu tema de Home Assistant: colores, color de acento, fuente, esquinas y sombras de las tarjetas. Cambiar el tema o el modo claro/oscuro en Home Assistant se aplica al instante, sin recargar.
 - Nuevo ajuste en ❓ Ayuda → Diseño: «Usar el tema de Home Assistant» (predeterminado) o «El propio de Fooodie». Se recuerda por persona, como el idioma. El diseño propio de Fooodie sigue el modo claro/oscuro del dispositivo.
