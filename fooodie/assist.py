@@ -137,7 +137,6 @@ def _enumerate(parts):
     return ", ".join(parts[:-1]) + _(" and ") + parts[-1]
 
 
-# ---------------------------------------------------------------- finding recipes
 def recipe_find(text):
     t = _flat(text)
     if not t:
@@ -171,7 +170,7 @@ def _recipe_off(dish, day, code):
     return r
 
 
-# ---------------------------------------------------------------- Antworten
+# ---------------------------------------------------------------- answers
 def server(day, code):
     d = date_off(day, code)
     if d is None:
@@ -532,7 +531,7 @@ def answer(d, fill, speaker=None):
     return {"answer": s}
 
 
-# ---------------------------------------------------------------- Automation in HA anlegen
+# ---------------------------------------------------------------- creating the automation in HA
 def triggers(codes):
     """Per intent the sentences of all these languages -> {intent: [sentences]} (only intents that have sentences)."""
     res = {}

@@ -143,7 +143,7 @@ _k("cornflakes|haferflocken|müsli|cerealien", DRY)
 _k("wein|weißwein|rotwein|bier|wasser|mineralwasser|saft|orangensaft|apfelsaft", GETR)
 # frozen
 _k("erbsen|tk-erbsen|tiefkühlerbsen|tk-gemüse|rahmspinat|pommes|fischstäbchen|tk-beeren|beeren", TK)
-# Drogerie
+# drugstore
 _k("backpapier|alufolie|frischhaltefolie|spülmittel|küchenrolle|toilettenpapier|müllbeutel|zahnpasta|shampoo|duschgel", DRUGSTORE)
 
 

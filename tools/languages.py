@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "fooodie")
 LANGUAGES = os.path.join(APP, "languages")
 OPEN = os.path.join(ROOT, "tools", "pending")
-os.environ.setdefault("FOOODIE_LANGUAGES", tempfile.mkdtemp())       # nie in /data schreiben
+os.environ.setdefault("FOOODIE_LANGUAGES", tempfile.mkdtemp())       # never write into /data
 sys.path.insert(0, APP)
 U = importlib.import_module("translation")   # the app's translation module, from fooodie/
 

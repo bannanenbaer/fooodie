@@ -6,6 +6,9 @@
 - La page Fooodie dans la barre latérale reprend maintenant ton thème Home Assistant : couleurs, couleur d’accent, police, coins et ombres des cartes. Si tu changes de thème ou passes en mode clair/sombre dans Home Assistant, c’est appliqué tout de suite, sans recharger.
 - Nouveau réglage dans ❓ Aide → Apparence : « Utiliser le thème de Home Assistant » (par défaut) ou « Celle de Fooodie ». Il est mémorisé pour chaque personne, comme la langue. L’apparence propre à Fooodie suit le mode clair/sombre de ton appareil.
 
+## 0.9.2.7 – code plus net
+- Pour les développeurs : les longues explications du plan de repas, de l’apprentissage et du scanner de codes-barres sont passées du code à docs/how-it-works.md ; les commentaires qui ne faisaient que répéter le code ont disparu. Rien ne change à l’utilisation.
+
 ## 0.9.2.6 – petites erreurs trouvées par les tests
 - Réserve : « va sur la liste » reste coché après le rechargement de la page.
 - 🖨 Imprimer / 📄 PDF : une image de recette qui ne tient plus sur la première page est désormais imprimée sur la suivante au lieu d’être omise.

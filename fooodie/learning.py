@@ -2,20 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The AI learns from rejections and changes to the plan.
-
-Signals (per recipe and per feature such as kind of dish, meat/fish/vegetarian, side, effort, cost):
-- The majority is against a suggestion (👎)              -> rejected (strongly negative)
-- An AI suggestion loses against another dish             -> replaced (negative), the chosen dish -> chosen (positive)
-  (vote, “Suggest something else”, admin “Fix”)
-- An AI day is “taken out of the plan”                     -> removed (negative)
-- An AI suggestion stays and is eaten                       -> accepted (slightly positive)
-- “Why?” text with a change (“no meat”, “too elaborate”, “too expensive”, “again already” …) strengthens the matching feature.
-
-Most signals are derived from the current state of the database on every planning run (if a vote changes,
-what was learned changes with it). Only what would be lost when a day is deleted is saved beforehand in `learn_log`.
-Older signals count less (half-life 90 days).
-"""
+"""The AI learns from rejections and changes to the plan (signals and weights: docs/how-it-works.md#learning)."""
 import re
 import time
 from typing import Any

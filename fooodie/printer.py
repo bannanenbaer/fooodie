@@ -33,7 +33,6 @@ class Error(Exception):
         self.kind = kind
 
 
-# ---------------------------------------------------------------- address
 def parse(address):
     """'192.168.1.20', 'drucker.local:9100' or 'ipp://192.168.1.20/ipp/print' -> (host, port or None, path or None)."""
     a = (address or "").strip()

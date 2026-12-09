@@ -6,6 +6,9 @@
 - Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
 - Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.
 
+## 0.9.2.7 – aufgeräumter Code
+- Für Entwickler: Die langen Erklärungen zu Essensplan, Lernen und Barcode-Scanner stehen jetzt in docs/how-it-works.md statt im Code; Kommentare, die nur den Code wiederholten, sind weg. In der Nutzung ändert sich nichts.
+
 ## 0.9.2.6 – kleine Fehler, die die Tests gefunden haben
 - Vorrat: „kommt auf die Liste“ bleibt nach dem Neuladen der Seite markiert.
 - 🖨 Drucken / 📄 PDF: Ein Rezeptbild, das nicht mehr auf die erste Seite passt, kommt jetzt auf die nächste, statt wegzufallen.
