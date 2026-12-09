@@ -64,6 +64,26 @@ class Device(unittest.TestCase):
         k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
         self.assertNotEqual(k1, k2)
 
+    def test_key_replaced_between_check_and_binding(self):
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
+        import db as db
+        import server
+        db.reconnect(":memory:")
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        h = server.Handler.__new__(server.Handler)
+        h._ingress_who, h._safe_who = who, who
+        k1 = h._api("POST", "/device", {}, {"who": who})["key"]
+        real = keys.lookup
+
+        def replaced(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET fast='other' WHERE id=?", row["id"])     # another key has this id now
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=replaced):
+            k2 = h._api("POST", "/device", {}, {"who": who, "old": k1, "device": "tablet"})["key"]
+        self.assertNotEqual(k1, k2)                                          # a new key instead of the old one
+        self.assertIsNone(db.one("SELECT device FROM api_keys WHERE fast='other'")["device"])   # the other row untouched
+
 
 if __name__ == "__main__":
     unittest.main()

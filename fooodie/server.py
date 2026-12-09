@@ -416,8 +416,12 @@ class Handler(BaseHTTPRequestHandler):
         except keys.Throttled:
             known = None
         if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
-            db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
-            return {"key": old, "who": person}             # still valid – one device keeps one key
+            with db.transaction():     # only while it is still this key (not a new one with the same id)
+                still = db.one("SELECT 1 FROM api_keys WHERE id=? AND fast=?", known["id"], known["fast"])
+                if still:
+                    db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
+            if still:
+                return {"key": old, "who": person}         # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
         hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
         with _DEVICE_LOCK:             # delete + insert as one step: two confirmations of one device leave one key

@@ -9,8 +9,8 @@ Keys are stored only as hashes:
 - `hash`: Argon2id (RFC 9106, 64 MiB, 3 passes, 4 lanes) with a random salt per key and the pepper as secret, checked
   after the lookup; where the library offers no Argon2id, PBKDF2-HMAC-SHA256 with 600 000 iterations.
   Both store their parameters, so they can be raised later. Hashes of 0.8.0 to 0.9.2.8 (PBKDF2, 200 000 iterations,
-  the pepper as salt) are still accepted and replaced at the next use.
-The pepper is created once, stored in /data with rights 600 and never logged or sent anywhere.
+  the pepper as salt) are still accepted and replaced as soon as a use can upgrade them.
+The pepper is created once, stored with rights 600 (/data in the app, /config/fooodie in the integration) and never logged or sent anywhere.
 Every card request checks its key, so checked keys are kept in a small in-memory cache (bounded, with expiry).
 """
 import base64
@@ -247,10 +247,11 @@ def lookup(key, address=""):
         finally:
             _slow.release()
         with db.transaction():         # only the row that was checked – not a new key that got its id meanwhile
-            if db.one("SELECT 1 FROM api_keys WHERE id=? AND hash=? AND fast IS ?", row["id"], old_hash, old_fast):
-                db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", f, new_hash, row["id"])
-                row["fast"], row["hash"] = f, new_hash
-                _remember(key, new_hash)
+            if not db.one("SELECT 1 FROM api_keys WHERE id=? AND hash=? AND fast IS ?", row["id"], old_hash, old_fast):
+                return None            # deleted or replaced meanwhile: this key is no longer valid
+            db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", f, new_hash, row["id"])
+        row["fast"], row["hash"] = f, new_hash
+        _remember(key, new_hash)
     return row
 
 

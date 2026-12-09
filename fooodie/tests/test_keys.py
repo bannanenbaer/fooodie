@@ -183,7 +183,7 @@ class Keys(unittest.TestCase):
                    "VALUES (?, 'new', 'other', 'Bo', 'read', 2.0, 'f2')", rid)   # … and a new key gets the same id
             return real(key)
         with mock.patch.object(keys, "key_hash", side_effect=deleted_and_reused):
-            keys.lookup("fe_oldkey123", "x")
+            self.assertIsNone(keys.lookup("fe_oldkey123", "x"))                # not the new key's row
         self.assertEqual(db.one("SELECT hash, fast, who FROM api_keys WHERE id=?", rid),
                          {"hash": "other", "fast": "f2", "who": "Bo"})            # the new key is untouched
         self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
