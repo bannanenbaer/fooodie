@@ -32,7 +32,17 @@ jobs:
           python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests
           python -m coverage report --sort=miss
           python -m coverage json -q -o coverage.json
+          python -m coverage xml -q -o coverage.xml
       - name: Test coverage at least 95 % of the lines and 85 % of the branches
         run: python tools/coverage_check.py fooodie/coverage.json --lines 95 --branches 85
+      - name: Coverage to Codecov (report and pull request status; the hard limit is the step above)
+        # Forks have no token: the upload is then skipped with a warning instead of failing the check
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: fooodie/coverage.xml
+          disable_search: true
+          flags: app
+          fail_ci_if_error: false
       - name: Built-in languages complete and correct
         run: python tools/languages.py check

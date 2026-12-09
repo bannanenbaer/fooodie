@@ -9,6 +9,7 @@ werkzeuge/offen/
 fooodie/tests/_images_mealie/
 .coverage
 fooodie/coverage.json
+fooodie/coverage.xml
 _site/
 
 # Home Assistant integration: the core and the web files are bundled by tools/integration_build.py
