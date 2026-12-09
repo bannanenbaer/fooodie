@@ -128,6 +128,17 @@ class Search(unittest.TestCase):
                 mock.patch("traceback.print_exc"):
             recipe_search._expiry(A, None, 7, [{"date": "2026-12-06"}])
 
+    def test_search_without_report_still_fills_the_plan(self):
+        plan = __import__("plan")
+        for result in ({"days": [1]}, plan.Error("no free days")):
+            recipe_search.running["2026-12-07"] = True
+            with self.subTest(result=result), mock.patch.object(recipe_search, "report", None), \
+                    mock.patch.object(recipe_search, "best_for", return_value=None), mock.patch("classify.trigger"), \
+                    mock.patch("filters.trigger"), mock.patch("plan.ai_plan", side_effect=[result]) as ai_plan:
+                recipe_search._expiry(A, None, 7, [{"date": "2026-12-07"}])
+            ai_plan.assert_called_once_with(A, None, 7, do_search=False)
+            self.assertEqual(recipe_search.running, {})
+
     def test_launch_and_wait(self):
         with mock.patch("threading.Thread") as th:
             self.assertEqual(recipe_search.launch(A, None, 7, [{"date": "d1"}]), ["d1"])
@@ -234,6 +245,16 @@ class Settings(unittest.TestCase):
             self.assertEqual(settings._phones(), [])
         with mock.patch("ha.available", return_value=False):
             self.assertEqual((settings._phones(), settings._ha_ai(), settings._todo_lists()), ([], [], []))
+
+    def test_todo_lists_without_services(self):
+        states = [{"entity_id": "todo.einkauf", "attributes": {"friendly_name": "Einkauf"}}, {"entity_id": "light.kitchen"}]
+        for error in (OSError("connection reset"), ValueError("no JSON")):
+            def answer(path, timeout=None, error=error):
+                if path == "/services":
+                    raise error
+                return states
+            with self.subTest(error=error), mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=answer):
+                self.assertEqual(settings._todo_lists(), [["todo.einkauf", "Einkauf"]])     # the to-do lists are still offered
 
     def test_storage_places_and_ollama_models(self):
         with tempfile.TemporaryDirectory() as t:

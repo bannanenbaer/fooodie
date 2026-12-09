@@ -161,6 +161,13 @@ class Sentences(unittest.TestCase):
         self.assertIn("placeholder", S.check_sentence("cook {food}"))
         self.assertIn("adjacent", S.check_sentence("we eat {dish} {day}"))
 
+    def test_slots_must_match_the_template(self):
+        for sentence, template, expected in (("cook {dish}", "cook {dish} today", []),
+                                             ("cook {dish}", "what is on {day}", ["placeholder"]),
+                                             ("cook something", "cook {dish}", ["placeholder"])):
+            with self.subTest(sentence=sentence, template=template):
+                self.assertEqual(S.check_sentence(sentence, template), expected)
+
     def test_automation_all_languages(self):
         a = A.automation(["en", "de", "es"])
         server = next(t for t in a["triggers"] if t["id"] == "meal")

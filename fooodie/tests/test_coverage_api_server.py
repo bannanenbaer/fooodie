@@ -106,6 +106,28 @@ class ShoppingAndScanner(Base):
         self.assertNotIn("old01", api._previews)
         self.assertIn(jid, api._previews)
 
+    def test_preview_reports_the_error(self):
+        self.addCleanup(api._previews.clear)
+        for error, expected in ((plan.Error("No valid start date"), "No valid start date"),
+                                (ValueError("day is out of range for month"), "day is out of range for month"),
+                                (KeyError("days"), "'days'")):            # unforeseen: in the log, its text for the card
+            with self.subTest(error=error):
+                with mock.patch("runtime.spawn") as spawn:
+                    jid = api.preview_start("2026-12-07", 3, None)
+                with mock.patch("shopping.compute", side_effect=error):
+                    spawn.call_args[0][0]()
+                j = api._previews[jid]
+                self.assertEqual((j["error"], j["progress"], j["done"], j["result"]), (expected, 100, True, None))
+
+    def test_preview_error_without_text_keeps_the_general_message(self):
+        self.addCleanup(api._previews.clear)
+        with mock.patch("runtime.spawn") as spawn:
+            jid = api.preview_start(None, 3, None)
+        with mock.patch("shopping.compute", side_effect=ValueError()):
+            spawn.call_args[0][0]()
+        self.assertTrue(api._previews[jid]["error"])
+        self.assertTrue(api._previews[jid]["done"])
+
     def scan(self, pantry, available=True):
         info = {"text": "Milch", "ingredient": "milch", "known": True}
         with mock.patch("scanner.valid_code", return_value="4000000000001"), mock.patch("scanner.duplicate", return_value=False), \
@@ -279,6 +301,14 @@ class Jobs(Base):
         with mock.patch.object(api, "import_queue", q):
             self.assertFalse(api.import_next())
         self.assertTrue(q.empty())
+
+    def test_import_unforeseen_error_marks_the_job(self):
+        j = self.job(url="https://a.example/dal")
+        with mock.patch.object(api, "_import_job", side_effect=KeyError("title")):
+            self.assertTrue(api.import_run(j))
+        row = db.one("SELECT status, error FROM imports WHERE id=?", j)
+        self.assertEqual((row["status"], row["error"]), ("error", "'title'"))
+        self.assertNotIn(j, api._state)
 
     def test_import_without_ingredient_list_keeps_classification(self):
         real = db.save_recipe

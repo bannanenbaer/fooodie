@@ -48,11 +48,19 @@ class Scale(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- recipe_print: Chromium (mocked)
-def playwright_module(sync):
+class PlaywrightError(Exception):
+    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
+
+
+def playwright_module(sync=None):
     """Playwright as a stand-in module: the CI has no Playwright installed (only the app image has it)."""
     api = types.ModuleType("playwright.sync_api")
-    api.sync_playwright = sync
-    return mock.patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"), "playwright.sync_api": api})
+    api.Error = PlaywrightError
+    if sync is not None:
+        api.sync_playwright = sync
+    package = types.ModuleType("playwright")
+    package.sync_api = api
+    return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": api})
 
 
 class RenderPdf(unittest.TestCase):
@@ -96,6 +104,12 @@ class RenderPdf(unittest.TestCase):
         with playwright_module(sync), self.assertRaises(RuntimeError):
             recipe_print.render_pdf("<p>x</p>")
         browser.close.assert_called_once_with()
+
+    def test_playwright_error_only_when_installed(self):
+        with playwright_module():
+            self.assertEqual(recipe_print._playwright_error(), (PlaywrightError,))
+        with mock.patch.dict(sys.modules, {"playwright": None, "playwright.sync_api": None}):
+            self.assertEqual(recipe_print._playwright_error(), ())       # without Playwright: the drawn pages, no crash
 
 
 # ---------------------------------------------------------------- recipe_print: fonts
@@ -191,19 +205,6 @@ class Layout(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- print_run.py (the pwuser process, run here in-process)
-class PlaywrightError(Exception):
-    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
-
-
-def playwright_module():
-    """A replacement for the playwright package: print_run.py only takes its Error from it."""
-    module = types.ModuleType("playwright.sync_api")
-    module.Error = PlaywrightError
-    package = types.ModuleType("playwright")
-    package.sync_api = module
-    return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": module})
-
-
 class PrintRun(unittest.TestCase):
     def run_script(self, stdin, render):
         out = io.StringIO()

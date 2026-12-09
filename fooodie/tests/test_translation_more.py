@@ -110,6 +110,20 @@ class Launch(Base):
         with mock.patch("ai.question_json", return_value=({}, "t")):
             translation._run("fr", [], None)
 
+    def test_without_question_the_ai_in_ha_is_asked_first(self):
+        translation._state["fr"] = {"running": True}
+
+        def answer(p, urgent=False):
+            if p.startswith("Translate these terms"):
+                return {"week": "semaine"}, "ha"
+            return {"Week": "Semaine"}, "ha"
+        with mock.patch("ai.question_json", side_effect=answer) as question:
+            translation._run("fr", ["Week"], None)
+        self.assertEqual({c.kwargs.get("urgent") for c in question.call_args_list}, {True})
+        with open(os.path.join(self.folder, "fr.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"Week": "Semaine"})
+        self.assertFalse(translation._state["fr"]["running"])
+
     def test_edit(self):
         self.assertRaises(ValueError, translation.edit, "fr", "x")
         self.assertRaises(ValueError, translation.edit, "fr", {"Hello %s": "Bonjour"})

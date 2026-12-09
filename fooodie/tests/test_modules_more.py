@@ -145,6 +145,15 @@ class Language(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": "english"}):
             self.assertEqual(i18n.default(), "en")
 
+    def test_ha_language_when_ha_does_not_answer(self):
+        for error in (OSError("connection refused"), ValueError("no JSON")):
+            with self.subTest(error=error), mock.patch.dict(i18n._ha_language_cache, {"ts": 0, "value": "de"}), \
+                    mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=error) as call:
+                self.assertIsNone(i18n._ha_language())
+                self.assertIsNone(i18n._ha_language_cache["value"])
+                self.assertIsNone(i18n._ha_language())          # remembered for five minutes: HA is not asked again
+                call.assert_called_once()
+
 
 class Options(unittest.TestCase):
     def setUp(self):
@@ -365,6 +374,26 @@ class Classify(unittest.TestCase):
                 mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
 
+    def test_round_stops_after_two_failed_ai_batches(self):
+        for _i in range(17):                       # three batches of up to eight
+            self.recipe("R%d" % _i, ["1 Ei"])
+        down = RuntimeError("AI down")
+        for answers, calls in (([down, 8, down], 3), ([down, down, 8], 2)):     # two failures in all: no third batch
+            with self.subTest(answers=answers), mock.patch("time.sleep") as sleep, mock.patch("traceback.print_exc"), \
+                    mock.patch.object(classify, "ai_classify", side_effect=answers) as ai:
+                classify.once(pause=1)
+            self.assertEqual(ai.call_count, calls)
+            self.assertEqual(sleep.call_count, calls - 1)       # no pause after the second failure
+
+    def test_background_waits_and_starts_again(self):
+        classify.wake.set()
+        with mock.patch("time.sleep"), mock.patch("traceback.print_exc"), \
+                mock.patch.object(classify, "once", side_effect=[RuntimeError("AI down"), None]) as once, \
+                mock.patch.object(classify.wake, "wait", side_effect=[True, SystemExit]):
+            self.assertRaises(SystemExit, classify.background)
+        self.assertEqual(once.call_count, 2)
+        self.assertFalse(classify.wake.is_set())
+
 
 class Reminders(unittest.TestCase):
     def setUp(self):
@@ -478,6 +507,37 @@ class Mealie(unittest.TestCase):
         with mock.patch("traceback.print_exc"):
             mealie._expiry(broken, A)
         self.assertFalse(mealie.state["running"])
+
+    def test_ha_integration_only_a_loaded_mealie_entry(self):
+        loaded = {"domain": "mealie", "state": "loaded", "entry_id": "e2"}
+        for entries, expected in (([{"domain": "mealie", "state": "setup_error", "entry_id": "e1"}, "junk",
+                                    {"domain": "shopping_list", "state": "loaded", "entry_id": "s1"}], None),
+                                  ([{"domain": "mealie", "state": "not_loaded", "entry_id": "e1"}, loaded], "e2"),
+                                  (None, None)):
+            with self.subTest(entries=entries), mock.patch("ha.available", return_value=True), \
+                    mock.patch("ha.call", return_value=entries):
+                self.assertEqual(mealie.ha_integration(), expected)
+
+    def test_run_without_picture(self):
+        class Source:
+            def items(self):
+                return ["dal", "curry"]
+
+            def recipe(self, slug):
+                r = {"name": slug.title(), "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+                if slug == "curry":
+                    r["id"] = "r2"
+                return r
+
+            image = mock.Mock(return_value=b"")             # Mealie has no picture for this recipe
+        z = Source()
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save:
+            mealie._expiry(z, A)
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (2, []))
+        z.image.assert_called_once_with("r2")          # only the recipe with an id is asked for its picture
+        save.assert_not_called()
+        self.assertEqual([r["image"] for r in db.rows("SELECT image FROM recipes ORDER BY id")], [0, 0])
 
 
 if __name__ == "__main__":
