@@ -97,12 +97,12 @@ class Runtime(unittest.TestCase):
         with Integration() as i, mock.patch("options.save", return_value=True):
             settings.apply({"days": 9})
             self.assertEqual(i.store["FOOODIE_DAYS"], "9")
-            fields = [f["key"] for f in settings.all()["fields"]]
+            fields = [f["key"] for f in settings.form()["fields"]]
             self.assertNotIn("nas_folder", fields)
             with self.assertRaises(ValueError):
                 settings.apply({"home_network_write": "all"})
         settings._values.pop("days", None)
-        self.assertIn("nas_folder", [f["key"] for f in settings.all()["fields"]])
+        self.assertIn("nas_folder", [f["key"] for f in settings.form()["fields"]])
 
     def test_export_hands_the_stored_settings_to_a_new_store(self):
         old = dict(settings._values)

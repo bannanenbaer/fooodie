@@ -27,7 +27,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
     if shutil.which("prlimit"):        # helper programs: at most 1.5 GB of memory and 200 MB per written file
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
     with tempfile.TemporaryFile() as err:
-        pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # noqa: S603 – fixed helper programs, list arguments, no shell
+        pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # fixed helper programs, list arguments, no shell
         late = []
         timer = threading.Timer(timeout, lambda: (late.append(1), pr.kill()))
         timer.start()

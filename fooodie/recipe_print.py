@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 from i18n import _
 import ingredients
@@ -180,9 +181,9 @@ def _chromium_pdf(text):
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                    "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                    "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
-            # our own script without a shell, as pwuser like the import browser (S603); /tmp is its working folder (S108)
-            p = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],  # noqa: S603
-                               input=json.dumps({"html": text}), capture_output=True, text=True, timeout=90, cwd="/tmp",  # noqa: S108
+            # our own script without a shell, as pwuser like the import browser; the temporary folder is its working folder
+            p = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],
+                               input=json.dumps({"html": text}), capture_output=True, text=True, timeout=90, cwd=tempfile.gettempdir(),
                                env=env, user="pwuser", group="pwuser", extra_groups=[], check=False)
             a = json.loads(p.stdout or "{}")
             if "pdf" not in a:
@@ -384,7 +385,9 @@ def pages(s, dpi=150):
     gap = p.px(14)
     left_w = round((width - gap) * 0.34)
     right_x, right_w = p.left + left_w + gap, width - left_w - gap
-    head = lambda t: [(t, 12, True, "#111111", 0, 0, 6, None)]  # noqa: E731
+    def head(t):
+        return [(t, 12, True, "#111111", 0, 0, 6, None)]
+
     items = [(t, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else (t, 11, False, "#111111", 14, 0, 3, "•")
              for i, (kind, t) in enumerate(s["ingredients"])]
     steps = []

@@ -100,7 +100,7 @@ async def test_migrations_run_in_the_background(hass: HomeAssistant, hass_admin_
         gate.set()
         await asyncio.wait_for(fooodie.ready.wait(), 10)
     db = fooodie.core.db
-    columns = await hass.async_add_executor_job(lambda: {r["name"] for r in db.all("PRAGMA table_info(imports)")})
+    columns = await hass.async_add_executor_job(lambda: {r["name"] for r in db.rows("PRAGMA table_info(imports)")})
     assert "text" in columns
     job = await hass.async_add_executor_job(db.one, "SELECT status, error FROM imports")
     assert job["status"] == "error"

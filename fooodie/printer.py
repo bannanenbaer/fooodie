@@ -204,7 +204,7 @@ def _ipp(host, port, path, data, timeout=20):
     url = "http://%s:%d%s" % (host if ":" not in host else "[%s]" % host, port, path)
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
-    with _OPENER.open(req, timeout=timeout) as r:                                 # noqa: S310 – home-network printer
+    with _OPENER.open(req, timeout=timeout) as r:  # home-network printer
         buf = b""
         while len(buf) <= MAX_ANSWER:          # a fake printer must not stream gigabytes or trickle forever
             if time.monotonic() > deadline:

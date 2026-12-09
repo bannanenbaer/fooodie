@@ -253,7 +253,7 @@ class Learning(Base):
 
     def test_backup_of_a_suggestion_that_is_gone(self):
         learning.backup_suggestion({"id": 999, "date": day_in(1), "recipe_id": self.dal}, A)
-        self.assertEqual(db.all("SELECT * FROM learn_log"), [])
+        self.assertEqual(db.rows("SELECT * FROM learn_log"), [])
 
 
 # ---------------------------------------------------------------- preferences
@@ -314,7 +314,7 @@ class Shopping(Base):
                 contextlib.redirect_stdout(out):
             remembered = shopping.sections_learn(["zzzunbekannt", "qqqding"])
         self.assertEqual(remembered, {})
-        self.assertEqual(db.all("SELECT * FROM section_memory"), [])
+        self.assertEqual(db.rows("SELECT * FROM section_memory"), [])
         self.assertIn("0", out.getvalue())
 
     def test_ai_preparation_failing_and_courses(self):
@@ -330,7 +330,7 @@ class Shopping(Base):
         self.assertEqual(e["left_out"], ["Salz"])                           # always at home
         self.assertEqual([x["date"] for x in e["days"]], [today])          # tomorrow was not chosen
         self.assertEqual(e["items"], [])
-        self.assertEqual(db.all("SELECT * FROM shopped"), [])              # remember=False
+        self.assertEqual(db.rows("SELECT * FROM shopped"), [])              # remember=False
 
     def test_used_up_already_on_the_list(self):
         db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('mehl', NULL, 1)")

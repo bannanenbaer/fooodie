@@ -144,7 +144,7 @@ def recipe_find(text):
         return None
     words = set(t.split())
     best, points = None, 0.0
-    for r in db.all("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error')"):
+    for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error')"):
         n = _flat(r["title"])
         p = max(difflib.SequenceMatcher(None, t, n).ratio(),
                 len(words & set(n.split())) / max(1, len(words)) * 0.9 + (0.1 if t in n else 0))
@@ -436,9 +436,9 @@ def ballot(person, dish, day, value, code):
     d = date_off(day, code) if day else None
     r = recipe_find(dish) if dish else None
     if d:
-        vs = db.all("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d.isoformat())
+        vs = db.rows("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d.isoformat())
     else:
-        vs = db.all("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date>=? ORDER BY v.date",
+        vs = db.rows("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date>=? ORDER BY v.date",
                      plan.today().isoformat())
     if r:
         vs = [v for v in vs if v["recipe_id"] == r["id"]]

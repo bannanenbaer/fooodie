@@ -147,7 +147,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(db.one("SELECT * FROM suggestions"),
                          {"id": 1, "date": "2026-11-03", "recipe_id": 1, "author": "AI", "ts": 10.0, "source": "ai", "plan_id": 1,
                           "note": "Notiz", "fixed": "Anna"})
-        self.assertEqual(sorted((v["who"], v["value"]) for v in db.all("SELECT * FROM votes")), [("Anna", "must"), ("Ben", "no")])
+        self.assertEqual(sorted((v["who"], v["value"]) for v in db.rows("SELECT * FROM votes")), [("Anna", "must"), ("Ben", "no")])
         self.assertEqual(db.one("SELECT * FROM polls")["only"], "Ben")
         self.assertEqual(db.one("SELECT end_date FROM plans")["end_date"], "2026-11-09")
         self.assertEqual(db.one("SELECT * FROM pantry"), {"name": "milch", "staple": 1, "used_up": 1})
@@ -174,11 +174,11 @@ class Migration(unittest.TestCase):
         pantry.setup()
         self.assertEqual(pantry.sums()["milch"]["amount"], 1000)     # the pantry works on the migrated tables
         pantry.overview()
-        imports = db.all("SELECT status, text, error FROM imports ORDER BY id")
+        imports = db.rows("SELECT status, text, error FROM imports ORDER BY id")
         self.assertEqual(imports[0], {"status": "done", "text": '@@FILES@@["/data/uploads/1/00.jpg"]', "error": None})
         self.assertEqual(imports[1]["status"], "error")
         # the app keeps working on the migrated database
-        self.assertEqual([x["name"] for x in db.all("SELECT name FROM sqlite_master WHERE type='table' AND name='rezepte'")], [])
+        self.assertEqual([x["name"] for x in db.rows("SELECT name FROM sqlite_master WHERE type='table' AND name='rezepte'")], [])
 
     def test_database_only_once(self):
         path = os.path.join(self.dir, "fooodie.db")

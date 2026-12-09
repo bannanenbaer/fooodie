@@ -296,7 +296,9 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
 def _run(code, texts, question, retry=False):
     if question is None:
         import ai
-        question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
+
+        def question(p):
+            return ai.question_json(p, urgent=True)   # AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
         pending = [t for t in texts if not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again

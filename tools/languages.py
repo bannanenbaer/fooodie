@@ -16,6 +16,7 @@ Options: --language es (only this one), --cleanup (remove extra texts), --model 
 """
 import argparse
 import io
+import importlib
 import json
 import os
 import re
@@ -29,7 +30,7 @@ LANGUAGES = os.path.join(APP, "languages")
 OPEN = os.path.join(ROOT, "tools", "pending")
 os.environ.setdefault("FOOODIE_LANGUAGES", tempfile.mkdtemp())       # nie in /data schreiben
 sys.path.insert(0, APP)
-import translation as U  # noqa: E402
+U = importlib.import_module("translation")   # the app's translation module, from fooodie/
 
 PACKAGE = 40
 GLOSSARY = ["Plan", "Recipe", "Recipes", "Shopping list", "Pantry", "Vote", "Suggestion", "Settings", "Ingredients", "Servings",

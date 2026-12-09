@@ -91,9 +91,9 @@ def new_list(pending, text):
 
 def off_pantry(ean, ingredient):
     """Take out one package (same barcode, otherwise same ingredient). -> name of the package or None."""
-    rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", ean)
+    rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", ean)
     if not rows and ingredient:
-        rows = db.all("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", ingredient)
+        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", ingredient)
     if not rows:
         return None
     db.run("DELETE FROM stock WHERE id=?", rows[0]["id"])
@@ -101,7 +101,7 @@ def off_pantry(ean, ingredient):
 
 
 def unknown():
-    return db.all("SELECT ean, ts FROM products WHERE COALESCE(name,'')='' AND COALESCE(ingredient,'')='' ORDER BY ts DESC")
+    return db.rows("SELECT ean, ts FROM products WHERE COALESCE(name,'')='' AND COALESCE(ingredient,'')='' ORDER BY ts DESC")
 
 
 def set_name(ean, name):

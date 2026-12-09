@@ -51,14 +51,14 @@ def _tables():
             db.run("INSERT OR REPLACE INTO remembered VALUES ('_system','filter_created','true')")
 
 
-def all():  # noqa: A001 – module API, always called as filters.all()
+def rows():
     _tables()
-    return db.all("SELECT * FROM filter ORDER BY position, id")
+    return db.rows("SELECT * FROM filter ORDER BY position, id")
 
 
 def items():
     """For the UI and the settings: filters with the state of the AI assignment."""
-    fs = all()
+    fs = rows()
     total = db.one("SELECT COUNT(*) n FROM recipes WHERE status IN (%s)" % ",".join("?" * len(STATUS)), *STATUS)["n"]
     for f in fs:
         if f["rule"]:          # built-in filters: name/description/group in the user's language
@@ -125,7 +125,7 @@ def delete(fid):
 
 
 def move(fid, direction):
-    fs = all()
+    fs = rows()
     i = next((i for i, f in enumerate(fs) if f["id"] == int(fid)), None)
     if i is None:
         raise Error(_('Filter does not exist.'))
@@ -152,7 +152,7 @@ def mapping_set(rid, fid, fits):
 
 
 def tags_by(rid):
-    return {t["filter_id"]: t for t in db.all("SELECT * FROM recipe_tags WHERE recipe_id=?", int(rid))}
+    return {t["filter_id"]: t for t in db.rows("SELECT * FROM recipe_tags WHERE recipe_id=?", int(rid))}
 
 
 # ---------------------------------------------------------------- which filters fit a recipe?
@@ -180,9 +180,9 @@ def _rule_fits(rule, r, today):
 
 def matching(recipes):
     """recipes: list from the recipe list (with meat, side, kind, effort, cost, stars, last_used) -> sets r["f"] = [filter ids]."""
-    fs = all()
+    fs = rows()
     tags = {}
-    for t in db.all("SELECT recipe_id, filter_id FROM recipe_tags WHERE fits=1"):
+    for t in db.rows("SELECT recipe_id, filter_id FROM recipe_tags WHERE fits=1"):
         tags.setdefault(t["recipe_id"], set()).add(t["filter_id"])
     today = dt.date.today()
     for r in recipes:
@@ -228,7 +228,7 @@ def ai_assign(f, rids):
 
 
 def pending(f):
-    return [r["id"] for r in db.all(
+    return [r["id"] for r in db.rows(
         """SELECT id FROM recipes WHERE status IN (%s) AND id NOT IN (SELECT recipe_id FROM recipe_tags WHERE filter_id=?)
            ORDER BY id""" % ",".join("?" * len(STATUS)), *STATUS, f["id"])]
 
@@ -236,7 +236,7 @@ def pending(f):
 def once(stack=12):
     """One run over all AI filters. -> number of recipes assigned."""
     n, error = 0, 0
-    for f in [f for f in all() if not f["rule"]]:
+    for f in [f for f in rows() if not f["rule"]]:
         rids = pending(f)
         for i in range(0, len(rids), stack):
             try:

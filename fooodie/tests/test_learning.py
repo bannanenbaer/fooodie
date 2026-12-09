@@ -232,14 +232,14 @@ class Learn(Base):
         d = day_in(1)
         ai_suggestion(d, self.r["lachs"])
         plan.day_empty(d, B)
-        self.assertEqual(db.all("SELECT recipe_id, kind FROM learn_log"), [{"recipe_id": self.r["lachs"], "kind": "removed"}])
+        self.assertEqual(db.rows("SELECT recipe_id, kind FROM learn_log"), [{"recipe_id": self.r["lachs"], "kind": "removed"}])
         self.assertLess(learning.learned()["recipe"][self.r["lachs"]], 0)
 
     def test_older_day_empty_is_no_rejection(self):
         d = day_in(-3)
         ai_suggestion(d, self.r["lachs"])
         plan.day_empty(d, B)
-        self.assertEqual(db.all("SELECT * FROM learn_log"), [])
+        self.assertEqual(db.rows("SELECT * FROM learn_log"), [])
 
     def test_empty_keeps_rejection(self):
         d = day_in(1)
@@ -248,7 +248,7 @@ class Learn(Base):
             plan.vote(v, S, "no")
             plan.vote(v, W, "no")
         plan.day_empty(d, B)
-        self.assertEqual([r["kind"] for r in db.all("SELECT kind FROM learn_log")], ["rejected"])
+        self.assertEqual([r["kind"] for r in db.rows("SELECT kind FROM learn_log")], ["rejected"])
         self.assertLess(learning.learned()["recipe"][self.r["gulasch"]], -2.5)
 
     def test_accepted_light_positive(self):
@@ -340,8 +340,8 @@ class SingleDelete(Base):
         plan.vote(v, W, "yes")
         t = plan.suggestion_delete(v, B)
         self.assertEqual([x["id"] for x in t["suggestions"]], [v2])
-        self.assertEqual(db.all("SELECT * FROM votes WHERE suggestion_id=?", v), [])
-        self.assertEqual([r["kind"] for r in db.all("SELECT kind FROM learn_log")], ["removed"])
+        self.assertEqual(db.rows("SELECT * FROM votes WHERE suggestion_id=?", v), [])
+        self.assertEqual([r["kind"] for r in db.rows("SELECT kind FROM learn_log")], ["removed"])
 
     def test_rejected_stays_as_rejection(self):
         d = day_in(3)
@@ -350,7 +350,7 @@ class SingleDelete(Base):
             plan.vote(v, S, "no")
             plan.vote(v, W, "no")
         plan.suggestion_delete(v, B)
-        self.assertEqual([r["kind"] for r in db.all("SELECT kind FROM learn_log")], ["rejected"])
+        self.assertEqual([r["kind"] for r in db.rows("SELECT kind FROM learn_log")], ["rejected"])
         self.assertLess(learning.learned()["recipe"][self.r["gulasch"]], -2.5)
 
     def test_not_admin_only_own(self):
@@ -369,4 +369,4 @@ class SingleDelete(Base):
         v = plan.suggest(d, self.r["suppe"], B)
         db.run("INSERT INTO shopped VALUES (?,?,?)", d, self.r["suppe"], 0)
         plan.suggestion_delete(v, B)
-        self.assertEqual(db.all("SELECT * FROM shopped"), [])
+        self.assertEqual(db.rows("SELECT * FROM shopped"), [])

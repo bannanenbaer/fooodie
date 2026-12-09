@@ -313,7 +313,9 @@ def files(data=None):
         data = "/data"
     if not os.path.isdir(data):
         return
-    j = lambda *p: os.path.join(data, *p)      # noqa: E731
+    def j(*p):
+        return os.path.join(data, *p)
+
     if os.path.exists(j("essen.db")) and not os.path.exists(j("fooodie.db")):
         for e in ("-wal", "-shm"):
             _move(j("essen.db" + e), j("fooodie.db" + e))

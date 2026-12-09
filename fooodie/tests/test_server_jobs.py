@@ -103,7 +103,7 @@ class ImportWorker(Base):
                 mock.patch("recipe_import.off_files", return_value=dict(good, image=b"no picture", step_images=None)), \
                 mock.patch("classify.trigger"), mock.patch("filters.trigger"):
             self.run_worker([j1, j2, j3, j4, j5, 999])
-        rows = {j["id"]: j for j in db.all("SELECT * FROM imports")}
+        rows = {j["id"]: j for j in db.rows("SELECT * FROM imports")}
         self.assertEqual([rows[j]["status"] for j in (j1, j2, j3, j4, j5)], ["done", "done", "done", "error", "done"])
         self.assertEqual(rows[j4]["error"], "Seite weg")
         self.assertEqual(db.recipe(rows[j1]["recipe_id"])["status"], "preview")
@@ -240,7 +240,7 @@ class Pictures(Base):
             server.pdf_images_catch_up()
         self.assertEqual(db.recipe(rid)["image"], 1)
         server.pdf_images_catch_up()             # has a picture now: nothing to do
-        with mock.patch("db.all", side_effect=RuntimeError()):
+        with mock.patch("db.rows", side_effect=RuntimeError()):
             server.pdf_images_catch_up()
 
     def test_small_step_images_fetched_again(self):

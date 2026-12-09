@@ -27,7 +27,7 @@ class Providers(unittest.TestCase):
 
     def test_key_leave_the_app_not(self):
         settings._values["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-secret", "model": "gpt-4.1-mini"}]
-        a = settings.all()
+        a = settings.form()
         self.assertNotIn("sk-secret", json.dumps(a))
         self.assertEqual(a["values"]["ai_providers"][0]["is_set"], True)
         f = next(x for x in a["fields"] if x["key"] == "ai_providers")

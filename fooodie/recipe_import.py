@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -331,7 +332,8 @@ def plausible(r, source_text):
 
 
 # progress of the running import (set by server.py per job; the import worker runs alone)
-report = lambda percent, text: None  # noqa: E731
+def report(percent, text):
+    """Replaced per job by the import worker and by browser_run.py."""
 
 
 def off_text_with_ai(text, title=None):
@@ -355,9 +357,11 @@ def off_text_with_ai(text, title=None):
 # Pages without recipe data (e.g. BR “Wir in Bayern”): read ingredient lists and method paragraphs directly from the page –
 # takes seconds instead of minutes with the AI. A list counts as an ingredient list if most entries look like ingredients.
 HTML_RECIPE_JS = r"""() => {
-  const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/|Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
+  const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/)/i.test(t)
+    || /^(Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
   // Überschrift: die sichtbare h1, die nicht Navigation/Logo ist (sonst og:title ohne „Sendung | Rezept:“ und „| Seite“)
-  const h1 = [...document.querySelectorAll("h1")].find((h) => h.offsetParent !== null && !h.closest("nav,header") && h.innerText.trim().length > 3 && !/navigation|logo/i.test(h.className + " " + h.innerText));
+  const h1 = [...document.querySelectorAll("h1")].find((h) => h.offsetParent !== null && !h.closest("nav,header")
+    && h.innerText.trim().length > 3 && !/navigation|logo/i.test(h.className + " " + h.innerText));
   const og = (document.querySelector('meta[property="og:title"]') || {}).content || "";
   let title = h1 ? h1.innerText.replace(/\s+/g, " ").trim() : og.split("|").map((x) => x.trim()).sort((a, b) => b.length - a.length)[0] || "";
   title = title.replace(/^Rezept(\s+von\s+[^:]{2,60})?\s*:\s*/i, "");   // „Rezept:“ / „Rezept von Andreas Geitl :“ weg
@@ -365,7 +369,11 @@ HTML_RECIPE_JS = r"""() => {
   for (const e of document.querySelectorAll("h2,h3,h4,ul,ol,p")) {
     if (e.closest("nav,header,footer,aside,form,[role=navigation],[class*=comment],[class*=teaser]")) continue;
     const tag = e.tagName;
-    if (/^H[2-4]$/.test(tag)) { if (seen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break; part = e.textContent.replace(/\s+/g, " ").trim(); continue; }   // textContent: ohne CSS-Großschrift
+    if (/^H[2-4]$/.test(tag)) {
+      if (seen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break;
+      part = e.textContent.replace(/\s+/g, " ").trim();   // textContent: ohne CSS-Großschrift
+      continue;
+    }
     if (tag === "UL" || tag === "OL") {
       const li = [...e.querySelectorAll(":scope > li")].map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
       if (li.length >= 2 && li.filter(ingredient).length >= 0.6 * li.length) {
@@ -388,14 +396,16 @@ HTML_RECIPE_JS = r"""() => {
       if (/^teilen sie|^share|datenverarbeitung|cookie|newsletter/i.test(t)) break;   // ab hier kein Rezept mehr
       if (t.length < 40 || /viel spaß|guten appetit|nachkochen wünscht/i.test(t)) continue;
       if (/^(sendung|quelle|stand|bildrechte|foto|rezept von)\s*:/i.test(t)) continue;   // Sendungs-/Quellenangaben sind keine Schritte
-      const prefix = m && /anrichten|tipp/i.test(m[1]) ? m[1] : (parts > 1 && part && part !== title && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(part) ? part : "");
+      const prefix = m && /anrichten|tipp/i.test(m[1]) ? m[1]
+        : (parts > 1 && part && part !== title && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(part) ? part : "");
       steps.push(prefix ? prefix + ": " + t : t);
     }
   }
   // Abschnittsnamen nur bei mehreren Zutatenlisten behalten (als „## …“; Einkaufsliste und Mengen überspringen sie)
-  ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z) : ingredients.filter((z) => !z.startsWith("§"));
+  ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z)
+    : ingredients.filter((z) => !z.startsWith("§"));
   return {title, ingredients, steps};
-}"""  # noqa: E501 – JavaScript for the import browser, kept as written
+}"""
 
 
 # Step pictures directly from the page: for every step text find the smallest element containing it, and in it
@@ -406,7 +416,9 @@ STEP_IMAGE_JS = r"""(steps) => {
   const source = (img) => {
     // größte Fassung aus srcset (auch Lazy-Load-Attribute), sonst currentSrc/src – nicht das kleine Vorschaubild
     const ss = img.getAttribute("data-lazy-srcset") || img.getAttribute("data-srcset") || img.getAttribute("srcset") || "";
-    const set = ss.split(/,\s+(?=\S)/).map((x) => { const [u, w] = x.trim().split(/\s+/); return { u, w: parseFloat(w) || 0 }; }).filter((x) => x.u && !x.u.startsWith("data:"));
+    const set = ss.split(/,\s+(?=\S)/)
+      .map((x) => { const [u, w] = x.trim().split(/\s+/); return { u, w: parseFloat(w) || 0 }; })
+      .filter((x) => x.u && !x.u.startsWith("data:"));
     set.sort((a, b) => b.w - a.w);
     const offSet = set.length ? set[0].u : null;
     const src = img.getAttribute("data-lazy-src") || img.getAttribute("data-src") || img.currentSrc || img.getAttribute("src") || "";
@@ -435,7 +447,7 @@ STEP_IMAGE_JS = r"""(steps) => {
     }
     return null;
   });
-}"""  # noqa: E501 – JavaScript for the import browser, kept as written
+}"""
 
 
 def _norm(t):
@@ -605,9 +617,9 @@ def page_load(url, steps=None, still=False, only_page=False):
                 # the Playwright driver (Node) must not look for optional modules in HOME – the browser could plant them there
                 "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
     with BROWSER:
-        # our own script without a shell (S603); /tmp is only the working folder of the browser process (S108)
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],  # noqa: S603
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/tmp", env=env,  # noqa: S108
+        # our own script without a shell; the temporary folder is only the working folder of the browser process
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True)
         off, error_text = [], []
 
@@ -650,7 +662,9 @@ def page_load(url, steps=None, still=False, only_page=False):
             print("Import browser:\n" + "\n".join(error_text), flush=True)
         raise RuntimeError(a.get("error") or _("The import browser crashed."))
     r = a["ok"]
-    de = lambda x: base64.b64decode(x) if isinstance(x, str) else None  # noqa: E731
+    def de(x):
+        return base64.b64decode(x) if isinstance(x, str) else None
+
     if "image" in r:
         r["image"] = de(r["image"])
     if r.get("step_images"):

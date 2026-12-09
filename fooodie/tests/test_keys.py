@@ -85,7 +85,7 @@ class Keys(unittest.TestCase):
         self.addCleanup(db.reconnect, ":memory:")
         db.reconnect(path)
         db.con()
-        rows = db.all("SELECT * FROM api_keys")
+        rows = db.rows("SELECT * FROM api_keys")
         self.assertEqual(len(rows), 1)                                     # device key gone (the card gets a new one)
         self.assertIn("invalid since 0.8.0", rows[0]["name"])
         self.assertIsNone(db.one("SELECT 1 FROM api_keys WHERE hash=?", keys.key_hash("api-key")))

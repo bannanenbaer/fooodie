@@ -56,7 +56,7 @@ def _kind(b):
 
 def ideas(b, n=4):
     """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out."""
-    title = [r["title"] for r in db.all("SELECT title FROM recipes WHERE status='ok'")]
+    title = [r["title"] for r in db.rows("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
     if b.get("weekday"):
         wish.append(_('everyday: at most 40 minutes, easy, inexpensive ingredients'))

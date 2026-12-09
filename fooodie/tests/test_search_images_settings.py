@@ -258,7 +258,7 @@ class Settings(unittest.TestCase):
                   {"entity_id": "script.print_list", "attributes": {"friendly_name": "Print list"}},
                   {"entity_id": "media_player.radio", "attributes": {}}, {"entity_id": "light.kitchen", "attributes": {}}]
         with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=states):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["tv_cast"]["field_type"], "entity")
         self.assertEqual(f["tv_cast"]["classify"], [["media_player.tv", "Living room TV"], ["media_player.radio", "media_player.radio"]])
         self.assertEqual(f["print_script"]["classify"], [["script.print_list", "Print list"]])
@@ -266,13 +266,13 @@ class Settings(unittest.TestCase):
         with mock.patch("ha.available", return_value=False):
             self.assertEqual(settings._entities(["script"]), [])
         with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=OSError()):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["tv_cast"]["classify"], [])          # HA not reachable: free text only
         self.assertEqual(settings._check("tv_cast", " media_player.other "), "media_player.other")    # free text stays possible
 
     def test_all_survives_a_missing_ha(self):
         with mock.patch.dict(settings._SOURCES, {"todo": mock.Mock(side_effect=RuntimeError())}):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["shopping_list"]["classify"], [])
 
     def test_checks_of_every_field(self):

@@ -55,7 +55,7 @@ def prepare(lines):
     target = _target()
     lines = [str(z).strip()[:200] for z in lines if str(z).strip() and not ingredients.is_heading(z)]
     since = time.time() - KEEP_DAYS * 86400
-    remembered = {r["raw"]: r["new"] for r in db.all("SELECT raw, new FROM ingredient_line_cache WHERE language=? AND ts >= ?", target, since)}
+    remembered = {r["raw"]: r["new"] for r in db.rows("SELECT raw, new FROM ingredient_line_cache WHERE language=? AND ts >= ?", target, since)}
     for k in [k for k in _cache if k[1] == target and k[0] not in remembered]:
         del _cache[k]                     # expired
     _cache.update({(k, target): v for k, v in remembered.items()})

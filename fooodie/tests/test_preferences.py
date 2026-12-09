@@ -66,7 +66,7 @@ class Preferences(unittest.TestCase):
     def test_encrypted_and_only_own(self):
         preferences.enter(S, "allergy", "Haselnüsse")
         preferences.enter(W, "dislike", "Koriander")
-        raw = db.all("SELECT value FROM preferences")
+        raw = db.rows("SELECT value FROM preferences")
         self.assertFalse(any("nüsse" in r["value"].lower() or "korian" in r["value"].lower() for r in raw))
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertEqual(preferences.owned(B), [])

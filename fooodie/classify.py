@@ -113,7 +113,7 @@ def by_manual(rid, values):
 def recheck():
     """Check what the AI classified once more for plausibility (e.g. after better rules)."""
     n = 0
-    for x in db.all("SELECT id, kind FROM recipes WHERE classification='ai'"):
+    for x in db.rows("SELECT id, kind FROM recipes WHERE classification='ai'"):
         new = plausible(x["kind"], db.recipe(x["id"]))
         if new != x["kind"]:
             db.run("UPDATE recipes SET kind=? WHERE id=?", new, x["id"])
@@ -123,7 +123,7 @@ def recheck():
 
 def rules_catch_up():
     """Estimate everything without a classification right away (fast) – the AI refines it afterwards."""
-    for r in db.all("SELECT id FROM recipes WHERE classification IS NULL"):
+    for r in db.rows("SELECT id FROM recipes WHERE classification IS NULL"):
         save(r["id"], estimate(db.recipe(r["id"])), "rule")
 
 
@@ -175,7 +175,7 @@ def trigger():
 def once(pause=5):
     """One round: estimate new recipes, then let the AI classify them bit by bit (stops after two AI failures)."""
     rules_catch_up()
-    pending = [r["id"] for r in db.all("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
+    pending = [r["id"] for r in db.rows("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
     error = 0
     for i in range(0, len(pending), 8):
         try:

@@ -10,15 +10,16 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import recipe_import  # noqa: E402
-
 
 def _b64(x):
     return base64.b64encode(x).decode() if isinstance(x, (bytes, bytearray)) else None
 
 
 def main():
+    # started with python -I (isolated mode): the app's folder is not on the import path
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import recipe_import
+
     a = json.loads(sys.stdin.read() or "{}")
     try:
         import i18n

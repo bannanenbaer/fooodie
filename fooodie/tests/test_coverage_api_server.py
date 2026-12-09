@@ -241,7 +241,7 @@ class UploadsAndBatch(Base):
         with mock.patch.object(api, "upload_paths", side_effect=RuntimeError("kaputt")):
             api._uploads_cleanup()
         self.assertEqual(db.one("SELECT text FROM imports WHERE id=?", j)["text"], "@@FILES_GONE@@")
-        with mock.patch("db.all", side_effect=RuntimeError("db weg")), mock.patch("traceback.print_exc") as pe:
+        with mock.patch("db.rows", side_effect=RuntimeError("db weg")), mock.patch("traceback.print_exc") as pe:
             api._uploads_cleanup()
         pe.assert_called_once()
 

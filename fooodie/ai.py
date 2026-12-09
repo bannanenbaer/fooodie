@@ -20,7 +20,8 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
-on__wait = lambda: None  # noqa: E731 – set by server.py (progress display “waiting for the AI”)
+def on__wait():
+    """Replaced by the import job (progress display “waiting for the AI”)."""
 
 
 def own_lock_cleanup():

@@ -123,13 +123,13 @@ def reconnect(path):
             _upgrade(_con)
 
 
-def all(sql, *a):  # noqa: A001 – module API, always called as db.all()
+def rows(sql, *a):
     with _lock:
         return [dict(r) for r in con().execute(sql, a).fetchall()]
 
 
 def one(sql, *a):
-    r = all(sql, *a)
+    r = rows(sql, *a)
     return r[0] if r else None
 
 

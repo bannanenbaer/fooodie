@@ -131,7 +131,7 @@ def pdf_images_catch_up():
     """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
     try:
-        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
+        for j in db.rows("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
             r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
             if not r or r["image"]:
                 continue
@@ -421,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
                   name, hashed, person, "person", time.time(), fast, device)
         expire_device_keys()
-        for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
+        for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             keys.forget()
         return {"key": raw, "who": person}
@@ -448,7 +448,7 @@ class Handler(BaseHTTPRequestHandler):
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
             keys.forget()
             return {"ok": True}
-        return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
+        return {"key": db.rows("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
 
 
 class Server(ThreadingHTTPServer):
@@ -480,7 +480,7 @@ def main():
     pantry.setup()
     # interrupted in the middle of an import (e.g. crash on a huge picture): do not try again
     db.run("UPDATE imports SET status='error', error='Interrupted (app restarted)' WHERE status='running'")
-    for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
+    for j in db.rows("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
         api._imports.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     expire_device_keys()
@@ -502,7 +502,7 @@ def main():
     recipe_search.report = api._search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    Server(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
+    Server(("0.0.0.0", PORT), Handler).serve_forever()  # inside the app container: Supervisor/HA reach it on the internal network
 
 
 if __name__ == "__main__":

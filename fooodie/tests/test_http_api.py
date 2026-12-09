@@ -259,7 +259,7 @@ class Device(Base):
     def test_one_device_one_key_with_its_name(self):
         code, v = self.confirm(B, device="abc123", label="iPad (App)")
         self.assertEqual(code, 200)
-        rows = db.all("SELECT name, device FROM api_keys WHERE who=?", B)
+        rows = db.rows("SELECT name, device FROM api_keys WHERE who=?", B)
         self.assertEqual([r["name"] for r in rows], ["Gerät: iPad (App)"])
         self.assertTrue(rows[0]["device"] and "abc123" not in rows[0]["device"])     # only a hash of the id is stored
         # same device, key lost (browser storage cleared): the new key replaces the old one, no orphan stays
@@ -476,7 +476,7 @@ class Settings(Base):
 
     def test_settings(self):
         self.assertEqual(self.as_device(A, "/api/settings")[0], 400)
-        with mock.patch("settings.all", return_value={"x": 1}):
+        with mock.patch("settings.form", return_value={"x": 1}):
             self.assertEqual(self.ingress(A, "/api/settings")[1], {"x": 1})
         with mock.patch("settings.apply", return_value={"ok": True}):
             self.assertEqual(self.ingress(A, "/api/settings", {"values": {"days": 7}})[1], {"ok": True})

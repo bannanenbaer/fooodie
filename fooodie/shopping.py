@@ -15,13 +15,13 @@ from i18n import _
 
 
 def _pantry_db():
-    return {r["name"]: bool(r["staple"]) for r in db.all("SELECT * FROM pantry WHERE staple IS NOT NULL")}
+    return {r["name"]: bool(r["staple"]) for r in db.rows("SELECT * FROM pantry WHERE staple IS NOT NULL")}
 
 
 def sections_learn(names):
     """Assign unknown ingredients to a section: rules first (instantly), then the AI once (urgent: Gemini via HA first).
     What the AI says is remembered. “Sonstiges” (other) is only remembered if no rule matches either."""
-    remembered = {r["name"]: r["section"] for r in db.all("SELECT * FROM section_memory")}
+    remembered = {r["name"]: r["section"] for r in db.rows("SELECT * FROM section_memory")}
     pending = sorted({str(n)[:80] for n in names if not ingredients.entry(n) and n not in remembered and not ingredients.section_rule(n)})[:150]
     if pending:
         prompt = (_('Assign each ingredient/item to exactly one supermarket section. Sections: %s.\nMeat, poultry and fish belong to "Fleisch & '
@@ -142,7 +142,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                               "known": True, "mz": None})
     except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
         pass
-    for r in db.all("SELECT name FROM pantry WHERE used_up=1"):
+    for r in db.rows("SELECT name FROM pantry WHERE used_up=1"):
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
@@ -175,7 +175,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     days_list = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
     recipe_names = set()
     for d in days_list:
-        for v in db.all("SELECT recipe_id FROM shopped WHERE date=?", d):
+        for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             r = db.recipe(v["recipe_id"])
             for z in (r or {}).get("ingredients") or []:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
@@ -217,7 +217,7 @@ def is_all(name):
 
 def pantry_list():
     # only what someone marked as “always at home” themselves (the pantry starts empty)
-    own = {r["name"]: r for r in db.all("SELECT * FROM pantry")}
+    own = {r["name"]: r for r in db.rows("SELECT * FROM pantry")}
     names = sorted(k for k, r in own.items() if r["staple"])
     res = []
     for n in names:

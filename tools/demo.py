@@ -21,7 +21,7 @@ import os
 import random
 import re
 import shutil
-import subprocess  # noqa: S404 – runs this script itself for each language
+import subprocess  # runs this script itself for each language
 import sys
 import tempfile
 import time
@@ -69,7 +69,9 @@ def record(lang):
                                             "servings": r["servings"], "minutes": r["minutes"], "image": 1})
         activities.setup()
         today = plan.today()
-        on = lambda n: (today + dt.timedelta(days=n)).isoformat()  # noqa: E731
+        def on(n):
+            return (today + dt.timedelta(days=n)).isoformat()
+
         for day in d["plan"]:
             for s in day["suggestions"]:
                 vid = plan.suggest(on(day["day"]), ids[s["recipe"]], s["author"], source=s.get("source", "manual"), ballot=False) \
@@ -134,7 +136,7 @@ def demo_settings(d):
                 "switch": [["switch.tv_power", "TV power"]], "remote": []}
     with mock.patch.dict(settings._SOURCES, fake), \
             mock.patch.object(settings, "_entities", lambda ds: sorted((e for x in ds for e in entities.get(x, [])), key=lambda e: e[1])):
-        s = settings.all()
+        s = settings.form()
     s["values"].update(voters=people, admins=list(d["admins"]), notify=["%s=mobile_app_%s" % (p, p.lower()) for p in people[:2]])
     return s
 
@@ -142,7 +144,7 @@ def demo_settings(d):
 def recorded(lang, d=None):
     """record() in a process of its own (the app reads its settings from the environment once) plus the plan for the mock."""
     d = d or data()
-    res = subprocess.run([sys.executable, os.path.abspath(__file__), "record", lang], capture_output=True, text=True,  # noqa: S603 – this script itself
+    res = subprocess.run([sys.executable, os.path.abspath(__file__), "record", lang], capture_output=True, text=True,  # this script itself
                          encoding="utf-8", check=False, timeout=600)
     if res.returncode:
         raise SystemExit("recording %s failed: %s" % (lang, res.stderr[-4000:]))
@@ -320,7 +322,7 @@ def main(argv=None):
         sys.stdout.flush()
         sys.stdout.buffer.write(("\n" + json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8"))
         sys.stdout.buffer.flush()
-        os._exit(0)          # background threads of the app (classification, filters) need not finish  # noqa: SLF001
+        os._exit(0)          # background threads of the app (classification, filters) need not finish
     if argv[:1] == ["build"]:
         build(os.path.abspath(argv[1] if len(argv) > 1 else os.path.join(ROOT, "_site")))
         return 0

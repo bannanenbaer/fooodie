@@ -79,7 +79,7 @@ def to_to_check_days(today):
 
 def missing_shopping(today, open_entries):
     """-> list {date, title, kind: 'not_on_list'|'pending', ingredients:[…]} for the days to check."""
-    pantry = {r["name"]: r["staple"] for r in db.all("SELECT name, staple FROM pantry")}
+    pantry = {r["name"]: r["staple"] for r in db.rows("SELECT name, staple FROM pantry")}
     open_names = {}
     for e in open_entries:
         for t in ingredients.split(e):

@@ -696,7 +696,9 @@ def recipe_new(d):
             numbers[k] = int(d[k]) if d.get(k) not in (None, "") else None
         except (TypeError, ValueError):
             raise plan.Error(_('%s must be a number.') % k.capitalize()) from None
-    lines = lambda x: [str(z).strip() for z in (x or []) if str(z).strip()]  # noqa: E731
+    def lines(x):
+        return [str(z).strip() for z in (x or []) if str(z).strip()]
+
     ingredients, steps = lines(d.get("ingredients")), lines(d.get("steps"))
     if not ingredients:
         raise plan.Error(_('Please enter at least one ingredient.'))
@@ -801,7 +803,7 @@ def groups_catch_up():
     Imports come first; only changed if the ingredients clearly match the page. Needs the import browser (app only).
     groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase)."""
     # 1.17.0 took over headings in CSS uppercase (“HEFETEIG”): fetch these once more
-    for r in db.all("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
+    for r in db.rows("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
         ingr = json.loads(r["ingredients"] or "[]")
         header = [re.sub(r"[^A-Za-zÄÖÜäöüß]", "", z.lstrip("# ")) for z in ingr if ingredients.is_heading(z)]
         if header and all(k.isupper() for k in header):
@@ -841,7 +843,7 @@ def groups_catch_up():
 def _uploads_cleanup():
     """Delete uploaded photos/PDFs as soon as their import is done – the recipe picture is saved by then (F25)."""
     try:
-        for j in db.all("SELECT id, text FROM imports WHERE status IN ('done','error') AND " + MARKER_SQL):
+        for j in db.rows("SELECT id, text FROM imports WHERE status IN ('done','error') AND " + MARKER_SQL):
             try:
                 for o in {os.path.dirname(x) for x in upload_paths(j["text"])}:
                     shutil.rmtree(o, ignore_errors=True)
@@ -975,7 +977,7 @@ def recipes(search="", status="ok"):
     st = [s for s in (status or "ok").split(",") if s]
     sql = ("SELECT id, title, source, image, servings, minutes, status, hint, created, kind, effort, cost, ingredients, steps "
            "FROM recipes WHERE status IN (%s)" % ",".join("?" * len(st)))
-    res = db.all(sql + " ORDER BY title COLLATE NOCASE", *st)
+    res = db.rows(sql + " ORDER BY title COLLATE NOCASE", *st)
     cooked = plan.cooked()
     stars = preferences.sections()
     for r in res:
@@ -1090,7 +1092,7 @@ def _route(c, method, p, q, d, own=None):
                 raise plan.Error(_('Unknown setting.'))
             db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, json.dumps(d.get("value"))[:4000])
             return {"ok": True}
-        return {r["name"]: json.loads(r["value"]) for r in db.all("SELECT name, value FROM remembered WHERE who=?", who)}
+        return {r["name"]: json.loads(r["value"]) for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who)}
     if p == "/activities":
         # leftovers, eating out …: everyone may read, only admins in the sidebar may change
         if method == "POST":
@@ -1220,7 +1222,7 @@ def _route(c, method, p, q, d, own=None):
                 raise plan.Error(str(e)) from e
             except Exception as e:  # noqa: BLE001 – Supervisor not reachable
                 raise plan.Error(_('Could not save the settings: %s') % e) from e
-        return settings.all()
+        return settings.form()
     if p == "/reminders/test" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
         today = dt.date.today()
@@ -1254,7 +1256,7 @@ def _route(c, method, p, q, d, own=None):
             r["view_origin"] = [o for _, o in view]
             split = len(view) != len(r["steps"])
             r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
-            r["comments"] = db.all("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
+            r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
             return r
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
             s, doc = _recipe_document(rid, q.get("servings"))
@@ -1401,7 +1403,7 @@ def _route(c, method, p, q, d, own=None):
         return {"job": import_trigger(d.get("url"), who, text=d.get("text"), files=d.get("files"))}
     if p == "/import" and method == "GET":
         # overview of the last imports (also running ones) – for troubleshooting without a job number
-        items = db.all("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports ORDER BY id DESC LIMIT 20")
+        items = db.rows("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports ORDER BY id DESC LIMIT 20")
         for j in items:
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         return {"imports": items, "running": [j["id"] for j in items if j["status"] not in ("done", "error")]}

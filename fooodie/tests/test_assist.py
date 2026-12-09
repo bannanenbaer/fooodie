@@ -108,7 +108,7 @@ class Answer(Reason):
         self.assertIn("Vegetable curry is planned for tomorrow", a)
         v = db.one("SELECT * FROM suggestions WHERE date=?", day_in(1))
         self.assertEqual((v["author"], v["source"]), (A.HOUSEHOLD, "voice"))
-        self.assertFalse(db.all("SELECT * FROM votes WHERE suggestion_id=?", v["id"]))
+        self.assertFalse(db.rows("SELECT * FROM votes WHERE suggestion_id=?", v["id"]))
 
     def test_vote_only_with_ha_expiry(self):
         self.assertIn("Home Assistant app", self.ask(intent="vote_against", dish="lasagne", language="en", user_id="u1"))

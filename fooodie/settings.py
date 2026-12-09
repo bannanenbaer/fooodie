@@ -185,7 +185,7 @@ def _people():
 _SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "storage_place": _storage_places, "model": _ollama_models}
 
 
-def all():  # noqa: A001 – module API, always called as settings.all()
+def form():
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
         if k in APP_ONLY and runtime.integration():
@@ -265,7 +265,7 @@ def apply(new):
     _values.update(checked)
     for k, v in checked.items():
         _set_env(k, v)
-    return {"ok": True, "saved": saved, "values": all()["values"]}
+    return {"ok": True, "saved": saved, "values": form()["values"]}
 
 
 def _supervisor_save(checked):
