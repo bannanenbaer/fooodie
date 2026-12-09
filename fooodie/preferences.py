@@ -4,35 +4,111 @@
 
 """Ratings (⭐ after the meal) and preferences per person: allergies/intolerances and “I don't like”.
 
-Health data (allergies) are stored encrypted (Fernet = AES with a checksum). The key is only on the VM
-(/data/preferences.key), not in the database – so the NAS backup only contains unreadable data. Everyone sees only their own
-entries; the others only notice the effect (the AI plan leaves out matching dishes, hint “does not suit everyone” without names).
-The entries never go to an AI.
+Health data (allergies) are stored encrypted with AES-256-GCM-SIV (AES-256-GCM where the library offers no GCM-SIV): a
+random nonce per entry, and the person and the kind of entry as associated data, so an entry cannot be moved to another
+person unnoticed. The key is only on the VM (/data/preferences.key2), not in the database – so the NAS backup only
+contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
+out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
+import base64
 import difflib
 import os
+import pathlib
 import re
+import threading
 import time
 
 import db as db
 import ingredients
-import pathlib
 from i18n import _
 import runtime
 
-KEY = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")
+KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # Fernet key up to 0.9.2.7: only read once
+KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
+_SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
+_moved = threading.Lock()
+_state = {"moved": False}
 
 
-def _fernet():
-    from cryptography.fernet import Fernet
+def _key():
     if not os.path.exists(KEY):
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
-        k = Fernet.generate_key()
-        fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(k)
-    return Fernet(pathlib.Path(KEY).read_bytes())
+        try:
+            fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(os.urandom(32))
+        except FileExistsError:        # another thread was faster: use its key
+            pass
+    k = pathlib.Path(KEY).read_bytes()
+    if len(k) != 32:
+        raise ValueError("preferences key broken")
+    return k
+
+
+def _ciphers(k):
+    """{prefix: cipher}; the first one encrypts. GCM-SIV needs OpenSSL 3.2 – without it AES-256-GCM."""
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM, AESGCMSIV
+    try:
+        siv = AESGCMSIV(k)
+        siv.encrypt(bytes(12), b"", None)
+        return {_SIV: siv, _GCM: AESGCM(k)}
+    except UnsupportedAlgorithm:
+        return {_GCM: AESGCM(k)}
+
+
+def _aad(who, kind):
+    return b"fooodie-preference\0" + str(who).encode() + b"\0" + str(kind).encode()
+
+
+def _encrypt(ciphers, who, kind, text):
+    prefix, cipher = next(iter(ciphers.items()))
+    nonce = os.urandom(12)
+    return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, text.encode(), _aad(who, kind))).decode()
+
+
+def _decrypt(ciphers, who, kind, stored):
+    """The text of an entry; ValueError if it is not readable (wrong key, changed, moved to someone else)."""
+    from cryptography.exceptions import InvalidTag
+    cipher = ciphers.get(str(stored)[:4])
+    if cipher is None:
+        raise ValueError("unknown form")
+    raw = base64.b64decode(str(stored)[4:], validate=True)
+    try:
+        return cipher.decrypt(raw[:12], raw[12:], _aad(who, kind)).decode()
+    except InvalidTag:
+        raise ValueError("entry not readable") from None
+
+
+def _cipher():
+    """The ciphers – after moving entries of the old Fernet key over once."""
+    ciphers = _ciphers(_key())
+    with _moved:
+        if not _state["moved"]:
+            _move(ciphers)
+            _state["moved"] = True
+    return ciphers
+
+
+def _move(ciphers):
+    """Entries encrypted with Fernet (up to 0.9.2.7) are encrypted again in one transaction; only then does the old key
+    go to preferences.key.old – kept, not deleted, in case a backup from before has to be read."""
+    if not os.path.exists(KEY_OLD):
+        return
+    from cryptography.fernet import Fernet, InvalidToken
+    old = Fernet(pathlib.Path(KEY_OLD).read_bytes())
+    with db.transaction():
+        for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
+            try:
+                text = old.decrypt(str(r["value"]).encode()).decode()
+            except (InvalidToken, ValueError):     # already unreadable before: stays as it is
+                continue
+            db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+    try:
+        os.replace(KEY_OLD, KEY_OLD + ".old")
+    except OSError:                    # the entries are moved already; the old key is only read again next start
+        print("Old preferences key could not be renamed", flush=True)
 
 
 def _tables():
@@ -94,7 +170,7 @@ def enter(who, kind, value):
     if sum(1 for e in mine if e["kind"] == kind) >= MAX_PER_KIND:     # every plan view decrypts all entries
         raise ValueError(_('At most %d entries per list.') % MAX_PER_KIND)
     vid = db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", who, kind,
-                _fernet().encrypt(value.encode()).decode(), time.time())
+                _encrypt(_cipher(), who, kind, value), time.time())
     return vid
 
 
@@ -108,9 +184,14 @@ MAX_PER_KIND = 100
 
 def owned(who):
     _tables()
-    f = _fernet()
-    return [{"id": r["id"], "kind": r["kind"], "value": f.decrypt(r["value"].encode()).decode()}
-            for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)]
+    c = _cipher()
+    res = []
+    for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who):
+        try:
+            res.append({"id": r["id"], "kind": r["kind"], "value": _decrypt(c, who, r["kind"], r["value"])})
+        except ValueError:             # key gone/broken or entry changed: not shown
+            continue
+    return res
 
 
 def planning_entries():
@@ -119,13 +200,12 @@ def planning_entries():
     rows = db.rows("SELECT who, kind, value FROM preferences")
     if not rows:
         return []
-    f = _fernet()
-    from cryptography.fernet import InvalidToken
+    c = _cipher()
     res = []
     for r in rows:
         try:
-            res.append((r["who"], r["kind"], _stem(f.decrypt(r["value"].encode()).decode())))
-        except (InvalidToken, ValueError):     # key gone/broken: ignore the entry
+            res.append((r["who"], r["kind"], _stem(_decrypt(c, r["who"], r["kind"], r["value"]))))
+        except ValueError:             # key gone/broken or entry changed: ignore the entry
             continue
     return res
 

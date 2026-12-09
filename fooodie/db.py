@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """SQLite database of the service (one file under /data)."""
+import contextlib
 import json
 import os
 import sqlite3
@@ -136,6 +137,20 @@ def one(sql, *a):
 def run(sql, *a):
     with _lock:
         return con().execute(sql, a).lastrowid
+
+
+@contextlib.contextmanager
+def transaction():
+    """All statements of the with block (db.run, db.rows …) as one: committed together, or none on an error."""
+    with _lock:
+        c = con()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            c.execute("ROLLBACK")
+            raise
+        c.execute("COMMIT")
 
 
 def recipe(rid, full=True):
