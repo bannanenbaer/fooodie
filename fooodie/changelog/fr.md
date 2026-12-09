@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## [Unreleased]
+- **Intégration (HACS) :** l'intégration a maintenant son propre dépôt, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – le marketplace de Home Assistant n'accepte pas de dépôt qui contient aussi une app. Elle y est publiée automatiquement à chaque version, avec le même numéro et le `fooodie.zip` signé. Installée auparavant par HACS depuis `bannanenbaer/fooodie` ? Dans HACS, retire ce dépôt personnalisé (tes données dans `/config/fooodie` restent), ajoute `bannanenbaer/fooodie-integration` et télécharge Fooodie à nouveau. Rien ne change pour l'app.
+
 ## 0.9.2.7 – code plus net
 - Pour les développeurs : les longues explications du plan de repas, de l’apprentissage et du scanner de codes-barres sont passées du code à docs/how-it-works.md ; les commentaires qui ne faisaient que répéter le code ont disparu. Rien ne change à l’utilisation.
 

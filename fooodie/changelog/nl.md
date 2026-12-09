@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## [Unreleased]
+- **Integratie (HACS):** de integratie heeft nu een eigen repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – de Home Assistant-marketplace neemt geen repository op dat ook een app bevat. Ze wordt daar bij elke release automatisch gepubliceerd, met hetzelfde versienummer en de ondertekende `fooodie.zip`. Eerder via HACS uit `bannanenbaer/fooodie` geïnstalleerd? Verwijder in HACS die aangepaste repository (je gegevens in `/config/fooodie` blijven), voeg `bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw. Voor de app verandert er niets.
+
 ## 0.9.2.7 – opgeruimde code
 - Voor ontwikkelaars: de lange uitleg over het maaltijdplan, het leren en de barcodescanner staat nu in docs/how-it-works.md in plaats van in de code; opmerkingen die alleen de code herhaalden zijn weg. In het gebruik verandert er niets.
 
