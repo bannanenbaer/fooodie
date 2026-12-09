@@ -39,7 +39,6 @@ def _tables():
     """db.SCHEMA creates the tables when connecting (once, under the lock) – nothing left to do here."""
 
 
-# ---------------------------------------------------------------- Bewertungen
 def rate(recipe_id, who, date, stars):
     _tables()
     stars = int(stars)

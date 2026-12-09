@@ -83,7 +83,6 @@ def scale(line, f):
     return fresh + line[m.end():]
 
 
-# ---------------------------------------------------------------- the sheet
 def sheet(r, servings=None, image=None, step_images=None):
     """Recipe (db.recipe) + chosen servings -> what is printed. image: JPEG bytes or None; step_images: per stored step
     JPEG bytes or None (the pictures of the steps are printed below their step)."""
@@ -162,7 +161,6 @@ def html(s, language="de"):
                      _esc(_("Method")), steps, footer)
 
 
-# ---------------------------------------------------------------- PDF
 def pdf(s, language="de"):
     """The sheet as an A4 PDF: Chromium in the app, otherwise the drawn pages."""
     if not runtime.integration():

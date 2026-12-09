@@ -106,7 +106,7 @@ def missing_shopping(today, open_entries):
     return res
 
 
-# ---------------------------------------------------------------- Versand
+# ---------------------------------------------------------------- sending
 def check(now, send, open_list):
     """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list."""
     today = now.date()

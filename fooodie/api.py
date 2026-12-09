@@ -137,7 +137,7 @@ def _answer(c, method, path, q, d, own):
             if (c.safe_who and plan.access(c.safe_who) == "none") or \
                     (not c.safe_who and method == "GET" and not OPEN_GET.match(path)):
                 return 403, {"error": _("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too.")}
-        if method == "GET" and path in PAGES:  # Seitenleiste
+        if method == "GET" and path in PAGES:  # sidebar
             return 200, ("file",) + PAGES[path]
         m = re.match(r"^/(?:api/)?image/(\d+)(?:(_small)|_s(\d+))?\.jpg$", path)
         if m:
@@ -970,7 +970,6 @@ def _import_job(jid, j):
     _batch_check(jid)
 
 
-# ---------------------------------------------------------------- recipes
 def recipe_short(r):
     return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
 
