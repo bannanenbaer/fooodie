@@ -93,11 +93,13 @@ def _cipher():
 
 def _move(ciphers):
     """Entries encrypted with Fernet (up to 0.9.2.8) are encrypted again in one transaction; only then does the old key
-    go to preferences.key.old – kept, not deleted, in case a backup from before has to be read."""
-    if not os.path.exists(KEY_OLD):
+    go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
+    that is restored later is converted with that kept key."""
+    path = KEY_OLD if os.path.exists(KEY_OLD) else KEY_OLD + ".old"
+    if not os.path.exists(path):
         return
     from cryptography.fernet import Fernet, InvalidToken
-    old = Fernet(pathlib.Path(KEY_OLD).read_bytes())
+    old = Fernet(pathlib.Path(path).read_bytes())
     with db.transaction():
         for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
             try:
@@ -105,6 +107,8 @@ def _move(ciphers):
             except (InvalidToken, ValueError):     # already unreadable before: stays as it is
                 continue
             db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+    if path != KEY_OLD:
+        return
     try:
         os.replace(KEY_OLD, KEY_OLD + ".old")
     except OSError:                    # the entries are moved already; the old key is only read again next start
@@ -197,10 +201,8 @@ def owned(who):
 def planning_entries():
     """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
     _tables()
+    c = _cipher()                      # first: converts old entries before they are read
     rows = db.rows("SELECT who, kind, value FROM preferences")
-    if not rows:
-        return []
-    c = _cipher()
     res = []
     for r in rows:
         try:

@@ -187,6 +187,25 @@ class Encryption(unittest.TestCase):
         with open(preferences.KEY_OLD + ".old", "rb") as f:
             self.assertEqual(f.read(), old_key)                               # kept, not deleted
 
+    def test_planning_first_after_the_update(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        self.assertEqual(preferences.planning_entries(), [(S, "allergy", preferences._stem("Haselnüsse"))])
+
+    def test_restored_old_database_uses_the_kept_key(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        preferences.owned(S)                                                  # converted, key kept as .old
+        self.old_entry_with(preferences.KEY_OLD + ".old", W, "dislike", "Koriander")    # an old backup restored
+        preferences._state["moved"] = False                                   # as after the restart
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD + ".old"))        # kept again
+        self.assertFalse(os.path.exists(preferences.KEY_OLD))
+
+    def old_entry_with(self, path, who, kind, text):
+        from cryptography.fernet import Fernet
+        with open(path, "rb") as f:
+            token = Fernet(f.read()).encrypt(text.encode()).decode()
+        return db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,1.0)", who, kind, token)
+
     def test_move_is_all_or_nothing(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         self.old_entry(W, "dislike", "Koriander")
