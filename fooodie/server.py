@@ -67,6 +67,7 @@ import runtime
 import settings
 import ai
 import assist
+import pathlib
 import db as db
 from i18n import _
 
@@ -148,7 +149,7 @@ def pdf_images_catch_up():
                 if os.path.exists(p) and read.is_pdf(p):
                     b = read.pdf_image(p)
                     if b:
-                        recipe_import.image_save(r["id"], open(b, "rb").read())
+                        recipe_import.image_save(r["id"], pathlib.Path(b).read_bytes())
                         db.run("UPDATE recipes SET image=1 WHERE id=?", r["id"])
                         print(_('Picture from PDF added for recipe %d') % r["id"], flush=True)
                         break
@@ -170,7 +171,7 @@ def nas_care():
                         if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
                             continue
                         # never shutil.move: its copy follows a link planted at the target name on the share
-                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), open(f, "rb").read())
+                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes())
                         os.remove(f)
                         n += 1
                     if n:
@@ -361,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
         c = self._caller()
         code, res = api.handle(c, method, u.path, q, data, own=self._own)
         if isinstance(res, tuple) and res[0] == "file":
-            b = open(os.path.join(HERE, res[1]), "rb").read()
+            b = pathlib.Path(HERE, res[1]).read_bytes()
             self._header(200, res[2], len(b))
             return self.wfile.write(b)
         if isinstance(res, dict) and u.path.rstrip("/") in ("/status", "/api/status", "/device", "/api/device"):

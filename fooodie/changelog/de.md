@@ -2,9 +2,16 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.7 – Home-Assistant-Theme in der Seitenleiste
+## 0.9.2.8 – Home-Assistant-Theme in der Seitenleiste
 - Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
 - Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.
+
+## 0.9.2.6 – kleine Fehler, die die Tests gefunden haben
+- Vorrat: „kommt auf die Liste“ bleibt nach dem Neuladen der Seite markiert.
+- 🖨 Drucken / 📄 PDF: Ein Rezeptbild, das nicht mehr auf die erste Seite passt, kommt jetzt auf die nächste, statt wegzufallen.
+- Eine Zutat mit einer absurd langen Zahl bringt das Umrechnen der Portionen nicht mehr durcheinander; die Zeile bleibt, wie sie ist.
+- Eine Zeile nur mit „#“ in einer importierten Zutatenliste wird keine leere Zwischenüberschrift mehr.
+- Jede Zeile der App ist jetzt durch Tests abgedeckt.
 
 ## 0.9.2.5 – Typprüfung
 - Für Entwickler: Der Code wird jetzt in der CI und vor jedem Commit (prek) mit mypy geprüft; ein paar dabei gefundene Ungereimtheiten sind behoben. In der Nutzung ändert sich nichts.

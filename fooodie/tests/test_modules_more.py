@@ -132,8 +132,9 @@ class Language(unittest.TestCase):
     def test_default_from_settings(self):
         with mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": ""}):
             for value, expected in (("de", "de"), ("auto", "en"), ("en", "en")):
-                with mock.patch("settings.value", return_value=value):
-                    self.assertEqual(i18n.default(), expected)
+                with self.subTest(value):
+                    with mock.patch("settings.value", return_value=value):
+                        self.assertEqual(i18n.default(), expected)
             with mock.patch("settings.value", return_value="auto"), mock.patch("i18n._ha_language", return_value="de"):
                 self.assertEqual(i18n.default(), "de")
             with mock.patch("settings.value", return_value="fr"), mock.patch("translation.present", return_value=["fr"]):
@@ -306,8 +307,9 @@ class Providers(unittest.TestCase):
         with mock.patch.object(providers, "_post", post), mock.patch("ai.BusyLock"):
             for kind, extra in (("ollama", {"url": "http://o"}), ("gemini", {"key": "g"}), ("claude", {"key": "c"}),
                                 ("openai", {"key": "k"}), ("compatible", {"url": "http://lm", "model": "m"})):
-                expected = "openai" if kind == "compatible" else kind
-                self.assertEqual(providers.question(dict(kind=kind, **extra), "p", images=["b64"]), {"k": expected})
+                with self.subTest(kind):
+                    expected = "openai" if kind == "compatible" else kind
+                    self.assertEqual(providers.question(dict(kind=kind, **extra), "p", images=["b64"]), {"k": expected})
         self.assertEqual(seen[-1][2], {})                    # compatible without a key: no Authorization
         self.assertIn("response_format", seen[-2][1])
 

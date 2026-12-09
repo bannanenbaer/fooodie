@@ -9,6 +9,7 @@ import datetime as dt
 import io
 import json
 import os
+import pathlib
 import secrets
 import shutil
 import tempfile
@@ -385,7 +386,8 @@ class Keys(Base):
         # everything apart from filling the list and scanning is refused – reading the plan, voting, settings
         for path, data in (("/api/plan", None), ("/api/ballot", {"suggestion_id": 1, "value": "yes"}),
                            ("/api/settings", {"name": "x", "value": "y"}), ("/api/key", None)):
-            self.assertEqual(self.as_key(k, path, data)[0], 403, path)
+            with self.subTest(path):
+                self.assertEqual(self.as_key(k, path, data)[0], 403, path)
         # a key in the address is no key: refused before anything else
         self.assertNotEqual(self.call("/api/shopping/fill?key=" + k, {"days": 3})[0], 200)
         # unknown permissions become “read”
@@ -583,7 +585,7 @@ class Recipes(Base):
         self.assertEqual(self.as_device(A, "/api/recipe/%d/delete" % rid, {})[0], 400)    # still in the plan
         third = self.recipe("Alt")
         os.makedirs(self.server.recipe_import.IMAGES, exist_ok=True)
-        open(os.path.join(self.server.recipe_import.IMAGES, "%d_s1.jpg" % third), "wb").write(b"x")
+        pathlib.Path(os.path.join(self.server.recipe_import.IMAGES, "%d_s1.jpg" % third)).write_bytes(b"x")
         self.assertEqual(self.as_device(A, "/api/recipe/%d/delete" % third, {})[1], {"ok": True})
         self.assertFalse(os.path.exists(os.path.join(self.server.recipe_import.IMAGES, "%d_s1.jpg" % third)))
 
@@ -654,7 +656,7 @@ class Recipes(Base):
         keep = self.recipe("Dal", ["200 g Linsen"])
         away = self.recipe("Dal", ["200 g Linsen"])
         os.makedirs(self.server.recipe_import.IMAGES, exist_ok=True)
-        open(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % away), "wb").write(jpeg())
+        pathlib.Path(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % away)).write_bytes(jpeg())
         self.assertEqual(self.as_device(B, "/api/duplicates")[0], 400)
         self.assertEqual(self.ingress(A, "/api/duplicates")[0], 200)
         with mock.patch("preferences.merge", return_value={"image_accept": True}):

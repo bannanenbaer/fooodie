@@ -4,6 +4,7 @@
 
 """0.9.2: corrections from the complete test and the security scan."""
 import os
+import pathlib
 import time
 import unittest
 
@@ -173,9 +174,9 @@ class Import(unittest.TestCase):
         self.addCleanup(setattr, api, "UPLOADS", old)
         os.makedirs(os.path.join(api.UPLOADS, "j1"))
         good = os.path.join(api.UPLOADS, "j1", "a.pdf")
-        open(good, "wb").write(b"%PDF-")
+        pathlib.Path(good).write_bytes(b"%PDF-")
         outside = os.path.join(tmp, "secret.db")
-        open(outside, "wb").write(b"x")
+        pathlib.Path(outside).write_bytes(b"x")
         t = api.MARKER + json.dumps([good, outside, os.path.join(api.UPLOADS, "j1", "..", "..", "secret.db"), 5])
         self.assertEqual(api.upload_paths(t), [os.path.realpath(good)])
         self.assertEqual(api.upload_paths("@@files@@" + json.dumps([good])), [])          # marker must match exactly
@@ -207,7 +208,8 @@ class Texts(unittest.TestCase):
         import pantry
         import plan
         for bad in ("-inf", "inf", "nan", -1, 2_000_000):
-            self.assertRaises(plan.Error, pantry._amount_check, bad)
+            with self.subTest(bad=bad):
+                self.assertRaises(plan.Error, pantry._amount_check, bad)
         self.assertEqual(pantry._amount_check("2.5"), 2.5)
 
 

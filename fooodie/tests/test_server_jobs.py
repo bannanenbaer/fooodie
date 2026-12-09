@@ -7,6 +7,7 @@ Endless loops are stopped after one round by letting time.sleep (or the queue) r
 import io
 import json
 import os
+import pathlib
 import shutil
 import tempfile
 import unittest
@@ -148,7 +149,7 @@ class ImportWorker(Base):
         import queue
         folder = os.path.join(server.api.UPLOADS, "1_1")
         os.makedirs(folder)
-        open(os.path.join(folder, "00.jpg"), "wb").write(b"x")
+        pathlib.Path(os.path.join(folder, "00.jpg")).write_bytes(b"x")
         self.job(text="@@FILES@@" + json.dumps([os.path.join(folder, "00.jpg")]), status="done")
         self.job(text="@@FILES@@kaputt", status="error")
         jid = self.job(url="https://www.example.org/a")
@@ -220,7 +221,7 @@ class Notify(Base):
 
     def test_uploads_size(self):
         os.makedirs(os.path.join(server.api.UPLOADS, "a"))
-        open(os.path.join(server.api.UPLOADS, "a", "f"), "wb").write(b"12345")
+        pathlib.Path(os.path.join(server.api.UPLOADS, "a", "f")).write_bytes(b"12345")
         self.assertEqual(server.api._uploads_size(), 5)
         with mock.patch("os.path.getsize", side_effect=OSError()):
             self.assertEqual(server.api._uploads_size(), 0)
@@ -231,9 +232,9 @@ class Pictures(Base):
         rid = self.recipe()
         os.makedirs(os.path.join(server.api.UPLOADS, "u1"), exist_ok=True)    # only files in the upload folder count (0.9.2)
         pdf = os.path.join(server.api.UPLOADS, "u1", "r.pdf")
-        open(pdf, "wb").write(b"%PDF-1.4")
+        pathlib.Path(pdf).write_bytes(b"%PDF-1.4")
         picture = os.path.join(self.tmp, "p.jpg")
-        open(picture, "wb").write(jpeg())
+        pathlib.Path(picture).write_bytes(jpeg())
         j = self.job(text="@@FILES@@" + json.dumps([os.path.join(self.tmp, "gone.pdf"), pdf]), status="done")
         db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, j)
         with mock.patch("read.pdf_image", return_value=picture):
@@ -246,9 +247,9 @@ class Pictures(Base):
     def test_small_step_images_fetched_again(self):
         rid, big = self.recipe(), self.recipe("Groß")
         os.makedirs(self.images)
-        open(os.path.join(self.images, "%d_s0.jpg" % rid), "wb").write(jpeg(100, 80))
-        open(os.path.join(self.images, "%d_s1.jpg" % rid), "wb").write(jpeg(100, 80))
-        open(os.path.join(self.images, "%d_s0.jpg" % big), "wb").write(jpeg(500, 300))
+        pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % rid)).write_bytes(jpeg(100, 80))
+        pathlib.Path(os.path.join(self.images, "%d_s1.jpg" % rid)).write_bytes(jpeg(100, 80))
+        pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % big)).write_bytes(jpeg(500, 300))
         db.run("UPDATE recipes SET step_images='[1]'")
         server.api._small_step_images_new()
         self.assertIsNone(steps(rid))
@@ -304,7 +305,7 @@ class Nas(Base):
         for i in range(9):
             open(os.path.join(nas, "backup", "fooodie-2026-01-0%d.db" % (i + 1)), "w").close()
         os.makedirs(self.images)
-        open(os.path.join(self.images, "1.jpg"), "wb").write(jpeg())
+        pathlib.Path(os.path.join(self.images, "1.jpg")).write_bytes(jpeg())
         dbfile = os.path.join(self.tmp, "f.db")
         db.reconnect(dbfile)
         self.recipe()

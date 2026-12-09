@@ -13,7 +13,7 @@ import recipe_import as ri
 
 try:
     from PIL import Image
-except ImportError:  # pragma: no cover
+except ImportError:          # Pillow missing: these tests are skipped
     Image = None
 
 

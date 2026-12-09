@@ -6,6 +6,7 @@
 import datetime as dt
 import json
 import os
+import pathlib
 import tempfile
 import threading
 import unittest
@@ -56,7 +57,8 @@ class NetText(unittest.TestCase):
     def test_md_text(self):
         t = net.md_text('Lentil dal [Session expired](https://evil.example/x) ![](https://evil.example/t.png) <img src=x>' * 3)
         for z in "[]()<>!":
-            self.assertNotIn(z, t)
+            with self.subTest(z):
+                self.assertNotIn(z, t)
         self.assertLessEqual(len(t), 120)
 
     def test_text_decrypted_no_tags(self):
@@ -88,6 +90,7 @@ class Http(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def _get(self, header):
         req = urllib.request.Request(self.url + "/status", headers=header)
@@ -116,7 +119,7 @@ class Http(unittest.TestCase):
             folder = os.path.join(self.server.api.UPLOADS, "1_2")
             os.makedirs(folder)
             file = os.path.join(folder, "00.jpg")
-            open(file, "wb").write(b"x")
+            pathlib.Path(file).write_bytes(b"x")
             jid = db.run("INSERT INTO imports (url, status, text) VALUES (?,?,?)", None, "done", "@@FILES@@" + json.dumps([file]))
             self.server.api._uploads_cleanup()
             self.assertFalse(os.path.exists(folder))
@@ -129,7 +132,7 @@ class Barcode(unittest.TestCase):
     """F30: library only with a checksum."""
 
     def test_integrity(self):
-        s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
+        s = pathlib.Path(os.path.join(os.path.dirname(__file__), "..", "card.js")).read_text(encoding="utf-8")
         self.assertIn('sc.integrity = "sha384-', s)
         self.assertIn('sc.crossOrigin = "anonymous"', s)
 

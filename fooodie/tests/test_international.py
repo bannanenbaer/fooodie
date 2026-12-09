@@ -41,7 +41,8 @@ class English(unittest.TestCase):
                   "1 bunch cilantro", "2 tbsp olive oil", "1 tbsp olive oil")
         for t in ("3 onions", "Garlic: 5 cloves", "2 cans chopped tomatoes (400 g each)", "Ground beef: 1 kg", "3 chicken breasts",
                   "Olive oil: 50 ml"):
-            self.assertIn(t, found)
+            with self.subTest(t):
+                self.assertIn(t, found)
         self.assertTrue(any(x.startswith("Coriander") for x in found), found)
 
     def test_real_recipes(self):
@@ -53,7 +54,8 @@ class English(unittest.TestCase):
                   "400 g / 13 oz spaghetti (, dried)", "6 chicken thighs boneless and skinless")
         for t in ("3 cans chopped tomatoes (400 g each)", "Ground beef: 500 g", "2 stock cubes", "2 onions", "Red wine: 120 ml",
                   "1 pack spaghetti (500 g each)", "6 chicken thighs"):
-            self.assertIn(t, found)
+            with self.subTest(t):
+                self.assertIn(t, found)
 
     def test_paprika_is_spice_and_pepper(self):
         found = items("1 tsp paprika", "1 red pepper", "salt and pepper")
@@ -179,11 +181,12 @@ class Translation(unittest.TestCase):
         self.assertEqual(sorted(translation.present()), ["es", "fr", "it", "nl"])
         base = set(translation.bundled("es"))
         for code in ("fr", "nl", "it"):
-            d = translation.bundled(code)
-            self.assertEqual(set(d), base, code)
-            for en, t in d.items():
-                self.assertEqual(sorted(space.findall(en)), sorted(space.findall(t)), (code, en[:40]))
-                self.assertEqual(translation.edge(en, t), t, (code, en[:40]))
+            with self.subTest(code):
+                d = translation.bundled(code)
+                self.assertEqual(set(d), base, code)
+                for en, t in d.items():
+                    self.assertEqual(sorted(space.findall(en)), sorted(space.findall(t)), (code, en[:40]))
+                    self.assertEqual(translation.edge(en, t), t, (code, en[:40]))
         with mock.patch("os.listdir", side_effect=OSError):
             self.assertEqual(translation.present(), [])
         translation._write(translation._path("fr"), {"Save": "KI Sauver"})          # an AI run does not change built-in texts
@@ -227,12 +230,16 @@ class HaAdmins(unittest.TestCase):
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(1)
+        self.addCleanup(self.srv.close)
         threading.Thread(target=self._server, daemon=True).start()
         ha_users.URL = "http://127.0.0.1:%d/core/websocket" % self.srv.getsockname()[1]
         ha_users._cache.update(ts=0, user=None)
 
     def _server(self):
-        c, _a = self.srv.accept()
+        try:
+            c, _a = self.srv.accept()
+        except OSError:                                # the test ended without a connection: socket closed
+            return
         header = b""
         while b"\r\n\r\n" not in header:
             header += c.recv(4096)

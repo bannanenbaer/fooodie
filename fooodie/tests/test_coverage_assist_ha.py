@@ -61,9 +61,11 @@ class CookingEvent(unittest.TestCase):
 
 class UiCooking(AssistBase):
     def test_invalid_pages(self):
-        for data in ({"action": "open", "recipe_id": "x"}, {"action": "open", "recipe_id": self.dal, "step": None},
-                     {"action": "open", "recipe_id": self.dal, "step": 3}, {"action": "open", "recipe_id": 999}):
-            with self.assertRaises(A.Error, msg=data):
+        for name, data in (("recipe id not a number", {"action": "open", "recipe_id": "x"}),
+                           ("step None", {"action": "open", "recipe_id": self.dal, "step": None}),
+                           ("step 3", {"action": "open", "recipe_id": self.dal, "step": 3}),
+                           ("unknown recipe", {"action": "open", "recipe_id": 999})):
+            with self.subTest(name), self.assertRaises(A.Error, msg=data):
                 A.ui_cooking("Alex", data)
         with self.assertRaisesRegex(A.Error, "action"):
             A.ui_cooking("Alex", {"action": "jump", "recipe_id": self.dal, "step": 1})
@@ -417,10 +419,11 @@ class Ingredients(unittest.TestCase):
 
     def test_impossible_amounts_are_dropped(self):
         for line in ("2000000 g Zucker", "1 1/0 Zucker"):
-            t = ingredients.split(line)
-            self.assertEqual(len(t), 1, line)
-            self.assertIsNone(t[0]["amount"], line)
-            self.assertEqual(t[0]["name"], "zucker", line)
+            with self.subTest(line):
+                t = ingredients.split(line)
+                self.assertEqual(len(t), 1, line)
+                self.assertIsNone(t[0]["amount"], line)
+                self.assertEqual(t[0]["name"], "zucker", line)
 
     def test_unit_without_amount(self):
         t = ingredients.split("EL Zucker")

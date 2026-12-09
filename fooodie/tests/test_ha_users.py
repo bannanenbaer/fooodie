@@ -165,11 +165,13 @@ class WebSocket(Base):
         h.close()
         ws.s.shutdown(socket.SHUT_RDWR)
         self.assertRaises(ConnectionError, ws.receive)
+        ws.to()
 
     def test_only_the_supervisor(self):
         # no person's login is ever sent: the client only talks to the Supervisor proxy (localhost for the tests)
         for url in ("https://ha.example:8123/api/websocket", "http://homeassistant:8123/api/websocket", "wss://x/y"):
-            self.assertRaises(ValueError, ha_users._WS, url)
+            with self.subTest(url):
+                self.assertRaises(ValueError, ha_users._WS, url)
 
 
 class Users(Base):
@@ -187,11 +189,12 @@ class Users(Base):
         self.assertEqual(sum(1 for m in h.received if isinstance(m, dict) and m.get("type") == "config/auth/list"), 1)   # cached
 
     def test_refused_and_not_available(self):
-        for script in (ha_script(USERS, auth_ok=False), ha_script(USERS, success=False)):
-            h = self.ha(script, greeting=[frame({"type": "auth_required"})])
-            ha_users._cache.update(ts=0.0, user=None)
-            with mock.patch.object(ha_users, "URL", h.url), mock.patch("builtins.print"):
-                self.assertIsNone(ha_users.user())
+        for name, script in (("auth refused", ha_script(USERS, auth_ok=False)), ("list fails", ha_script(USERS, success=False))):
+            with self.subTest(name):
+                h = self.ha(script, greeting=[frame({"type": "auth_required"})])
+                ha_users._cache.update(ts=0.0, user=None)
+                with mock.patch.object(ha_users, "URL", h.url), mock.patch("builtins.print"):
+                    self.assertIsNone(ha_users.user())
         ha_users._cache.update(ts=0.0, user=None)
         with mock.patch("ha.available", return_value=False):
             self.assertIsNone(ha_users.user())

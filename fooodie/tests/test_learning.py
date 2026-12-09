@@ -65,20 +65,21 @@ class Fallback(Base):
         for n in range(8):
             recipe("Gemüsegericht %d" % n, ["300 g Zucchini", "2 Möhren"])
         for seed in range(15):
-            db.run("DELETE FROM suggestions")
-            db.run("DELETE FROM votes")
-            for i in range(2, 9):
-                if i != 7:
-                    plan.suggest(day_in(i), list(self.r.values())[i % len(self.r)], B)
-            d = day_in(9)
-            v = ai_suggestion(d, self.r["suppe"])
-            with mock.patch("random.Random", return_value=random.Random(seed)):
-                plan.vote(v, S, "no")
-                plan.vote(v, W, "no")
-            t = plan.day(d)
-            new = next(x for x in t["suggestions"] if x["id"] == t["winner"])
-            week = {plan.winner_recipe(day_in(i)) for i in range(2, 9)}
-            self.assertNotIn(new["recipe_id"], week, "seed %d" % seed)
+            with self.subTest(seed=seed):
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM votes")
+                for i in range(2, 9):
+                    if i != 7:
+                        plan.suggest(day_in(i), list(self.r.values())[i % len(self.r)], B)
+                d = day_in(9)
+                v = ai_suggestion(d, self.r["suppe"])
+                with mock.patch("random.Random", return_value=random.Random(seed)):
+                    plan.vote(v, S, "no")
+                    plan.vote(v, W, "no")
+                t = plan.day(d)
+                new = next(x for x in t["suggestions"] if x["id"] == t["winner"])
+                week = {plan.winner_recipe(day_in(i)) for i in range(2, 9)}
+                self.assertNotIn(new["recipe_id"], week, "seed %d" % seed)
 
     def test_also_by_manual_suggested(self):
         d = day_in(2)
@@ -130,18 +131,19 @@ class Fallback(Base):
 class AiDay(Base):
     def test_wish_none_meat(self):
         for seed in range(15):
-            d = day_in(5)
-            db.run("DELETE FROM suggestions")
-            db.run("DELETE FROM votes")
-            v = ai_suggestion(d, self.r["gulasch"])
-            with mock.patch("random.Random", return_value=random.Random(seed)):
-                info = plan.ai_day(S, d, "Kein Fleisch")
-            new = info["days"][0]
-            self.assertNotIn(new["recipe_id"], self.meat, "seed %d" % seed)
-            t = info["day"]
-            self.assertIn(S, next(x for x in t["suggestions"] if x["id"] == new["suggestion_id"])["for_it"])
-            self.assertIn("Wunsch: Kein Fleisch", next(x for x in t["suggestions"] if x["id"] == new["suggestion_id"])["note"])
-            self.assertTrue(any(x["id"] == v for x in t["suggestions"]))
+            with self.subTest(seed=seed):
+                d = day_in(5)
+                db.run("DELETE FROM suggestions")
+                db.run("DELETE FROM votes")
+                v = ai_suggestion(d, self.r["gulasch"])
+                with mock.patch("random.Random", return_value=random.Random(seed)):
+                    info = plan.ai_day(S, d, "Kein Fleisch")
+                new = info["days"][0]
+                self.assertNotIn(new["recipe_id"], self.meat, "seed %d" % seed)
+                t = info["day"]
+                self.assertIn(S, next(x for x in t["suggestions"] if x["id"] == new["suggestion_id"])["for_it"])
+                self.assertIn("Wunsch: Kein Fleisch", next(x for x in t["suggestions"] if x["id"] == new["suggestion_id"])["note"])
+                self.assertTrue(any(x["id"] == v for x in t["suggestions"]))
 
     def test_admin_fix(self):
         d = day_in(2)
@@ -303,14 +305,17 @@ class MeatDetection(unittest.TestCase):
         for z in ["600 g Rinderfilet", "600 g Hähnchenbrüste", "300 g Salsiccia", "1,3 kg Ochsenbacken", "Hirschschulter ohne Knochen",
                   "250 g Speckstreifen", "1 kg Rinderbraten", "500 g Rinderbeinscheibe", "1,5 l Fleischbrühe", "4 Bratwürste",
                   "4 Scheiben Kassler", "250 g Mett"]:
-            self.assertEqual(plan.classification({"ingredients": [z], "title": ""})["meat"], "meat", z)
+            with self.subTest(z):
+                self.assertEqual(plan.classification({"ingredients": [z], "title": ""})["meat"], "meat", z)
         for z in ["Fischstäbchen", "Thunfisch (Dose)", "200 g Garnelen"]:
-            self.assertEqual(plan.classification({"ingredients": [z], "title": ""})["meat"], "fish", z)
+            with self.subTest(z):
+                self.assertEqual(plan.classification({"ingredients": [z], "title": ""})["meat"], "fish", z)
 
     def test_none_meat(self):
         for z in ["400 g gehackte Tomaten", "2 Fleischtomaten", "350 ml Gemüsebrühe", "200 g Räuchertofu", "4 vegetarische Würstchen",
                   "200 g vegetarisches Hack", "Wildkräuter", "Mettlacher Senf", "1 Prise Zucker", "Schwarzwurzeln"]:
-            self.assertIsNone(plan.classification({"ingredients": [z], "title": ""})["meat"], z)
+            with self.subTest(z):
+                self.assertIsNone(plan.classification({"ingredients": [z], "title": ""})["meat"], z)
 
 
 class Filter(Base):

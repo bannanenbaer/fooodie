@@ -2,9 +2,16 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
-## 0.9.2.7 – Home Assistant theme in the sidebar
+## 0.9.2.8 – Home Assistant theme in the sidebar
 - The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
 - New setting under ❓ Help → Design: “Use the Home Assistant theme” (default) or “Fooodie's own”. It is remembered per person, like the language. Fooodie's own look follows light/dark mode of the device.
+
+## 0.9.2.6 – small fixes found by the tests
+- Pantry: “goes on the list” stays marked after reloading the page.
+- 🖨 Print / 📄 PDF: a recipe picture that no longer fits on the first page is now printed on the next one instead of being left out.
+- An ingredient with an absurdly long number no longer breaks scaling the servings; the line stays as it is.
+- A line with only “#” in an imported ingredient list no longer becomes an empty heading.
+- Every line of the app is now covered by tests.
 
 ## 0.9.2.5 – type checks
 - For developers: the code is now checked with mypy in CI and before every commit (prek); a few inconsistencies it found are fixed. Nothing changes in use.

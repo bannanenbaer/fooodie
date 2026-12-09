@@ -2,9 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.7 – thème Home Assistant dans la barre latérale
+## 0.9.2.8 – thème Home Assistant dans la barre latérale
 - La page Fooodie dans la barre latérale reprend maintenant ton thème Home Assistant : couleurs, couleur d’accent, police, coins et ombres des cartes. Si tu changes de thème ou passes en mode clair/sombre dans Home Assistant, c’est appliqué tout de suite, sans recharger.
 - Nouveau réglage dans ❓ Aide → Apparence : « Utiliser le thème de Home Assistant » (par défaut) ou « Celle de Fooodie ». Il est mémorisé pour chaque personne, comme la langue. L’apparence propre à Fooodie suit le mode clair/sombre de ton appareil.
+
+## 0.9.2.6 – petites erreurs trouvées par les tests
+- Réserve : « va sur la liste » reste coché après le rechargement de la page.
+- 🖨 Imprimer / 📄 PDF : une image de recette qui ne tient plus sur la première page est désormais imprimée sur la suivante au lieu d’être omise.
+- Un ingrédient avec un nombre absurdement long ne perturbe plus le calcul des portions ; la ligne reste telle quelle.
+- Une ligne contenant seulement « # » dans une liste d’ingrédients importée ne devient plus un titre vide.
+- Chaque ligne de l’app est désormais couverte par des tests.
 
 ## 0.9.2.5 – vérification des types
 - Pour les développeurs : le code est désormais vérifié avec mypy dans la CI et avant chaque commit (prek) ; quelques incohérences trouvées sont corrigées. Rien ne change à l’utilisation.

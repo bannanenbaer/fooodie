@@ -6,6 +6,7 @@
 import io
 import json
 import os
+import pathlib
 import shutil
 import subprocess  # nosec B404 – runs node on our own card.js
 import unittest
@@ -20,7 +21,7 @@ NODE = shutil.which("node")
 
 def card_functions():
     """The two link functions from card.js (from “const FOOODIE_ISSUES” up to the next function of the card)."""
-    js = open(CARD, encoding="utf-8").read()
+    js = pathlib.Path(CARD).read_text(encoding="utf-8")
     a = js.index("const FOOODIE_ISSUES")
     return js[a:js.index("function fooodieLanguageName(", a)]
 
@@ -119,14 +120,16 @@ class Translated(unittest.TestCase):
     TEXTS = ["Feedback", "🐞 Report a bug", "💡 Suggest an idea", "Please add logs yourself and remove personal data first."]
 
     def test_all_built_in_languages(self):
-        js = open(CARD, encoding="utf-8").read()
+        js = pathlib.Path(CARD).read_text(encoding="utf-8")
         for t in self.TEXTS:
-            self.assertIn(json.dumps(t, ensure_ascii=False) + ":", js)
+            with self.subTest(t):
+                self.assertIn(json.dumps(t, ensure_ascii=False) + ":", js)
         folder = os.path.join(os.path.dirname(__file__), "..", "languages")
         for name in os.listdir(folder):
-            d = json.load(open(os.path.join(folder, name), encoding="utf-8"))
-            for t in self.TEXTS:
-                self.assertTrue(d.get(t), (name, t))
+            with self.subTest(name):
+                d = json.loads(pathlib.Path(os.path.join(folder, name)).read_text(encoding="utf-8"))
+                for t in self.TEXTS:
+                    self.assertTrue(d.get(t), (name, t))
 
 
 if __name__ == "__main__":

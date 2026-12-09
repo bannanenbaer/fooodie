@@ -2,9 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
-## 0.9.2.7 – Home Assistant-thema in de zijbalk
+## 0.9.2.8 – Home Assistant-thema in de zijbalk
 - De Fooodie-pagina in de zijbalk neemt nu je Home Assistant-thema over: kleuren, accentkleur, lettertype, hoeken en schaduwen van kaarten. Een ander thema of licht/donker in Home Assistant werkt meteen, zonder herladen.
 - Nieuwe instelling onder ❓ Help → Uiterlijk: ‘Thema van Home Assistant gebruiken’ (standaard) of ‘Eigen stijl van Fooodie’. Die wordt per persoon onthouden, net als de taal. De eigen stijl van Fooodie volgt licht/donker van het apparaat.
+
+## 0.9.2.6 – kleine fouten die de tests vonden
+- Voorraad: „komt op de lijst” blijft gemarkeerd na het herladen van de pagina.
+- 🖨 Afdrukken / 📄 PDF: een receptafbeelding die niet meer op de eerste pagina past, wordt nu op de volgende afgedrukt in plaats van weggelaten.
+- Een ingrediënt met een absurd lang getal verstoort het omrekenen van de porties niet meer; de regel blijft zoals hij is.
+- Een regel met alleen „#” in een geïmporteerde ingrediëntenlijst wordt geen lege tussenkop meer.
+- Elke regel van de app is nu door tests gedekt.
 
 ## 0.9.2.5 – typecontrole
 - Voor ontwikkelaars: de code wordt nu met mypy gecontroleerd in de CI en vóór elke commit (prek); een paar gevonden ongerijmdheden zijn verholpen. In het gebruik verandert er niets.

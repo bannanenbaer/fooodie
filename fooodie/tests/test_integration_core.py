@@ -246,9 +246,10 @@ class PlainImport(unittest.TestCase):
                 recipe_import.page_load_plain("http://192.168.1.2/")
             with mock.patch("net.internal", return_value=False):
                 for code, kind in ((403, recipe_import.Locked), (404, RuntimeError)):
-                    e = urllib.error.HTTPError("u", code, "x", None, None)
-                    with mock.patch("net.fetch", side_effect=e), self.assertRaises(kind):
-                        recipe_import.page_load_plain("https://x.example/l")
+                    with self.subTest(code):
+                        e = urllib.error.HTTPError("u", code, "x", None, None)
+                        with mock.patch("net.fetch", side_effect=e), self.assertRaises(kind):
+                            recipe_import.page_load_plain("https://x.example/l")
                 page = (b"<title>Just a moment</title>", "text/html", "https://x.example/l")
                 with mock.patch("net.fetch", return_value=page), self.assertRaises(recipe_import.Locked):
                     recipe_import.page_load_plain("https://x.example/l")

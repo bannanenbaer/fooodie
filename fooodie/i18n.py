@@ -9,13 +9,14 @@ The language is chosen per request (header X-Language from the card, else Accept
 """
 import json
 import os
+import pathlib
 import threading
 from typing import TypedDict
 import runtime
 
 _DE = {}
 try:
-    _DE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "de.json"), encoding="utf-8"))
+    _DE = json.loads(pathlib.Path(os.path.dirname(os.path.abspath(__file__)), "de.json").read_text(encoding="utf-8"))
 except (OSError, ValueError):
     pass
 _local = threading.local()
