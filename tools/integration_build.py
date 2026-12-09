@@ -17,7 +17,9 @@ Both folders are generated (see .gitignore) – never edit them. Usage:
   python tools/integration_build.py            build in place (for the tests and hassfest)
   python tools/integration_build.py --zip F    build and pack the integration as HACS release asset F (fooodie.zip)
   python tools/integration_build.py --check    only check: same version in config.yaml and manifest.json,
-                                               a translation for every language of the app
+                                               a translation for every language of the app, hacs.json fits fooodie.zip
+  python tools/integration_build.py --check --tag v1.2.3
+                                               also check that the release tag is the version in manifest.json
   python tools/integration_build.py --repo D   build and lay out the content of the integration's own repository
                                                (bannanenbaer/fooodie-integration, published by integration-publish.yml)
                                                in the empty or missing folder D
@@ -99,11 +101,21 @@ def app_version():
     return m.group(1) if m else None
 
 
-def check():
-    """-> list of problems (empty = fine)."""
+ZIP_NAME = "fooodie.zip"          # the release asset HACS downloads (hacs.json: zip_release, filename)
+
+
+def check(tag=None):
+    """-> list of problems (empty = fine). tag: the release tag (v1.2.3) the manifest version must match."""
     problems = []
     with open(os.path.join(INTEGRATION, "manifest.json"), encoding="utf-8") as f:
         manifest = json.load(f)
+    if tag is not None and tag != "v%s" % manifest.get("version"):
+        problems.append("Release tag %s does not match manifest.json version %s" % (tag, manifest.get("version")))
+    for name in ("hacs.json", os.path.join("integration-repo", "hacs.json")):
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            hacs = json.load(f)
+        if not hacs.get("zip_release") or hacs.get("filename") != ZIP_NAME:
+            problems.append("%s: HACS must download the release asset %s (zip_release, filename)" % (name, ZIP_NAME))
     if manifest.get("version") != app_version():
         problems.append("Version differs: config.yaml %s, manifest.json %s – app and integration are released together"
                         % (app_version(), manifest.get("version")))
@@ -158,10 +170,11 @@ def repo(out):
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("--check", action="store_true", help="only check versions and translations")
+    a.add_argument("--tag", metavar="TAG", help="also check that the release tag (v1.2.3) matches manifest.json")
     a.add_argument("--zip", metavar="FILE", help="also pack the HACS release asset")
     a.add_argument("--repo", metavar="DIR", help="lay out the integration's own repository in DIR")
     args = a.parse_args(argv)
-    problems = check()
+    problems = check(args.tag)
     for p in problems:
         print("::error::%s" % p)
     if problems:

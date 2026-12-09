@@ -52,12 +52,16 @@ jobs:
           python-version: "3.12"
       - name: Content of the integration's repository
         run: |
-          python tools/integration_build.py --check
+          python tools/integration_build.py --check --tag "$RELEASE_TAG"      # manifest.json version = tag, hacs.json fits fooodie.zip
           python tools/integration_build.py --repo "$RUNNER_TEMP/content"
       - name: Signed fooodie.zip of this release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern 'fooodie.zip*' --dir "$RUNNER_TEMP/assets"
+        run: |
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern 'fooodie.zip*' --dir "$RUNNER_TEMP/assets"
+          # the asset HACS installs must be the integration of exactly this version
+          version=$(unzip -p "$RUNNER_TEMP/assets/fooodie.zip" manifest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
+          [[ "v$version" == "$RELEASE_TAG" ]] || { echo "::error::fooodie.zip holds version $version, not $RELEASE_TAG"; exit 1; }
       # git clone instead of actions/checkout: the first run meets an empty repository
       - name: Commit, tag and release
         env:
@@ -83,3 +87,5 @@ jobs:
               --title "Fooodie ${RELEASE_TAG#v}" \
               --notes "Fooodie ${RELEASE_TAG#v} as a Home Assistant integration. What's new: https://github.com/bannanenbaer/fooodie/releases/tag/${RELEASE_TAG}"
           fi
+          # a real release with the asset HACS downloads (hacs.json: zip_release, filename fooodie.zip)
+          gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")' | grep -qx true             || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }
