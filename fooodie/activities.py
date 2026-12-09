@@ -11,6 +11,7 @@ The AI plan distributes the activities by their frequency over the allowed weekd
 import datetime as dt
 import re
 import threading
+from typing import TypedDict
 
 import db as db
 import i18n
@@ -20,7 +21,16 @@ DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # frequency per week -> label (0 = the AI never suggests it on its own, but you can enter it yourself)
 FREQUENCY = {0: "never (only add yourself)", 0.25: "about once a month", 0.5: "every 2 weeks", 1: "once a week",
                2: "twice a week", 3: "3 times a week"}
-DEFAULT = [
+class _Default(TypedDict):
+    name: str
+    name_de: str
+    emoji: str
+    frequency: float
+    weekdays: list[str]
+    pattern: str
+
+
+DEFAULT: list[_Default] = [
     {"name": "Leftovers", "name_de": "Reste", "emoji": "🍲", "frequency": 1, "weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"],
          "pattern": r"(reste|reste ?essen|resteessen|reste-essen|resteverwertung|leftovers?|leftover day)"},
     {"name": "Eating out", "name_de": "Essen gehen", "emoji": "🍽️", "frequency": 0.25, "weekdays": ["Fri", "Sat", "Sun"],
@@ -47,7 +57,7 @@ def setup():
             return
         german = i18n.default() == "de"
         for i, s in enumerate(DEFAULT):
-            s = dict(s, name=s["name_de"] if german else s["name"])
+            name = s["name_de"] if german else s["name"]
             old = [r for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error','without_source') ORDER BY id")
                    if re.fullmatch(s["pattern"], r["title"].strip().lower())]
             rid = None
@@ -59,11 +69,11 @@ def setup():
                     db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", rid, r["id"])
                     db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", rid, r["id"])
                     db.run("UPDATE recipes SET status='activity', kind='activity', classification='manual' WHERE id=?", r["id"])
-                _placeholder(s["name"], rid)
+                _placeholder(name, rid)
             else:
-                rid = _placeholder(s["name"])
+                rid = _placeholder(name)
             db.run("INSERT INTO activities (name, emoji, recipe_id, frequency, weekdays, position) VALUES (?,?,?,?,?,?)",
-                  s["name"], s["emoji"], rid, s["frequency"],
+                  name, s["emoji"], rid, s["frequency"],
                   ",".join(s["weekdays"]), i)
         db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", *_BRAND, "true")
 
@@ -147,7 +157,8 @@ def distribute(days, taken, rnd):
     planned_items = items()
     ids = recipe_ids()
     free = set(days)
-    choice, cache = {}, {}
+    choice: dict[str, int] = {}
+    cache = {}
 
     def r_on(d):
         k = d.isoformat()

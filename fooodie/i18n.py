@@ -10,6 +10,7 @@ The language is chosen per request (header X-Language from the card, else Accept
 import json
 import os
 import threading
+from typing import TypedDict
 import runtime
 
 _DE = {}
@@ -18,7 +19,14 @@ try:
 except (OSError, ValueError):
     pass
 _local = threading.local()
-_ha_language_cache = {"ts": 0, "value": None}
+
+
+class _LanguageCache(TypedDict):
+    ts: float
+    value: str | None
+
+
+_ha_language_cache: _LanguageCache = {"ts": 0, "value": None}
 
 
 def _ha_language():

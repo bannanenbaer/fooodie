@@ -7,6 +7,7 @@ during recipe import – otherwise a crafted recipe page could reach the interna
 
 holen(): every hop (each redirect too) is checked, and the connection goes to exactly the checked address – re-pointing the
 name (DNS rebinding) between check and fetch does not help an attacker."""
+import email.message
 import http.client
 import ipaddress
 import re
@@ -22,7 +23,7 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 _NAMES = ("localhost", "supervisor", "homeassistant")
 _END = (".local", ".internal", ".hass.io", ".lan", ".home", ".localhost", ".home.arpa", ".fritz.box", ".intranet", ".corp")
 _CACHE_S = 60                                   # short: a name can point to another address later
-_cache = {}
+_cache: dict[str, tuple[float, list[str]]] = {}
 _lock = threading.Lock()
 
 
@@ -50,7 +51,7 @@ def resolve(host):
         addresses = c[1]
     else:
         try:
-            addresses = sorted({i[4][0] for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
+            addresses = sorted({str(i[4][0]) for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
         except (OSError, UnicodeError):
             addresses = []
         with _lock:
@@ -97,7 +98,8 @@ class _FixedHTTPS(http.client.HTTPSConnection):
 
     def connect(self):
         raw = socket.create_connection((self._ip, self.port), self.timeout)
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)    # certificate for the name, not the address
+        # certificate for the name, not the address
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
 
 
 def _cut(c):
@@ -158,13 +160,13 @@ def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5)
         k = {a.lower(): b for a, b in abbr}
         if status in (301, 302, 303, 307, 308):
             if not k.get("location"):
-                raise urllib.error.HTTPError(url, status, "redirect without location", None, None)
+                raise urllib.error.HTTPError(url, status, "redirect without location", email.message.Message(), None)
             url = urllib.parse.urljoin(url, k["location"])
             continue
         if status >= 400:
-            raise urllib.error.HTTPError(url, status, "HTTP %d" % status, None, None)
+            raise urllib.error.HTTPError(url, status, "HTTP %d" % status, email.message.Message(), None)
         return content, k.get("content-type") or "", url
-    raise urllib.error.HTTPError(url, 310, "too many redirects", None, None)
+    raise urllib.error.HTTPError(url, 310, "too many redirects", email.message.Message(), None)
 
 
 class _OnlySameHost(urllib.request.HTTPRedirectHandler):

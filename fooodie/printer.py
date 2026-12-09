@@ -56,7 +56,7 @@ def _private(host):
     except OSError as e:
         raise Error("printer not found: %s" % host, "address") from e
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
         # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
         if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
             raise Error("only printers in the home network", "address")
@@ -168,7 +168,8 @@ def _ipp_parse(body):
     if len(body) < 8:
         raise Error("no IPP answer")
     status = struct.unpack(">H", body[2:4])[0]
-    attrs, i, last = {}, 8, None
+    attrs: dict[str, list[str]] = {}
+    i, last = 8, None
     while i < len(body):
         tag = body[i]
         i += 1
@@ -256,7 +257,7 @@ def _send_raw(host, port, data, timeout=20):
 def _runs(row, n):
     """One pixel line -> PackBits-like runs: 0..127 = the next pixel n+1 times, 129..255 = 257-n pixels follow as they are."""
     out = bytearray()
-    literal = []
+    literal: list[bytes] = []
 
     def flush():
         while literal:
@@ -472,7 +473,7 @@ def _open(host, port, timeout):
 def find(own=None, timeout=0.6):
     """Printers in the home network -> [{"address", "name", "ports"}] (IPP first, then port 9100)."""
     hosts = [str(h) for net in _networks(own) for h in net.hosts()]
-    found = {}
+    found: dict[str, list[int]] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=64) as ex:
         jobs = {ex.submit(_open, h, p, timeout): (h, p) for h in hosts for p in (IPP_PORT, RAW_PORT)}
         for job in concurrent.futures.as_completed(jobs):
@@ -495,7 +496,7 @@ def supervisor_addresses(call):
     except (OSError, ValueError, http.client.HTTPException):
         return []
     data = data.get("data", data) if isinstance(data, dict) else {}
-    out = []
+    out: list[str] = []
     for iface in data.get("interfaces") or []:
         out += ((iface.get("ipv4") or {}).get("address") or [])
     return out

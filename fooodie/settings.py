@@ -10,6 +10,7 @@ them right away (without a restart).
 import json
 import os
 import urllib.request
+from typing import Any
 from i18n import _
 import runtime
 
@@ -17,7 +18,7 @@ OPTIONS = runtime.get("FOOODIE_OPTIONS", "/data/options.json")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 # (key, field type, default, group, label, choices/limits, environment variable for older code)
-LIST = [
+LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("language", "choice", "auto", "Language", 'Language', ["auto", "en", "de", "es", "fr", "nl", "it"], None),
     ("voters", "people", [], "People", 'May plan and vote', None, "FOOODIE_VOTERS"),
     ("read_only", "people", [], "People", 'May only view', None, "FOOODIE_READ_ONLY"),
@@ -68,7 +69,7 @@ LIST = [
     ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://192.168.1.20:7860', None, "IMAGE_SERVER"),
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
-current = {}
+current: dict[str, Any] = {}
 # Only the app has a network share (/share), a direct port and a Supervisor – the integration leaves these out
 APP_ONLY = {"nas_folder", "nas_mode", "nas_from_mb", "home_network_write"}
 
@@ -228,7 +229,7 @@ def _check(k, v):
     entry = next((x for x in LIST if x[0] == k and not (k in APP_ONLY and runtime.integration())), None)
     if not entry:
         raise ValueError(_('Unknown setting: %s') % k)
-    _x, field_type, _x, _x, text, a, _x = entry
+    field_type, text, a = entry[1], entry[4], entry[5]
     if field_type == "providers":
         import providers
         return providers.merge(v, providers.items())

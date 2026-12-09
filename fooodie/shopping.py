@@ -6,6 +6,7 @@
 import datetime as dt
 import sqlite3
 import time
+from typing import Any
 
 import ai
 import plan
@@ -157,12 +158,12 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     remembered = sections_learn([e["name"] for e in extra])
     report(90, _('Sorting by supermarket …'))
     is_sorted = ingredients.sort(extra, remembered)
-    groups = []
-    for e in is_sorted:
-        if not groups or groups[-1]["name"] != ingredients.section_display(e["section"]):
-            groups.append({"name": ingredients.section_display(e["section"]), "entries": [], "post": []})
-        groups[-1]["entries"].append(e["text"])
-        groups[-1]["post"].append({"name": e["name"], "text": e["text"], "recipes": e.get("recipes") or []})
+    groups: list[dict[str, Any]] = []
+    for entry in is_sorted:
+        if not groups or groups[-1]["name"] != ingredients.section_display(entry["section"]):
+            groups.append({"name": ingredients.section_display(entry["section"]), "entries": [], "post": []})
+        groups[-1]["entries"].append(entry["text"])
+        groups[-1]["post"].append({"name": entry["name"], "text": entry["text"], "recipes": entry.get("recipes") or []})
     descriptions = {e["text"]: for_text(e.get("recipes")) for e in is_sorted if e.get("recipes")}
     return {"items": [e["text"] for e in is_sorted], "sections": groups, "days": new_days, "descriptions": descriptions,
             "left_out": sorted(set(left_out))}

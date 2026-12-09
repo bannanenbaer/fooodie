@@ -20,6 +20,7 @@ import re
 import threading
 import time
 import unicodedata
+from typing import Any
 
 import assist_sentences as S
 import i18n
@@ -31,7 +32,7 @@ import runtime
 AUTOMATION = "fooodie_voice_assistant"
 HOUSEHOLD = plan.HOUSEHOLD
 COOK_APPLIES = 6 * 3600
-_cook = {}
+_cook: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 _state = {"running": False, "message": "", "languages": []}
 
@@ -209,6 +210,10 @@ UNITS = [("EL", "tablespoons"), ("TL", "teaspoons"), ("tbsp", "tablespoons"), ("
              ("ml", "millilitres"), ("l", "litres")]
 
 
+def _after_number(unit):
+    return lambda m: m.group(1) + " " + unit
+
+
 def _ingredient_speak(z):
     z = str(z).strip()
     if z.startswith("##"):
@@ -220,7 +225,7 @@ def _ingredient_speak(z):
     if not z:
         return None
     for a, b in UNITS:
-        z = re.sub(r"(\d)\s*%s\b" % re.escape(a), lambda m, b=b: m.group(1) + " " + _(b), z)
+        z = re.sub(r"(\d)\s*%s\b" % re.escape(a), _after_number(_(b)), z)
     return z
 
 

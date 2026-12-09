@@ -25,7 +25,7 @@ CACHE_SECONDS = 600
 
 _lock = threading.Lock()
 _pepper = None
-_cache = collections.OrderedDict()        # key -> (hash, time)
+_cache: collections.OrderedDict[str, tuple[str, float]] = collections.OrderedDict()        # key -> (hash, time)
 
 
 def _load_pepper():
@@ -93,7 +93,7 @@ class Throttled(Exception):
 
 MAX_FAILS = 20                 # unknown keys per address within FAIL_WINDOW
 FAIL_WINDOW = 600
-_fails = {}                    # address -> times of unknown keys
+_fails: dict[str, list[float]] = {}                    # address -> times of unknown keys
 _slow = threading.BoundedSemaphore(2)          # at most two PBKDF2 computations for unknown keys at the same time
 _PLAUSIBLE = __import__("re").compile(r"[A-Za-z0-9_\-.~+/=]{8,200}")
 

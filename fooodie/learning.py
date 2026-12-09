@@ -18,6 +18,7 @@ Older signals count less (half-life 90 days).
 """
 import re
 import time
+from typing import Any
 
 import db as db
 
@@ -64,7 +65,7 @@ def features(recipe):
 
 def _reason_features(text, mm):
     """“Why?” text -> additional features (only those the rejected recipe has as well) or "recipe"."""
-    res = []
+    res: list[str] = []
     t = (text or "").lower()
     if not t.strip():
         return res
@@ -99,7 +100,7 @@ def signals():
 
 def _day_signals(t, today, half):
     import plan
-    res = []
+    res: list[dict[str, Any]] = []
     vs = t["suggestions"]
     if not vs:
         return res
@@ -179,7 +180,9 @@ def learned(recipes=None, now=None):
     if not recipes:
         recipes = {r["id"]: db.recipe(r["id"]) for r in db.rows("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")}
     recipes = dict(recipes)
-    rec, mm_sum, mm_cache = {}, {}, {}
+    rec: dict[int, float] = {}
+    mm_sum: dict[str, float] = {}
+    mm_cache = {}
 
     def mm_by(rid):
         if rid not in mm_cache:
@@ -189,7 +192,7 @@ def learned(recipes=None, now=None):
 
     # How common is a feature at all? A feature almost every recipe has (“simple”) says little about a rejection
     # – only what is special about the rejected recipe is learned (feature minus its frequency).
-    frequent = {}
+    frequent: dict[str, float] = {}
     for rid in recipes:
         for m in mm_by(rid) or []:
             frequent[m] = frequent.get(m, 0) + 1
@@ -238,11 +241,12 @@ def overview():
 def wish(text):
     """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
     t = (text or "").lower()
-    w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": set(),
+    sides: set[str] = set()
+    w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": sides,
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}
     for pattern, target in REASONS[2:5]:
         if re.search(pattern, t):
-            w["without_side"].add(target.split(":")[1])
+            sides.add(target.split(":")[1])
     if re.search(r"vegetarian|veggie|vegan", t):
         w["without_fish"] = True
     return w

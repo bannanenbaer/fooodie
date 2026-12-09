@@ -30,13 +30,20 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
     with tempfile.TemporaryFile() as err:
         pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # fixed helper programs, list arguments, no shell
-        late = []
-        timer = threading.Timer(timeout, lambda: (late.append(1), pr.kill()))
+        out = pr.stdout
+        if out is None:
+            raise RuntimeError("%s: no output pipe" % command[0])
+        late: list[int] = []
+
+        def expire():
+            late.append(1)
+            pr.kill()
+        timer = threading.Timer(timeout, expire)
         timer.start()
         parts, size, too_much = [], 0, False
         try:
             while True:
-                b = pr.stdout.read(65536)
+                b = out.read(65536)
                 if not b:
                     break
                 size += len(b)
@@ -45,7 +52,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
                     pr.kill()
                     break
                 parts.append(b)
-            pr.stdout.close()
+            out.close()
             code = pr.wait()
         finally:
             timer.cancel()
@@ -64,7 +71,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
 
 def _prepare(path, target):
     from PIL import Image, ImageOps
-    in_ = Image.open(path)
+    in_: Image.Image = Image.open(path)
     if in_.width * in_.height > 60_000_000:
         raise ValueError("image too large")
     in_.draft("L", (4000, 4000))
@@ -159,7 +166,7 @@ def _pdf_image(path, folder, Image):
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
     from PIL import Image, ImageOps
-    in_ = Image.open(path)
+    in_: Image.Image = Image.open(path)
     if in_.width * in_.height > 60_000_000:
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))

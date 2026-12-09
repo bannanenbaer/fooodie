@@ -12,6 +12,7 @@ import functools
 import os
 import math
 import re
+from typing import Any
 
 import ingredients_en as _en
 import ingredients_world as _world
@@ -25,7 +26,7 @@ OG, BREAD, CHILLED, MEAT, DRY, SPICE, GETR, TK, DRUGSTORE, ELSE = SECTIONS
 
 # name: dict(a=section, w=more words, v=pantry, tbsp=grams per tablespoon (otherwise ml), st=grams per piece,
 #            p=(package amount, base unit g/ml, package word), mz=plural, kind=meat/fish/kartoffel/nudeln/reis)
-K = {}
+K: dict[str, dict[str, Any]] = {}
 
 
 def _k(names, a, **x):
@@ -200,7 +201,7 @@ def section_display(a):
     return i18n._(_en.SECTIONS[a])
 
 
-for _de, _words, _mz, _extra in _en.ENTRIES:
+for _de, _words, _plural, _extra in _en.ENTRIES:
     _base = dict(K[_de])
     _w = _words.split("|")
     if _w[0] in K:                     # same word in both languages (“zucchini”, “butter”): only add words
@@ -208,23 +209,23 @@ for _de, _words, _mz, _extra in _en.ENTRIES:
         continue
     _base.update(w=_w, whole=True, en=True, **_extra)
     _base.pop("mz", None)
-    if _mz:
-        _base["mz"] = _mz
+    if _plural:
+        _base["mz"] = _plural
     K[_w[0]] = _base
 
 for _code, _items in _world.LANGUAGES.items():          # Spanish, French, Dutch, Italian
-    for _de, _words, _mz, _extra in _items:
+    for _de, _words, _plural, _extra in _items:
         _w = _words.split("|")
         if _w[0] in K:                 # same word as in another language (“tomate”, “pasta”): add words,
             K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]     # remember the plural per language
-            K[_w[0]].setdefault("spr", {})[_code] = (_w[0], _mz)
+            K[_w[0]].setdefault("spr", {})[_code] = (_w[0], _plural)
             continue
         _base = dict(K[_de])
         _base.update(w=_w, whole=True, sp=_code, **_extra)
         _base.pop("mz", None)
         _base.pop("spr", None)
-        if _mz:
-            _base["mz"] = _mz
+        if _plural:
+            _base["mz"] = _plural
         K[_w[0]] = _base
 
 UNITS = [
@@ -274,8 +275,8 @@ def _number(t):
     return float(t)
 
 
-_PATTERN = {}
-WORD_TO_KEY = {}
+_PATTERN: dict[str, list[tuple[int, str, str, re.Pattern[str], re.Pattern[str] | None]]] = {}
+WORD_TO_KEY: dict[str, str] = {}
 
 
 def _canon(key, w):
@@ -343,7 +344,7 @@ def is_heading(line):
 def groups_normal(items):
     """Lines like “Für die Soße:” / “Rösti:” (no number, colon at the end) and “## …” uniformly as a heading.
     Headings without a following ingredient are dropped."""
-    off = []
+    off: list[str] = []
     for z in items or []:
         t = re.sub(r"\s+", " ", str(z or "")).strip()
         if not t:
@@ -372,7 +373,7 @@ def lines_join(items):
     “Thai-Curry -Paste” -> “Thai-Curry-Paste”. A line is joined only if the line before has an amount and ends in an
     inflected adjective that is no ingredient, and the next line starts in lower case and holds a capitalized noun
     (German: “salt to taste” after “grains of paradise” stays apart). Saved recipes are not touched."""
-    out = []
+    out: list[str] = []
     for z in items or []:
         t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)).strip())
         m = _OPEN_END.match(out[-1]) if out else None
@@ -433,7 +434,7 @@ _VARIETY = ("chili", "curry", "kräuter", "knoblauch", "ziegen", "schafs", "büf
           "jalapeño", "jalapeno", "salsa", "pesto", "spinat", "gemüse", "veggie", "vegane", "veganer", "vegetarische")
 
 
-VARIETY_BASE = {}      # “chili bohnen” -> “bohnen”: section of the base ingredient (canned goods), but its own product
+VARIETY_BASE: dict[str, str] = {}      # “chili bohnen” -> “bohnen”: section of the base ingredient (canned goods), but its own product
 
 
 def _variety_before(text, word):
@@ -560,9 +561,9 @@ def split(line):
         s = previous          # "gehackte Tomaten" is an ingredient of its own
     parts = [s]
     if re.search(r"\s(?:und|and|&|" + _world.AND + r")\s", s, re.I):
-        t = [x.strip() for x in re.split(r"\s+(?:und|and|&|" + _world.AND + r")\s+", s, flags=re.I)]
-        if len(t) > 1 and all(catalog_search(x) for x in t):
-            parts = t
+        both = [x.strip() for x in re.split(r"\s+(?:und|and|&|" + _world.AND + r")\s+", s, flags=re.I)]
+        if len(both) > 1 and all(catalog_search(x) for x in both):
+            parts = both
     res = []
     for t in parts:
         tr = catalog_hits(t)
@@ -731,7 +732,7 @@ def _number_text(x):
 
 def summarize(ingredients):
     """List of split ingredients -> list {name, display, text}. Adds up equal ingredients."""
-    groups = {}
+    groups: dict[str, dict[str, Any]] = {}
     for z in ingredients:
         g = groups.setdefault(z["name"], {"display": z["display"], "sums": {}, "without": False, "raw": [], "mz": None, "recipes": []})
         if z.get("recipe") and z["recipe"] not in g["recipes"]:
@@ -875,20 +876,20 @@ def split_long(t):
     The one place for this: every recipe is shown with it (view_steps) – the stored steps stay as they are."""
     if len(t) <= STEP_LONG:
         return [t]
-    pieces = []          # split after . ! ? – a sentence starts with a capital, a digit or a quote, else it goes on
+    pieces: list[list[str]] = []          # split after . ! ? – a sentence starts with a capital, a digit or a quote, else it goes on
     for x in re.split(r"(?<=[.!?])\s+", _TWO_LETTERS.sub(r"\1." + _JOIN + r"\2.", t)):
         if pieces and not _SENTENCE_START.match(x):
             pieces[-1].append(x)
         else:
             pieces.append([x])
-    groups = []
+    groups: list[list[str]] = []
     for x in (" ".join(p) for p in pieces):
         if groups and _ABBREVIATION.search(groups[-1][-1]):
             groups[-1].append(x)              # “ca. 5 Minuten”, “z. B. Rote Bete” is no sentence end
         else:
             groups.append([x])
     sentences = [" ".join(g) for g in groups]   # joined once: no growing sentence rescanned per fragment
-    parts = []
+    parts: list[str] = []
     for x in sentences:
         if parts and len(parts[-1]) + 1 + len(x) <= STEP_PART:
             parts[-1] += " " + x
@@ -915,7 +916,7 @@ def step_mapping(ingredients_list, steps):
     same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”)."""
     words_per = []
     for z in ingredients_list:
-        terms = set()
+        terms: set[str] = set()
         if is_heading(z):
             words_per.append(terms)
             continue
@@ -945,7 +946,8 @@ def step_mapping(ingredients_list, steps):
         return w[:5] == z[:5] or z.startswith(w) or (len(z) >= 5 and w.startswith(z))
 
     # index instead of “every word with every word”: the same word or the same 4-letter beginning are the only candidates
-    exact, begin = {}, {}
+    exact: dict[str, set[int]] = {}
+    begin: dict[str, dict[str, set[int]]] = {}
     for i, ws in enumerate(words_per):
         for z in ws:
             exact.setdefault(z, set()).add(i)

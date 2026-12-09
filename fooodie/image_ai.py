@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import TypedDict
 
 import ha
 from i18n import _
@@ -27,7 +28,14 @@ import runtime
 
 PRO_DAY = 40                  # at most this many pictures per day
 _lock = threading.Lock()
-_counter = {"day": "", "n": 0}
+
+
+class _Counter(TypedDict):
+    day: str
+    n: int
+
+
+_counter: _Counter = {"day": "", "n": 0}
 _AMOUNT = re.compile(r"^[\d\s.,/½¼¾⅓⅔-]*(?:(?:g|kg|mg|ml|cl|dl|l|el|tl|msp|stk|stück|prise[n]?|dose[n]?|bund|pck|package(?:en)?|"
                     r"becher|zehe[n]?|scheibe[n]?|handvoll|tasse[n]?|glas|gläser|würfel)\.?\s+)?", re.I)
 
@@ -85,8 +93,8 @@ def _about_ha(text):
         raise Error(_("Image AI in Home Assistant returned no image"))
     base = ha.URL[:-4] if ha.URL.endswith("/api") else ha.URL
     req = urllib.request.Request(url if url.startswith("http") else base + url, headers={"Authorization": "Bearer " + ha.token()})
-    with urllib.request.urlopen(req, timeout=60) as x:
-        return x.read(15 * 1024 * 1024)
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read(15 * 1024 * 1024)
 
 
 def _pollinations(text):
@@ -155,7 +163,7 @@ def generate(r):
     today = time.strftime("%Y-%m-%d")
     with _lock:
         if _counter["day"] != today:
-            _counter.update(day=today, n=0)
+            _counter.update({"day": today, "n": 0})
         if _counter["n"] >= PRO_DAY:
             raise Error(_("Enough AI images for today (%d). Try again tomorrow.") % PRO_DAY)
         _counter["n"] += 1
