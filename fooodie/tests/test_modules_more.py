@@ -566,7 +566,8 @@ class Mealie(unittest.TestCase):
 
             image = mock.Mock(side_effect=OSError("picture not reachable"))
         mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
-        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save,              mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save, \
+             mock.patch("sys.stderr", new_callable=io.StringIO) as log:
             mealie._expiry(Source(), A)
         save.assert_not_called()
         self.assertIn("picture not reachable", log.getvalue())      # keep_going: in the log, the recipe still comes along
