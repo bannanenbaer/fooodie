@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.4 – duidelijkere foutafhandeling
+- Werk op de achtergrond (imports, afbeeldingen, plannen, herinneringen, spraakassistent) schrijft nu elke onverwachte fout met details naar het logboek in plaats van hem stil te negeren, en blijft draaien.
+- Foutmeldingen houden hun reden (bijv. „Mealie kon niet worden gelezen: 401 Unauthorized”, „Tv kon niet worden gestart: …”).
+- In de Home Assistant-integratie worden fouten van Home Assistant-diensten als zodanig herkend: de AI-terugval, de keuzes in de instellingen en de Mealie-controle gaan door zoals in de app.
+
 ## 0.9.2.3 – geen FAQ in de stappen
 - Geïmporteerde recepten nemen de vragen en antwoorden van een pagina niet meer als stappen over (‘Waarom heet het …?’, ‘Hoe lang blijft het goed?’). Eerder opgeslagen recepten houden hun stappen; verwijder zulke stappen met ✏️ Bewerken.
 
