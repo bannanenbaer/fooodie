@@ -9,6 +9,9 @@ name: Publish integration
 # the same version as a real release and attaches the signed fooodie.zip of this release.
 #
 # Called by "Sign release" after the signature (workflow_call), or by hand for a published release (workflow_dispatch).
+# The run builds the commit it runs on and nothing else: a release event runs on the release's tag; by hand, choose the
+# tag under "Use workflow from" (a release that contains this workflow) and give the same tag. The resolve job checks that
+# this commit is the commit of that tag of a published release.
 # Three jobs keep the token away from any code: "resolve" only asks the GitHub API, "build" runs the repository's code
 # without any secret, and "publish" holds the token but runs no code of the repository – it only copies the built files.
 #
@@ -69,6 +72,8 @@ jobs:
             sha=$(gh api "repos/$REPO/git/tags/$sha" --jq '.object.sha')
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit for $RELEASE_TAG"; exit 1; }
+          # the build job checks out the commit of this run (github.sha) – it must be the tag's commit
+          [[ "$sha" == "$GITHUB_SHA" ]] || { echo "::error::This run is on $GITHUB_SHA, the tag $RELEASE_TAG is $sha – start the workflow from the tag $RELEASE_TAG (Use workflow from → Tags)"; exit 1; }
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$RELEASE_TAG = $sha"
@@ -78,13 +83,12 @@ jobs:
     needs: resolve
     runs-on: ubuntu-latest
     permissions:
-      contents: read      # check out the tag's commit, download the release assets
+      contents: read      # check out the run's commit, download the release assets
     env:
       RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1      # the run's own commit = the tag's (resolve)
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

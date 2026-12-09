@@ -114,10 +114,11 @@ jobs:
           gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip* --repo "${{ github.repository }}" --clobber
 
   # The integration's own repository (bannanenbaer/fooodie-integration): published right after the signature, from the
-  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped.
+  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped; so is signing an old
+  # release by hand from another branch (the integration is built from the commit this run is on – start it from the tag).
   integration:
     needs: sign
-    if: needs.sign.outputs.integration == 'true'
+    if: needs.sign.outputs.integration == 'true' && (github.event_name == 'release' || github.ref == format('refs/tags/{0}', inputs.tag))
     permissions:
       contents: read      # the called workflow reads the release and checks out the tag's commit
     uses: ./.github/workflows/integration-publish.yml
