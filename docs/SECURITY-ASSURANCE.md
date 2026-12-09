@@ -18,13 +18,13 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 
 | Threat | Where | Countermeasure |
 | --- | --- | --- |
-| Unauthenticated use of the API | direct port 8098 | Port disabled by default; writing requires an API key; keys stored as Argon2id hashes (64 MiB, 3 passes, random salt per key, app-wide pepper as secret). |
+| Unauthenticated use of the API | direct port 8098 | Port disabled by default; writing requires an API key; keys stored as Argon2id hashes (64 MiB, 3 passes, random salt per key, app-wide pepper as secret), PBKDF2-SHA256 with 600 000 iterations where Argon2id is missing. |
 | A family member changes settings | Ingress | Settings only for HA administrators, checked with Home Assistant for the logged-in user. |
 | Forged voice requests | Assist | Fooodie looks the run of its own automation up in Home Assistant and answers only real runs; satellites never vote. |
 | Malicious recipe page (exploit, huge data) | import browser | Chromium runs as `pwuser` without root, under its own AppArmor child profile without access to `/data` or `/share`; page size and picture size are limited (decompression bomb limit); structured data that cannot be read is skipped (fuzz-tested). |
 | Server-side request forgery to the home network | import, pictures, AI | [`net.py`](../fooodie/net.py) refuses local-network addresses (HA, Supervisor, other apps, private ranges) for every fetch made for content. |
 | Stored cross-site scripting | sidebar, card | Text is HTML-escaped before display; HTML from imported pages is stripped (`_text`). |
-| Theft of a backup | `/data` | Allergies encrypted with AES-256-GCM-SIV (person and kind as associated data); keys only as hashes; settings file readable by root only. |
+| Theft of a backup | `/data` | Allergies encrypted with AES-256-GCM-SIV, or AES-256-GCM where OpenSSL has no GCM-SIV (person and kind as associated data); keys only as hashes; settings file readable by root only. |
 | Compromised dependency or build | supply chain | Actions pinned to commit hashes, base image to its digest, Python packages with `--require-hashes`; Dependabot, Scorecard and CodeQL watch them; images signed with Cosign. |
 | Leaked secrets in the repository | GitHub | Secret scanning with push protection; workflows use read-only tokens unless they need more. |
 

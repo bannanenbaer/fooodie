@@ -3,8 +3,8 @@
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
 ## 0.9.2.9 – stronger encryption
-- Allergies and preferences are now encrypted with AES-256-GCM-SIV and bound to the person they belong to. Existing entries are converted once at the start; the old key is kept as `preferences.key.old`.
-- API and device keys are now stored as Argon2id hashes (64 MiB, random salt per key) instead of PBKDF2. Existing keys keep working and are converted at their next use – nothing has to be created again.
+- Allergies and preferences are now encrypted with AES-256-GCM-SIV (AES-256-GCM where the system has no GCM-SIV) and bound to the person they belong to. Existing entries are converted once at the start; the old key is kept as `preferences.key.old`.
+- API and device keys are now stored as Argon2id hashes (64 MiB, random salt per key; PBKDF2 with 600 000 iterations where the system has no Argon2id) instead of PBKDF2 with 200 000. Existing keys keep working and are converted at their next use – nothing has to be created again.
 
 ## 0.9.2.8 – Home Assistant theme in the sidebar
 - The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.

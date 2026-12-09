@@ -3,8 +3,8 @@
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
 ## 0.9.2.9 – stärkere Verschlüsselung
-- Allergien und Vorlieben werden jetzt mit AES-256-GCM-SIV verschlüsselt und an die Person gebunden, der sie gehören. Bestehende Einträge werden beim Start einmal umgestellt; der alte Schlüssel bleibt als `preferences.key.old` erhalten.
-- API- und Geräteschlüssel werden jetzt als Argon2id-Hashes (64 MiB, eigenes Salz pro Schlüssel) statt PBKDF2 gespeichert. Bestehende Schlüssel funktionieren weiter und werden bei der nächsten Nutzung umgestellt – nichts muss neu angelegt werden.
+- Allergien und Vorlieben werden jetzt mit AES-256-GCM-SIV verschlüsselt (AES-256-GCM, wo das System kein GCM-SIV kann) und an die Person gebunden, der sie gehören. Bestehende Einträge werden beim Start einmal umgestellt; der alte Schlüssel bleibt als `preferences.key.old` erhalten.
+- API- und Geräteschlüssel werden jetzt als Argon2id-Hashes (64 MiB, eigenes Salz pro Schlüssel; PBKDF2 mit 600 000 Durchläufen, wo das System kein Argon2id kann) statt PBKDF2 mit 200 000 gespeichert. Bestehende Schlüssel funktionieren weiter und werden bei der nächsten Nutzung umgestellt – nichts muss neu angelegt werden.
 
 ## 0.9.2.8 – Home-Assistant-Theme in der Seitenleiste
 - Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.

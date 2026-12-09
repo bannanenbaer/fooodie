@@ -257,10 +257,12 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   reading family data requires an API key or a confirmed device.
 - Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
 - Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
-- API and device keys are stored only as Argon2id hashes (64 MiB, random salt per key) with an app-wide pepper
-  (`/data/key_pepper`); older hashes are replaced at the next use. Since 0.8.0 API keys
+- API and device keys are stored only as hashes with an app-wide pepper (`/data/key_pepper`): Argon2id (64 MiB, random
+  salt per key), or PBKDF2-SHA256 with 600 000 iterations where the system has no Argon2id; PBKDF2 hashes of older
+  versions are replaced at their next use. Since 0.8.0 API keys
   created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
-- Allergies and preferences are encrypted with AES-256-GCM-SIV, bound to the person; the key stays in the app's `/data`.
+- Allergies and preferences are encrypted with AES-256-GCM-SIV (AES-256-GCM where the system has no GCM-SIV), bound to the
+  person; the key stays in the app's `/data`.
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 

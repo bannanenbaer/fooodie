@@ -3,8 +3,8 @@
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
 ## 0.9.2.9 – sterkere versleuteling
-- Allergieën en voorkeuren worden nu versleuteld met AES-256-GCM-SIV en gebonden aan de persoon van wie ze zijn. Bestaande items worden bij het starten één keer omgezet; de oude sleutel blijft bewaard als `preferences.key.old`.
-- API- en apparaatsleutels worden nu opgeslagen als Argon2id-hashes (64 MiB, willekeurige salt per sleutel) in plaats van PBKDF2. Bestaande sleutels blijven werken en worden bij het volgende gebruik omgezet – er hoeft niets opnieuw te worden aangemaakt.
+- Allergieën en voorkeuren worden nu versleuteld met AES-256-GCM-SIV (AES-256-GCM waar het systeem geen GCM-SIV biedt) en gebonden aan de persoon van wie ze zijn. Bestaande items worden bij het starten één keer omgezet; de oude sleutel blijft bewaard als `preferences.key.old`.
+- API- en apparaatsleutels worden nu opgeslagen als Argon2id-hashes (64 MiB, willekeurige salt per sleutel; PBKDF2 met 600 000 iteraties waar het systeem geen Argon2id biedt) in plaats van PBKDF2 met 200 000. Bestaande sleutels blijven werken en worden bij het volgende gebruik omgezet – er hoeft niets opnieuw te worden aangemaakt.
 
 ## 0.9.2.8 – Home Assistant-thema in de zijbalk
 - De Fooodie-pagina in de zijbalk neemt nu je Home Assistant-thema over: kleuren, accentkleur, lettertype, hoeken en schaduwen van kaarten. Een ander thema of licht/donker in Home Assistant werkt meteen, zonder herladen.
