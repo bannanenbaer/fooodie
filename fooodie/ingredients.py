@@ -353,7 +353,7 @@ def groups_normal(items):
             t = ABOUT + t.lstrip("# ").rstrip(":").strip()
         elif re.match(r"^[^\d½¼¾⅓⅔⅛]{2,50}:$", t) and len(t.split()) <= 6:
             t = ABOUT + t[:-1].strip()
-        if t == ABOUT.strip():
+        if t.strip() == ABOUT.strip():         # a bare “#” line: no empty heading
             continue
         if is_heading(t) and off and is_heading(off[-1]):
             off[-1] = t
@@ -537,12 +537,10 @@ def split(line):
     m = _UNIT_RE.match(s)
     if m:
         word = m.group(1)
-        for pattern, uom, factor in UNITS:
-            if re.fullmatch(pattern, word, re.I):
-                unit = uom
-                if amount is not None:
-                    amount *= factor
-                break
+        # _UNIT_RE is made of the same patterns: one of them always fits
+        unit, factor = next((uom, factor) for pattern, uom, factor in UNITS if re.fullmatch(pattern, word, re.I))
+        if amount is not None:
+            amount *= factor
         s = s[m.end():].lstrip(". ")
     if unit in ("g", "ml"):           # “400 g can chopped tomatoes”, “1 x 400g tin …”
         s = re.sub(r"^(?:cans?|tins?|jars?|packs?|packets?|bags?|tubs?|cartons?)\s+", "", s, flags=re.I)
@@ -941,8 +939,6 @@ def step_mapping(ingredients_list, steps):
     def fits(w, z):
         if w == z:
             return True
-        if len(w) < 4 or len(z) < 4:
-            return False
         return w[:5] == z[:5] or z.startswith(w) or (len(z) >= 5 and w.startswith(z))
 
     # index instead of “every word with every word”: the same word or the same 4-letter beginning are the only candidates

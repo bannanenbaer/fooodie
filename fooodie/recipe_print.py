@@ -78,7 +78,7 @@ def scale(line, f):
         fresh = m.group(1) + _format(_value(m.group(2)) * f)
         if m.group(3):
             fresh += "–" + _format(_value(m.group(3)) * f)
-    except (ValueError, ZeroDivisionError):
+    except (ValueError, ZeroDivisionError, OverflowError):     # e.g. an absurdly long number
         return line
     return fresh + line[m.end():]
 
@@ -396,6 +396,7 @@ def pages(s, dpi=150):
             pic = ImageOps.fit(pic, box)
             if y + box[1] > p.bottom:
                 page, y = page + 1, p.top
+            p.draw(page)
             p.list[page][0].paste(pic, (p.left, y + p.px(4)))
             y += box[1] + p.px(14)
     gap = p.px(14)
