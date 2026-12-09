@@ -6,8 +6,12 @@
 # Both statuses can fail (no "informational") and are required checks for main:
 # project (codecov/project): the whole coverage never below 95 %.
 # patch (codecov/patch): every changed line of a pull request is covered by tests.
+# Statuses come right after the single upload from tests-and-languages instead of waiting for every other check
+# (CodeRabbit, image builds, ...); tests-and-languages is itself a required check, so nothing gets merged untested.
 codecov:
-  require_ci_to_pass: true
+  require_ci_to_pass: false
+  notify:
+    wait_for_ci: false
 
 coverage:
   precision: 1
