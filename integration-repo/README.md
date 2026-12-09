@@ -2,6 +2,12 @@
 
 <h1 align="center">Fooodie – Home Assistant integration</h1>
 
+> [!IMPORTANT]
+> **This repository is a mirror.** It is generated automatically from
+> [bannanenbaer/fooodie](https://github.com/bannanenbaer/fooodie) with every release – nothing is edited here, and
+> changes made here would be overwritten. Please open **issues** and **pull requests** in the main repository:
+> [issues](https://github.com/bannanenbaer/fooodie/issues) · [pull requests](https://github.com/bannanenbaer/fooodie/pulls).
+
 <p align="center">
   Plan the family's meals together – import recipes, plan the week, let everyone vote,<br>
   cook step by step and fill the shopping list, all inside Home Assistant.
@@ -10,7 +16,7 @@
 This repository holds the **Fooodie integration for [HACS](https://hacs.xyz)** – for Home Assistant Container or Core
 (no apps there), or if you prefer an integration to the app. It is published automatically with every Fooodie release
 from the main repository **[bannanenbaer/fooodie](https://github.com/bannanenbaer/fooodie)**, where the code is
-developed, tested and documented. Please do not send pull requests here – they belong in the main repository.
+developed, tested and documented.
 
 ## Installation
 [![Open Fooodie in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie-integration&category=integration)
