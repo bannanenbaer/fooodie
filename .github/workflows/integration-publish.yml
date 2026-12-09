@@ -53,6 +53,7 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
     steps:
       - name: Tag of a published release -> commit
         id: release
@@ -63,7 +64,8 @@ jobs:
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || { echo "::error::Not a release tag: $RELEASE_TAG"; exit 1; }
           # the tag must belong to a published release (not a draft) of this repository
-          state=$(gh api "repos/$REPO/releases/tags/$RELEASE_TAG" --jq 'if .draft then "draft" else "published" end') \
+          read -r state prerelease < <(gh api "repos/$REPO/releases/tags/$RELEASE_TAG" \
+            --jq '(if .draft then "draft" else "published" end) + " " + (.prerelease | tostring)') \
             || { echo "::error::No release with the tag $RELEASE_TAG"; exit 1; }
           [[ "$state" == "published" ]] || { echo "::error::The release $RELEASE_TAG is still a draft"; exit 1; }
           # the commit of the tag (an annotated tag points to a tag object first)
@@ -76,6 +78,7 @@ jobs:
           [[ "$sha" == "$GITHUB_SHA" ]] || { echo "::error::This run is on $GITHUB_SHA, the tag $RELEASE_TAG is $sha – start the workflow from the tag $RELEASE_TAG (Use workflow from → Tags)"; exit 1; }
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"      # a pre-release stays a pre-release in the mirror (HACS)
           echo "$RELEASE_TAG = $sha"
 
   build:
@@ -97,12 +100,23 @@ jobs:
         run: |
           python tools/integration_build.py --check --tag "$RELEASE_TAG"      # manifest.json version = tag, hacs.json fits fooodie.zip
           python tools/integration_build.py --repo "$RUNNER_TEMP/publish/content"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Signed fooodie.zip of this release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           gh release download "$RELEASE_TAG" --repo "$REPO" --pattern 'fooodie.zip*' --dir "$RUNNER_TEMP/publish/assets"
+          cd "$RUNNER_TEMP/publish/assets"
+          for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+            [[ -f "$f" ]] || { echo "::error::The release $RELEASE_TAG has no $f"; exit 1; }
+          done
+          sha256sum --check --strict fooodie.zip.sha256
+          # signed by "Sign release" of this repository – the guarantee the mirror's README gives
+          cosign verify-blob --bundle fooodie.zip.sigstore.json \
+            --certificate-identity-regexp '^https://github\.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie.zip
+          cd "$GITHUB_WORKSPACE"
           # the asset HACS installs must be the integration of exactly this version
           version=$(unzip -p "$RUNNER_TEMP/publish/assets/fooodie.zip" manifest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
           [[ "v$version" == "$RELEASE_TAG" ]] || { echo "::error::fooodie.zip holds version $version, not $RELEASE_TAG"; exit 1; }
@@ -131,28 +145,58 @@ jobs:
       - name: Commit, tag and release
         env:
           GH_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
         run: |
+          content="$RUNNER_TEMP/publish/content"
+          assets=("$RUNNER_TEMP/publish/assets/fooodie.zip" "$RUNNER_TEMP/publish/assets/fooodie.zip.sha256" "$RUNNER_TEMP/publish/assets/fooodie.zip.sigstore.json")
+          # the built content must not reach into the clone's .git (e.g. a .git/config with a hook) – nor anywhere else
+          if [[ -n "$(find "$content" -name .git -print -quit)" || -n "$(find "$content" -type l -print -quit)" ]]; then
+            echo "::error::The built content contains a .git entry or a symbolic link"; exit 1
+          fi
+          [[ "$PRERELEASE" == "true" || "$PRERELEASE" == "false" ]] || { echo "::error::Unknown pre-release state"; exit 1; }
           gh auth setup-git                       # git uses the token through gh; it is never written into a URL or a file
           git clone -q "https://github.com/$TARGET.git" "$RUNNER_TEMP/target"
           cd "$RUNNER_TEMP/target"
           if ! git rev-parse -q --verify HEAD >/dev/null; then        # nothing checked out: an empty repository, or no default branch
             if git rev-parse -q --verify origin/main >/dev/null; then git checkout -q -B main origin/main; else git symbolic-ref HEAD refs/heads/main; fi
           fi
+          branch=$(git symbolic-ref --short HEAD)
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -a "$RUNNER_TEMP/publish/content/." .
+          cp -a "$content/." .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || git commit -q -m "release: Fooodie ${RELEASE_TAG#v} from bannanenbaer/fooodie@$(cat "$RUNNER_TEMP/publish/commit")"
-          git push -q origin "HEAD:refs/heads/$(git symbolic-ref --short HEAD)"
-          assets=("$RUNNER_TEMP"/publish/assets/fooodie.zip*)
+          # an older release (a retry or a backfill) gets its release, but never moves the branch back
+          newest=$(gh release list --repo "$TARGET" --exclude-drafts --limit 200 --json tagName --jq '.[].tagName' | sort -V | tail -1)
+          if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
+            move=false; latest=false
+          else
+            move=true; latest=true
+          fi
+          [[ "$PRERELEASE" == "false" ]] || latest=false             # a pre-release is never the "latest" release
+          # 1. the commit on a staging branch, so the release can point at it without moving the branch yet
+          staging="publish/$RELEASE_TAG"
+          git push -q origin --delete "$staging" 2>/dev/null || true
+          git push -q origin "HEAD:refs/heads/$staging"
+          # 2. the release with all its files – a new one as a draft first, nobody sees it before it is complete
           if gh release view "$RELEASE_TAG" --repo "$TARGET" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --clobber
           else
-            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --target "$(git rev-parse HEAD)" \
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --draft --target "$(git rev-parse HEAD)" \
               --title "Fooodie ${RELEASE_TAG#v}" \
               --notes "Fooodie ${RELEASE_TAG#v} as a Home Assistant integration. What's new: https://github.com/bannanenbaer/fooodie/releases/tag/${RELEASE_TAG}"
           fi
+          names=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+            [[ " $names " == *" $f "* ]] || { echo "::error::The release $RELEASE_TAG in $TARGET is missing $f"; exit 1; }
+          done
+          # 3. only now: the branch (unless it is an older version) and the published release with its pre-release state
+          if [[ "$move" == "true" ]]; then
+            git push -q origin "HEAD:refs/heads/$branch"
+          fi
+          gh release edit "$RELEASE_TAG" --repo "$TARGET" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
+          git push -q origin --delete "$staging"
           # a real release with the asset HACS downloads (hacs.json: zip_release, filename fooodie.zip)
           gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")' | grep -qx true \
             || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }
