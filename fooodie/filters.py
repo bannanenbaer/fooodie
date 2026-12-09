@@ -181,7 +181,7 @@ def _rule_fits(rule, r, today):
 def matching(recipes):
     """recipes: list from the recipe list (with meat, side, kind, effort, cost, stars, last_used) -> sets r["f"] = [filter ids]."""
     fs = rows()
-    tags = {}
+    tags: dict[int, set[int]] = {}
     for t in db.rows("SELECT recipe_id, filter_id FROM recipe_tags WHERE fits=1"):
         tags.setdefault(t["recipe_id"], set()).add(t["filter_id"])
     today = dt.date.today()
@@ -214,7 +214,10 @@ def ai_assign(f, rids):
     fits = set()
     for x in (answer or {}).get("fits") or []:
         try:
-            fits.add(int(x.get("id") if isinstance(x, dict) else x))
+            v = x.get("id") if isinstance(x, dict) else x
+            if v is None:
+                continue
+            fits.add(int(v))
         except (TypeError, ValueError):
             continue
     if not db.one("SELECT 1 FROM filter WHERE id=? AND rule IS NULL AND changed=?", f["id"], f["changed"]):

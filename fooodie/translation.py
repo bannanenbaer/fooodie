@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import time
+from typing import Any, TypedDict
 import runtime
 
 FOLDER = runtime.get("FOOODIE_LANGUAGES", "/data/languages")
@@ -50,8 +51,8 @@ def _same_markup(en, tr):
 
 
 _lock = threading.Lock()
-_state = {}            # code -> {running, done, total, error}
-_cache = {}            # code -> (mtime, dict)
+_state: dict[str, dict[str, Any]] = {}  # code -> {running, done, total, error}
+_cache: dict[str, tuple[float, dict[str, str]]] = {}  # code -> (mtime, dict)
 
 
 def valid(code):
@@ -135,7 +136,14 @@ def texts(code):
 
 
 CARD = runtime.get("FOOODIE_CARD", os.path.join(os.path.dirname(os.path.abspath(__file__)), "card.js"))
-_card = {"ts": None, "texts": set()}
+
+
+class _CardTexts(TypedDict):
+    ts: float | None
+    texts: set[str]
+
+
+_card: _CardTexts = {"ts": None, "texts": set()}
 
 
 def cards_texts(path=None):
@@ -156,7 +164,7 @@ def cards_texts(path=None):
     texts = {json.loads('"%s"' % k) for t in parts for k in pair.findall(t)}
     texts = {t for t in texts if t.strip()}
     if path == CARD:
-        _card.update(ts=ts, texts=texts)
+        _card.update({"ts": ts, "texts": texts})
     return texts
 
 
@@ -172,7 +180,7 @@ def sources(js_texts=None):
 
 def edge(en, t):
     """Spaces and line breaks at the beginning and end as in the original (texts are joined together)."""
-    return re.match(r"^\s*", en).group() + t.strip() + re.search(r"\s*$", en).group()
+    return en[:len(en) - len(en.lstrip())] + t.strip() + en[len(en.rstrip()):]
 
 
 def _fits(en, tr):

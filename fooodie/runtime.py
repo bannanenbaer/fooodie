@@ -52,7 +52,7 @@ def spawn(target, *args):
 class Outcome:
     """What keep_going() caught: error is None when the block ran through."""
 
-    error = None
+    error: Exception | None = None
 
 
 @contextlib.contextmanager

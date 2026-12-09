@@ -17,7 +17,7 @@ from i18n import _
 
 MAX_PRO_ROUND = 80
 KEEP_DAYS = 30            # a rewritten line is asked again after 30 days (F24: nothing stays wrong for ever)
-_cache = {}
+_cache: dict[tuple[str, str], str] = {}
 _SUSPICIOUS = re.compile(r'[{}"\[\]<>`]|:\s*\S|ignore|instruction|anweisung|prompt', re.I)
 
 

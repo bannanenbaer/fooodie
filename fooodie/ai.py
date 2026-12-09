@@ -8,6 +8,7 @@ import os
 import threading
 import time
 import urllib.request
+from typing import Any, Callable, TypedDict
 from i18n import _
 import runtime
 
@@ -117,7 +118,17 @@ def _ha_ai():
     return _env("AI_HA_ENTITY")
 GEMINI_GAP = 8            # seconds between two requests
 GEMINI_PRO_DAY = 120          # at most this many requests per day (from this app)
-_gemini = {"last_used": 0.0, "day": "", "count": 0, "pause_until": 0.0}
+
+
+class _GeminiUse(TypedDict):
+    last_used: float
+    day: str
+    count: int
+    pause_until: float
+    sequence: int
+
+
+_gemini: _GeminiUse = {"last_used": 0.0, "day": "", "count": 0, "pause_until": 0.0, "sequence": 0}
 _gemini_lock = threading.Lock()
 
 
@@ -125,7 +136,7 @@ def gemini_free():
     """May the app ask Gemini right now? (daily limit, pause after an error)"""
     today = time.strftime("%Y-%m-%d")
     if _gemini["day"] != today:
-        _gemini.update(day=today, count=0)
+        _gemini.update({"day": today, "count": 0})
     return time.time() >= _gemini["pause_until"] and _gemini["count"] < GEMINI_PRO_DAY
 
 
@@ -154,7 +165,7 @@ def ha_gemini_json(prompt):
             r = ha.call_service("ai_task", "generate_data", {"task_name": "fooodie", "entity_id": _ha_ai(),
                                                         "instructions": prompt}, answer=True)
         except ha.ERRORS as e:          # e.g. quota used up: an hour of rest
-            _gemini["sequence"] = _gemini.get("sequence", 0) + 1
+            _gemini["sequence"] += 1
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))
             _gemini["pause_until"] = time.time() + (65 if short else 3600)     # minute limit/overloaded: 1 minute, otherwise 1 hour
@@ -169,7 +180,7 @@ def question_json(prompt, images=None, urgent=False):
     urgent: someone is waiting for the result (e.g. shopping list) – then Gemini via HA first while the quota lasts,
     because Ollama on the NAS CPU can take minutes. Images only go to Ollama or our own key."""
     import providers
-    ways = [("%s" % x["kind"], (lambda p, images=None, x=x: providers.question(x, p, images))) for x in providers.items()]
+    ways: list[tuple[str, Callable[..., Any]]] = [("%s" % x["kind"], (lambda p, images=None, x=x: providers.question(x, p, images))) for x in providers.items()]
     if not images and _ha_ai():
         # AI from Home Assistant: first if someone is waiting (fast), otherwise after our own providers
         ways = ([("ha", ha_gemini_json)] + ways) if (urgent and gemini_free()) or not ways else (ways + [("ha", ha_gemini_json)])

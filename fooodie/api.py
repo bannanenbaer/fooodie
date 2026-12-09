@@ -22,6 +22,7 @@ import threading
 import time
 import traceback
 import urllib.parse
+from typing import Any, TypedDict
 
 import activities
 import ai
@@ -59,7 +60,7 @@ REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", 
                 "welcome", "news_seen")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 _FILL_LOCK = threading.Lock()
-_FILL_LAST = [0, None, None]           # time, request, answer of the last shopping list fill
+_FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
@@ -168,9 +169,9 @@ def _uploads_size():
             except OSError:
                 pass
     return n
-import_queue = queue.Queue()
-_import_language = {}           # import job id -> language of the request that started it
-_state = {}       # import job -> (percent, text) while it runs
+import_queue: queue.Queue[int] = queue.Queue()
+_import_language: dict[int, str] = {}           # import job id -> language of the request that started it
+_state: dict[int, tuple[int, str]] = {}       # import job -> (percent, text) while it runs
 
 
 def _items():
@@ -190,7 +191,7 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 
-_previews = {}       # job -> {progress, step, done, result, error} (in memory only, the last 20)
+_previews: dict[str, dict[str, Any]] = {}       # job -> {progress, step, done, result, error} (in memory only, the last 20)
 
 
 def preview_start(start, days, days_choice):
@@ -310,7 +311,7 @@ def barcode_name(ean, name):
 # The state lives in sensor.fooodie_round; the TV view (dashboard “Meals TV”, via Cast) reacts to it immediately.
 ROUND_SENSOR = "sensor.fooodie_round"
 TV_DASHBOARD, TV_VIEW = runtime.get("FOOODIE_TV_DASHBOARD", "meals-tv"), runtime.get("FOOODIE_TV_VIEW", "planning")
-_round = {"active": False, "start": None, "days": 7, "date": None, "recipe_id": None, "who": None, "state": 0}
+_round: dict[str, Any] = {"active": False, "start": None, "days": 7, "date": None, "recipe_id": None, "who": None, "state": 0}
 
 
 def round_send():
@@ -445,7 +446,7 @@ def import_trigger(url, who, auto=False, text=None, files=None):
 
 
 # Batch import (e.g. from the HA script “Import recipes”): several links, taken over directly, message at the end
-_batch = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
+_batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
 def batch_import(urls, who, report=True):
@@ -511,7 +512,7 @@ def _batch_check(jid):
 
 def _phones():
     """Setting “notify”: ["Alex Example=mobile_app_alex_phone", …] -> {name: [notify services]}"""
-    res = {}
+    res: dict[str, list[str]] = {}
     for entry in (runtime.get("FOOODIE_PHONES") or "").split(","):
         if "=" in entry:
             name, call_service = (x.strip() for x in entry.split("=", 1))
@@ -550,7 +551,12 @@ def _setup_done():
     return bool(db.one("SELECT 1 FROM recipes LIMIT 1") or runtime.get("FOOODIE_VOTERS"))
 
 
-_ha_language_cache = {"ts": 0, "value": None}
+class _HaLanguage(TypedDict):
+    ts: float
+    value: str | None
+
+
+_ha_language_cache: _HaLanguage = {"ts": 0, "value": None}
 
 
 def _ha_language():
@@ -581,7 +587,12 @@ def _print(address, title, items):
 
 
 # printers found by the last search (the address a person picks must be one of them) – searching takes a few seconds
-_FOUND = {"ts": 0.0, "printers": []}
+class _Printers(TypedDict):
+    ts: float
+    printers: list[dict[str, Any]]
+
+
+_FOUND: _Printers = {"ts": 0.0, "printers": []}
 _FIND_LOCK = threading.Lock()
 FIND_AGAIN = 60
 
@@ -626,7 +637,7 @@ def _recipe_document(rid, servings):
     if r.get("image") and os.path.exists(path):
         with open(path, "rb") as f:
             image = f.read()
-    step_images = []
+    step_images: list[bytes | None] = []
     for i, v in enumerate(r.get("step_images") or []):
         sp = _image_path(rid, False, i) if v else None
         if sp and os.path.exists(sp):
@@ -886,8 +897,14 @@ def import_run(jid):
     i18n.apply(_import_language.pop(jid, None))      # None (e.g. after a restart) = app option
     db.run("UPDATE imports SET status='running' WHERE id=?", jid)
     _state[jid] = (2, _('Starting …'))
-    recipe_import.report = lambda percent, text, jid=jid: _state.__setitem__(jid, (percent, text))
-    ai.on__wait = lambda jid=jid: _state.__setitem__(jid, (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …')))
+
+    def progress(percent, text):
+        _state[jid] = (percent, text)
+
+    def waiting():
+        _state[jid] = (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …'))
+    recipe_import.report = progress
+    ai.on__wait = waiting
     error = _('Error')
     with runtime.keep_going() as outcome:      # something unforeseen: in the log with its traceback
         try:
@@ -957,7 +974,8 @@ def recipe_short(r):
     return {k: r[k] for k in ("id", "title", "source", "image", "servings", "minutes", "status", "hint") if k in r}
 
 
-_filter_cache = {}       # recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
+# recipe_id -> (ingredients JSON, features) – classifying takes time and only changes with the ingredients
+_filter_cache: dict[int, tuple[tuple[object, ...], dict[str, Any]]] = {}
 
 
 def _filter_features(r):

@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.5 – typecontrole
+- Voor ontwikkelaars: de code wordt nu met mypy gecontroleerd in de CI en vóór elke commit (prek); een paar gevonden ongerijmdheden zijn verholpen. In het gebruik verandert er niets.
+
 ## 0.9.2.4 – duidelijkere foutafhandeling
 - Werk op de achtergrond (imports, afbeeldingen, plannen, herinneringen, spraakassistent) schrijft nu elke onverwachte fout met details naar het logboek in plaats van hem stil te negeren, en blijft draaien.
 - Foutmeldingen houden hun reden (bijv. „Mealie kon niet worden gelezen: 401 Unauthorized”, „Tv kon niet worden gestart: …”).

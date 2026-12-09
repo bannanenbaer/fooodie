@@ -14,6 +14,7 @@ import secrets
 import tempfile
 import threading
 import time
+import typing
 import urllib.parse
 
 import ai
@@ -274,10 +275,10 @@ _TELLS = re.compile(r"ursprünglich|stammt|einfachheit|geschmackserlebnis|nächs
 
 def steps_clean(steps):
     """Remove ads, FAQ, links and shop text from steps read from the page."""
-    number = {}
+    number: dict[str, int] = {}
     for x in steps:
         number[x] = number.get(x, 0) + 1
-    res = []
+    res: list[str] = []
     for x in steps:
         t = re.sub(r"^\s*(schritt|step)\s*\d+\s*[:.)-]\s*", "", x, flags=re.I).strip()
         if _STOP.search(t):
@@ -505,7 +506,7 @@ def step_images_save(rid, images):
     """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
     from PIL import ImageOps
     v = int(time.time()) % 100000
-    res = []
+    res: list[int | None] = []
     for i, data in enumerate(images or []):
         if not data:
             res.append(None)
@@ -535,7 +536,7 @@ def step_images_by_page(url, steps, main_image_present=False):
     return s.get("step_images") or [None] * len(steps)
 
 
-_BROWSER_INFO = []
+_BROWSER_INFO: list[int] = []
 
 
 def _awake(route):
@@ -620,10 +621,13 @@ def page_load(url, steps=None, still=False, only_page=False):
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True)
-        off, error_text = [], []
+        # all three are pipes, so always set
+        stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
+        off: list[str] = []
+        error_text: list[str] = []
 
         def progress():
-            for z in p.stderr:
+            for z in stderr:
                 if not z.startswith("#"):
                     error_text.append(z.rstrip())
                     del error_text[:-40]
@@ -638,12 +642,12 @@ def page_load(url, steps=None, still=False, only_page=False):
                         pass
 
         def result():
-            off.append(p.stdout.read(80 * 1024 * 1024))
+            off.append(stdout.read(80 * 1024 * 1024))
         fs = [threading.Thread(target=progress, daemon=True), threading.Thread(target=result, daemon=True)]
         for f in fs:
             f.start()
-        p.stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
-        p.stdin.close()
+        stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
+        stdin.close()
         try:
             p.wait(timeout=300)
         except subprocess.TimeoutExpired:
@@ -781,7 +785,8 @@ def _ascii_lower(s):
 def tag_blocks(page, name, limit=50):
     """[(opening tag, content)] of <name …>…</name> – a linear scan, also on broken pages (a lazy regex like
     <script…>(.*?)</script> needs quadratic time on many unclosed tags)."""
-    low, res, pos, close = _ascii_lower(page), [], 0, "</" + name
+    res: list[tuple[str, str]] = []
+    low, pos, close = _ascii_lower(page), 0, "</" + name
     opening = re.compile(r"<%s\b[^<>]*>" % name, re.I)
     while len(res) < limit:
         m = opening.search(page, pos)
@@ -1046,7 +1051,7 @@ def ocr_correction(z):
 def off_files(paths, url=None):
     """Like _from_files – afterwards no temporary files stay in /tmp."""
     import shutil
-    away = []
+    away: list[str] = []
     try:
         return _off_files(paths, url, away)
     finally:
@@ -1063,7 +1068,10 @@ def off_files(paths, url=None):
 def _off_files(paths, url, away):
     """Photos (cookbook) and/or PDFs -> recipe. First text recognition + AI, then the image model as a second try."""
     import read
-    texts, images, photo, pdf_photo = [], [], None, None
+    texts: list[str] = []
+    images: list[str] = []
+    photo: str | None = None
+    pdf_photo: str | None = None
     for i, p in enumerate(paths):
         step = _('page %d of %d') % (i + 1, len(paths)) if len(paths) > 1 else _('running')
         report(5 + int(40 * i / max(1, len(paths))), _('Text recognition %s …') % step)
@@ -1094,8 +1102,9 @@ def _off_files(paths, url, away):
     r["source"] = url
     r["hint"] = hint
     r["image"] = None
-    if photo or pdf_photo:
-        r["image"] = open(photo or pdf_photo, "rb").read()
+    first = photo or pdf_photo
+    if first:
+        r["image"] = open(first, "rb").read()
     elif images:
         r["image"] = open(images[0], "rb").read()
     return r

@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.5 – Typprüfung
+- Für Entwickler: Der Code wird jetzt in der CI und vor jedem Commit (prek) mit mypy geprüft; ein paar dabei gefundene Ungereimtheiten sind behoben. In der Nutzung ändert sich nichts.
+
 ## 0.9.2.4 – klarere Fehlerbehandlung
 - Arbeit im Hintergrund (Importe, Bilder, Pläne, Erinnerungen, Sprachassistent) schreibt jeden unerwarteten Fehler jetzt mit Details ins Log, statt ihn still zu verwerfen, und läuft weiter.
 - Fehlermeldungen behalten ihren Grund (z. B. „Mealie ließ sich nicht lesen: 401 Unauthorized“, „Fernseher ließ sich nicht starten: …“).

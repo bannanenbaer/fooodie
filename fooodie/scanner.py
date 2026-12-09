@@ -24,7 +24,7 @@ from i18n import _
 
 LOCK_S = 10
 UNKNOWN = 'Unknown item (EAN %s)'
-_last_used = {}
+_last_used: dict[str, float] = {}
 _lock = threading.Lock()
 
 
