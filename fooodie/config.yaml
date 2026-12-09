@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 name: Fooodie
-version: "0.9.2.8"
+version: "0.9.2.9"
 slug: fooodie
 description: Meal plan with family voting, recipe import, cooking mode and shopping list
 url: https://github.com/bannanenbaer/fooodie

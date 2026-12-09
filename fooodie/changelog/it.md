@@ -2,6 +2,15 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.9 – segnalazioni delle revisioni corrette
+- Lista della spesa (integrazione Einkaufsliste): rinominando una voce viene aggiunto prima il nuovo nome; se non riesce, la voce vecchia resta invece di sparire. Le voci con trattino come «Coca-Cola» vengono di nuovo spuntate.
+- Stampante: la stampante scelta resta dopo un riavvio dell'app. Un indirizzo con `ipps://` ora viene rifiutato con un messaggio chiaro invece di stampare senza crittografia: usa `ipp://` o solo l'indirizzo.
+- Importazione: le sezioni di domande e risposte vengono omesse anche nelle ricette in francese, spagnolo, italiano e olandese, e con titoli come «FAQ sulla ricetta».
+- Scheda della dashboard: il benvenuto che chiede le allergie compare anche se hai indicato solo cose che non ti piacciono, e non copre mai il voto a scorrimento, la modalità cucina o un'altra finestra aperta. Se un `rest_command` ha perso l'intestazione della chiave (ad es. tornando a un YAML vecchio), la scheda riprova con la chiave come prima invece di mostrare un errore.
+- Sicurezza: una chiave di dispositivo non usata per 90 giorni viene rifiutata su ogni via, non solo dalla scheda. Un dispositivo che si conferma di nuovo mantiene la chiave vecchia finché quella nuova non è salvata.
+- Integrazione di Home Assistant: un solo caricamento grande per persona alla volta, finché non è elaborato del tutto.
+- Per sviluppatori: i file della versione vengono allegati prima degli SBOM delle immagini, il controllo dell'immagine si ferma in caso di errori del registro invece di indovinare, una firma manuale deve partire dal tag della versione; CONTRIBUTING e SECURITY precisati.
+
 ## 0.9.2.8 – tema di Home Assistant nella barra laterale
 - La pagina di Fooodie nella barra laterale ora adotta il tuo tema di Home Assistant: colori, colore d’accento, carattere, angoli e ombre delle schede. Cambiare tema o modalità chiara/scura in Home Assistant ha effetto subito, senza ricaricare.
 - Nuova impostazione in ❓ Aiuto → Aspetto: «Usa il tema di Home Assistant» (predefinito) o «Quello di Fooodie». Viene ricordata per persona, come la lingua. L’aspetto di Fooodie segue la modalità chiara/scura del dispositivo.

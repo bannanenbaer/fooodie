@@ -2,6 +2,15 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.9 – avisos de las revisiones corregidos
+- Lista de la compra (integración Einkaufsliste): al renombrar una entrada se añade primero el nombre nuevo; si eso falla, la entrada antigua se queda en vez de desaparecer. Las entradas con guion como «Coca-Cola» vuelven a marcarse como hechas.
+- Impresora: la impresora elegida se conserva tras reiniciar la app. Una dirección con `ipps://` ahora se rechaza con un mensaje claro en vez de imprimir sin cifrar; usa `ipp://` o solo la dirección.
+- Importación: las secciones de preguntas y respuestas también se omiten en recetas en francés, español, italiano y neerlandés, y con títulos como «Preguntas frecuentes sobre la receta».
+- Tarjeta del panel: la bienvenida que pregunta por alergias también aparece si solo has indicado cosas que no te gustan, y nunca tapa la votación deslizando, el modo cocina u otra ventana abierta. Si un `rest_command` perdió la cabecera de la clave (p. ej. al volver a un YAML antiguo), la tarjeta lo intenta de nuevo con la clave como antes en vez de mostrar un error.
+- Seguridad: una clave de dispositivo sin usar durante 90 días se rechaza por cualquier vía, no solo desde la tarjeta. Un dispositivo que se confirma de nuevo conserva su clave antigua hasta que la nueva está guardada.
+- Integración de Home Assistant: una subida grande por persona a la vez, hasta que se ha procesado del todo.
+- Para desarrolladores: los archivos de la versión se adjuntan antes de los SBOM de las imágenes, la comprobación de la imagen se detiene ante errores del registro en vez de suponer, una firma manual debe iniciarse desde la etiqueta de la versión; CONTRIBUTING y SECURITY aclarados.
+
 ## 0.9.2.8 – tema de Home Assistant en la barra lateral
 - La página de Fooodie en la barra lateral ahora adopta tu tema de Home Assistant: colores, color de acento, fuente, esquinas y sombras de las tarjetas. Cambiar el tema o el modo claro/oscuro en Home Assistant se aplica al instante, sin recargar.
 - Nuevo ajuste en ❓ Ayuda → Diseño: «Usar el tema de Home Assistant» (predeterminado) o «El propio de Fooodie». Se recuerda por persona, como el idioma. El diseño propio de Fooodie sigue el modo claro/oscuro del dispositivo.

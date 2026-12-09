@@ -2,6 +2,15 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.9 – review findings fixed
+- Shopping list (Einkaufsliste integration): renaming an entry adds the new name first – if that fails, the old entry stays instead of disappearing. Entries with a hyphen such as “Coca-Cola” are ticked off again.
+- Printer: the chosen printer is kept after a restart of the app. An address with `ipps://` is now refused with a clear message instead of being printed to unencrypted – use `ipp://` or just the address.
+- Import: questions-and-answers sections are also left out in French, Spanish, Italian and Dutch recipes, and with headings like “FAQ about the recipe”.
+- Dashboard card: the welcome that asks for allergies also appears if you only entered things you don't like, and never covers the swipe vote, cooking mode or another open window. If a `rest_command` lost the key header (e.g. after going back to an older YAML), the card tries again with the key as before instead of showing an error.
+- Security: a device key unused for 90 days is refused on every way it can be sent, not only by the card. A device that confirms again keeps its old key until the new one is stored.
+- Home Assistant integration: one large upload per person at a time, until it is fully processed.
+- For developers: release assets are attached before the image SBOMs, the image check fails on registry errors instead of guessing, a manual signing run has to start from the release tag; CONTRIBUTING and SECURITY clarified.
+
 ## 0.9.2.8 – Home Assistant theme in the sidebar
 - The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
 - New setting under ❓ Help → Design: “Use the Home Assistant theme” (default) or “Fooodie's own”. It is remembered per person, like the language. Fooodie's own look follows light/dark mode of the device.

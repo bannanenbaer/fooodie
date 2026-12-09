@@ -36,7 +36,9 @@ class Error(Exception):
 def parse(address):
     """'192.168.1.20', 'drucker.local:9100' or 'ipp://192.168.1.20/ipp/print' -> (host, port or None, path or None)."""
     a = (address or "").strip()
-    m = re.match(r"^(?:ipps?://)?\[?([^\]/:\s]+)\]?(?::(\d{1,5}))?(/[\w./-]*)?$", a)
+    if a[:7].lower() == "ipps://":       # Fooodie only speaks plain IPP: never send the job unencrypted instead
+        raise Error("ipps (encrypted IPP) is not supported - use ipp:// or just the address", "address")
+    m = re.match(r"^(?:ipp://)?\[?([^\]/:\s]+)\]?(?::(\d{1,5}))?(/[\w./-]*)?$", a)
     if not m or not _HOST.match(m.group(1)):
         raise Error("invalid printer address", "address")
     port = int(m.group(2)) if m.group(2) else None

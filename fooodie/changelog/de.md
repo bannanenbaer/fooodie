@@ -2,6 +2,15 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.9 – Hinweise aus den Reviews behoben
+- Einkaufsliste (Einkaufsliste-Integration): Beim Umbenennen eines Eintrags kommt zuerst der neue Name dazu – klappt das nicht, bleibt der alte Eintrag stehen, statt zu verschwinden. Einträge mit Bindestrich wie „Coca-Cola“ werden wieder abgehakt.
+- Drucker: Der gewählte Drucker bleibt nach einem Neustart der App erhalten. Eine Adresse mit `ipps://` wird jetzt mit einer klaren Meldung abgelehnt, statt unverschlüsselt zu drucken – nimm `ipp://` oder nur die Adresse.
+- Import: Fragen-und-Antworten-Abschnitte werden auch in französischen, spanischen, italienischen und niederländischen Rezepten weggelassen, ebenso mit Überschriften wie „FAQ zum Rezept“.
+- Dashboard-Karte: Die Begrüßung, die nach Allergien fragt, erscheint auch, wenn du nur Abneigungen eingetragen hast, und verdeckt nie das Wisch-Voting, den Kochmodus oder ein anderes offenes Fenster. Hat ein `rest_command` den Schlüssel-Header verloren (z. B. nach Rückkehr zu einem älteren YAML), versucht es die Karte wie früher mit dem Schlüssel, statt einen Fehler zu zeigen.
+- Sicherheit: Ein Geräteschlüssel, der 90 Tage nicht benutzt wurde, wird auf jedem Weg abgelehnt, nicht nur von der Karte. Ein Gerät, das sich neu bestätigt, behält seinen alten Schlüssel, bis der neue gespeichert ist.
+- Home-Assistant-Integration: pro Person ein großer Upload gleichzeitig, bis er fertig verarbeitet ist.
+- Für Entwickler: Release-Dateien werden vor den Image-SBOMs angehängt, die Image-Prüfung bricht bei Registry-Fehlern ab, statt zu raten, ein manueller Signierlauf muss vom Release-Tag aus starten; CONTRIBUTING und SECURITY präzisiert.
+
 ## 0.9.2.8 – Home-Assistant-Theme in der Seitenleiste
 - Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
 - Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.

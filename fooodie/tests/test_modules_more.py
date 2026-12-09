@@ -114,6 +114,11 @@ class Ha(unittest.TestCase):
         self.assertFalse(ha._name_matches("", "Milch"))
         self.assertFalse(ha._name_matches("Milch", None))
 
+    def test_tick_off_entries_with_punctuation(self):
+        self.assertTrue(ha._name_matches("Coca-Cola", "Coca-Cola 1 l"))
+        self.assertTrue(ha._name_matches("Vitamin-C", "Vitamin-C"))
+        self.assertFalse(ha._name_matches("Coca-Cola", "Coca-Colas"))
+
     def test_einkaufsliste_rename_ticks_off_the_old_entry(self):
         calls = []
         response = {"service_response": {"items": [{"name": "Milch", "quantity": "", "store": "A"}]}}
