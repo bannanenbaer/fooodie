@@ -16,6 +16,8 @@ through HACS, which runs the same core inside the Home Assistant process (see [I
 
 ## Components
 
+The rules of the meal plan, the learning and the barcode scanner are in [how-it-works.md](how-it-works.md).
+
 | Part | Files | Job |
 | --- | --- | --- |
 | API | [`api.py`](../fooodie/api.py), [`runtime.py`](../fooodie/runtime.py) | The REST API without transport (`Caller` + `handle()`), import queue, job steps; where settings and background work go (app: environment and threads, integration: dict and worker pool). |
