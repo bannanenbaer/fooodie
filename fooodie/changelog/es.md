@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.8 – tema de Home Assistant en la barra lateral
+- La página de Fooodie en la barra lateral ahora adopta tu tema de Home Assistant: colores, color de acento, fuente, esquinas y sombras de las tarjetas. Cambiar el tema o el modo claro/oscuro en Home Assistant se aplica al instante, sin recargar.
+- Nuevo ajuste en ❓ Ayuda → Diseño: «Usar el tema de Home Assistant» (predeterminado) o «El propio de Fooodie». Se recuerda por persona, como el idioma. El diseño propio de Fooodie sigue el modo claro/oscuro del dispositivo.
+
 ## 0.9.2.7 – código más ordenado
 - Para desarrolladores: las explicaciones largas del plan de comidas, el aprendizaje y el escáner de códigos de barras pasaron del código a docs/how-it-works.md; se eliminaron los comentarios que solo repetían el código. En el uso no cambia nada.
 

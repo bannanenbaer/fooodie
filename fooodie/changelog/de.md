@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.8 – Home-Assistant-Theme in der Seitenleiste
+- Die Fooodie-Seite in der Seitenleiste übernimmt jetzt dein Home-Assistant-Theme: Farben, Akzentfarbe, Schrift, Kartenecken und Schatten. Ein Wechsel des Themes oder von Hell/Dunkel in Home Assistant wirkt sofort, ohne Neuladen.
+- Neue Einstellung unter ❓ Hilfe → Design: „HA-Theme übernehmen“ (Standard) oder „Fooodie-eigenes“. Sie wird pro Person gemerkt, wie die Sprache. Das Fooodie-eigene Design folgt Hell/Dunkel des Geräts.
+
 ## 0.9.2.7 – aufgeräumter Code
 - Für Entwickler: Die langen Erklärungen zu Essensplan, Lernen und Barcode-Scanner stehen jetzt in docs/how-it-works.md statt im Code; Kommentare, die nur den Code wiederholten, sind weg. In der Nutzung ändert sich nichts.
 

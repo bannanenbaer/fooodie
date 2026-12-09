@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.8 – Home Assistant-thema in de zijbalk
+- De Fooodie-pagina in de zijbalk neemt nu je Home Assistant-thema over: kleuren, accentkleur, lettertype, hoeken en schaduwen van kaarten. Een ander thema of licht/donker in Home Assistant werkt meteen, zonder herladen.
+- Nieuwe instelling onder ❓ Help → Uiterlijk: ‘Thema van Home Assistant gebruiken’ (standaard) of ‘Eigen stijl van Fooodie’. Die wordt per persoon onthouden, net als de taal. De eigen stijl van Fooodie volgt licht/donker van het apparaat.
+
 ## 0.9.2.7 – opgeruimde code
 - Voor ontwikkelaars: de lange uitleg over het maaltijdplan, het leren en de barcodescanner staat nu in docs/how-it-works.md in plaats van in de code; opmerkingen die alleen de code herhaalden zijn weg. In het gebruik verandert er niets.
 
