@@ -55,10 +55,7 @@ def png(size, color=(200, 100, 50)):
 # ---------------------------------------------------------------- import-time fallbacks
 class ImportFallbacks(unittest.TestCase):
     def test_i18n_without_readable_german_file(self):
-        def broken(f, **k):
-            f.close()
-            raise ValueError("broken de.json")
-        with mock.patch("json.load", side_effect=broken):
+        with mock.patch("json.loads", side_effect=ValueError("broken de.json")):
             copy = load_copy("i18n", "i18n_without_de")
         self.assertEqual(copy._DE, {})
         self.assertTrue(i18n._DE)                    # the real module keeps its German texts
