@@ -244,6 +244,7 @@ class Shopping(unittest.TestCase):
     def test_is_all(self):
         shopping.pantry_set("Salz", True)
         shopping.is_all("Salz")
+        self.assertEqual([(x["name"], x["all"]) for x in shopping.pantry_list()], [("salz", True)])   # the card keeps “goes on the list”
         with NO_AI:
             self.assertEqual(shopping.compute([], days=0)["items"], ["Salz"])
             self.assertEqual(shopping.compute([], days=0)["items"], [])

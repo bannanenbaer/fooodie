@@ -221,13 +221,8 @@ def pantry_list():
     # only what someone marked as “always at home” themselves (the pantry starts empty)
     own = {r["name"]: r for r in db.rows("SELECT * FROM pantry")}
     names = sorted(k for k, r in own.items() if r["staple"])
-    res = []
-    for n in names:
-        r = own.get(n, {})
-        if r.get("staple") == 0:
-            continue
-        res.append({"name": n, "display": ingredients.display(n if ingredients.entry(n) else None, n), "all": bool(r.get("all"))})
-    return res
+    return [{"name": n, "display": ingredients.display(n if ingredients.entry(n) else None, n), "all": bool(own[n]["used_up"])}
+            for n in names]
 
 
 def pantry_set(name, actual):
