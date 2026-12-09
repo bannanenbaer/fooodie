@@ -27,7 +27,7 @@
   <tr><td align="center"><b>App</b> (recommended)</td><td align="center"><b>Integration</b> via HACS</td></tr>
   <tr>
     <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add the Fooodie app repository to Home Assistant"></a></td>
-    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open Fooodie in HACS"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie-integration&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open Fooodie in HACS"></a></td>
   </tr>
 </table>
 
@@ -182,19 +182,24 @@ the card opens (the user must be logged in to Home Assistant as before). Delete 
 For **Home Assistant Container or Core** (no apps there) – or if you prefer an integration – Fooodie is also available as
 a custom integration through [HACS](https://hacs.xyz). Read [App or integration?](#app-or-integration) first.
 
-[![Open the Fooodie repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+[![Open the Fooodie repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie-integration&category=integration)
 
 1. Install HACS if you have not yet ([instructions](https://hacs.xyz/docs/use/)).
 2. Click the button above (it opens Fooodie directly in the HACS of your Home Assistant and adds it as a custom
-   repository) – or in HACS: **⋮ → Custom repositories**, add `https://github.com/bannanenbaer/fooodie` with the type
-   **Integration**. HACS installs the `fooodie.zip` of the latest release (the integration is part of every release from
-   the first one that contains it).
+   repository) – or in HACS: **⋮ → Custom repositories**, add `https://github.com/bannanenbaer/fooodie-integration` with the type
+   **Integration**. HACS installs the `fooodie.zip` of the latest release of its own repository
+   [`fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration) – it is published there automatically with
+   every Fooodie release.
 3. Download **Fooodie** in HACS and **restart Home Assistant**.
 4. **Settings → Devices & services → Add integration → Fooodie** and confirm.
    [![Add the Fooodie integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
 5. Open **Fooodie** in the sidebar. A Home Assistant administrator gets the same guided setup as in the app.
 6. The dashboard card is there right away: add a card of type **Fooodie** (`type: custom:fooodie-card`) – no resource and
    no `rest_command` needed.
+
+**Installed from `bannanenbaer/fooodie` before?** In HACS remove that custom repository (your data in `/config/fooodie`
+stays), add `https://github.com/bannanenbaer/fooodie-integration` and download Fooodie again. The integration has its own
+repository because the Home Assistant marketplace takes no repository that also contains an app.
 
 Data lives in `/config/fooodie` (database, pictures, settings, languages) and is part of every Home Assistant backup.
 Scripts and automations reach the API at `/api/fooodie/…` with a [long-lived access
