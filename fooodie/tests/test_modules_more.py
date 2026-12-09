@@ -539,6 +539,40 @@ class Mealie(unittest.TestCase):
         save.assert_not_called()
         self.assertEqual([r["image"] for r in db.rows("SELECT image FROM recipes ORDER BY id")], [0, 0])
 
+    def test_run_with_picture(self):
+        class Source:
+            def items(self):
+                return ["dal"]
+
+            def recipe(self, slug):
+                return {"id": "r1", "name": "Dal", "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+
+            image = mock.Mock(return_value=b"JPEG picture")
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save:
+            mealie._expiry(Source(), A)
+        rid = db.one("SELECT id FROM recipes")["id"]
+        save.assert_called_once_with(rid, b"JPEG picture")
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (1, []))
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], 1)
+
+    def test_run_when_the_picture_fails(self):
+        class Source:
+            def items(self):
+                return ["dal"]
+
+            def recipe(self, slug):
+                return {"id": "r1", "name": "Dal", "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+
+            image = mock.Mock(side_effect=OSError("picture not reachable"))
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save,              mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            mealie._expiry(Source(), A)
+        save.assert_not_called()
+        self.assertIn("picture not reachable", log.getvalue())      # keep_going: in the log, the recipe still comes along
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (1, []))
+        self.assertEqual(db.one("SELECT image FROM recipes")["image"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
