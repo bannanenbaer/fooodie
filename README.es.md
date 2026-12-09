@@ -303,6 +303,13 @@ python -m pytest --cov --cov-config=tests/coverage.ini
 La app y la integración tienen siempre la misma versión (`config.yaml` y `manifest.json`, comprobado por
 `integration_build.py --check`).
 
+El marketplace de Home Assistant no acepta un repositorio que también contenga una app, así que la integración se publica en
+su propio repositorio [`bannanenbaer/fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration). Se genera y
+nunca se edita allí: tras cada release firmado, [`integration-publish.yml`](.github/workflows/integration-publish.yml) pone
+allí la salida de `python tools/integration_build.py --repo DIR` (la integración construida,
+[`integration-repo/`](integration-repo) con su README, `hacs.json` y comprobaciones, la licencia), etiqueta la misma versión y
+adjunta el `fooodie.zip` firmado. Por eso los cambios en la integración van siempre a este repositorio.
+
 ### Traducciones
 El código contiene los textos en inglés; el alemán está en [`de.json`](fooodie/de.json) (servidor) y `FOOODIE_DE`
 (tarjeta). El código, los comentarios y los nombres de datos están en inglés; el alemán solo se queda donde son datos: el

@@ -304,6 +304,14 @@ python -m pytest --cov --cov-config=tests/coverage.ini
 App und Integration haben immer dieselbe Version (`config.yaml` und `manifest.json`, geprüft von
 `integration_build.py --check`).
 
+Der Home-Assistant-Marketplace nimmt kein Repository, das auch eine App enthält. Deshalb wird die Integration in ein eigenes
+Repository veröffentlicht: [`bannanenbaer/fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration). Es wird
+erzeugt und dort nie bearbeitet: Nach jedem signierten Release legt
+[`integration-publish.yml`](.github/workflows/integration-publish.yml) die Ausgabe von
+`python tools/integration_build.py --repo DIR` (die gebaute Integration, [`integration-repo/`](integration-repo) mit README,
+`hacs.json` und Prüfungen, die Lizenz) dort ab, setzt dieselbe Version als Tag und hängt das signierte `fooodie.zip` an.
+Änderungen an der Integration gehören deshalb immer in dieses Repository.
+
 ### Übersetzungen
 Der Code enthält englische Texte; Deutsch liegt in [`de.json`](fooodie/de.json) (Server) und `FOOODIE_DE` (Karte). Code,
 Kommentare und Datennamen sind englisch; Deutsch bleibt nur, wo es Daten sind – der deutsche Rezeptwortschatz
