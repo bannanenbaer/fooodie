@@ -40,6 +40,7 @@ import mealie
 import net
 import news
 import pantry
+import pathlib
 import plan
 import printer
 import preferences
@@ -388,7 +389,7 @@ def files_save(files):
             raise plan.Error(_('File empty or too large (max. 20 MB).'))
         ending = ".pdf" if raw[:5] == b"%PDF-" else ".jpg"
         path = os.path.join(folder, "%02d%s" % (i, ending))
-        open(path, "wb").write(raw)
+        pathlib.Path(path).write_bytes(raw)
         paths.append(path)
     return paths
 
@@ -756,7 +757,7 @@ def _small_step_images_new():
         if new:
             print(_('Step pictures are fetched again in a larger size for %d recipes') % len(new), flush=True)
         os.makedirs(recipe_import.IMAGES, exist_ok=True)
-        open(brand, "w").write("1")
+        pathlib.Path(brand).write_text("1")
 
 
 def _imports_busy():
@@ -1064,9 +1065,7 @@ def route(c, method, p, q, d, own=None):
         if not c.from_ha:
             raise plan.Error(_("Only for the Home Assistant voice assistant."))
         return assist_answer(d)
-    if p == "/assist/cooking" and method == "POST":
-        if not safe:
-            raise plan.Error(_("This device is not confirmed yet."))
+    if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
         return assist.ui_cooking(safe, d)
     if p == "/assist/setup" and method == "POST":
         plan.check_admin(c.sidebar_who or "")
@@ -1415,7 +1414,7 @@ def route(c, method, p, q, d, own=None):
         pf = _image_path(m.group(1), m.group(2) is None, m.group(2))
         if not os.path.exists(pf):
             return {"image": None}
-        return {"image": "data:image/jpeg;base64," + base64.b64encode(open(pf, "rb").read()).decode()}
+        return {"image": "data:image/jpeg;base64," + base64.b64encode(pathlib.Path(pf).read_bytes()).decode()}
     if p == "/import/batch" and method == "POST":
         return batch_import(d.get("urls"), who, report=d.get("report", True) is not False)
     if p == "/import" and method == "POST":

@@ -5,6 +5,7 @@
 """Local AI (Ollama on the NAS) with consideration for other users, Gemini as a fallback."""
 import json
 import os
+import pathlib
 import threading
 import time
 import urllib.request
@@ -28,7 +29,7 @@ def on__wait():
 def own_lock_cleanup():
     """At start: a busy file with our name was left behind by an interrupted run (e.g. an update in the middle of an import)."""
     try:
-        if os.path.exists(BUSY) and open(BUSY).read().strip() == "fooodie":
+        if os.path.exists(BUSY) and pathlib.Path(BUSY).read_text().strip() == "fooodie":
             os.remove(BUSY)
             print("liegengebliebene KI-Sperre entfernt", flush=True)
     except OSError:
@@ -46,7 +47,7 @@ class BusyLock:
             try:
                 if time.time() - os.path.getmtime(BUSY) > 900:   # liegengeblieben
                     break
-                if open(BUSY).read().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
+                if pathlib.Path(BUSY).read_text().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
                     os.remove(BUSY)
                     break
             except OSError:
@@ -55,7 +56,7 @@ class BusyLock:
             time.sleep(2)
         try:
             if os.path.isdir(os.path.dirname(BUSY)) and not os.path.exists(BUSY):
-                open(BUSY, "w").write("fooodie")
+                pathlib.Path(BUSY).write_text("fooodie")
                 self.own = True
         except OSError:
             pass

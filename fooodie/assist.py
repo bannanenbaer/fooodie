@@ -320,7 +320,6 @@ def cook(device, dish, day, code, person=None):
 
 
 def step(device, how, person=None):
-    event = None
     with _lock:
         now = time.time()
         voice = _cook.get(device)
@@ -365,9 +364,9 @@ def step(device, how, person=None):
                     voice_session.update(step=k["step"], ts=now)
                 event = ("step", r["id"], k["step"], k.get("who") or person)
                 answer = _step_sentence(r, k["step"])
-    if event:
-        _cooking_event(*event)
+    _cooking_event(*event)
     return answer
+
 
 def pantry_question(ingredient):
     import pantry
@@ -637,7 +636,7 @@ def setup(on=True, ai=True):
         try:
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
                                                                 headers={"Authorization": "Bearer " + ha.token()}, method="DELETE")
-            __import__("urllib.request").request.urlopen(req, timeout=30).read()
+            __import__("urllib.request").request.urlopen(req, timeout=30).close()
         except OSError:                   # does not exist anyway
             pass
         _state.update(message=_("Voice assistant switched off."), languages=[])

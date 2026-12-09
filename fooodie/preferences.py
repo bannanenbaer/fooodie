@@ -16,6 +16,7 @@ import time
 
 import db as db
 import ingredients
+import pathlib
 from i18n import _
 import runtime
 
@@ -31,7 +32,7 @@ def _fernet():
         fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as f:
             f.write(k)
-    return Fernet(open(KEY, "rb").read())
+    return Fernet(pathlib.Path(KEY).read_bytes())
 
 
 def _tables():
