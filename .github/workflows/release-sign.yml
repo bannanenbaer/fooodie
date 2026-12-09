@@ -29,6 +29,8 @@ jobs:
       contents: write       # upload the release assets
       id-token: write       # keyless signing (OIDC token)
       attestations: write   # SLSA build provenance
+    outputs:
+      integration: ${{ steps.integration.outcome == 'success' }}      # this release carries the integration (fooodie.zip)
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -54,6 +56,7 @@ jobs:
           python-version: "3.12"
       # Home Assistant integration: HACS installs this asset (hacs.json: zip_release) – the integration with the core bundled
       - name: Integration for HACS (fooodie.zip) and signature
+        id: integration
         if: hashFiles('tools/integration_build.py') != ''      # releases before the integration have no zip
         run: |
           python tools/integration_build.py --check
@@ -109,3 +112,16 @@ jobs:
         run: |
           shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
           gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip* --repo "${{ github.repository }}" --clobber
+
+  # The integration's own repository (bannanenbaer/fooodie-integration): published right after the signature, from the
+  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped.
+  integration:
+    needs: sign
+    if: needs.sign.outputs.integration == 'true'
+    permissions:
+      contents: read      # the called workflow reads the release and checks out the tag's commit
+    uses: ./.github/workflows/integration-publish.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+    secrets:
+      INTEGRATION_REPO_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
