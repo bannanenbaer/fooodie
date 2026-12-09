@@ -9,8 +9,10 @@ The Home Assistant integration runs inside the HA process: there the core must n
 environment of Home Assistant nor start threads of its own. It calls use() once before it imports the other modules:
 settings then live in a dict of their own, and background work goes to the integration's bounded worker pool.
 """
+import contextlib
 import os
 import threading
+import traceback
 
 _store = os.environ          # app: the process environment (tests set variables there, too)
 _spawn = None                # None: a daemon thread per job (app)
@@ -45,3 +47,13 @@ def spawn(target, *args):
     t = threading.Thread(target=target, args=args, daemon=True)
     t.start()
     return t
+
+
+@contextlib.contextmanager
+def keep_going():
+    """For work that must go on whatever fails (background loops, optional extras): the error is written to the log
+    with its traceback and the code after the with block runs on. The only place that catches every exception."""
+    try:
+        yield
+    except Exception:
+        traceback.print_exc()
