@@ -182,7 +182,9 @@ jobs:
           git add -A
           git diff --cached --quiet || git commit -q -m "release: Fooodie ${RELEASE_TAG#v} from bannanenbaer/fooodie@$(cat "$RUNNER_TEMP/publish/commit")"
           # an older release (a retry or a backfill) gets its release, but never moves the branch back
-          newest=$( { gh release list --repo "$TARGET" --exclude-drafts --limit 200 --json tagName --jq '.[].tagName'
+          # every page of the release list (gh release list stops at --limit, in creation order, before any sorting)
+          published() { gh api --paginate "repos/$TARGET/releases?per_page=100" --jq ".[] | select(.draft | not) $1 | .tag_name"; }
+          newest=$( { published ""
                       if [[ -n "$current" ]]; then echo "v$current"; fi; } | sort -V | tail -1)
           if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
             move=false
@@ -223,7 +225,7 @@ jobs:
           git push -q origin --delete "$staging"
           # 4. "Latest" is never decided early: it is the highest published stable release, set again at the end of every
           #    run – a run that finishes later corrects one that finished earlier – and checked against a fresh listing
-          stable() { gh release list --repo "$TARGET" --exclude-drafts --exclude-pre-releases --limit 200 --json tagName --jq '.[].tagName' | sort -V | tail -1; }
+          stable() { published "| select(.prerelease | not)" | sort -V | tail -1; }
           for attempt in 1 2 3; do
             highest=$(stable)
             [[ -n "$highest" ]] || break                                # only pre-releases so far: no Latest
