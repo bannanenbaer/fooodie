@@ -2,6 +2,13 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.6 – piccoli errori trovati dai test
+- Dispensa: «va nella lista» resta segnato dopo aver ricaricato la pagina.
+- 🖨 Stampa / 📄 PDF: un’immagine della ricetta che non entra più nella prima pagina ora viene stampata nella successiva invece di essere tralasciata.
+- Un ingrediente con un numero assurdamente lungo non manda più in errore il ricalcolo delle porzioni; la riga resta com’è.
+- Una riga con solo «#» in un elenco di ingredienti importato non diventa più un titolo vuoto.
+- Ogni riga dell’app è ora coperta dai test.
+
 ## 0.9.2.5 – controllo dei tipi
 - Per gli sviluppatori: il codice ora viene controllato con mypy nella CI e prima di ogni commit (prek); alcune incongruenze trovate sono state corrette. Nell’uso non cambia nulla.
 
