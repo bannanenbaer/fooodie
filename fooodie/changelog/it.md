@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.5 – controllo dei tipi
+- Per gli sviluppatori: il codice ora viene controllato con mypy nella CI e prima di ogni commit (prek); alcune incongruenze trovate sono state corrette. Nell’uso non cambia nulla.
+
 ## 0.9.2.4 – gestione degli errori più chiara
 - Il lavoro in background (importazioni, immagini, piani, promemoria, assistente vocale) ora scrive ogni errore imprevisto con i dettagli nel log invece di scartarlo in silenzio, e continua a funzionare.
 - I messaggi di errore mantengono il motivo (ad es. «Impossibile leggere Mealie: 401 Unauthorized», «Impossibile avviare la TV: …»).

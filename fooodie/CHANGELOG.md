@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.5 – type checks
+- For developers: the code is now checked with mypy in CI and before every commit (prek); a few inconsistencies it found are fixed. Nothing changes in use.
+
 ## 0.9.2.4 – clearer error handling
 - Background work (imports, pictures, plans, reminders, voice assistant) now writes every unexpected error with its details to the log instead of dropping it silently, and keeps running.
 - Error messages keep their reason (e.g. “Mealie could not be read: 401 Unauthorized”, “TV could not be started: …”).
