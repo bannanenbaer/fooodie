@@ -4,19 +4,13 @@
 
 """Reminders and configurable rules (1.13.0)."""
 import datetime as dt
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import settings  # noqa: E402
-import reminders  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import plan
+import reminders
+import settings
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 SATURDAY = dt.date(2026, 11, 21)

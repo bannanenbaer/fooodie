@@ -4,21 +4,14 @@
 
 """Security fixes (scan 2026-12-01): admin only with a verified person, limits, network guard, recipe sizes."""
 import datetime as dt
-import os
-import sys
 import time
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-os.environ["ADMINS"] = "Alex Example"
-
-import server  # noqa: E402
-import net  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
-import ingredients  # noqa: E402
+import db as db
+import ingredients
+import net
+import plan
+import server
 
 B, S = "Alex Example", "Sam Example"
 

@@ -3,17 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Managing filters (admin) and assignment by the AI."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import filters  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import filters
 
 
 def recipe(title, ingr, minutes=30):

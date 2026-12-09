@@ -4,13 +4,10 @@
 
 """0.9.2: corrections from the complete test and the security scan."""
 import os
-import sys
 import time
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import ingredients  # noqa: E402
+import ingredients
 
 SPRITZ_INGREDIENTS = ["250 g Butter (zimmerwarm)", "125 g Puderzucker", "1 Päckchen Vanillezucker", "1 Prise Salz",
                       "4 Eigelbe (Größe M), zimmerwarm", "375 g Mehl", "100 g gemahlene Mandeln"]

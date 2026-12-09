@@ -14,10 +14,9 @@ import types
 import unittest
 from unittest import mock
 
-from PIL import Image
-
 import printer
 import recipe_print
+from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

@@ -268,7 +268,7 @@ Python standard library HTTP server ([`server.py`](fooodie/server.py)), SQLite (
 dashboard.
 ```bash
 cd fooodie
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 ```
 The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts.
 

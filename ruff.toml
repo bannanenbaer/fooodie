@@ -23,7 +23,7 @@ ignore = [
 
 [lint.per-file-ignores]
 # Tests: assert, fixed test passwords/keys, temporary paths, hashes and helper programs are fine there
-"fooodie/tests/*" = ["E402", "S101", "S105", "S106", "S108", "S324", "S603", "S607"]
+"fooodie/tests/*" = ["S101", "S105", "S106", "S108", "S324", "S603", "S607"]
 "tests/*" = ["S101", "S105", "S106"]   # Home Assistant integration tests (pytest)
 "fuzz/*" = ["E402", "S101"]          # the asserts are what the fuzzer checks
 # server.py moves old data and loads the options into the environment before the other modules read them at import

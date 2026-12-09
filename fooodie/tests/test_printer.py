@@ -3,15 +3,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Printing the shopping list on a network printer (printer.py)."""
-import os
 import re
 import struct
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import printer  # noqa: E402
+import printer
 
 ITEMS = [("2 l Milch", "für Kuchen"), ("Äpfel (rot)", ""), ("Brot \\ Brötchen", "")]
 

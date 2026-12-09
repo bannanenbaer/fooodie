@@ -19,11 +19,6 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-os.environ["FOOODIE_LOCAL_TEST"] = "1"
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
-
 import api
 import db
 import ha
@@ -32,6 +27,7 @@ import plan
 import recipe_import
 import server
 
+NAMES = os.environ["FOOODIE_VOTERS"]
 A, B = NAMES.split(",")[:2]
 
 

@@ -3,19 +3,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Barcode scanner on the wall tablet (1.15.0): mapping, unknown code, double scan, pantry, list."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import server  # noqa: E402
-import scanner  # noqa: E402
-import db as db  # noqa: E402
-import pantry  # noqa: E402
+import db as db
+import pantry
+import scanner
+import server
 
 MILK, BISCUIT, NOTHING = "4008452011003", "4000000000017", "4000000000024"
 

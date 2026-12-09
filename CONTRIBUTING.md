@@ -22,7 +22,7 @@ does and how to install it.
    ```
    pip install --require-hashes -r tools/requirements-ci.txt
    ruff check fooodie tools fuzz
-   cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests
+   cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests -t .
    python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
    cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 99 --branches 98
    python tools/languages.py check

@@ -10,28 +10,24 @@ import io
 import json
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import classify
+import db
+import ha
+import i18n
+import mealie
+import net
+import options
+import plan
+import providers
+import reminders
+import settings
 
-import classify  # noqa: E402
-import db  # noqa: E402
-import ha  # noqa: E402
-import i18n  # noqa: E402
-import mealie  # noqa: E402
-import net  # noqa: E402
-import options  # noqa: E402
-import plan  # noqa: E402
-import providers  # noqa: E402
-import reminders  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A, B = NAMES.split(",")[:2]
 

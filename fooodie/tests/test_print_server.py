@@ -8,14 +8,13 @@ import base64
 import json
 import os
 import struct
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import printer  # noqa: E402
-import recipe_print  # noqa: E402
-from test_http_api import A, Base, jpeg  # noqa: E402
+import printer
+import recipe_print
+
+from tests.test_http_api import A, Base, jpeg
 
 RECIPE = {"title": "Linsen <Curry>", "servings": 2, "minutes": 30, "source": "https://example.org/linsen",
           "ingredients": ["## Für das Curry", "200 g Linsen", "1/2 Zwiebel", "Salz"],

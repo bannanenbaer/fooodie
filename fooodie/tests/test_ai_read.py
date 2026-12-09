@@ -15,11 +15,8 @@ import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import ai  # noqa: E402
-import read  # noqa: E402
+import ai
+import read
 
 
 class Answer(io.BytesIO):

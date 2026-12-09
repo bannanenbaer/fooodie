@@ -7,19 +7,15 @@ the AI-made sentences, and creating/removing the automation in HA (mocked)."""
 import datetime as dt
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-
-import assist as A  # noqa: E402
-import assist_sentences as S  # noqa: E402
-import db  # noqa: E402
-import i18n  # noqa: E402
-import plan  # noqa: E402
+import assist as A
+import assist_sentences as S
+import db
+import i18n
+import plan
 
 P, Q = os.environ["FOOODIE_VOTERS"].split(",")[:2]
 

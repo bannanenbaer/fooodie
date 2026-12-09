@@ -6,18 +6,14 @@
 the AI replacement after a rejection and the overview with preferences and a running web search."""
 import datetime as dt
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import db
+import plan
+import settings
 
-import db  # noqa: E402
-import plan  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A, B, C = NAMES.split(",")[:3]
 

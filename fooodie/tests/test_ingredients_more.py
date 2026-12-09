@@ -3,16 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """ingredients: rare spellings and edge cases of reading ingredient lines, headings, units and summing up."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import i18n  # noqa: E402
-import ingredients as Z  # noqa: E402
+import i18n
+import ingredients as Z
 
 
 def items(*lines):

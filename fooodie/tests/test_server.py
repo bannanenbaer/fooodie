@@ -2,29 +2,21 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Tests without network and without browser:  python -m unittest discover -s tests  (in the folder fooodie/)"""
+"""Tests without network and without browser:  python -m unittest discover -s tests -t .  (in the folder fooodie/)"""
 import datetime as dt
 import json
-import os
 import random
-import sys
 import threading
 import unittest
 import urllib.request
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-os.environ["OLLAMA_BUSY_FILE"] = os.path.join(os.path.dirname(__file__), "_gibtsnicht", ".ollama_busy")
-
-import shopping  # noqa: E402
-import plan  # noqa: E402
-import recipe_import  # noqa: E402
-import db as db  # noqa: E402
-import keys  # noqa: E402
-import ingredients  # noqa: E402
+import db as db
+import ingredients
+import keys
+import plan
+import recipe_import
+import shopping
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 NO_AI = mock.patch("ai.question_json", side_effect=RuntimeError("off"))
@@ -50,6 +42,7 @@ def device(who):
     """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
     import secrets
     import time
+
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
     db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",

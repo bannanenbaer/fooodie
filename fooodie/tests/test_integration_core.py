@@ -15,20 +15,17 @@ import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import api
+import assist
+import db
+import ha
+import ha_users
+import read
+import recipe_import
+import runtime
+import settings
 
-import api  # noqa: E402
-import assist  # noqa: E402
-import db  # noqa: E402
-import ha  # noqa: E402
-import ha_users  # noqa: E402
-import read  # noqa: E402
-import recipe_import  # noqa: E402
-import runtime  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A = NAMES.split(",")[0]
 

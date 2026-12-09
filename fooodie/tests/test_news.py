@@ -5,13 +5,11 @@
 """What's new (news.py) and the translated changelogs: every language has the same versions as CHANGELOG.md."""
 import os
 import re
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import news  # noqa: E402
+import news
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGUAGES = sorted(f[:-5] for f in os.listdir(os.path.join(APP, "languages")) if f.endswith(".json")) + ["de"]

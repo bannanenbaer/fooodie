@@ -6,18 +6,14 @@
 import base64
 import json
 import os
-import sys
 import unittest
 import urllib.parse
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import providers  # noqa: E402
-import image_ai  # noqa: E402
-import settings  # noqa: E402
-import ai  # noqa: E402
+import ai
+import image_ai
+import providers
+import settings
 
 
 class Providers(unittest.TestCase):

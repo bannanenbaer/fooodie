@@ -7,16 +7,14 @@ import hashlib
 import os
 import shutil
 import sqlite3
-import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import db  # noqa: E402
-import keys  # noqa: E402
-import migrate  # noqa: E402
+import db
+import keys
+import migrate
 
 
 def _read(path):

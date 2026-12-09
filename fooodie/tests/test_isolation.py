@@ -9,13 +9,9 @@ thread, so a French or English request used to stay set for the next test – th
 order. `unittest discover` imports all test modules before the first test runs, so this module resets the language
 before each test of the whole run (also in random order).
 """
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import i18n  # noqa: E402
+import i18n
 
 _run = unittest.TestCase.run
 

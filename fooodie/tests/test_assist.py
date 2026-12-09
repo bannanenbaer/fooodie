@@ -6,18 +6,14 @@
 votes only for a person HA itself recorded, sentences valid for HA, automation built for all languages."""
 import datetime as dt
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-
-import assist as A  # noqa: E402
-import assist_sentences as S  # noqa: E402
-import i18n  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import assist as A
+import assist_sentences as S
+import db as db
+import i18n
+import plan
 
 P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
@@ -175,6 +171,7 @@ class Sentences(unittest.TestCase):
 
     def test_ai_language(self):
         import tempfile
+
         import translation
         answer = {"sentences": {k: ["co {dish}" if "{dish}" in v[0] else "po {day}" if "{day}" in v[0] else "slovo"]
                               for k, v in S.SENTENCES["en"].items()},

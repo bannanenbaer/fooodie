@@ -15,12 +15,12 @@ import unittest
 from unittest import mock
 
 import db
-from i18n import _
 import learning
 import plan
 import preferences
 import settings
 import shopping
+from i18n import _
 
 NAMES = "Alex Example,Sam Example,Kim Example"
 A, B, C = NAMES.split(",")

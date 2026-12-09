@@ -2,15 +2,10 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import os
-import sys
 import unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-import db as db  # noqa: E402
-import server  # noqa: E402
+
+import db as db
+import server
 
 
 class ImportList(unittest.TestCase):

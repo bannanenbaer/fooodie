@@ -6,7 +6,6 @@
 import datetime as dt
 import json
 import os
-import sys
 import tempfile
 import threading
 import unittest
@@ -14,15 +13,12 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
-os.environ["FOOODIE_LOCAL_TEST"] = "1"
+import db as db
+import ingredients
+import net
+import plan
 
-import net  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
-import ingredients  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A, B = NAMES.split(",")[0], NAMES.split(",")[1]
 

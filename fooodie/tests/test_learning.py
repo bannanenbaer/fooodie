@@ -4,21 +4,14 @@
 
 """AI replacement on rejection, “AI: something else” with a wish, learning from rejections/changes, filter features."""
 import datetime as dt
-import os
 import random
-import sys
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-os.environ["ADMINS"] = "Alex Example"
-
-import learning  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import learning
+import plan
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 

@@ -4,25 +4,17 @@
 
 """Ratings, allergies/“I don't like” (encrypted) and duplicate recipes (1.14.0)."""
 import datetime as dt
+import importlib.util
 import os
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
+import db as db
+import plan
+import preferences
 
-import plan  # noqa: E402
-import db as db  # noqa: E402
-import preferences  # noqa: E402
-
-try:
-    import cryptography  # noqa: F401
-    CRYPTO = True
-except ImportError:
-    CRYPTO = False
+CRYPTO = importlib.util.find_spec("cryptography") is not None
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 

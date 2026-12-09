@@ -3,14 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Translating a recipe on request: amounts stay, the number of lines stays, otherwise ask once more and then an error."""
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "en")
-
-import recipe_translate as RU  # noqa: E402
+import recipe_translate as RU
 
 RECIPE = {"title": "Chicken curry", "ingredients": ["## For the sauce", "500 g chicken", "1.5 tbsp curry powder", "salt"],
           "steps": ["Fry the chicken for 5 minutes.", "Add curry and simmer at 180 °C for 20 minutes."]}

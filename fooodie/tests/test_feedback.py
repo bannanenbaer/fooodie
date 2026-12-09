@@ -8,13 +8,11 @@ import json
 import os
 import shutil
 import subprocess  # nosec B404 – runs node on our own card.js
-import sys
 import unittest
 import urllib.parse
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import ha  # noqa: E402
+import ha
 
 CARD = os.path.join(os.path.dirname(__file__), "..", "card.js")
 NODE = shutil.which("node")
@@ -96,7 +94,9 @@ class Versions(unittest.TestCase):
         self.assertEqual(get.call_count, 1)
 
     def test_ha_version_retried_on_its_own(self):
-        answer = lambda *a, **k: io.BytesIO(json.dumps({"data": {"version": "0.8.2"}}).encode())  # noqa: E731
+        def answer(*_a, **_k):
+            return io.BytesIO(json.dumps({"data": {"version": "0.8.2"}}).encode())
+
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", side_effect=answer) as get:
             with mock.patch("ha._call", side_effect=OSError("HA starting")):
                 self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": ""})

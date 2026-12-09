@@ -4,17 +4,12 @@
 
 """Tests for the photo/PDF import (without Tesseract – everything simulated)."""
 import os
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import recipe_import  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import recipe_import
 
 OCR = ("Gulasch Zutaten 500 g Rindergulasch 2 Zwiebeln 1 EL Paprikapulver 800 g Kartoffeln "
        "Zubereitung Fleisch anbraten, Zwiebeln dazu, schmoren lassen. Mit Kartoffeln servieren.")

@@ -6,19 +6,15 @@
 import json
 import os
 import shutil
-import sys
 import tempfile
 import threading
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import db  # noqa: E402
-import ingredients  # noqa: E402
-import keys  # noqa: E402
+import db
+import ingredients
+import keys
 
 
 class StepMapping(unittest.TestCase):

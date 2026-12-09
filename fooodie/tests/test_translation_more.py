@@ -7,15 +7,11 @@ glossary and second try, and editing by hand. The AI is replaced by a function."
 import json
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import translation  # noqa: E402
+import translation
 
 
 class Base(unittest.TestCase):

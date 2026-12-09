@@ -8,18 +8,14 @@ import datetime as dt
 import io
 import json
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import db
+import pantry
+import plan
 
-import db  # noqa: E402
-import pantry  # noqa: E402
-import plan  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A = NAMES.split(",")[0]
 

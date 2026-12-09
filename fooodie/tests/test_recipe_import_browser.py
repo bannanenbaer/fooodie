@@ -18,10 +18,7 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import recipe_import  # noqa: E402
+import recipe_import
 
 RECIPE = {"@context": "https://schema.org", "@type": "Recipe", "name": "Linsen-Dal", "recipeYield": "4",
           "image": "https://img.example/dal.jpg", "totalTime": "PT40M",

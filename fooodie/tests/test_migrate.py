@@ -7,14 +7,12 @@ import json
 import os
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import db  # noqa: E402
-import migrate  # noqa: E402
-import options  # noqa: E402
+import db
+import migrate
+import options
 
 # Database schema of 0.7.0, exactly as it was created then (including the columns added later by its upgrade function).
 OLD_SCHEMA = """
@@ -237,7 +235,9 @@ class Migration(unittest.TestCase):
              "tage": ["aujourd'hui", "demain", "après-demain", "hier", "prochain", ["lundi"]], "zeit": 1.0}).encode())
         for _ in range(2):                                                  # the second run changes nothing
             migrate.files(data)
-        j = lambda *p: os.path.join(data, *p)      # noqa: E731
+        def j(*p):
+            return os.path.join(data, *p)
+
         self.assertEqual(_get(j("fooodie.db")), b"db")
         self.assertEqual(_get(j("fooodie.db-wal")), b"wal")
         self.assertEqual(json.loads(_get(j("settings.json"))), migrate.settings_dict(OLD_SETTINGS))

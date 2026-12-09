@@ -3,19 +3,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Shopping list in Spanish, French, Dutch and Italian: recognise, add up, write correctly."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import i18n  # noqa: E402
-import db as db  # noqa: E402
-import ingredients  # noqa: E402
-import ingredients_ai  # noqa: E402
-import ingredients_world  # noqa: E402
+import db as db
+import i18n
+import ingredients
+import ingredients_ai
+import ingredients_world
 
 
 def items(code, *lines):
