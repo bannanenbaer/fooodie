@@ -37,6 +37,12 @@ on:
 
 permissions: {}
 
+# Every run block as bash -eo pipefail (without "shell:" GitHub runs bash -e only: a failing command in a pipeline would go
+# unnoticed)
+defaults:
+  run:
+    shell: bash
+
 # One run per tag: a shared group keeps only one waiting run and would drop the others. Runs of different tags cannot
 # overwrite each other: every push is a plain fast-forward push (a run that loses the race fails and can be re-run).
 concurrency:
@@ -182,9 +188,16 @@ jobs:
           git add -A
           git diff --cached --quiet || git commit -q -m "release: Fooodie ${RELEASE_TAG#v} from bannanenbaer/fooodie@$(cat "$RUNNER_TEMP/publish/commit")"
           # an older release (a retry or a backfill) gets its release, but never moves the branch back
-          # every page of the release list (gh release list stops at --limit, in creation order, before any sorting)
-          published() { gh api --paginate "repos/$TARGET/releases?per_page=100" --jq ".[] | select(.draft | not) $1 | .tag_name"; }
-          newest=$( { published ""
+          # every page of the release list (gh release list stops at --limit, in creation order, before any sorting) – and
+          # all or nothing: gh api --paginate prints each page as it comes, a failing later page must not leave a partial list
+          published() {
+            local list
+            list=$(gh api --paginate "repos/$TARGET/releases?per_page=100" --jq ".[] | select(.draft | not) $1 | .tag_name") \
+              || { echo "::error::Cannot read the release list of $TARGET" >&2; return 1; }
+            if [[ -n "$list" ]]; then printf '%s\n' "$list"; fi
+          }
+          tags=$(published "")
+          newest=$( { if [[ -n "$tags" ]]; then printf '%s\n' "$tags"; fi
                       if [[ -n "$current" ]]; then echo "v$current"; fi; } | sort -V | tail -1)
           if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
             move=false
@@ -225,16 +238,22 @@ jobs:
           git push -q origin --delete "$staging"
           # 4. "Latest" is never decided early: it is the highest published stable release, set again at the end of every
           #    run – a run that finishes later corrects one that finished earlier – and checked against a fresh listing
-          stable() { published "| select(.prerelease | not)" | sort -V | tail -1; }
+          stable() {
+            local list
+            list=$(published "| select(.prerelease | not)") || return 1
+            if [[ -n "$list" ]]; then sort -V <<< "$list" | tail -1; fi
+          }
           for attempt in 1 2 3; do
-            highest=$(stable)
+            highest=$(stable)                                           # a failed listing ends the run here (bash -e)
             [[ -n "$highest" ]] || break                                # only pre-releases so far: no Latest
             gh release edit "$highest" --repo "$TARGET" --latest=true
-            if [[ "$(gh api "repos/$TARGET/releases/latest" --jq .tag_name)" == "$highest" && "$(stable)" == "$highest" ]]; then
+            latest=$(gh api "repos/$TARGET/releases/latest" --jq .tag_name)
+            again=$(stable)
+            if [[ "$latest" == "$highest" && "$again" == "$highest" ]]; then
               break
             fi
             [[ "$attempt" != 3 ]] || { echo "::error::Latest in $TARGET is not $highest – another publication is running; re-run this one"; exit 1; }
           done
           # a real release with the asset HACS downloads (hacs.json: zip_release, filename fooodie.zip)
-          gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")' | grep -qx true \
-            || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }
+          ok=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")')
+          [[ "$ok" == "true" ]] || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }
