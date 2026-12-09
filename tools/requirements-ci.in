@@ -8,3 +8,4 @@ cryptography==50.0.2
 pillow==13.0.0
 ruff==0.17.6
 coverage==7.18.0
+mypy==2.4.1

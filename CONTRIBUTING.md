@@ -22,6 +22,7 @@ does and how to install it.
    ```
    pip install --require-hashes -r tools/requirements-ci.txt
    ruff check --ignore-noqa fooodie tools fuzz custom_components tests
+   mypy
    cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests -t .
    python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
    cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 99 --branches 98
@@ -34,6 +35,9 @@ does and how to install it.
    Inline `# noqa` comments are not honoured (CI runs ruff with `--ignore-noqa`): fix the finding, and put a deliberate
    exception into `ruff.toml` with its reason. Catch the exceptions a block can really raise; for work that must go on
    after any error (background loops, optional extras) use `runtime.keep_going()`, which logs the traceback.
+   `mypy` checks the types (settings in `mypy.ini`); the integration is checked in CI against Home Assistant's own types.
+   A `# type: ignore` needs its error code and a reason on the same line, e.g. `# type: ignore[attr-defined]  # set at start-up`.
+   With [prek](https://prek.j178.dev) (`prek install`) ruff and mypy run before every commit.
 5. New files need a copyright and license header like the existing ones (`reuse annotate --copyright "…" --license AGPL-3.0-or-later <file>`);
    `reuse lint` checks it.
 6. Open a pull request against `main` and describe what changes and why. Note it in [`fooodie/CHANGELOG.md`](fooodie/CHANGELOG.md).

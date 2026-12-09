@@ -24,6 +24,8 @@ jobs:
         uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
       - name: Lint (ruff; inline noqa comments are not honoured – exceptions belong in ruff.toml with a reason)
         run: ruff check --ignore-noqa fooodie tools fuzz custom_components tests
+      - name: Type check (mypy; a type ignore needs its error code)
+        run: mypy
       - name: Tests with coverage
         working-directory: fooodie
         env:

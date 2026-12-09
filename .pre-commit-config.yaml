@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Checks before every commit, with prek (https://prek.j178.dev) or pre-commit:
+#   prek install        once per clone
+#   prek run --all-files
+# They use the tools from tools/requirements-ci.txt (pip install --require-hashes -r tools/requirements-ci.txt),
+# so the hook and the CI run the same versions with the same settings (ruff.toml, mypy.ini).
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (inline noqa comments are not honoured)
+        entry: ruff check --ignore-noqa
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: false
