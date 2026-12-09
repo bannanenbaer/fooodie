@@ -48,6 +48,7 @@ import re
 import threading
 import time
 import urllib.parse
+from typing import TypedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import api
@@ -78,7 +79,15 @@ _LARGE = threading.BoundedSemaphore(2)          # large uploads: at most two in 
 _ANONYMOUS = threading.BoundedSemaphore(8)      # bodies of callers without key from outside HA at the same time (F22)
 SHOPPING_KEY_PATHS = {"/shopping/fill", "/shopping/barcode", "/shopping/descriptions", "/status"}   # key “shopping only”
 _PUBLIC_GET = re.compile(r"^(?:/api)?(?:|/index\.html|/card\.js|/status|/languages|/language/[a-z]{2,3}|/image/[\w.]+)$")   # F25
-_ha_names_cache = {"ts": 0.0, "names": (), "origins": ()}
+
+
+class _HaNames(TypedDict):
+    ts: float
+    names: tuple[str, ...]
+    origins: tuple[str, ...]
+
+
+_ha_names_cache: _HaNames = {"ts": 0.0, "names": (), "origins": ()}
 
 
 def _ha_names():

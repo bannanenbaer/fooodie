@@ -69,7 +69,8 @@ def check(args):
     for c in languages(args.language):
         d = read(os.path.join(LANGUAGES, c + ".json"))
         missing, too_much = sorted(q - set(d)), sorted(set(d) - q)
-        hard, soft = [], []
+        hard: list[tuple[str, list[str]]] = []
+        soft: list[tuple[str, list[str]]] = []
         for en in sorted(q & set(d)):
             g = U.verify(c, en, d[en])
             (hard if set(g) & set(U.HARD) else soft if g else []).append((en, g)) if g else None

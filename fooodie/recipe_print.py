@@ -93,7 +93,8 @@ def sheet(r, servings=None, image=None, step_images=None):
     except (TypeError, ValueError):
         n = base
     f = n / base
-    items, scaled = [], []
+    items = []
+    scaled: list[str | None] = []
     for z in r.get("ingredients") or []:
         if ingredients.is_heading(z):
             items.append(("heading", str(z).lstrip("# ").strip()))
@@ -261,7 +262,7 @@ def images_pdf(images, dpi):
 _FONT_FILES = {False: ["LiberationSans-Regular.ttf", "DejaVuSans.ttf", "NotoSans-Regular.ttf", "Arial.ttf", "arial.ttf"],
                True: ["LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf", "NotoSans-Bold.ttf", "Arial Bold.ttf", "arialbd.ttf"]}
 _FONT_DIRS = ["/usr/share/fonts", "/usr/local/share/fonts", "C:/Windows/Fonts", "/Library/Fonts", "/System/Library/Fonts"]
-_font_paths = {}
+_font_paths: dict[bool, str | None] = {}
 
 
 def _font_path(bold):
@@ -337,6 +338,9 @@ class _Pages:
         return lines
 
 
+_Block = tuple[str | bytes, float, bool, str | None, float, float, float, str | None]
+
+
 def _column(p, pos, x, width, blocks):
     """Place blocks [(text, size_pt, bold, color, indent_pt, before_pt, after_pt, marker)] from pos=(page, y) on."""
     page, y = pos
@@ -400,9 +404,9 @@ def pages(s, dpi=150):
     def head(t):
         return [(t, 12, True, "#111111", 0, 0, 6, None)]
 
-    items = [(t, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else (t, 11, False, "#111111", 14, 0, 3, "•")
+    items: list[_Block] = [(t, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else (t, 11, False, "#111111", 14, 0, 3, "•")
              for i, (kind, t) in enumerate(s["ingredients"])]
-    steps = []
+    steps: list[_Block] = []
     n = len(s["steps"])
     for i, (t, b, need) in enumerate(zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n, strict=False)):
         if need:                                 # what this step needs, small above it (as in the cooking mode)
@@ -427,7 +431,7 @@ def list_pages(title, items, date_text="", dpi=150):
     width = p.right - p.left
     page, y = _column(p, (0, p.top), p.left, width, [(title, 22, True, "#111111", 0, 0, 2, None),
                                                       (date_text, 10, False, "#555555", 0, 0, 12, None)])
-    blocks = []
+    blocks: list[_Block] = []
     for text, note in items:
         blocks.append((text, 13, False, "#111111", 20, 0, 0 if note else 6, "box"))
         if note:

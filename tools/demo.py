@@ -181,8 +181,8 @@ def picture(style, seed, size=(960, 640)):
     rnd = random.Random(int(hashlib.sha256(seed.encode()).hexdigest()[:8], 16))
     img = Image.new("RGB", (w, h), "#d9c4a5")
     dr = ImageDraw.Draw(img)
-    for x in range(0, w, 48):                     # wooden table
-        dr.rectangle([x, 0, x + 46, h], fill=rnd.choice(["#d3b892", "#ccb08a", "#d8bf9a", "#c9ab83"]))
+    for left in range(0, w, 48):                  # wooden table
+        dr.rectangle([left, 0, left + 46, h], fill=rnd.choice(["#d3b892", "#ccb08a", "#d8bf9a", "#c9ab83"]))
     cx, cy, r = w // 2, h // 2, int(h * .42)
     shadow = Image.new("L", (w, h), 0)
     ImageDraw.Draw(shadow).ellipse([cx - r + 14, cy - r + 22, cx + r + 14, cy + r + 22], fill=110)
@@ -196,7 +196,7 @@ def picture(style, seed, size=(960, 640)):
     def blob(x, y, s, c):
         dr.ellipse([x - s, y - s * rnd.uniform(.6, 1), x + s, y + s * rnd.uniform(.6, 1)], fill=c)
 
-    def inside(m=1.0):
+    def inside(m: float = 1.0) -> tuple[float, float]:
         a, d = rnd.uniform(0, 6.283), fr * m * rnd.random() ** .5
         return cx + d * __import__("math").cos(a), cy + d * __import__("math").sin(a)
 

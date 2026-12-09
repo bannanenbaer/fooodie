@@ -47,6 +47,10 @@ GOOD = {"@type": "Recipe", "name": "Linsen-Dal", "recipeIngredient": ["200 g Lin
 
 
 class Search(unittest.TestCase):
+    def test_import_hook_must_be_set(self):
+        with self.assertRaisesRegex(RuntimeError, "not set"):
+            recipe_search._not_set("https://a.example/dal", "Alex Example")
+
     def setUp(self):
         db.reconnect(":memory:")
 

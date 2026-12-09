@@ -136,7 +136,7 @@ def gif(browser, url, width=800):
 
     def frame(ms):
         img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-        frames.append((img.resize((width, round(img.height * width / img.width)), Image.LANCZOS), ms))
+        frames.append((img.resize((width, round(img.height * width / img.width)), Image.Resampling.LANCZOS), ms))
 
     t.plan()
     frame(2200)
@@ -198,6 +198,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if not args.no_build:
         spec = importlib.util.spec_from_file_location("demo_build", os.path.join(ROOT, "tools", "demo.py"))
+        if spec is None or spec.loader is None:
+            raise ImportError("tools/demo.py not loadable")
         demo = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(demo)
         demo.build(SITE)

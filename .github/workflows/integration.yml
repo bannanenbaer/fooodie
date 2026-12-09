@@ -31,6 +31,8 @@ jobs:
         run: python tools/integration_build.py --check
       - name: Bundle the core
         run: python tools/integration_build.py
+      - name: Type check against Home Assistant's own types (mypy)
+        run: mypy --python-version 3.14 custom_components/fooodie
       - name: Tests with coverage (incl. no blocking call in the event loop)
         run: python -m pytest -q --cov --cov-config=tests/coverage.ini --cov-report=term-missing:skip-covered --cov-report=json:coverage-integration.json
       - name: Test coverage at least 97 % of the lines and 87 % of the branches

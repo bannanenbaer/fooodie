@@ -18,13 +18,26 @@ import runtime
 import threading
 import urllib.parse
 import urllib.request
+from typing import TypedDict
 
 import ha
 import recipe_import
 import db as db
 from i18n import _
 
-state = {"running": False, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [], "text": ""}
+
+class _State(TypedDict):
+    running: bool
+    done: bool
+    total: int
+    completed: int
+    new: int
+    already: int
+    error: list[str]
+    text: str
+
+
+state: _State = {"running": False, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [], "text": ""}
 _lock = threading.Lock()
 
 
@@ -146,7 +159,8 @@ def launch(url, token, who):
         if state["running"]:
             raise ValueError(_("The import from Mealie is already running."))
         z = access(url, token)
-        state.update(running=True, done=False, total=0, completed=0, new=0, already=0, error=[], text=_("Reading the recipe list …"))
+        state.update({"running": True, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [],
+                      "text": _("Reading the recipe list …")})
     runtime.spawn(_expiry, z, who)
     return dict(state)
 
@@ -155,7 +169,7 @@ def _expiry(z, who):
     try:
         with runtime.keep_going() as reading:
             slugs = z.items()
-            state.update(total=len(slugs), text=_("Copying recipes …"))
+            state.update({"total": len(slugs), "text": _("Copying recipes …")})
             for slug in slugs:
                 try:
                     with runtime.keep_going() as copying:
@@ -185,7 +199,7 @@ def _expiry(z, who):
         if reading.error is not None:
             state["text"] = _("Mealie could not be read: %s") % str(reading.error)[:200]
     finally:
-        state.update(running=False, done=True)
+        state.update({"running": False, "done": True})
         with runtime.keep_going():
             import classify
             classify.trigger()           # classify the new recipes (main dish, effort, cost)

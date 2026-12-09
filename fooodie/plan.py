@@ -18,6 +18,8 @@ import datetime as dt
 import random
 import sqlite3
 import time
+from collections.abc import Callable
+from typing import Any
 
 import settings
 import db as db
@@ -583,7 +585,7 @@ def change(date, recipe_id, who, note=None, plan_id=None):
 
 def cooked():
     """recipe_id -> {last_used: date, times: count} from the decided past days (including today)."""
-    res = {}
+    res: dict[int, dict[str, Any]] = {}
     for r in db.rows("SELECT DISTINCT date FROM suggestions WHERE date<=? ORDER BY date", iso(today())):
         rid = winner_recipe(r["date"])
         if rid:
@@ -603,13 +605,14 @@ def _last_eaten(days=28):
 
 
 def _popular():
-    p = {}
+    p: dict[int, int] = {}
     for s in db.rows("""SELECT v.recipe_id, s.value FROM votes s JOIN suggestions v ON v.id=s.suggestion_id"""):
         p[s["recipe_id"]] = p.get(s["recipe_id"], 0) + {"yes": 1, "must": 2, "no": -1}[s["value"]]
     return p
 
 
-SEARCH = None    # set by server.py: recipe_search.launch(who, start, days, needed) – search the web for missing recipes
+# set by server.py: recipe_search.launch(who, start, days, needed) – search the web for missing recipes
+SEARCH: Callable[[str, str, int, list[dict[str, Any]]], list[str]] | None = None
 
 
 def wish_text(d):
@@ -690,7 +693,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     last_used, popular = _last_eaten(max(28, repeat)), _popular()
     try:
         import pantry
-        soon = {}
+        soon: dict[str, dict[str, Any]] = {}
         for b in pantry.soon_expiring(5):
             soon.setdefault(b["ingredient"], b)
     except sqlite3.Error:
@@ -731,7 +734,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     # Days already planned (past and future) within the repeat gap: not the same recipe shortly before/after
     # (before, only dishes already eaten counted – so e.g. a dish from Saturday came again the next Saturday)
     far = max(repeat, 7)
-    planned = {}
+    planned: dict[int, list[dt.date]] = {}
     for i in range(-far, days + far):
         x = iso(start + dt.timedelta(days=i))
         if x in empty or x in act_choice:
@@ -742,7 +745,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
 
     def gap_planned(d, rid):
         return min((abs((_date(d) - x).days) for x in planned.get(rid, ())), default=9999)
-    choice, hints = {}, []
+    choice: dict[str, int | None] = {}
+    hints: list[dict[str, Any]] = []
 
     def neighbour(d, delta):
         n = iso(_date(d) + dt.timedelta(days=delta))
@@ -849,7 +853,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         used.update(fixed.values())
         steps[0] = 0
 
-    searched = []
+    searched: list[str] = []
     if not search(0, True):
         new_begin()
         if do_search:       # rather fetch new recipes than take badly matching ones
@@ -860,7 +864,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                        "vegetarian": (veggie != "none" and settings.DAYS[_date(d).weekday()] == veggie) or before[d] >= max_meat
                        or wish[d]["without_meat"], "replace": d in replace, "reason": reason,
                        "fish": bool(fish_fr and _date(d).weekday() == 4)} for d in free]
-            searched = SEARCH(who, iso(start), days, needed) if needed else []
+            searched = SEARCH(who, iso(start), days, needed) if needed and SEARCH is not None else []
             import recipe_search
             busy = [d for d in free if d in (searched or ()) or d in recipe_search.running]   # the search limits may say no
             rest = [d for d in free if d not in busy]

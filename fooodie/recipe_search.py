@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 
 import classify
 import ai
@@ -44,9 +45,15 @@ IDEAS = {
     "weekend": ["Schweinebraten", "Rinderrouladen", "Lasagne", 'Oven-baked chicken legs', 'Goulash',
                    'Schnitzel with potato salad', "Hackbraten", 'Baked potatoes with quark'],
 }
-import_recipe = None      # set by server.py: (url, who) -> import job
-report = None           # setzt essen.py: (titel, text) -> Nachricht an HA
-running = {}            # date -> start time (for the display “searching …”)
+
+
+def _not_set(url, who):
+    raise RuntimeError("recipe_search.import_recipe is not set")
+
+
+import_recipe: Callable[[str, str], int] = _not_set       # set by server.py: (url, who) -> import job
+report: Callable[[str, str], None] | None = None           # set by server.py: (title, text) -> message to HA
+running: dict[str, float] = {}            # date -> start time (for the display “searching …”)
 _lock = threading.Lock()
 
 
@@ -186,7 +193,7 @@ def best_for(b, tries=3):
 
 MAX_RUNNING = 8
 MAX_PER_DAY = 30          # searched days per 24 hours – repeated clicks must not burn the search/AI quota without end
-_started = []             # start times of searched days (last 24 hours)
+_started: list[float] = []             # start times of searched days (last 24 hours)
 _jobs = [0]               # running search jobs
 
 

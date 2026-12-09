@@ -15,12 +15,20 @@ import struct
 import threading
 import time
 import urllib.parse
+from typing import Any, TypedDict
 
 import ha
 import runtime
 
 URL = runtime.get("HA_WS", "http://supervisor/core/websocket")
-_cache = {"ts": 0.0, "user": None}
+
+
+class _UserCache(TypedDict):
+    ts: float
+    user: list[dict[str, Any]] | None
+
+
+_cache: _UserCache = {"ts": 0.0, "user": None}
 _lock = threading.Lock()
 
 
@@ -128,7 +136,7 @@ def user():
         except ha.ERRORS as e:
             print("HA users not readable: %s" % e, flush=True)
             items = None
-        _cache.update(ts=time.time(), user=items)
+        _cache.update({"ts": time.time(), "user": items})
         return items
 
 
@@ -166,7 +174,7 @@ def people():
 # there is no fallback to any token.
 NONCE_PREFIX = "fn_"
 _NONCE_RE = __import__("re").compile(r"fn_[A-Za-z0-9_-]{20,64}")
-_calls = {}                    # nonce -> (user_id, time)
+_calls: dict[str, tuple[str, float]] = {}      # nonce -> (user_id, time)
 _calls_lock = threading.Condition()
 _watch = {"running": False}
 KEEP = 60                      # a nonce is valid for one minute and only once
@@ -189,7 +197,9 @@ def remember_call(event):
     data = (event or {}).get("data") or {}
     if data.get("domain") != "rest_command" or data.get("service") != "fooodie_post":
         return False
-    sd = data.get("service_data") if isinstance(data.get("service_data"), dict) else {}
+    sd = data.get("service_data")
+    if not isinstance(sd, dict):
+        sd = {}
     if str(sd.get("path") or sd.get("pfad") or "").split("?")[0].strip("/") not in ("device", "api/device"):
         return False                   # only the device confirmation brings a nonce
     nonce = _nonce_from(sd)
@@ -260,7 +270,7 @@ def caller(nonce, wait=3.0):
 
 
 RUN_AGE = 120                  # a voice run counts only shortly after it started …
-_used_runs = {}                # … and only once (F8): run id -> time
+_used_runs: dict[str, float] = {}      # … and only once (F8): run id -> time
 _runs_lock = threading.Lock()
 
 

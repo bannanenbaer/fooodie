@@ -70,7 +70,7 @@ def add_shopping_item(entity, name):
     return call_service("todo", "add_item", {"entity_id": entity, "item": name})
 
 
-_versions = {}
+_versions: dict[str, str] = {}
 
 
 def _version(text):

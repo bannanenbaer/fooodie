@@ -141,7 +141,7 @@ def _recipe_texts(recipe):
 
 def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
-    res = {"allergy": set(), "dislike": set()}
+    res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     texts = _recipe_texts(recipe)
     for who, kind, stem in (entries if entries is not None else planning_entries()):
         if any(stem in t for t in texts):

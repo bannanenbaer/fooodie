@@ -14,6 +14,7 @@ import json
 import re
 import time
 import urllib.request
+from typing import Any
 
 import plan
 import db as db
@@ -54,7 +55,7 @@ def _amount_off(text):
     """“500 g”, “1,5 l”, “6 x 0,33 l” -> (amount, unit) in g/ml/stk."""
     t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
     m = re.search(r"(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
-    factor = 1
+    factor = 1.0
     if m:
         factor, t = float(m.group(1)), "%s %s" % (m.group(2), m.group(3))
     m = re.search(r"(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
@@ -181,7 +182,7 @@ def cooked(date, who):
 
 def sums():
     """ingredient -> {amount, unit} (only the same unit is added up, otherwise the most common one)."""
-    s = {}
+    s: dict[str, dict[str, Any]] = {}
     for r in db.rows("SELECT ingredient, unit, SUM(amount) m FROM stock GROUP BY ingredient, unit"):
         if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
             s[r["ingredient"]] = {"amount": r["m"], "unit": r["unit"]}
@@ -231,7 +232,7 @@ def overview():
     today = _today()
     m = {r["ingredient"]: r for r in db.rows("SELECT * FROM min_stock")}
     s = sums()
-    groups = {}
+    groups: dict[str, dict[str, Any]] = {}
     for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
         g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
                                                 "display": ingredients.display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
