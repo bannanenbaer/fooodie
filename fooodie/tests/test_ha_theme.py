@@ -146,5 +146,11 @@ class DesignSetting(Base):
             js = f.read()
         self.assertIn('if (typeof window.fooodieDesign === "function")', js)
         self.assertIn('this._mem("design", s.value)', js)
+        # the browser-wide value is only shown until the person's own choice arrives – never saved for another person
+        self.assertIn('window.fooodieDesign(s.design || "ha")', js)
+        start = js.index("First time: take over what was only remembered locally")
+        migrated = js[start:js.index(") {", js.index("for (const n of", start))]
+        self.assertIn('"servings"', migrated)
+        self.assertNotIn('"design"', migrated)
         self.assertIn("--ef-today: var(--fooodie-accent, #FF9F0A)", js)
         self.assertIn("--ef-font: var(--fooodie-font,", js)

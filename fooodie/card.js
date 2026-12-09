@@ -651,7 +651,7 @@ class AppleFooodieCard extends HTMLElement {
     const s = await window.__fooodieMemLoad;
     if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
     // First time: take over what was only remembered locally to the server
-    for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings", "design"]) {
+    for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings"]) {
       if (!(n in s)) { try { const v = localStorage.getItem("fooodie_" + n); if (v !== null) { s[n] = JSON.parse(v); this._api("remember", { name: n, value: s[n] }).catch(() => {}); } } catch (e) { /* never mind */ } }
     }
     window.__fooodieRemembered = s;
@@ -665,7 +665,9 @@ class AppleFooodieCard extends HTMLElement {
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
     if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
     if (s.servings) this._servings = s.servings;
-    if (s.design && typeof window.fooodieDesign === "function") window.fooodieDesign(s.design);   // chosen on another device
+    // the design of THIS person (also chosen on another device); none yet: the default – never the value another person
+    // left in this browser
+    if (typeof window.fooodieDesign === "function") window.fooodieDesign(s.design || "ha");
     if (fresh && !this._levelOpen()) this._render();
   }
   _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length); }
