@@ -14,6 +14,7 @@ import secrets
 import tempfile
 import threading
 import time
+import typing
 import urllib.parse
 
 import ai
@@ -620,9 +621,8 @@ def page_load(url, steps=None, still=False, only_page=False):
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True)
-        stdin, stdout, stderr = p.stdin, p.stdout, p.stderr
-        if stdin is None or stdout is None or stderr is None:
-            raise RuntimeError(_("The import browser crashed."))
+        # all three are pipes, so always set
+        stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
         off: list[str] = []
         error_text: list[str] = []
 

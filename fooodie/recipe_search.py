@@ -45,8 +45,14 @@ IDEAS = {
     "weekend": ["Schweinebraten", "Rinderrouladen", "Lasagne", 'Oven-baked chicken legs', 'Goulash',
                    'Schnitzel with potato salad', "Hackbraten", 'Baked potatoes with quark'],
 }
-import_recipe: Callable[[str, str], int] | None = None      # set by server.py: (url, who) -> import job
-report: Callable[[str, str], None] | None = None           # setzt essen.py: (titel, text) -> Nachricht an HA
+
+
+def _not_set(url, who):
+    raise RuntimeError("recipe_search.import_recipe is not set")
+
+
+import_recipe: Callable[[str, str], int] = _not_set       # set by server.py: (url, who) -> import job
+report: Callable[[str, str], None] | None = None           # set by server.py: (title, text) -> message to HA
 running: dict[str, float] = {}            # date -> start time (for the display “searching …”)
 _lock = threading.Lock()
 
@@ -240,8 +246,6 @@ def _expiry(who, start, days, needed):
                     k = best_for(b)
                 if k:
                     new.append(k)
-                    if import_recipe is None:
-                        raise RuntimeError("recipe_search.import_recipe is not set")
                     jobs.append(import_recipe(k["url"], who))
             rids = _wait(jobs, time.time() + 30 * 60) if jobs else []
             for rid in rids:          # searched specifically as a main dish – estimate effort/cost, the AI refines it later

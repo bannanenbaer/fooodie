@@ -19,11 +19,13 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
+import ai
 import api
 import db
 import ha
 import keys
 import plan
+from i18n import _
 import recipe_import
 import server
 
@@ -309,6 +311,20 @@ class Jobs(Base):
         row = db.one("SELECT status, error FROM imports WHERE id=?", j)
         self.assertEqual((row["status"], row["error"]), ("error", "'title'"))
         self.assertNotIn(j, api._state)
+
+    def test_import_reports_progress_and_waiting_for_the_ai(self):
+        j = self.job(url="https://a.example/dal")
+        seen = []
+
+        def job(jid, row):
+            recipe_import.report(40, "Reading")
+            seen.append(api._state[jid])
+            ai.on__wait()
+            seen.append(api._state[jid])
+            raise KeyError("title")
+        with mock.patch.object(api, "_import_job", side_effect=job):
+            api.import_run(j)
+        self.assertEqual(seen, [(40, "Reading"), (40, _("Waiting for the AI (currently busy) …"))])
 
     def test_import_without_ingredient_list_keeps_classification(self):
         real = db.save_recipe

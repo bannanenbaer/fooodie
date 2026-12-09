@@ -41,6 +41,11 @@ class Caller(unittest.TestCase):
         self.assertTrue(ha_users.remember_call(event(key="daten")))
         self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
 
+    def test_service_data_that_is_no_dict(self):
+        e = event()
+        e["data"]["service_data"] = "device"
+        self.assertFalse(ha_users.remember_call(e))
+
     def test_ignored_calls(self):
         self.assertFalse(ha_users.remember_call(event(domain="light")))
         self.assertFalse(ha_users.remember_call(event(service="fooodie_get")))            # only rest_command.fooodie_post

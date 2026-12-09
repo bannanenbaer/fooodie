@@ -15,6 +15,7 @@ import io
 import os
 import subprocess
 import tempfile
+import typing
 
 import runtime
 
@@ -30,9 +31,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
     with tempfile.TemporaryFile() as err:
         pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # fixed helper programs, list arguments, no shell
-        out = pr.stdout
-        if out is None:
-            raise RuntimeError("%s: no output pipe" % command[0])
+        out = typing.cast(typing.IO[bytes], pr.stdout)      # stdout=PIPE: always set
         late: list[int] = []
 
         def expire():
