@@ -33,8 +33,8 @@ jobs:
         run: python tools/integration_build.py
       - name: Tests with coverage (incl. no blocking call in the event loop)
         run: python -m pytest -q --cov --cov-config=tests/coverage.ini --cov-report=term-missing:skip-covered --cov-report=json:coverage-integration.json
-      - name: Test coverage at least 95 % of the lines and 85 % of the branches
-        run: python tools/coverage_check.py coverage-integration.json --lines 95 --branches 85
+      - name: Test coverage at least 97 % of the lines and 87 % of the branches
+        run: python tools/coverage_check.py coverage-integration.json --lines 97 --branches 87
 
   hassfest:
     runs-on: ubuntu-latest

@@ -1,0 +1,594 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Remaining paths of api.py and server.py: shopping list and scanner without HA list, TV round without TV switch,
+upload paths, notifications, caches, import worker corners, filters, admin routes, and the HTTP transport's error cases.
+Home Assistant, the AI, printers and the network are mocked – nothing leaves the machine."""
+import json
+import os
+import queue
+import shutil
+import socketserver
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+os.environ["FOOODIE_LOCAL_TEST"] = "1"
+os.environ.setdefault("FOOODIE_LANGUAGE", "de")
+NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
+os.environ["FOOODIE_VOTERS"] = NAMES
+
+import api
+import db
+import ha
+import keys
+import plan
+import recipe_import
+import server
+
+A, B = NAMES.split(",")[:2]
+
+
+class Stop(Exception):
+    """Ends an endless background loop in a test."""
+
+
+def sleeps(n):
+    """time.sleep replacement: lets the loop run n times, then stops it (the calls are kept in .calls)."""
+    calls = []
+
+    def sleep(seconds):
+        calls.append(seconds)
+        if len(calls) > n:
+            raise Stop()
+    sleep.calls = calls
+    return sleep
+
+
+def write(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def jpeg(width=40, height=30):
+    import io
+
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (width, height), (90, 160, 60)).save(b, "JPEG")
+    return b.getvalue()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        keys.forget()
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_cov_api_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.images = os.path.join(self.tmp, "images")
+        env = {"FOOODIE_VOTERS": NAMES, "ADMINS": A, "FOOODIE_ONLY_LISTED_USERS": "false", "FOOODIE_READ_ONLY": "",
+               "FOOODIE_NAS": "", "FOOODIE_PHONES": "", "FOOODIE_LIST": "", "FOOODIE_TV_CAST": "", "FOOODIE_TV_ON": "",
+               "FOOODIE_PRINTER": ""}
+        for p in (mock.patch.object(recipe_import, "IMAGES", self.images),
+                  mock.patch.object(api, "UPLOADS", os.path.join(self.tmp, "uploads")),
+                  mock.patch("ha.available", return_value=False),
+                  mock.patch("traceback.print_exc"),
+                  mock.patch.dict(os.environ, env)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(api._round.update, active=False, date=None, recipe_id=None)
+
+    def recipe(self, title="Dal", **extra):
+        return db.save_recipe(dict({"title": title, "ingredients": ["200 g Linsen"], "steps": ["Kochen."]}, **extra))
+
+    def job(self, url=None, text=None, auto=0, status="waiting"):
+        return db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)", url, A, status, 1.0, auto, text)
+
+
+# ---------------------------------------------------------------- api.py: shopping list, previews, scanner
+class ShoppingAndScanner(Base):
+    def test_fill_without_list_entity(self):
+        with mock.patch("ha.available", return_value=True), self.assertRaises(plan.Error):
+            api.shopping_fill()
+
+    def test_preview_keeps_only_the_last_twenty(self):
+        self.addCleanup(api._previews.clear)
+        api._previews.clear()
+        for i in range(21):
+            api._previews["old%02d" % i] = {"done": True}
+        with mock.patch("runtime.spawn") as spawn:
+            jid = api.preview_start(None, 3, None)
+        spawn.assert_called_once()
+        self.assertEqual(len(api._previews), 20)
+        self.assertNotIn("old00", api._previews)
+        self.assertNotIn("old01", api._previews)
+        self.assertIn(jid, api._previews)
+
+    def scan(self, pantry, available=True):
+        info = {"text": "Milch", "ingredient": "milch", "known": True}
+        with mock.patch("scanner._code", return_value="4000000000001"), mock.patch("scanner.duplicate", return_value=False), \
+                mock.patch("scanner.detect", return_value=dict(info)), mock.patch("scanner.off_pantry", return_value=pantry), \
+                mock.patch("ha.available", return_value=available), mock.patch("ha.add_shopping_item") as add, \
+                mock.patch("builtins.print"):
+            res = api.barcode_scan("4000000000001")
+        add.assert_not_called()
+        return res
+
+    def test_scan_with_ha_but_no_list_and_from_the_pantry(self):
+        res = self.scan(pantry=True)
+        self.assertFalse(res["on_list"])
+        self.assertFalse(res["already_on_it"])
+        self.assertEqual(res["message"].split(" · ")[0], "Milch")
+        self.assertEqual(len(res["message"].split(" · ")), 2)       # “1× taken out of the pantry”
+
+    def test_barcode_name_without_ha(self):
+        with mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "_open_shopping_list") as osl:
+            self.assertEqual(api.barcode_name("4000000000001", "Milch"), {"ok": True, "text": "Milch", "unknown": []})
+        osl.assert_not_called()
+
+    def test_barcode_name_renames_on_the_own_list(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), mock.patch("ha.available", return_value=True), \
+                mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+                mock.patch("scanner.unknown", return_value=[]), \
+                mock.patch.object(api, "_open_shopping_list", return_value=["4000000000001", "Brot"]), \
+                mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
+            api.barcode_name("4000000000001", "Milch")
+        rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch")
+        new.assert_not_called()
+
+    def test_barcode_name_not_on_the_list(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.available", return_value=True), \
+                mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
+                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "_open_shopping_list", return_value=["Brot"]), \
+                mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
+            self.assertEqual(api.barcode_name("4000000000001", "Milch")["text"], "Milch")
+        rename.assert_not_called()
+        new.assert_not_called()
+
+    def test_open_shopping_list_of_the_own_integration(self):
+        items = [{"n": "Milch"}, {"n": ""}, {"n": "Brot"}]
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), \
+                mock.patch("ha._external_items", return_value=items), mock.patch("ha._external_label", side_effect=lambda x: x["n"]):
+            self.assertEqual(api._open_shopping_list(), ["Milch", "Brot"])
+
+
+# ---------------------------------------------------------------- api.py: TV round, notifications, caches
+class RoundAndNotify(Base):
+    def test_round_send_without_ha_only_counts(self):
+        before = api._round["state"]
+        with mock.patch("ha._call") as call:
+            api.round_send()
+        self.assertEqual(api._round["state"], before + 1)
+        call.assert_not_called()
+
+    def test_round_start_without_tv_switch_and_end_without_cast(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_TV_CAST": "media_player.tv"}), mock.patch("ha.available", return_value=True), \
+                mock.patch("ha._call"), mock.patch("ha.call_service") as cs, mock.patch("time.sleep") as sl:
+            res = api.round_start(A, days=3)
+        self.assertTrue(res["active"])
+        self.assertEqual(res["days"], 3)
+        sl.assert_not_called()
+        self.assertEqual(cs.call_count, 1)
+        self.assertEqual(cs.call_args[0][:2], ("cast", "show_lovelace_view"))
+        with mock.patch("ha.available", return_value=True), mock.patch("ha._call"), mock.patch("ha.call_service") as cs:
+            res = api.round_end(A)
+        self.assertFalse(res["active"])
+        cs.assert_not_called()
+
+    def test_phones_skip_empty_service(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_PHONES": "%s=,%s=notify.b1, =x" % (A, B)}):
+            self.assertEqual(api._phones(), {B: ["b1"]})
+
+    def test_poll_send_without_ha(self):
+        poll = {"start": "2026-12-10", "end_date": "2026-12-16", "dishes": 3}
+        with mock.patch("plan.poll_create", return_value=dict(poll)) as pc, mock.patch("ha.call_service") as cs:
+            res = api.poll_send(A, "2026-12-10", 7)
+        pc.assert_called_once()
+        cs.assert_not_called()
+        self.assertEqual(res["notified"], [])
+
+    def test_ha_language_from_cache(self):
+        with mock.patch.dict(api._ha_language_cache, {"ts": time.time(), "value": "fr"}), mock.patch("ha._call") as call:
+            self.assertEqual(api._ha_language(), "fr")
+        call.assert_not_called()
+
+    def test_printers_from_cache(self):
+        found = [{"address": "192.168.1.20"}]
+        with mock.patch.dict(api._FOUND, {"ts": time.time(), "printers": found}), mock.patch("printer.find") as find:
+            res = api._find_printers()
+        find.assert_not_called()
+        self.assertEqual(res, found)
+        self.assertIsNot(res, found)
+
+
+# ---------------------------------------------------------------- api.py: uploads, batch import
+class UploadsAndBatch(Base):
+    def test_upload_paths_odd_content(self):
+        self.assertEqual(api.upload_paths(api.MARKER + json.dumps({"a": 1})), [])
+        good = os.path.join(api.UPLOADS, "1_1", "00.jpg")
+        with mock.patch("os.path.relpath", side_effect=ValueError("another drive")):
+            self.assertEqual(api.upload_paths(api.MARKER + json.dumps([good])), [])
+
+    def test_batch_report_with_vanished_job(self):
+        rid = self.recipe("Fertig", source="https://www.example.org/ok")
+        ok = self.job(url="https://www.example.org/ok", status="done")
+        db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, ok)
+        api._batch["cov1"] = {"jobs": [ok, 98765], "already": [], "error": [], "report": True}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service") as cs:
+            api._batch_report("cov1")
+        msg = cs.call_args[0][2]
+        self.assertEqual(msg["message"], "- Fertig")
+        self.assertNotIn("cov1", api._batch)
+
+    def test_batch_check_waits_for_open_jobs(self):
+        done = self.job(url="https://www.example.org/a", status="done")
+        waiting = self.job(url="https://www.example.org/b")
+        other = self.job(url="https://www.example.org/c", status="done")
+        api._batch["covA"] = {"jobs": [done, waiting], "already": [], "error": [], "report": True}
+        api._batch["covB"] = {"jobs": [other], "already": [], "error": [], "report": True}
+        self.addCleanup(api._batch.pop, "covA", None)
+        self.addCleanup(api._batch.pop, "covB", None)
+        with mock.patch.object(api, "_batch_report") as rep:
+            api._batch_check(done)
+        rep.assert_not_called()          # covA still has a waiting job, covB does not contain it
+        self.assertIn("covA", api._batch)
+
+    def test_uploads_cleanup_survives_errors(self):
+        j = self.job(text=api.MARKER + "[]", status="done")
+        with mock.patch.object(api, "upload_paths", side_effect=RuntimeError("kaputt")):
+            api._uploads_cleanup()
+        self.assertEqual(db.one("SELECT text FROM imports WHERE id=?", j)["text"], "@@FILES_GONE@@")
+        with mock.patch("db.all", side_effect=RuntimeError("db weg")), mock.patch("traceback.print_exc") as pe:
+            api._uploads_cleanup()
+        pe.assert_called_once()
+
+
+# ---------------------------------------------------------------- api.py: background jobs and imports
+class Jobs(Base):
+    def test_small_step_images_nothing_small(self):
+        with mock.patch("builtins.print") as pr:
+            api._small_step_images_new()
+        pr.assert_not_called()
+        self.assertTrue(os.path.exists(os.path.join(self.images, ".schrittbilder_large")))
+
+    def test_step_images_wait_for_imports(self):
+        rid = self.recipe(source="https://www.example.org/a", steps=["Eins.", "Zwei."])
+        with mock.patch.object(api, "_imports_busy", side_effect=[True, False]), mock.patch("time.sleep") as sl, \
+                mock.patch("recipe_import.step_images_by_page", return_value=[None, None]):
+            self.assertEqual(api.step_images_once(), 5)
+        sl.assert_called_once_with(15)
+        self.assertEqual(db.one("SELECT step_images FROM recipes WHERE id=?", rid)["step_images"], "[]")
+
+    def test_groups_wait_for_imports(self):
+        ingr = ["200 g Mehl", "1 Ei", "100 ml Milch", "1 Prise Salz"]
+        rid = self.recipe("A", source="https://www.example.org/a", ingredients=ingr)
+        sleep = sleeps(3)
+        with mock.patch("time.sleep", side_effect=sleep), mock.patch.object(api, "_imports_busy", side_effect=[True, False]), \
+                mock.patch("recipe_import.groups_by_page", return_value=ingr):
+            with self.assertRaises(Stop):
+                api.groups_catch_up()
+        self.assertEqual(sleep.calls[:4], [120, 15, 5, 3600])     # then the loop's own error pause
+        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", rid)["groups_checked"], 2)
+
+    def test_import_next_skips_vanished_jobs(self):
+        q = queue.Queue()
+        q.put(424242)
+        with mock.patch.object(api, "_imports", q):
+            self.assertFalse(api.import_next())
+        self.assertTrue(q.empty())
+
+    def test_import_without_ingredient_list_keeps_classification(self):
+        real = db.save_recipe
+
+        def save(d, rid=None):
+            new = real(d, rid)
+            db.run("UPDATE recipes SET classification='{\"meat\": false}' WHERE id=?", new)
+            return new
+        j = self.job(text="Dal mit Linsen")
+        r = {"title": "Dal", "ingredients": None, "steps": ["Kochen."], "image": None}
+        with mock.patch("recipe_import.off_pasted", return_value=r), mock.patch("db.save_recipe", side_effect=save), \
+                mock.patch("classify.save") as cs, mock.patch("classify.trigger"), mock.patch("filters.trigger"):
+            self.assertTrue(api.import_run(j))
+        cs.assert_not_called()
+        row = db.one("SELECT status, recipe_id FROM imports WHERE id=?", j)
+        self.assertEqual(row["status"], "done")
+        self.assertEqual(db.recipe(row["recipe_id"])["ingredients"], [])
+
+
+# ---------------------------------------------------------------- api.py: recipes, filters, PDF sheet
+class Recipes(Base):
+    def test_filter_features_skip_headings_and_keep_given_classification(self):
+        self.addCleanup(api._filter_cache.pop, 777, None)
+        r = {"id": 777, "title": "Kuchen", "ingredients": json.dumps(["## Teig", "", "200 g Mehl"]), "steps": "[]",
+             "kind": "Kuchen", "effort": "leicht", "cost": "günstig", "minutes": 30}
+        with mock.patch("classify.estimate") as est:
+            m = api._filter_features(r)
+        est.assert_not_called()
+        self.assertIn("mehl", m["zt"])
+        self.assertNotIn("teig", m["zt"])
+
+    def test_recipes_survive_filter_errors(self):
+        self.recipe("Dal")
+        with mock.patch.object(api, "_filter_features", side_effect=RuntimeError("x")), \
+                mock.patch("filters.matching", side_effect=RuntimeError("y")):
+            res = api.recipes()
+        self.assertEqual([r["title"] for r in res], ["Dal"])
+        self.assertNotIn("ingredients", res[0])
+
+    def test_recipe_document(self):
+        with self.assertRaises(plan.Error):
+            api._recipe_document(424242, None)
+        rid = self.recipe(image=1)
+        os.makedirs(self.images)
+        write(os.path.join(self.images, "%d.jpg" % rid), b"picture")
+        with mock.patch("recipe_print.sheet", return_value="SHEET") as sh, mock.patch("recipe_print.pdf", return_value=b"%PDF") as pdf:
+            s, doc = api._recipe_document(rid, 4)
+            self.assertEqual((doc.pdf(), doc.pdf()), (b"%PDF", b"%PDF"))
+        self.assertEqual(s, "SHEET")
+        self.assertEqual(sh.call_args[0][2], b"picture")
+        pdf.assert_called_once()           # made once, only when needed
+
+
+# ---------------------------------------------------------------- api.py: routes through handle()
+class Routes(Base):
+    def setUp(self):
+        super().setUp()
+        self.me = api.Caller(sidebar_who=A, sidebar_id="id-a", admin=True)
+
+    def test_assist_cooking_for_a_confirmed_person(self):
+        with mock.patch("assist.ui_cooking", return_value={"step": 1}) as uc:
+            self.assertEqual(api.handle(api.Caller(safe_who=A), "POST", "/assist/cooking", {}, {"recipe_id": 1}), (200, {"step": 1}))
+        self.assertEqual(uc.call_args[0][0], A)
+
+    def test_preferences_read(self):
+        with mock.patch("preferences.owned", return_value=[{"id": 1}]) as owned, mock.patch("preferences.enter") as enter:
+            self.assertEqual(api.handle(self.me, "GET", "/preferences", {}, {}), (200, {"owned": [{"id": 1}]}))
+        owned.assert_called_once_with(A)
+        enter.assert_not_called()
+
+    def test_duplicates_without_picture_takeover(self):
+        os.makedirs(self.images)
+        picture = os.path.join(self.images, "9.jpg")
+        write(picture, b"x")
+        keep = self.recipe("Behalten", image=5)
+        with mock.patch("preferences.merge", return_value={"image_accept": False}), \
+                mock.patch("preferences.duplicates", return_value=[]), mock.patch("os.remove", side_effect=OSError()):
+            code, res = api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": keep, "away": 9})
+        self.assertEqual((code, res), (200, {"ok": True, "duplicates": []}))
+        self.assertTrue(os.path.exists(picture))           # could not be removed: no crash
+        self.assertEqual(db.recipe(keep)["image"], 5)        # no picture taken over: the version stays
+
+    def test_recipe_details_survive_filter_errors(self):
+        rid = self.recipe()
+        with mock.patch("filters.tags_by", side_effect=RuntimeError()):
+            code, r = api.handle(self.me, "GET", "/recipe/%d" % rid, {}, {})
+        self.assertEqual(code, 200)
+        self.assertEqual(r["title"], "Dal")
+        self.assertNotIn("filter_tags", r)
+
+    def test_edit_keeps_picture_version(self):
+        rid = self.recipe(image=12345)
+        code, r = api.handle(self.me, "POST", "/recipe/%d/edit" % rid, {}, {"title": "Dal neu"})
+        self.assertEqual(code, 200)
+        self.assertEqual((r["title"], r["image"]), ("Dal neu", 12345))
+
+    def test_import_job_with_recipe(self):
+        rid = self.recipe()
+        jid = self.job(url="https://www.example.org/dal", status="done")
+        db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, jid)
+        code, j = api.handle(self.me, "GET", "/import/%d" % jid, {}, {})
+        self.assertEqual(code, 200)
+        self.assertEqual(j["recipe"]["id"], rid)
+        self.assertNotIn("text", j)
+
+    def test_fill_twice_gives_the_first_answer(self):
+        self.addCleanup(api._FILL_LAST.__setitem__, slice(None), [0, None, None])
+        api._FILL_LAST[:] = [0, None, None]
+        with mock.patch.object(api, "shopping_fill", return_value={"ok": True, "entries": 3}) as sf:
+            first = api.handle(api.Caller(safe_who=A), "POST", "/shopping/fill", {}, {"days": 3})
+            second = api.handle(api.Caller(safe_who=A), "POST", "/shopping/fill", {}, {"days": 3})
+        sf.assert_called_once()
+        self.assertEqual(first, second)
+        self.assertEqual(second, (200, {"ok": True, "entries": 3}))
+
+    def test_pantry_post_without_change(self):
+        with mock.patch("shopping.is_all") as is_all, mock.patch("shopping.pantry_set") as ps, \
+                mock.patch("shopping.pantry_list", return_value=["Salz"]):
+            self.assertEqual(api.handle(api.Caller(safe_who=A), "POST", "/pantry", {}, {"name": "Salz"}), (200, {"pantry": ["Salz"]}))
+        is_all.assert_not_called()
+        ps.assert_not_called()
+
+
+# ---------------------------------------------------------------- server.py: start, background jobs
+class ServerJobs(Base):
+    def test_options_without_homeassistant_folder(self):
+        with mock.patch("options.read", return_value={"voters": [A, B]}), mock.patch.dict(os.environ, {}), \
+                mock.patch("os.path.isdir", return_value=False):
+            os.environ.pop("OLLAMA_BUSY_FILE", None)
+            server._options_load("x")
+            self.assertEqual(os.environ["FOOODIE_VOTERS"], "%s,%s" % (A, B))
+            self.assertNotIn("OLLAMA_BUSY_FILE", os.environ)
+
+    def test_pdf_images_skip_non_pdf_and_pdf_without_photo(self):
+        rid = self.recipe()
+        folder = os.path.join(api.UPLOADS, "u1")
+        os.makedirs(folder)
+        photo, pdf = os.path.join(folder, "00.jpg"), os.path.join(folder, "01.pdf")
+        write(photo, jpeg())
+        write(pdf, b"%PDF-1.4")
+        j = self.job(text=api.MARKER + json.dumps([photo, pdf]), status="done")
+        db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, j)
+        with mock.patch("read.pdf_image", return_value=None) as pi:
+            server.pdf_images_catch_up()
+        pi.assert_called_once_with(pdf)
+        self.assertFalse(db.recipe(rid)["image"])
+
+    def test_nas_care_without_nas(self):
+        with mock.patch("time.sleep", side_effect=sleeps(0)), mock.patch("os.makedirs") as mk:
+            with self.assertRaises(Stop):
+                server.nas_care()
+        mk.assert_not_called()
+
+    def test_nas_care_keeps_pictures_and_existing_backup(self):
+        import datetime as dt
+        nas = os.path.join(self.tmp, "nas")
+        backup = os.path.join(nas, "backup")
+        os.makedirs(backup)
+        today = os.path.join(backup, "fooodie-%s.db" % dt.date.today().isoformat())
+        write(today, b"")
+        os.makedirs(self.images)
+        write(os.path.join(self.images, "1.jpg"), b"x")
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=True), \
+                mock.patch("recipe_import.write_folder", return_value=self.images), mock.patch("builtins.print") as pr, \
+                mock.patch("time.sleep", side_effect=sleeps(0)):
+            with self.assertRaises(Stop):
+                server.nas_care()
+        self.assertTrue(os.path.exists(os.path.join(self.images, "1.jpg")))     # target is the local folder: stays
+        self.assertEqual(os.path.getsize(today), 0)                             # today's backup is not made twice
+        pr.assert_not_called()
+
+    def test_nas_care_backup_when_chmod_fails(self):
+        import datetime as dt
+        nas = os.path.join(self.tmp, "nas")
+        os.makedirs(nas)
+        dbfile = os.path.join(self.tmp, "f.db")
+        db.reconnect(dbfile)
+        self.addCleanup(db.reconnect, ":memory:")
+        self.recipe()
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=False), \
+                mock.patch("os.chmod", side_effect=OSError()), mock.patch("builtins.print"), \
+                mock.patch("time.sleep", side_effect=sleeps(0)):
+            with self.assertRaises(Stop):
+                server.nas_care()
+        self.assertTrue(os.path.exists(os.path.join(nas, "backup", "fooodie-%s.db" % dt.date.today().isoformat())))
+
+    def run_main(self, available, chmod_error):
+        started = []
+        with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
+                mock.patch("ha.available", return_value=available), mock.patch("settings.value", return_value="on"), \
+                mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
+                mock.patch("ai.own_lock_cleanup"), mock.patch("ha_users.start_watching"), mock.patch.object(api, "_imports"), \
+                mock.patch("os.name", "posix"), mock.patch("os.geteuid", return_value=0, create=True), \
+                mock.patch("os.path.isdir", return_value=True), \
+                mock.patch("os.chmod", side_effect=OSError() if chmod_error else None) as chmod, mock.patch("builtins.print"):
+            th.side_effect = lambda target=None, **kw: started.append(target) or mock.Mock()
+            server.main()
+        srv.return_value.serve_forever.assert_called_once()
+        chmod.assert_called_once_with("/data", 0o700)
+        return started
+
+    def test_main_as_root_without_ha(self):
+        started = self.run_main(available=False, chmod_error=True)
+        self.assertIn(api._import_worker, started)
+        self.assertNotIn(server._assist_refresh, started)
+        self.assertEqual(len(started), 7)            # no reminders, no voice assistant refresh
+
+    def test_main_as_root_chmod_works(self):
+        started = self.run_main(available=True, chmod_error=False)
+        self.assertIn(server._assist_refresh, started)
+
+
+# ---------------------------------------------------------------- server.py: handler without HTTP
+class HandlerDirect(Base):
+    def handler(self, ip="127.0.0.1"):
+        h = server.Handler.__new__(server.Handler)
+        h.client_address = (ip, 0)
+        h.headers = {}
+        return h
+
+    def test_log_only_when_wanted(self):
+        h = self.handler()
+        with mock.patch.object(BaseHTTPRequestHandler, "log_message") as lm:
+            h.log_message("%s", "x")
+            lm.assert_not_called()
+            with mock.patch.dict(os.environ, {"FOOODIE_LOG": "1"}):
+                h.log_message("%s", "x")
+            lm.assert_called_once_with("%s", "x")
+
+    def test_device_for_person_without_access(self):
+        with mock.patch("plan.access", return_value="none"), self.assertRaises(plan.Error):
+            self.handler()._device(api.Caller(sidebar_who=A), {})
+        self.assertIsNone(db.one("SELECT id FROM api_keys"))
+
+    def test_device_with_throttled_old_key_gets_a_new_one(self):
+        with mock.patch("keys.lookup", side_effect=keys.Throttled()):
+            res = self.handler()._device(api.Caller(sidebar_who=A), {"old": "fp_alt"})
+        self.assertEqual(res["who"], A)
+        self.assertNotEqual(res["key"], "fp_alt")
+        self.assertTrue(res["key"].startswith("fp_"))
+        self.assertEqual(db.one("SELECT who FROM api_keys WHERE permission='person'")["who"], A)
+
+    def test_server_quiet_on_hung_up_clients(self):
+        s = server.Server.__new__(server.Server)
+        with mock.patch.object(socketserver.BaseServer, "handle_error") as he:
+            try:
+                raise BrokenPipeError()
+            except BrokenPipeError:
+                self.assertIsNone(s.handle_error(None, ("127.0.0.1", 1)))
+            he.assert_not_called()
+            try:
+                raise RuntimeError("echt")
+            except RuntimeError:
+                s.handle_error("req", ("127.0.0.1", 1))
+            he.assert_called_once_with("req", ("127.0.0.1", 1))
+
+
+# ---------------------------------------------------------------- server.py: over HTTP
+class OverHttp(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def call(self, path, raw=None, headers=None, method=None):
+        h = {"Content-Type": "application/json"}
+        h.update(headers or {})
+        req = urllib.request.Request(self.url + path, raw, h, method=method)
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def test_post_without_body(self):
+        code, b = self.call("/device", raw=b"", method="POST")
+        self.assertEqual(code, 400)
+        self.assertIn("error", json.loads(b))
+
+    def test_throttled_device_key(self):
+        with mock.patch("keys.lookup", side_effect=keys.Throttled()):
+            code, b = self.call("/plan", headers={"X-Fooodie-Key": "fp_x"})
+        self.assertEqual(code, 429)
+        self.assertIn("error", json.loads(b))
+
+    def test_json_that_is_no_object(self):
+        code, b = self.call("/vote", raw=b"[1, 2]", method="POST")
+        self.assertGreaterEqual(code, 400)
+        self.assertIn("error", json.loads(b))
+
+    def test_picture_gone_while_reading(self):
+        os.makedirs(self.images)
+        write(os.path.join(self.images, "5.jpg"), jpeg())
+        with mock.patch("recipe_import.read_regular", side_effect=OSError()):
+            code, b = self.call("/image/5.jpg")
+        self.assertEqual((code, json.loads(b)), (404, {"error": "not found"}))
+        code, b = self.call("/image/5.jpg")
+        self.assertEqual(code, 200)
+        self.assertEqual(b, jpeg())
+
+
+if __name__ == "__main__":
+    unittest.main()
