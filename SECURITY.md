@@ -45,7 +45,7 @@ and the Dependabot alert is dismissed with the same reason.
   and listed in [GOVERNANCE.md](GOVERNANCE.md).
 - Secret scanning with push protection blocks credentials from being committed.
 - Credentials of users (API keys, device keys) are stored by the app only as Argon2id hashes (PBKDF2-SHA256 with 600 000 iterations where
-  Argon2id is missing); AI service keys stay in the
+  Argon2id is missing; PBKDF2 hashes of older versions until a use upgrades them); AI service keys stay in the
   app's settings under `/data`, readable by root only.
 
 ## Verifying images
