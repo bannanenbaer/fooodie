@@ -39,8 +39,8 @@ def day_in(n):
 
 def new_key(who, permission="person"):
     raw = ("fp_" if permission == "person" else "fe_") + secrets.token_urlsafe(16)
-    db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-           "Test", keys.key_hash(raw), who, permission, time.time())
+    db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+           "Test", keys.key_hash(raw), who, permission, time.time(), keys.fast_hash(raw))
     return raw
 
 
@@ -971,7 +971,8 @@ class Triage092(Base):
     def test_f6_unknown_keys_are_cheap_and_throttled(self):
         k = new_key(A)
         self.assertEqual(keys.lookup(k, "x")["who"], A)          # first use: stores the fast hash
-        with mock.patch.object(keys, "key_hash", side_effect=AssertionError("no PBKDF2")):
+        with mock.patch.object(keys, "key_hash", side_effect=AssertionError("no slow hash")), \
+                mock.patch.object(keys, "_old_hash", side_effect=AssertionError("no PBKDF2")):
             self.assertEqual(keys.lookup(k, "x")["who"], A)
             self.assertIsNone(keys.lookup("fe_" + "y" * 40, "x"))      # every key has its fast hash: no PBKDF2
             self.assertIsNone(keys.lookup("short", "x"))

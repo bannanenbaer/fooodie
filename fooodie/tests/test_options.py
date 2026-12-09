@@ -60,7 +60,7 @@ class Device(unittest.TestCase):
         h._ingress_who, h._safe_who = who, who
         k1 = h._api("POST", "/device", {}, {"who": who})["key"]
         self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": k1})["key"], k1)
-        db.run("DELETE FROM api_keys WHERE hash=?", keys.key_hash(k1))     # deleted by the admin
+        db.run("DELETE FROM api_keys WHERE fast=?", keys.fast_hash(k1))     # deleted by the admin
         k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
         self.assertNotEqual(k1, k2)
 

@@ -4,13 +4,19 @@
 
 """Hashes of API keys and device keys.
 
-Keys are stored only as a hash: PBKDF2-HMAC-SHA256 with 200 000 iterations and an app-wide random “pepper” as salt.
-The pepper is created once, stored in /data with rights 600 and never logged or sent anywhere. Because the salt is the
-same for all keys, the hash stays deterministic and a key is found with `WHERE hash=?`.
-Every card request checks its key, so computed hashes are kept in a small in-memory cache (bounded, with expiry).
+Keys are stored only as hashes:
+- `fast`: HMAC-SHA256 with an app-wide random “pepper” – finds the row with one index lookup.
+- `hash`: Argon2id (RFC 9106, 64 MiB, 3 passes, 4 lanes) with a random salt per key and the pepper as secret, checked
+  after the lookup; where the library offers no Argon2id, PBKDF2-HMAC-SHA256 with 600 000 iterations.
+  Both store their parameters, so they can be raised later. Hashes of 0.8.0 to 0.9.2.7 (PBKDF2, 200 000 iterations,
+  the pepper as salt) are still accepted and replaced at the next use.
+The pepper is created once, stored in /data with rights 600 and never logged or sent anywhere.
+Every card request checks its key, so checked keys are kept in a small in-memory cache (bounded, with expiry).
 """
+import base64
 import collections
 import hashlib
+import hmac
 import os
 import secrets
 import threading
@@ -18,14 +24,16 @@ import time
 import runtime
 
 PEPPER_PATH = runtime.get("FOOODIE_KEY_PEPPER", "/data/key_pepper")
-ITERATIONS = 200_000
-LENGTH = 48                    # 96 hex characters – old SHA-256 hashes (0.7.0) have 64, so they can never match
+OLD_ITERATIONS = 200_000         # hashes of 0.8.0 to 0.9.2.7
+LENGTH = 48                      # their 96 hex characters – SHA-256 hashes of 0.7.0 have 64, so they can never match
+ARGON2 = {"memory_cost": 64 * 1024, "iterations": 3, "lanes": 4}      # RFC 9106, second recommended option
+PBKDF2_ITERATIONS = 600_000
 CACHE_SIZE = 256
 CACHE_SECONDS = 600
 
 _lock = threading.Lock()
 _pepper = None
-_cache: collections.OrderedDict[str, tuple[str, float]] = collections.OrderedDict()        # key -> (hash, time)
+_cache: collections.OrderedDict[tuple[str, str], float] = collections.OrderedDict()   # (key, stored hash) -> checked at
 
 
 def _load_pepper():
@@ -39,6 +47,9 @@ def _load_pepper():
         if len(p) >= 32:
             _pepper = p
             return _pepper
+        print("Key pepper too short – it is not used; API and device keys are only valid until the app restarts", flush=True)
+        _pepper = secrets.token_bytes(32)
+        return _pepper
     except OSError:
         pass
     p = secrets.token_bytes(32)
@@ -52,36 +63,93 @@ def _load_pepper():
             f.write(p)
     except FileExistsError:            # another thread was faster: use its pepper
         with open(PEPPER_PATH, "rb") as f:
-            p = f.read()
+            theirs = f.read()
+        if len(theirs) >= 32:
+            p = theirs
     except OSError:
         print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
     _pepper = p
     return _pepper
 
 
+def _b64(b):
+    return base64.b64encode(b).decode().rstrip("=")
+
+
+def _unb64(t):
+    return base64.b64decode(t + "=" * (-len(t) % 4))
+
+
+def _argon2(key, salt, pepper, m, t, p, length=32):
+    from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+    return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
+
+
 def key_hash(key):
-    """Hash of an API or device key as stored in api_keys.hash."""
+    """The stored hash of a new API or device key (api_keys.hash), with its parameters."""
+    from cryptography.exceptions import UnsupportedAlgorithm
+    key_b = str(key or "").strip().encode()
+    with _lock:
+        pepper = _load_pepper()
+    salt = secrets.token_bytes(16)
+    m, t, p = ARGON2["memory_cost"], ARGON2["iterations"], ARGON2["lanes"]
+    try:
+        return "$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s" % (m, t, p, _b64(salt), _b64(_argon2(key_b, salt, pepper, m, t, p)))
+    except UnsupportedAlgorithm:          # Argon2id needs OpenSSL 3.2
+        h = hashlib.pbkdf2_hmac("sha256", pepper + key_b, salt, PBKDF2_ITERATIONS, 32)
+        return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
+
+
+def _old_hash(key):
+    """PBKDF2 with the pepper as salt, as stored up to 0.9.2.7 (deterministic: found with WHERE hash=?)."""
+    with _lock:
+        pepper = _load_pepper()
+    return hashlib.pbkdf2_hmac("sha256", str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH).hex()
+
+
+def is_current(stored_hash):
+    """True for hashes in the form key_hash() makes now (with their parameters as they are now)."""
+    m, t, p = ARGON2["memory_cost"], ARGON2["iterations"], ARGON2["lanes"]
+    return str(stored_hash or "").startswith(("$argon2id$v=19$m=%d,t=%d,p=%d$" % (m, t, p),
+                                                "$pbkdf2-sha256$i=%d$" % PBKDF2_ITERATIONS))
+
+
+def verify(key, stored_hash):
+    """Does the key belong to this stored hash? Every form since 0.8.0; checked keys are cached."""
     key = str(key or "").strip()
+    stored = str(stored_hash or "")
     now = time.time()
     with _lock:
-        hit = _cache.get(key)
-        if hit and now - hit[1] < CACHE_SECONDS:
-            _cache.move_to_end(key)
-            return hit[0]
+        hit = _cache.get((key, stored))
+        if hit and now - hit < CACHE_SECONDS:
+            _cache.move_to_end((key, stored))
+            return True
         pepper = _load_pepper()
-    h = hashlib.pbkdf2_hmac("sha256", key.encode(), pepper, ITERATIONS, LENGTH).hex()
-    with _lock:
-        _cache[key] = (h, now)
-        _cache.move_to_end(key)
-        while len(_cache) > CACHE_SIZE:
-            _cache.popitem(last=False)
-    return h
+    parts = stored.split("$")
+    try:
+        if stored.startswith("$argon2id$v=19$"):
+            params = dict(x.split("=") for x in parts[3].split(","))
+            want = _unb64(parts[5])
+            got = _argon2(key.encode(), _unb64(parts[4]), pepper, int(params["m"]), int(params["t"]), int(params["p"]),
+                          len(want))
+        elif stored.startswith("$pbkdf2-sha256$i="):
+            want = _unb64(parts[4])
+            got = hashlib.pbkdf2_hmac("sha256", pepper + key.encode(), _unb64(parts[3]), int(parts[2][2:]), len(want))
+        elif len(stored) == LENGTH * 2:
+            want, got = bytes.fromhex(stored), bytes.fromhex(_old_hash(key))
+        else:
+            return False
+    except (ValueError, KeyError, IndexError):    # a broken stored hash matches nothing
+        return False
+    if not hmac.compare_digest(want, got):
+        return False
+    _remember(key, stored)
+    return True
 
 
 def fast_hash(key):
     """Cheap lookup hash (HMAC-SHA256 with the pepper) – stored next to the slow hash, so a known key needs no PBKDF2
     and an unknown key costs nothing once every stored key has its fast hash (F6/F15/F16)."""
-    import hmac
     with _lock:                        # the first pepper is created once, not by two threads at the same time
         pepper = _load_pepper()
     return hmac.new(pepper, b"fooodie-key:" + str(key or "").strip().encode(), hashlib.sha256).hexdigest()
@@ -115,9 +183,9 @@ def _throttled(address):
 
 
 def lookup(key, address=""):
-    """The api_keys row of an API or device key, or None. Known keys: one cheap HMAC and an index lookup.
-    Unknown keys: PBKDF2 only while some stored key has no fast hash yet (keys from before 0.9.2), at most two at a
-    time and at most MAX_FAILS per address and 10 minutes -> Throttled."""
+    """The api_keys row of an API or device key, or None. Known keys: one cheap HMAC, an index lookup and the check of
+    the stored hash (cached). Unknown keys: the old PBKDF2 only while some stored key has no fast hash yet (keys from
+    before 0.9.2), at most two slow computations at a time and at most MAX_FAILS per address and 10 minutes -> Throttled."""
     import db
     key = str(key or "").strip()
     if not _PLAUSIBLE.fullmatch(key):
@@ -125,35 +193,59 @@ def lookup(key, address=""):
         return None
     f = fast_hash(key)
     row = db.one("SELECT * FROM api_keys WHERE fast=?", f)
-    if row:
-        return row
-    if _throttled(address):
-        raise Throttled()
-    if not db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
-        _failed(address)
-        return None
-    if not _slow.acquire(timeout=10):
-        raise Throttled()
-    try:
-        h = key_hash(key)
-    finally:
-        _slow.release()
-    row = db.one("SELECT * FROM api_keys WHERE hash=?", h)
-    if not row:
-        _failed(address)
-        return None
-    db.run("UPDATE api_keys SET fast=? WHERE id=?", f, row["id"])       # from now on the cheap way
+    if row is None:
+        if _throttled(address):
+            raise Throttled()
+        if not db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
+            _failed(address)
+            return None
+        if not _slow.acquire(timeout=10):
+            raise Throttled()
+        try:
+            row = db.one("SELECT * FROM api_keys WHERE hash=?", _old_hash(key))
+        finally:
+            _slow.release()
+        if not row:
+            _failed(address)
+            return None
+    elif not _checked(key, row["hash"]):
+        if not _slow.acquire(timeout=10):
+            raise Throttled()
+        try:
+            ok = verify(key, row["hash"])
+        finally:
+            _slow.release()
+        if not ok:
+            _failed(address)
+            return None
     row = dict(row)
-    row["fast"] = f
+    if row.get("fast") != f or not is_current(row["hash"]):        # from now on the cheap way, with the current hash
+        if not _slow.acquire(timeout=10):
+            return row                 # busy: the key is valid, it is upgraded next time
+        try:
+            row["fast"], row["hash"] = f, key_hash(key)
+        finally:
+            _slow.release()
+        db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", f, row["hash"], row["id"])
+        _remember(key, row["hash"])
     return row
+
+
+def _checked(key, stored):
+    with _lock:
+        hit = _cache.get((key, str(stored or "")))
+        return bool(hit and time.time() - hit < CACHE_SECONDS)
+
+
+def _remember(key, stored):
+    with _lock:
+        _cache[(key, stored)] = time.time()
+        _cache.move_to_end((key, stored))
+        while len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
 
 
 def forget():
     """Empty the cache (after a key was deleted or replaced)."""
     with _lock:
         _cache.clear()
-
-
-def is_current(stored_hash):
-    """True for hashes made by key_hash (False for the SHA-256 hashes of 0.7.0)."""
-    return len(str(stored_hash or "")) == LENGTH * 2
