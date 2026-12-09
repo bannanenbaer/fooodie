@@ -16,11 +16,11 @@ from __future__ import annotations
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
+import importlib
 import json
 import logging
 import os
 import time
-import traceback
 from types import SimpleNamespace
 from typing import Any
 
@@ -44,6 +44,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
                 "reminders", "settings")
 
+
+
+def _core_runtime() -> Any:
+    """The bundled core's runtime module (imported when the integration starts)."""
+    return importlib.import_module(".core.runtime", __package__)
 
 class Fooodie:
     """One Fooodie per Home Assistant (single config entry)."""
@@ -80,10 +85,8 @@ class Fooodie:
 
     def _load(self) -> SimpleNamespace:
         """Executor: import the core (file access) with its settings in a dict of its own."""
-        import importlib
-
         os.makedirs(self.folder, exist_ok=True)
-        runtime = importlib.import_module(".core.runtime", __package__)
+        runtime = _core_runtime()
         runtime.use(self.store(), self.spawn)
         mods = SimpleNamespace(**{m: importlib.import_module(".core." + m, __package__) for m in CORE_MODULES})
         mods.settings.export()             # the stored settings into this run's store
@@ -99,11 +102,13 @@ class Fooodie:
 
     @staticmethod
     def _safe(target: Any, *args: Any) -> Any:
-        try:
-            return target(*args)
-        except Exception:  # noqa: BLE001 – a failing job must not end the worker
-            _LOGGER.error("Fooodie job %s failed:\n%s", getattr(target, "__name__", target), traceback.format_exc())
-            return None
+        """A failing job must not end the worker: it is logged and the result is None."""
+        runtime = _core_runtime()
+        name = getattr(target, "__name__", target)
+        result = None
+        with runtime.keep_going(lambda tb: _LOGGER.error("Fooodie job %s failed:\n%s", name, tb)):
+            result = target(*args)
+        return result
 
     @callback
     def job(self, name: str, target: Any, *args: Any) -> asyncio.Future | None:
@@ -144,10 +149,9 @@ class Fooodie:
         c.recipe_search.report = c.api.search_report        # the core's own hook
         c.plan.SEARCH = c.recipe_search.launch
         if c.settings.value("voice_assistant") == "on":
-            try:
+            # if it fails, the voice assistant stays off until switched again
+            with _core_runtime().keep_going(lambda tb: _LOGGER.warning("Fooodie voice assistant not set up:\n%s", tb)):
                 c.assist.setup(True, ai=False)
-            except Exception:  # noqa: BLE001 – voice assistant stays off until switched again
-                _LOGGER.warning("Fooodie voice assistant not set up:\n%s", traceback.format_exc())
 
     @callback
     def _tick_imports(self, _now: dt.datetime | None = None) -> None:

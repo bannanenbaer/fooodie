@@ -117,7 +117,7 @@ async def test_app_on_the_same_home_assistant_raises_an_issue(hass: HomeAssistan
     with patch("homeassistant.components.hassio.get_addons_info", return_value={"local_fooodie": {"state": "started"}}):
         assert check_app(hass) == "local_fooodie"
     assert registry.async_get_issue(DOMAIN, ISSUE_APP_RUNNING)
-    with patch("homeassistant.components.hassio.get_addons_info", side_effect=RuntimeError("not ready")):
+    with patch("homeassistant.components.hassio.get_addons_info", side_effect=KeyError("hassio_addons_info")):
         assert check_app(hass) is None
     assert registry.async_get_issue(DOMAIN, ISSUE_APP_RUNNING) is None
     with patch("homeassistant.components.hassio.get_addons_info", return_value={"local_fooodie": {"state": "stopped"}}):

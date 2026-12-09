@@ -28,6 +28,13 @@ class KeepGoing(unittest.TestCase):
         self.assertEqual(value, 1)
         self.assertEqual(err.getvalue(), "")
 
+    def test_own_log(self):
+        seen = []
+        with runtime.keep_going(seen.append):
+            raise ValueError("odd")
+        self.assertEqual(len(seen), 1)
+        self.assertIn("ValueError: odd", seen[0])
+
     def test_stop_signals_pass_through(self):
         with self.assertRaises(KeyboardInterrupt), runtime.keep_going():
             raise KeyboardInterrupt

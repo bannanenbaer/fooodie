@@ -136,7 +136,7 @@ def translate(c, texts, d, kind, model):
                      json.dumps(package, ensure_ascii=False, indent=0)))
         try:
             answer = ai_question(kind, model, prompt)
-        except Exception as e:  # noqa: BLE001
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:   # network, JSON, unexpected answer shape
             print("  AI error: %s" % e)
             bad += package
             continue
