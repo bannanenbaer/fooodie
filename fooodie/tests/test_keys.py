@@ -88,15 +88,35 @@ class Keys(unittest.TestCase):
         self.assertEqual(_read(self.path), first)
         self.assertTrue(keys.verify("x", h))                               # same pepper: the key still fits
 
-    def test_short_pepper_is_not_used(self):
+    def test_short_pepper_is_replaced_and_kept(self):
         with open(self.path, "wb") as f:
             f.write(b"short")
         with mock.patch("builtins.print") as said:
             p = keys._load_pepper()
         self.assertEqual(len(p), 32)
-        self.assertNotEqual(p, b"short")
-        self.assertIn("too short", said.call_args[0][0])
-        self.assertEqual(_read(self.path), b"short")                       # left as it is, nothing overwritten
+        self.assertIn("too short", said.call_args_list[0][0][0])
+        self.assertEqual(_read(self.path), p)                                # the new pepper is stored …
+        self.assertEqual(_read(self.path + ".short"), b"short")             # … the damaged one kept, not deleted
+        keys._pepper = None
+        self.assertEqual(keys._load_pepper(), p)                             # and stays after a restart
+
+    def test_short_pepper_without_storage(self):
+        with open(self.path, "wb") as f:
+            f.write(b"short")
+        with mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": "", "SUPERVISOR_TOKEN": ""}), \
+                mock.patch("builtins.print"):
+            p = keys._load_pepper()
+        self.assertEqual(len(p), 32)
+        self.assertEqual(_read(self.path), b"short")                         # nothing written on a PC
+
+    def test_short_pepper_cannot_be_moved(self):
+        with open(self.path, "wb") as f:
+            f.write(b"short")
+        with mock.patch.object(keys.os, "replace", side_effect=OSError("read-only")), \
+                mock.patch("builtins.print") as said:
+            p = keys._load_pepper()
+        self.assertEqual(len(p), 32)
+        self.assertIn("could not be stored", said.call_args_list[-1][0][0])
 
     def test_short_pepper_of_another_thread_is_not_used(self):
         real_open = os.open

@@ -47,13 +47,19 @@ def _load_pepper():
         if len(p) >= 32:
             _pepper = p
             return _pepper
-        print("Key pepper too short – it is not used; API and device keys are only valid until the app restarts", flush=True)
-        _pepper = secrets.token_bytes(32)
-        return _pepper
     except OSError:
-        pass
+        p = None
+    stored = bool(runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER"))
+    if p is not None:                  # too short (damaged): never used; kept as key_pepper.short, a new one is made
+        print("Key pepper too short – a new one is made; API and device keys have to be created again", flush=True)
+        if stored:
+            try:
+                os.replace(PEPPER_PATH, PEPPER_PATH + ".short")
+            except OSError:
+                print("Key pepper could not be stored – API and device keys are only valid until the app restarts",
+                      flush=True)
     p = secrets.token_bytes(32)
-    if not (runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER")):
+    if not stored:
         _pepper = p                    # tests/development on a PC: never write into a local /data
         return _pepper
     try:
