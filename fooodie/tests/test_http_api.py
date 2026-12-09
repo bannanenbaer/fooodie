@@ -12,6 +12,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -297,6 +298,28 @@ class Device(Base):
         code, v3 = self.confirm(B, device="tab90", label="Tablet", old=v2["key"])
         self.assertNotEqual(v3["key"], v2["key"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_failed_new_key_leaves_the_device_its_old_one(self):
+        key = self.confirm(B, device="tab92", label="Tablet")[1]["key"]
+        run = db.run
+
+        def no_insert(sql, *a):
+            if sql.startswith("INSERT INTO api_keys"):
+                raise sqlite3.OperationalError("disk I/O error")
+            return run(sql, *a)
+        with mock.patch("db.run", side_effect=no_insert), mock.patch("traceback.print_exc"):
+            self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 500)
+        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+        self.assertEqual((code, s.get("key_gone")), (200, None))
+
+    def test_expired_device_key_is_no_api_key_either(self):
+        """Sent as X-Api-Key or Bearer, an expired device key is refused and deleted – never renewed by that use."""
+        key = self.confirm(B, device="tab91", label="Tablet")[1]["key"]
+        self.assertEqual(self.as_key(key, "/api/plan")[0], 200)                                     # valid: works as before
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        self.assertEqual(self.as_key(key, "/api/plan", bearer=True)[0], 401)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
     def test_long_steps_are_shown_split_and_stored_unchanged(self):
         long_step = ("Suppengemüse putzen und in grobe Stücke schneiden, Zwiebeln schälen und würfeln. Pfeffer, Piment, "

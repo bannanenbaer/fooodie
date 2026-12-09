@@ -162,11 +162,22 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
     views._LARGE.add("someone-else")
     try:
         assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status != 503
-        assert not views._LARGE - {"someone-else"}           # the slot is given back after reading
+        assert not views._LARGE - {"someone-else"}           # the slot is given back after the request
         views._LARGE.update({"b", "c"})
         assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status == 503
     finally:
         views._LARGE.clear()
+    # the slot is held until the core is done with the parsed upload, not only while the body is read
+    fooodie, seen = hass.data[DOMAIN], []
+    real_api = fooodie.async_api
+
+    async def api_sees_slot(*a):
+        seen.append(hass_admin_user.id in views._LARGE)
+        return await real_api(*a)
+
+    with patch.object(fooodie, "async_api", new=api_sees_slot):
+        await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})
+    assert seen == [True] and not views._LARGE
 
     async def stalled(*_a):                                 # a real coroutine function: patch.object would make
         await asyncio.sleep(1)                                # an AsyncMock that returns the lambda's coroutine unawaited

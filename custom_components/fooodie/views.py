@@ -63,7 +63,7 @@ class FooodieApiView(HomeAssistantView):
         if fooodie is None:
             return _error("Fooodie is not set up.", 503)
         p = "/" + path.strip("/")
-        data: Any = {}
+        limit, large, user_id = MAX_BODY, False, ""
         if method == "POST":
             limit = MAX_UPLOAD if UPLOAD_PATH.match(p) else MAX_BODY
             if (request.content_length or 0) > limit:
@@ -75,23 +75,29 @@ class FooodieApiView(HomeAssistantView):
                 if user_id in _LARGE or len(_LARGE) >= MAX_LARGE:
                     return _error("A large upload is already running – please try again in a moment.", 503)
                 _LARGE.add(user_id)
+        try:        # the slot stays taken until the core is done with the upload, not only until it is read
+            return await self._answer(request, fooodie, method, p, limit)
+        finally:
+            if large:
+                _LARGE.discard(user_id)
+
+    async def _answer(self, request: web.Request, fooodie: Any, method: str, p: str, limit: int) -> web.StreamResponse:
+        hass = request.app[KEY_HASS]
+        data: Any = {}
+        if method == "POST":
             try:
+                raw = await asyncio.wait_for(_read(request, limit), READ_TIME)
+            except asyncio.TimeoutError:
+                return _error("The upload took too long.", 408)
+            if raw is None:
+                return _error("Request too large.", 413)
+            if raw:
                 try:
-                    raw = await asyncio.wait_for(_read(request, limit), READ_TIME)
-                except asyncio.TimeoutError:
-                    return _error("The upload took too long.", 408)
-                if raw is None:
-                    return _error("Request too large.", 413)
-                if raw:
-                    try:
-                        data = (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
-                        if isinstance(data, str):            # rest_command sometimes sends JSON as text
-                            data = json.loads(data or "{}")
-                    except ValueError:
-                        return _error("Not valid JSON.", 400)
-            finally:
-                if large:
-                    _LARGE.discard(user_id)
+                    data = (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
+                    if isinstance(data, str):            # rest_command sometimes sends JSON as text
+                        data = json.loads(data or "{}")
+                except ValueError:
+                    return _error("Not valid JSON.", 400)
             if not isinstance(data, dict):
                 return _error("JSON object expected.", 400)
         q = dict(request.query.items())
