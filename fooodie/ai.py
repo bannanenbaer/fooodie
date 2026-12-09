@@ -43,25 +43,29 @@ class BusyLock:
         _lock.acquire()
         self.own = False
         end_date = time.time() + 600
-        while os.path.exists(BUSY) and time.time() < end_date:
+        while True:
+            while os.path.exists(BUSY) and time.time() < end_date:
+                try:
+                    if time.time() - os.path.getmtime(BUSY) > 900:   # liegengeblieben
+                        break
+                    if pathlib.Path(BUSY).read_text().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
+                        os.remove(BUSY)
+                        break
+                except OSError:
+                    break
+                on__wait()
+                time.sleep(2)
             try:
-                if time.time() - os.path.getmtime(BUSY) > 900:   # liegengeblieben
-                    break
-                if pathlib.Path(BUSY).read_text().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
-                    os.remove(BUSY)
-                    break
+                if os.path.isdir(os.path.dirname(BUSY)) and not os.path.exists(BUSY):
+                    with open(BUSY, "x") as f:      # "x": never take over a file another program just made
+                        self.own = True             # ours from here on: removed on exit even if the write fails
+                        f.write("fooodie")
+            except FileExistsError:                 # another program was faster: wait for it again
+                if time.time() < end_date:
+                    continue
             except OSError:
-                break
-            on__wait()
-            time.sleep(2)
-        try:
-            if os.path.isdir(os.path.dirname(BUSY)) and not os.path.exists(BUSY):
-                with open(BUSY, "x") as f:      # "x": never take over a file another program just made
-                    self.own = True             # ours from here on: removed on exit even if the write fails
-                    f.write("fooodie")
-        except OSError:
-            pass
-        return self
+                pass
+            return self
 
     def __exit__(self, *a):
         if self.own:

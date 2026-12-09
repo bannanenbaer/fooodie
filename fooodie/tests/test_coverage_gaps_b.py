@@ -8,8 +8,10 @@ No AI, network, Home Assistant or helper program is used – everything outside 
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
+import pathlib
 import runpy
 import shutil
 import sys
@@ -120,9 +122,25 @@ class BusyFile(unittest.TestCase):
         self.assertFalse(os.path.exists(self.busy))              # no empty marker left for the next request
 
     def test_busy_file_made_by_another_program_meanwhile(self):
-        with mock.patch("builtins.open", side_effect=FileExistsError()):
+        real_open = open
+        tries = []
+
+        def faster(path, mode="r", *a, **k):
+            if path == self.busy and mode == "x" and not tries:
+                tries.append(path)
+                raise FileExistsError(path)              # the other program won the race – and is done again
+            return real_open(path, mode, *a, **k)
+        with mock.patch("builtins.open", side_effect=faster):
             with ai.BusyLock() as lk:
-                self.assertFalse(lk.own)
+                self.assertTrue(lk.own)                  # waited again, then took the marker itself
+                self.assertEqual(pathlib.Path(self.busy).read_text(), "fooodie")
+        self.assertEqual(len(tries), 1)
+
+    def test_busy_file_race_lost_when_the_time_is_up(self):
+        clock = itertools.chain([0], itertools.repeat(601))   # start, then past the 10 minutes
+        with mock.patch("builtins.open", side_effect=FileExistsError()), mock.patch("time.time", side_effect=lambda: next(clock)):
+            with ai.BusyLock() as lk:
+                self.assertFalse(lk.own)                 # no endless waiting: on without a marker of its own
 
     def test_busy_file_not_writable(self):
         with mock.patch("builtins.open", side_effect=PermissionError("read-only")):

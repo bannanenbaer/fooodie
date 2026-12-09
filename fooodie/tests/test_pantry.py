@@ -119,6 +119,8 @@ class CookingMode(unittest.TestCase):
         rid = recipe("Gulasch", ["500 g Gulasch"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)                # runs even when an assertion fails (cleanups: last in, first out)
+        self.addCleanup(srv.shutdown)
         url = "http://127.0.0.1:%d/api/recipe/%d" % (srv.server_address[1], rid)
 
         def post(path, d):
@@ -135,8 +137,6 @@ class CookingMode(unittest.TestCase):
         self.assertEqual([(x["who"], x["text"], x["step"]) for x in r["comments"]], [(B, "Weniger Salz", 0)])
         self.assertEqual(r["step_ingredients"], [[]])
         self.assertEqual(post("/comment_away", {"who": B, "id": k["id"]}), {"ok": True})
-        srv.shutdown()
-        srv.server_close()
 
 
 class ImageLater(unittest.TestCase):
@@ -151,6 +151,8 @@ class ImageLater(unittest.TestCase):
         rid = recipe("Pasta", ["500 g Nudeln"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)                # runs even when an assertion fails (cleanups: last in, first out)
+        self.addCleanup(srv.shutdown)
         url = "http://127.0.0.1:%d/api/recipe/%d/image" % (srv.server_address[1], rid)
 
         def post(d):
@@ -171,8 +173,6 @@ class ImageLater(unittest.TestCase):
             with mock.patch("recipe_import.image_load", return_value=None):
                 self.assertIn("Datei hochladen", post({"who": B, "url": "https://cdn.lidl.example/x.jpg"})["error"])
         self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], v)
-        srv.shutdown()
-        srv.server_close()
 
 
 class PlanMove(unittest.TestCase):
@@ -207,6 +207,8 @@ class RecipeEdit(unittest.TestCase):
         rid = db.save_recipe({"title": "Tagliatele", "ingredients": ["1 Ei"], "steps": ["Kochen."], "status": "preview"})
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)                # runs even when an assertion fails (cleanups: last in, first out)
+        self.addCleanup(srv.shutdown)
         url = "http://127.0.0.1:%d/api/recipe/%d/edit" % (srv.server_address[1], rid)
 
         def post(d):
@@ -222,8 +224,6 @@ class RecipeEdit(unittest.TestCase):
                          ("Tagliatelle", 2, ["250 g Tagliatelle", "1 Ei"], ["Kochen.", "Essen."], "preview"))
         self.assertEqual(post({"who": B, "title": " "}), {"code": 400})
         self.assertEqual(post({"who": "Kiosk", "title": "x"}), {"code": 400})
-        srv.shutdown()
-        srv.server_close()
 
 
 class BatchImport(unittest.TestCase):
