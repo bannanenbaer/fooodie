@@ -32,7 +32,7 @@ jobs:
           FOOODIE_LANGUAGE: de
         run: |
           python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests -t .
-          python -m coverage report --sort=miss
+          python -m coverage report --sort=miss --show-missing --skip-covered
           python -m coverage json -q -o coverage.json
           python -m coverage xml -q -o coverage.xml
       - name: Test coverage 100 % of the lines and branches

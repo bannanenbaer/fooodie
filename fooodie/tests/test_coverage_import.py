@@ -93,6 +93,12 @@ class Files(Tmp):
         with mock.patch("os.statvfs", create=True, return_value=st):
             self.assertEqual(recipe_import.free_mb(self.tmp), 1500)
 
+    def test_free_mb_when_it_cannot_be_measured(self):
+        for name, patch in (("Windows: no statvfs", mock.patch("os.statvfs", create=True, side_effect=AttributeError())),
+                            ("folder missing", mock.patch("os.statvfs", create=True, side_effect=FileNotFoundError()))):
+            with self.subTest(name), patch:
+                self.assertEqual(recipe_import.free_mb(self.tmp), 10 ** 9)       # unknown: never blocks a download
+
     def test_save_keeps_going_if_old_version_cannot_be_removed(self):
         from PIL import Image
         nas = os.path.join(self.tmp, "nas")
