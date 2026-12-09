@@ -86,9 +86,18 @@ def _unb64(t):
     return base64.b64decode(t + "=" * (-len(t) % 4))
 
 
+_kdf = threading.BoundedSemaphore(2)   # at most two slow hashes at once, wherever they come from (64 MiB each)
+
+
 def _argon2(key, salt, pepper, m, t, p, length=32):
     from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
-    return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
+    with _kdf:
+        return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
+
+
+def _pbkdf2(key, salt, iterations, length):
+    with _kdf:
+        return hashlib.pbkdf2_hmac("sha256", key, salt, iterations, length)
 
 
 def key_hash(key):
@@ -102,7 +111,7 @@ def key_hash(key):
     try:
         return "$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s" % (m, t, p, _b64(salt), _b64(_argon2(key_b, salt, pepper, m, t, p)))
     except UnsupportedAlgorithm:          # Argon2id needs OpenSSL 3.2
-        h = hashlib.pbkdf2_hmac("sha256", pepper + key_b, salt, PBKDF2_ITERATIONS, 32)
+        h = _pbkdf2(pepper + key_b, salt, PBKDF2_ITERATIONS, 32)
         return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
 
 
@@ -110,7 +119,7 @@ def _old_hash(key):
     """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?)."""
     with _lock:
         pepper = _load_pepper()
-    return hashlib.pbkdf2_hmac("sha256", str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH).hex()
+    return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH).hex()
 
 
 def is_current(stored_hash):
@@ -141,7 +150,7 @@ def verify(key, stored_hash):
                           len(want))
         elif stored.startswith("$pbkdf2-sha256$i="):
             want = _unb64(parts[4])
-            got = hashlib.pbkdf2_hmac("sha256", pepper + key.encode(), _unb64(parts[3]), int(parts[2][2:]), len(want))
+            got = _pbkdf2(pepper + key.encode(), _unb64(parts[3]), int(parts[2][2:]), len(want))
         elif len(stored) == LENGTH * 2:
             want, got = bytes.fromhex(stored), bytes.fromhex(_old_hash(key))
         else:

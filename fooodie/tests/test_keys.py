@@ -188,6 +188,31 @@ class Keys(unittest.TestCase):
                          {"hash": "other", "fast": "f2", "who": "Bo"})            # the new key is untouched
         self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
 
+    def test_at_most_two_slow_hashes_at_once(self):
+        import threading
+        running, most, gate = [0], [0], threading.Lock()
+        from cryptography.hazmat.primitives.kdf import argon2
+
+        class Slow:
+            def __init__(self, **kw):
+                pass
+
+            def derive(self, key):
+                with gate:
+                    running[0] += 1
+                    most[0] = max(most[0], running[0])
+                time.sleep(0.05)
+                with gate:
+                    running[0] -= 1
+                return bytes(32)
+        with mock.patch.object(argon2, "Argon2id", Slow):
+            threads = [threading.Thread(target=keys.key_hash, args=("k%d" % i,)) for i in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(most[0], 2)
+
     def test_lookup_unknown_key_while_old_hashes_exist(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
