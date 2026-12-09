@@ -72,6 +72,7 @@ def _prepare(path, target):
     from PIL import Image, ImageOps
     in_: Image.Image = Image.open(path)
     if in_.width * in_.height > 60_000_000:
+        in_.close()
         raise ValueError("image too large")
     in_.draft("L", (4000, 4000))
     in_ = ImageOps.exif_transpose(in_).convert("L")
@@ -167,6 +168,7 @@ def jpeg_b64(path, size=1600):
     from PIL import Image, ImageOps
     in_: Image.Image = Image.open(path)
     if in_.width * in_.height > 60_000_000:
+        in_.close()
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
     in_ = ImageOps.exif_transpose(in_).convert("RGB")

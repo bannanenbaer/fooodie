@@ -8,6 +8,7 @@ the AI as a reader. Nothing is fetched from the internet."""
 import io
 import json
 import os
+import pathlib
 import runpy
 import shutil
 import subprocess
@@ -215,10 +216,12 @@ class NetworkGuard(Base):
         r = Route("data:image/png;base64,xx")
         recipe_import._awake(r)
         self.assertEqual(r.did, ["continue"])
-        for r in (Route("https://cdn.example/f.woff", resource_type="font"), Route("http://192.168.1.1/"),
-                  Route("http://cdn.example/x", method="POST"), Route("https://cdn.example/x", location="http://localhost/")):
-            recipe_import._awake(r)
-            self.assertEqual(r.did, ["abort"], r.request.url)
+        for name, r in (("font", Route("https://cdn.example/f.woff", resource_type="font")), ("home network", Route("http://192.168.1.1/")),
+                        ("POST", Route("http://cdn.example/x", method="POST")),
+                        ("redirect to localhost", Route("https://cdn.example/x", location="http://localhost/"))):
+            with self.subTest(name):
+                recipe_import._awake(r)
+                self.assertEqual(r.did, ["abort"], r.request.url)
         r = Route("https://cdn.example/x")
         recipe_import._awake(r)
         self.assertEqual(r.did[0][0], "fulfill")
@@ -378,15 +381,15 @@ class Readers(Base):
 
     def test_files_photo_pdf_and_image_model(self):
         photo = os.path.join(self.tmp, "foto.jpg")
-        open(photo, "wb").write(jpeg())
+        pathlib.Path(photo).write_bytes(jpeg())
         pdf = os.path.join(self.tmp, "r.pdf")
-        open(pdf, "wb").write(b"%PDF-1.4")
+        pathlib.Path(pdf).write_bytes(b"%PDF-1.4")
         pages = os.path.join(self.tmp, "pages")
         os.makedirs(pages)
         page = os.path.join(pages, "s-1.png")
-        open(page, "wb").write(jpeg())
+        pathlib.Path(page).write_bytes(jpeg())
         pdf_photo = os.path.join(self.tmp, "pdf_photo.png")
-        open(pdf_photo, "wb").write(b"photo")
+        pathlib.Path(pdf_photo).write_bytes(b"photo")
         ocr = "Dal\nZutaten\n200 g Linsen\n1 Zwiebel\n2ELÖl\nZubereitung: alles zusammen kochen und würzen. " * 3
         good = {"recipe_found": True, "title": "Dal", "ingredients": ["200 g Linsen", "1 Zwiebel", "2ELÖl"], "steps": ["Kochen."]}
         with mock.patch("read.ocr_image", return_value=ocr), mock.patch("read.pdf_text", return_value=(ocr, [page])), \

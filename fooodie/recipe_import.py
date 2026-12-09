@@ -19,6 +19,7 @@ import urllib.parse
 
 import ai
 import ingredients
+import pathlib
 from i18n import _
 import runtime
 
@@ -1104,7 +1105,7 @@ def _off_files(paths, url, away):
     r["image"] = None
     first = photo or pdf_photo
     if first:
-        r["image"] = open(first, "rb").read()
+        r["image"] = pathlib.Path(first).read_bytes()
     elif images:
-        r["image"] = open(images[0], "rb").read()
+        r["image"] = pathlib.Path(images[0]).read_bytes()
     return r

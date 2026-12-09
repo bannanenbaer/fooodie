@@ -19,7 +19,8 @@ class NetGuard(unittest.TestCase):
     def test_internal_targets(self):
         for u in ("http://100.64.1.2/x", "http://10.0.0.1/", "http://[::1]/", "file:///etc/passwd", "http://foo.localhost/",
                   "http://homeassistant:8123/", "http://169.254.169.254/latest", "http://[::ffff:192.168.1.1]/"):
-            self.assertTrue(net.internal(u), u)
+            with self.subTest(u):
+                self.assertTrue(net.internal(u), u)
 
     def test_not_resolvable_counts_as_internal(self):
         with mock.patch("socket.getaddrinfo", side_effect=OSError("nx")):
@@ -81,8 +82,9 @@ class Identity(unittest.TestCase):
     def test_name_send_along_enough_not(self):
         for p, d in (("/plan/approve", {"plan_id": 1}), ("/recipe/new", {"title": "X"}), ("/stock", {"name": "Milch"}),
                      ("/suggestion/delete", {"id": 1}), ("/products/unknown", {"ean": "4001", "name": "X"}), ("/remember", {"name": "view"})):
-            with self.assertRaises(plan.Error, msg=p):
-                self.h._api("POST", p, {}, dict(d, who=self.who))
+            with self.subTest(p):
+                with self.assertRaises(plan.Error, msg=p):
+                    self.h._api("POST", p, {}, dict(d, who=self.who))
 
     def test_other_name_as_confirmed(self):
         self.h._safe_who = self.who
@@ -117,8 +119,9 @@ class Limits(unittest.TestCase):
     def test_infinite_amount(self):
         w = plan.voters()[0]
         for m in ("inf", "nan", "1e400", -1):
-            with self.assertRaises(plan.Error):
-                pantry.min_set("milch", m, "ml", w)
+            with self.subTest(m=m):
+                with self.assertRaises(plan.Error):
+                    pantry.min_set("milch", m, "ml", w)
 
     def test_date_far_away(self):
         with self.assertRaises(plan.Error):

@@ -77,7 +77,8 @@ class List(unittest.TestCase):
     def test_rule_for_unknown(self):
         for name, a in [("rinderbeinscheibe", ingredients.MEAT), ("pute in streifen", ingredients.MEAT), ("ricotta light", ingredients.CHILLED),
                         ("schwarzkümmel-samen", ingredients.SPICE), ("tk-himbeeren", ingredients.TK)]:
-            self.assertEqual(ingredients.section(name), a, name)
+            with self.subTest(name):
+                self.assertEqual(ingredients.section(name), a, name)
         self.assertEqual(ingredients.section("hähnchenbrüste xl", {"hähnchenbrüste xl": ingredients.ELSE}), ingredients.MEAT)
 
 

@@ -96,8 +96,9 @@ class Caller(unittest.TestCase):
 
     def test_only_supervisor_websocket(self):
         for url in ("http://homeassistant:8123/api/websocket", "https://homeassistant:8123/api/websocket", "ws://example.org/"):
-            with self.assertRaises(ValueError):
-                ha_users._WS(url)
+            with self.subTest(url):
+                with self.assertRaises(ValueError):
+                    ha_users._WS(url)
 
 
 class DeviceEndpoint(unittest.TestCase):

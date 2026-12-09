@@ -65,7 +65,8 @@ class Amounts(unittest.TestCase):
                   "800 g Kartoffeln", "3 Kartoffeln", "1 Paprika", "2 Paprikaschoten")
         for t in ("Rindergulasch: 500 g", "1 Packung Spaghetti (je 500 g)", "1 Packung Penne (je 500 g)",
                   "Rote Linsen: 250 g", "2 Lachsfilets", "Kartoffeln: 1,1 kg", "3 Paprika"):
-            self.assertIn(t, found)
+            with self.subTest(t):
+                self.assertIn(t, found)
 
     def test_own_output_becomes_again_read(self):
         self.assertIn("4 Becher Sahne (je 200 ml)", items("2 Becher Sahne (je 200 ml)", "300 ml Sahne"))
@@ -177,11 +178,12 @@ class Plans(unittest.TestCase):
         import activities
         activities.save([])          # only recipes here (activities: test_activities)
         for seed in range(30):
-            db.run("DELETE FROM suggestions")
-            info = plan.ai_plan(B, days=7, rnd=random.Random(seed))
-            sequence = [(t["date"], db.recipe(t["recipe_id"])) for t in info["days"]]
-            self.assertEqual(plan.variety(sequence), [], "seed %d" % seed)
-            self.assertEqual(len({t["recipe_id"] for t in info["days"]}), 7)
+            with self.subTest(seed=seed):
+                db.run("DELETE FROM suggestions")
+                info = plan.ai_plan(B, days=7, rnd=random.Random(seed))
+                sequence = [(t["date"], db.recipe(t["recipe_id"])) for t in info["days"]]
+                self.assertEqual(plan.variety(sequence), [], "seed %d" % seed)
+                self.assertEqual(len({t["recipe_id"] for t in info["days"]}), 7)
 
     def test_ai_plan_lets_taken_days_in_quiet(self):
         plan.suggest(day_in(0), self.r["gulasch"], B)
@@ -244,6 +246,7 @@ class Shopping(unittest.TestCase):
     def test_is_all(self):
         shopping.pantry_set("Salz", True)
         shopping.is_all("Salz")
+        self.assertEqual([(x["name"], x["all"]) for x in shopping.pantry_list()], [("salz", True)])   # the card keeps “goes on the list”
         with NO_AI:
             self.assertEqual(shopping.compute([], days=0)["items"], ["Salz"])
             self.assertEqual(shopping.compute([], days=0)["items"], [])
@@ -319,6 +322,7 @@ class Http(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def call(self, path, data=None, without_key=False):
         if data and data.get("who") and not without_key:          # like a confirmed device

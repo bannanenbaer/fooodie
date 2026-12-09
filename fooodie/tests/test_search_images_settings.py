@@ -199,9 +199,10 @@ class Images(unittest.TestCase):
         self.assertRaises(image_ai.Error, image_ai._own_server, "x")
         b64 = "data:image/png;base64,aW1n"
         for kind, body in (("a1111", {"images": [b64]}), ("fooocus", [{"base64": b64}]), ("openai", {"data": [{"b64_json": b64}]})):
-            with mock.patch.dict(os.environ, {"IMAGE_SERVER": "http://sd.example:7860/", "IMAGE_SERVER_KIND": kind}), \
-                    mock.patch("urllib.request.urlopen", return_value=Answer(body)):
-                self.assertEqual(image_ai._own_server("x"), b"img")
+            with self.subTest(kind):
+                with mock.patch.dict(os.environ, {"IMAGE_SERVER": "http://sd.example:7860/", "IMAGE_SERVER_KIND": kind}), \
+                        mock.patch("urllib.request.urlopen", return_value=Answer(body)):
+                    self.assertEqual(image_ai._own_server("x"), b"img")
         with mock.patch.dict(os.environ, {"IMAGE_SERVER": "http://sd.example"}):
             with mock.patch("urllib.request.urlopen", return_value=Answer({"images": []})):
                 self.assertRaises(image_ai.Error, image_ai._own_server, "x")

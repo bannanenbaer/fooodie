@@ -25,10 +25,11 @@ does and how to install it.
    mypy
    cd fooodie && FOOODIE_LANGUAGE=de python -m coverage run --branch --source=. --omit='tests/*' -m unittest discover -s tests -t .
    python -m coverage report --sort=miss && python -m coverage json -q -o coverage.json
-   cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 99 --branches 98
+   cd .. && python tools/coverage_check.py fooodie/coverage.json --lines 100 --branches 100
    python tools/languages.py check
    ```
-   The test coverage must stay at **99 % of the lines and 98 % of the branches** or more – CI fails below that.
+   Every line and every branch of the app is covered by a test (**100 %**) – CI fails below that. `pragma: no cover`
+   is only for code that cannot run in a test, with the reason on the same line.
    On the pull request, Codecov also checks that the total coverage stays at 95 % or more (`codecov/project`)
    and that every changed line is covered by a test (`codecov/patch`).
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.

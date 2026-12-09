@@ -40,18 +40,22 @@ class _WS:
             # is ever sent anywhere, so there is no unverified TLS connection to worry about
             raise ValueError("Only the Supervisor WebSocket is supported: %s" % url)
         self.s = socket.create_connection((u.hostname, u.port or 80), timeout=timeout)
-        key = base64.b64encode(os.urandom(16)).decode()
-        self.s.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                        "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (u.path or "/", u.hostname, key)).encode())
-        buffer = b""
-        while b"\r\n\r\n" not in buffer:
-            d = self.s.recv(4096)
-            if not d:
-                raise ConnectionError("WebSocket handshake failed")
-            buffer += d
-        header, self.rest = buffer.split(b"\r\n\r\n", 1)
-        if b" 101 " not in header.split(b"\r\n", 1)[0]:
-            raise ConnectionError("WebSocket refused: %r" % header[:80])
+        try:
+            key = base64.b64encode(os.urandom(16)).decode()
+            self.s.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                            "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (u.path or "/", u.hostname, key)).encode())
+            buffer = b""
+            while b"\r\n\r\n" not in buffer:
+                d = self.s.recv(4096)
+                if not d:
+                    raise ConnectionError("WebSocket handshake failed")
+                buffer += d
+            header, self.rest = buffer.split(b"\r\n\r\n", 1)
+            if b" 101 " not in header.split(b"\r\n", 1)[0]:
+                raise ConnectionError("WebSocket refused: %r" % header[:80])
+        except OSError:                 # refused or broken off: the socket does not stay open
+            self.s.close()
+            raise
 
     def _read(self, n):
         while len(self.rest) < n:

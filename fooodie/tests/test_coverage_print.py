@@ -93,11 +93,12 @@ class RenderPdf(unittest.TestCase):
         pattern, handler = ctx.route.call_args.args
         self.assertEqual(pattern, "**/*")
         for url, allowed in (("data:image/jpeg;base64,AAAA", True), ("https://example.com/x.png", False)):
-            route = mock.MagicMock()
-            route.request.url = url
-            handler(route)
-            self.assertEqual(route.continue_.called, allowed, url)
-            self.assertEqual(route.abort.called, not allowed, url)
+            with self.subTest(url):
+                route = mock.MagicMock()
+                route.request.url = url
+                handler(route)
+                self.assertEqual(route.continue_.called, allowed, url)
+                self.assertEqual(route.abort.called, not allowed, url)
 
     def test_browser_closed_on_error(self):
         sync, _pw, browser, _ctx, _page = self.fake_playwright(set_content=RuntimeError("kaputt"))
@@ -371,8 +372,9 @@ class Networks(unittest.TestCase):
 
     def test_docker_and_public_addresses_are_skipped(self):
         for own in ("172.30.32.1", "172.17.0.2", "8.8.8.8"):
-            with mock.patch.object(printer.socket, "socket", FakeSocket(own)):
-                self.assertEqual(printer._networks([]), [], own)
+            with self.subTest(own):
+                with mock.patch.object(printer.socket, "socket", FakeSocket(own)):
+                    self.assertEqual(printer._networks([]), [], own)
 
     def test_no_network(self):
         with mock.patch.object(printer.socket, "socket", FakeSocket(error=OSError("unreachable"))):

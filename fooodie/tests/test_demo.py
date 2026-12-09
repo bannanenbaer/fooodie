@@ -4,9 +4,9 @@
 
 """Online demo (tools/demo.py, demo/mock.js): the mock layer answers like the real app, keeps nothing and sends nothing."""
 import importlib.util
-import io
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -178,7 +178,7 @@ console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...
         self.assertEqual(r["ean"], [400, {"error": "Not available in the demo."}])     # no fake success for a scanned package
 
     def test_no_network_in_the_mock(self):
-        js = io.open(os.path.join(ROOT, "demo", "mock.js"), encoding="utf-8").read()
+        js = pathlib.Path(os.path.join(ROOT, "demo", "mock.js")).read_text(encoding="utf-8")
         urls = set(re.findall(r"https?://[^\s\"'`)>]+", js)) - {"https://github.com/bannanenbaer/fooodie"}   # minus the SPDX head
         install = ("https://my.home-assistant.io/redirect/supervisor_add_addon_repository/"
                    "?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie")
@@ -205,13 +205,14 @@ class Data(unittest.TestCase):
                 self.assertTrue(set(v["votes"]) <= set(d["people"]))
 
     def test_page_keeps_panel_and_adds_the_mock(self):
-        panel = io.open(os.path.join(ROOT, "fooodie", "panel.html"), encoding="utf-8").read()
+        panel = pathlib.Path(os.path.join(ROOT, "fooodie", "panel.html")).read_text(encoding="utf-8")
         page = demo.page(panel)
         self.assertLess(page.index('<script src="mock.js">'), page.index('<script src="card.js'))
         csp = re.search(r'\n<meta http-equiv="Content-Security-Policy" content="([^"]+)">', page)
         self.assertNotRegex(csp.group(1), r"https?:|\*|unpkg")       # no other server, also not card.js' barcode library
         for rule in ("default-src 'self'", "connect-src 'self'", "script-src 'self' 'unsafe-inline';"):
-            self.assertIn(rule, csp.group(1))
+            with self.subTest(rule):
+                self.assertIn(rule, csp.group(1))
         page = page.replace(csp.group(0), "")
         self.assertEqual(page.replace('<script src="mock.js"></script>\n', "").replace("Fooodie – demo", "Fooodie"), panel)
         with self.assertRaises(SystemExit):
@@ -224,7 +225,8 @@ class Data(unittest.TestCase):
         self.assertEqual(a.size, (120, 80))
         self.assertEqual(a.tobytes(), b.tobytes())          # the same picture on every build
         for style in demo.STYLES:
-            self.assertEqual(demo.picture(style, style).size, (960, 640))
+            with self.subTest(style):
+                self.assertEqual(demo.picture(style, style).size, (960, 640))
 
     def test_main_without_command(self):
         with umock.patch("builtins.print"):
