@@ -46,7 +46,7 @@ class BusyLock:
         while True:
             while os.path.exists(BUSY) and time.time() < end_date:
                 try:
-                    if time.time() - os.path.getmtime(BUSY) > 900:   # liegengeblieben
+                    if time.time() - os.path.getmtime(BUSY) > 900:   # left behind
                         break
                     if pathlib.Path(BUSY).read_text().strip() == "fooodie":   # our own – we hold _lock, so it was left behind
                         os.remove(BUSY)

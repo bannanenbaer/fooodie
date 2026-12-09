@@ -131,7 +131,6 @@ def _log(text):
     print("Migration: " + text, flush=True)
 
 
-# ---------------------------------------------------------------- database
 def _tables(con):
     return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
@@ -223,7 +222,6 @@ def old_key_hashes(con):
     return len(rows)
 
 
-# ---------------------------------------------------------------- settings
 def settings_dict(d):
     """Settings as stored by 0.7.0 (German names/values) -> current names. Already current entries stay as they are."""
     if not isinstance(d, dict):
@@ -257,7 +255,6 @@ def assist_dict(d):
     return res
 
 
-# ---------------------------------------------------------------- files
 def _move(old, new):
     if os.path.exists(old) and not os.path.exists(new):
         os.rename(old, new)

@@ -153,7 +153,6 @@ def access(url, token):
     raise ValueError(_("No Mealie integration found in Home Assistant – please enter the Mealie address and an API token."))
 
 
-# ---------------------------------------------------------------- the run
 def launch(url, token, who):
     with _lock:
         if state["running"]:

@@ -207,7 +207,6 @@ class Fooodie:
             finally:
                 c.filters.works[0] = False
 
-    # ------------------------------------------------------------------ API
     async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
                         language: str) -> tuple[int, Any, str]:
         """One API request in the executor -> (status, body, kind): kind "json" or "image" (bytes), "file" (a path)."""
@@ -251,7 +250,6 @@ class Fooodie:
         if self.voice is not None:
             self.voice.set(triggers)
 
-    # ------------------------------------------------------------------ stop
     async def async_stop(self) -> None:
         for u in self._unsubs:
             u()

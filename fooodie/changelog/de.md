@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.7 – aufgeräumter Code
+- Für Entwickler: Die langen Erklärungen zu Essensplan, Lernen und Barcode-Scanner stehen jetzt in docs/how-it-works.md statt im Code; Kommentare, die nur den Code wiederholten, sind weg. In der Nutzung ändert sich nichts.
+
 ## 0.9.2.6 – kleine Fehler, die die Tests gefunden haben
 - Vorrat: „kommt auf die Liste“ bleibt nach dem Neuladen der Seite markiert.
 - 🖨 Drucken / 📄 PDF: Ein Rezeptbild, das nicht mehr auf die erste Seite passt, kommt jetzt auf die nächste, statt wegzufallen.

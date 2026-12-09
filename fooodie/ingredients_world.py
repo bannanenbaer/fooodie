@@ -396,7 +396,7 @@ IT = [
 
 # units (word forms) -> (internal unit, factor); apply to all languages
 UNITS = [
-    # Spanisch
+    # Spanish
     (r"cucharadas?|cdas?\.?|cucharada sopera", "EL", 1), (r"cucharaditas?|cdtas?\.?|cditas?\.?", "TL", 1),
     (r"pizcas?", "Prise", 1), (r"tazas?|vasos?", "Tasse", 1), (r"latas?|botes?", "Dose", 1), (r"tarros?", "Glas", 1),
     (r"paquetes?|sobres?|bolsas?|envases?", "Packung", 1), (r"manojos?|ramilletes?", "Bund", 1), (r"dientes?", "Zehe", 1),
@@ -415,7 +415,7 @@ UNITS = [
     (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken", "Scheibe", 1),
     (r"takjes?", "Zweig", 1), (r"stuks?", "Stück", 1), (r"blaadjes?|bladeren", "Blatt", 1), (r"handjes?|handvol", "Handvoll", 1),
     (r"scheutjes?|scheut", "Schuss", 1), (r"blokjes?", "Würfel", 1),
-    # Italienisch
+    # Italian
     (r"cucchiai|cucchiaio", "EL", 1), (r"cucchiaini|cucchiaino", "TL", 1), (r"pizzichi|pizzico", "Prise", 1),
     (r"tazze|tazza|bicchieri|bicchiere", "Tasse", 1), (r"lattine|lattina|scatole|scatola|scatolette|scatoletta", "Dose", 1),
     (r"barattoli|barattolo|vasetti|vasetto", "Glas", 1), (r"confezioni|confezione|bustine|bustina|buste|busta|pacchi|pacco", "Packung", 1),

@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.7 – código más ordenado
+- Para desarrolladores: las explicaciones largas del plan de comidas, el aprendizaje y el escáner de códigos de barras pasaron del código a docs/how-it-works.md; se eliminaron los comentarios que solo repetían el código. En el uso no cambia nada.
+
 ## 0.9.2.6 – pequeños errores encontrados por las pruebas
 - Despensa: «va a la lista» sigue marcado después de recargar la página.
 - 🖨 Imprimir / 📄 PDF: una imagen de receta que ya no cabe en la primera página ahora se imprime en la siguiente en lugar de omitirse.

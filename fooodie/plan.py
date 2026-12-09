@@ -4,15 +4,7 @@
 
 """Meal plan: suggestions, voting, approving a plan made by hand, and an automatic plan with variety.
 
-Rules:
-- Only the people in voters (HA users) may vote. The TV (“Kiosk”) only watches.
-- One dish per day (lunch). An absolute majority (more than half in favour) decides.
-- Without an absolute majority, lots are drawn among the suggestions with the most yes votes – as soon as everybody
-  has voted or the day is tomorrow at the latest. Until then the provisional favourite is shown.
-- A dish the majority is against (👎) drops out.
-- Plan by hand: everyone else approves it as a whole or suggests something else for single days.
-- Automatic plan: never meat two days in a row, never the same side twice in a row
-  (potatoes, pasta, rice); recently eaten dishes come up less often.
+The rules: docs/how-it-works.md#meal-plan
 """
 import datetime as dt
 import random
@@ -326,7 +318,7 @@ def suggestion_delete(vid, who):
     return day(v["date"])
 
 
-COURSES = ("starter", "side", "dessert")     # starter, side, dessert
+COURSES = ("starter", "side", "dessert")
 
 
 def courses(date):

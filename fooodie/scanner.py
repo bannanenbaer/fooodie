@@ -2,15 +2,9 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Barcode scanner on the wall tablet: scan an empty package -> product onto the shopping list, one package out of the pantry.
+"""Barcode scanner on the wall tablet: an empty package goes onto the shopping list and out of the pantry.
 
-Flow (HA automation on the event kiosk_barcode_scanned -> POST /api/shopping/barcode {code, source}):
-1. Find the name: first our own products (scanned/checked in before), then Open Food Facts. What is found is remembered,
-   so that it works without internet next time.
-2. Onto the shopping list: as an ingredient from the catalogue (“Milch”), otherwise as the product name. If it is already on it, nothing twice.
-   Unknown code: “Unknown item (EAN …)” – name it later in the app (Pantry).
-3. Pantry: take out one package (same barcode, otherwise same ingredient), if there.
-The same code within a few seconds counts only once (the camera sometimes detects twice).
+The flow: docs/how-it-works.md#barcode-scanner
 """
 import re
 import threading
