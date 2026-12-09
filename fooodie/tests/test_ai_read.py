@@ -7,6 +7,7 @@ pictures). No AI service and no helper program is called: HTTP and subprocess ar
 import io
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -64,18 +65,18 @@ class Providers(unittest.TestCase):
         self.assertFalse(os.path.exists(self.busy))           # our busy file is gone again
 
     def test_busy_file_of_others_waits(self):
-        open(self.busy, "w").write("other")
+        pathlib.Path(self.busy).write_text("other", encoding="utf-8")
         clock = iter([0, 0, 0, 10, 10_000, 10_000])
         with mock.patch("time.time", side_effect=lambda: next(clock, 10_000)), mock.patch("time.sleep"), \
                 mock.patch("os.path.getmtime", return_value=0):
             with ai.BusyLock() as lk:
                 self.assertFalse(lk.own)
         os.remove(self.busy)
-        open(self.busy, "w").write("fooodie")              # left behind by ourselves: taken over
+        pathlib.Path(self.busy).write_text("fooodie", encoding="utf-8")  # left behind by ourselves: taken over
         with ai.BusyLock() as lk:
             self.assertTrue(lk.own)
         self.assertFalse(os.path.exists(self.busy))
-        open(self.busy, "w").write("other")
+        pathlib.Path(self.busy).write_text("other", encoding="utf-8")
         os.utime(self.busy, (time.time() - 2000, time.time() - 2000))       # stale: ignored
         with ai.BusyLock() as lk:
             self.assertFalse(lk.own)
@@ -84,10 +85,10 @@ class Providers(unittest.TestCase):
                 pass
 
     def test_busy_file_cleanup_at_start(self):
-        open(self.busy, "w").write("fooodie")
+        pathlib.Path(self.busy).write_text("fooodie", encoding="utf-8")
         ai.own_lock_cleanup()
         self.assertFalse(os.path.exists(self.busy))
-        open(self.busy, "w").write("other")
+        pathlib.Path(self.busy).write_text("other", encoding="utf-8")
         ai.own_lock_cleanup()
         self.assertTrue(os.path.exists(self.busy))
         with mock.patch("os.path.exists", side_effect=OSError()):
@@ -255,7 +256,7 @@ class Read(unittest.TestCase):
             picture(os.path.join(folder, "b-000.png"), (800, 600))
             picture(os.path.join(folder, "b-001.png"), (50, 50))
             picture(os.path.join(folder, "b-002.png"), (1000, 100))         # narrow strip
-            open(os.path.join(folder, "b-003.png"), "wb").write(b"broken")
+            pathlib.Path(os.path.join(folder, "b-003.png")).write_bytes(b"broken")
             return b""
         with mock.patch.object(read, "_run", side_effect=run):
             best = read.pdf_image("r.pdf")

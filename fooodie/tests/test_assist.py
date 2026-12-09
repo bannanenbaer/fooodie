@@ -49,7 +49,8 @@ class Days(Reason):
                                  ("mañana", "es", 1), ("pasado mañana", "es", 2), ("après-demain", "fr", 2), ("demain", "fr", 1),
                                  ("overmorgen", "nl", 2), ("dopodomani", "it", 2), ("el viernes", "es", 2), ("vendredi", "fr", 2),
                                  ("vrijdag", "nl", 2), ("venerdì", "it", 2), ("next wednesday", "en", 7), ("mittwoch", "de", 0), ("on friday", None, 2)]:
-            self.assertEqual(A.date_off(text, code, h), h + dt.timedelta(days=should), text)
+            with self.subTest(text, lang=code):
+                self.assertEqual(A.date_off(text, code, h), h + dt.timedelta(days=should), text)
         self.assertIsNone(A.date_off("lasagne", "en", h))
 
 
@@ -148,13 +149,14 @@ class Answer(Reason):
 class Sentences(unittest.TestCase):
     def test_bundled_sentences_valid(self):
         for c, d in S.SENTENCES.items():
-            self.assertEqual(set(d), set(S.INTENTS), c)
-            for k, items in d.items():
-                space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in S.SENTENCES["en"][k]])
-                for x in items:
-                    self.assertEqual(S.check_sentence(x), [], (c, x))
-                    self.assertLessEqual(set(S.PLACEHOLDER.findall(x)), space, (c, x))
-            self.assertTrue(S.check_days(S.DAYS[c]), c)
+            with self.subTest(c):
+                self.assertEqual(set(d), set(S.INTENTS), c)
+                for k, items in d.items():
+                    space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in S.SENTENCES["en"][k]])
+                    for x in items:
+                        self.assertEqual(S.check_sentence(x), [], (c, x))
+                        self.assertLessEqual(set(S.PLACEHOLDER.findall(x)), space, (c, x))
+                self.assertTrue(S.check_days(S.DAYS[c]), c)
 
     def test_check_findet_error(self):
         self.assertIn("brackets", S.check_sentence("what is [for (dinner"))

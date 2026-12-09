@@ -135,7 +135,8 @@ class Migration(unittest.TestCase):
         db.con()
         self.assertTrue(os.path.exists(path + migrate.BACKUP_SUFFIX))       # copy of the old database
         for old, (new, _c) in migrate.TABLES.items():                       # every row is still there
-            self.assertEqual(db.one('SELECT COUNT(*) n FROM "%s"' % new)["n"], counts[old], new)
+            with self.subTest(new):
+                self.assertEqual(db.one('SELECT COUNT(*) n FROM "%s"' % new)["n"], counts[old], new)
         r = db.recipe(1)
         self.assertEqual((r["title"], r["source"], r["image"], r["servings"], r["minutes"], r["status"], r["origin"], r["hint"]),
                          ("Spinatlasagne", "https://example.org/lasagne", 2, 4, 50, "preview", "import", "Bitte prüfen"))

@@ -5,6 +5,7 @@
 """0.9.2: points from the review of the pull request (CodeRabbit)."""
 import json
 import os
+import pathlib
 import shutil
 import tempfile
 import threading
@@ -84,7 +85,7 @@ class Import(unittest.TestCase):
             recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"1")
             recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"2")
         self.assertNotEqual(names[0], names[1])
-        self.assertEqual(open(os.path.join(tmp, "p.jpg"), "rb").read(), b"2")
+        self.assertEqual(pathlib.Path(os.path.join(tmp, "p.jpg")).read_bytes(), b"2")
 
     def test_upload_root_behind_a_link(self):
         import api
@@ -97,7 +98,7 @@ class Import(unittest.TestCase):
             self.skipTest("no symbolic links here")
         uploads = os.path.join(tmp, "config", "uploads")
         good = os.path.join(uploads, "j1", "a.pdf")
-        open(good, "wb").write(b"%PDF-")
+        pathlib.Path(good).write_bytes(b"%PDF-")
         with mock.patch.object(api, "UPLOADS", uploads):
             self.assertEqual(api.upload_paths(api.MARKER + json.dumps([good])), [os.path.realpath(good)])
             self.assertEqual(api.upload_paths(api.MARKER + json.dumps([os.path.join(tmp, "x", "y")])), [])
@@ -198,7 +199,7 @@ class CardNames(unittest.TestCase):
     def test_no_method_is_overwritten_by_state(self):
         # a method and a state field of the same name (this._view = "week") replace each other: the card breaks
         import re
-        s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
+        s = pathlib.Path(os.path.join(os.path.dirname(__file__), "..", "card.js")).read_text(encoding="utf-8")
         methods = set(re.findall(r"^  (?:async )?(_?\w+)\s*\([^)]*\)\s*\{", s, re.M))
         state = set(re.findall(r"this\.(\w+)\s*=[^=>]", s))
         self.assertGreater(len(methods), 50)
@@ -231,7 +232,7 @@ class CardStatus(unittest.TestCase):
     def test_chip_text_is_not_repeated(self):
         import re
         import subprocess
-        s = open(os.path.join(os.path.dirname(__file__), "..", "card.js"), encoding="utf-8").read()
+        s = pathlib.Path(os.path.join(os.path.dirname(__file__), "..", "card.js")).read_text(encoding="utf-8")
         expr = re.search(r"rest = (st && chip .*?);\n", s).group(1)
         cases = [("✨ AI plan", "✨ AI plan", ""), ("📌 fixed", "📌 fixed by Alice", "by Alice"),
                  ("✓ Majority", "✓ Majority · for: Anna", "for: Anna"),

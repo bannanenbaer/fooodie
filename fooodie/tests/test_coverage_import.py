@@ -8,6 +8,7 @@ cases (offline, ingredient outside the catalogue, naming a new code). Nothing is
 import io
 import json
 import os
+import pathlib
 import shutil
 import struct
 import sys
@@ -98,7 +99,7 @@ class Files(Tmp):
         os.makedirs(nas)
         os.makedirs(recipe_import.IMAGES)
         old = os.path.join(recipe_import.IMAGES, "5.jpg")
-        open(old, "wb").write(b"old")
+        pathlib.Path(old).write_bytes(b"old")
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas, "FOOODIE_NAS_MODE": "always"}), \
                 mock.patch("os.remove", side_effect=OSError("locked")):
             recipe_import._save(Image.new("RGB", (10, 10)), "5.jpg")

@@ -6,6 +6,7 @@
 import importlib.util
 import io
 import os
+import pathlib
 import re
 import tempfile
 import unittest
@@ -34,25 +35,27 @@ class Screenshots(unittest.TestCase):
     @unittest.skipUnless(Image, "Pillow not installed")
     def test_pictures_present(self):
         for name in self.files():
-            with Image.open(os.path.join(FOLDER, name)) as img:
-                if name.endswith("-desktop.png"):
-                    self.assertEqual(img.size, (1280, 800), name)
-                elif name.endswith("-phone.png"):
-                    self.assertEqual(img.size, (780, 1688), name)       # 390×844 at twice the pixel density
-                else:
-                    self.assertEqual(img.width, 800)
-                    self.assertGreater(getattr(img, "n_frames", 1), 4)
+            with self.subTest(name):
+                with Image.open(os.path.join(FOLDER, name)) as img:
+                    if name.endswith("-desktop.png"):
+                        self.assertEqual(img.size, (1280, 800), name)
+                    elif name.endswith("-phone.png"):
+                        self.assertEqual(img.size, (780, 1688), name)       # 390×844 at twice the pixel density
+                    else:
+                        self.assertEqual(img.width, 800)
+                        self.assertGreater(getattr(img, "n_frames", 1), 4)
         self.assertEqual(sorted(os.listdir(FOLDER)), sorted(self.files()))
 
     def test_readme_shows_them_and_links_the_demo(self):
-        readme = io.open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+        readme = pathlib.Path(os.path.join(ROOT, "README.md")).read_text(encoding="utf-8")
         self.assertIn("[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)", readme[:1500])
         features = readme[readme.index("## Features"):]
         for name in self.files():
-            self.assertIn("images/screenshots/" + name, features)
+            with self.subTest(name):
+                self.assertIn("images/screenshots/" + name, features)
 
     def test_reuse_covers_them(self):
-        toml = io.open(os.path.join(ROOT, "REUSE.toml"), encoding="utf-8").read()
+        toml = pathlib.Path(os.path.join(ROOT, "REUSE.toml")).read_text(encoding="utf-8")
         self.assertTrue(re.search(r'path = \["images/screenshots/\*\*"\]', toml))
 
     def test_local_server_only(self):

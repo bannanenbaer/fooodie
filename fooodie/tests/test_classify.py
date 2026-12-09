@@ -34,10 +34,12 @@ class Classification(unittest.TestCase):
 
         for t in ("Omas Apfelkuchen mit Rührteig", "Mutzen mit Ingwer-Birnenkompott", "Saftiges Brownie Rezept",
                   "Zitronen-Tiramisu", "Klassischer Käsekuchen"):
-            self.assertEqual(kind(t)["kind"], "sweet", t)
+            with self.subTest(t):
+                self.assertEqual(kind(t)["kind"], "sweet", t)
         for t in ("Eierkuchen", "Flammkuchen mit Birne", "Spaghetti alla carbonara", "Milchreis - Grundrezept",
                   "Chicken Teriyaki – schnell und einfach"):
-            self.assertEqual(kind(t)["kind"], "main", t)
+            with self.subTest(t):
+                self.assertEqual(kind(t)["kind"], "main", t)
         self.assertEqual(kind("Naan Brot")["kind"], "side")
         self.assertEqual(kind("Mango-Chili Grill-Dip")["kind"], "side")
         self.assertEqual(kind("Pizza Donuts / Fingerfood")["kind"], "snack")
@@ -100,12 +102,13 @@ class AiPlanRules(unittest.TestCase):
     def test_none_cake_and_weekday_none_roast(self):
         mo = monday_in_weeks()
         for seed in range(15):
-            db.run("DELETE FROM suggestions")
-            info = plan.ai_plan(B, mo.isoformat(), 7, rnd=random.Random(seed), do_search=False)
-            for t in info["days"]:
-                self.assertNotEqual(t["recipe_id"], self.cake)
-                if plan._date(t["date"]).weekday() < 5:
-                    self.assertNotEqual(t["recipe_id"], self.roast)
+            with self.subTest(seed=seed):
+                db.run("DELETE FROM suggestions")
+                info = plan.ai_plan(B, mo.isoformat(), 7, rnd=random.Random(seed), do_search=False)
+                for t in info["days"]:
+                    self.assertNotEqual(t["recipe_id"], self.cake)
+                    if plan._date(t["date"]).weekday() < 5:
+                        self.assertNotEqual(t["recipe_id"], self.roast)
 
     def test_missing_days_become_searched(self):
         calls = []
@@ -147,11 +150,12 @@ class Variety(unittest.TestCase):
     def test_burger_at_most_once_pro_week(self):
         mo = monday_in_weeks()
         for seed in range(10):
-            db.run("DELETE FROM suggestions")
-            info = plan.ai_plan(B, mo.isoformat(), 14, rnd=random.Random(seed), do_search=False)
-            days = sorted(plan._date(t["date"]) for t in info["days"] if plan.dish_kind(db.recipe(t["recipe_id"])) == "Burger/Sandwich")
-            for a, b in zip(days, days[1:], strict=False):
-                self.assertGreaterEqual((b - a).days, 7, "seed %d" % seed)
+            with self.subTest(seed=seed):
+                db.run("DELETE FROM suggestions")
+                info = plan.ai_plan(B, mo.isoformat(), 14, rnd=random.Random(seed), do_search=False)
+                days = sorted(plan._date(t["date"]) for t in info["days"] if plan.dish_kind(db.recipe(t["recipe_id"])) == "Burger/Sandwich")
+                for a, b in zip(days, days[1:], strict=False):
+                    self.assertGreaterEqual((b - a).days, 7, "seed %d" % seed)
 
     def test_before_recently_eaten_comes_not(self):
         before14 = (plan.today() - dt.timedelta(days=14)).isoformat()
@@ -159,9 +163,10 @@ class Variety(unittest.TestCase):
         db.run("UPDATE suggestions SET fixed=? WHERE date=?", B, before14)
         self.assertEqual(plan.winner_recipe(before14), self.other[0])
         for seed in range(10):
-            db.run("DELETE FROM suggestions WHERE date>?", before14)
-            info = plan.ai_plan(B, None, 7, rnd=random.Random(seed), do_search=False)
-            self.assertNotIn(self.other[0], [t["recipe_id"] for t in info["days"]])
+            with self.subTest(seed=seed):
+                db.run("DELETE FROM suggestions WHERE date>?", before14)
+                info = plan.ai_plan(B, None, 7, rnd=random.Random(seed), do_search=False)
+                self.assertNotIn(self.other[0], [t["recipe_id"] for t in info["days"]])
 
 
 PAGE = """<html><script type="application/ld+json">%s</script></html>"""

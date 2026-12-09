@@ -13,8 +13,9 @@ class Amounts(unittest.TestCase):
     def test_amounts(self):
         for t, amount, unit in [("ca. 200 g Mehl", 200, "g"), ("1.000 g Mehl", 1000, "g"), ("2 x 200 g Tofu", 400, "g"),
                                   ("1 1/2 TL Salz", 1.5, "TL"), ("Ca. 1 Liter Wasser", 1000, "ml")]:
-            d = z.split(t)[0]
-            self.assertEqual((d["amount"], d["unit"]), (amount, unit), t)
+            with self.subTest(t):
+                d = z.split(t)[0]
+                self.assertEqual((d["amount"], d["unit"]), (amount, unit), t)
 
 
 class DishKinds(unittest.TestCase):
@@ -37,8 +38,9 @@ class OnlyPost(unittest.TestCase):
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
         for act in ("delete", "discard", "accept", "new_import"):
-            with self.assertRaises(plan.Error):
-                h._api("GET", "/recipe/%d/%s" % (rid, act), {"who": "Alex Example"}, {})
+            with self.subTest(act):
+                with self.assertRaises(plan.Error):
+                    h._api("GET", "/recipe/%d/%s" % (rid, act), {"who": "Alex Example"}, {})
         self.assertIsNotNone(db.one("SELECT id FROM recipes WHERE id=?", rid))
 
 

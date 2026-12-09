@@ -6,6 +6,7 @@
 Confirming a device: the old key stays if it is valid, otherwise there is a new one."""
 import json
 import os
+import pathlib
 import tempfile
 import unittest
 from unittest import mock
@@ -27,12 +28,12 @@ class Takeover(unittest.TestCase):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch.object(options, "_from_supervisor", return_value={"voters": ["A"], "gemini_key": "k"}):
             self.assertEqual(options.read(self.old)["voters"], ["A"])
-        self.assertEqual(json.load(open(self.path, encoding="utf-8"))["gemini_key"], "k")
+        self.assertEqual(json.loads(pathlib.Path(self.path).read_text(encoding="utf-8"))["gemini_key"], "k")
         if os.name == "posix":
             self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
     def test_supervisor_mute_nothing_persist(self):
-        json.dump({}, open(self.old, "w"))                          # options.json is empty with an empty schema
+        pathlib.Path(self.old).write_text(json.dumps({}), encoding="utf-8")  # options.json is empty with an empty schema
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch.object(options, "_from_supervisor", return_value=None):
             self.assertEqual(options.read(self.old), {})
         self.assertFalse(os.path.exists(self.path))                 # the next start tries again
@@ -45,7 +46,7 @@ class Takeover(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FOOODIE_SETTINGS": self.path}):
             options.save({"a": 1})
             options.save({"b": 2})
-        self.assertEqual(json.load(open(self.path, encoding="utf-8")), {"a": 1, "b": 2})
+        self.assertEqual(json.loads(pathlib.Path(self.path).read_text(encoding="utf-8")), {"a": 1, "b": 2})
 
 
 class Device(unittest.TestCase):

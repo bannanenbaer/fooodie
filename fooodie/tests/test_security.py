@@ -91,7 +91,8 @@ class Net(unittest.TestCase):
     def test_internal(self):
         for u in ("file:///etc/passwd", "http://127.0.0.1:8098/api/status", "http://192.168.1.10/", "http://supervisor/core/api",
                   "http://local-familie-essen.local:8098", "http://[::1]/", "data:text/html,x", "http://169.254.169.254/"):
-            self.assertTrue(net.internal(u), u)
+            with self.subTest(u):
+                self.assertTrue(net.internal(u), u)
         self.assertFalse(net.internal("https://8.8.8.8/rezept"))
 
 

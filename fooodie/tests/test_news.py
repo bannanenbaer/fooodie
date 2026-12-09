@@ -31,9 +31,10 @@ class Changelogs(unittest.TestCase):
     def test_newest_entry_in_each_language(self):
         english = news.latest("en")
         for code in LANGUAGES:
-            n = news.latest(code)
-            self.assertEqual((n["language"], n["version"], len(n["items"])), (code, english["version"], len(english["items"])))
-            self.assertTrue(n["title"])
+            with self.subTest(code):
+                n = news.latest(code)
+                self.assertEqual((n["language"], n["version"], len(n["items"])), (code, english["version"], len(english["items"])))
+                self.assertTrue(n["title"])
 
 
     def test_four_part_versions_and_long_dash(self):
@@ -65,7 +66,8 @@ class Latest(unittest.TestCase):
 
     def test_unknown_or_odd_language_falls_back_to_english(self):
         for language in ("pt", None, "", "../x", "DE"):
-            self.assertEqual(self.latest(language)["language"], "en")
+            with self.subTest(language=language):
+                self.assertEqual(self.latest(language)["language"], "en")
 
     def test_missing_file(self):
         with mock.patch.object(news, "HERE", os.path.join(self.d, "nothing")):

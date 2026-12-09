@@ -136,6 +136,7 @@ class CookingMode(unittest.TestCase):
         self.assertEqual(r["step_ingredients"], [[]])
         self.assertEqual(post("/comment_away", {"who": B, "id": k["id"]}), {"ok": True})
         srv.shutdown()
+        srv.server_close()
 
 
 class ImageLater(unittest.TestCase):
@@ -171,6 +172,7 @@ class ImageLater(unittest.TestCase):
                 self.assertIn("Datei hochladen", post({"who": B, "url": "https://cdn.lidl.example/x.jpg"})["error"])
         self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], v)
         srv.shutdown()
+        srv.server_close()
 
 
 class PlanMove(unittest.TestCase):
@@ -221,6 +223,7 @@ class RecipeEdit(unittest.TestCase):
         self.assertEqual(post({"who": B, "title": " "}), {"code": 400})
         self.assertEqual(post({"who": "Kiosk", "title": "x"}), {"code": 400})
         srv.shutdown()
+        srv.server_close()
 
 
 class BatchImport(unittest.TestCase):

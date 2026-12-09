@@ -228,10 +228,11 @@ class Send(unittest.TestCase):
     def test_errors_say_what_is_wrong(self):
         for info, status, kind in ((None, 0, "off"), ({"document-format-supported": ["text/plain"]}, 0, "format"),
                                    ({}, 0x0400, "refused"), ({}, "down", "off")):
-            self.info, self.status = info, status
-            with self.assertRaises(printer.Error) as e:
-                printer.send("192.168.1.20", self.doc)
-            self.assertEqual(e.exception.kind, kind)
+            with self.subTest(kind, status=status):
+                self.info, self.status = info, status
+                with self.assertRaises(printer.Error) as e:
+                    printer.send("192.168.1.20", self.doc)
+                self.assertEqual(e.exception.kind, kind)
 
     def test_raw_port_takes_the_pdf_without_postscript(self):
         self.assertEqual(printer.send("192.168.1.20:9100", self.doc), "raw-pdf")
@@ -307,11 +308,12 @@ class Endpoints(Base):
         os.environ["FOOODIE_PRINTER"] = "192.168.1.20"
         texts = set()
         for kind in ("off", "format", "refused", "address", ""):
-            with mock.patch("printer.send", side_effect=printer.Error("detail", kind)):
-                code, r = self.post_print(rid)
-            self.assertEqual(code, 400)
-            self.assertIn("detail", r["error"])               # the technical detail stays visible
-            texts.add(r["error"])
+            with self.subTest(kind=kind):
+                with mock.patch("printer.send", side_effect=printer.Error("detail", kind)):
+                    code, r = self.post_print(rid)
+                self.assertEqual(code, 400)
+                self.assertIn("detail", r["error"])               # the technical detail stays visible
+                texts.add(r["error"])
         self.assertEqual(len(texts), 5)                        # each cause has its own message
         self.assertEqual(self.as_device(A, "/api/recipe/99999/print", {})[0], 400)
         self.assertEqual(self.call("/api/recipe/%d/print" % rid, {})[0], 400)       # nobody known: no printing

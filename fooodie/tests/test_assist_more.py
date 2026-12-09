@@ -47,7 +47,8 @@ class Days(Base):
         self.assertEqual(A.date_off("today", None), plan.today())
         today = plan.today()
         for n, text in ((0, "today"), (1, "tomorrow"), (2, "the day after tomorrow"), (-1, "yesterday")):
-            self.assertEqual(A._day_text(today + dt.timedelta(days=n)), text)
+            with self.subTest(text):
+                self.assertEqual(A._day_text(today + dt.timedelta(days=n)), text)
         self.assertTrue(A._day_text(today + dt.timedelta(days=4)).startswith("on "))
         self.assertNotIn("on ", A._day_text(today + dt.timedelta(days=4), True))
         self.assertEqual(A._enumerate(["a"]), "a")

@@ -4,6 +4,7 @@
 
 """Tests for the photo/PDF import (without Tesseract – everything simulated)."""
 import os
+import pathlib
 import tempfile
 import unittest
 from unittest import mock
@@ -22,7 +23,7 @@ class PhotoImport(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.mkdtemp()
         self.photo = os.path.join(self.folder, "00.jpg")
-        open(self.photo, "wb").write(b"\xff\xd8\xff\xe0FOTO")
+        pathlib.Path(self.photo).write_bytes(b"\xff\xd8\xff\xe0FOTO")
 
     def test_ocr_and_ai(self):
         with mock.patch("read.ocr_image", return_value=OCR), mock.patch("read.is_pdf", return_value=False), \

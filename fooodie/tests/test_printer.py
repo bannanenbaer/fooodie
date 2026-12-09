@@ -26,14 +26,16 @@ class Address(unittest.TestCase):
         self.assertEqual(printer.parse(" drucker.local:9100 "), ("drucker.local", 9100, None))
         self.assertEqual(printer.parse("ipp://192.168.1.20:631/ipp/print"), ("192.168.1.20", 631, "/ipp/print"))
         for bad in ("", "http://x/a?b", "a b", "1.2.3.4:0", "1.2.3.4:70000", "-x"):
-            with self.assertRaises(printer.Error, msg=bad):
-                printer.parse(bad)
+            with self.subTest(bad=bad):
+                with self.assertRaises(printer.Error, msg=bad):
+                    printer.parse(bad)
 
     def test_only_home_network(self):
         self.assertEqual(printer._private("192.168.1.20"), "192.168.1.20")
         for bad in ("8.8.8.8", "127.0.0.1"):
-            with self.assertRaises(printer.Error):
-                printer._private(bad)
+            with self.subTest(bad):
+                with self.assertRaises(printer.Error):
+                    printer._private(bad)
         with mock.patch("socket.getaddrinfo", side_effect=OSError()), self.assertRaises(printer.Error):
             printer._private("nowhere.invalid")
 
