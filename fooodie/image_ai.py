@@ -11,6 +11,7 @@ Ways (setting ai_images):
 - auto:           Home Assistant first, if that does not work: Pollinations
 - off:            no AI button
 """
+import http.client
 import json
 import random
 import re
@@ -58,7 +59,7 @@ def _image_entity():
     e = runtime.get("AI_IMAGE_ENTITY", "").strip()
     if e:
         return e
-    for st in ha._call("/states") or []:
+    for st in ha.call("/states") or []:
         if st["entity_id"].startswith("ai_task.") and int((st.get("attributes") or {}).get("supported_features") or 0) & 4:
             return st["entity_id"]
     return None
@@ -71,7 +72,7 @@ def _about_ha(text):
     if not e:
         raise Error(_("Home Assistant has no AI that can create images"))
     try:
-        r = ha._call("/services/ai_task/generate_image?return_response",
+        r = ha.call("/services/ai_task/generate_image?return_response",
                     {"task_name": "fooodie_image", "entity_id": e, "instructions": text}, timeout=180)
     except urllib.error.HTTPError as x:
         content = x.read().decode(errors="replace")[:400]
@@ -83,7 +84,7 @@ def _about_ha(text):
     if not url:
         raise Error(_("Image AI in Home Assistant returned no image"))
     base = ha.URL[:-4] if ha.URL.endswith("/api") else ha.URL
-    req = urllib.request.Request(url if url.startswith("http") else base + url, headers={"Authorization": "Bearer " + ha._token()})
+    req = urllib.request.Request(url if url.startswith("http") else base + url, headers={"Authorization": "Bearer " + ha.token()})
     with urllib.request.urlopen(req, timeout=60) as x:
         return x.read(15 * 1024 * 1024)
 
@@ -108,7 +109,7 @@ def _about_providers(text):
         if a["kind"] in ("openai", "gemini"):
             try:
                 return providers.image(a, text)
-            except Exception as x:  # noqa: BLE001
+            except providers.ERRORS as x:
                 reasons.append("%s: %s" % (providers.KINDS[a["kind"]][0], x))
     raise Error("; ".join(reasons) or _("No AI provider that can create images (OpenAI or Google Gemini with a key)"))
 
@@ -158,6 +159,7 @@ def generate(r):
         if _counter["n"] >= PRO_DAY:
             raise Error(_("Enough AI images for today (%d). Try again tomorrow.") % PRO_DAY)
         _counter["n"] += 1
+    import providers
     text = description(r)
     reasons = []
     ways = {"auto": ["home_assistant", "providers", "custom", "pollinations"], "home_assistant": ["home_assistant"],
@@ -169,13 +171,13 @@ def generate(r):
             break
         try:
             return {"home_assistant": _about_ha, "providers": _about_providers, "custom": _own_server}[name](text), name
-        except Exception as x:  # noqa: BLE001
+        except (Error, *providers.ERRORS, *ha.ERRORS) as x:
             reasons.append(str(x))
     if "pollinations" not in ways:
         raise Error("; ".join(reasons))
     try:
         return _pollinations(text), "pollinations"
-    except Exception as x:  # noqa: BLE001
+    except (Error, OSError, http.client.HTTPException) as x:
         reasons.append(str(x))
     raise Error(_("No AI image possible: ") + "; ".join(reasons))
 

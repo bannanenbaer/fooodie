@@ -20,7 +20,8 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
-on__wait = lambda: None  # noqa: E731 – set by server.py (progress display “waiting for the AI”)
+def on__wait():
+    """Replaced by the import job (progress display “waiting for the AI”)."""
 
 
 def own_lock_cleanup():
@@ -33,7 +34,7 @@ def own_lock_cleanup():
         pass
 
 
-class _Lock:
+class BusyLock:
     """Waits while another program holds the shared Ollama busy file (optional), then sets it itself."""
 
     def __enter__(self):
@@ -82,7 +83,7 @@ def ollama_json(prompt, timeout=300, images=None):
              "options": {"temperature": 0.1, "num_ctx": 8192}}
     if images:
         data["images"] = images
-    with _Lock():
+    with BusyLock():
         r = _post(_env("OLLAMA_URL").rstrip("/") + "/api/generate", data, timeout=timeout)
     return json.loads(r.get("response") or "{}")
 
@@ -152,7 +153,7 @@ def ha_gemini_json(prompt):
         try:
             r = ha.call_service("ai_task", "generate_data", {"task_name": "fooodie", "entity_id": _ha_ai(),
                                                         "instructions": prompt}, answer=True)
-        except Exception as e:  # noqa: BLE001 – e.g. quota used up: an hour of rest
+        except ha.ERRORS as e:          # e.g. quota used up: an hour of rest
             _gemini["sequence"] = _gemini.get("sequence", 0) + 1
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))
@@ -180,14 +181,14 @@ def question_json(prompt, images=None, urgent=False):
     for name, f in ways:
         try:
             return (f(prompt, images=images) if images else f(prompt)), name
-        except Exception as e:  # noqa: BLE001 – every failure means: next option
+        except providers.ERRORS as e:   # every failure means: next option
             error.append("%s: %s" % (name, e))
             rest = _gemini["pause_until"] - time.time()
             if urgent and f is ha_gemini_json and 0 < rest <= 90:      # briefly overloaded: wait once and try again
                 time.sleep(rest)
                 try:
                     return f(prompt), name
-                except Exception as e2:  # noqa: BLE001
+                except providers.ERRORS as e2:
                     error.append("%s: %s" % (name, e2))
     raise RuntimeError(_('AI not reachable – ') + " | ".join(error))
 

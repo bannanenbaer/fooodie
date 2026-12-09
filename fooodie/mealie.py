@@ -16,7 +16,6 @@ import net
 import re
 import runtime
 import threading
-import traceback
 import urllib.parse
 import urllib.request
 
@@ -54,7 +53,7 @@ class _Rest:
         return {"name": r.get("name"), "id": r.get("id"), "source": r.get("orgURL") or r.get("org_url"),
                 "ingredients": [_ingredient(z) for z in r.get("recipeIngredient") or []],
                 "steps": [(s.get("text") or "").strip() for s in r.get("recipeInstructions") or []],
-                "servings": r.get("recipeServings") or recipe_import._servings(r.get("recipeYield")),
+                "servings": r.get("recipeServings") or recipe_import.servings_of(r.get("recipeYield")),
                 "minutes": _minutes(r.get("totalTime"))}
 
     def image(self, rid):
@@ -77,7 +76,7 @@ class _HA:
         return {"name": r.get("name"), "id": r.get("recipe_id") or r.get("id"), "source": r.get("original_url"),
                 "ingredients": [_ingredient(z) for z in r.get("ingredients") or []],
                 "steps": [(s.get("text") or "").strip() for s in r.get("instructions") or []],
-                "servings": r.get("recipe_servings") or recipe_import._servings(r.get("recipe_yield")),
+                "servings": r.get("recipe_servings") or recipe_import.servings_of(r.get("recipe_yield")),
                 "minutes": round(r["total_time_seconds"] / 60) if r.get("total_time_seconds") else _minutes(r.get("total_time"))}
 
     def image(self, rid):
@@ -103,7 +102,7 @@ def _minutes(x):
     """Mealie stores times as free text ('1 hour 30 minutes', '45 min', 'PT45M')."""
     if not x:
         return None
-    m = recipe_import._minutes(x) if str(x).startswith("P") else None
+    m = recipe_import.minutes_of(x) if str(x).startswith("P") else None
     if m:
         return m
     s = str(x).lower()[:80]
@@ -118,11 +117,12 @@ def ha_integration():
     if not ha.available():
         return None
     try:
-        for e in ha._call("/config/config_entries/entry") or []:
-            if e.get("domain") == "mealie" and e.get("state") == "loaded":
-                return e["entry_id"]
-    except Exception:  # noqa: BLE001
+        entries = ha.call("/config/config_entries/entry") or []
+    except ha.ERRORS:          # HA not reachable; the integration does not answer this path
         return None
+    for e in entries:
+        if isinstance(e, dict) and e.get("domain") == "mealie" and e.get("state") == "loaded":
+            return e.get("entry_id")
     return None
 
 
@@ -153,43 +153,39 @@ def launch(url, token, who):
 
 def _expiry(z, who):
     try:
-        slugs = z.items()
-        state.update(total=len(slugs), text=_("Copying recipes …"))
-        for slug in slugs:
-            try:
-                if db.one("SELECT 1 FROM recipes WHERE mealie_slug=?", slug):
-                    state["already"] += 1
-                    continue
-                r = z.recipe(slug)
-                ingredients = [t for t in r["ingredients"] if t]
-                steps = [s for s in r["steps"] if s]
-                source = (r.get("source") or "").strip() or None
-                hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
-                rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
-                                           "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
-                                           "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})
-                if r.get("id"):
-                    try:
-                        b = z.image(r["id"])
-                        if b:
-                            recipe_import.image_save(rid, b)
-                            db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
-                    except Exception:  # noqa: BLE001 – without a picture is fine
-                        pass
-                state["new"] += 1
-            except Exception as e:  # noqa: BLE001
-                traceback.print_exc()
-                state["error"].append("%s: %s" % (slug, str(e)[:120]))
-            finally:
-                state["completed"] += 1
-        state["text"] = _("Done: %d new, %d already there.") % (state["new"], state["already"])
-    except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
-        state["text"] = _("Mealie could not be read: %s") % str(e)[:200]
+        with runtime.keep_going() as reading:
+            slugs = z.items()
+            state.update(total=len(slugs), text=_("Copying recipes …"))
+            for slug in slugs:
+                try:
+                    with runtime.keep_going() as copying:
+                        if db.one("SELECT 1 FROM recipes WHERE mealie_slug=?", slug):
+                            state["already"] += 1
+                            continue
+                        r = z.recipe(slug)
+                        ingredients = [t for t in r["ingredients"] if t]
+                        steps = [s for s in r["steps"] if s]
+                        source = (r.get("source") or "").strip() or None
+                        hint = None if ingredients and steps else _("From Mealie without ingredients or steps – please check.")
+                        rid = db.save_recipe({"title": r.get("name") or slug, "source": source, "ingredients": ingredients, "steps": steps,
+                                                   "servings": r.get("servings"), "minutes": r.get("minutes"), "origin": "mealie",
+                                                   "mealie_slug": slug, "status": "ok", "hint": hint, "image": 0})
+                        if r.get("id"):
+                            with runtime.keep_going():      # without a picture is fine
+                                b = z.image(r["id"])
+                                if b:
+                                    recipe_import.image_save(rid, b)
+                                    db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
+                        state["new"] += 1
+                    if copying.error is not None:
+                        state["error"].append("%s: %s" % (slug, str(copying.error)[:120]))
+                finally:
+                    state["completed"] += 1
+            state["text"] = _("Done: %d new, %d already there.") % (state["new"], state["already"])
+        if reading.error is not None:
+            state["text"] = _("Mealie could not be read: %s") % str(reading.error)[:200]
     finally:
         state.update(running=False, done=True)
-        try:
+        with runtime.keep_going():
             import classify
             classify.trigger()           # classify the new recipes (main dish, effort, cost)
-        except Exception:  # noqa: BLE001
-            pass

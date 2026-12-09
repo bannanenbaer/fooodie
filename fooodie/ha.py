@@ -6,6 +6,7 @@
 
 The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
 the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
+import http.client
 import json
 import re
 import time
@@ -14,46 +15,49 @@ import runtime
 
 URL = runtime.get("HA_URL", "http://supervisor/core/api")
 bridge = None
+# What a call to Home Assistant can raise: network and HTTP errors, an answer that is no JSON. The integration adds
+# Home Assistant's own errors when it sets the bridge.
+ERRORS = (OSError, ValueError, http.client.HTTPException)
 
 
-def _token():
+def token():
     return runtime.get("SUPERVISOR_TOKEN", "")
 
 
 def available():
-    return bridge is not None or bool(_token())
+    return bridge is not None or bool(token())
 
 
-def _call(path, data=None, timeout=30):
+def call(path, data=None, timeout=30):
     if bridge is not None:
         return bridge.call(path, data, timeout)
     req = urllib.request.Request(URL + path, json.dumps(data).encode() if data is not None else None,
-                                 {"Authorization": "Bearer " + _token(), "Content-Type": "application/json"})
+                                 {"Authorization": "Bearer " + token(), "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         b = r.read().decode()
     return json.loads(b) if b else None
 
 
 def call_service(domain, service, data=None, answer=False):
-    return _call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
+    return call("/services/%s/%s%s" % (domain, service, "?return_response" if answer else ""), data or {})
 
 
 def fire_event(event_type, data=None):
     """Publish an internal Home Assistant event (for example a voice cooking step)."""
-    return _call("/events/" + event_type, data or {})
+    return call("/events/" + event_type, data or {})
 
 
 EINKAUFSLISTE = "einkaufsliste"
 
 
-def _external_items():
+def external_items():
     """Open entries exposed by the optional Einkaufsliste integration."""
     result = call_service(EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True) or {}
     response = result.get("service_response") or result
     return response.get("items", [])
 
 
-def _external_label(item):
+def external_label(item):
     quantity = str(item.get("quantity") or "").strip()
     name = str(item.get("name") or "").strip()
     return (quantity + " " + name).strip()
@@ -80,15 +84,15 @@ def versions():
         return {k: _version(v) for k, v in bridge.versions().items()}
     if available() and not _versions.get("version"):
         try:
-            req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + _token()})
+            req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + token()})
             with urllib.request.urlopen(req, timeout=10) as r:
                 _versions["version"] = _version((json.loads(r.read()).get("data") or {}).get("version"))
-        except Exception:  # noqa: BLE001
+        except ERRORS:
             pass
     if available() and not _versions.get("ha_version"):      # each one on its own: one failing does not block the other
         try:
-            _versions["ha_version"] = _version((_call("/config", timeout=10) or {}).get("version"))
-        except Exception:  # noqa: BLE001
+            _versions["ha_version"] = _version((call("/config", timeout=10) or {}).get("version"))
+        except ERRORS:
             pass
     return {"version": _versions.get("version") or "", "ha_version": _versions.get("ha_version") or ""}
 
@@ -100,7 +104,7 @@ def host_addresses():
     import printer
 
     def call():
-        req = urllib.request.Request("http://supervisor/network/info", headers={"Authorization": "Bearer " + _token()})
+        req = urllib.request.Request("http://supervisor/network/info", headers={"Authorization": "Bearer " + token()})
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read())
     return printer.supervisor_addresses(call)
@@ -108,19 +112,19 @@ def host_addresses():
 
 def state(entity_id):
     try:
-        return _call("/states/" + entity_id)
-    except Exception:  # noqa: BLE001
+        return call("/states/" + entity_id)
+    except ERRORS:
         return None
 
 
 def shopping_list_new(entity, items):
     """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste."""
     if entity == EINKAUFSLISTE:
-        pending = _external_items()
-        new = items([_external_label(item) for item in pending if _external_label(item)])
+        pending = external_items()
+        new = items([external_label(item) for item in pending if external_label(item)])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
-                                                            _external_label(item).casefold()) if value}
+                                                            external_label(item).casefold()) if value}
         for text in new["items"]:
             if text.strip().casefold() not in present:
                 call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
@@ -165,8 +169,8 @@ def _name_matches(entry, name):
 def shopping_rename(entity, old, new):
     """Only for the Einkaufsliste integration: its entries are changed by name, so a renamed entry is ticked off
     and the new name added (the HA to-do lists are rewritten as a whole by shopping_list_new)."""
-    for item in _external_items():
-        if _external_label(item) == old or str(item.get("name") or "").strip() == old:
+    for item in external_items():
+        if external_label(item) == old or str(item.get("name") or "").strip() == old:
             data = {"name": item["name"]}
             if item.get("store"):
                 data["store"] = item["store"]
@@ -179,8 +183,8 @@ def shopping_tick_off(entity, ingredient, name=None):
     """Tick off the first open entry that matches the ingredient. -> ticked text or None."""
     import ingredients
     if entity == EINKAUFSLISTE:
-        for item in _external_items():
-            label = _external_label(item)
+        for item in external_items():
+            label = external_label(item)
             parts = ingredients.split(label)
             if any(t["name"] == ingredient for t in parts) or _name_matches(label, name):
                 data = {"name": item["name"]}

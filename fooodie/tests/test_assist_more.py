@@ -7,19 +7,15 @@ the AI-made sentences, and creating/removing the automation in HA (mocked)."""
 import datetime as dt
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-
-import assist as A  # noqa: E402
-import assist_sentences as S  # noqa: E402
-import db  # noqa: E402
-import i18n  # noqa: E402
-import plan  # noqa: E402
+import assist as A
+import assist_sentences as S
+import db
+import i18n
+import plan
 
 P, Q = os.environ["FOOODIE_VOTERS"].split(",")[:2]
 
@@ -172,11 +168,11 @@ class Automation(Base):
     def test_setup_on_off(self):
         with mock.patch("ha.available", return_value=False):
             self.assertRaises(A.Error, A.setup)
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._token", return_value="t"), \
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.token", return_value="t"), \
                 mock.patch("urllib.request.urlopen", side_effect=OSError()):
             self.assertEqual(A.setup(False)["languages"], [])
         calls = []
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=lambda p, d=None: calls.append(p) or (
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=lambda p, d=None: calls.append(p) or (
                 [{"domain": "rest_command", "services": {}}] if p == "/services" else None)), \
                 mock.patch.object(A, "languages", return_value=["en", "sv"]), mock.patch("threading.Thread") as th, \
                 mock.patch.dict(A._state, {"running": False}):
@@ -186,9 +182,9 @@ class Automation(Base):
             with mock.patch.object(A, "_ai_generate", side_effect=RuntimeError("no AI")), mock.patch("builtins.print"):
                 go()
         self.assertIn("/config/automation/config/" + A.AUTOMATION, calls)
-        with mock.patch("ha._call", side_effect=RuntimeError()):
+        with mock.patch("ha.call", side_effect=OSError()):
             self.assertIsNone(A._rest_command_there())
-        with mock.patch("ha._call", return_value=[{"domain": "light"}]):
+        with mock.patch("ha.call", return_value=[{"domain": "light"}]):
             self.assertFalse(A._rest_command_there())
         self.assertEqual(A.state()["languages"], A._state["languages"])
 

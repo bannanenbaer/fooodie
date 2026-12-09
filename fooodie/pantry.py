@@ -9,6 +9,7 @@ Amounts in stock are in base units (g, ml or stk), assigned to an ingredient fro
 Product data come from Open Food Facts (only the barcode is queried) and are remembered.
 """
 import datetime as dt
+import http.client
 import json
 import re
 import time
@@ -44,7 +45,7 @@ def _today():
     return plan.today()
 
 
-def _ingredient_by(text):
+def ingredient_by(text):
     t = ingredients.split(text)
     return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or (text or "").strip().lower())
 
@@ -86,9 +87,9 @@ def product(ean):
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
             source = "openfoodfacts"
-    except Exception:  # noqa: BLE001 – without network: enter by hand
+    except (OSError, ValueError, http.client.HTTPException):     # without network / unreadable answer: enter by hand
         pass
-    ingredient = _ingredient_by(name) if name else ""
+    ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"
     return {"ean": ean, "name": name, "brand": brand, "ingredient": ingredient, "amount": amount, "unit": unit,
             "shelf_life_days": SHELF_LIFE.get(dept, 30), "known": False, "source": source}
@@ -98,7 +99,7 @@ def check_in(d, who):
     """d: ean?, name, ingredient, amount, unit, expiry (YYYY-MM-DD), count. Remembers product and shelf life."""
     plan.check_who(who)
     name = str(d.get("name") or "").strip()[:120]
-    ingredient = (str(d.get("ingredient") or "").strip().lower() or _ingredient_by(name))[:80]
+    ingredient = (str(d.get("ingredient") or "").strip().lower() or ingredient_by(name))[:80]
     if not ingredient:
         raise plan.Error(_('Please say what it is.'))
     amount, unit = _amount_check(d.get("amount") or 1), d.get("unit") or "stk"
@@ -125,11 +126,11 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     """Take out one package (oldest first) or a partial amount. -> affected ingredient."""
     plan.check_who(who)
     if stock_id:
-        rows = db.all("SELECT * FROM stock WHERE id=?", int(stock_id))
+        rows = db.rows("SELECT * FROM stock WHERE id=?", int(stock_id))
     elif ean:
-        rows = db.all("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
+        rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
     else:
-        rows = db.all("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
+        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
     if not rows:
         raise plan.Error(_('None of it is in the pantry.'))
     r = rows[0]
@@ -146,12 +147,12 @@ def deduct(ingredient_list):
     deducted = []
     for text in ingredient_list:
         for z in ingredients.split(text):
-            dim, value = ingredients._in_base(z)
+            dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue
             unit = "stk" if dim.startswith("stk") else dim
             rest = value
-            for r in db.all("SELECT * FROM stock WHERE ingredient=? AND unit=? ORDER BY COALESCE(expiry,'9999'), id", z["name"], unit):
+            for r in db.rows("SELECT * FROM stock WHERE ingredient=? AND unit=? ORDER BY COALESCE(expiry,'9999'), id", z["name"], unit):
                 if rest <= 0:
                     break
                 take = min(rest, r["amount"])
@@ -181,7 +182,7 @@ def cooked(date, who):
 def sums():
     """ingredient -> {amount, unit} (only the same unit is added up, otherwise the most common one)."""
     s = {}
-    for r in db.all("SELECT ingredient, unit, SUM(amount) m FROM stock GROUP BY ingredient, unit"):
+    for r in db.rows("SELECT ingredient, unit, SUM(amount) m FROM stock GROUP BY ingredient, unit"):
         if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
             s[r["ingredient"]] = {"amount": r["m"], "unit": r["unit"]}
     return s
@@ -191,7 +192,7 @@ def low():
     """Ingredients below minimum stock -> [{ingredient, missing, unit}]."""
     s = sums()
     res = []
-    for m in db.all("SELECT * FROM min_stock"):
+    for m in db.rows("SELECT * FROM min_stock"):
         has = s.get(m["ingredient"], {}).get("amount", 0) if s.get(m["ingredient"], {}).get("unit", m["unit"]) == m["unit"] else 0
         if has < m["amount"]:
             res.append({"ingredient": m["ingredient"], "missing": m["amount"] - has, "unit": m["unit"]})
@@ -200,7 +201,7 @@ def low():
 
 def soon_expiring(days=SOON_DAYS):
     limit = (_today() + dt.timedelta(days=days)).isoformat()
-    return db.all("SELECT * FROM stock WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
+    return db.rows("SELECT * FROM stock WHERE expiry IS NOT NULL AND expiry<=? ORDER BY expiry", limit)
 
 
 def min_set(ingredient, amount, unit, who):
@@ -228,19 +229,19 @@ def _amount_check(x):
 
 def overview():
     today = _today()
-    m = {r["ingredient"]: r for r in db.all("SELECT * FROM min_stock")}
+    m = {r["ingredient"]: r for r in db.rows("SELECT * FROM min_stock")}
     s = sums()
     groups = {}
-    for r in db.all("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
+    for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
         g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
-                                                "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
+                                                "display": ingredients.display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
                                                                                 r["ingredient"]),
                                             "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
         if r["expiry"]:
             r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
         g["packages"].append(r)
     for z in m:
-        groups.setdefault(z, {"ingredient": z, "display": ingredients._display(z if ingredients.entry(z) else None, z), "packages": [],
+        groups.setdefault(z, {"ingredient": z, "display": ingredients.display(z if ingredients.entry(z) else None, z), "packages": [],
                                "section": ingredients.section(z) or "Sonstiges"})
     row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
     items = []
@@ -253,13 +254,13 @@ def overview():
         items.append(g)
     items.sort(key=lambda g: (row.get(g["section"], 99), g["display"].lower()))
     return {"pantry": items, "soon": [dict(r, days=(dt.date.fromisoformat(r["expiry"]) - today).days) for r in soon_expiring()],
-            "low": low(), "cooked": [r["date"] for r in db.all("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
+            "low": low(), "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
 
 
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
-    for r in db.all("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
+    for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
         if any(t["name"] == ingredient for z in json.loads(r["ingredients"] or "[]") for t in ingredients.split(z)):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res

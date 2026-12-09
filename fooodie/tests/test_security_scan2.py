@@ -3,22 +3,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Security scan 2: network guard (redirects, rebinding, CGNAT), identity when changing, limits for amounts, dates, lists."""
-import os
-import sys
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-os.environ.setdefault("FOOODIE_VOTERS", "Anna Test,Bert Test")
-
-import server  # noqa: E402
-import net  # noqa: E402
-import plan  # noqa: E402
-import recipe_import  # noqa: E402
-import db as db  # noqa: E402
-import pantry  # noqa: E402
+import db as db
+import net
+import pantry
+import plan
+import recipe_import
+import server
 
 
 class NetGuard(unittest.TestCase):

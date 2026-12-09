@@ -5,19 +5,14 @@
 """ha_users: the small WebSocket client against a fake Home Assistant on 127.0.0.1 (handshake, masking, long frames,
 fragments, ping, close), the user list, the token check and the check of voice assistant runs."""
 import json
-import os
 import socket
 import struct
-import sys
 import threading
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import ha_users  # noqa: E402
+import ha_users
 
 
 def frame(payload, opcode=1, fin=True):
@@ -127,7 +122,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         for p in (mock.patch.dict(ha_users._cache, {"ts": 0.0, "user": None}), mock.patch("ha.available", return_value=True),
-                  mock.patch("ha._token", return_value="supervisor-token")):
+                  mock.patch("ha.token", return_value="supervisor-token")):
             p.start()
             self.addCleanup(p.stop)
 

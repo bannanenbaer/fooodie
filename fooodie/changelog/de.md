@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.4 – klarere Fehlerbehandlung
+- Arbeit im Hintergrund (Importe, Bilder, Pläne, Erinnerungen, Sprachassistent) schreibt jeden unerwarteten Fehler jetzt mit Details ins Log, statt ihn still zu verwerfen, und läuft weiter.
+- Fehlermeldungen behalten ihren Grund (z. B. „Mealie ließ sich nicht lesen: 401 Unauthorized“, „Fernseher ließ sich nicht starten: …“).
+- In der Home-Assistant-Integration werden Fehler von Home-Assistant-Diensten als solche erkannt: Der KI-Ersatz, die Auswahllisten der Einstellungen und die Mealie-Prüfung machen weiter wie in der App.
+
 ## 0.9.2.3 – keine FAQ in den Schritten
 - Importierte Rezepte übernehmen Fragen und Antworten einer Seite nicht mehr als Schritte („Warum heißt … so?“, „Wie lange ist … haltbar?“ – Dr. Oetker packt seine FAQ in die Rezeptdaten). Schon gespeicherte Rezepte behalten ihre Schritte; solche Schritte mit ✏️ Bearbeiten entfernen.
 

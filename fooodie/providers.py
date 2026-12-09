@@ -7,6 +7,7 @@
 and never go back to the browser (only “stored”).
 """
 import base64
+import http.client
 import json
 import time
 import urllib.error
@@ -20,12 +21,16 @@ KINDS = {   # art: (name, needs url, needs key, default model, default url)
     "compatible": ("OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)", True, False, "", "https://openrouter.ai/api/v1"),
 }
 
+# What asking a provider can raise: network and HTTP errors (_post turns HTTP error codes into RuntimeError), an answer
+# that is no JSON, or JSON of an unexpected shape (r["candidates"][0] …).
+ERRORS = (OSError, http.client.HTTPException, RuntimeError, ValueError, KeyError, IndexError, TypeError, AttributeError)
+
 
 def items():
     """Stored providers (with keys – for the server only)."""
     import settings
-    if "ai_providers" in settings._values:           # saved once (even empty): the list applies
-        raw = settings._values.get("ai_providers") or []
+    if "ai_providers" in settings.current:           # saved once (even empty): the list applies
+        raw = settings.current.get("ai_providers") or []
     else:
         raw = _off_old_fields()
     return [a for a in raw if isinstance(a, dict) and a.get("kind") in KINDS]
@@ -34,7 +39,7 @@ def items():
 def _off_old_fields():
     """Up to 0.6: single fields (Ollama address, Gemini and Claude keys) -> list."""
     import settings
-    w = settings._values
+    w = settings.current
     res = []
     if w.get("ollama_url"):
         res.append({"id": "a1", "kind": "ollama", "url": w["ollama_url"], "model": w.get("ollama_model") or "gemma3:4b"})
@@ -103,7 +108,7 @@ def question(a, prompt, images=None, timeout=300):
         data = {"model": model, "prompt": prompt, "format": "json", "stream": False, "options": {"temperature": 0.1, "num_ctx": 8192}}
         if images:
             data["images"] = images
-        with ai._Lock():
+        with ai.BusyLock():
             r = _post(a["url"] + "/api/generate", data, timeout=timeout)
         return _json_off(r.get("response"))
     if kind == "gemini":
@@ -152,5 +157,5 @@ def models(url):
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=5) as r:
             return [m["name"] for m in json.loads(r.read()).get("models") or []]
-    except Exception:  # noqa: BLE001
+    except ERRORS:
         return []

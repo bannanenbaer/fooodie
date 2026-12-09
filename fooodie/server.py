@@ -47,7 +47,6 @@ migrate.nas(os.environ.get("FOOODIE_NAS"))
 import re
 import threading
 import time
-import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -63,6 +62,7 @@ import plan
 import recipe_import
 import recipe_search
 import reminders
+import runtime
 import settings
 import ai
 import assist
@@ -86,12 +86,12 @@ def _ha_names():
     if time.time() - _ha_names_cache["ts"] > 600:
         _ha_names_cache["ts"] = time.time()
         try:
-            c = (ha._call("/config", timeout=10) or {}) if ha.available() else {}
+            c = (ha.call("/config", timeout=10) or {}) if ha.available() else {}
             urls = [urllib.parse.urlparse(c.get(k) or "") for k in ("internal_url", "external_url")]
             _ha_names_cache["names"] = tuple(u.hostname or "" for u in urls)
             _ha_names_cache["origins"] = tuple("%s://%s" % (u.scheme, u.netloc.lower()) for u in urls
                                                if u.scheme in ("http", "https") and u.hostname)
-        except Exception:  # noqa: BLE001
+        except ha.ERRORS:
             pass
     return _ha_names_cache["names"] + tuple(x.strip() for x in os.environ.get("FOOODIE_HOSTS", "").split(",") if x.strip())
 
@@ -130,8 +130,8 @@ def expire_device_keys():
 def pdf_images_catch_up():
     """Once at start: recipes from PDFs without a picture get the largest photo of the PDF (did not exist before 1.6.2)."""
     import read
-    try:
-        for j in db.all("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
+    with runtime.keep_going():
+        for j in db.rows("SELECT recipe_id, text FROM imports WHERE status='done' AND recipe_id IS NOT NULL AND " + api.MARKER_SQL):
             r = db.one("SELECT id, image FROM recipes WHERE id=?", j["recipe_id"])
             if not r or r["image"]:
                 continue
@@ -143,8 +143,6 @@ def pdf_images_catch_up():
                         db.run("UPDATE recipes SET image=1 WHERE id=?", r["id"])
                         print(_('Picture from PDF added for recipe %d') % r["id"], flush=True)
                         break
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
 
 
 def nas_care():
@@ -153,7 +151,7 @@ def nas_care():
     can break when the connection drops."""
     import sqlite3
     while True:
-        try:
+        with runtime.keep_going():          # NAS gone right now: try again next hour
             nas = (os.environ.get("FOOODIE_NAS") or "").strip()
             if nas and os.path.isdir(nas):
                 if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
@@ -186,8 +184,6 @@ def nas_care():
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
                     print(_('Database backup to the NAS: %s') % today, flush=True)
-        except Exception:  # noqa: BLE001 – NAS gone right now: try again next hour
-            traceback.print_exc()
         time.sleep(3600)
 
 
@@ -388,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api(self, method, p, q, d):
         """Route one request (path without /api) for the person of this request."""
-        return api._route(self._caller(), method, p, q, d, own=self._own)
+        return api.route(self._caller(), method, p, q, d, own=self._own)
 
     def _device(self, c, d):
         """Sidebar: HA says via Ingress who it is. Dashboard card: it sends a one-time nonce through rest_command;
@@ -421,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
             db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
                   name, hashed, person, "person", time.time(), fast, device)
         expire_device_keys()
-        for old in db.all("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
+        for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])
             keys.forget()
         return {"key": raw, "who": person}
@@ -448,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))
             keys.forget()
             return {"ok": True}
-        return {"key": db.all("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
+        return {"key": db.rows("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
 
 
 class Server(ThreadingHTTPServer):
@@ -462,11 +458,9 @@ class Server(ThreadingHTTPServer):
 
 def _assist_refresh():
     """Write the voice assistant automation again on every start (the one of 0.7.0 still used German field names)."""
-    try:
+    with runtime.keep_going():            # HA not ready yet: stays as it is until the next start or switch
         assist.setup(True, ai=False)
         print("Voice assistant automation updated", flush=True)
-    except Exception:  # noqa: BLE001 – HA not ready yet: stays as it is until the next start or switch
-        traceback.print_exc()
 
 
 def main():
@@ -480,8 +474,8 @@ def main():
     pantry.setup()
     # interrupted in the middle of an import (e.g. crash on a huge picture): do not try again
     db.run("UPDATE imports SET status='error', error='Interrupted (app restarted)' WHERE status='running'")
-    for j in db.all("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
-        api._imports.put(j["id"])            # continue after a restart
+    for j in db.rows("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
+        api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     expire_device_keys()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
@@ -489,8 +483,8 @@ def main():
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
     threading.Thread(target=nas_care, daemon=True).start()
     if ha.available():
-        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api._open_shopping_list), daemon=True).start()
-    threading.Thread(target=api._import_worker, daemon=True).start()
+        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list), daemon=True).start()
+    threading.Thread(target=api.import_worker, daemon=True).start()
     ha_users.start_watching()          # device confirmation of dashboard cards (call_service events)
     if ha.available() and settings.value("voice_assistant") == "on":
         threading.Thread(target=_assist_refresh, daemon=True).start()
@@ -499,10 +493,10 @@ def main():
     threading.Thread(target=classify.background, daemon=True).start()
     threading.Thread(target=filters.background, daemon=True).start()
     recipe_search.import_recipe = lambda url, who: api.import_trigger(url, who, auto=True)
-    recipe_search.report = api._search_report
+    recipe_search.report = api.search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    Server(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 – inside the app container; Supervisor/HA reach it on the internal network
+    Server(("0.0.0.0", PORT), Handler).serve_forever()  # inside the app container: Supervisor/HA reach it on the internal network
 
 
 if __name__ == "__main__":

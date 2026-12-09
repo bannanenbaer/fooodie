@@ -60,12 +60,12 @@ def rating(recipe_id):
 def sections():
     """recipe_id -> average (for the recipe list and the AI plan)"""
     _tables()
-    return {r["recipe_id"]: round(r["s"], 1) for r in db.all("SELECT recipe_id, AVG(stars) s FROM ratings GROUP BY recipe_id")}
+    return {r["recipe_id"]: round(r["s"], 1) for r in db.rows("SELECT recipe_id, AVG(stars) s FROM ratings GROUP BY recipe_id")}
 
 
 def my_at(who, date):
     _tables()
-    return {r["recipe_id"]: r["stars"] for r in db.all("SELECT recipe_id, stars FROM ratings WHERE who=? AND date=?", who, date)}
+    return {r["recipe_id"]: r["stars"] for r in db.rows("SELECT recipe_id, stars FROM ratings WHERE who=? AND date=?", who, date)}
 
 
 # ---------------------------------------------------------------- preferences (encrypted)
@@ -110,21 +110,22 @@ def owned(who):
     _tables()
     f = _fernet()
     return [{"id": r["id"], "kind": r["kind"], "value": f.decrypt(r["value"].encode()).decode()}
-            for r in db.all("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)]
+            for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)]
 
 
-def _all():
+def planning_entries():
     """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
     _tables()
-    rows = db.all("SELECT who, kind, value FROM preferences")
+    rows = db.rows("SELECT who, kind, value FROM preferences")
     if not rows:
         return []
     f = _fernet()
+    from cryptography.fernet import InvalidToken
     res = []
     for r in rows:
         try:
             res.append((r["who"], r["kind"], _stem(f.decrypt(r["value"].encode()).decode())))
-        except Exception:  # noqa: BLE001 – key gone/broken: ignore the entry
+        except (InvalidToken, ValueError):     # key gone/broken: ignore the entry
             continue
     return res
 
@@ -142,7 +143,7 @@ def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
     res = {"allergy": set(), "dislike": set()}
     texts = _recipe_texts(recipe)
-    for who, kind, stem in (entries if entries is not None else _all()):
+    for who, kind, stem in (entries if entries is not None else planning_entries()):
         if any(stem in t for t in texts):
             res[kind].add(who)
     return res
@@ -157,7 +158,7 @@ def _title_norm(t):
 
 def duplicates():
     """Find similar recipes: same source or a very similar title (or the same ingredients)."""
-    rz = db.all("SELECT id, title, source, image, ingredients FROM recipes WHERE status='ok' ORDER BY id")
+    rz = db.rows("SELECT id, title, source, image, ingredients FROM recipes WHERE status='ok' ORDER BY id")
     pairs, seen = [], set()
     for i, a in enumerate(rz):
         for b in rz[i + 1:]:

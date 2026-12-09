@@ -4,22 +4,15 @@
 
 """Tests for the pantry, minimum stock, “cooked”, the expiry bonus in the AI plan and the classification (without network)."""
 import datetime as dt
-import os
 import random
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import shopping  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
-import keys  # noqa: E402
-import pantry  # noqa: E402
+import db as db
+import keys
+import pantry
+import plan
+import shopping
 
 B = "Alex Example"
 NO_AI = mock.patch("ai.question_json", side_effect=RuntimeError("off"))
@@ -38,6 +31,7 @@ def device(who):
     """Person key as for a confirmed device (the sidebar creates it) – for tests over HTTP."""
     import secrets
     import time
+
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
     db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
@@ -74,7 +68,7 @@ class Pantry(unittest.TestCase):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(2)}, B)
         pantry.use_up(B, ingredient="sahne")
-        self.assertEqual([r["expiry"] for r in db.all("SELECT expiry FROM stock")], [day(5)])
+        self.assertEqual([r["expiry"] for r in db.rows("SELECT expiry FROM stock")], [day(5)])
 
     def test_min_stock_comes_on_the_list(self):
         pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, B)
@@ -116,10 +110,11 @@ class CookingMode(unittest.TestCase):
         self.assertEqual(ingredients.step_mapping(z, s), [[0, 1, 2], [3, 4, 5], [6]])
 
     def test_notes(self):
-        import server
         import json as js
         import threading
         import urllib.request
+
+        import server
         db.reconnect(":memory:")
         rid = recipe("Gulasch", ["500 g Gulasch"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -146,10 +141,11 @@ class CookingMode(unittest.TestCase):
 class ImageLater(unittest.TestCase):
     def test_image_upload_and_link(self):
         import base64
-        import server
         import json as js
         import threading
         import urllib.request
+
+        import server
         db.reconnect(":memory:")
         rid = recipe("Pasta", ["500 g Nudeln"])
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -200,10 +196,11 @@ class PlanMove(unittest.TestCase):
 
 class RecipeEdit(unittest.TestCase):
     def test_edit(self):
-        import server
         import json as js
         import threading
         import urllib.request
+
+        import server
         db.reconnect(":memory:")
         rid = db.save_recipe({"title": "Tagliatele", "ingredients": ["1 Ei"], "steps": ["Kochen."], "status": "preview"})
         srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -231,7 +228,7 @@ class BatchImport(unittest.TestCase):
         import server
         db.reconnect(":memory:")
         db.save_recipe({"title": "Schon da", "source": "https://x.de/a", "ingredients": ["1 Ei"], "steps": ["x"]})
-        with mock.patch("server.api._imports") as q:
+        with mock.patch("server.api.import_queue") as q:
             res = server.api.batch_import(["https://x.de/a", "https://x.de/b", "kein-link"], B)
         self.assertEqual((res["imports"], res["already_there"], len(res["error"])), (1, ["Schon da"], 1))
         jid = q.put.call_args[0][0]

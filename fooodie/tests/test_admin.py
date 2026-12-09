@@ -4,17 +4,10 @@
 
 """Admin rights in the plan (1.8.0): fix without a vote, clear a day, approve a plan made by hand for everyone."""
 import datetime as dt
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-os.environ["ADMINS"] = "Alex Example"
-
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import plan
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 

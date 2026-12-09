@@ -4,17 +4,11 @@
 
 """Menu: starter, side, dessert for the day's dish – in the plan and on the shopping list."""
 import datetime as dt
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import shopping  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import plan
+import shopping
 
 B = "Alex Example"
 

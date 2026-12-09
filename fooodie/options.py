@@ -8,6 +8,7 @@ so that they do not exist twice (HA page “Configuration” and Fooodie → Set
 On the first start with this file the previous values are taken over once: from the Supervisor (which knows the stored
 options even when the schema in config.yaml is empty – including keys) and from /data/options.json.
 """
+import http.client
 import json
 import os
 import threading
@@ -33,7 +34,7 @@ def _from_supervisor():
         req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + token})
         with urllib.request.urlopen(req, timeout=15) as r:
             return dict(json.loads(r.read())["data"].get("options") or {})
-    except Exception as e:  # noqa: BLE001
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as e:
         print("Supervisor options not readable: %s" % e, flush=True)
         return None                    # unknown – then do not persist anything, try again at the next start
 

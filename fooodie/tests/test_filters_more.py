@@ -3,16 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """filters: error paths when saving, deleting, moving and correcting by hand, odd AI answers, and the background loop."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import db  # noqa: E402
-import filters  # noqa: E402
+import db
+import filters
 
 
 class Filters(unittest.TestCase):
@@ -46,7 +41,7 @@ class Filters(unittest.TestCase):
 
     def test_background_loop(self):
         with mock.patch("time.sleep"), mock.patch.object(filters, "once", side_effect=RuntimeError()), \
-                mock.patch("traceback.print_exc"), mock.patch.object(filters._run, "wait", side_effect=SystemExit):
+                mock.patch("traceback.print_exc"), mock.patch.object(filters.wake, "wait", side_effect=SystemExit):
             self.assertRaises(SystemExit, filters.background)
         self.assertFalse(filters.works[0])
 

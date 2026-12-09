@@ -13,6 +13,7 @@ find() looks for printers in the home network (the /24 network Home Assistant is
 """
 import concurrent.futures
 import datetime
+import http.client
 import ipaddress
 import re
 import socket
@@ -204,7 +205,7 @@ def _ipp(host, port, path, data, timeout=20):
     url = "http://%s:%d%s" % (host if ":" not in host else "[%s]" % host, port, path)
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
-    with _OPENER.open(req, timeout=timeout) as r:                                 # noqa: S310 – home-network printer
+    with _OPENER.open(req, timeout=timeout) as r:  # home-network printer
         buf = b""
         while len(buf) <= MAX_ANSWER:          # a fake printer must not stream gigabytes or trickle forever
             if time.monotonic() > deadline:
@@ -234,7 +235,7 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4):
     for p in _ipp_paths(path):
         try:
             status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout)
-        except Exception:  # noqa: BLE001 – next path
+        except (Error, OSError, http.client.HTTPException, struct.error, ValueError):  # next path
             continue
         if status < 0x0100:
             name = (attrs.get("printer-make-and-model") or attrs.get("printer-name") or [""])[0]
@@ -491,7 +492,7 @@ def supervisor_addresses(call):
     """IPv4 addresses of the Home Assistant host from the Supervisor network info (call = function returning JSON)."""
     try:
         data = call() or {}
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, http.client.HTTPException):
         return []
     data = data.get("data", data) if isinstance(data, dict) else {}
     out = []

@@ -15,12 +15,12 @@ import unittest
 from unittest import mock
 
 import db
-from i18n import _
 import learning
 import plan
 import preferences
 import settings
 import shopping
+from i18n import _
 
 NAMES = "Alex Example,Sam Example,Kim Example"
 A, B, C = NAMES.split(",")
@@ -68,7 +68,7 @@ class Decision(Base):
 
     def test_everyone_must_agree_draws_close_to_the_day(self):
         d = day_in(1)                         # not later than “draw lots 1 day before”
-        with mock.patch.dict(settings._values, {"decision": "all", "draw_days_before": 1}):
+        with mock.patch.dict(settings.current, {"decision": "all", "draw_days_before": 1}):
             v1 = plan.suggest(d, self.dal, A)
             v2 = plan.suggest(d, self.curry, B)
             t = plan.day(d)
@@ -95,7 +95,7 @@ class Decision(Base):
         d = day_in(3)
         plan.suggest(d, self.dal, A, source="change", note="ohne Fleisch")
         plan.suggest(d, self.curry, "HA", source="voice", note="Sprachnotiz")
-        self.assertEqual(plan._wish_text(d), "ohne Fleisch")
+        self.assertEqual(plan.wish_text(d), "ohne Fleisch")
 
 
 # ---------------------------------------------------------------- plan: AI plan
@@ -106,7 +106,7 @@ BASE_SETTINGS = {"only_main_dishes": False, "weekday_effort": "any", "weekday_co
 class AiPlan(Base):
     def plan_for(self, d, extra=None, **kw):
         """AI plan for one day; no activities (leftovers, eating out) so that only the recipes compete."""
-        with mock.patch.dict(settings._values, dict(BASE_SETTINGS, **(extra or {}))), \
+        with mock.patch.dict(settings.current, dict(BASE_SETTINGS, **(extra or {}))), \
                 mock.patch("activities.distribute", return_value={}):
             return plan.ai_plan(A, start=d, days=1, rnd=random.Random(1), **kw)
 
@@ -119,7 +119,7 @@ class AiPlan(Base):
         recipe("Dal", ["200 g Linsen"])
         self.assertRaisesRegex(plan.Error, _('Date is too far away.'), plan.ai_plan, A, start=day_in(70), days=1)
         plan.suggest(day_in(1), recipe("Curry", ["1 Zucchini"]), A)
-        with mock.patch.dict(settings._values, BASE_SETTINGS):
+        with mock.patch.dict(settings.current, BASE_SETTINGS):
             self.assertRaisesRegex(plan.Error, _('All days already have suggestions.'), plan.ai_plan, A, start=day_in(1), days=1)
 
     def test_eaten_recently_and_well_rated(self):
@@ -180,7 +180,7 @@ class AiPlan(Base):
     def test_activities_failing_do_not_stop_the_plan(self):
         dal = recipe("Dal", ["200 g Linsen"])
         d = day_in(1)
-        with mock.patch.dict(settings._values, BASE_SETTINGS), mock.patch("traceback.print_exc") as tb, \
+        with mock.patch.dict(settings.current, BASE_SETTINGS), mock.patch("traceback.print_exc") as tb, \
                 mock.patch("activities.distribute", side_effect=RuntimeError("kaputt")):
             info = plan.ai_plan(A, start=d, days=1, rnd=random.Random(1))
         self.assertTrue(tb.called)
@@ -253,7 +253,7 @@ class Learning(Base):
 
     def test_backup_of_a_suggestion_that_is_gone(self):
         learning.backup_suggestion({"id": 999, "date": day_in(1), "recipe_id": self.dal}, A)
-        self.assertEqual(db.all("SELECT * FROM learn_log"), [])
+        self.assertEqual(db.rows("SELECT * FROM learn_log"), [])
 
 
 # ---------------------------------------------------------------- preferences
@@ -279,7 +279,7 @@ class Preferences(Base):
     def test_broken_entry_is_ignored(self):
         preferences.enter(A, "allergy", "Erdnüsse")
         db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", B, "dislike", "kein-fernet-token", 1.0)
-        self.assertEqual(preferences._all(), [(A, "allergy", preferences._stem("Erdnüsse"))])
+        self.assertEqual(preferences.planning_entries(), [(A, "allergy", preferences._stem("Erdnüsse"))])
 
 
 class Duplicates(Base):
@@ -314,7 +314,7 @@ class Shopping(Base):
                 contextlib.redirect_stdout(out):
             remembered = shopping.sections_learn(["zzzunbekannt", "qqqding"])
         self.assertEqual(remembered, {})
-        self.assertEqual(db.all("SELECT * FROM section_memory"), [])
+        self.assertEqual(db.rows("SELECT * FROM section_memory"), [])
         self.assertIn("0", out.getvalue())
 
     def test_ai_preparation_failing_and_courses(self):
@@ -330,7 +330,7 @@ class Shopping(Base):
         self.assertEqual(e["left_out"], ["Salz"])                           # always at home
         self.assertEqual([x["date"] for x in e["days"]], [today])          # tomorrow was not chosen
         self.assertEqual(e["items"], [])
-        self.assertEqual(db.all("SELECT * FROM shopped"), [])              # remember=False
+        self.assertEqual(db.rows("SELECT * FROM shopped"), [])              # remember=False
 
     def test_used_up_already_on_the_list(self):
         db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('mehl', NULL, 1)")

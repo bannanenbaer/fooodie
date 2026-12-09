@@ -85,13 +85,13 @@ def signals():
     import plan
     _table()
     res = []
-    today = plan._iso(plan.today())
+    today = plan.iso(plan.today())
     W = plan.voters()
     half = len(W) / 2
-    for r in db.all("SELECT DISTINCT date FROM suggestions ORDER BY date"):
+    for r in db.rows("SELECT DISTINCT date FROM suggestions ORDER BY date"):
         t = plan.day(r["date"])
         res += _day_signals(t, today, half)
-    for z in db.all("SELECT * FROM learn_log"):
+    for z in db.rows("SELECT * FROM learn_log"):
         res.append({"ts": z["ts"], "recipe_id": z["recipe_id"], "kind": z["kind"], "weight": WEIGHT.get(z["kind"], 0),
                     "reason": z["reason"]})
     return res
@@ -106,7 +106,7 @@ def _day_signals(t, today, half):
     rejected = {v["id"] for v in vs if len(v["against"]) > half}
     for v in vs:
         if v["id"] in rejected:
-            z = max([s.get("ts") or 0 for s in db.all("SELECT ts FROM votes WHERE suggestion_id=?", v["id"])] or [v["ts"] or 0])
+            z = max([s.get("ts") or 0 for s in db.rows("SELECT ts FROM votes WHERE suggestion_id=?", v["id"])] or [v["ts"] or 0])
             kind = "rejected" if v["source"] == "ai" else "rejected_manual"
             res.append({"ts": z, "recipe_id": v["recipe_id"], "kind": kind, "weight": WEIGHT[kind]})
     g = next((v for v in vs if v["id"] == t["winner"]), None)
@@ -118,7 +118,7 @@ def _day_signals(t, today, half):
     if not ai_away:
         return res
     # Another dish pushed AI suggestions aside (vote, change, fix, “AI: something else”)
-    reason = plan._wish_text(t["date"])
+    reason = plan.wish_text(t["date"])
     for v in ai_away:
         if v["id"] not in rejected:
             res.append({"ts": g["ts"] or 0, "recipe_id": v["recipe_id"], "kind": "replaced", "weight": WEIGHT["replaced"],
@@ -136,11 +136,11 @@ def backup_before_delete(date, who):
     _table()
     t = plan.day(date)
     now = time.time()
-    for s in _day_signals(t, plan._iso(plan.today()), len(plan.voters()) / 2):
+    for s in _day_signals(t, plan.iso(plan.today()), len(plan.voters()) / 2):
         if s["kind"] in ("rejected", "rejected_manual", "replaced", "reason", "chosen"):
             db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",
                   s["ts"] or now, date, s["recipe_id"], s["kind"], who, s.get("reason"))
-    if date < plan._iso(plan.today()):
+    if date < plan.iso(plan.today()):
         return          # cleaning up old days is no rejection
     half = len(plan.voters()) / 2
     for v in t["suggestions"]:
@@ -160,7 +160,7 @@ def backup_suggestion(v, who):
     now = time.time()
     if len(x["against"]) > len(plan.voters()) / 2:
         kind = "rejected" if x["source"] == "ai" else "rejected_manual"
-    elif x["source"] == "ai" and v["date"] >= plan._iso(plan.today()):
+    elif x["source"] == "ai" and v["date"] >= plan.iso(plan.today()):
         kind = "removed"
     else:
         return
@@ -177,7 +177,7 @@ def learned(recipes=None, now=None):
     """-> {"recipe": {id: points}, "feature": {feature: points}}. recipes: {id: recipe_dict} (otherwise from the database)."""
     now = now or time.time()
     if not recipes:
-        recipes = {r["id"]: db.recipe(r["id"]) for r in db.all("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")}
+        recipes = {r["id"]: db.recipe(r["id"]) for r in db.rows("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")}
     recipes = dict(recipes)
     rec, mm_sum, mm_cache = {}, {}, {}
 
@@ -227,7 +227,7 @@ def points(recipe, g):
 def overview():
     """For admins: what the AI has learned so far (the clearest features and recipes)."""
     g = learned()
-    names = {r["id"]: r["title"] for r in db.all("SELECT id, title FROM recipes")}
+    names = {r["id"]: r["title"] for r in db.rows("SELECT id, title FROM recipes")}
     mm = sorted(g["feature"].items(), key=lambda x: x[1])
     rz = sorted(((names[k], round(v, 1)) for k, v in g["recipe"].items() if k in names and abs(v) >= 0.5), key=lambda x: x[1])
     return {"features_less": [(k, round(v, 1)) for k, v in mm if v <= -0.5][:10],

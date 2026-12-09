@@ -2,15 +2,10 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import os
-import sys
 import unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_LOCAL_TEST"] = "1"   # requests from 127.0.0.1 count as local only in tests
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-import db as db  # noqa: E402
-import server  # noqa: E402
+
+import db as db
+import server
 
 
 class ImportList(unittest.TestCase):
@@ -30,7 +25,7 @@ class ImportList(unittest.TestCase):
         db.run("INSERT INTO recipes (title, source, status) VALUES (?,?,?)", "Pfeffer", "https://x.de/r", "ok")
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
-        server.api._imports.put = lambda j: None
+        server.api.import_queue.put = lambda j: None
         h._safe_who = "Alex Example"
         r = h._api("POST", "/import", {}, {"url": "https://x.de/r", "who": "Alex Example"})
         self.assertEqual(r["already_there"]["title"], "Pfeffer")

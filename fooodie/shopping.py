@@ -4,6 +4,7 @@
 
 """Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
+import sqlite3
 import time
 
 import ai
@@ -15,13 +16,13 @@ from i18n import _
 
 
 def _pantry_db():
-    return {r["name"]: bool(r["staple"]) for r in db.all("SELECT * FROM pantry WHERE staple IS NOT NULL")}
+    return {r["name"]: bool(r["staple"]) for r in db.rows("SELECT * FROM pantry WHERE staple IS NOT NULL")}
 
 
 def sections_learn(names):
     """Assign unknown ingredients to a section: rules first (instantly), then the AI once (urgent: Gemini via HA first).
     What the AI says is remembered. “Sonstiges” (other) is only remembered if no rule matches either."""
-    remembered = {r["name"]: r["section"] for r in db.all("SELECT * FROM section_memory")}
+    remembered = {r["name"]: r["section"] for r in db.rows("SELECT * FROM section_memory")}
     pending = sorted({str(n)[:80] for n in names if not ingredients.entry(n) and n not in remembered and not ingredients.section_rule(n)})[:150]
     if pending:
         prompt = (_('Assign each ingredient/item to exactly one supermarket section. Sections: %s.\nMeat, poultry and fish belong to "Fleisch & '
@@ -37,7 +38,7 @@ def sections_learn(names):
                     db.run("INSERT OR REPLACE INTO section_memory VALUES (?,?)", n, a)
                     remembered[n] = a
             print(_('Sections via AI (%s): %d of %d') % (source, sum(1 for n in pending if n in remembered), len(pending)), flush=True)
-        except Exception as e:  # noqa: BLE001 – without AI it ends up under “Sonstiges” (not remembered, asked again next time)
+        except (RuntimeError, AttributeError) as e:     # no AI / no JSON object: “Sonstiges” (not remembered, asked again next time)
             print(_('Sections via AI failed: %s') % e, flush=True)
     return remembered
 
@@ -79,7 +80,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                     lines_all += (db.recipe(rid) or {}).get("ingredients") or []
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
-        except Exception as e:  # noqa: BLE001
+        except (RuntimeError, sqlite3.Error) as e:
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
     for t in present or []:
         for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
@@ -138,11 +139,11 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
                               "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
                               "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
-                              "display": ingredients._display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
+                              "display": ingredients.display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                               "known": True, "mz": None})
-    except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
+    except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
-    for r in db.all("SELECT name FROM pantry WHERE used_up=1"):
+    for r in db.rows("SELECT name FROM pantry WHERE used_up=1"):
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
@@ -175,7 +176,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     days_list = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
     recipe_names = set()
     for d in days_list:
-        for v in db.all("SELECT recipe_id FROM shopped WHERE date=?", d):
+        for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
             r = db.recipe(v["recipe_id"])
             for z in (r or {}).get("ingredients") or []:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
@@ -217,14 +218,14 @@ def is_all(name):
 
 def pantry_list():
     # only what someone marked as “always at home” themselves (the pantry starts empty)
-    own = {r["name"]: r for r in db.all("SELECT * FROM pantry")}
+    own = {r["name"]: r for r in db.rows("SELECT * FROM pantry")}
     names = sorted(k for k, r in own.items() if r["staple"])
     res = []
     for n in names:
         r = own.get(n, {})
         if r.get("staple") == 0:
             continue
-        res.append({"name": n, "display": ingredients._display(n if ingredients.entry(n) else None, n), "all": bool(r.get("all"))})
+        res.append({"name": n, "display": ingredients.display(n if ingredients.entry(n) else None, n), "all": bool(r.get("all"))})
     return res
 
 

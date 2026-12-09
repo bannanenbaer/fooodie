@@ -10,28 +10,24 @@ import io
 import json
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import classify
+import db
+import ha
+import i18n
+import mealie
+import net
+import options
+import plan
+import providers
+import reminders
+import settings
 
-import classify  # noqa: E402
-import db  # noqa: E402
-import ha  # noqa: E402
-import i18n  # noqa: E402
-import mealie  # noqa: E402
-import net  # noqa: E402
-import options  # noqa: E402
-import plan  # noqa: E402
-import providers  # noqa: E402
-import reminders  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A, B = NAMES.split(",")[:2]
 
@@ -64,13 +60,13 @@ class Ha(unittest.TestCase):
             return Answer(b"" if req.full_url.endswith("/empty") else {"ok": 1})
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", urlopen):
             self.assertTrue(ha.available())
-            self.assertEqual(ha._call("/x", {"a": 1}), {"ok": 1})
-            self.assertIsNone(ha._call("/empty"))
+            self.assertEqual(ha.call("/x", {"a": 1}), {"ok": 1})
+            self.assertIsNone(ha.call("/empty"))
             self.assertEqual(ha.call_service("todo", "get_items", answer=True), {"ok": 1})
             self.assertEqual(ha.state("todo.x"), {"ok": 1})
         self.assertTrue(seen[2].full_url.endswith("/services/todo/get_items?return_response"))
         self.assertEqual(seen[0].get_header("Authorization"), "Bearer t")
-        with mock.patch.object(ha, "_call", side_effect=RuntimeError()):
+        with mock.patch.object(ha, "call", side_effect=OSError()):
             self.assertIsNone(ha.state("todo.x"))
 
     def test_shopping_list_new_and_tick_off(self):
@@ -148,6 +144,15 @@ class Language(unittest.TestCase):
                 self.assertEqual(i18n.default(), "en")
         with mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": "english"}):
             self.assertEqual(i18n.default(), "en")
+
+    def test_ha_language_when_ha_does_not_answer(self):
+        for error in (OSError("connection refused"), ValueError("no JSON")):
+            with self.subTest(error=error), mock.patch.dict(i18n._ha_language_cache, {"ts": 0, "value": "de"}), \
+                    mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=error) as call:
+                self.assertIsNone(i18n._ha_language())
+                self.assertIsNone(i18n._ha_language_cache["value"])
+                self.assertIsNone(i18n._ha_language())          # remembered for five minutes: HA is not asked again
+                call.assert_called_once()
 
 
 class Options(unittest.TestCase):
@@ -275,7 +280,7 @@ class Net(unittest.TestCase):
 
 class Providers(unittest.TestCase):
     def test_old_fields_and_merge(self):
-        with mock.patch.dict(settings._values, {"ollama_url": "http://o", "gemini_key": "g", "claude_key": "c"}, clear=True):
+        with mock.patch.dict(settings.current, {"ollama_url": "http://o", "gemini_key": "g", "claude_key": "c"}, clear=True):
             self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini", "claude"])
             self.assertEqual(providers.for_browser()[1], {"id": "a2", "kind": "gemini", "model": "gemini-2.5-flash", "is_set": True})
         self.assertRaises(ValueError, providers.merge, "x", [])
@@ -298,7 +303,7 @@ class Providers(unittest.TestCase):
             if url.endswith("/api/generate"):
                 return {"response": '{"k": "ollama"}'}
             return {"choices": [{"message": {"content": 'Here: {"k": "openai"}'}}]}
-        with mock.patch.object(providers, "_post", post), mock.patch("ai._Lock"):
+        with mock.patch.object(providers, "_post", post), mock.patch("ai.BusyLock"):
             for kind, extra in (("ollama", {"url": "http://o"}), ("gemini", {"key": "g"}), ("claude", {"key": "c"}),
                                 ("openai", {"key": "k"}), ("compatible", {"url": "http://lm", "model": "m"})):
                 expected = "openai" if kind == "compatible" else kind
@@ -363,17 +368,37 @@ class Classify(unittest.TestCase):
         for _i in range(9):
             self.recipe("R%d" % _i, ["1 Ei"])
         with mock.patch("time.sleep"), mock.patch.object(classify, "ai_classify", side_effect=RuntimeError("down")), \
-                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+                mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
         with mock.patch("time.sleep"), mock.patch.object(classify, "rules_catch_up", side_effect=RuntimeError()), \
-                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+                mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
+
+    def test_round_stops_after_two_failed_ai_batches(self):
+        for _i in range(17):                       # three batches of up to eight
+            self.recipe("R%d" % _i, ["1 Ei"])
+        down = RuntimeError("AI down")
+        for answers, calls in (([down, 8, down], 3), ([down, down, 8], 2)):     # two failures in all: no third batch
+            with self.subTest(answers=answers), mock.patch("time.sleep") as sleep, mock.patch("traceback.print_exc"), \
+                    mock.patch.object(classify, "ai_classify", side_effect=answers) as ai:
+                classify.once(pause=1)
+            self.assertEqual(ai.call_count, calls)
+            self.assertEqual(sleep.call_count, calls - 1)       # no pause after the second failure
+
+    def test_background_waits_and_starts_again(self):
+        classify.wake.set()
+        with mock.patch("time.sleep"), mock.patch("traceback.print_exc"), \
+                mock.patch.object(classify, "once", side_effect=[RuntimeError("AI down"), None]) as once, \
+                mock.patch.object(classify.wake, "wait", side_effect=[True, SystemExit]):
+            self.assertRaises(SystemExit, classify.background)
+        self.assertEqual(once.call_count, 2)
+        self.assertFalse(classify.wake.is_set())
 
 
 class Reminders(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
-        p = mock.patch.dict(settings._values, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
+        p = mock.patch.dict(settings.current, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
                                                "vote_time": "18:00", "thaw_time": "18:00", "shopping_time": "18:00",
                                                "no_shopping_days": ["Sun"]})
         p.start()
@@ -439,13 +464,13 @@ class Mealie(unittest.TestCase):
         with mock.patch("ha.available", return_value=False):
             self.assertIsNone(mealie.ha_integration())
             self.assertRaises(ValueError, mealie.access, "", "")
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=RuntimeError()):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=OSError("connection refused")):
             self.assertIsNone(mealie.ha_integration())
         entries = [{"domain": "mealie", "state": "loaded", "entry_id": "e1"}]
         answers = {"get_recipes": {"recipes": {"items": [{"slug": "dal"}]}},
                    "get_recipe": {"recipe": {"name": "Dal", "recipe_id": "r1", "ingredients": [{"display": "1 Ei"}],
                                              "instructions": [{"text": "Kochen."}], "total_time_seconds": 1800}}}
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=entries), \
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", return_value=entries), \
                 mock.patch("ha.call_service", side_effect=lambda d, s, data, answer: {"service_response": answers[s]}):
             z = mealie.access("http://m/", "")
             self.assertEqual(z.items(), ["dal"])
@@ -482,6 +507,72 @@ class Mealie(unittest.TestCase):
         with mock.patch("traceback.print_exc"):
             mealie._expiry(broken, A)
         self.assertFalse(mealie.state["running"])
+
+    def test_ha_integration_only_a_loaded_mealie_entry(self):
+        loaded = {"domain": "mealie", "state": "loaded", "entry_id": "e2"}
+        for entries, expected in (([{"domain": "mealie", "state": "setup_error", "entry_id": "e1"}, "junk",
+                                    {"domain": "shopping_list", "state": "loaded", "entry_id": "s1"}], None),
+                                  ([{"domain": "mealie", "state": "not_loaded", "entry_id": "e1"}, loaded], "e2"),
+                                  (None, None)):
+            with self.subTest(entries=entries), mock.patch("ha.available", return_value=True), \
+                    mock.patch("ha.call", return_value=entries):
+                self.assertEqual(mealie.ha_integration(), expected)
+
+    def test_run_without_picture(self):
+        class Source:
+            def items(self):
+                return ["dal", "curry"]
+
+            def recipe(self, slug):
+                r = {"name": slug.title(), "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+                if slug == "curry":
+                    r["id"] = "r2"
+                return r
+
+            image = mock.Mock(return_value=b"")             # Mealie has no picture for this recipe
+        z = Source()
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save:
+            mealie._expiry(z, A)
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (2, []))
+        z.image.assert_called_once_with("r2")          # only the recipe with an id is asked for its picture
+        save.assert_not_called()
+        self.assertEqual([r["image"] for r in db.rows("SELECT image FROM recipes ORDER BY id")], [0, 0])
+
+    def test_run_with_picture(self):
+        class Source:
+            def items(self):
+                return ["dal"]
+
+            def recipe(self, slug):
+                return {"id": "r1", "name": "Dal", "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+
+            image = mock.Mock(return_value=b"JPEG picture")
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save:
+            mealie._expiry(Source(), A)
+        rid = db.one("SELECT id FROM recipes")["id"]
+        save.assert_called_once_with(rid, b"JPEG picture")
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (1, []))
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], 1)
+
+    def test_run_when_the_picture_fails(self):
+        class Source:
+            def items(self):
+                return ["dal"]
+
+            def recipe(self, slug):
+                return {"id": "r1", "name": "Dal", "ingredients": ["1 Ei"], "steps": ["Kochen."]}
+
+            image = mock.Mock(side_effect=OSError("picture not reachable"))
+        mealie.state.update(running=True, new=0, already=0, completed=0, error=[])
+        with mock.patch("classify.trigger"), mock.patch("recipe_import.image_save") as save, \
+             mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            mealie._expiry(Source(), A)
+        save.assert_not_called()
+        self.assertIn("picture not reachable", log.getvalue())      # keep_going: in the log, the recipe still comes along
+        self.assertEqual((mealie.state["new"], mealie.state["error"]), (1, []))
+        self.assertEqual(db.one("SELECT image FROM recipes")["image"], 0)
 
 
 if __name__ == "__main__":

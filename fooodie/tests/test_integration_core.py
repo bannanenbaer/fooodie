@@ -15,20 +15,17 @@ import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import api
+import assist
+import db
+import ha
+import ha_users
+import read
+import recipe_import
+import runtime
+import settings
 
-import api  # noqa: E402
-import assist  # noqa: E402
-import db  # noqa: E402
-import ha  # noqa: E402
-import ha_users  # noqa: E402
-import read  # noqa: E402
-import recipe_import  # noqa: E402
-import runtime  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A = NAMES.split(",")[0]
 
@@ -100,15 +97,15 @@ class Runtime(unittest.TestCase):
         with Integration() as i, mock.patch("options.save", return_value=True):
             settings.apply({"days": 9})
             self.assertEqual(i.store["FOOODIE_DAYS"], "9")
-            fields = [f["key"] for f in settings.all()["fields"]]
+            fields = [f["key"] for f in settings.form()["fields"]]
             self.assertNotIn("nas_folder", fields)
             with self.assertRaises(ValueError):
                 settings.apply({"home_network_write": "all"})
-        settings._values.pop("days", None)
-        self.assertIn("nas_folder", [f["key"] for f in settings.all()["fields"]])
+        settings.current.pop("days", None)
+        self.assertIn("nas_folder", [f["key"] for f in settings.form()["fields"]])
 
     def test_export_hands_the_stored_settings_to_a_new_store(self):
-        old = dict(settings._values)
+        old = dict(settings.current)
         try:
             with Integration() as i, mock.patch("options.read", return_value={"voters": ["X Y"], "pantry": True, "print_script": ""}):
                 settings.export()
@@ -116,8 +113,8 @@ class Runtime(unittest.TestCase):
                 self.assertEqual(i.store["FOOODIE_PANTRY"], "true")
                 self.assertNotIn("FOOODIE_PRINT_SCRIPT", i.store)
         finally:
-            settings._values.clear()
-            settings._values.update(old)
+            settings.current.clear()
+            settings.current.update(old)
 
 
 class HaBridge(unittest.TestCase):
@@ -167,14 +164,14 @@ class Voice(unittest.TestCase):
 class Jobs(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
-        while not api._imports.empty():
-            api._imports.get_nowait()
+        while not api.import_queue.empty():
+            api.import_queue.get_nowait()
 
     def test_import_next(self):
         self.assertFalse(api.import_next())
         jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
                      None, A, "waiting", 1.0, 0, "Pasta\n200 g Nudeln\nKochen.")
-        api._imports.put(999)          # a job that no longer exists is skipped
+        api.import_queue.put(999)          # a job that no longer exists is skipped
         r = {"title": "Pasta", "ingredients": ["200 g Nudeln", "Salz"], "steps": ["Kochen."], "image": None}
         with mock.patch("recipe_import.off_pasted", return_value=r), mock.patch("classify.trigger"), mock.patch("filters.trigger"):
             self.assertTrue(api.import_next())
@@ -237,7 +234,7 @@ class PlainImport(unittest.TestCase):
 
     def test_text_title_and_charset(self):
         bad = (PAGE.encode(), "text/html; charset=nonsense-9", "https://x.example/l")
-        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=[bad, OSError()]):
+        with Integration(), mock.patch("net.internal", return_value=False), mock.patch("net.fetch", side_effect=[bad, OSError(), OSError()]):
             s = recipe_import.page_load_plain("https://x.example/l")
         self.assertEqual(s["title"], "Lasagne & mehr")
         self.assertNotIn("var x", s["text"])

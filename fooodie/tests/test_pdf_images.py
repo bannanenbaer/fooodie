@@ -7,14 +7,11 @@ import importlib.util
 import io
 import os
 import shutil
-import sys
 import tempfile
 import time
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import read  # noqa: E402
+import read
 
 HAVE_PYPDF = importlib.util.find_spec("pypdf") is not None
 try:

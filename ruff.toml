@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Linter (ruff), strict: pycodestyle errors and warnings, pyflakes, bugbear, builtins, comprehensions, misc and
-# bandit (security). CI fails on every finding. Exceptions below are deliberate and explained.
+# Linter (ruff), strict: pycodestyle errors and warnings, pyflakes, bugbear, builtins, comprehensions, misc,
+# bandit (security) and private member access (SLF). CI fails on every finding. Exceptions below are deliberate and explained.
 target-version = "py310"
 line-length = 160
 
@@ -11,20 +11,25 @@ line-length = 160
 extend-exclude = ["custom_components/fooodie/core", "custom_components/fooodie/www"]
 
 [lint]
-select = ["E", "W", "F", "B", "A", "C4", "PIE", "S"]
+select = ["E", "W", "F", "B", "A", "BLE", "C4", "PIE", "S", "SLF"]
 ignore = [
     "S110",   # try/except/pass: deliberately best-effort (e.g. deleting a temporary file, a notification) – marked with a comment
     "S112",   # try/except/continue: same, while going through optional sources
     "S310",   # urlopen with a URL from a variable: web addresses go through net.py (only public targets, every redirect checked);
               # the others are fixed HA/Supervisor/AI provider addresses or an address an HA admin typed in
     "S311",   # random is used for variety (meal plan, picture seed), never for security – keys use secrets
+    "S603",   # subprocess without a shell: always a fixed program with a list of arguments (shell=True stays forbidden: S602, S604-S607)
     "S608",   # SQL built as a string: values are always passed as parameters (?); only fixed table/column names are inserted
 ]
 
 [lint.per-file-ignores]
-# Tests: assert, fixed test passwords/keys, temporary paths, hashes and helper programs are fine there
-"fooodie/tests/*" = ["E402", "S101", "S105", "S106", "S108", "S324", "S603", "S607"]
-"tests/*" = ["S101", "S105", "S106"]   # Home Assistant integration tests (pytest)
+# Tests: assert, fixed test passwords/keys, temporary paths, hashes and helper programs are fine there, and they look
+# into a module's internals (private names) to check them
+"fooodie/tests/*" = ["S101", "S105", "S106", "S108", "S324", "S607", "SLF001"]
+"tests/*" = ["S101", "S105", "S106", "SLF001"]   # Home Assistant integration tests (pytest)
 "fuzz/*" = ["E402", "S101"]          # the asserts are what the fuzzer checks
-# server.py moves old data and loads the options into the environment before the other modules read them at import
-"fooodie/server.py" = ["E402"]
+# server.py moves old data and loads the options into the environment before the other modules read them at import;
+# it listens on all interfaces inside the app container, where only Supervisor/Home Assistant reach it (internal network)
+"fooodie/server.py" = ["E402", "S104"]
+# runtime.keep_going() is the one place that catches every exception on purpose (logged with its traceback)
+"fooodie/runtime.py" = ["BLE001"]

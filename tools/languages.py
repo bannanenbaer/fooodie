@@ -16,6 +16,7 @@ Options: --language es (only this one), --cleanup (remove extra texts), --model 
 """
 import argparse
 import io
+import importlib
 import json
 import os
 import re
@@ -29,7 +30,7 @@ LANGUAGES = os.path.join(APP, "languages")
 OPEN = os.path.join(ROOT, "tools", "pending")
 os.environ.setdefault("FOOODIE_LANGUAGES", tempfile.mkdtemp())       # nie in /data schreiben
 sys.path.insert(0, APP)
-import translation as U  # noqa: E402
+U = importlib.import_module("translation")   # the app's translation module, from fooodie/
 
 PACKAGE = 40
 GLOSSARY = ["Plan", "Recipe", "Recipes", "Shopping list", "Pantry", "Vote", "Suggestion", "Settings", "Ingredients", "Servings",
@@ -135,7 +136,7 @@ def translate(c, texts, d, kind, model):
                      json.dumps(package, ensure_ascii=False, indent=0)))
         try:
             answer = ai_question(kind, model, prompt)
-        except Exception as e:  # noqa: BLE001
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:   # network, JSON, unexpected answer shape
             print("  AI error: %s" % e)
             bad += package
             continue
@@ -146,7 +147,7 @@ def translate(c, texts, d, kind, model):
             if g:
                 retry.append(en)
             else:
-                new[en] = U._edge(en, t)
+                new[en] = U.edge(en, t)
         if retry and not again:
             packages.append((retry, True))
         elif retry:
@@ -204,7 +205,7 @@ def apply(args):
                 print("  %s: %s  →  %s" % (",".join(g), en[:60], str(t)[:60]))
                 rc = 1
             else:
-                d[en] = U._edge(en, t)
+                d[en] = U.edge(en, t)
                 ok += 1
         write(p, d)
         print("%s: %d added" % (c, ok))

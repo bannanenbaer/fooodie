@@ -129,7 +129,7 @@ def texts(code):
     d = _read(_path(code))
     d.update(bundled(code))          # the shipped (checked) translation comes before an AI run
     d.update({k: v for k, v in _read(_path(code, ".hand")).items() if v})
-    d = {k: _edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
+    d = {k: edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
     _cache[code] = (stamp, d)
     return d
 
@@ -170,7 +170,7 @@ def sources(js_texts=None):
     return sorted(set(_DE) | js)
 
 
-def _edge(en, t):
+def edge(en, t):
     """Spaces and line breaks at the beginning and end as in the original (texts are joined together)."""
     return re.match(r"^\s*", en).group() + t.strip() + re.search(r"\s*$", en).group()
 
@@ -296,7 +296,9 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
 def _run(code, texts, question, retry=False):
     if question is None:
         import ai
-        question = lambda p: ai.question_json(p, urgent=True)  # noqa: E731 – AI in HA first (faster than a small local model)
+
+        def question(p):
+            return ai.question_json(p, urgent=True)   # AI in HA first (faster than a small local model)
     try:
         d = _read(_path(code))
         pending = [t for t in texts if not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
@@ -307,7 +309,7 @@ def _run(code, texts, question, retry=False):
                                      "Pick the most natural everyday word for a family app and keep it short.\n"
                                      "Answer ONLY as a JSON object {\"English term\": \"translation\"}.\nTerms:\n%s"
                                      % (name(code), json.dumps(TERMS, ensure_ascii=False)))
-            except Exception:  # noqa: BLE001 – it also works without a glossary
+            except RuntimeError:          # it also works without a glossary
                 answer = None
             if isinstance(answer, dict):
                 terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()}
@@ -340,7 +342,7 @@ def _run(code, texts, question, retry=False):
                 packages.append((bad, True))
             _write(_path(code), d)
             _state[code]["done_packages"] = n
-    except Exception as e:  # noqa: BLE001 – what was translated so far stays, starting again continues
+    except (RuntimeError, OSError, ValueError) as e:   # what was translated so far stays, starting again continues
         _state[code]["error"] = str(e)[:300]
     finally:
         _state[code]["running"] = False

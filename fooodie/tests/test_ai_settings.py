@@ -6,39 +6,35 @@
 import base64
 import json
 import os
-import sys
 import unittest
 import urllib.parse
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import providers  # noqa: E402
-import image_ai  # noqa: E402
-import settings  # noqa: E402
-import ai  # noqa: E402
+import ai
+import image_ai
+import providers
+import settings
 
 
 class Providers(unittest.TestCase):
     def setUp(self):
-        self.old = dict(settings._values)
-        settings._values.clear()
+        self.old = dict(settings.current)
+        settings.current.clear()
 
     def tearDown(self):
-        settings._values.clear()
-        settings._values.update(self.old)
+        settings.current.clear()
+        settings.current.update(self.old)
 
     def test_key_leave_the_app_not(self):
-        settings._values["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-secret", "model": "gpt-4.1-mini"}]
-        a = settings.all()
+        settings.current["ai_providers"] = [{"id": "x", "kind": "openai", "key": "sk-secret", "model": "gpt-4.1-mini"}]
+        a = settings.form()
         self.assertNotIn("sk-secret", json.dumps(a))
         self.assertEqual(a["values"]["ai_providers"][0]["is_set"], True)
         f = next(x for x in a["fields"] if x["key"] == "ai_providers")
         self.assertIn("openai", f["kinds"])
 
     def test_empty_key_stays(self):
-        settings._values["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
+        settings.current["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
         new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen"}])
         self.assertEqual(new[0]["key"], "sk-alt")
         self.assertEqual(new[0]["model"], "claude-haiku-5-5")
@@ -49,13 +45,13 @@ class Providers(unittest.TestCase):
             settings._check("ai_providers", [{"kind": "ollama", "url": "ftp://x"}])
 
     def test_old_fields_become_shopped(self):
-        settings._values.update(ollama_url="http://nas:11434", ollama_model="gemma3:4b", gemini_key="AIza-x")
+        settings.current.update(ollama_url="http://nas:11434", ollama_model="gemma3:4b", gemini_key="AIza-x")
         self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini"])
-        settings._values["ai_providers"] = []            # all removed on purpose: stays empty
+        settings.current["ai_providers"] = []            # all removed on purpose: stays empty
         self.assertEqual(providers.items(), [])
 
     def test_order_and_kinds(self):
-        settings._values["ai_providers"] = [
+        settings.current["ai_providers"] = [
             {"id": "1", "kind": "openai", "key": "sk-1", "model": "gpt-4.1-mini"},
             {"id": "2", "kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen", "key": ""}]
         calls = []
@@ -72,7 +68,7 @@ class Providers(unittest.TestCase):
         self.assertEqual(calls[1][1], {})
 
     def test_claude(self):
-        settings._values["ai_providers"] = [{"id": "c", "kind": "claude", "key": "sk-test", "model": "claude-haiku-5-5"}]
+        settings.current["ai_providers"] = [{"id": "c", "kind": "claude", "key": "sk-test", "model": "claude-haiku-5-5"}]
         answer = {"content": [{"type": "text", "text": '```json\n{"ok": true}\n```'}]}
         with mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}), mock.patch.object(providers, "_post", return_value=answer) as post:
             self.assertEqual(ai.question_json("x"), ({"ok": True}, "claude"))
@@ -84,7 +80,7 @@ class Providers(unittest.TestCase):
                 ai.question_json("x")
 
     def test_urgent_asks_ha_first(self):
-        settings._values["ai_providers"] = [{"id": "o", "kind": "ollama", "url": "http://nas:11434", "model": "gemma3:4b"}]
+        settings.current["ai_providers"] = [{"id": "o", "kind": "ollama", "url": "http://nas:11434", "model": "gemma3:4b"}]
         ai._gemini.update(pause_until=0.0, count=0)
         with mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.google"}), mock.patch.object(ai, "GEMINI_GAP", 0):
             with mock.patch("ai.ha_gemini_json", return_value={"ok": 1}), mock.patch.object(providers, "question") as f:

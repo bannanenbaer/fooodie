@@ -6,15 +6,12 @@
 Confirming a device: the old key stays if it is valid, otherwise there is a new one."""
 import json
 import os
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import keys  # noqa: E402
-import options  # noqa: E402
+import keys
+import options
 
 
 class Takeover(unittest.TestCase):
@@ -54,8 +51,8 @@ class Takeover(unittest.TestCase):
 class Device(unittest.TestCase):
     def test_key_stays_or_becomes_renewed(self):
         os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-        import server
         import db as db
+        import server
         db.reconnect(":memory:")
         who = os.environ["FOOODIE_VOTERS"].split(",")[0]
         h = server.Handler.__new__(server.Handler)

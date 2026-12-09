@@ -5,11 +5,13 @@
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import net
 import html
+import http.client
 import io
 import json
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -127,24 +129,24 @@ def _save(in_, name, **kw):
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
 
 
-def _text(x):
+def plain_text(x):
     if x is None:
         return ""
     if isinstance(x, (int, float)):
         return str(x)
     if isinstance(x, dict):
-        return _text(x.get("text") or x.get("name") or "")
+        return plain_text(x.get("text") or x.get("name") or "")
     if isinstance(x, list):
-        return " ".join(_text(y) for y in x)
+        return " ".join(plain_text(y) for y in x)
     # <[^<>]*> instead of <[^>]+>: linear even on "<<<<…" (otherwise quadratic, the whole process stops)
     t = re.sub(r"<[^<>]*>", " ", html.unescape(re.sub(r"<[^<>]*>", " ", str(x)[:200000])))     # also &lt;img&gt; after decoding
     return re.sub(r"\s+", " ", t).strip()
 
 
-def _search_recipe(o):
+def search_recipe(o):
     if isinstance(o, list):
         for x in o:
-            r = _search_recipe(x)
+            r = search_recipe(x)
             if r:
                 return r
     elif isinstance(o, dict):
@@ -154,7 +156,7 @@ def _search_recipe(o):
             return o
         for k in ("@graph", "mainEntity", "itemListElement"):
             if k in o:
-                r = _search_recipe(o[k])
+                r = search_recipe(o[k])
                 if r:
                     return r
     return None
@@ -173,7 +175,7 @@ def _step_pairs(x):
             return []
         if x.get("itemListElement"):
             return _step_pairs(x["itemListElement"])
-        t = _text(x.get("text") or x.get("name"))
+        t = plain_text(x.get("text") or x.get("name"))
         return [(t, _image_url(x.get("image")))] if t else []
     res = []
     if not isinstance(x, list):
@@ -186,7 +188,7 @@ def _step_pairs(x):
 def _faq(name):
     """Name of a step or section that is a question or an FAQ heading – some pages (Dr. Oetker) put their FAQ into
     recipeInstructions as HowToSteps."""
-    n = _text(name or "").strip()
+    n = plain_text(name or "").strip()
     return n.endswith("?") or bool(_FAQ_HEADING.fullmatch(n))
 
 
@@ -214,7 +216,7 @@ def _image_url(x):
     return None
 
 
-def _minutes(iso):
+def minutes_of(iso):
     m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?", str(iso or ""))
     if not m or not any(m.groups()):
         return None
@@ -222,7 +224,7 @@ def _minutes(iso):
     return d * 1440 + h * 60 + mi or None
 
 
-def _servings(x):
+def servings_of(x):
     if isinstance(x, list):
         x = next((y for y in x if re.search(r"\d", str(y))), x[0] if x else None)
     m = re.search(r"\d+", str(x or ""))
@@ -242,7 +244,7 @@ def off_jsonld(blocks):
 
 
 def _recipe_from_block(b):
-    r = _search_recipe(json.loads(b, strict=False))
+    r = search_recipe(json.loads(b, strict=False))
     if not r:
         return None
     ingr = r.get("recipeIngredient") or r.get("ingredients") or []
@@ -251,12 +253,12 @@ def _recipe_from_block(b):
     elif not isinstance(ingr, list):
         ingr = []
     return {
-        "title": _text(r.get("name")),
-        "ingredients": [_text(z) for z in ingr if _text(z)],
+        "title": plain_text(r.get("name")),
+        "ingredients": [plain_text(z) for z in ingr if plain_text(z)],
         "steps": [s for s, _ in _step_pairs(r.get("recipeInstructions")) if s],
         "step_image_urls": [b for s, b in _step_pairs(r.get("recipeInstructions")) if s],
-        "servings": _servings(r.get("recipeYield")),
-        "minutes": _minutes(r.get("totalTime")) or _minutes(r.get("cookTime")),
+        "servings": servings_of(r.get("recipeYield")),
+        "minutes": minutes_of(r.get("totalTime")) or minutes_of(r.get("cookTime")),
         "image_url": _image_url(r.get("image")),
         "url": r.get("url") if isinstance(r.get("url"), str) else None,
     }
@@ -331,7 +333,8 @@ def plausible(r, source_text):
 
 
 # progress of the running import (set by server.py per job; the import worker runs alone)
-report = lambda percent, text: None  # noqa: E731
+def report(percent, text):
+    """Replaced per job by the import worker and by browser_run.py."""
 
 
 def off_text_with_ai(text, title=None):
@@ -344,8 +347,8 @@ def off_text_with_ai(text, title=None):
     res, source = ai.question_json(AI_PROMPT + t)
     if not res.get("recipe_found"):
         raise RuntimeError(_('There is no recipe in the text.'))
-    r = {"title": _text(res.get("title")) or title or "", "ingredients": [_text(z) for z in res.get("ingredients") or [] if _text(z)],
-         "steps": [_text(s) for s in res.get("steps") or [] if _text(s)], "servings": _servings(res.get("servings"))}
+    r = {"title": plain_text(res.get("title")) or title or "", "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
+         "steps": [plain_text(s) for s in res.get("steps") or [] if plain_text(s)], "servings": servings_of(res.get("servings"))}
     if not plausible(r, t):
         raise RuntimeError(_('The AI answer does not match the text (ingredients are not in it) – discarded.'))
     r["ai"] = source
@@ -355,9 +358,11 @@ def off_text_with_ai(text, title=None):
 # Pages without recipe data (e.g. BR “Wir in Bayern”): read ingredient lists and method paragraphs directly from the page –
 # takes seconds instead of minutes with the AI. A list counts as an ingredient list if most entries look like ingredients.
 HTML_RECIPE_JS = r"""() => {
-  const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/|Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
+  const ingredient = (t) => /^(\d|[½¼¾⅓⅔⅛]|ca\.?\s|etwas|einige|ein\s|eine\s|einen\s|1\/)/i.test(t)
+    || /^(Salz|Pfeffer|Prise|Msp|n\.\s?B\.|nach Geschmack|evtl\.|Öl|Butter|Zucker|Mehl)/i.test(t);
   // Überschrift: die sichtbare h1, die nicht Navigation/Logo ist (sonst og:title ohne „Sendung | Rezept:“ und „| Seite“)
-  const h1 = [...document.querySelectorAll("h1")].find((h) => h.offsetParent !== null && !h.closest("nav,header") && h.innerText.trim().length > 3 && !/navigation|logo/i.test(h.className + " " + h.innerText));
+  const h1 = [...document.querySelectorAll("h1")].find((h) => h.offsetParent !== null && !h.closest("nav,header")
+    && h.innerText.trim().length > 3 && !/navigation|logo/i.test(h.className + " " + h.innerText));
   const og = (document.querySelector('meta[property="og:title"]') || {}).content || "";
   let title = h1 ? h1.innerText.replace(/\s+/g, " ").trim() : og.split("|").map((x) => x.trim()).sort((a, b) => b.length - a.length)[0] || "";
   title = title.replace(/^Rezept(\s+von\s+[^:]{2,60})?\s*:\s*/i, "");   // „Rezept:“ / „Rezept von Andreas Geitl :“ weg
@@ -365,7 +370,11 @@ HTML_RECIPE_JS = r"""() => {
   for (const e of document.querySelectorAll("h2,h3,h4,ul,ol,p")) {
     if (e.closest("nav,header,footer,aside,form,[role=navigation],[class*=comment],[class*=teaser]")) continue;
     const tag = e.tagName;
-    if (/^H[2-4]$/.test(tag)) { if (seen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break; part = e.textContent.replace(/\s+/g, " ").trim(); continue; }   // textContent: ohne CSS-Großschrift
+    if (/^H[2-4]$/.test(tag)) {
+      if (seen && /kommentar|mehr zum thema|das könnte|weitere rezepte|newsletter/i.test(e.innerText)) break;
+      part = e.textContent.replace(/\s+/g, " ").trim();   // textContent: ohne CSS-Großschrift
+      continue;
+    }
     if (tag === "UL" || tag === "OL") {
       const li = [...e.querySelectorAll(":scope > li")].map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
       if (li.length >= 2 && li.filter(ingredient).length >= 0.6 * li.length) {
@@ -388,14 +397,16 @@ HTML_RECIPE_JS = r"""() => {
       if (/^teilen sie|^share|datenverarbeitung|cookie|newsletter/i.test(t)) break;   // ab hier kein Rezept mehr
       if (t.length < 40 || /viel spaß|guten appetit|nachkochen wünscht/i.test(t)) continue;
       if (/^(sendung|quelle|stand|bildrechte|foto|rezept von)\s*:/i.test(t)) continue;   // Sendungs-/Quellenangaben sind keine Schritte
-      const prefix = m && /anrichten|tipp/i.test(m[1]) ? m[1] : (parts > 1 && part && part !== title && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(part) ? part : "");
+      const prefix = m && /anrichten|tipp/i.test(m[1]) ? m[1]
+        : (parts > 1 && part && part !== title && !/^(zubereitung|so geht|anleitung|zutaten)/i.test(part) ? part : "");
       steps.push(prefix ? prefix + ": " + t : t);
     }
   }
   // Abschnittsnamen nur bei mehreren Zutatenlisten behalten (als „## …“; Einkaufsliste und Mengen überspringen sie)
-  ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z) : ingredients.filter((z) => !z.startsWith("§"));
+  ingredients = parts > 1 ? ingredients.map((z) => z.startsWith("§") ? "## " + z.slice(1).replace(/:\s*$/, "") : z)
+    : ingredients.filter((z) => !z.startsWith("§"));
   return {title, ingredients, steps};
-}"""  # noqa: E501 – JavaScript for the import browser, kept as written
+}"""
 
 
 # Step pictures directly from the page: for every step text find the smallest element containing it, and in it
@@ -406,7 +417,9 @@ STEP_IMAGE_JS = r"""(steps) => {
   const source = (img) => {
     // größte Fassung aus srcset (auch Lazy-Load-Attribute), sonst currentSrc/src – nicht das kleine Vorschaubild
     const ss = img.getAttribute("data-lazy-srcset") || img.getAttribute("data-srcset") || img.getAttribute("srcset") || "";
-    const set = ss.split(/,\s+(?=\S)/).map((x) => { const [u, w] = x.trim().split(/\s+/); return { u, w: parseFloat(w) || 0 }; }).filter((x) => x.u && !x.u.startsWith("data:"));
+    const set = ss.split(/,\s+(?=\S)/)
+      .map((x) => { const [u, w] = x.trim().split(/\s+/); return { u, w: parseFloat(w) || 0 }; })
+      .filter((x) => x.u && !x.u.startsWith("data:"));
     set.sort((a, b) => b.w - a.w);
     const offSet = set.length ? set[0].u : null;
     const src = img.getAttribute("data-lazy-src") || img.getAttribute("data-src") || img.currentSrc || img.getAttribute("src") || "";
@@ -435,7 +448,7 @@ STEP_IMAGE_JS = r"""(steps) => {
     }
     return null;
   });
-}"""  # noqa: E501 – JavaScript for the import browser, kept as written
+}"""
 
 
 def _norm(t):
@@ -482,7 +495,7 @@ def _step_images_load(ctx, urls, referer):
                     b = content
                     total += len(b)
                     break
-            except Exception:  # noqa: BLE001
+            except (OSError, ValueError, http.client.HTTPException):
                 continue
         res.append(b)
     return res + [None] * (len(urls) - len(res))
@@ -497,17 +510,15 @@ def step_images_save(rid, images):
         if not data:
             res.append(None)
             continue
-        try:
+        version = None                          # broken picture: the step just goes without
+        with runtime.keep_going():
             with _IMAGE_LOCK:
                 in_ = ImageOps.exif_transpose(image_open(data, 1600)).convert("RGB")
-            if min(in_.size) < 120:
-                res.append(None)
-                continue
-            in_.thumbnail((1200, 1200))
-            _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
-            res.append(v)
-        except Exception:  # noqa: BLE001 – broken picture: the step just goes without
-            res.append(None)
+            if min(in_.size) >= 120:
+                in_.thumbnail((1200, 1200))
+                _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
+                version = v
+        res.append(version)
     return res
 
 
@@ -515,7 +526,7 @@ def groups_by_page(url, ingr):
     """Insert the ingredient subheadings from the source into a stored list (for catching up)."""
     import ingredients
     s = page_load(url, still=True, only_page=True)
-    return ingredients.groups_insert(ingr, [_text(z) for z in (s["page"].get("ingredients") or []) if _text(z)])
+    return ingredients.groups_insert(ingr, [plain_text(z) for z in (s["page"].get("ingredients") or []) if plain_text(z)])
 
 
 def step_images_by_page(url, steps, main_image_present=False):
@@ -530,6 +541,7 @@ _BROWSER_INFO = []
 def _awake(route):
     """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
     otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
+    from playwright.sync_api import Error as PlaywrightError
     req = route.request
     u = req.url
     if u.startswith(("data:", "blob:")):
@@ -552,10 +564,10 @@ def _awake(route):
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
-    except Exception:  # noqa: BLE001 – when in doubt, do not load
+    except (OSError, ValueError, http.client.HTTPException, PlaywrightError):      # when in doubt, do not load
         try:
             route.abort()
-        except Exception:  # noqa: BLE001
+        except PlaywrightError:
             pass
 
 
@@ -572,7 +584,7 @@ def _as_json(js, with_argument=False):
             "() => { const s = JSON.stringify((%s)()); return s && s.length < 3000000 ? s : null; }") % js
 
 
-def _separated():
+def separated():
     """In the container the app runs as root – the browser for foreign pages must not: its own process as pwuser."""
     if os.name != "posix" or runtime.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
         return False
@@ -589,25 +601,24 @@ def page_load(url, steps=None, still=False, only_page=False):
     The integration has no browser: there the page is fetched as delivered (page_load_plain)."""
     if runtime.integration():
         return page_load_plain(url, steps, still, only_page)
-    if not _separated():
-        return _page_load_direct(url, steps, still, only_page)
+    if not separated():
+        return page_load_direct(url, steps, still, only_page)
     import base64
     import json
     import subprocess
     import sys
-    try:
+    language = None
+    with runtime.keep_going():
         import i18n
         language = i18n.language()
-    except Exception:  # noqa: BLE001
-        language = None
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                 "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                 # the Playwright driver (Node) must not look for optional modules in HOME – the browser could plant them there
                 "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
     with BROWSER:
-        # our own script without a shell (S603); /tmp is only the working folder of the browser process (S108)
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],  # noqa: S603
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd="/tmp", env=env,  # noqa: S108
+        # our own script without a shell; the temporary folder is only the working folder of the browser process
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True)
         off, error_text = [], []
 
@@ -650,7 +661,9 @@ def page_load(url, steps=None, still=False, only_page=False):
             print("Import browser:\n" + "\n".join(error_text), flush=True)
         raise RuntimeError(a.get("error") or _("The import browser crashed."))
     r = a["ok"]
-    de = lambda x: base64.b64decode(x) if isinstance(x, str) else None  # noqa: E731
+    def de(x):
+        return base64.b64decode(x) if isinstance(x, str) else None
+
     if "image" in r:
         r["image"] = de(r["image"])
     if r.get("step_images"):
@@ -658,10 +671,10 @@ def page_load(url, steps=None, still=False, only_page=False):
     return r
 
 
-def _page_load_direct(url, steps=None, still=False, only_page=False):
+def page_load_direct(url, steps=None, still=False, only_page=False):
     """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, sync_playwright
     with BROWSER, sync_playwright() as pw:
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
@@ -672,7 +685,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             try:
                 b = pw.chromium.launch(chromium_sandbox=True, **kw)        # without root: with the Chromium sandbox if the kernel allows it
                 print("#I sandbox=1", file=sys.stderr, flush=True)
-            except Exception:  # noqa: BLE001
+            except PlaywrightError:
                 b = pw.chromium.launch(**kw)
                 print("#I sandbox=0", file=sys.stderr, flush=True)
         else:
@@ -692,14 +705,14 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
                 report(15, _('Loading page …'))
             try:
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            except Exception as e:  # noqa: BLE001 – e.g. net::ERR_NETWORK_CHANGED: try once more
+            except PlaywrightError as e:          # e.g. net::ERR_NETWORK_CHANGED: try once more
                 if "net::" not in str(e):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
             try:
                 p.wait_for_load_state("networkidle", timeout=12000)
-            except Exception:  # noqa: BLE001 – some pages keep loading forever
+            except PlaywrightError:          # some pages keep loading forever
                 pass
             title = p.title()
             text = p.inner_text("body")
@@ -718,7 +731,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
             r = off_jsonld(blocks)
             try:
                 page = _small(p.evaluate(_as_json(HTML_RECIPE_JS)))
-            except Exception:  # noqa: BLE001
+            except PlaywrightError:
                 page = None
             if only_page:
                 return {"page": page or {}}
@@ -734,7 +747,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
                         p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # pictures that only load when scrolling
                         p.wait_for_timeout(1200)
                         dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base))
-                    except Exception:  # noqa: BLE001
+                    except PlaywrightError:
                         dom = None
                 urls = step_image_urls(base, ld_pairs, dom, image_url)
                 if any(urls):
@@ -748,7 +761,7 @@ def _page_load_direct(url, steps=None, still=False, only_page=False):
                 report(48, _('Loading picture …'))
                 try:
                     image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
-                except Exception:  # noqa: BLE001
+                except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
                     "step_images": step_images, "steps_base": base}
@@ -875,7 +888,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
         report(48, _('Loading picture …'))
         try:
             image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
-        except Exception:  # noqa: BLE001
+        except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
             "step_images": step_images, "steps_base": base}
@@ -950,14 +963,14 @@ def import_recipe(url):
     h = s.get("page") or {}
     if not complete(r) and h.get("ingredients") and h.get("steps"):
         k = {"title": (r or {}).get("title") or h.get("title") or s["title"], "servings": (r or {}).get("servings"),
-             "minutes": (r or {}).get("minutes"), "ingredients": [_text(z) for z in h["ingredients"] if _text(z)],
-             "steps": steps_clean([_text(x) for x in h["steps"] if _text(x)])}
+             "minutes": (r or {}).get("minutes"), "ingredients": [plain_text(z) for z in h["ingredients"] if plain_text(z)],
+             "steps": steps_clean([plain_text(x) for x in h["steps"] if plain_text(x)])}
         if complete(k) and len(k["ingredients"]) >= 3:
             r, hint = k, _('Ingredients and steps read directly from the page – please check briefly.')
     r, hint2 = _off_source(r, s["text"], s["title"])
     hint = hint or hint2
     if h.get("ingredients"):      # recipe data know no subheadings – take them from the page
-        r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
+        r["ingredients"] = ingredients.groups_insert(r["ingredients"], [plain_text(z) for z in h["ingredients"] if plain_text(z)])
     # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None
     r["source"] = url
@@ -972,7 +985,7 @@ def image_load(url):
     try:
         data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024)[0]
         return data or None
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, http.client.HTTPException):
         return None
 
 
@@ -1015,8 +1028,8 @@ def off_images_with_ai(image_paths):
     res, source = ai.question_json(IMAGE_PROMPT, images=[read.jpeg_b64(p) for p in image_paths[:4]])
     if not res.get("recipe_found"):
         raise RuntimeError(_('No recipe recognised in the picture.'))
-    r = {"title": _text(res.get("title")), "ingredients": [_text(z) for z in res.get("ingredients") or [] if _text(z)],
-         "steps": [_text(x) for x in res.get("steps") or [] if _text(x)], "servings": _servings(res.get("servings"))}
+    r = {"title": plain_text(res.get("title")), "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
+         "steps": [plain_text(x) for x in res.get("steps") or [] if plain_text(x)], "servings": servings_of(res.get("servings"))}
     if not complete(r):
         raise RuntimeError(_('The image model did not read a complete recipe.'))
     return r, source

@@ -45,7 +45,7 @@ def hass_config_dir(shared_config_dir: str) -> Generator[str]:
     shutil.rmtree(folder, ignore_errors=True)
     settings = sys.modules.get("custom_components.fooodie.core.settings")
     if settings is not None:
-        settings._values.clear()                # noqa: SLF001
+        settings.current.clear()
     yield shared_config_dir
 
 

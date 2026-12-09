@@ -5,21 +5,14 @@
 """1.16.0: classification (main dish/effort/cost), AI plan rules, recipe search on the web (tested without network)."""
 import datetime as dt
 import json
-import os
 import random
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-os.environ["OLLAMA_BUSY_FILE"] = os.path.join(os.path.dirname(__file__), "_gibtsnicht", ".ollama_busy")
-
-import classify  # noqa: E402
-import plan  # noqa: E402
-import recipe_search  # noqa: E402
-import db as db  # noqa: E402
+import classify
+import db as db
+import plan
+import recipe_search
 
 B = "Alex Example"
 NO_AI = mock.patch("ai.question_json", side_effect=RuntimeError("off"))
@@ -36,7 +29,9 @@ def monday_in_weeks(n=1):
 
 class Classification(unittest.TestCase):
     def test_estimate(self):
-        kind = lambda t, m=None, z=(): classify.estimate({"title": t, "minutes": m, "ingredients": list(z)})  # noqa: E731
+        def kind(t, m=None, z=()):
+            return classify.estimate({"title": t, "minutes": m, "ingredients": list(z)})
+
         for t in ("Omas Apfelkuchen mit Rührteig", "Mutzen mit Ingwer-Birnenkompott", "Saftiges Brownie Rezept",
                   "Zitronen-Tiramisu", "Klassischer Käsekuchen"):
             self.assertEqual(kind(t)["kind"], "sweet", t)
@@ -64,7 +59,9 @@ class Classification(unittest.TestCase):
         self.assertEqual(db.recipe(rid)["kind"], "sweet")
 
     def test_ai_mistake_becomes_corrected(self):
-        r = lambda t, z=(): {"title": t, "ingredients": list(z)}  # noqa: E731
+        def r(t, z=()):
+            return {"title": t, "ingredients": list(z)}
+
         self.assertEqual(classify.plausible("sweet", r("Korean Fried Chicken", ["500 g Hähnchen"])), "main")
         self.assertEqual(classify.plausible("sweet", r("Pulled Pork Sandwiches", ["1 kg Schweinenacken"])), "main")
         self.assertEqual(classify.plausible("snack", r("Burger Hawaii", ["Rinderhack", "Ananas"])), "main")

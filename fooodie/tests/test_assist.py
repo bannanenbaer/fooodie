@@ -6,18 +6,14 @@
 votes only for a person HA itself recorded, sentences valid for HA, automation built for all languages."""
 import datetime as dt
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-
-import assist as A  # noqa: E402
-import assist_sentences as S  # noqa: E402
-import i18n  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import assist as A
+import assist_sentences as S
+import db as db
+import i18n
+import plan
 
 P = os.environ["FOOODIE_VOTERS"].split(",")[0]
 
@@ -112,7 +108,7 @@ class Answer(Reason):
         self.assertIn("Vegetable curry is planned for tomorrow", a)
         v = db.one("SELECT * FROM suggestions WHERE date=?", day_in(1))
         self.assertEqual((v["author"], v["source"]), (A.HOUSEHOLD, "voice"))
-        self.assertFalse(db.all("SELECT * FROM votes WHERE suggestion_id=?", v["id"]))
+        self.assertFalse(db.rows("SELECT * FROM votes WHERE suggestion_id=?", v["id"]))
 
     def test_vote_only_with_ha_expiry(self):
         self.assertIn("Home Assistant app", self.ask(intent="vote_against", dish="lasagne", language="en", user_id="u1"))
@@ -154,16 +150,23 @@ class Sentences(unittest.TestCase):
         for c, d in S.SENTENCES.items():
             self.assertEqual(set(d), set(S.INTENTS), c)
             for k, items in d.items():
-                space = set().union(*[set(S._SPACE.findall(v)) for v in S.SENTENCES["en"][k]])
+                space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in S.SENTENCES["en"][k]])
                 for x in items:
                     self.assertEqual(S.check_sentence(x), [], (c, x))
-                    self.assertLessEqual(set(S._SPACE.findall(x)), space, (c, x))
+                    self.assertLessEqual(set(S.PLACEHOLDER.findall(x)), space, (c, x))
             self.assertTrue(S.check_days(S.DAYS[c]), c)
 
     def test_check_findet_error(self):
         self.assertIn("brackets", S.check_sentence("what is [for (dinner"))
         self.assertIn("placeholder", S.check_sentence("cook {food}"))
         self.assertIn("adjacent", S.check_sentence("we eat {dish} {day}"))
+
+    def test_slots_must_match_the_template(self):
+        for sentence, template, expected in (("cook {dish}", "cook {dish} today", []),
+                                             ("cook {dish}", "what is on {day}", ["placeholder"]),
+                                             ("cook something", "cook {dish}", ["placeholder"])):
+            with self.subTest(sentence=sentence, template=template):
+                self.assertEqual(S.check_sentence(sentence, template), expected)
 
     def test_automation_all_languages(self):
         a = A.automation(["en", "de", "es"])
@@ -175,6 +178,7 @@ class Sentences(unittest.TestCase):
 
     def test_ai_language(self):
         import tempfile
+
         import translation
         answer = {"sentences": {k: ["co {dish}" if "{dish}" in v[0] else "po {day}" if "{day}" in v[0] else "slovo"]
                               for k, v in S.SENTENCES["en"].items()},

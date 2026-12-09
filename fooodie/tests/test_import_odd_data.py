@@ -4,14 +4,9 @@
 
 """Recipe data from web pages with odd values must not break the import (found by the fuzz tests in /fuzz)."""
 import json
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import recipe_import as ri  # noqa: E402
+import recipe_import as ri
 
 
 class OddRecipeData(unittest.TestCase):

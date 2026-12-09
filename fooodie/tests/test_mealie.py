@@ -6,18 +6,15 @@
 import io
 import json
 import os
-import sys
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_IMAGES"] = os.path.join(os.path.dirname(__file__), "_images_mealie")
+import db as db
+import mealie
 
-import mealie  # noqa: E402
-import db as db  # noqa: E402
+os.environ["FOOODIE_IMAGES"] = os.path.join(os.path.dirname(__file__), "_images_mealie")
 
 TOKEN = "secret"
 RECIPES = {

@@ -24,10 +24,10 @@ def app_running(hass: HomeAssistant) -> str | None:
     if "hassio" not in hass.config.components:
         return None
     try:
-        from homeassistant.components.hassio import get_addons_info  # noqa: PLC0415 – only with a Supervisor
+        from homeassistant.components.hassio import get_addons_info  # only with a Supervisor
 
         infos = get_addons_info(hass) or {}
-    except Exception:  # noqa: BLE001 – Supervisor data not ready yet: checked again later
+    except (ImportError, KeyError):   # Supervisor data not ready yet: checked again later
         return None
     return next((slug for slug, info in sorted(infos.items())
                  if APP_SLUG.search(slug) and (info or {}).get("state") == "started"), None)

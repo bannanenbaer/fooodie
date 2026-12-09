@@ -285,7 +285,7 @@ Serveur HTTP de la bibliothèque standard de Python ([`server.py`](fooodie/serve
 un seul composant web ([`card.js`](fooodie/card.js)) pour la barre latérale et le tableau de bord.
 ```bash
 cd fooodie
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 ```
 Les tests tournent en mode allemand (`FOOODIE_LANGUAGE=de`) et vérifient les textes allemands.
 

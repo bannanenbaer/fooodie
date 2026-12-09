@@ -102,7 +102,7 @@ async def test_bodies_and_errors(hass: HomeAssistant, setup_fooodie: MockConfigE
     big = b'{"x": "' + b"a" * (5 * 1024 * 1024) + b'"}'
     assert (await c.post("/api/fooodie/rating", data=big, headers={"Content-Type": "application/json"})).status == 413
     assert (await c.get("/api/fooodie/nothing/here")).status == 404
-    with patch("custom_components.fooodie.core.api._route", side_effect=RuntimeError("boom")):
+    with patch("custom_components.fooodie.core.api.route", side_effect=RuntimeError("boom")):
         r = await c.get("/api/fooodie/plan")
     assert r.status == 500
     # a larger body is parsed outside the event loop

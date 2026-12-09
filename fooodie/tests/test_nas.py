@@ -5,15 +5,11 @@
 """Pictures on the NAS if needed (1.12.0): where to write by mode, searching both places, no old version at the other place."""
 import io
 import os
-import sys
 import tempfile
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-
-import recipe_import as ri  # noqa: E402
+import recipe_import as ri
 
 try:
     from PIL import Image

@@ -4,13 +4,10 @@
 
 """AI picture on request: description, order of the ways, switching off, daily limit."""
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-import image_ai  # noqa: E402
+import image_ai
 
 
 class ImageAi(unittest.TestCase):

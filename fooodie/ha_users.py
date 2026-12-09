@@ -102,7 +102,7 @@ def _user_load():
     ws = _WS(URL)
     try:
         ws.receive()                                   # auth_required
-        ws.send({"type": "auth", "access_token": ha._token()})
+        ws.send({"type": "auth", "access_token": ha.token()})
         if ws.receive().get("type") != "auth_ok":
             raise PermissionError("HA refused the token")
         ws.send({"id": 1, "type": "config/auth/list"})
@@ -125,7 +125,7 @@ def user():
             return None
         try:
             items = _user_load()
-        except Exception as e:  # noqa: BLE001
+        except ha.ERRORS as e:
             print("HA users not readable: %s" % e, flush=True)
             items = None
         _cache.update(ts=time.time(), user=items)
@@ -213,7 +213,7 @@ def _watch_once(url=None):
     ws = _WS(url or URL, timeout=None)
     try:
         ws.receive()                                   # auth_required
-        ws.send({"type": "auth", "access_token": ha._token()})
+        ws.send({"type": "auth", "access_token": ha.token()})
         if ws.receive().get("type") != "auth_ok":
             raise PermissionError("HA refused the token")
         ws.send({"id": 1, "type": "subscribe_events", "event_type": "call_service"})
@@ -227,11 +227,12 @@ def _watch_once(url=None):
 
 def _watch_loop():
     while True:
-        try:
-            _watch_once()
-        except Exception as e:  # noqa: BLE001 – reconnect after a pause (HA restart, network)
-            print("Device confirmation: HA event stream interrupted (%s) – reconnecting" % e, flush=True)
-            time.sleep(10)
+        with runtime.keep_going():                     # reconnect after a pause (HA restart, network)
+            try:
+                _watch_once()
+            except ha.ERRORS as e:
+                print("Device confirmation: HA event stream interrupted (%s) – reconnecting" % e, flush=True)
+        time.sleep(10)
 
 
 def start_watching():
@@ -301,7 +302,7 @@ def run(item_id, run_id):
     ws = _WS(URL)
     try:
         ws.receive()
-        ws.send({"type": "auth", "access_token": ha._token()})
+        ws.send({"type": "auth", "access_token": ha.token()})
         if ws.receive().get("type") != "auth_ok":
             return None
         no = [0]
@@ -330,7 +331,7 @@ def run(item_id, run_id):
                     return {"user_id": ((ui.get("context") or {}).get("user_id")) or None}
             return {"user_id": None}
         return None
-    except Exception as e:  # noqa: BLE001
+    except ha.ERRORS as e:
         print("Voice assistant: run not readable: %s" % e, flush=True)
         return None
     finally:

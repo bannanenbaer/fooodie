@@ -16,6 +16,8 @@ import os
 import subprocess
 import tempfile
 
+import runtime
+
 MAX_PAGES = 6
 
 
@@ -27,7 +29,7 @@ def _run(command, timeout=180, max_output=50 * 1024 * 1024):
     if shutil.which("prlimit"):        # helper programs: at most 1.5 GB of memory and 200 MB per written file
         command = ["prlimit", "--as=1610612736", "--fsize=209715200", "--"] + list(command)
     with tempfile.TemporaryFile() as err:
-        pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # noqa: S603 – fixed helper programs, list arguments, no shell
+        pr = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=err)  # fixed helper programs, list arguments, no shell
         late = []
         timer = threading.Timer(timeout, lambda: (late.append(1), pr.kill()))
         timer.start()
@@ -97,13 +99,16 @@ def pdf_text(path):
         return text, []
     import shutil
     folder = tempfile.mkdtemp(prefix="pdf_")
+    done = False
     try:          # fixed pixel size instead of dpi: a huge page is not rendered huge
         _run(["pdftoppm", "-scale-to", "2400", "-l", str(MAX_PAGES), "-png", path, os.path.join(folder, "s")])
         pages = sorted(glob.glob(os.path.join(folder, "s*.png")))
-        return "\n\n".join(ocr_image(s) for s in pages), pages        # the caller deletes the folder (_from_files)
-    except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
+        text = "\n\n".join(ocr_image(s) for s in pages)
+        done = True
+    finally:
+        if not done:
+            shutil.rmtree(folder, ignore_errors=True)
+    return text, pages        # the caller deletes the folder (_from_files)
 
 
 def pdf_image(path):
@@ -135,7 +140,7 @@ def _pdf_image(path, folder, Image):
         if len(lines) > 200 or any(x > 40_000_000 for x in sizes) or sum(sizes) > 150_000_000:
             return None
         _run(["pdfimages", "-png", "-l", str(MAX_PAGES), path, os.path.join(folder, "b")], timeout=120)
-    except Exception:  # noqa: BLE001
+    except (RuntimeError, OSError, subprocess.SubprocessError):
         return None
     best, area = None, 0
     for b in glob.glob(os.path.join(folder, "b*.png")):
@@ -146,7 +151,7 @@ def _pdf_image(path, folder, Image):
                     continue
                 if w * h > area:
                     best, area = b, w * h
-        except Exception:  # noqa: BLE001
+        except (OSError, Image.DecompressionBombError):
             continue
     return best
 
@@ -181,11 +186,13 @@ def _pdf_text_pure(path):
     if len(text.strip()) >= 120:
         return text, []
     folder = tempfile.mkdtemp(prefix="pdf_")
+    images = None
     try:
-        return "", _pdf_images_pure(path, folder, Image)
-    except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
-        raise
+        images = _pdf_images_pure(path, folder, Image)
+    finally:
+        if images is None:
+            shutil.rmtree(folder, ignore_errors=True)
+    return "", images
 
 
 def _pdf_images_pure(path, folder, Image, best_only=False):
@@ -195,22 +202,25 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
     res, best, area = [], None, 0
     for n, page in enumerate(PdfReader(path).pages[:MAX_PAGES]):
         page_best, page_area = None, 0
-        try:
+        items = None
+        with runtime.keep_going():          # broken image data: next page
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)
             images = page.images
             items = [images[k] for k in list(images.keys())[:20]]
-        except Exception:  # noqa: BLE001 – broken image data: next page
+        if items is None:
             continue
         for i, img in enumerate(items):
-            try:
+            saved = False
+            with runtime.keep_going():
                 with Image.open(io.BytesIO(img.data)) as in_:
                     w, h = in_.size
                     if w * h > 40_000_000 or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
                         continue
                     target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
                     in_.convert("RGB").save(target)
-            except Exception:  # noqa: BLE001
+                    saved = True
+            if not saved:
                 continue
             if w * h > page_area:
                 page_best, page_area = target, w * h

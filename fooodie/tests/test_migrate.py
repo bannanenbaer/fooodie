@@ -7,14 +7,12 @@ import json
 import os
 import shutil
 import sqlite3
-import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import db  # noqa: E402
-import migrate  # noqa: E402
-import options  # noqa: E402
+import db
+import migrate
+import options
 
 # Database schema of 0.7.0, exactly as it was created then (including the columns added later by its upgrade function).
 OLD_SCHEMA = """
@@ -149,7 +147,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(db.one("SELECT * FROM suggestions"),
                          {"id": 1, "date": "2026-11-03", "recipe_id": 1, "author": "AI", "ts": 10.0, "source": "ai", "plan_id": 1,
                           "note": "Notiz", "fixed": "Anna"})
-        self.assertEqual(sorted((v["who"], v["value"]) for v in db.all("SELECT * FROM votes")), [("Anna", "must"), ("Ben", "no")])
+        self.assertEqual(sorted((v["who"], v["value"]) for v in db.rows("SELECT * FROM votes")), [("Anna", "must"), ("Ben", "no")])
         self.assertEqual(db.one("SELECT * FROM polls")["only"], "Ben")
         self.assertEqual(db.one("SELECT end_date FROM plans")["end_date"], "2026-11-09")
         self.assertEqual(db.one("SELECT * FROM pantry"), {"name": "milch", "staple": 1, "used_up": 1})
@@ -176,11 +174,11 @@ class Migration(unittest.TestCase):
         pantry.setup()
         self.assertEqual(pantry.sums()["milch"]["amount"], 1000)     # the pantry works on the migrated tables
         pantry.overview()
-        imports = db.all("SELECT status, text, error FROM imports ORDER BY id")
+        imports = db.rows("SELECT status, text, error FROM imports ORDER BY id")
         self.assertEqual(imports[0], {"status": "done", "text": '@@FILES@@["/data/uploads/1/00.jpg"]', "error": None})
         self.assertEqual(imports[1]["status"], "error")
         # the app keeps working on the migrated database
-        self.assertEqual([x["name"] for x in db.all("SELECT name FROM sqlite_master WHERE type='table' AND name='rezepte'")], [])
+        self.assertEqual([x["name"] for x in db.rows("SELECT name FROM sqlite_master WHERE type='table' AND name='rezepte'")], [])
 
     def test_database_only_once(self):
         path = os.path.join(self.dir, "fooodie.db")
@@ -237,7 +235,9 @@ class Migration(unittest.TestCase):
              "tage": ["aujourd'hui", "demain", "après-demain", "hier", "prochain", ["lundi"]], "zeit": 1.0}).encode())
         for _ in range(2):                                                  # the second run changes nothing
             migrate.files(data)
-        j = lambda *p: os.path.join(data, *p)      # noqa: E731
+        def j(*p):
+            return os.path.join(data, *p)
+
         self.assertEqual(_get(j("fooodie.db")), b"db")
         self.assertEqual(_get(j("fooodie.db-wal")), b"wal")
         self.assertEqual(json.loads(_get(j("settings.json"))), migrate.settings_dict(OLD_SETTINGS))

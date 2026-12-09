@@ -281,7 +281,7 @@ HTTP-server uit de standaardbibliotheek van Python ([`server.py`](fooodie/server
 één enkele webcomponent ([`card.js`](fooodie/card.js)) voor zijbalk en dashboard.
 ```bash
 cd fooodie
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 ```
 De tests draaien in Duitse modus (`FOOODIE_LANGUAGE=de`) en controleren de Duitse teksten.
 

@@ -9,7 +9,7 @@ import json
 import os
 import re
 import shutil
-import subprocess  # noqa: S404 – runs node on our own mock.js
+import subprocess
 import tempfile
 import unittest
 from unittest import mock as umock
@@ -28,7 +28,7 @@ def node(script, **values):
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
         f.write(head + script)
     try:
-        out = subprocess.run([NODE, f.name], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # noqa: S603
+        out = subprocess.run([NODE, f.name], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     finally:
         os.remove(f.name)
     if out.returncode:
@@ -218,9 +218,7 @@ class Data(unittest.TestCase):
             demo.page("<html></html>")
 
     def test_pictures_drawn_here(self):
-        try:
-            import PIL  # noqa: F401
-        except ImportError:
+        if importlib.util.find_spec("PIL") is None:
             self.skipTest("Pillow not installed")
         a, b = demo.picture("pizza", "pizza", (120, 80)), demo.picture("pizza", "pizza", (120, 80))
         self.assertEqual(a.size, (120, 80))

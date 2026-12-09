@@ -16,18 +16,21 @@ from __future__ import annotations
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
+import importlib
 import json
 import logging
 import os
 import time
-import traceback
 from types import SimpleNamespace
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 
-from .bridge import Bridge
+from .bridge import Bridge, BridgeError
 from .const import (
     AI_ROUND_EVERY,
     AI_TRIGGER_CHECK,
@@ -45,6 +48,11 @@ CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "
                 "reminders", "settings")
 
 
+
+def _core_runtime() -> Any:
+    """The bundled core's runtime module (imported when the integration starts)."""
+    return importlib.import_module(".core.runtime", __package__)
+
 class Fooodie:
     """One Fooodie per Home Assistant (single config entry)."""
 
@@ -59,7 +67,7 @@ class Fooodie:
         self.timings: dict[str, float] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._running: set[str] = set()
-        self._voice: Any = None          # set by __init__: voice.Voice
+        self.voice: Any = None          # set by __init__: voice.Voice
 
     # ------------------------------------------------------------------ loading
     def store(self) -> dict[str, str]:
@@ -80,14 +88,15 @@ class Fooodie:
 
     def _load(self) -> SimpleNamespace:
         """Executor: import the core (file access) with its settings in a dict of its own."""
-        import importlib
-
         os.makedirs(self.folder, exist_ok=True)
-        runtime = importlib.import_module(".core.runtime", __package__)
+        runtime = _core_runtime()
         runtime.use(self.store(), self.spawn)
         mods = SimpleNamespace(**{m: importlib.import_module(".core." + m, __package__) for m in CORE_MODULES})
         mods.settings.export()             # the stored settings into this run's store
         mods.ha.bridge = Bridge(self.hass, self.version, self._voice_set)
+        # what a call through the bridge raises besides network errors: a failing service (also invalid service data)
+        # and a path the integration does not answer
+        mods.ha.ERRORS = (*mods.ha.ERRORS, HomeAssistantError, vol.Invalid, BridgeError)
         return mods
 
     # ------------------------------------------------------------------ background work
@@ -99,11 +108,13 @@ class Fooodie:
 
     @staticmethod
     def _safe(target: Any, *args: Any) -> Any:
-        try:
-            return target(*args)
-        except Exception:  # noqa: BLE001 – a failing job must not end the worker
-            _LOGGER.error("Fooodie job %s failed:\n%s", getattr(target, "__name__", target), traceback.format_exc())
-            return None
+        """A failing job must not end the worker: it is logged and the result is None."""
+        runtime = _core_runtime()
+        name = getattr(target, "__name__", target)
+        result = None
+        with runtime.keep_going(lambda tb: _LOGGER.error("Fooodie job %s failed:\n%s", name, tb)):
+            result = target(*args)
+        return result
 
     @callback
     def job(self, name: str, target: Any, *args: Any) -> asyncio.Future | None:
@@ -141,13 +152,12 @@ class Fooodie:
         c.classify.rules_catch_up()
         c.classify.recheck()
         c.recipe_search.import_recipe = lambda url, who: c.api.import_trigger(url, who, auto=True)
-        c.recipe_search.report = c.api._search_report        # noqa: SLF001 – the core's own hook
+        c.recipe_search.report = c.api.search_report        # the core's own hook
         c.plan.SEARCH = c.recipe_search.launch
         if c.settings.value("voice_assistant") == "on":
-            try:
+            # if it fails, the voice assistant stays off until switched again
+            with _core_runtime().keep_going(lambda tb: _LOGGER.warning("Fooodie voice assistant not set up:\n%s", tb)):
                 c.assist.setup(True, ai=False)
-            except Exception:  # noqa: BLE001 – voice assistant stays off until switched again
-                _LOGGER.warning("Fooodie voice assistant not set up:\n%s", traceback.format_exc())
 
     @callback
     def _tick_imports(self, _now: dt.datetime | None = None) -> None:
@@ -164,7 +174,7 @@ class Fooodie:
     def _reminders_round(self, now: dt.datetime) -> None:
         # Worker threads are reused; a previous API request may have left its browser language here.
         self.core.i18n.apply(None)
-        self.core.reminders.check(now, self.core.api.message, self.core.api._open_shopping_list)  # noqa: SLF001
+        self.core.reminders.check(now, self.core.api.message, self.core.api.open_shopping_list)
 
     @callback
     def _tick_step_images(self, _now: dt.datetime | None = None) -> None:
@@ -177,7 +187,7 @@ class Fooodie:
 
     @callback
     def _tick_ai(self, _now: dt.datetime | None = None) -> None:
-        if self.core.classify._run.is_set() or self.core.filters._run.is_set():  # noqa: SLF001 – the core's trigger events
+        if self.core.classify.wake.is_set() or self.core.filters.wake.is_set():  # the core's trigger events
             self.job("ai", self._ai_round, False)
 
     @callback
@@ -186,11 +196,11 @@ class Fooodie:
 
     def _ai_round(self, every: bool) -> None:
         c = self.core
-        if every or c.classify._run.is_set():  # noqa: SLF001
-            c.classify._run.clear()  # noqa: SLF001
+        if every or c.classify.wake.is_set():
+            c.classify.wake.clear()
             c.classify.once()
-        if every or c.filters._run.is_set():  # noqa: SLF001
-            c.filters._run.clear()  # noqa: SLF001
+        if every or c.filters.wake.is_set():
+            c.filters.wake.clear()
             c.filters.works[0] = True
             try:
                 c.filters.once()
@@ -238,16 +248,16 @@ class Fooodie:
         return c.api.assist_answer(d, speaker)["answer"]
 
     def _voice_set(self, triggers: dict | None) -> None:
-        if self._voice is not None:
-            self._voice.set(triggers)
+        if self.voice is not None:
+            self.voice.set(triggers)
 
     # ------------------------------------------------------------------ stop
     async def async_stop(self) -> None:
         for u in self._unsubs:
             u()
         self._unsubs.clear()
-        if self._voice is not None:
-            self._voice.set(None)
+        if self.voice is not None:
+            self.voice.set(None)
         if self.pool is not None:
             pool, self.pool = self.pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)

@@ -14,10 +14,9 @@ import types
 import unittest
 from unittest import mock
 
-from PIL import Image
-
 import printer
 import recipe_print
+from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -49,11 +48,19 @@ class Scale(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- recipe_print: Chromium (mocked)
-def playwright_module(sync):
+class PlaywrightError(Exception):
+    """Stands in for playwright.sync_api.Error (Playwright is not installed in the CI)."""
+
+
+def playwright_module(sync=None):
     """Playwright as a stand-in module: the CI has no Playwright installed (only the app image has it)."""
     api = types.ModuleType("playwright.sync_api")
-    api.sync_playwright = sync
-    return mock.patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"), "playwright.sync_api": api})
+    api.Error = PlaywrightError
+    if sync is not None:
+        api.sync_playwright = sync
+    package = types.ModuleType("playwright")
+    package.sync_api = api
+    return mock.patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": api})
 
 
 class RenderPdf(unittest.TestCase):
@@ -97,6 +104,12 @@ class RenderPdf(unittest.TestCase):
         with playwright_module(sync), self.assertRaises(RuntimeError):
             recipe_print.render_pdf("<p>x</p>")
         browser.close.assert_called_once_with()
+
+    def test_playwright_error_only_when_installed(self):
+        with playwright_module():
+            self.assertEqual(recipe_print._playwright_error(), (PlaywrightError,))
+        with mock.patch.dict(sys.modules, {"playwright": None, "playwright.sync_api": None}):
+            self.assertEqual(recipe_print._playwright_error(), ())       # without Playwright: the drawn pages, no crash
 
 
 # ---------------------------------------------------------------- recipe_print: fonts
@@ -196,7 +209,8 @@ class PrintRun(unittest.TestCase):
     def run_script(self, stdin, render):
         out = io.StringIO()
         with mock.patch.object(recipe_print, "render_pdf", render), mock.patch.object(sys, "path", list(sys.path)), \
-             mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out):
+             mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out), \
+             playwright_module():
             runpy.run_path(os.path.join(HERE, "print_run.py"))
         return json.loads(out.getvalue())
 
@@ -206,7 +220,7 @@ class PrintRun(unittest.TestCase):
         render.assert_called_once_with("<p>a</p>")
 
     def test_error_is_reported(self):
-        answer = self.run_script(json.dumps({"html": "<p>a</p>"}), mock.MagicMock(side_effect=RuntimeError("x" * 2000)))
+        answer = self.run_script(json.dumps({"html": "<p>a</p>"}), mock.MagicMock(side_effect=PlaywrightError("x" * 2000)))
         self.assertEqual(answer, {"error": "x" * 1000})
 
     def test_empty_input(self):

@@ -10,11 +10,11 @@ Values set by hand (classification='manual') are never overwritten.
 import re
 import threading
 import time
-import traceback
 
 import ai
 import db as db
 from i18n import _
+import runtime
 
 KINDS = {"main": 'Main dish', "sweet": 'Cake/dessert', "side": 'Side/dip/bread',
          "breakfast": 'Breakfast', "snack": "Snack/Fingerfood", "other": "Sonstiges"}
@@ -34,11 +34,11 @@ _EARLY = re.compile(r"(haferbrei|porridge|müsli|frühstück|french.toast|overni
 _EXPENSIVE = re.compile(r"(rinderfilet|filetspitzen|roastbeef|entrec|steak|rinderbraten|ochsen|kalb|lamm|hirsch|reh|"
                     r"wild|ente|gans|garnele|scampi|shrimp|jakobsmuschel|hummer|trüffel|pfifferling|steinpilz|"
                     r"portwein|rouladen|sauerbraten|saltimbocca|parmaschinken|serrano|pinienkern)", re.I)
-_MEAT = re.compile(r"(fleisch|hack|hähnchen|huhn|hühner|pute|schwein|rind|speck|schinken|wurst|würst|"
+MEAT = re.compile(r"(fleisch|hack|hähnchen|huhn|hühner|pute|schwein|rind|speck|schinken|wurst|würst|"
                       r"lachs|fisch|thunfisch|kassler|gyros|chicken|beef|pork)", re.I)
 _SWEET_MAIN = re.compile(r"(pfannkuchen|eierkuchen|milchreis|kaiserschmarrn|grießbrei|germknödel)", re.I)
 _SAVOURY_MAIN = re.compile(r"(burger|sandwich|wrap|currywurst|nugget|fried chicken|schnitzel|hot.?dog|döner|gyros)", re.I)
-_run = threading.Event()
+wake = threading.Event()
 
 
 def plausible(kind, r):
@@ -47,9 +47,9 @@ def plausible(kind, r):
     rule = estimate(r)["kind"]
     if _SWEET_MAIN.search(title) and rule == "main":
         return "main"                                   # sweet main dishes are main dishes
-    if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and _MEAT.search(title + " " + ingr):
+    if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and MEAT.search(title + " " + ingr):
         return "main"                                   # burger, sandwich, nuggets … with meat: main dish
-    if kind == "sweet" and rule != "sweet" and (_MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
+    if kind == "sweet" and rule != "sweet" and (MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
         return rule                                     # “dessert” with meat or without sugar: no
     return kind
 
@@ -64,9 +64,9 @@ def estimate(r):
         kind = "breakfast"
     elif _SNACK.search(title):
         kind = "snack"
-    elif _SWEET.search(title) and not re.search(_NONE_SWEET, title, re.I) and not _MEAT.search(title):
+    elif _SWEET.search(title) and not re.search(_NONE_SWEET, title, re.I) and not MEAT.search(title):
         kind = "sweet"
-    elif _SIDE.search(title) and not _MEAT.search(title):
+    elif _SIDE.search(title) and not MEAT.search(title):
         kind = "side"
     else:
         kind = "main"
@@ -79,7 +79,7 @@ def estimate(r):
         effort = "medium"
     if _EXPENSIVE.search(title + " " + ingr):
         cost = "expensive"
-    elif not _MEAT.search(title + " " + ingr):
+    elif not MEAT.search(title + " " + ingr):
         cost = "cheap"
     else:
         cost = "medium"
@@ -113,7 +113,7 @@ def by_manual(rid, values):
 def recheck():
     """Check what the AI classified once more for plausibility (e.g. after better rules)."""
     n = 0
-    for x in db.all("SELECT id, kind FROM recipes WHERE classification='ai'"):
+    for x in db.rows("SELECT id, kind FROM recipes WHERE classification='ai'"):
         new = plausible(x["kind"], db.recipe(x["id"]))
         if new != x["kind"]:
             db.run("UPDATE recipes SET kind=? WHERE id=?", new, x["id"])
@@ -123,7 +123,7 @@ def recheck():
 
 def rules_catch_up():
     """Estimate everything without a classification right away (fast) – the AI refines it afterwards."""
-    for r in db.all("SELECT id FROM recipes WHERE classification IS NULL"):
+    for r in db.rows("SELECT id FROM recipes WHERE classification IS NULL"):
         save(r["id"], estimate(db.recipe(r["id"])), "rule")
 
 
@@ -169,19 +169,20 @@ def ai_classify(rids):
 
 
 def trigger():
-    _run.set()
+    wake.set()
 
 
 def once(pause=5):
     """One round: estimate new recipes, then let the AI classify them bit by bit (stops after two AI failures)."""
     rules_catch_up()
-    pending = [r["id"] for r in db.all("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
+    pending = [r["id"] for r in db.rows("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
     error = 0
     for i in range(0, len(pending), 8):
-        try:
+        ok = False
+        with runtime.keep_going():         # AI gone: try again later
             ai_classify(pending[i:i + 8])
-        except Exception:  # noqa: BLE001 – AI gone: try again later
-            traceback.print_exc()
+            ok = True
+        if not ok:
             error += 1
             if error >= 2:
                 break
@@ -192,9 +193,7 @@ def background():
     """Runs in its own thread (app): a round every 6 hours or when triggered."""
     time.sleep(60)
     while True:
-        try:
+        with runtime.keep_going():
             once()
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
-        _run.wait(6 * 3600)
-        _run.clear()
+        wake.wait(6 * 3600)
+        wake.clear()

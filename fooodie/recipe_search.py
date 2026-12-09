@@ -11,13 +11,13 @@ Flow (own thread, takes a few minutes):
 4. Import the best-rated one (stars, weighted by the number of ratings), then fill the empty days.
 """
 import html
+import http.client
 import json
 import random
 import re
 import runtime
 import threading
 import time
-import traceback
 import urllib.parse
 import urllib.request
 
@@ -56,7 +56,7 @@ def _kind(b):
 
 def ideas(b, n=4):
     """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out."""
-    title = [r["title"] for r in db.all("SELECT title FROM recipes WHERE status='ok'")]
+    title = [r["title"] for r in db.rows("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
     if b.get("weekday"):
         wish.append(_('everyday: at most 40 minutes, easy, inexpensive ingredients'))
@@ -72,7 +72,7 @@ def ideas(b, n=4):
               '{"dishes": ["..."]}') % (
                 n, "; ".join(wish), "; ".join(title[:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
-    except Exception:  # noqa: BLE001
+    except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:
         items = [g for g in IDEAS[_kind(b)] if not any(g.lower() in t.lower() for t in title)]
@@ -104,10 +104,8 @@ def do_search(dish):
     """-> links to recipe pages (Google via Gemini, otherwise DuckDuckGo)."""
     left = []
     if ai.gemini_key():
-        try:
+        with runtime.keep_going():
             left = ai.google_left(_('Find well-rated recipes for “%s” (recipe pages with star ratings).') % dish)
-        except Exception:  # noqa: BLE001
-            traceback.print_exc()
     if not left:
         left = ddg_left(_('%s recipe') % dish)
     return left
@@ -119,13 +117,13 @@ def rating(url):
         return None
     try:
         target, page = _fetch(url)
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError, http.client.HTTPException):
         return None
     if any(a in target for a in SKIP):
         return None
     for block in recipe_import.ld_json_blocks(page):
         try:
-            r = recipe_import._search_recipe(json.loads(block, strict=False))
+            r = recipe_import.search_recipe(json.loads(block, strict=False))
         except ValueError:
             continue
         if not r:
@@ -140,9 +138,9 @@ def rating(url):
         except (TypeError, ValueError):
             value, best, votes = 0, 5, 0
         ingr = r.get("recipeIngredient") or []
-        return {"url": target.split("#")[0], "title": recipe_import._text(r.get("name")), "stars": round(value * 5 / best, 2),
-                "votes": votes, "minutes": recipe_import._minutes(r.get("totalTime")) or recipe_import._minutes(r.get("cookTime")),
-                "ingredients": [recipe_import._text(z) for z in (ingr if isinstance(ingr, list) else [ingr])]}
+        return {"url": target.split("#")[0], "title": recipe_import.plain_text(r.get("name")), "stars": round(value * 5 / best, 2),
+                "votes": votes, "minutes": recipe_import.minutes_of(r.get("totalTime")) or recipe_import.minutes_of(r.get("cookTime")),
+                "ingredients": [recipe_import.plain_text(z) for z in (ingr if isinstance(ingr, list) else [ingr])]}
     return None
 
 
@@ -164,7 +162,7 @@ def fits(k, b):
             return False
         if e["cost"] == "expensive":
             return False
-    if b.get("vegetarian") and classify._MEAT.search(" ".join(k["ingredients"])):
+    if b.get("vegetarian") and classify.MEAT.search(" ".join(k["ingredients"])):
         return False
     return True
 
@@ -234,45 +232,40 @@ def _wait(jobs, until):
 def _expiry(who, start, days, needed):
     new, jobs = [], []
     try:
-        for b in needed:
-            try:
-                k = best_for(b)
-            except Exception:  # noqa: BLE001
-                traceback.print_exc()
+        with runtime.keep_going():
+            for b in needed:
                 k = None
-            if k:
-                new.append(k)
-                jobs.append(import_recipe(k["url"], who))
-        rids = _wait(jobs, time.time() + 30 * 60) if jobs else []
-        for rid in rids:          # searched specifically as a main dish – estimate effort/cost, the AI refines it later
-            e = classify.estimate(db.recipe(rid))
-            e["kind"] = "main"
-            classify.save(rid, e, "rule")
-        classify.trigger()
-        try:
-            import filters
-            filters.trigger()
-        except Exception:  # noqa: BLE001
-            pass
-        info = None
-        for b in needed:              # “🤖 AI: something else” for a day that is already taken
-            if b.get("replace"):
-                try:
-                    plan.ai_day(who, b["date"], b.get("reason"), do_search=False)
-                except plan.Error:
-                    pass
-        try:
-            info = plan.ai_plan(who, start, days, do_search=False)
-        except plan.Error:
-            pass
-        if report:
-            text = (_('Newly imported (best rated):\n') + "\n".join(
-                _('- %s (%.1f★, %d ratings)') % (net.md_text(k["title"]), k["stars"], k["votes"]) for k in new)) if rids else \
-                _('Unfortunately no matching, well-rated recipe found.')
-            if info and info.get("days"):
-                text += _('\n\nThe free days in the plan are now filled.')
-            report(_('Fooodie: searched recipes for the plan'), text)
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
+                with runtime.keep_going():
+                    k = best_for(b)
+                if k:
+                    new.append(k)
+                    jobs.append(import_recipe(k["url"], who))
+            rids = _wait(jobs, time.time() + 30 * 60) if jobs else []
+            for rid in rids:          # searched specifically as a main dish – estimate effort/cost, the AI refines it later
+                e = classify.estimate(db.recipe(rid))
+                e["kind"] = "main"
+                classify.save(rid, e, "rule")
+            classify.trigger()
+            with runtime.keep_going():
+                import filters
+                filters.trigger()
+            info = None
+            for b in needed:              # “🤖 AI: something else” for a day that is already taken
+                if b.get("replace"):
+                    try:
+                        plan.ai_day(who, b["date"], b.get("reason"), do_search=False)
+                    except plan.Error:
+                        pass
+            try:
+                info = plan.ai_plan(who, start, days, do_search=False)
+            except plan.Error:
+                pass
+            if report:
+                text = (_('Newly imported (best rated):\n') + "\n".join(
+                    _('- %s (%.1f★, %d ratings)') % (net.md_text(k["title"]), k["stars"], k["votes"]) for k in new)) if rids else \
+                    _('Unfortunately no matching, well-rated recipe found.')
+                if info and info.get("days"):
+                    text += _('\n\nThe free days in the plan are now filled.')
+                report(_('Fooodie: searched recipes for the plan'), text)
     finally:
         _finished(needed)

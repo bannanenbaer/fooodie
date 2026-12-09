@@ -4,13 +4,10 @@
 
 """Shopping list: bugs from Alex's screenshots of 26.11.2026."""
 import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-import ingredients  # noqa: E402
+import ingredients
 
 
 def items(*lines):
@@ -87,9 +84,10 @@ class List(unittest.TestCase):
 class Origin(unittest.TestCase):
     def test_ingredient_knows_their_recipes(self):
         import datetime as dt
-        import shopping
-        import plan
+
         import db as db
+        import plan
+        import shopping
         db.reconnect(":memory:")
         a = db.save_recipe({"title": "Kassler mit Sauerkraut – nach Hausfrauenart", "ingredients": ["2 Zwiebeln", "500 g Sauerkraut"]})
         b = db.save_recipe({"title": "Gulasch", "ingredients": ["1 Zwiebel"]})
@@ -119,8 +117,8 @@ class Description(unittest.TestCase):
             if service == "get_items":
                 return {"service_response": {"todo.x": {"items": [{"summary": "Milch", "uid": "1", "description": "für Kaffee"}]}}}
             return {}
-        import shopping
         import db as db
+        import shopping
         db.reconnect(":memory:")
         with_ = {"attributes": {"supported_features": 15 | 64}}
         with mock.patch("ha.call_service", side_effect=call_service), mock.patch("ha.state", return_value=with_), mock.patch("time.sleep"):
@@ -140,9 +138,9 @@ class Description(unittest.TestCase):
 
 class NewCompute(unittest.TestCase):
     def test_plan_entries_new_own_stay(self):
-        import shopping
-        import plan
         import db as db
+        import plan
+        import shopping
         db.reconnect(":memory:")
         a = db.save_recipe({"title": "Chili sin carne", "ingredients": ["420 g Chili Bohnen", "1 Zwiebel"]})
         plan.suggest(plan.today().isoformat(), a, "Alex Example")
@@ -160,8 +158,8 @@ class NewCompute(unittest.TestCase):
 
 class AiSections(unittest.TestCase):
     def test_ai_answer_becomes_pictured(self):
-        import shopping
         import db as db
+        import shopping
         db.reconnect(":memory:")
         with mock.patch("ai.question_json", return_value=({"Brezelstangen": "brot und backwaren"}, "gemini-ha")) as k:
             g = shopping.sections_learn(["brezelstangen", "hähnchenbrüste"])
@@ -181,7 +179,7 @@ class GeminiGentle(unittest.TestCase):
             self.assertEqual(ai.ha_gemini_json("x"), {"a": 1})
             self.assertEqual(d.call_args[0][:2], ("ai_task", "generate_data"))
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("429 quota")):
+                mock.patch("ha.call_service", side_effect=OSError("429 quota")):
             with self.assertRaises(RuntimeError):
                 ai.ha_gemini_json("x")
         self.assertFalse(ai.gemini_free())          # an hour's pause

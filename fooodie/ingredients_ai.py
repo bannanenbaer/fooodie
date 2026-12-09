@@ -28,7 +28,7 @@ def _plain(line):
 
 
 def _target():
-    return ingredients._cat()
+    return ingredients.list_language()
 
 
 def _foreign(x):
@@ -40,7 +40,7 @@ def _foreign(x):
     target = _target()
     if target in (e.get("spr") or {}):
         return False
-    sp = ingredients._long(e)
+    sp = ingredients.entry_language(e)
     return sp != target and not (sp in ("de", "en") and target in ("de", "en"))
 
 
@@ -55,7 +55,7 @@ def prepare(lines):
     target = _target()
     lines = [str(z).strip()[:200] for z in lines if str(z).strip() and not ingredients.is_heading(z)]
     since = time.time() - KEEP_DAYS * 86400
-    remembered = {r["raw"]: r["new"] for r in db.all("SELECT raw, new FROM ingredient_line_cache WHERE language=? AND ts >= ?", target, since)}
+    remembered = {r["raw"]: r["new"] for r in db.rows("SELECT raw, new FROM ingredient_line_cache WHERE language=? AND ts >= ?", target, since)}
     for k in [k for k in _cache if k[1] == target and k[0] not in remembered]:
         del _cache[k]                     # expired
     _cache.update({(k, target): v for k, v in remembered.items()})
@@ -78,7 +78,7 @@ def prepare(lines):
               % (language, units, language, json.dumps({str(i + 1): z for i, z in enumerate(pending)}, ensure_ascii=False)))
     try:
         answer, source = ai.question_json(prompt, urgent=True)
-    except Exception as e:  # noqa: BLE001 – without AI the line stays as it is
+    except RuntimeError as e:          # without AI the line stays as it is
         print(_("Ingredient lines via AI failed: %s") % e, flush=True)
         return 0
     n = 0

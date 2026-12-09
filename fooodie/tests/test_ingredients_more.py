@@ -3,16 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """ingredients: rare spellings and edge cases of reading ingredient lines, headings, units and summing up."""
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import i18n  # noqa: E402
-import ingredients as Z  # noqa: E402
+import i18n
+import ingredients as Z
 
 
 def items(*lines):
@@ -67,8 +62,8 @@ class Languages(unittest.TestCase):
 
 class Units(unittest.TestCase):
     def test_summing(self):
-        self.assertEqual(Z._in_base({"name": "muskat", "amount": 1, "unit": "Msp"}), ("g", 0.3))
-        self.assertEqual(Z._in_base({"name": "salz", "amount": 2, "unit": "Prise"}), ("g", 1.0))
+        self.assertEqual(Z.in_base({"name": "muskat", "amount": 1, "unit": "Msp"}), ("g", 0.3))
+        self.assertEqual(Z.in_base({"name": "salz", "amount": 2, "unit": "Prise"}), ("g", 1.0))
         self.assertEqual(items("1 l Milch", "500 ml Milch"), ["Milch: 2 l"])            # bought by the litre
         self.assertTrue(any("Joghurt" in x for x in items("150 ml Joghurt", "500 g Joghurt")))
         self.assertTrue(any("Zwiebel" in x for x in items("200 g Zwiebeln", "1 Zwiebel")))

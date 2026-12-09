@@ -4,18 +4,13 @@
 
 """Device confirmation of dashboard cards without any login token: the card sends a one-time nonce through rest_command,
 Home Assistant records who made that service call, Fooodie reads it from the call_service event."""
-import os
-import sys
 import threading
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
-
-import ha_users  # noqa: E402
-import plan  # noqa: E402
+import ha_users
+import plan
 
 NONCE = "fn_" + "A1b2C3d4" * 4
 USERS = [{"id": "u1", "name": "Alex Example"}, {"id": "sys", "name": "Supervisor", "system_generated": True}]

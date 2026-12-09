@@ -7,24 +7,20 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import socket
 import struct
-import sys
-import shutil
 import tempfile
 import threading
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import ha_users  # noqa: E402
-import i18n  # noqa: E402
-import db as db  # noqa: E402
-import translation  # noqa: E402
-import ingredients  # noqa: E402
-import ingredients_ai  # noqa: E402
+import db as db
+import ha_users
+import i18n
+import ingredients
+import ingredients_ai
+import translation
 
 
 def items(*lines, ai=False):
@@ -187,7 +183,7 @@ class Translation(unittest.TestCase):
             self.assertEqual(set(d), base, code)
             for en, t in d.items():
                 self.assertEqual(sorted(space.findall(en)), sorted(space.findall(t)), (code, en[:40]))
-                self.assertEqual(translation._edge(en, t), t, (code, en[:40]))
+                self.assertEqual(translation.edge(en, t), t, (code, en[:40]))
         with mock.patch("os.listdir", side_effect=OSError):
             self.assertEqual(translation.present(), [])
         translation._write(translation._path("fr"), {"Save": "KI Sauver"})          # an AI run does not change built-in texts
@@ -209,7 +205,7 @@ class Translation(unittest.TestCase):
             self.assertEqual(t["Save"], "FR Save")
             self.assertIn("plan = planning", seen[1])          # Begriffe gehen in jedes Paket
             self.assertIn("never the formal form", seen[1])
-            self.assertEqual(translation._edge(" (change)", "(modifier)"), " (modifier)")
+            self.assertEqual(translation.edge(" (change)", "(modifier)"), " (modifier)")
             self.assertNotIn("Hello %s", t)                     # placeholder was missing -> not taken over
             self.assertEqual(translation.present(), ["fr"])
             translation.edit("fr", {"Week": "Semaine", "Hello %s": "Bonjour %s"})

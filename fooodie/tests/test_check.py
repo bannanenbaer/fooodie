@@ -3,13 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Findings of the full review (1.17.8) – so that they do not come back."""
-import os
-import sys
 import unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-import ingredients as z  # noqa: E402
-import plan  # noqa: E402
+
+import ingredients as z
+import plan
 
 
 class Amounts(unittest.TestCase):

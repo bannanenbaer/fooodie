@@ -7,21 +7,17 @@
 import io
 import json
 import os
-import sys
 import tempfile
 import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-NAMES = os.environ.get("FOOODIE_VOTERS") or "Alex Example,Sam Example,Kim Example"
-os.environ["FOOODIE_VOTERS"] = NAMES
+import db
+import image_ai
+import recipe_search
+import settings
 
-import db  # noqa: E402
-import image_ai  # noqa: E402
-import recipe_search  # noqa: E402
-import settings  # noqa: E402
+NAMES = os.environ["FOOODIE_VOTERS"]
 
 A = NAMES.split(",")[0]
 
@@ -75,7 +71,7 @@ class Search(unittest.TestCase):
 
     def test_rating_of_a_page(self):
         self.assertIsNone(recipe_search.rating("https://www.chefkoch.de/r"))
-        with mock.patch.object(recipe_search, "_fetch", side_effect=RuntimeError()):
+        with mock.patch.object(recipe_search, "_fetch", side_effect=OSError("unreachable")):
             self.assertIsNone(recipe_search.rating("https://a.example/r"))
         with mock.patch.object(recipe_search, "_fetch", return_value=("https://www.rewe.de/r", "")):
             self.assertIsNone(recipe_search.rating("https://a.example/r"))
@@ -132,6 +128,17 @@ class Search(unittest.TestCase):
                 mock.patch("traceback.print_exc"):
             recipe_search._expiry(A, None, 7, [{"date": "2026-12-06"}])
 
+    def test_search_without_report_still_fills_the_plan(self):
+        plan = __import__("plan")
+        for result in ({"days": [1]}, plan.Error("no free days")):
+            recipe_search.running["2026-12-07"] = True
+            with self.subTest(result=result), mock.patch.object(recipe_search, "report", None), \
+                    mock.patch.object(recipe_search, "best_for", return_value=None), mock.patch("classify.trigger"), \
+                    mock.patch("filters.trigger"), mock.patch("plan.ai_plan", side_effect=[result]) as ai_plan:
+                recipe_search._expiry(A, None, 7, [{"date": "2026-12-07"}])
+            ai_plan.assert_called_once_with(A, None, 7, do_search=False)
+            self.assertEqual(recipe_search.running, {})
+
     def test_launch_and_wait(self):
         with mock.patch("threading.Thread") as th:
             self.assertEqual(recipe_search.launch(A, None, 7, [{"date": "d1"}]), ["d1"])
@@ -156,19 +163,19 @@ class Images(unittest.TestCase):
             self.assertRaises(image_ai.Error, image_ai._about_ha, "x")
         states = [{"entity_id": "light.x"}, {"entity_id": "ai_task.text", "attributes": {"supported_features": 1}},
                   {"entity_id": "ai_task.google", "attributes": {"supported_features": 7}}]
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=[]):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", return_value=[]):
             self.assertRaises(image_ai.Error, image_ai._about_ha, "x")
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._token", return_value="t"), \
-                mock.patch("ha._call", side_effect=[states, {"service_response": {"url": "/api/image_proxy/x"}}]), \
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.token", return_value="t"), \
+                mock.patch("ha.call", side_effect=[states, {"service_response": {"url": "/api/image_proxy/x"}}]), \
                 mock.patch("urllib.request.urlopen", return_value=Answer(b"jpg")) as u:
             self.assertEqual(image_ai._about_ha("x"), b"jpg")
         self.assertTrue(u.call_args[0][0].full_url.endswith("/api/image_proxy/x"))
         with mock.patch.dict(os.environ, {"AI_IMAGE_ENTITY": "ai_task.g"}), mock.patch("ha.available", return_value=True):
-            with mock.patch("ha._call", side_effect=http_error(429, b"RESOURCE_EXHAUSTED")):
+            with mock.patch("ha.call", side_effect=http_error(429, b"RESOURCE_EXHAUSTED")):
                 self.assertRaisesRegex(image_ai.Error, "quota|Kontingent|aufgebraucht", image_ai._about_ha, "x")
-            with mock.patch("ha._call", side_effect=http_error(500, b"kaputt")):
+            with mock.patch("ha.call", side_effect=http_error(500, b"kaputt")):
                 self.assertRaisesRegex(image_ai.Error, "kaputt", image_ai._about_ha, "x")
-            with mock.patch("ha._call", return_value={}):
+            with mock.patch("ha.call", return_value={}):
                 self.assertRaises(image_ai.Error, image_ai._about_ha, "x")
 
     def test_pollinations_and_providers(self):
@@ -226,18 +233,28 @@ class Settings(unittest.TestCase):
         states = [{"entity_id": "ai_task.google", "attributes": {"friendly_name": "Google"}}, {"entity_id": "todo.einkauf"}]
         def answer(path, timeout=None):
             return services if path == "/services" else states
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=answer):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=answer):
             self.assertEqual(settings._phones(), [["mobile_app_alex_phone", "Alex Phone"]])
             self.assertEqual(settings._ha_ai(), [["ai_task.google", "Google"]])
             self.assertEqual(settings._todo_lists(), [["todo.einkauf", "todo.einkauf"]])
         services = [{"domain": "einkaufsliste", "services": {"get_items": {}, "add_item": {}, "check_item": {}}}]
         with mock.patch("ha.available", return_value=True), \
-                mock.patch("ha._call", side_effect=lambda path, timeout=None: services if path == "/services" else []):
+                mock.patch("ha.call", side_effect=lambda path, timeout=None: services if path == "/services" else []):
             self.assertEqual(settings._todo_lists(), [["einkaufsliste", "Einkaufsliste (HACS)"]])
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=[]):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", return_value=[]):
             self.assertEqual(settings._phones(), [])
         with mock.patch("ha.available", return_value=False):
             self.assertEqual((settings._phones(), settings._ha_ai(), settings._todo_lists()), ([], [], []))
+
+    def test_todo_lists_without_services(self):
+        states = [{"entity_id": "todo.einkauf", "attributes": {"friendly_name": "Einkauf"}}, {"entity_id": "light.kitchen"}]
+        for error in (OSError("connection reset"), ValueError("no JSON")):
+            def answer(path, timeout=None, error=error):
+                if path == "/services":
+                    raise error
+                return states
+            with self.subTest(error=error), mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=answer):
+                self.assertEqual(settings._todo_lists(), [["todo.einkauf", "Einkauf"]])     # the to-do lists are still offered
 
     def test_storage_places_and_ollama_models(self):
         with tempfile.TemporaryDirectory() as t:
@@ -261,22 +278,22 @@ class Settings(unittest.TestCase):
         states = [{"entity_id": "media_player.tv", "attributes": {"friendly_name": "Living room TV"}},
                   {"entity_id": "script.print_list", "attributes": {"friendly_name": "Print list"}},
                   {"entity_id": "media_player.radio", "attributes": {}}, {"entity_id": "light.kitchen", "attributes": {}}]
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=states):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", return_value=states):
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["tv_cast"]["field_type"], "entity")
         self.assertEqual(f["tv_cast"]["classify"], [["media_player.tv", "Living room TV"], ["media_player.radio", "media_player.radio"]])
         self.assertEqual(f["print_script"]["classify"], [["script.print_list", "Print list"]])
         self.assertEqual(f["tv_switch_on"]["domains"], ["script", "switch", "remote", "media_player"])
         with mock.patch("ha.available", return_value=False):
             self.assertEqual(settings._entities(["script"]), [])
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=OSError()):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=OSError()):
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["tv_cast"]["classify"], [])          # HA not reachable: free text only
         self.assertEqual(settings._check("tv_cast", " media_player.other "), "media_player.other")    # free text stays possible
 
     def test_all_survives_a_missing_ha(self):
-        with mock.patch.dict(settings._SOURCES, {"todo": mock.Mock(side_effect=RuntimeError())}):
-            f = {x["key"]: x for x in settings.all()["fields"]}
+        with mock.patch.dict(settings.SOURCES, {"todo": mock.Mock(side_effect=OSError("HA not reachable"))}):
+            f = {x["key"]: x for x in settings.form()["fields"]}
         self.assertEqual(f["shopping_list"]["classify"], [])
 
     def test_checks_of_every_field(self):

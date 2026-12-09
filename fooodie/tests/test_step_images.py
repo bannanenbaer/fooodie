@@ -4,14 +4,9 @@
 
 """Step pictures (1.10.0): mapping from recipe data and page, sorting out duplicates and the recipe picture."""
 import json
-import os
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-
-import recipe_import as ri  # noqa: E402
+import recipe_import as ri
 
 S = ["Zwiebeln schälen und fein würfeln, dann in Butter glasig dünsten.",
      "Kartoffeln kochen, abgießen und kurz ausdampfen lassen, bis sie trocken sind.",

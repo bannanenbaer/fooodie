@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 from i18n import _
 import ingredients
@@ -166,9 +167,21 @@ def pdf(s, language="de"):
     if not runtime.integration():
         try:
             return _chromium_pdf(html(s, language))
-        except Exception as e:  # noqa: BLE001 – the drawn pages are the fallback
+        except (*_CHROMIUM_FAILS, *_playwright_error()) as e:          # the drawn pages are the fallback
             print("Print sheet: Chromium not usable (%s) – drawn pages instead" % str(e)[:200], flush=True)
     return images_pdf(pages(s, 150), 150)
+
+
+# busy or no PDF, process start/timeout, broken answer, Playwright missing (direct mode)
+_CHROMIUM_FAILS = (RuntimeError, OSError, ValueError, ImportError, subprocess.SubprocessError)
+
+
+def _playwright_error():
+    try:
+        from playwright.sync_api import Error
+    except ImportError:
+        return ()
+    return (Error,)
 
 
 def _chromium_pdf(text):
@@ -176,13 +189,13 @@ def _chromium_pdf(text):
     if not recipe_import.BROWSER.acquire(timeout=30):       # an import is running: do not wait for minutes
         raise RuntimeError("browser busy")
     try:
-        if recipe_import._separated():
+        if recipe_import.separated():
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                    "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                    "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
-            # our own script without a shell, as pwuser like the import browser (S603); /tmp is its working folder (S108)
-            p = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],  # noqa: S603
-                               input=json.dumps({"html": text}), capture_output=True, text=True, timeout=90, cwd="/tmp",  # noqa: S108
+            # our own script without a shell, as pwuser like the import browser; the temporary folder is its working folder
+            p = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],
+                               input=json.dumps({"html": text}), capture_output=True, text=True, timeout=90, cwd=tempfile.gettempdir(),
                                env=env, user="pwuser", group="pwuser", extra_groups=[], check=False)
             a = json.loads(p.stdout or "{}")
             if "pdf" not in a:
@@ -329,11 +342,13 @@ def _column(p, pos, x, width, blocks):
     page, y = pos
     for text, size, bold, color, indent, before, after, marker in blocks:
         if marker == "image":                    # a step picture below its step: at most column wide and 60 mm high
-            try:
+            pic = None                           # a broken picture: the step goes without
+            with runtime.keep_going():
                 from PIL import Image
-                pic = Image.open(io.BytesIO(text)).convert("RGB")
-                pic.thumbnail((width - p.px(indent), p.px(170)))
-            except Exception:  # noqa: BLE001 – a broken picture: the step goes without
+                in_ = Image.open(io.BytesIO(text)).convert("RGB")
+                in_.thumbnail((width - p.px(indent), p.px(170)))
+                pic = in_
+            if pic is None:
                 continue
             y += p.px(before)
             if y + pic.height > p.bottom:
@@ -370,7 +385,7 @@ def pages(s, dpi=150):
     page, y = _column(p, (0, p.top), p.left, width, [(s["title"], 20, True, "#111111", 0, 0, 4, None),
                                                       (s["meta"], 9.5, False, "#555555", 0, 0, 10, None)])
     if s.get("image"):
-        try:
+        with runtime.keep_going():               # a broken picture: the sheet without it
             from PIL import Image, ImageOps
             pic = Image.open(io.BytesIO(s["image"])).convert("RGB")
             box = (width, min(p.px(198), round(width * pic.height / max(1, pic.width))))      # at most 70 mm high
@@ -379,12 +394,12 @@ def pages(s, dpi=150):
                 page, y = page + 1, p.top
             p.list[page][0].paste(pic, (p.left, y + p.px(4)))
             y += box[1] + p.px(14)
-        except Exception:  # noqa: BLE001 – a broken picture: the sheet without it
-            pass
     gap = p.px(14)
     left_w = round((width - gap) * 0.34)
     right_x, right_w = p.left + left_w + gap, width - left_w - gap
-    head = lambda t: [(t, 12, True, "#111111", 0, 0, 6, None)]  # noqa: E731
+    def head(t):
+        return [(t, 12, True, "#111111", 0, 0, 6, None)]
+
     items = [(t, 11, True, "#111111", 0, 7 if i else 0, 2, None) if kind == "heading" else (t, 11, False, "#111111", 14, 0, 3, "•")
              for i, (kind, t) in enumerate(s["ingredients"])]
     steps = []

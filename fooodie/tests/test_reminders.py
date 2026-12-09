@@ -4,19 +4,13 @@
 
 """Reminders and configurable rules (1.13.0)."""
 import datetime as dt
-import os
-import sys
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import settings  # noqa: E402
-import reminders  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import db as db
+import plan
+import reminders
+import settings
 
 B, S, W = "Alex Example", "Sam Example", "Kim Example"
 SATURDAY = dt.date(2026, 11, 21)
@@ -30,10 +24,10 @@ class Reminder(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
         db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
-        settings._values.clear()
+        settings.current.clear()
 
     def tearDown(self):
-        settings._values.clear()
+        settings.current.clear()
 
     def test_saturday_checks_also_monday(self):
         self.assertEqual(reminders.to_to_check_days(SATURDAY), [dt.date(2026, 11, 22), dt.date(2026, 11, 23)])
@@ -66,7 +60,7 @@ class Reminder(unittest.TestCase):
         now = dt.datetime.combine(dt.date.today(), dt.time(19, 5))
         tomorrow = (now.date() + dt.timedelta(days=1)).isoformat()
         plan.suggest(tomorrow, recipe("Gulasch", ["800 g Rindfleisch"]), B)
-        settings._values.update(vote_remind=False, shopping_check=False)
+        settings.current.update(vote_remind=False, shopping_check=False)
         reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         self.assertEqual(sent, ["🧊 Ans Auftauen denken"])
@@ -76,7 +70,7 @@ class Reminder(unittest.TestCase):
         v = plan.suggest(d, recipe("Suppe", ["1 Zwiebel"]), B)
         plan.vote(v, S, "yes")
         self.assertEqual(plan.day(d)["status"], "majority")
-        settings._values["decision"] = "all"
+        settings.current["decision"] = "all"
         self.assertEqual(plan.day(d)["status"], "pending")
         plan.vote(v, W, "yes")
         self.assertEqual(plan.day(d)["status"], "majority")

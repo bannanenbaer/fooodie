@@ -19,7 +19,6 @@ import os
 import re
 import threading
 import time
-import traceback
 import unicodedata
 
 import assist_sentences as S
@@ -144,7 +143,7 @@ def recipe_find(text):
         return None
     words = set(t.split())
     best, points = None, 0.0
-    for r in db.all("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error')"):
+    for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error')"):
         n = _flat(r["title"])
         p = max(difflib.SequenceMatcher(None, t, n).ratio(),
                 len(words & set(n.split())) / max(1, len(words)) * 0.9 + (0.1 if t in n else 0))
@@ -256,15 +255,13 @@ def _step_sentence(r, i):
 
 def _cooking_event(action, recipe_id, step_index, who=None):
     """Best-effort event for a visible cooking page."""
-    try:
+    with runtime.keep_going():            # visual sync must not break voice answers
         import ha
         if ha.available():
             data = {"action": action, "recipe_id": int(recipe_id), "step": int(step_index)}
             if who:
                 data["who"] = who
             ha.fire_event("fooodie_cooking_step", data)
-    except Exception:  # noqa: BLE001 -- visual sync must not break voice answers
-        pass
 
 
 def _ui_key(who):
@@ -436,9 +433,9 @@ def ballot(person, dish, day, value, code):
     d = date_off(day, code) if day else None
     r = recipe_find(dish) if dish else None
     if d:
-        vs = db.all("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d.isoformat())
+        vs = db.rows("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d.isoformat())
     else:
-        vs = db.all("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date>=? ORDER BY v.date",
+        vs = db.rows("SELECT v.id, v.date, r.title, v.recipe_id FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date>=? ORDER BY v.date",
                      plan.today().isoformat())
     if r:
         vs = [v for v in vs if v["recipe_id"] == r["id"]]
@@ -457,12 +454,10 @@ def ballot(person, dish, day, value, code):
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand)."""
-    try:
+    run = None
+    with runtime.keep_going():
         import ha_users
         run = ha_users.run(AUTOMATION, d.get("run"))
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-        run = None
     if run is None:
         return "no", None
     if not run.get("user_id"):
@@ -600,9 +595,9 @@ def _ai_generate(code, question=None):
     good = {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
-        space = set().union(*[set(S._SPACE.findall(v)) for v in templates])
+        space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in templates])
         items = [x.strip() for x in (a.get("sentences") or {}).get(k) or [] if isinstance(x, str)]
-        items = [x for x in items if not S.check_sentence(x) and set(S._SPACE.findall(x)) <= space]
+        items = [x for x in items if not S.check_sentence(x) and set(S.PLACEHOLDER.findall(x)) <= space]
         if items:
             good[k] = items[:8]
     if len(good) < len(S.INTENTS) * 2 // 3:
@@ -616,10 +611,10 @@ def _ai_generate(code, question=None):
 def _rest_command_there():
     import ha
     try:
-        for d in ha._call("/services") or []:
+        for d in ha.call("/services") or []:
             if d.get("domain") == "rest_command":
                 return "fooodie_post" in (d.get("services") or {})
-    except Exception:  # noqa: BLE001
+    except (OSError, ValueError):
         return None
     return False
 
@@ -636,9 +631,9 @@ def setup(on=True, ai=True):
     if not on:
         try:
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
-                                                                headers={"Authorization": "Bearer " + ha._token()}, method="DELETE")
+                                                                headers={"Authorization": "Bearer " + ha.token()}, method="DELETE")
             __import__("urllib.request").request.urlopen(req, timeout=30).read()
-        except Exception:  # noqa: BLE001 – does not exist anyway
+        except OSError:                   # does not exist anyway
             pass
         _state.update(message=_("Voice assistant switched off."), languages=[])
         return dict(_state)
@@ -647,7 +642,7 @@ def setup(on=True, ai=True):
         ha.bridge.voice(triggers(codes))
         there = True
     else:
-        ha._call("/config/automation/config/" + AUTOMATION, automation(codes))
+        ha.call("/config/automation/config/" + AUTOMATION, automation(codes))
         there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))
@@ -659,7 +654,7 @@ def setup(on=True, ai=True):
                 for c in missing:
                     try:
                         _ai_generate(c)
-                    except Exception as e:  # noqa: BLE001
+                    except (Error, RuntimeError, OSError, ValueError, AttributeError) as e:  # AttributeError: AI answer of another shape
                         print("Voice assistant: no sentences for %s: %s" % (c, e), flush=True)
                 setup(True, ai=False)
             finally:

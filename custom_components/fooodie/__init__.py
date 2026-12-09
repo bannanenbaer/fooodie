@@ -41,7 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     start = time.perf_counter()
     version = str((await async_get_integration(hass, DOMAIN)).version or "")
     fooodie = Fooodie(hass, version)
-    fooodie._voice = Voice(hass, fooodie)  # noqa: SLF001 – wired here, used by the bridge
+    fooodie.voice = Voice(hass, fooodie)  # wired here, used by the bridge
     await fooodie.async_load()
     hass.data[DOMAIN] = fooodie
     entry.runtime_data = fooodie

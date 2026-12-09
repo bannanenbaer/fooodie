@@ -7,16 +7,14 @@ import hashlib
 import os
 import shutil
 import sqlite3
-import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import db  # noqa: E402
-import keys  # noqa: E402
-import migrate  # noqa: E402
+import db
+import keys
+import migrate
 
 
 def _read(path):
@@ -87,7 +85,7 @@ class Keys(unittest.TestCase):
         self.addCleanup(db.reconnect, ":memory:")
         db.reconnect(path)
         db.con()
-        rows = db.all("SELECT * FROM api_keys")
+        rows = db.rows("SELECT * FROM api_keys")
         self.assertEqual(len(rows), 1)                                     # device key gone (the card gets a new one)
         self.assertIn("invalid since 0.8.0", rows[0]["name"])
         self.assertIsNone(db.one("SELECT 1 FROM api_keys WHERE hash=?", keys.key_hash("api-key")))

@@ -281,7 +281,7 @@ HTTP-Server aus der Python-Standardbibliothek ([`server.py`](fooodie/server.py))
 einzige Web-Komponente ([`card.js`](fooodie/card.js)) für Seitenleiste und Dashboard.
 ```bash
 cd fooodie
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 ```
 Die Tests laufen im deutschen Modus (`FOOODIE_LANGUAGE=de`) und prüfen die deutschen Texte.
 

@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.4 – gestión de errores más clara
+- El trabajo en segundo plano (importaciones, imágenes, planes, recordatorios, asistente de voz) ahora escribe cada error inesperado con sus detalles en el registro en lugar de descartarlo en silencio, y sigue funcionando.
+- Los mensajes de error conservan su motivo (p. ej. «No se pudo leer Mealie: 401 Unauthorized», «No se pudo encender la TV: …»).
+- En la integración de Home Assistant, los errores de los servicios de Home Assistant se reconocen como tales: la IA de respaldo, las opciones de los ajustes y la comprobación de Mealie siguen como en la app.
+
 ## 0.9.2.3 – sin preguntas frecuentes en los pasos
 - Las recetas importadas ya no toman como pasos las preguntas y respuestas de una página («¿Por qué se llama …?», «¿Cuánto se conserva?»). Las recetas guardadas antes conservan sus pasos; elimina esos pasos con ✏️ Editar.
 

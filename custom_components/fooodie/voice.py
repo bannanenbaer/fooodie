@@ -39,9 +39,9 @@ class Voice:
         if not triggers:
             return
         try:
-            from homeassistant.components.conversation.agent_manager import get_agent_manager  # noqa: PLC0415
+            from homeassistant.components.conversation.agent_manager import get_agent_manager
             manager = get_agent_manager(self.hass)
-        except Exception:  # noqa: BLE001 – Assist (conversation) is not set up in this Home Assistant
+        except (ImportError, KeyError):   # Assist (conversation) is not set up in this Home Assistant
             _LOGGER.warning("Fooodie voice assistant: Home Assistant's conversation agent is not available")
             return
         for intent, sentences in triggers.items():

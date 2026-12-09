@@ -15,11 +15,8 @@ import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")
-
-import ai  # noqa: E402
-import read  # noqa: E402
+import ai
+import read
 
 
 class Answer(io.BytesIO):
@@ -71,19 +68,19 @@ class Providers(unittest.TestCase):
         clock = iter([0, 0, 0, 10, 10_000, 10_000])
         with mock.patch("time.time", side_effect=lambda: next(clock, 10_000)), mock.patch("time.sleep"), \
                 mock.patch("os.path.getmtime", return_value=0):
-            with ai._Lock() as lk:
+            with ai.BusyLock() as lk:
                 self.assertFalse(lk.own)
         os.remove(self.busy)
         open(self.busy, "w").write("fooodie")              # left behind by ourselves: taken over
-        with ai._Lock() as lk:
+        with ai.BusyLock() as lk:
             self.assertTrue(lk.own)
         self.assertFalse(os.path.exists(self.busy))
         open(self.busy, "w").write("other")
         os.utime(self.busy, (time.time() - 2000, time.time() - 2000))       # stale: ignored
-        with ai._Lock() as lk:
+        with ai.BusyLock() as lk:
             self.assertFalse(lk.own)
         with mock.patch("os.path.getmtime", side_effect=OSError()):
-            with ai._Lock():
+            with ai.BusyLock():
                 pass
 
     def test_busy_file_cleanup_at_start(self):
@@ -143,7 +140,7 @@ class GeminiViaHa(unittest.TestCase):
                 mock.patch("ha.call_service", return_value={"service_response": {"data": '{"ok": 2}'}}):
             self.assertEqual(ai.ha_gemini_json("x"), {"ok": 2})
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("503 UNAVAILABLE")):
+                mock.patch("ha.call_service", side_effect=OSError("503 UNAVAILABLE")):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
         self.assertLess(ai._gemini["pause_until"] - time.time(), 100)      # overloaded: a minute
         self.assertFalse(ai.gemini_free())
@@ -151,7 +148,7 @@ class GeminiViaHa(unittest.TestCase):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")         # paused
         ai._gemini.update(pause_until=0)
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
-                mock.patch("ha.call_service", side_effect=RuntimeError("quota")):
+                mock.patch("ha.call_service", side_effect=OSError("quota")):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
         self.assertGreater(ai._gemini["pause_until"] - time.time(), 3000)  # anything else: an hour
 

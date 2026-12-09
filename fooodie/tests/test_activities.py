@@ -4,18 +4,13 @@
 
 """Activities (leftovers, eating out …): taking over old recipes, editing, distribution in the AI plan, not on the shopping list."""
 import datetime as dt
-import os
 import random
-import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ["FOOODIE_VOTERS"] = "Alex Example,Sam Example,Kim Example"
-
-import activities  # noqa: E402
-import shopping  # noqa: E402
-import plan  # noqa: E402
-import db as db  # noqa: E402
+import activities
+import db as db
+import plan
+import shopping
 
 B = "Alex Example"
 

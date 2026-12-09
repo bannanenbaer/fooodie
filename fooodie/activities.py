@@ -48,7 +48,7 @@ def setup():
         german = i18n.default() == "de"
         for i, s in enumerate(DEFAULT):
             s = dict(s, name=s["name_de"] if german else s["name"])
-            old = [r for r in db.all("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error','without_source') ORDER BY id")
+            old = [r for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error','without_source') ORDER BY id")
                    if re.fullmatch(s["pattern"], r["title"].strip().lower())]
             rid = None
             if old:
@@ -71,7 +71,7 @@ def setup():
 def items():
     setup()
     res = []
-    for a in db.all("""SELECT a.*, r.image FROM activities a LEFT JOIN recipes r ON r.id=a.recipe_id
+    for a in db.rows("""SELECT a.*, r.image FROM activities a LEFT JOIN recipes r ON r.id=a.recipe_id
                         ORDER BY a.position, a.id"""):
         a["weekdays"] = [t for t in (a["weekdays"] or "").split(",") if t in DAYS]
         a["frequency"] = float(a["frequency"] or 0)
@@ -81,7 +81,7 @@ def items():
 
 def recipe_ids():
     """All placeholder recipes (also those of deleted activities)."""
-    return {r["id"] for r in db.all("SELECT id FROM recipes WHERE status='activity'")}
+    return {r["id"] for r in db.rows("SELECT id FROM recipes WHERE status='activity'")}
 
 
 def _frequency(x):
@@ -98,7 +98,7 @@ def save(entries):
     if not isinstance(entries, list) or len(entries) > 20:
         raise ValueError(_("At most 20 activities."))
     setup()
-    present = {a["id"]: a for a in db.all("SELECT * FROM activities")}
+    present = {a["id"]: a for a in db.rows("SELECT * FROM activities")}
     keep = set()
     names = set()
     for i, e in enumerate(entries):

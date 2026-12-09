@@ -279,7 +279,7 @@ Servidor HTTP de la biblioteca estándar de Python ([`server.py`](fooodie/server
 un único componente web ([`card.js`](fooodie/card.js)) para la barra lateral y el panel.
 ```bash
 cd fooodie
-python -m unittest discover -s tests
+python -m unittest discover -s tests -t .
 ```
 Las pruebas se ejecutan en modo alemán (`FOOODIE_LANGUAGE=de`) y comprueban los textos en alemán.
 

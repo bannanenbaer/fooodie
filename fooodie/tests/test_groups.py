@@ -2,12 +2,9 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-import os
-import sys
 import unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("FOOODIE_LANGUAGE", "de")   # the tests check the German texts
-import ingredients as z  # noqa: E402
+
+import ingredients as z
 
 
 class Groups(unittest.TestCase):
@@ -40,6 +37,7 @@ class Groups(unittest.TestCase):
 class Uppercase(unittest.TestCase):
     def test_new_fetch(self):
         import json
+
         import db as db
         import server
         db.reconnect(":memory:")
