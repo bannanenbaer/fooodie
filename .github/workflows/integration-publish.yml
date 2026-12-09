@@ -7,7 +7,9 @@ name: Publish integration
 # The integration gets its own repository (bannanenbaer/fooodie-integration): the Home Assistant marketplace takes no
 # repository that also contains an app. After a release is signed, this copies the built integration
 # (tools/integration_build.py --repo) there, tags the same version and attaches the signed fooodie.zip of this release.
-# Needs the secret INTEGRATION_REPO_TOKEN: a fine-grained token with "Contents: read and write" on fooodie-integration only.
+# Needs the secret INTEGRATION_REPO_TOKEN: a fine-grained token on fooodie-integration only, with "Contents: read and
+# write" (commit, tag, release) and "Workflows: read and write" (the content brings its own .github/workflows/validate.yml –
+# GitHub refuses a push that adds or changes a workflow file without it).
 on:
   workflow_run:
     workflows: ["Sign release"]
@@ -28,10 +30,13 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    # "Sign release" runs on release events; for those the run's head branch is the release tag
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'release' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     env:
-      # a release event runs "Sign release" on the tag, so the tag is the run's head branch
       RELEASE_TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
       TARGET: bannanenbaer/fooodie-integration
     steps:
@@ -53,23 +58,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern 'fooodie.zip*' --dir "$RUNNER_TEMP/assets"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.TARGET }}
-          token: ${{ secrets.INTEGRATION_REPO_TOKEN }}
-          path: target
+      # git clone instead of actions/checkout: the first run meets an empty repository
       - name: Commit, tag and release
-        working-directory: target
         env:
           GH_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
         run: |
+          gh auth setup-git                       # git uses the token through gh; it is never written into a URL or a file
+          git clone -q "https://github.com/$TARGET.git" "$RUNNER_TEMP/target"
+          cd "$RUNNER_TEMP/target"
+          if ! git rev-parse -q --verify HEAD >/dev/null; then        # nothing checked out: an empty repository, or no default branch
+            if git rev-parse -q --verify origin/main >/dev/null; then git checkout -q -B main origin/main; else git symbolic-ref HEAD refs/heads/main; fi
+          fi
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -a "$RUNNER_TEMP/content/." .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git diff --cached --quiet || git commit -q -m "release: Fooodie ${RELEASE_TAG#v} from bannanenbaer/fooodie@$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)"
-          git push -q origin HEAD
+          git push -q origin "HEAD:refs/heads/$(git symbolic-ref --short HEAD)"
           if gh release view "$RELEASE_TAG" --repo "$TARGET" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$RUNNER_TEMP"/assets/fooodie.zip* --repo "$TARGET" --clobber
           else
