@@ -147,7 +147,7 @@ def translate(c, texts, d, kind, model):
             if g:
                 retry.append(en)
             else:
-                new[en] = U._edge(en, t)
+                new[en] = U.edge(en, t)
         if retry and not again:
             packages.append((retry, True))
         elif retry:
@@ -205,7 +205,7 @@ def apply(args):
                 print("  %s: %s  →  %s" % (",".join(g), en[:60], str(t)[:60]))
                 rc = 1
             else:
-                d[en] = U._edge(en, t)
+                d[en] = U.edge(en, t)
                 ok += 1
         write(p, d)
         print("%s: %d added" % (c, ok))

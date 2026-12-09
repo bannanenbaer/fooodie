@@ -113,7 +113,7 @@ def owned(who):
             for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)]
 
 
-def _all():
+def planning_entries():
     """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
     _tables()
     rows = db.rows("SELECT who, kind, value FROM preferences")
@@ -142,7 +142,7 @@ def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
     res = {"allergy": set(), "dislike": set()}
     texts = _recipe_texts(recipe)
-    for who, kind, stem in (entries if entries is not None else _all()):
+    for who, kind, stem in (entries if entries is not None else planning_entries()):
         if any(stem in t for t in texts):
             res[kind].add(who)
     return res

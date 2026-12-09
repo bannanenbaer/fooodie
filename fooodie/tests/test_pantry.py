@@ -228,7 +228,7 @@ class BatchImport(unittest.TestCase):
         import server
         db.reconnect(":memory:")
         db.save_recipe({"title": "Schon da", "source": "https://x.de/a", "ingredients": ["1 Ei"], "steps": ["x"]})
-        with mock.patch("server.api._imports") as q:
+        with mock.patch("server.api.import_queue") as q:
             res = server.api.batch_import(["https://x.de/a", "https://x.de/b", "kein-link"], B)
         self.assertEqual((res["imports"], res["already_there"], len(res["error"])), (1, ["Schon da"], 1))
         jid = q.put.call_args[0][0]

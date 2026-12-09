@@ -600,9 +600,9 @@ def _ai_generate(code, question=None):
     good = {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
-        space = set().union(*[set(S._SPACE.findall(v)) for v in templates])
+        space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in templates])
         items = [x.strip() for x in (a.get("sentences") or {}).get(k) or [] if isinstance(x, str)]
-        items = [x for x in items if not S.check_sentence(x) and set(S._SPACE.findall(x)) <= space]
+        items = [x for x in items if not S.check_sentence(x) and set(S.PLACEHOLDER.findall(x)) <= space]
         if items:
             good[k] = items[:8]
     if len(good) < len(S.INTENTS) * 2 // 3:
@@ -616,7 +616,7 @@ def _ai_generate(code, question=None):
 def _rest_command_there():
     import ha
     try:
-        for d in ha._call("/services") or []:
+        for d in ha.call("/services") or []:
             if d.get("domain") == "rest_command":
                 return "fooodie_post" in (d.get("services") or {})
     except Exception:  # noqa: BLE001
@@ -636,7 +636,7 @@ def setup(on=True, ai=True):
     if not on:
         try:
             req = __import__("urllib.request").request.Request(ha.URL + "/config/automation/config/" + AUTOMATION,
-                                                                headers={"Authorization": "Bearer " + ha._token()}, method="DELETE")
+                                                                headers={"Authorization": "Bearer " + ha.token()}, method="DELETE")
             __import__("urllib.request").request.urlopen(req, timeout=30).read()
         except Exception:  # noqa: BLE001 – does not exist anyway
             pass
@@ -647,7 +647,7 @@ def setup(on=True, ai=True):
         ha.bridge.voice(triggers(codes))
         there = True
     else:
-        ha._call("/config/automation/config/" + AUTOMATION, automation(codes))
+        ha.call("/config/automation/config/" + AUTOMATION, automation(codes))
         there = _rest_command_there()
     _state.update(languages=codes, message=_("Voice assistant ready in: %s.") % ", ".join(c.upper() for c in codes) +
                   ("" if there is not False else " " + _("Missing in Home Assistant: rest_command.fooodie_post (see the README).")))

@@ -134,7 +134,7 @@ def demo_settings(d):
     entities = {"media_player": [["media_player.living_room_tv", "Living room TV"], ["media_player.kitchen_display", "Kitchen display"]],
                 "script": [["script.print_shopping_list", "Print shopping list"], ["script.tv_on", "Switch TV on"]],
                 "switch": [["switch.tv_power", "TV power"]], "remote": []}
-    with mock.patch.dict(settings._SOURCES, fake), \
+    with mock.patch.dict(settings.SOURCES, fake), \
             mock.patch.object(settings, "_entities", lambda ds: sorted((e for x in ds for e in entities.get(x, [])), key=lambda e: e[1])):
         s = settings.form()
     s["values"].update(voters=people, admins=list(d["admins"]), notify=["%s=mobile_app_%s" % (p, p.lower()) for p in people[:2]])

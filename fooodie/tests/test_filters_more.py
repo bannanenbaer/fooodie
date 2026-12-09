@@ -41,7 +41,7 @@ class Filters(unittest.TestCase):
 
     def test_background_loop(self):
         with mock.patch("time.sleep"), mock.patch.object(filters, "once", side_effect=RuntimeError()), \
-                mock.patch("traceback.print_exc"), mock.patch.object(filters._run, "wait", side_effect=SystemExit):
+                mock.patch("traceback.print_exc"), mock.patch.object(filters.wake, "wait", side_effect=SystemExit):
             self.assertRaises(SystemExit, filters.background)
         self.assertFalse(filters.works[0])
 

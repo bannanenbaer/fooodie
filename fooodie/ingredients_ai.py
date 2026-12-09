@@ -28,7 +28,7 @@ def _plain(line):
 
 
 def _target():
-    return ingredients._cat()
+    return ingredients.list_language()
 
 
 def _foreign(x):
@@ -40,7 +40,7 @@ def _foreign(x):
     target = _target()
     if target in (e.get("spr") or {}):
         return False
-    sp = ingredients._long(e)
+    sp = ingredients.entry_language(e)
     return sp != target and not (sp in ("de", "en") and target in ("de", "en"))
 
 

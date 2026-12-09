@@ -27,7 +27,7 @@ def _ha_language():
     if time.time() - _ha_language_cache["ts"] > 300:
         try:
             import ha
-            config = ha._call("/config", timeout=10) if ha.available() else {}
+            config = ha.call("/config", timeout=10) if ha.available() else {}
             _ha_language_cache["value"] = str((config or {}).get("language") or "").split("-")[0].lower()[:2]
         except Exception:  # noqa: BLE001
             _ha_language_cache["value"] = None

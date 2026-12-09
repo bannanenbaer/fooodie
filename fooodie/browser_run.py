@@ -28,7 +28,7 @@ def main():
         pass
     recipe_import.report = lambda p, t: print("##%d %s" % (p, t), file=sys.stderr, flush=True)
     try:
-        r = dict(recipe_import._page_load_direct(a["url"], a.get("steps"), a.get("still", False), a.get("only_page", False)))
+        r = dict(recipe_import.page_load_direct(a["url"], a.get("steps"), a.get("still", False), a.get("only_page", False)))
         if "image" in r:
             r["image"] = _b64(r["image"])
         if r.get("step_images"):

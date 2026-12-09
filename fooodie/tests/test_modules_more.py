@@ -60,13 +60,13 @@ class Ha(unittest.TestCase):
             return Answer(b"" if req.full_url.endswith("/empty") else {"ok": 1})
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", urlopen):
             self.assertTrue(ha.available())
-            self.assertEqual(ha._call("/x", {"a": 1}), {"ok": 1})
-            self.assertIsNone(ha._call("/empty"))
+            self.assertEqual(ha.call("/x", {"a": 1}), {"ok": 1})
+            self.assertIsNone(ha.call("/empty"))
             self.assertEqual(ha.call_service("todo", "get_items", answer=True), {"ok": 1})
             self.assertEqual(ha.state("todo.x"), {"ok": 1})
         self.assertTrue(seen[2].full_url.endswith("/services/todo/get_items?return_response"))
         self.assertEqual(seen[0].get_header("Authorization"), "Bearer t")
-        with mock.patch.object(ha, "_call", side_effect=RuntimeError()):
+        with mock.patch.object(ha, "call", side_effect=RuntimeError()):
             self.assertIsNone(ha.state("todo.x"))
 
     def test_shopping_list_new_and_tick_off(self):
@@ -271,7 +271,7 @@ class Net(unittest.TestCase):
 
 class Providers(unittest.TestCase):
     def test_old_fields_and_merge(self):
-        with mock.patch.dict(settings._values, {"ollama_url": "http://o", "gemini_key": "g", "claude_key": "c"}, clear=True):
+        with mock.patch.dict(settings.current, {"ollama_url": "http://o", "gemini_key": "g", "claude_key": "c"}, clear=True):
             self.assertEqual([a["kind"] for a in providers.items()], ["ollama", "gemini", "claude"])
             self.assertEqual(providers.for_browser()[1], {"id": "a2", "kind": "gemini", "model": "gemini-2.5-flash", "is_set": True})
         self.assertRaises(ValueError, providers.merge, "x", [])
@@ -294,7 +294,7 @@ class Providers(unittest.TestCase):
             if url.endswith("/api/generate"):
                 return {"response": '{"k": "ollama"}'}
             return {"choices": [{"message": {"content": 'Here: {"k": "openai"}'}}]}
-        with mock.patch.object(providers, "_post", post), mock.patch("ai._Lock"):
+        with mock.patch.object(providers, "_post", post), mock.patch("ai.BusyLock"):
             for kind, extra in (("ollama", {"url": "http://o"}), ("gemini", {"key": "g"}), ("claude", {"key": "c"}),
                                 ("openai", {"key": "k"}), ("compatible", {"url": "http://lm", "model": "m"})):
                 expected = "openai" if kind == "compatible" else kind
@@ -359,17 +359,17 @@ class Classify(unittest.TestCase):
         for _i in range(9):
             self.recipe("R%d" % _i, ["1 Ei"])
         with mock.patch("time.sleep"), mock.patch.object(classify, "ai_classify", side_effect=RuntimeError("down")), \
-                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+                mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
         with mock.patch("time.sleep"), mock.patch.object(classify, "rules_catch_up", side_effect=RuntimeError()), \
-                mock.patch.object(classify._run, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
+                mock.patch.object(classify.wake, "wait", side_effect=SystemExit), mock.patch("traceback.print_exc"):
             self.assertRaises(SystemExit, classify.background)
 
 
 class Reminders(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
-        p = mock.patch.dict(settings._values, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
+        p = mock.patch.dict(settings.current, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
                                                "vote_time": "18:00", "thaw_time": "18:00", "shopping_time": "18:00",
                                                "no_shopping_days": ["Sun"]})
         p.start()
@@ -435,13 +435,13 @@ class Mealie(unittest.TestCase):
         with mock.patch("ha.available", return_value=False):
             self.assertIsNone(mealie.ha_integration())
             self.assertRaises(ValueError, mealie.access, "", "")
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=RuntimeError()):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=RuntimeError()):
             self.assertIsNone(mealie.ha_integration())
         entries = [{"domain": "mealie", "state": "loaded", "entry_id": "e1"}]
         answers = {"get_recipes": {"recipes": {"items": [{"slug": "dal"}]}},
                    "get_recipe": {"recipe": {"name": "Dal", "recipe_id": "r1", "ingredients": [{"display": "1 Ei"}],
                                              "instructions": [{"text": "Kochen."}], "total_time_seconds": 1800}}}
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", return_value=entries), \
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", return_value=entries), \
                 mock.patch("ha.call_service", side_effect=lambda d, s, data, answer: {"service_response": answers[s]}):
             z = mealie.access("http://m/", "")
             self.assertEqual(z.items(), ["dal"])

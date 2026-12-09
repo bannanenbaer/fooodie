@@ -114,17 +114,17 @@ class Files(Tmp):
 
 class Data(unittest.TestCase):
     def test_text_of_odd_values(self):
-        self.assertEqual(recipe_import._text(None), "")
-        self.assertEqual(recipe_import._text(4), "4")
-        self.assertEqual(recipe_import._text(2.5), "2.5")
-        self.assertEqual(recipe_import._text({"name": "<b>Salz</b>"}), "Salz")
-        self.assertEqual(recipe_import._text({"text": "Pfeffer", "name": "x"}), "Pfeffer")
+        self.assertEqual(recipe_import.plain_text(None), "")
+        self.assertEqual(recipe_import.plain_text(4), "4")
+        self.assertEqual(recipe_import.plain_text(2.5), "2.5")
+        self.assertEqual(recipe_import.plain_text({"name": "<b>Salz</b>"}), "Salz")
+        self.assertEqual(recipe_import.plain_text({"text": "Pfeffer", "name": "x"}), "Pfeffer")
 
     def test_search_recipe_without_recipe(self):
-        self.assertIsNone(recipe_import._search_recipe([{"@type": "WebPage"}, "text", 3]))
-        self.assertIsNone(recipe_import._search_recipe("Recipe"))
+        self.assertIsNone(recipe_import.search_recipe([{"@type": "WebPage"}, "text", 3]))
+        self.assertIsNone(recipe_import.search_recipe("Recipe"))
         graph = {"@graph": [{"@type": "Person"}], "mainEntity": {"@type": ["Thing", "Recipe"], "name": "Dal"}}
-        self.assertEqual(recipe_import._search_recipe(graph)["name"], "Dal")
+        self.assertEqual(recipe_import.search_recipe(graph)["name"], "Dal")
 
     def test_image_url_of_a_number(self):
         self.assertIsNone(recipe_import._image_url(12))
@@ -222,7 +222,7 @@ class DirectBrowser(Tmp):
     def load(self, page, fetch):
         with fake_playwright(page), mock.patch("net.internal", return_value=False), \
                 mock.patch("os.name", "nt"), mock.patch("net.fetch", side_effect=fetch) as f:
-            return recipe_import._page_load_direct("https://www.example.org/dal"), f
+            return recipe_import.page_load_direct("https://www.example.org/dal"), f
 
     def test_page_without_recipe_steps_and_pictures(self):
         r, f = self.load(FakePage(), RuntimeError("no fetch expected"))
@@ -270,8 +270,8 @@ class PlainPage(Tmp):
 class PageLoad(Tmp):
     def test_without_separate_process_loads_directly(self):
         with mock.patch("runtime.integration", return_value=False), \
-                mock.patch.object(recipe_import, "_separated", return_value=False), \
-                mock.patch.object(recipe_import, "_page_load_direct", return_value={"ok": 1}) as direct:
+                mock.patch.object(recipe_import, "separated", return_value=False), \
+                mock.patch.object(recipe_import, "page_load_direct", return_value={"ok": 1}) as direct:
             self.assertEqual(recipe_import.page_load("u", ["s"], True, False), {"ok": 1})
         direct.assert_called_once_with("u", ["s"], True, False)
 
@@ -282,7 +282,7 @@ class PageLoad(Tmp):
         p.stdout = io.StringIO(json.dumps({"ok": {"recipe": None, "step_images": []}}))
         p.stderr = iter(())
         with mock.patch("subprocess.Popen", return_value=p), mock.patch("runtime.integration", return_value=False), \
-                mock.patch.object(recipe_import, "_separated", return_value=True), \
+                mock.patch.object(recipe_import, "separated", return_value=True), \
                 mock.patch("i18n.language", side_effect=RuntimeError("no language")):
             r = recipe_import.page_load("https://www.example.org/dal")
         self.assertEqual(r, {"recipe": None, "step_images": []})

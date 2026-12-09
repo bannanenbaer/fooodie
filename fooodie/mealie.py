@@ -54,7 +54,7 @@ class _Rest:
         return {"name": r.get("name"), "id": r.get("id"), "source": r.get("orgURL") or r.get("org_url"),
                 "ingredients": [_ingredient(z) for z in r.get("recipeIngredient") or []],
                 "steps": [(s.get("text") or "").strip() for s in r.get("recipeInstructions") or []],
-                "servings": r.get("recipeServings") or recipe_import._servings(r.get("recipeYield")),
+                "servings": r.get("recipeServings") or recipe_import.servings_of(r.get("recipeYield")),
                 "minutes": _minutes(r.get("totalTime"))}
 
     def image(self, rid):
@@ -77,7 +77,7 @@ class _HA:
         return {"name": r.get("name"), "id": r.get("recipe_id") or r.get("id"), "source": r.get("original_url"),
                 "ingredients": [_ingredient(z) for z in r.get("ingredients") or []],
                 "steps": [(s.get("text") or "").strip() for s in r.get("instructions") or []],
-                "servings": r.get("recipe_servings") or recipe_import._servings(r.get("recipe_yield")),
+                "servings": r.get("recipe_servings") or recipe_import.servings_of(r.get("recipe_yield")),
                 "minutes": round(r["total_time_seconds"] / 60) if r.get("total_time_seconds") else _minutes(r.get("total_time"))}
 
     def image(self, rid):
@@ -103,7 +103,7 @@ def _minutes(x):
     """Mealie stores times as free text ('1 hour 30 minutes', '45 min', 'PT45M')."""
     if not x:
         return None
-    m = recipe_import._minutes(x) if str(x).startswith("P") else None
+    m = recipe_import.minutes_of(x) if str(x).startswith("P") else None
     if m:
         return m
     s = str(x).lower()[:80]
@@ -118,7 +118,7 @@ def ha_integration():
     if not ha.available():
         return None
     try:
-        for e in ha._call("/config/config_entries/entry") or []:
+        for e in ha.call("/config/config_entries/entry") or []:
             if e.get("domain") == "mealie" and e.get("state") == "loaded":
                 return e["entry_id"]
     except Exception:  # noqa: BLE001

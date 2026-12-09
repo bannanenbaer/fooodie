@@ -34,11 +34,11 @@ _EARLY = re.compile(r"(haferbrei|porridge|müsli|frühstück|french.toast|overni
 _EXPENSIVE = re.compile(r"(rinderfilet|filetspitzen|roastbeef|entrec|steak|rinderbraten|ochsen|kalb|lamm|hirsch|reh|"
                     r"wild|ente|gans|garnele|scampi|shrimp|jakobsmuschel|hummer|trüffel|pfifferling|steinpilz|"
                     r"portwein|rouladen|sauerbraten|saltimbocca|parmaschinken|serrano|pinienkern)", re.I)
-_MEAT = re.compile(r"(fleisch|hack|hähnchen|huhn|hühner|pute|schwein|rind|speck|schinken|wurst|würst|"
+MEAT = re.compile(r"(fleisch|hack|hähnchen|huhn|hühner|pute|schwein|rind|speck|schinken|wurst|würst|"
                       r"lachs|fisch|thunfisch|kassler|gyros|chicken|beef|pork)", re.I)
 _SWEET_MAIN = re.compile(r"(pfannkuchen|eierkuchen|milchreis|kaiserschmarrn|grießbrei|germknödel)", re.I)
 _SAVOURY_MAIN = re.compile(r"(burger|sandwich|wrap|currywurst|nugget|fried chicken|schnitzel|hot.?dog|döner|gyros)", re.I)
-_run = threading.Event()
+wake = threading.Event()
 
 
 def plausible(kind, r):
@@ -47,9 +47,9 @@ def plausible(kind, r):
     rule = estimate(r)["kind"]
     if _SWEET_MAIN.search(title) and rule == "main":
         return "main"                                   # sweet main dishes are main dishes
-    if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and _MEAT.search(title + " " + ingr):
+    if kind in ("sweet", "snack", "side", "breakfast") and _SAVOURY_MAIN.search(title) and rule == "main"             and MEAT.search(title + " " + ingr):
         return "main"                                   # burger, sandwich, nuggets … with meat: main dish
-    if kind == "sweet" and rule != "sweet" and (_MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
+    if kind == "sweet" and rule != "sweet" and (MEAT.search(title + " " + ingr) or "zucker" not in ingr.lower()):
         return rule                                     # “dessert” with meat or without sugar: no
     return kind
 
@@ -64,9 +64,9 @@ def estimate(r):
         kind = "breakfast"
     elif _SNACK.search(title):
         kind = "snack"
-    elif _SWEET.search(title) and not re.search(_NONE_SWEET, title, re.I) and not _MEAT.search(title):
+    elif _SWEET.search(title) and not re.search(_NONE_SWEET, title, re.I) and not MEAT.search(title):
         kind = "sweet"
-    elif _SIDE.search(title) and not _MEAT.search(title):
+    elif _SIDE.search(title) and not MEAT.search(title):
         kind = "side"
     else:
         kind = "main"
@@ -79,7 +79,7 @@ def estimate(r):
         effort = "medium"
     if _EXPENSIVE.search(title + " " + ingr):
         cost = "expensive"
-    elif not _MEAT.search(title + " " + ingr):
+    elif not MEAT.search(title + " " + ingr):
         cost = "cheap"
     else:
         cost = "medium"
@@ -169,7 +169,7 @@ def ai_classify(rids):
 
 
 def trigger():
-    _run.set()
+    wake.set()
 
 
 def once(pause=5):
@@ -196,5 +196,5 @@ def background():
             once()
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-        _run.wait(6 * 3600)
-        _run.clear()
+        wake.wait(6 * 3600)
+        wake.clear()

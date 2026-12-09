@@ -24,8 +24,8 @@ KINDS = {   # art: (name, needs url, needs key, default model, default url)
 def items():
     """Stored providers (with keys – for the server only)."""
     import settings
-    if "ai_providers" in settings._values:           # saved once (even empty): the list applies
-        raw = settings._values.get("ai_providers") or []
+    if "ai_providers" in settings.current:           # saved once (even empty): the list applies
+        raw = settings.current.get("ai_providers") or []
     else:
         raw = _off_old_fields()
     return [a for a in raw if isinstance(a, dict) and a.get("kind") in KINDS]
@@ -34,7 +34,7 @@ def items():
 def _off_old_fields():
     """Up to 0.6: single fields (Ollama address, Gemini and Claude keys) -> list."""
     import settings
-    w = settings._values
+    w = settings.current
     res = []
     if w.get("ollama_url"):
         res.append({"id": "a1", "kind": "ollama", "url": w["ollama_url"], "model": w.get("ollama_model") or "gemma3:4b"})
@@ -103,7 +103,7 @@ def question(a, prompt, images=None, timeout=300):
         data = {"model": model, "prompt": prompt, "format": "json", "stream": False, "options": {"temperature": 0.1, "num_ctx": 8192}}
         if images:
             data["images"] = images
-        with ai._Lock():
+        with ai.BusyLock():
             r = _post(a["url"] + "/api/generate", data, timeout=timeout)
         return _json_off(r.get("response"))
     if kind == "gemini":

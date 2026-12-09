@@ -21,7 +21,7 @@ def off(answer):
     def search(ean):
         fetches.append(ean)
         name = answer.get(ean, "")
-        return {"ean": ean, "name": name, "brand": "", "ingredient": pantry._ingredient_by(name) if name else "",
+        return {"ean": ean, "name": name, "brand": "", "ingredient": pantry.ingredient_by(name) if name else "",
                 "amount": 1, "unit": "stk", "shelf_life_days": None}
     return search, fetches
 
@@ -63,7 +63,7 @@ class Scanner(unittest.TestCase):
 
     def test_invalid_code(self):
         with self.assertRaises(ValueError):
-            scanner._code("12345")
+            scanner.valid_code("12345")
 
     def test_duplicate_scan_counts_once(self):
         self.assertFalse(scanner.duplicate(MILK, 1000.0))

@@ -159,7 +159,7 @@ class Ha(unittest.TestCase):
         answer = mock.MagicMock()
         answer.__enter__.return_value.read.return_value = json.dumps(
             {"data": {"interfaces": [{"ipv4": {"address": ["192.168.1.5/24"]}}, {"ipv4": None}]}}).encode()
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._token", return_value="tok"), \
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.token", return_value="tok"), \
                 mock.patch("urllib.request.urlopen", return_value=answer) as urlopen:
             self.assertEqual(ha.host_addresses(), ["192.168.1.5/24"])
         req = urlopen.call_args[0][0]
@@ -187,7 +187,7 @@ class Ha(unittest.TestCase):
         remember.assert_called_once_with({"Milch": "für Kuchen"})
 
     def items(self, *entries):
-        return mock.patch("ha._external_items", return_value=list(entries))
+        return mock.patch("ha.external_items", return_value=list(entries))
 
     def test_rename_ticks_off_the_entry_without_store(self):
         with self.items({"name": "Brot"}, {"name": "Milch", "quantity": "1 l"}), mock.patch("ha.call_service") as cs:
@@ -293,7 +293,7 @@ class _ScriptedWs:
 class VoiceRuns(unittest.TestCase):
     def setUp(self):
         for p in (mock.patch.dict(ha_users._used_runs, clear=True), mock.patch("ha.available", return_value=True),
-                  mock.patch("ha._token", return_value="supervisor-token")):
+                  mock.patch("ha.token", return_value="supervisor-token")):
             p.start()
             self.addCleanup(p.stop)
 

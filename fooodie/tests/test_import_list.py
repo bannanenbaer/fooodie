@@ -25,7 +25,7 @@ class ImportList(unittest.TestCase):
         db.run("INSERT INTO recipes (title, source, status) VALUES (?,?,?)", "Pfeffer", "https://x.de/r", "ok")
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
-        server.api._imports.put = lambda j: None
+        server.api.import_queue.put = lambda j: None
         h._safe_who = "Alex Example"
         r = h._api("POST", "/import", {}, {"url": "https://x.de/r", "who": "Alex Example"})
         self.assertEqual(r["already_there"]["title"], "Pfeffer")

@@ -85,7 +85,7 @@ def signals():
     import plan
     _table()
     res = []
-    today = plan._iso(plan.today())
+    today = plan.iso(plan.today())
     W = plan.voters()
     half = len(W) / 2
     for r in db.rows("SELECT DISTINCT date FROM suggestions ORDER BY date"):
@@ -118,7 +118,7 @@ def _day_signals(t, today, half):
     if not ai_away:
         return res
     # Another dish pushed AI suggestions aside (vote, change, fix, “AI: something else”)
-    reason = plan._wish_text(t["date"])
+    reason = plan.wish_text(t["date"])
     for v in ai_away:
         if v["id"] not in rejected:
             res.append({"ts": g["ts"] or 0, "recipe_id": v["recipe_id"], "kind": "replaced", "weight": WEIGHT["replaced"],
@@ -136,11 +136,11 @@ def backup_before_delete(date, who):
     _table()
     t = plan.day(date)
     now = time.time()
-    for s in _day_signals(t, plan._iso(plan.today()), len(plan.voters()) / 2):
+    for s in _day_signals(t, plan.iso(plan.today()), len(plan.voters()) / 2):
         if s["kind"] in ("rejected", "rejected_manual", "replaced", "reason", "chosen"):
             db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who, reason) VALUES (?,?,?,?,?,?)",
                   s["ts"] or now, date, s["recipe_id"], s["kind"], who, s.get("reason"))
-    if date < plan._iso(plan.today()):
+    if date < plan.iso(plan.today()):
         return          # cleaning up old days is no rejection
     half = len(plan.voters()) / 2
     for v in t["suggestions"]:
@@ -160,7 +160,7 @@ def backup_suggestion(v, who):
     now = time.time()
     if len(x["against"]) > len(plan.voters()) / 2:
         kind = "rejected" if x["source"] == "ai" else "rejected_manual"
-    elif x["source"] == "ai" and v["date"] >= plan._iso(plan.today()):
+    elif x["source"] == "ai" and v["date"] >= plan.iso(plan.today()):
         kind = "removed"
     else:
         return

@@ -135,7 +135,7 @@ class Base(unittest.TestCase):
     def load(self, page, **kw):
         patch, browser, calls = fake_playwright(page, kw.pop("launch_error", False))
         with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
-            r = recipe_import._page_load_direct("https://www.example.org/dal", **kw)
+            r = recipe_import.page_load_direct("https://www.example.org/dal", **kw)
         self.assertTrue(browser.closed)
         return r, browser, calls
 
@@ -164,7 +164,7 @@ class DirectBrowser(Base):
         self.assertRaises(RuntimeError, self.load, FakePage(goto_errors=[RuntimeError("other")]))
         patch, _b, _c = fake_playwright(FakePage())
         with patch:
-            self.assertRaises(RuntimeError, recipe_import._page_load_direct, "http://192.168.1.2/x")
+            self.assertRaises(RuntimeError, recipe_import.page_load_direct, "http://192.168.1.2/x")
 
     def test_without_root_uses_the_sandbox(self):
         with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=1000):
@@ -272,7 +272,7 @@ class SeparateProcess(Base):
 
     def separated(self, stdout, stderr=(), hang=False, **kw):
         patch, p = self.popen(stdout, stderr, hang)
-        with patch, mock.patch.object(recipe_import, "_separated", return_value=True), \
+        with patch, mock.patch.object(recipe_import, "separated", return_value=True), \
                 mock.patch.object(recipe_import, "report") as rep:
             return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
 
@@ -292,21 +292,21 @@ class SeparateProcess(Base):
         self.assertRaises(RuntimeError, self.separated, "", hang=True)
 
     def test_separated_only_as_root_with_pwuser(self):
-        self.assertFalse(recipe_import._separated() and os.name != "posix")
+        self.assertFalse(recipe_import.separated() and os.name != "posix")
         with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=0), \
                 mock.patch.dict(os.environ, {"FOOODIE_BROWSER_DIRECT": ""}):
             pwd = types.ModuleType("pwd")
             pwd.getpwnam = lambda n: object()
             with mock.patch.dict(sys.modules, {"pwd": pwd}):
-                self.assertTrue(recipe_import._separated())
+                self.assertTrue(recipe_import.separated())
             pwd.getpwnam = mock.Mock(side_effect=KeyError())
             with mock.patch.dict(sys.modules, {"pwd": pwd}):
-                self.assertFalse(recipe_import._separated())
+                self.assertFalse(recipe_import.separated())
 
     def test_browser_run_script(self):
         def run(stdin, result=None, error=None):
             out = io.StringIO()
-            load = mock.patch.object(recipe_import, "_page_load_direct", return_value=result, side_effect=error)
+            load = mock.patch.object(recipe_import, "page_load_direct", return_value=result, side_effect=error)
             with load, mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
                 runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
             return json.loads(out.getvalue())

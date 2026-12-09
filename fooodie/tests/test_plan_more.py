@@ -76,7 +76,7 @@ class Errors(Base):
 
 class Decision(Base):
     def test_everyone_must_agree(self):
-        with mock.patch.dict(settings._values, {"decision": "all", "draw_days_before": 1}):
+        with mock.patch.dict(settings.current, {"decision": "all", "draw_days_before": 1}):
             v = plan.suggest(day_in(5), self.dal, A)
             plan.suggest(day_in(5), self.curry, B)
             self.assertEqual(plan.day(day_in(5))["status"], "pending")
@@ -116,13 +116,13 @@ class AiPlan(Base):
         db.run("DELETE FROM recipes")
         self.assertRaises(plan.Error, plan.ai_plan, A, days=1)
         db.save_recipe({"title": "Kuchen", "ingredients": ["200 g Mehl", "100 g Zucker"], "steps": ["Backen."]})
-        with mock.patch.dict(settings._values, {"only_main_dishes": True}):
+        with mock.patch.dict(settings.current, {"only_main_dishes": True}):
             self.assertRaises(plan.Error, plan.ai_plan, A, days=1, do_search=False)
 
     def test_web_search_when_nothing_fits(self):
         with mock.patch.object(plan, "SEARCH", return_value=[day_in(0)]) as search, \
-                mock.patch.dict(settings._values, {"search_recipes": True, "repeat_after_days": 300}), \
-                mock.patch("preferences._all", side_effect=RuntimeError()), mock.patch("pantry.soon_expiring", side_effect=RuntimeError()), \
+                mock.patch.dict(settings.current, {"search_recipes": True, "repeat_after_days": 300}), \
+                mock.patch("preferences.planning_entries", side_effect=RuntimeError()), mock.patch("pantry.soon_expiring", side_effect=RuntimeError()), \
                 mock.patch("learning.learned", side_effect=RuntimeError()), mock.patch("traceback.print_exc"):
             db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES (?,?,?,?)", day_in(-3), self.dal, A, 1.0)
             db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES (?,?,?,?)", day_in(-2), self.curry, A, 1.0)
@@ -131,11 +131,11 @@ class AiPlan(Base):
 
     def test_overview_marks_running_search(self):
         import recipe_search
-        with mock.patch.dict(recipe_search.running, {day_in(0): 1.0}), mock.patch("preferences._all", side_effect=RuntimeError()):
+        with mock.patch.dict(recipe_search.running, {day_in(0): 1.0}), mock.patch("preferences.planning_entries", side_effect=RuntimeError()):
             o = plan.overview(days=1, who=A)
         self.assertTrue(o["days"][0]["searches"])
         v = plan.suggest(day_in(0), self.dal, A)
-        with mock.patch("preferences._all", return_value=[{"who": B, "kind": "allergy", "value": "linsen"}]), \
+        with mock.patch("preferences.planning_entries", return_value=[{"who": B, "kind": "allergy", "value": "linsen"}]), \
                 mock.patch("preferences.hits", return_value={"allergy": [B]}):
             o = plan.overview(days=1, who=A)
         self.assertTrue(o["days"][0]["suggestions"][0]["fits_not"])

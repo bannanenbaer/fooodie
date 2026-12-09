@@ -150,10 +150,10 @@ class Sentences(unittest.TestCase):
         for c, d in S.SENTENCES.items():
             self.assertEqual(set(d), set(S.INTENTS), c)
             for k, items in d.items():
-                space = set().union(*[set(S._SPACE.findall(v)) for v in S.SENTENCES["en"][k]])
+                space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in S.SENTENCES["en"][k]])
                 for x in items:
                     self.assertEqual(S.check_sentence(x), [], (c, x))
-                    self.assertLessEqual(set(S._SPACE.findall(x)), space, (c, x))
+                    self.assertLessEqual(set(S.PLACEHOLDER.findall(x)), space, (c, x))
             self.assertTrue(S.check_days(S.DAYS[c]), c)
 
     def test_check_findet_error(self):

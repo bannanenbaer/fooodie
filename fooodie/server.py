@@ -86,7 +86,7 @@ def _ha_names():
     if time.time() - _ha_names_cache["ts"] > 600:
         _ha_names_cache["ts"] = time.time()
         try:
-            c = (ha._call("/config", timeout=10) or {}) if ha.available() else {}
+            c = (ha.call("/config", timeout=10) or {}) if ha.available() else {}
             urls = [urllib.parse.urlparse(c.get(k) or "") for k in ("internal_url", "external_url")]
             _ha_names_cache["names"] = tuple(u.hostname or "" for u in urls)
             _ha_names_cache["origins"] = tuple("%s://%s" % (u.scheme, u.netloc.lower()) for u in urls
@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api(self, method, p, q, d):
         """Route one request (path without /api) for the person of this request."""
-        return api._route(self._caller(), method, p, q, d, own=self._own)
+        return api.route(self._caller(), method, p, q, d, own=self._own)
 
     def _device(self, c, d):
         """Sidebar: HA says via Ingress who it is. Dashboard card: it sends a one-time nonce through rest_command;
@@ -481,7 +481,7 @@ def main():
     # interrupted in the middle of an import (e.g. crash on a huge picture): do not try again
     db.run("UPDATE imports SET status='error', error='Interrupted (app restarted)' WHERE status='running'")
     for j in db.rows("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
-        api._imports.put(j["id"])            # continue after a restart
+        api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     expire_device_keys()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
@@ -489,8 +489,8 @@ def main():
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
     threading.Thread(target=nas_care, daemon=True).start()
     if ha.available():
-        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api._open_shopping_list), daemon=True).start()
-    threading.Thread(target=api._import_worker, daemon=True).start()
+        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list), daemon=True).start()
+    threading.Thread(target=api.import_worker, daemon=True).start()
     ha_users.start_watching()          # device confirmation of dashboard cards (call_service events)
     if ha.available() and settings.value("voice_assistant") == "on":
         threading.Thread(target=_assist_refresh, daemon=True).start()
@@ -499,7 +499,7 @@ def main():
     threading.Thread(target=classify.background, daemon=True).start()
     threading.Thread(target=filters.background, daemon=True).start()
     recipe_search.import_recipe = lambda url, who: api.import_trigger(url, who, auto=True)
-    recipe_search.report = api._search_report
+    recipe_search.report = api.search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
     Server(("0.0.0.0", PORT), Handler).serve_forever()  # inside the app container: Supervisor/HA reach it on the internal network

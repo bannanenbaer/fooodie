@@ -108,7 +108,7 @@ class ShoppingAndScanner(Base):
 
     def scan(self, pantry, available=True):
         info = {"text": "Milch", "ingredient": "milch", "known": True}
-        with mock.patch("scanner._code", return_value="4000000000001"), mock.patch("scanner.duplicate", return_value=False), \
+        with mock.patch("scanner.valid_code", return_value="4000000000001"), mock.patch("scanner.duplicate", return_value=False), \
                 mock.patch("scanner.detect", return_value=dict(info)), mock.patch("scanner.off_pantry", return_value=pantry), \
                 mock.patch("ha.available", return_value=available), mock.patch("ha.add_shopping_item") as add, \
                 mock.patch("builtins.print"):
@@ -125,7 +125,7 @@ class ShoppingAndScanner(Base):
 
     def test_barcode_name_without_ha(self):
         with mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
-                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "_open_shopping_list") as osl:
+                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "open_shopping_list") as osl:
             self.assertEqual(api.barcode_name("4000000000001", "Milch"), {"ok": True, "text": "Milch", "unknown": []})
         osl.assert_not_called()
 
@@ -133,7 +133,7 @@ class ShoppingAndScanner(Base):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), mock.patch("ha.available", return_value=True), \
                 mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
                 mock.patch("scanner.unknown", return_value=[]), \
-                mock.patch.object(api, "_open_shopping_list", return_value=["4000000000001", "Brot"]), \
+                mock.patch.object(api, "open_shopping_list", return_value=["4000000000001", "Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             api.barcode_name("4000000000001", "Milch")
         rename.assert_called_once_with(ha.EINKAUFSLISTE, "4000000000001", "Milch")
@@ -142,7 +142,7 @@ class ShoppingAndScanner(Base):
     def test_barcode_name_not_on_the_list(self):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.available", return_value=True), \
                 mock.patch("scanner.set_name", return_value={"old": "4000000000001", "new": "Milch"}), \
-                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "_open_shopping_list", return_value=["Brot"]), \
+                mock.patch("scanner.unknown", return_value=[]), mock.patch.object(api, "open_shopping_list", return_value=["Brot"]), \
                 mock.patch("ha.shopping_rename") as rename, mock.patch("ha.shopping_list_new") as new:
             self.assertEqual(api.barcode_name("4000000000001", "Milch")["text"], "Milch")
         rename.assert_not_called()
@@ -151,29 +151,29 @@ class ShoppingAndScanner(Base):
     def test_open_shopping_list_of_the_own_integration(self):
         items = [{"n": "Milch"}, {"n": ""}, {"n": "Brot"}]
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ha.EINKAUFSLISTE}), \
-                mock.patch("ha._external_items", return_value=items), mock.patch("ha._external_label", side_effect=lambda x: x["n"]):
-            self.assertEqual(api._open_shopping_list(), ["Milch", "Brot"])
+                mock.patch("ha.external_items", return_value=items), mock.patch("ha.external_label", side_effect=lambda x: x["n"]):
+            self.assertEqual(api.open_shopping_list(), ["Milch", "Brot"])
 
 
 # ---------------------------------------------------------------- api.py: TV round, notifications, caches
 class RoundAndNotify(Base):
     def test_round_send_without_ha_only_counts(self):
         before = api._round["state"]
-        with mock.patch("ha._call") as call:
+        with mock.patch("ha.call") as call:
             api.round_send()
         self.assertEqual(api._round["state"], before + 1)
         call.assert_not_called()
 
     def test_round_start_without_tv_switch_and_end_without_cast(self):
         with mock.patch.dict(os.environ, {"FOOODIE_TV_CAST": "media_player.tv"}), mock.patch("ha.available", return_value=True), \
-                mock.patch("ha._call"), mock.patch("ha.call_service") as cs, mock.patch("time.sleep") as sl:
+                mock.patch("ha.call"), mock.patch("ha.call_service") as cs, mock.patch("time.sleep") as sl:
             res = api.round_start(A, days=3)
         self.assertTrue(res["active"])
         self.assertEqual(res["days"], 3)
         sl.assert_not_called()
         self.assertEqual(cs.call_count, 1)
         self.assertEqual(cs.call_args[0][:2], ("cast", "show_lovelace_view"))
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call"), mock.patch("ha.call_service") as cs:
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call"), mock.patch("ha.call_service") as cs:
             res = api.round_end(A)
         self.assertFalse(res["active"])
         cs.assert_not_called()
@@ -191,7 +191,7 @@ class RoundAndNotify(Base):
         self.assertEqual(res["notified"], [])
 
     def test_ha_language_from_cache(self):
-        with mock.patch.dict(api._ha_language_cache, {"ts": time.time(), "value": "fr"}), mock.patch("ha._call") as call:
+        with mock.patch.dict(api._ha_language_cache, {"ts": time.time(), "value": "fr"}), mock.patch("ha.call") as call:
             self.assertEqual(api._ha_language(), "fr")
         call.assert_not_called()
 
@@ -276,7 +276,7 @@ class Jobs(Base):
     def test_import_next_skips_vanished_jobs(self):
         q = queue.Queue()
         q.put(424242)
-        with mock.patch.object(api, "_imports", q):
+        with mock.patch.object(api, "import_queue", q):
             self.assertFalse(api.import_next())
         self.assertTrue(q.empty())
 
@@ -470,7 +470,7 @@ class ServerJobs(Base):
         with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=available), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
-                mock.patch("ai.own_lock_cleanup"), mock.patch("ha_users.start_watching"), mock.patch.object(api, "_imports"), \
+                mock.patch("ai.own_lock_cleanup"), mock.patch("ha_users.start_watching"), mock.patch.object(api, "import_queue"), \
                 mock.patch("os.name", "posix"), mock.patch("os.geteuid", return_value=0, create=True), \
                 mock.patch("os.path.isdir", return_value=True), \
                 mock.patch("os.chmod", side_effect=OSError() if chmod_error else None) as chmod, mock.patch("builtins.print"):
@@ -482,7 +482,7 @@ class ServerJobs(Base):
 
     def test_main_as_root_without_ha(self):
         started = self.run_main(available=False, chmod_error=True)
-        self.assertIn(api._import_worker, started)
+        self.assertIn(api.import_worker, started)
         self.assertNotIn(server._assist_refresh, started)
         self.assertEqual(len(started), 7)            # no reminders, no voice assistant refresh
 

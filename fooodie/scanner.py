@@ -28,7 +28,7 @@ _last_used = {}
 _lock = threading.Lock()
 
 
-def _code(code):
+def valid_code(code):
     c = re.sub(r"\D", "", str(code or ""))
     if len(c) not in (8, 12, 13, 14):
         raise ValueError(_('Not a valid barcode: %s') % code)
@@ -50,7 +50,7 @@ def duplicate(code, now=None):
 
 def detect(code, look_up=None):
     """-> {ean, name, brand, ingredient, text, known}  (text = what goes on the shopping list)"""
-    ean = _code(code)
+    ean = valid_code(code)
     p = db.one("SELECT * FROM products WHERE ean=?", ean)
     if not p or not (p.get("name") or p.get("ingredient")):
         try:
@@ -63,7 +63,7 @@ def detect(code, look_up=None):
               p.get("unit") or "stk", p.get("shelf_life_days"), time.time())
     name, ingredient = (p.get("name") or "").strip(), (p.get("ingredient") or "").strip().lower()
     if ingredient and ingredients.entry(ingredient):
-        text = ingredients._display(ingredient, ingredient)
+        text = ingredients.display(ingredient, ingredient)
     elif name:
         text = name
     elif ingredient:
@@ -106,10 +106,10 @@ def unknown():
 
 def set_name(ean, name):
     """Name an unknown code later. -> {old, new} (texts on the shopping list to replace)"""
-    ean, name = _code(ean), str(name or "").strip()[:80]
+    ean, name = valid_code(ean), str(name or "").strip()[:80]
     if len(name) < 2:
         raise ValueError("Bitte einen Namen angeben.")
-    ingredient = pantry._ingredient_by(name)
+    ingredient = pantry.ingredient_by(name)
     if db.one("SELECT 1 FROM products WHERE ean=?", ean):
         db.run("UPDATE products SET name=?, ingredient=?, ts=? WHERE ean=?", name, ingredient, time.time(), ean)
     else:

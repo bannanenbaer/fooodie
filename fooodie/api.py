@@ -130,7 +130,7 @@ def handle(c, method, path, q, d, own=None):
             if not os.path.exists(p):
                 return 404, {"error": _('no picture')}
             return 200, ("image", p)
-        res = _route(c, method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, d or {}, own)
+        res = route(c, method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, d or {}, own)
         if res is None:
             return 404, {"error": _('Does not exist: %s') % path}
         if method == "POST" and _round["active"] and not path.endswith("/round"):
@@ -160,7 +160,7 @@ def _uploads_size():
             except OSError:
                 pass
     return n
-_imports = queue.Queue()
+import_queue = queue.Queue()
 _import_language = {}           # import job id -> language of the request that started it
 _state = {}       # import job -> (percent, text) while it runs
 
@@ -237,7 +237,7 @@ def min_check():
 def barcode_scan(code, source=""):
     """Empty package scanned: onto the shopping list, one package out of the pantry. -> result with “message”."""
     try:
-        ean = scanner._code(code)
+        ean = scanner.valid_code(code)
     except ValueError as e:
         raise plan.Error(str(e)) from e
     if scanner.duplicate(ean):
@@ -248,7 +248,7 @@ def barcode_scan(code, source=""):
     if ha.available():
         if _items():
             entity = _items()
-            if scanner.already_on_it(_open_shopping_list(), info["text"]):
+            if scanner.already_on_it(open_shopping_list(), info["text"]):
                 info["already_on_it"] = True
             else:
                 # Add it right away (instant feedback on the tablet); sorting it into its shop section
@@ -284,9 +284,9 @@ def barcode_name(ean, name):
     if ha.available():
         try:
             entity = _items()
-            if t["old"] in _open_shopping_list() and entity == ha.EINKAUFSLISTE:
+            if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
                 ha.shopping_rename(entity, t["old"], t["new"])
-            elif t["old"] in _open_shopping_list():
+            elif t["old"] in open_shopping_list():
                 ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
                                                             or [o for o in pending if o != t["old"]]})
         except Exception:  # noqa: BLE001 – the name is remembered anyway
@@ -306,7 +306,7 @@ def round_send():
     if not ha.available():
         return
     try:
-        ha._call("/states/" + ROUND_SENSOR, {"state": "active" if _round["active"] else "off",
+        ha.call("/states/" + ROUND_SENSOR, {"state": "active" if _round["active"] else "off",
                                             "attributes": dict(_round, friendly_name="Fooodie Planungsrunde",
                                                                icon="mdi:television-play")})
     except Exception:  # noqa: BLE001 – then the TV just shows nothing new
@@ -434,7 +434,7 @@ def import_trigger(url, who, auto=False, text=None, files=None):
     jid = db.run("INSERT INTO imports (url, who, status, ts, auto, text) VALUES (?,?,?,?,?,?)",
                 url, who, "waiting", time.time(), 1 if auto else 0, text)
     _import_language[jid] = i18n.language()     # the worker thread shows the progress in the language of the request
-    _imports.put(jid)
+    import_queue.put(jid)
     return jid
 
 
@@ -490,7 +490,7 @@ def _batch_report(sid):
         traceback.print_exc()
 
 
-def _search_report(title, text):
+def search_report(title, text):
     if not ha.available():
         return
     try:
@@ -557,7 +557,7 @@ def _ha_language():
     """Language of Home Assistant (Settings → System → General)."""
     if time.time() - _ha_language_cache["ts"] > 300:
         try:
-            _ha_language_cache["value"] = (ha._call("/config", timeout=10) or {}).get("language") if ha.available() else None
+            _ha_language_cache["value"] = (ha.call("/config", timeout=10) or {}).get("language") if ha.available() else None
         except Exception:  # noqa: BLE001
             _ha_language_cache["value"] = None
         _ha_language_cache["ts"] = time.time()
@@ -650,12 +650,12 @@ def _pdf_name(title):
     return name + ".pdf"
 
 
-def _open_shopping_list():
+def open_shopping_list():
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
         return []
     if entity == ha.EINKAUFSLISTE:
-        return [ha._external_label(item) for item in ha._external_items() if ha._external_label(item)]
+        return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
 
@@ -754,7 +754,7 @@ def _small_step_images_new():
 
 
 def _imports_busy():
-    return not _imports.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('waiting','running')")
+    return not import_queue.empty() or db.one("SELECT 1 FROM imports WHERE status IN ('waiting','running')")
 
 
 def step_images_once(wait=True):
@@ -854,12 +854,12 @@ def _uploads_cleanup():
         traceback.print_exc()
 
 
-def _import_worker():
+def import_worker():
     """App thread: imports one after the other (queue from import_trigger, plus jobs only in the database)."""
     while True:
         _uploads_cleanup()
         try:
-            jid = _imports.get(timeout=30)
+            jid = import_queue.get(timeout=30)
         except queue.Empty:      # jobs that are only in the database
             j = db.one("SELECT id FROM imports WHERE status='waiting' ORDER BY id")
             if not j:
@@ -873,7 +873,7 @@ def import_next():
     _uploads_cleanup()
     while True:
         try:
-            jid = _imports.get_nowait()
+            jid = import_queue.get_nowait()
         except queue.Empty:
             j = db.one("SELECT id FROM imports WHERE status='waiting' ORDER BY id")
             if not j:
@@ -1017,7 +1017,7 @@ def assist_answer(d, speaker=None):
     return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker)
 
 
-def _route(c, method, p, q, d, own=None):
+def route(c, method, p, q, d, own=None):
     safe = c.safe_who
     named = d.get("who") or q.get("who")
     who = safe or named
@@ -1227,7 +1227,7 @@ def _route(c, method, p, q, d, own=None):
         plan.check_admin(c.sidebar_who or "")
         today = dt.date.today()
         return {"pending": reminders.open_poll(), "thaw": reminders.thaw(today + dt.timedelta(days=1)),
-                "shopping": reminders.missing_shopping(today, _open_shopping_list() if ha.available() else []),
+                "shopping": reminders.missing_shopping(today, open_shopping_list() if ha.available() else []),
                 "days": [x.isoformat() for x in reminders.to_to_check_days(today)]}
     if p == "/db":
         plan.check_admin(c.safe_who or "")
@@ -1510,7 +1510,7 @@ def _route(c, method, p, q, d, own=None):
         if script and not (runtime.get("FOOODIE_PRINTER") or "").strip() and not d.get("printer"):
             ha.call_service("script", script.replace("script.", "", 1))       # the own print script of the setup
             return {"ok": True}
-        items = _open_shopping_list()
+        items = open_shopping_list()
         if not items:                                # no blank sheet: say which list was empty
             return {"failed": True, "empty": True,
                     "error": _("The shopping list %s is empty – nothing printed.") % (_items() or "–")}

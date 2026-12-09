@@ -105,16 +105,16 @@ class Sheet(unittest.TestCase):
         import recipe_import
         with mock.patch.object(recipe_import, "BROWSER", mock.Mock(**{"acquire.return_value": False})),                 self.assertRaises(RuntimeError):
             recipe_print._chromium_pdf("<p>x</p>")
-        with mock.patch.object(recipe_import, "_separated", return_value=False), \
+        with mock.patch.object(recipe_import, "separated", return_value=False), \
                 mock.patch.object(recipe_print, "render_pdf", return_value=b"%PDF-1") as r:
             self.assertEqual(recipe_print._chromium_pdf("<p>x</p>"), b"%PDF-1")
         r.assert_called_once_with("<p>x</p>")
         done = mock.Mock(stdout=json.dumps({"pdf": base64.b64encode(b"%PDF-2").decode()}), stderr="")
-        with mock.patch.object(recipe_import, "_separated", return_value=True), \
+        with mock.patch.object(recipe_import, "separated", return_value=True), \
                 mock.patch("subprocess.run", return_value=done) as run:
             self.assertEqual(recipe_print._chromium_pdf("<p>x</p>"), b"%PDF-2")
         self.assertEqual(json.loads(run.call_args.kwargs["input"]), {"html": "<p>x</p>"})
-        with mock.patch.object(recipe_import, "_separated", return_value=True), \
+        with mock.patch.object(recipe_import, "separated", return_value=True), \
                 mock.patch("subprocess.run", return_value=mock.Mock(stdout="", stderr="crash")), \
                 self.assertRaisesRegex(RuntimeError, "crash"):
             recipe_print._chromium_pdf("<p>x</p>")
@@ -318,9 +318,9 @@ class Endpoints(Base):
         self.assertEqual(self.call("/api/recipe/%d/pdf" % rid)[0], self.call("/api/recipe/%d" % rid)[0])   # PDF as the recipe
 
     def test_shopping_list_uses_the_same_choice(self):
-        with mock.patch("api._open_shopping_list", return_value=["Milch"]), mock.patch("printer.find", return_value=[]):
+        with mock.patch("api.open_shopping_list", return_value=["Milch"]), mock.patch("printer.find", return_value=[]):
             self.assertTrue(self.as_device(A, "/api/print", {})[1]["no_printer"])
-        with mock.patch("api._open_shopping_list", return_value=["Milch"]), mock.patch("shopping.for_remembered", return_value={}), \
+        with mock.patch("api.open_shopping_list", return_value=["Milch"]), mock.patch("shopping.for_remembered", return_value={}), \
                 mock.patch("printer.print_list", side_effect=printer.Error("x", "off")):
             os.environ["FOOODIE_PRINTER"] = "192.168.1.20"
             r = self.as_device(A, "/api/print", {})

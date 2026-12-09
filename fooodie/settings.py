@@ -68,7 +68,7 @@ LIST = [
     ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://192.168.1.20:7860', None, "IMAGE_SERVER"),
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
-_values = {}
+current = {}
 # Only the app has a network share (/share), a direct port and a Supervisor – the integration leaves these out
 APP_ONLY = {"nas_folder", "nas_mode", "nas_from_mb", "home_network_write"}
 
@@ -88,22 +88,22 @@ def _set_env(key, value):
 def load():
     """At start: read the settings of the app (own file; the first time taken over from the HA app configuration)."""
     import options
-    _values.clear()
-    _values.update(options.read(OPTIONS))
+    current.clear()
+    current.update(options.read(OPTIONS))
 
 
 def export():
     """Integration: read the stored settings again and hand them to the core (runtime) – the app does this from
     options.json at start (server._options_load)."""
     load()
-    for k, v in _values.items():
+    for k, v in current.items():
         if v not in (None, ""):
             _set_env(k, v)
 
 
 def value(key):
-    if key in _values and _values[key] not in (None, ""):
-        return _values[key]
+    if key in current and current[key] not in (None, ""):
+        return current[key]
     return next(x[2] for x in LIST if x[0] == key)
 
 
@@ -112,7 +112,7 @@ def _phones():
     import ha
     if not ha.available():
         return []
-    for d in ha._call("/services", timeout=10) or []:
+    for d in ha.call("/services", timeout=10) or []:
         if d.get("domain") == "notify":
             return [[n, n.replace("mobile_app_", "").replace("_", " ").strip().title()]
                     for n in sorted(d.get("services") or {}) if n.startswith("mobile_app_")]
@@ -125,7 +125,7 @@ def _ha_ai():
     if not ha.available():
         return []
     return [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-            for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("ai_task.")]
+            for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("ai_task.")]
 
 
 def _storage_places():
@@ -155,9 +155,9 @@ def _todo_lists():
     if not ha.available():
         return []
     lists = [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-             for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
+             for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
     try:
-        services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha._call("/services", timeout=10) or []}
+        services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha.call("/services", timeout=10) or []}
     except Exception:  # noqa: BLE001 – the to-do lists are still offered
         services = {}
     if {"get_items", "add_item", "check_item"} <= services.get("einkaufsliste", set()):
@@ -172,7 +172,7 @@ def _entities(domains):
         return []
     prefixes = tuple("%s." % d for d in domains)
     return sorted(([z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-                   for z in ha._call("/states", timeout=10) or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
+                   for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
 
 
 CATEGORIES = ["People", "Planning", "Voting", "Reminders", "Shopping", "AI", "Import", "Language", "Storage & security"]
@@ -182,7 +182,7 @@ def _people():
     return ha_users.people()
 
 
-_SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "storage_place": _storage_places, "model": _ollama_models}
+SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _ha_ai, "storage_place": _storage_places, "model": _ollama_models}
 
 
 def form():
@@ -195,9 +195,9 @@ def form():
         if k == "shopping_list":
             f["info_url"] = ("https://my.home-assistant.io/redirect/hacs_repository/"
                              "?owner=misterm2310&repository=einkaufslisten-card&category=integration")
-        if t in _SOURCES:
+        if t in SOURCES:
             try:
-                f["classify"] = _SOURCES[t]()
+                f["classify"] = SOURCES[t]()
             except Exception:  # noqa: BLE001 – HA not reachable: no choices
                 f["classify"] = []
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
@@ -262,7 +262,7 @@ def apply(new):
         raise ValueError(_('At least one admin must remain.'))
     import options
     saved = options.save(checked)
-    _values.update(checked)
+    current.update(checked)
     for k, v in checked.items():
         _set_env(k, v)
     return {"ok": True, "saved": saved, "values": form()["values"]}

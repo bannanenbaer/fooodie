@@ -88,7 +88,7 @@ class Versions(unittest.TestCase):
         answer = io.BytesIO(json.dumps({"data": {"version": "0.8.2", "options": {"secret": "x"}}}).encode())
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch("urllib.request.urlopen", return_value=answer) as get, \
-                mock.patch("ha._call", return_value={"version": "2026.12.0", "location_name": "Home"}):
+                mock.patch("ha.call", return_value={"version": "2026.12.0", "location_name": "Home"}):
             self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": "2026.12.0"})
             self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": "2026.12.0"})
         self.assertEqual(get.call_count, 1)
@@ -98,20 +98,20 @@ class Versions(unittest.TestCase):
             return io.BytesIO(json.dumps({"data": {"version": "0.8.2"}}).encode())
 
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), mock.patch("urllib.request.urlopen", side_effect=answer) as get:
-            with mock.patch("ha._call", side_effect=OSError("HA starting")):
+            with mock.patch("ha.call", side_effect=OSError("HA starting")):
                 self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": ""})
-            with mock.patch("ha._call", return_value={"version": "2026.12.0"}):
+            with mock.patch("ha.call", return_value={"version": "2026.12.0"}):
                 self.assertEqual(ha.versions(), {"version": "0.8.2", "ha_version": "2026.12.0"})
         self.assertEqual(get.call_count, 1)
 
     def test_only_plain_version_numbers(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch("urllib.request.urlopen", side_effect=OSError("down")), \
-                mock.patch("ha._call", return_value={"version": "2026.12 <script>"}):
+                mock.patch("ha.call", return_value={"version": "2026.12 <script>"}):
             self.assertEqual(ha.versions(), {"version": "", "ha_version": ""})
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
                 mock.patch("urllib.request.urlopen", side_effect=OSError("down")), \
-                mock.patch("ha._call", side_effect=OSError("down")):
+                mock.patch("ha.call", side_effect=OSError("down")):
             self.assertEqual(ha.versions(), {"version": "", "ha_version": ""})
 
 

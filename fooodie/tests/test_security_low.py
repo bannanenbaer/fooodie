@@ -61,7 +61,7 @@ class NetText(unittest.TestCase):
 
     def test_text_decrypted_no_tags(self):
         import recipe_import
-        self.assertNotIn("<img", recipe_import._text("Dal &lt;img src=x onerror=alert(1)&gt; lecker"))
+        self.assertNotIn("<img", recipe_import.plain_text("Dal &lt;img src=x onerror=alert(1)&gt; lecker"))
 
 
 class Varieties(unittest.TestCase):

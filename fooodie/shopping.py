@@ -138,7 +138,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
                               "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
                               "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
-                              "display": ingredients._display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
+                              "display": ingredients.display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                               "known": True, "mz": None})
     except Exception:  # noqa: BLE001 – without pantry tables (tests) just continue
         pass
@@ -224,7 +224,7 @@ def pantry_list():
         r = own.get(n, {})
         if r.get("staple") == 0:
             continue
-        res.append({"name": n, "display": ingredients._display(n if ingredients.entry(n) else None, n), "all": bool(r.get("all"))})
+        res.append({"name": n, "display": ingredients.display(n if ingredients.entry(n) else None, n), "all": bool(r.get("all"))})
     return res
 
 

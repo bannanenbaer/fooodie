@@ -24,10 +24,10 @@ class Reminder(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
         db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
-        settings._values.clear()
+        settings.current.clear()
 
     def tearDown(self):
-        settings._values.clear()
+        settings.current.clear()
 
     def test_saturday_checks_also_monday(self):
         self.assertEqual(reminders.to_to_check_days(SATURDAY), [dt.date(2026, 11, 22), dt.date(2026, 11, 23)])
@@ -60,7 +60,7 @@ class Reminder(unittest.TestCase):
         now = dt.datetime.combine(dt.date.today(), dt.time(19, 5))
         tomorrow = (now.date() + dt.timedelta(days=1)).isoformat()
         plan.suggest(tomorrow, recipe("Gulasch", ["800 g Rindfleisch"]), B)
-        settings._values.update(vote_remind=False, shopping_check=False)
+        settings.current.update(vote_remind=False, shopping_check=False)
         reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         reminders.check(now, lambda n, t, x, z: sent.append(t), list)
         self.assertEqual(sent, ["🧊 Ans Auftauen denken"])
@@ -70,7 +70,7 @@ class Reminder(unittest.TestCase):
         v = plan.suggest(d, recipe("Suppe", ["1 Zwiebel"]), B)
         plan.vote(v, S, "yes")
         self.assertEqual(plan.day(d)["status"], "majority")
-        settings._values["decision"] = "all"
+        settings.current["decision"] = "all"
         self.assertEqual(plan.day(d)["status"], "pending")
         plan.vote(v, W, "yes")
         self.assertEqual(plan.day(d)["status"], "majority")

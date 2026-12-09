@@ -122,7 +122,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         for p in (mock.patch.dict(ha_users._cache, {"ts": 0.0, "user": None}), mock.patch("ha.available", return_value=True),
-                  mock.patch("ha._token", return_value="supervisor-token")):
+                  mock.patch("ha.token", return_value="supervisor-token")):
             p.start()
             self.addCleanup(p.stop)
 

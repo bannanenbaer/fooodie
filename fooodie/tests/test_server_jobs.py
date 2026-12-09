@@ -87,9 +87,9 @@ class ImportWorker(Base):
         """Runs the worker until the queue is empty."""
         q = mock.Mock()
         q.get.side_effect = list(jobs) + [Stop()]
-        with mock.patch.object(server.api, "_imports", q):
+        with mock.patch.object(server.api, "import_queue", q):
             with self.assertRaises(Stop):
-                server.api._import_worker()
+                server.api.import_worker()
 
     def test_link_text_files_and_errors(self):
         good = {"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."], "image": jpeg(), "step_images": [None]}
@@ -119,7 +119,7 @@ class ImportWorker(Base):
             return {"title": "Dal", "ingredients": ["200 g Linsen"], "steps": ["Kochen."], "image": None}
         i18n.apply("en")
         self.addCleanup(i18n.apply, None)
-        with mock.patch.object(server.api, "_imports", mock.Mock()):
+        with mock.patch.object(server.api, "import_queue", mock.Mock()):
             j1 = server.api.import_trigger("https://www.example.org/en", A)
         i18n.apply(None)                       # the worker is another thread: no language of its own
         j2 = self.job(url="https://www.example.org/after-restart")
@@ -184,38 +184,38 @@ class Notify(Base):
                 mock.patch("ha.call_service", side_effect=[None, RuntimeError(), None]) as cs:
             self.assertEqual(server.api.message([A, B], "Titel", "Text", "thaw"), [A, B])
         self.assertEqual(cs.call_args[0][2]["data"]["tag"], "fooodie-thaw")
-        server.api._search_report("T", "x")
+        server.api.search_report("T", "x")
         with mock.patch("ha.available", return_value=True), mock.patch("ha.call_service", side_effect=RuntimeError()):
-            server.api._search_report("T", "x")
+            server.api.search_report("T", "x")
 
     def test_open_shopping_list(self):
-        self.assertEqual(server.api._open_shopping_list(), [])
+        self.assertEqual(server.api.open_shopping_list(), [])
         answer = {"service_response": {"todo.einkauf": {"items": [{"summary": "Milch"}, {"summary": "Brot"}]}}}
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkauf"}), mock.patch("ha.call_service", return_value=answer):
-            self.assertEqual(server.api._open_shopping_list(), ["Milch", "Brot"])
+            self.assertEqual(server.api.open_shopping_list(), ["Milch", "Brot"])
 
     def test_ha_names_and_language_survive_errors(self):
         with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
-                mock.patch("ha._call", side_effect=RuntimeError()):
+                mock.patch("ha.call", side_effect=RuntimeError()):
             server._ha_names()
         with mock.patch.dict(server._ha_names_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
-                mock.patch("ha._call", return_value={"internal_url": "http://ha.example:8123", "external_url": "https://x.example"}), \
+                mock.patch("ha.call", return_value={"internal_url": "http://ha.example:8123", "external_url": "https://x.example"}), \
                 mock.patch.dict(os.environ, {"FOOODIE_HOSTS": "tablet.example"}):
             self.assertEqual(server._ha_names(), ("ha.example", "x.example", "tablet.example"))
             self.assertIn("https://x.example", server._allowed_origins())
         with mock.patch.dict(server.api._ha_language_cache, {"ts": 0}), mock.patch("ha.available", return_value=True), \
-                mock.patch("ha._call", side_effect=RuntimeError()):
+                mock.patch("ha.call", side_effect=RuntimeError()):
             self.assertIsNone(server.api._ha_language())
 
     def test_round_send_and_tick_off_without_list(self):
-        with mock.patch("ha.available", return_value=True), mock.patch("ha._call", side_effect=RuntimeError()):
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=RuntimeError()):
             server.api.round_send()
             self.assertIsNone(server.api.shopping_tick_off("milch"))
 
     def test_resort_and_barcode_name_errors(self):
         server.api._resort()            # no HA: the error is only printed
         with mock.patch("scanner.set_name", return_value={"old": "1", "new": "Milch"}), mock.patch("ha.available", return_value=True), \
-                mock.patch.object(server.api, "_open_shopping_list", side_effect=RuntimeError()), mock.patch("scanner.unknown", return_value=[]):
+                mock.patch.object(server.api, "open_shopping_list", side_effect=RuntimeError()), mock.patch("scanner.unknown", return_value=[]):
             self.assertEqual(server.api.barcode_name("1", "Milch")["text"], "Milch")
 
     def test_uploads_size(self):
@@ -332,12 +332,12 @@ class Start(Base):
         with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=True), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
-                mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "_imports") as q:
+                mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "import_queue") as q:
             th.side_effect = lambda target=None, **kw: started.append(target) or mock.Mock()
             server.main()
         srv.return_value.serve_forever.assert_called_once()
         q.put.assert_called_once_with(waiting)
-        self.assertIn(server.api._import_worker, started)
+        self.assertIn(server.api.import_worker, started)
         self.assertIn(server._assist_refresh, started)
         self.assertEqual(db.one("SELECT status FROM imports WHERE status='error'")["status"], "error")
         import recipe_search

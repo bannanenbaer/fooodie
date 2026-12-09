@@ -112,7 +112,7 @@ def today():
     return dt.date.today()
 
 
-def _iso(d):
+def iso(d):
     return d.isoformat()
 
 
@@ -132,7 +132,7 @@ def date_near(s):
 def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ballot=True):
     if source not in ("ai", "mealie", "voice"):
         check_who(who)
-    date = _iso(date_near(date))
+    date = iso(date_near(date))
     if note is not None:
         note = str(note).strip()[:300] or None       # shown to everyone in plan, poll and TV
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
@@ -190,7 +190,7 @@ def fallback(date, who):
 def move(author, after, who):
     """Move dishes (with all suggestions and votes) from one day to another; if the target day is taken, they are swapped."""
     check_who(who)
-    author, after = _iso(date_near(author)), _iso(date_near(after))     # only real, canonical dates (2027-W50-5 hides dishes)
+    author, after = iso(date_near(author)), iso(date_near(after))     # only real, canonical dates (2027-W50-5 hides dishes)
     if author == after:
         return
     if not is_admin(who):
@@ -265,24 +265,24 @@ def poll_create(who, start, days, only=None):
     check_who(who)
     s = _date(start) if start else today()
     e = s + dt.timedelta(days=days_limit(days) - 1)
-    n = db.one("SELECT COUNT(*) n FROM suggestions WHERE date BETWEEN ? AND ?", _iso(s), _iso(e))["n"]
+    n = db.one("SELECT COUNT(*) n FROM suggestions WHERE date BETWEEN ? AND ?", iso(s), iso(e))["n"]
     if not n:
         raise Error(_('Nothing is planned in this period yet – add dishes first.'))
-    aid = db.run("INSERT INTO polls (author, start, end_date, ts, only) VALUES (?,?,?,?,?)", who, _iso(s), _iso(e), time.time(), only)
-    return {"id": aid, "start": _iso(s), "end_date": _iso(e), "dishes": n}
+    aid = db.run("INSERT INTO polls (author, start, end_date, ts, only) VALUES (?,?,?,?,?)", who, iso(s), iso(e), time.time(), only)
+    return {"id": aid, "start": iso(s), "end_date": iso(e), "dishes": n}
 
 
 def open_cards(who):
     """All dishes of running polls (period not over) on which “who” has not said anything yet."""
     if who not in voters():
         return {"cards": []}
-    since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", _iso(today()), who)
+    since = db.rows("SELECT * FROM polls WHERE end_date >= ? AND (only IS NULL OR only=?) ORDER BY ts DESC", iso(today()), who)
     cards, seen, author = [], set(), None
     for a in since:
         d = max(_date(a["start"]), today())
         until = min(_date(a["end_date"]), today() + dt.timedelta(days=MAX_DAYS))      # also limit old, too long entries
         while d <= until:
-            t = day(_iso(d))
+            t = day(iso(d))
             if t["status"] != "fixed":                       # fixed dishes need no vote
                 for v in t["suggestions"]:
                     if v["id"] in seen or any(s["who"] == who for s in v["votes"]):
@@ -591,7 +591,7 @@ def change(date, recipe_id, who, note=None, plan_id=None):
 def cooked():
     """recipe_id -> {last_used: date, times: count} from the decided past days (including today)."""
     res = {}
-    for r in db.rows("SELECT DISTINCT date FROM suggestions WHERE date<=? ORDER BY date", _iso(today())):
+    for r in db.rows("SELECT DISTINCT date FROM suggestions WHERE date<=? ORDER BY date", iso(today())):
         rid = winner_recipe(r["date"])
         if rid:
             e = res.setdefault(rid, {"last_used": None, "times": 0})
@@ -602,7 +602,7 @@ def cooked():
 def _last_eaten(days=28):
     res = {}
     for i in range(1, days + 1):
-        d = _iso(today() - dt.timedelta(days=i))
+        d = iso(today() - dt.timedelta(days=i))
         r = winner_recipe(d)
         if r and r not in res:
             res[r] = i
@@ -619,7 +619,7 @@ def _popular():
 SEARCH = None    # set by server.py: recipe_search.launch(who, start, days, needed) – search the web for missing recipes
 
 
-def _wish_text(d):
+def wish_text(d):
     """Reasons (“Why?”) for the changes on a day. For AI suggestions only the wish taken over, not the title hint."""
     parts = []
     for v in db.rows("SELECT source, note FROM suggestions WHERE date=? AND note IS NOT NULL", d):
@@ -638,7 +638,7 @@ def ai_day(who, date, reason=None, fixed=False, do_search=None):
         check_who(who)
     if fixed:
         check_admin(who)
-    date = _iso(date_near(date))
+    date = iso(date_near(date))
     if _date(date) < today() or (_date(date) - today()).days > 62:
         raise Error(_('The AI no longer suggests anything for past days.') if _date(date) < today() else _('Date is too far away.'))
     if day(date)["status"] == "fixed" and not is_admin(who):
@@ -672,13 +672,13 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     start = date_near(start) if start else today()
     if (start - today()).days > 62:
         raise Error(_('Date is too far away.'))
-    data = [_iso(start + dt.timedelta(days=i)) for i in range(days)]
+    data = [iso(start + dt.timedelta(days=i)) for i in range(days)]
     recipes = [db.recipe(r["id"]) for r in db.rows("SELECT id FROM recipes WHERE status IN ('ok','takeover','import_error')")]
     if not recipes:
         raise Error(_('No recipes yet.'))
     import preferences
     try:
-        entries = preferences._all()
+        entries = preferences.planning_entries()
     except Exception:  # noqa: BLE001 – without key/library: plan without preferences
         entries = []
     W = voters()
@@ -706,7 +706,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     gap = int(settings.value("same_kind_gap"))
     fixed = {}
     edge = max(1, gap - 1)
-    for d in [_iso(start + dt.timedelta(days=i)) for i in range(-edge, days + edge)]:
+    for d in [iso(start + dt.timedelta(days=i)) for i in range(-edge, days + edge)]:
         r = winner_recipe(d)
         if r:
             fixed[d] = r
@@ -721,7 +721,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         "SELECT v.recipe_id, r.title FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d)} for d in empty}
     import learning
     # “Why?” for changes on this day (“No meat”, “too elaborate”) applies to the replacement on the same day
-    wish = {d: learning.wish(_wish_text(d) + " " + (reason or "")) for d in empty}
+    wish = {d: learning.wish(wish_text(d) + " " + (reason or "")) for d in empty}
     # distribute activities (leftovers, eating out …) first – not if “something else” is wanted for a day
     act_choice = {}
     if not replace:
@@ -746,7 +746,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     far = max(repeat, 7)
     planned = {}
     for i in range(-far, days + far):
-        x = _iso(start + dt.timedelta(days=i))
+        x = iso(start + dt.timedelta(days=i))
         if x in empty or x in act_choice:
             continue
         rid = winner_recipe(x)
@@ -758,7 +758,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     choice, hints = {}, []
 
     def neighbour(d, delta):
-        n = _iso(_date(d) + dt.timedelta(days=delta))
+        n = iso(_date(d) + dt.timedelta(days=delta))
         rid = choice.get(n) or fixed.get(n)
         if not rid:
             return None
@@ -792,7 +792,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         mo = _date(d) - dt.timedelta(days=_date(d).weekday())
         n = 0
         for i in range(7):
-            x = _iso(mo + dt.timedelta(days=i))
+            x = iso(mo + dt.timedelta(days=i))
             rid = choice.get(x) or fixed.get(x)
             if rid and (eo.get(rid) or classification(db.recipe(rid)))["meat"] == "meat":
                 n += 1
@@ -828,7 +828,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         ga = kind_by(r["id"])
         if ga and gap > 1:
             for k in range(1, gap):
-                for x in (_iso(_date(d) - dt.timedelta(days=k)), _iso(_date(d) + dt.timedelta(days=k))):
+                for x in (iso(_date(d) - dt.timedelta(days=k)), iso(_date(d) + dt.timedelta(days=k))):
                     rid = choice.get(x) or fixed.get(x)
                     if rid and kind_by(rid) == ga:
                         return False
@@ -873,7 +873,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
                        "vegetarian": (veggie != "none" and settings.DAYS[_date(d).weekday()] == veggie) or before[d] >= max_meat
                        or wish[d]["without_meat"], "replace": d in replace, "reason": reason,
                        "fish": bool(fish_fr and _date(d).weekday() == 4)} for d in free]
-            searched = SEARCH(who, _iso(start), days, needed) if needed else []
+            searched = SEARCH(who, iso(start), days, needed) if needed else []
             import recipe_search
             busy = [d for d in free if d in (searched or ()) or d in recipe_search.running]   # the search limits may say no
             rest = [d for d in free if d not in busy]
@@ -903,7 +903,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         if reason and reason.strip():
             parts.append("Wunsch: " + reason.strip()[:80].replace("·", ","))
         if uses.get(choice[d]):
-            parts.append(_('uses ') + ", ".join(_('%s (expires %s)') % (ingredients._display(z if ingredients.entry(z) else None, z),
+            parts.append(_('uses ') + ", ".join(_('%s (expires %s)') % (ingredients.display(z if ingredients.entry(z) else None, z),
                                                                   _date(soon[z]["expiry"]).strftime("%d.%m.")) for z in uses[choice[d]]))
         suggest(d, choice[d], "AI", source="ai", plan_id=pid, ballot=False, note=" · ".join(parts) or None)
     info = plan_info(pid)
@@ -918,13 +918,13 @@ def overview(start=None, days=7, who=None):
     import preferences
     start = _date(start) if start else today()
     try:
-        entries = preferences._all()
+        entries = preferences.planning_entries()
     except Exception:  # noqa: BLE001
         entries = []
     stars = preferences.sections()
     res = []
     for i in range(days):
-        d = _iso(start + dt.timedelta(days=i))
+        d = iso(start + dt.timedelta(days=i))
         t = day(d)
         if t["winner"]:
             v = next(v for v in t["suggestions"] if v["id"] == t["winner"])

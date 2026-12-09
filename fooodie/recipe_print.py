@@ -177,7 +177,7 @@ def _chromium_pdf(text):
     if not recipe_import.BROWSER.acquire(timeout=30):       # an import is running: do not wait for minutes
         raise RuntimeError("browser busy")
     try:
-        if recipe_import._separated():
+        if recipe_import.separated():
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": "/home/pwuser", "LANG": "C.UTF-8",
                    "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                    "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}

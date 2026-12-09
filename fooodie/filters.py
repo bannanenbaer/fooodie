@@ -36,7 +36,7 @@ DEFAULT = [   # (rule, name, description, group, preselected)
     ("long", '🕰 Not for a while', 'Not eaten for over 4 weeks (or never)', "", 0),
 ]
 RULES = {r[0] for r in DEFAULT}
-_run = threading.Event()
+wake = threading.Event()
 _lock = threading.Lock()
 works = [False]       # the AI is assigning right now (for the display in the settings)
 
@@ -251,14 +251,14 @@ def once(stack=12):
 
 
 def trigger():
-    _run.set()
+    wake.set()
 
 
 def background():
     """Own thread: assigns new recipes and new/changed filters (every 6 hours or when triggered)."""
     time.sleep(90)
     while True:
-        _run.clear()
+        wake.clear()
         works[0] = True
         try:
             once()
@@ -266,4 +266,4 @@ def background():
             traceback.print_exc()
         finally:
             works[0] = False
-        _run.wait(6 * 3600)
+        wake.wait(6 * 3600)

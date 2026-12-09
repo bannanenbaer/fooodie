@@ -128,24 +128,24 @@ def _save(in_, name, **kw):
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
 
 
-def _text(x):
+def plain_text(x):
     if x is None:
         return ""
     if isinstance(x, (int, float)):
         return str(x)
     if isinstance(x, dict):
-        return _text(x.get("text") or x.get("name") or "")
+        return plain_text(x.get("text") or x.get("name") or "")
     if isinstance(x, list):
-        return " ".join(_text(y) for y in x)
+        return " ".join(plain_text(y) for y in x)
     # <[^<>]*> instead of <[^>]+>: linear even on "<<<<…" (otherwise quadratic, the whole process stops)
     t = re.sub(r"<[^<>]*>", " ", html.unescape(re.sub(r"<[^<>]*>", " ", str(x)[:200000])))     # also &lt;img&gt; after decoding
     return re.sub(r"\s+", " ", t).strip()
 
 
-def _search_recipe(o):
+def search_recipe(o):
     if isinstance(o, list):
         for x in o:
-            r = _search_recipe(x)
+            r = search_recipe(x)
             if r:
                 return r
     elif isinstance(o, dict):
@@ -155,7 +155,7 @@ def _search_recipe(o):
             return o
         for k in ("@graph", "mainEntity", "itemListElement"):
             if k in o:
-                r = _search_recipe(o[k])
+                r = search_recipe(o[k])
                 if r:
                     return r
     return None
@@ -174,7 +174,7 @@ def _step_pairs(x):
             return []
         if x.get("itemListElement"):
             return _step_pairs(x["itemListElement"])
-        t = _text(x.get("text") or x.get("name"))
+        t = plain_text(x.get("text") or x.get("name"))
         return [(t, _image_url(x.get("image")))] if t else []
     res = []
     if not isinstance(x, list):
@@ -187,7 +187,7 @@ def _step_pairs(x):
 def _faq(name):
     """Name of a step or section that is a question or an FAQ heading – some pages (Dr. Oetker) put their FAQ into
     recipeInstructions as HowToSteps."""
-    n = _text(name or "").strip()
+    n = plain_text(name or "").strip()
     return n.endswith("?") or bool(_FAQ_HEADING.fullmatch(n))
 
 
@@ -215,7 +215,7 @@ def _image_url(x):
     return None
 
 
-def _minutes(iso):
+def minutes_of(iso):
     m = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?", str(iso or ""))
     if not m or not any(m.groups()):
         return None
@@ -223,7 +223,7 @@ def _minutes(iso):
     return d * 1440 + h * 60 + mi or None
 
 
-def _servings(x):
+def servings_of(x):
     if isinstance(x, list):
         x = next((y for y in x if re.search(r"\d", str(y))), x[0] if x else None)
     m = re.search(r"\d+", str(x or ""))
@@ -243,7 +243,7 @@ def off_jsonld(blocks):
 
 
 def _recipe_from_block(b):
-    r = _search_recipe(json.loads(b, strict=False))
+    r = search_recipe(json.loads(b, strict=False))
     if not r:
         return None
     ingr = r.get("recipeIngredient") or r.get("ingredients") or []
@@ -252,12 +252,12 @@ def _recipe_from_block(b):
     elif not isinstance(ingr, list):
         ingr = []
     return {
-        "title": _text(r.get("name")),
-        "ingredients": [_text(z) for z in ingr if _text(z)],
+        "title": plain_text(r.get("name")),
+        "ingredients": [plain_text(z) for z in ingr if plain_text(z)],
         "steps": [s for s, _ in _step_pairs(r.get("recipeInstructions")) if s],
         "step_image_urls": [b for s, b in _step_pairs(r.get("recipeInstructions")) if s],
-        "servings": _servings(r.get("recipeYield")),
-        "minutes": _minutes(r.get("totalTime")) or _minutes(r.get("cookTime")),
+        "servings": servings_of(r.get("recipeYield")),
+        "minutes": minutes_of(r.get("totalTime")) or minutes_of(r.get("cookTime")),
         "image_url": _image_url(r.get("image")),
         "url": r.get("url") if isinstance(r.get("url"), str) else None,
     }
@@ -346,8 +346,8 @@ def off_text_with_ai(text, title=None):
     res, source = ai.question_json(AI_PROMPT + t)
     if not res.get("recipe_found"):
         raise RuntimeError(_('There is no recipe in the text.'))
-    r = {"title": _text(res.get("title")) or title or "", "ingredients": [_text(z) for z in res.get("ingredients") or [] if _text(z)],
-         "steps": [_text(s) for s in res.get("steps") or [] if _text(s)], "servings": _servings(res.get("servings"))}
+    r = {"title": plain_text(res.get("title")) or title or "", "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
+         "steps": [plain_text(s) for s in res.get("steps") or [] if plain_text(s)], "servings": servings_of(res.get("servings"))}
     if not plausible(r, t):
         raise RuntimeError(_('The AI answer does not match the text (ingredients are not in it) – discarded.'))
     r["ai"] = source
@@ -527,7 +527,7 @@ def groups_by_page(url, ingr):
     """Insert the ingredient subheadings from the source into a stored list (for catching up)."""
     import ingredients
     s = page_load(url, still=True, only_page=True)
-    return ingredients.groups_insert(ingr, [_text(z) for z in (s["page"].get("ingredients") or []) if _text(z)])
+    return ingredients.groups_insert(ingr, [plain_text(z) for z in (s["page"].get("ingredients") or []) if plain_text(z)])
 
 
 def step_images_by_page(url, steps, main_image_present=False):
@@ -584,7 +584,7 @@ def _as_json(js, with_argument=False):
             "() => { const s = JSON.stringify((%s)()); return s && s.length < 3000000 ? s : null; }") % js
 
 
-def _separated():
+def separated():
     """In the container the app runs as root – the browser for foreign pages must not: its own process as pwuser."""
     if os.name != "posix" or runtime.get("FOOODIE_BROWSER_DIRECT") or os.geteuid() != 0:
         return False
@@ -601,8 +601,8 @@ def page_load(url, steps=None, still=False, only_page=False):
     The integration has no browser: there the page is fetched as delivered (page_load_plain)."""
     if runtime.integration():
         return page_load_plain(url, steps, still, only_page)
-    if not _separated():
-        return _page_load_direct(url, steps, still, only_page)
+    if not separated():
+        return page_load_direct(url, steps, still, only_page)
     import base64
     import json
     import subprocess
@@ -672,7 +672,7 @@ def page_load(url, steps=None, still=False, only_page=False):
     return r
 
 
-def _page_load_direct(url, steps=None, still=False, only_page=False):
+def page_load_direct(url, steps=None, still=False, only_page=False):
     """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
     from playwright.sync_api import sync_playwright
@@ -964,14 +964,14 @@ def import_recipe(url):
     h = s.get("page") or {}
     if not complete(r) and h.get("ingredients") and h.get("steps"):
         k = {"title": (r or {}).get("title") or h.get("title") or s["title"], "servings": (r or {}).get("servings"),
-             "minutes": (r or {}).get("minutes"), "ingredients": [_text(z) for z in h["ingredients"] if _text(z)],
-             "steps": steps_clean([_text(x) for x in h["steps"] if _text(x)])}
+             "minutes": (r or {}).get("minutes"), "ingredients": [plain_text(z) for z in h["ingredients"] if plain_text(z)],
+             "steps": steps_clean([plain_text(x) for x in h["steps"] if plain_text(x)])}
         if complete(k) and len(k["ingredients"]) >= 3:
             r, hint = k, _('Ingredients and steps read directly from the page – please check briefly.')
     r, hint2 = _off_source(r, s["text"], s["title"])
     hint = hint or hint2
     if h.get("ingredients"):      # recipe data know no subheadings – take them from the page
-        r["ingredients"] = ingredients.groups_insert(r["ingredients"], [_text(z) for z in h["ingredients"] if _text(z)])
+        r["ingredients"] = ingredients.groups_insert(r["ingredients"], [plain_text(z) for z in h["ingredients"] if plain_text(z)])
     # step pictures only if the steps are those of the page (not reworded by the AI)
     r["step_images"] = s.get("step_images") if s.get("steps_base") == r.get("steps") else None
     r["source"] = url
@@ -1029,8 +1029,8 @@ def off_images_with_ai(image_paths):
     res, source = ai.question_json(IMAGE_PROMPT, images=[read.jpeg_b64(p) for p in image_paths[:4]])
     if not res.get("recipe_found"):
         raise RuntimeError(_('No recipe recognised in the picture.'))
-    r = {"title": _text(res.get("title")), "ingredients": [_text(z) for z in res.get("ingredients") or [] if _text(z)],
-         "steps": [_text(x) for x in res.get("steps") or [] if _text(x)], "servings": _servings(res.get("servings"))}
+    r = {"title": plain_text(res.get("title")), "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
+         "steps": [plain_text(x) for x in res.get("steps") or [] if plain_text(x)], "servings": servings_of(res.get("servings"))}
     if not complete(r):
         raise RuntimeError(_('The image model did not read a complete recipe.'))
     return r, source

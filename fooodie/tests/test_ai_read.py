@@ -68,19 +68,19 @@ class Providers(unittest.TestCase):
         clock = iter([0, 0, 0, 10, 10_000, 10_000])
         with mock.patch("time.time", side_effect=lambda: next(clock, 10_000)), mock.patch("time.sleep"), \
                 mock.patch("os.path.getmtime", return_value=0):
-            with ai._Lock() as lk:
+            with ai.BusyLock() as lk:
                 self.assertFalse(lk.own)
         os.remove(self.busy)
         open(self.busy, "w").write("fooodie")              # left behind by ourselves: taken over
-        with ai._Lock() as lk:
+        with ai.BusyLock() as lk:
             self.assertTrue(lk.own)
         self.assertFalse(os.path.exists(self.busy))
         open(self.busy, "w").write("other")
         os.utime(self.busy, (time.time() - 2000, time.time() - 2000))       # stale: ignored
-        with ai._Lock() as lk:
+        with ai.BusyLock() as lk:
             self.assertFalse(lk.own)
         with mock.patch("os.path.getmtime", side_effect=OSError()):
-            with ai._Lock():
+            with ai.BusyLock():
                 pass
 
     def test_busy_file_cleanup_at_start(self):

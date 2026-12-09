@@ -34,7 +34,7 @@ def own_lock_cleanup():
         pass
 
 
-class _Lock:
+class BusyLock:
     """Waits while another program holds the shared Ollama busy file (optional), then sets it itself."""
 
     def __enter__(self):
@@ -83,7 +83,7 @@ def ollama_json(prompt, timeout=300, images=None):
              "options": {"temperature": 0.1, "num_ctx": 8192}}
     if images:
         data["images"] = images
-    with _Lock():
+    with BusyLock():
         r = _post(_env("OLLAMA_URL").rstrip("/") + "/api/generate", data, timeout=timeout)
     return json.loads(r.get("response") or "{}")
 

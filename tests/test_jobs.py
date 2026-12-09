@@ -29,7 +29,7 @@ RECIPE = {"title": "Pasta", "ingredients": ["200 g Nudeln", "Salz"], "steps": ["
 async def _idle(hass: HomeAssistant, fooodie) -> None:
     for _n in range(200):
         await hass.async_block_till_done()
-        if not fooodie._running:  # noqa: SLF001
+        if not fooodie._running:
             return
         await asyncio.sleep(0.02)
 
@@ -50,8 +50,8 @@ async def test_import_runs_in_the_pool_right_away(hass: HomeAssistant, setup_foo
 async def test_timers_start_rounds_once(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     fooodie = hass.data[DOMAIN]
     core = fooodie.core
-    core.classify._run.clear()  # noqa: SLF001 – the trigger events live as long as the process
-    core.filters._run.clear()  # noqa: SLF001
+    core.classify.wake.clear()  # the trigger events live as long as the process
+    core.filters.wake.clear()
     with patch.object(core.reminders, "check") as check, patch.object(core.api, "step_images_once", side_effect=[5, None, 3600]) as step, \
             patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi:
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
@@ -140,7 +140,7 @@ async def test_voice_assistant_answers_through_assist(hass: HomeAssistant, setup
     await hass.async_add_executor_job(fooodie.core.settings.apply, {"voice_assistant": "on"})
     await hass.async_add_executor_job(fooodie.core.assist.setup, True, False)
     await hass.async_block_till_done()
-    assert fooodie._voice._unsubs  # noqa: SLF001
+    assert fooodie.voice._unsubs
     with patch.object(fooodie.core.api, "assist_answer", return_value={"answer": "Heute gibt es Pasta."}) as answer:
         r = await conversation.async_converse(hass, "what's for dinner today", None, Context(), language="en")
     assert r.response.speech["plain"]["speech"] == "Heute gibt es Pasta."
@@ -156,15 +156,15 @@ async def test_voice_assistant_answers_through_assist(hass: HomeAssistant, setup
     assert answer.call_args[0][1] == ("no", None)
     await hass.async_add_executor_job(fooodie.core.assist.setup, False)
     await hass.async_block_till_done()
-    assert not fooodie._voice._unsubs  # noqa: SLF001
+    assert not fooodie.voice._unsubs
 
 
 async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     fooodie = hass.data[DOMAIN]
     with patch("homeassistant.components.conversation.agent_manager.get_agent_manager", side_effect=KeyError):
-        fooodie._voice.set({"meal": ["what's for dinner"]})  # noqa: SLF001
-    assert not fooodie._voice._unsubs  # noqa: SLF001
+        fooodie.voice.set({"meal": ["what's for dinner"]})
+    assert not fooodie.voice._unsubs
     with patch.object(fooodie, "job", return_value=None):
-        cb = fooodie._voice._callback("meal")  # noqa: SLF001
+        cb = fooodie.voice._callback("meal")
         ui = MagicMock(language="en", satellite_id=None, device_id=None, context=None)
         assert await cb(ui, MagicMock(entities={})) == "Fooodie is not answering right now."

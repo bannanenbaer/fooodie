@@ -144,7 +144,7 @@ DAYS = {
 }
 
 INTENTS = list(SENTENCES["en"])
-_SPACE = re.compile(r"\{(\w+)\}")
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
 ALLOWED = {"day", "dish", "ingredient"}
 
 
@@ -162,10 +162,10 @@ def check_sentence(sentence, template=None):
                 break
         if depth != 0:
             m.append("brackets")
-    space = _SPACE.findall(sentence)
+    space = PLACEHOLDER.findall(sentence)
     if set(space) - ALLOWED or len(space) != len(set(space)):
         m.append("placeholder")
-    if template is not None and set(space) != set(_SPACE.findall(template)):
+    if template is not None and set(space) != set(PLACEHOLDER.findall(template)):
         m.append("placeholder")
     if re.search(r"\}\s*\{", sentence):
         m.append("adjacent")

@@ -129,7 +129,7 @@ def texts(code):
     d = _read(_path(code))
     d.update(bundled(code))          # the shipped (checked) translation comes before an AI run
     d.update({k: v for k, v in _read(_path(code, ".hand")).items() if v})
-    d = {k: _edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
+    d = {k: edge(k, v) for k, v in d.items() if v and _same_markup(k, v)}
     _cache[code] = (stamp, d)
     return d
 
@@ -170,7 +170,7 @@ def sources(js_texts=None):
     return sorted(set(_DE) | js)
 
 
-def _edge(en, t):
+def edge(en, t):
     """Spaces and line breaks at the beginning and end as in the original (texts are joined together)."""
     return re.match(r"^\s*", en).group() + t.strip() + re.search(r"\s*$", en).group()
 

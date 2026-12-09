@@ -44,7 +44,7 @@ def _today():
     return plan.today()
 
 
-def _ingredient_by(text):
+def ingredient_by(text):
     t = ingredients.split(text)
     return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or (text or "").strip().lower())
 
@@ -88,7 +88,7 @@ def product(ean):
             source = "openfoodfacts"
     except Exception:  # noqa: BLE001 – without network: enter by hand
         pass
-    ingredient = _ingredient_by(name) if name else ""
+    ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"
     return {"ean": ean, "name": name, "brand": brand, "ingredient": ingredient, "amount": amount, "unit": unit,
             "shelf_life_days": SHELF_LIFE.get(dept, 30), "known": False, "source": source}
@@ -98,7 +98,7 @@ def check_in(d, who):
     """d: ean?, name, ingredient, amount, unit, expiry (YYYY-MM-DD), count. Remembers product and shelf life."""
     plan.check_who(who)
     name = str(d.get("name") or "").strip()[:120]
-    ingredient = (str(d.get("ingredient") or "").strip().lower() or _ingredient_by(name))[:80]
+    ingredient = (str(d.get("ingredient") or "").strip().lower() or ingredient_by(name))[:80]
     if not ingredient:
         raise plan.Error(_('Please say what it is.'))
     amount, unit = _amount_check(d.get("amount") or 1), d.get("unit") or "stk"
@@ -146,7 +146,7 @@ def deduct(ingredient_list):
     deducted = []
     for text in ingredient_list:
         for z in ingredients.split(text):
-            dim, value = ingredients._in_base(z)
+            dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue
             unit = "stk" if dim.startswith("stk") else dim
@@ -233,14 +233,14 @@ def overview():
     groups = {}
     for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
         g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
-                                                "display": ingredients._display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
+                                                "display": ingredients.display(r["ingredient"] if ingredients.entry(r["ingredient"]) else None,
                                                                                 r["ingredient"]),
                                             "packages": [], "section": ingredients.section(r["ingredient"]) or "Sonstiges"})
         if r["expiry"]:
             r["days"] = (dt.date.fromisoformat(r["expiry"]) - today).days
         g["packages"].append(r)
     for z in m:
-        groups.setdefault(z, {"ingredient": z, "display": ingredients._display(z if ingredients.entry(z) else None, z), "packages": [],
+        groups.setdefault(z, {"ingredient": z, "display": ingredients.display(z if ingredients.entry(z) else None, z), "packages": [],
                                "section": ingredients.section(z) or "Sonstiges"})
     row = {a: i for i, a in enumerate(ingredients.SECTIONS)}
     items = []

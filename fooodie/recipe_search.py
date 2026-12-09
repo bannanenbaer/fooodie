@@ -125,7 +125,7 @@ def rating(url):
         return None
     for block in recipe_import.ld_json_blocks(page):
         try:
-            r = recipe_import._search_recipe(json.loads(block, strict=False))
+            r = recipe_import.search_recipe(json.loads(block, strict=False))
         except ValueError:
             continue
         if not r:
@@ -140,9 +140,9 @@ def rating(url):
         except (TypeError, ValueError):
             value, best, votes = 0, 5, 0
         ingr = r.get("recipeIngredient") or []
-        return {"url": target.split("#")[0], "title": recipe_import._text(r.get("name")), "stars": round(value * 5 / best, 2),
-                "votes": votes, "minutes": recipe_import._minutes(r.get("totalTime")) or recipe_import._minutes(r.get("cookTime")),
-                "ingredients": [recipe_import._text(z) for z in (ingr if isinstance(ingr, list) else [ingr])]}
+        return {"url": target.split("#")[0], "title": recipe_import.plain_text(r.get("name")), "stars": round(value * 5 / best, 2),
+                "votes": votes, "minutes": recipe_import.minutes_of(r.get("totalTime")) or recipe_import.minutes_of(r.get("cookTime")),
+                "ingredients": [recipe_import.plain_text(z) for z in (ingr if isinstance(ingr, list) else [ingr])]}
     return None
 
 
@@ -164,7 +164,7 @@ def fits(k, b):
             return False
         if e["cost"] == "expensive":
             return False
-    if b.get("vegetarian") and classify._MEAT.search(" ".join(k["ingredients"])):
+    if b.get("vegetarian") and classify.MEAT.search(" ".join(k["ingredients"])):
         return False
     return True
 

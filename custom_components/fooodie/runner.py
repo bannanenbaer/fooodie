@@ -59,7 +59,7 @@ class Fooodie:
         self.timings: dict[str, float] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._running: set[str] = set()
-        self._voice: Any = None          # set by __init__: voice.Voice
+        self.voice: Any = None          # set by __init__: voice.Voice
 
     # ------------------------------------------------------------------ loading
     def store(self) -> dict[str, str]:
@@ -141,7 +141,7 @@ class Fooodie:
         c.classify.rules_catch_up()
         c.classify.recheck()
         c.recipe_search.import_recipe = lambda url, who: c.api.import_trigger(url, who, auto=True)
-        c.recipe_search.report = c.api._search_report        # noqa: SLF001 – the core's own hook
+        c.recipe_search.report = c.api.search_report        # the core's own hook
         c.plan.SEARCH = c.recipe_search.launch
         if c.settings.value("voice_assistant") == "on":
             try:
@@ -164,7 +164,7 @@ class Fooodie:
     def _reminders_round(self, now: dt.datetime) -> None:
         # Worker threads are reused; a previous API request may have left its browser language here.
         self.core.i18n.apply(None)
-        self.core.reminders.check(now, self.core.api.message, self.core.api._open_shopping_list)  # noqa: SLF001
+        self.core.reminders.check(now, self.core.api.message, self.core.api.open_shopping_list)
 
     @callback
     def _tick_step_images(self, _now: dt.datetime | None = None) -> None:
@@ -177,7 +177,7 @@ class Fooodie:
 
     @callback
     def _tick_ai(self, _now: dt.datetime | None = None) -> None:
-        if self.core.classify._run.is_set() or self.core.filters._run.is_set():  # noqa: SLF001 – the core's trigger events
+        if self.core.classify.wake.is_set() or self.core.filters.wake.is_set():  # the core's trigger events
             self.job("ai", self._ai_round, False)
 
     @callback
@@ -186,11 +186,11 @@ class Fooodie:
 
     def _ai_round(self, every: bool) -> None:
         c = self.core
-        if every or c.classify._run.is_set():  # noqa: SLF001
-            c.classify._run.clear()  # noqa: SLF001
+        if every or c.classify.wake.is_set():
+            c.classify.wake.clear()
             c.classify.once()
-        if every or c.filters._run.is_set():  # noqa: SLF001
-            c.filters._run.clear()  # noqa: SLF001
+        if every or c.filters.wake.is_set():
+            c.filters.wake.clear()
             c.filters.works[0] = True
             try:
                 c.filters.once()
@@ -238,16 +238,16 @@ class Fooodie:
         return c.api.assist_answer(d, speaker)["answer"]
 
     def _voice_set(self, triggers: dict | None) -> None:
-        if self._voice is not None:
-            self._voice.set(triggers)
+        if self.voice is not None:
+            self.voice.set(triggers)
 
     # ------------------------------------------------------------------ stop
     async def async_stop(self) -> None:
         for u in self._unsubs:
             u()
         self._unsubs.clear()
-        if self._voice is not None:
-            self._voice.set(None)
+        if self.voice is not None:
+            self.voice.set(None)
         if self.pool is not None:
             pool, self.pool = self.pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)

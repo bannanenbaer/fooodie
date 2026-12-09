@@ -156,13 +156,13 @@ def _language():
         return "de"
 
 
-def _cat():
+def list_language():
     """Language in which the shopping list computes and writes (languages without their own catalogue: English)."""
     s = _language()
     return s if s in CATALOG_LANGUAGES else "en"
 
 
-def _long(e):
+def entry_language(e):
     return e.get("sp") or ("en" if e.get("en") else "de")
 
 
@@ -178,7 +178,7 @@ def _word(de, n=1):
     """Unit/package word in the language of the request (“Dose” -> “can”/“cans”, “lata”/“latas”)."""
     if _language() == "de":
         return de
-    w = _world.WORDS.get(_cat(), {}).get(de)
+    w = _world.WORDS.get(list_language(), {}).get(de)
     if w:
         return w[0 if n <= 1 else 1]
     if de not in _en.WORDS:
@@ -192,8 +192,8 @@ def section_display(a):
     """Name of the section for display (internally the German names stay)."""
     if _language() == "de":
         return a
-    if a in _world.SECTIONS.get(_cat(), {}):
-        return _world.SECTIONS[_cat()][a]
+    if a in _world.SECTIONS.get(list_language(), {}):
+        return _world.SECTIONS[list_language()][a]
     if a not in _en.SECTIONS:
         return a
     import i18n
@@ -291,7 +291,7 @@ def _canon(key, w):
 
 
 def _pattern():
-    german = _cat()
+    german = list_language()
     if german not in _PATTERN:
         m = []
         for key, e in K.items():
@@ -301,13 +301,13 @@ def _pattern():
                 whole = re.compile(r"(?:^|[\s\-])(" + re.escape(w) + (r"(?:e?n|s|e)?" if not e.get("whole") else r"(?:s|es)?")
                                   + r")(?=[\s\-])")
                 end_date = re.compile(r"(" + re.escape(w) + r"(?:e?n|s)?)(?=[\s])") if len(w) >= 5 and not e.get("whole") else None
-                m.append((len(w), 0 if _long(e) == german else 1, key, k, whole, end_date))
+                m.append((len(w), 0 if entry_language(e) == german else 1, key, k, whole, end_date))
         _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in sorted(m, key=lambda x: (-x[0], x[1]))]
     return _PATTERN[german]
 
 
 def catalog_hits(name):
-    return _catalog_hits(name, _cat())
+    return _catalog_hits(name, list_language())
 
 
 @functools.lru_cache(maxsize=8192)
@@ -569,8 +569,8 @@ def split(line):
         key, mz = (tr[0], tr[2] if len(tr[2]) > len(tr[0]) else None) if tr else (None, None)
         if key == "paprika" and (unit in ("EL", "TL", "Prise", "Msp") or re.search(r"edelsüß|rosenscharf|pulver|geräuchert|scharf", raw, re.I)):
             key, mz = "paprikapulver", None          # paprika by the teaspoon is a spice, not a pod
-        if key in ("paprika", "paprikapulver") and _cat() not in ("de", "nl") and not re.search(r"schote", raw, re.I):
-            key, mz = _world.PAPRIKA_SPICE.get(_cat(), "ground paprika"), None     # in English & co. “paprika” is the spice
+        if key in ("paprika", "paprikapulver") and list_language() not in ("de", "nl") and not re.search(r"schote", raw, re.I):
+            key, mz = _world.PAPRIKA_SPICE.get(list_language(), "ground paprika"), None     # in English & co. “paprika” is the spice
         if key and tr and key not in ("paprikapulver", "ground paprika"):
             sd = _variety_before(t, tr[2])
             tr2 = catalog_hits(sd[1]) if sd else None
@@ -583,8 +583,8 @@ def split(line):
                 VARIETY_BASE[t.lower()[:80]] = base
         if key in _en.SYNONYMS:
             key, mz = _en.SYNONYMS[key], None
-        if key in _world.SYNONYMS.get(_cat(), {}):   # only those of the language of the list (German groups stay as they are)
-            key, mz = _world.SYNONYMS[_cat()][key], None
+        if key in _world.SYNONYMS.get(list_language(), {}):   # only those of the language of the list (German groups stay as they are)
+            key, mz = _world.SYNONYMS[list_language()][key], None
         if key in ("gewürz", "gewürze") and len(t.split()) > 1:
             key, mz = None, None                    # “Chili con Carne Gewürz”: its own product, not “spice”
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
@@ -592,23 +592,23 @@ def split(line):
             t = raw            # unknown and without an amount (e.g. "Geschenk für Oma"): leave it as it is
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
-                        "name": key or t.lower(), "display": _display(key, t), "known": bool(key),
-                        "mz": _display(mz, mz) if mz else None})
+                        "name": key or t.lower(), "display": display(key, t), "known": bool(key),
+                        "mz": display(mz, mz) if mz else None})
     return res
 
 
 def _mz(e, name):
     """Plural of a catalogue entry in the language of the request (never the German one in another language)."""
-    k = _cat()
+    k = list_language()
     s = (e.get("spr") or {}).get(k)
     if s and s[0] == name:
         return s[1]
-    if k in _world.LANGUAGES and _long(e) != k:
+    if k in _world.LANGUAGES and entry_language(e) != k:
         return None
     return e.get("mz")
 
 
-def _display(key, text):
+def display(key, text):
     if key and _language() != "de":
         return key[:1].upper() + key[1:]
     if key:
@@ -668,7 +668,7 @@ def kind_by(name):
     return e.get("kind") if e else None
 
 
-def _in_base(z):
+def in_base(z):
     """(dimension, value): g, ml, stk:<word> or None (without an amount)."""
     e = entry(z["name"]) or {}
     m, uom = z["amount"], z["unit"]
@@ -712,7 +712,7 @@ def _round(value, step):
 
 
 def _weight_text(dim, value):
-    comma = "," if _cat() in ("de", "es", "fr", "nl", "it") else "."
+    comma = "," if list_language() in ("de", "es", "fr", "nl", "it") else "."
     if value < 1000 and _round(value, 10 if value < 200 else 50) >= 1000:
         value = 1000                     # 953 g -> 1 kg instead of 1000 g
     if dim == "g":
@@ -737,7 +737,7 @@ def summarize(ingredients):
         if z.get("recipe") and z["recipe"] not in g["recipes"]:
             g["recipes"].append(z["recipe"])
         g["mz"] = g["mz"] or z.get("mz")
-        dim, value = _in_base(z)
+        dim, value = in_base(z)
         if dim is None:
             g["without"] = True
             g["raw"].append(z["original"])
@@ -771,7 +771,7 @@ def summarize(ingredients):
                                         {"Dose": "n", "Packung": "en", "Becher": "", "Glas": ""}.get(p[2], "")), "(je %d %s)" % (p[0], p[1]))
                 parts.append("%d %s %s" % package)
             else:
-                per = _world.PER.get(_cat()) or _t("(je %d %s)", "(%d %s each)")
+                per = _world.PER.get(list_language()) or _t("(je %d %s)", "(%d %s each)")
                 package = (n, _word("Packung" if p[2] == "Stück" else p[2], n), per % (p[0], p[1]))
                 parts.append("%d %s %s" % package)
         for dim in ("g", "ml"):
@@ -794,7 +794,7 @@ def summarize(ingredients):
                        "Zehe": "Zehen", "Handvoll": "Handvoll"}.get(uom, uom)
             parts.append("%s %s" % (_number_text(n), uom))
         display = _mz(e, name) if e.get("weigh") and _mz(e, name) and main else g["display"]
-        vb = _world.connector(_cat(), display)
+        vb = _world.connector(list_language(), display)
         if not parts:
             text = display
         elif len(parts) == 1 and re.match(r"^[\d½]+$", parts[0]) and e.get("mz") in ("Bund", "bunch"):
@@ -804,7 +804,7 @@ def summarize(ingredients):
             n = float(parts[0].replace("½", ".5") or 0.5)
             mz_text = plural if n > 1 else display
             if n > 1 and mz_text == display and _language() != "de":
-                mz_text = _world.plural(_cat(), display) if _cat() in _world.LANGUAGES else _en.plural(display)
+                mz_text = _world.plural(list_language(), display) if list_language() in _world.LANGUAGES else _en.plural(display)
             text = "%s %s" % (parts[0], mz_text)
         elif len(parts) == 1 and package:
             text = "%d %s %s%s %s" % (package[0], package[1], vb, display, package[2])
@@ -816,7 +816,7 @@ def summarize(ingredients):
             text = "%s: %s" % (display, " + ".join(parts))
         if is_spice(name):                 # spices are bought as a package – without “10 g”
             text = (_mz(e, name) if _mz(e, name) and main else None) or g["display"]
-        if _cat() in ("fr", "it"):           # “huile d olive” -> “huile d’olive” (catalogue words have no apostrophe)
+        if list_language() in ("fr", "it"):           # “huile d olive” -> “huile d’olive” (catalogue words have no apostrophe)
             text = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", text, flags=re.I)
             display = re.sub(r"\b(d|l|dell|all|sott|nell)\s(?=[aeiouhéèêœ])", r"\1’", display, flags=re.I)
         if _language() != "de":                # English: “2 cans chopped tomatoes” (lower case within the sentence), capital at the front
