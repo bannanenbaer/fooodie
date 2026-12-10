@@ -7,6 +7,7 @@ import base64
 import datetime as dt
 import importlib.util
 import os
+import shutil
 import pathlib
 import tempfile
 import unittest
@@ -489,6 +490,93 @@ class Encryption(unittest.TestCase):
         self.assertTrue(os.path.exists(preferences.KEY_OLD + ".old"))        # kept again
         self.assertFalse(os.path.exists(preferences.KEY_OLD))
 
+    def test_a_second_upgrade_keeps_every_old_key(self):
+        self.old_entry(S, "allergy", "Haselnüsse")                            # key A
+        preferences.owned(S)                                                  # converted, A kept as .old
+        with open(preferences.KEY_OLD + ".old", "rb") as f:
+            a = f.read()
+        self.old_entry(W, "dislike", "Koriander")                             # downgrade: the old version made key B
+        with open(preferences.KEY_OLD, "rb") as f:
+            b = f.read()
+        preferences._state["moved"] = False                                   # second upgrade
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
+        self.assertFalse(os.path.exists(preferences.KEY_OLD))
+        with open(preferences.KEY_OLD + ".old", "rb") as f:
+            self.assertEqual(f.read(), a)                                     # A not replaced
+        with open(preferences.KEY_OLD + ".old.1", "rb") as f:
+            self.assertEqual(f.read(), b)                                     # B kept next to it
+        self.old_entry_with(preferences.KEY_OLD + ".old", S, "dislike", "Sellerie")      # backups with A …
+        self.old_entry_with(preferences.KEY_OLD + ".old.1", S, "like", "Pilze")          # … and with B restored
+        preferences._state["moved"] = False
+        self.assertEqual(sorted(e["value"] for e in preferences.owned(S)), ["Haselnüsse", "Pilze", "Sellerie"])
+        self.assertEqual(sorted(os.path.basename(n) for n in preferences._kept_keys() if os.path.exists(n)),
+                         ["preferences.key.old", "preferences.key.old.1"])
+
+    def test_the_same_old_key_again_is_kept_once(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        preferences.owned(S)
+        shutil.copyfile(preferences.KEY_OLD + ".old", preferences.KEY_OLD)     # the same key back (restored)
+        preferences._state["moved"] = False
+        preferences.owned(S)
+        self.assertFalse(os.path.exists(preferences.KEY_OLD))
+        self.assertFalse(os.path.exists(preferences.KEY_OLD + ".old.1"))     # no second copy of the same key
+
+    def test_kept_keys_in_their_order(self):
+        for n in (".old.10", ".old.2", ".old.x"):
+            open(preferences.KEY_OLD + n, "wb").close()
+        self.assertEqual([os.path.basename(n) for n in preferences._kept_keys()],
+                         ["preferences.key.old", "preferences.key.old.2", "preferences.key.old.10"])
+        self.assertEqual(os.path.basename(preferences._free_kept_name(b"new")), "preferences.key.old.11")
+
+    def test_a_damaged_kept_key_does_not_stop_the_others(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY_OLD + ".old", "wb") as f:
+            f.write(b"broken")
+        with mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertIn("damaged", said.call_args_list[0][0][0])
+        with open(preferences.KEY_OLD + ".old", "rb") as f:
+            self.assertEqual(f.read(), b"broken")                             # not replaced either
+        self.assertTrue(os.path.exists(preferences.KEY_OLD + ".old.1"))
+
+    def test_an_unreadable_kept_key_hides_no_entry_of_a_readable_one(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY_OLD + ".old", "wb") as f:
+            f.write(b"another kept key")
+        real = pathlib.Path.read_bytes
+
+        def not_now(path):
+            if str(path).endswith(".old"):
+                raise PermissionError("not readable right now")
+            return real(path)
+        with mock.patch.object(pathlib.Path, "read_bytes", not_now), mock.patch("builtins.print"):
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+            self.assertEqual([e[0] for e in preferences.planning_entries()], [S])
+        self.assertFalse(db.one("SELECT value FROM preferences")["value"].startswith("v2"))    # waits for that key
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))
+
+    def test_kept_keys_that_cannot_be_listed_are_waited_for(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with mock.patch.object(preferences.os, "listdir", side_effect=PermissionError("not readable")), \
+                mock.patch("builtins.print") as said:
+            preferences.owned(S)
+        self.assertIn("cannot be listed", said.call_args_list[0][0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # nothing deleted, nothing renamed
+        self.assertFalse(db.one("SELECT value FROM preferences")["value"].startswith("v2"))
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # tried again: converted
+
+    def test_a_name_taken_meanwhile_by_another_key_is_left_alone(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with mock.patch.object(preferences, "_free_kept_name", return_value=preferences.KEY_OLD + ".old"):
+            with open(preferences.KEY_OLD + ".old", "wb") as f:
+                f.write(b"a different key")
+            with mock.patch("builtins.print") as said:
+                preferences.owned(S)
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # not deleted
+        with open(preferences.KEY_OLD + ".old", "rb") as f:
+            self.assertEqual(f.read(), b"a different key")                    # not replaced
+
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
         with open(path, "rb") as f:
@@ -515,7 +603,7 @@ class Encryption(unittest.TestCase):
 
     def test_old_key_not_renamed(self):
         self.old_entry(S, "allergy", "Haselnüsse")
-        with mock.patch.object(preferences.os, "replace", side_effect=OSError("read-only")), \
+        with mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")), \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertIn("could not be renamed", said.call_args[0][0])

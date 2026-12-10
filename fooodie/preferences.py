@@ -181,22 +181,57 @@ def _cipher():
     return ciphers
 
 
+def _kept_keys():
+    """The kept old keys: preferences.key.old, then .old.1, .old.2, … in the order they were kept. An OSError if the
+    folder cannot be listed (never a list with keys missing)."""
+    folder, base = os.path.split(KEY_OLD)
+    prefix = base + ".old."
+    numbered = sorted((int(n[len(prefix):]), n) for n in os.listdir(folder or ".")
+                      if n.startswith(prefix) and n[len(prefix):].isdigit())
+    return [KEY_OLD + ".old"] + [os.path.join(folder, n) for _, n in numbered]
+
+
+def _free_kept_name(k):
+    """Where the old key is kept: preferences.key.old – unless a different key is kept there already (downgrade and a
+    second upgrade): then the next free .old.N, so no kept key is ever replaced. The same key again: its own name."""
+    kept = [n for n in _kept_keys() if os.path.exists(n)]
+    for n in kept:
+        if pathlib.Path(n).read_bytes() == k:
+            return n                   # kept already: nothing is lost
+    if not kept:
+        return KEY_OLD + ".old"
+    last = kept[-1].rsplit(".", 1)[1]
+    return "%s.old.%d" % (KEY_OLD, int(last) + 1 if last.isdigit() else 1)
+
+
 def _move(ciphers, durable=True):
     """Entries encrypted with Fernet (up to 0.9.2.8) are encrypted again in one transaction; only then does the old key
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
-    that is restored later is converted with that kept key."""
-    path = KEY_OLD if os.path.exists(KEY_OLD) else KEY_OLD + ".old"
-    if not os.path.exists(path):
-        return True
-    from cryptography.fernet import Fernet, InvalidToken
+    that is restored later is converted with every kept key (after a downgrade and a second upgrade there are several:
+    .old, .old.1, …; none is ever replaced)."""
     try:
-        old = Fernet(pathlib.Path(path).read_bytes())
-    except OSError:                    # cannot be read right now: tried again on the next use
-        print("Old preferences key cannot be read – converting is tried again later", flush=True)
+        paths = [n for n in [KEY_OLD] + _kept_keys() if os.path.exists(n)]
+    except OSError:                    # the folder cannot be listed right now: tried again on the next use
+        print("Old preferences keys cannot be listed – converting is tried again later", flush=True)
         return False
-    except ValueError:                 # damaged for good: its entries cannot be read anyway – they stay as they are
-        print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
+    if not paths:
         return True
+    from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+    found, waiting = [], False
+    for path in paths:
+        try:
+            found.append(Fernet(pathlib.Path(path).read_bytes()))
+        except OSError:                # cannot be read right now: tried again on the next use
+            print("Old preferences key cannot be read – converting is tried again later", flush=True)
+            waiting = True
+        except ValueError:             # damaged for good: its entries cannot be read anyway – they stay as they are
+            print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
+    if not found:
+        return not waiting
+    old = MultiFernet(found)
+    if waiting:                        # until then the entries of the readable keys are read with them
+        ciphers[_LEGACY] = old
+        return False
     if not durable:                    # the new key is not safely on disk yet: convert later, read with the old key
         if not _state.get("told"):     # once, not on every request (storage that cannot sync folders at all)
             print("Folder of the preferences key could not be synced – converting is tried again later", flush=True)
@@ -216,10 +251,18 @@ def _move(ciphers, durable=True):
         print("Old preferences entries could not be converted yet – tried again later", flush=True)
         ciphers[_LEGACY] = old         # until then they are read with the kept key: no allergy goes missing
         return False
-    if path != KEY_OLD:
+    if paths[0] != KEY_OLD:
         return True
     try:
-        os.replace(KEY_OLD, KEY_OLD + ".old")
+        with _file_lock():             # choose the name and take it as one step (all processes)
+            k = pathlib.Path(KEY_OLD).read_bytes()
+            target = _free_kept_name(k)
+            if not os.path.exists(target):
+                os.rename(KEY_OLD, target)
+            elif pathlib.Path(target).read_bytes() == k:   # the very same key is kept there already: one copy is enough
+                os.unlink(KEY_OLD)
+            else:                      # taken by a different key: nothing is replaced or deleted
+                raise OSError("name taken")
     except OSError:                    # the entries are moved already; the old key is only read again next start
         print("Old preferences key could not be renamed", flush=True)
     return True
