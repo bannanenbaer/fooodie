@@ -672,7 +672,7 @@ class AppleFooodieCard extends HTMLElement {
     if (fresh && !this._levelOpen()) this._render();
   }
   // a window is open – or the cooking mode is still loading its recipe and will open one (welcome/news must wait)
-  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length) || !!this._cookStarting; }
+  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length) || !!this._cookStarting || this._cookLoading > 0; }
 
   _days() {
     if (this._c.size === "compact") return 2;
@@ -1639,10 +1639,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!act) d.append(...this._menu(t));
     // phone (expanded): cooking mode directly – like in the right column on the tablet
     const winner = t.suggestions.find((v) => v.id === t.winner);
-    if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), async () => {
-      const rz = this._rcache[winner.recipe_id] || await this._run(() => this._api(`recipe/${winner.recipe_id}`), false);
-      if (rz && (rz.steps || []).length) this._cooking_mode(rz, t.date); else if (rz) this._message(T("This recipe has no steps."));
-    }, "button wide blue"));
+    if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cookFromPlan(winner.recipe_id, t.date),
+      "button wide blue"));
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
     if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
     if (this._admin && t.suggestions.length) {
@@ -2060,6 +2058,18 @@ class AppleFooodieCard extends HTMLElement {
     this._lock = null;
     if (this._awakeVideo) { this._awakeVideo.pause(); this._awakeVideo.remove(); this._awakeVideo = null; }
   }
+  // phone: the recipe is loaded first – the cooking mode already counts as opening (no welcome/news dialog in between)
+  async _cookFromPlan(id, date) {
+    this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
+    let rz;
+    try {
+      rz = this._rcache[id] || await this._run(() => this._api(`recipe/${id}`), false);
+    } finally {
+      this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
+    }
+    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date); else if (rz) this._message(T("This recipe has no steps."));
+  }
+
   async _cooking_mode(r0, date) {
     this._cookCleanup?.();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes

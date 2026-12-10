@@ -78,8 +78,41 @@ console.log(JSON.stringify({ before, loading, after: c._levelOpen() }));
 """
 
 
+COOK_FROM_PLAN = r"""
+const result = [];
+for (const steps of [[], ["Kochen"]]) {
+  let release, opened = null;
+  const c = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _message() {},
+    _run: (f) => f(), _api: () => new Promise((ok) => { release = ok; }), _cooking_mode(r) { opened = r.id; } });
+  const started = c._cookFromPlan(7, "2026-12-10");
+  const loading = c._levelOpen();
+  release({ id: 7, steps }); await started;
+  result.push({ loading, after: c._levelOpen(), opened });
+}
+// two starts at once: the second fails (no steps) while the first still loads – still open until both are done
+const releases = [];
+const two = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _message() {}, _run: (f) => f(),
+  _api: () => new Promise((ok) => { releases.push(ok); }), _cooking_mode() {} });
+const a = two._cookFromPlan(1), b = two._cookFromPlan(2);
+releases[1]({ id: 2, steps: [] }); await b;
+const whileFirst = two._levelOpen();
+releases[0]({ id: 1, steps: ["x"] }); await a;
+result.push({ whileFirst, bothDone: two._levelOpen() });
+let failed = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _run: async () => { throw new Error("x"); } });
+await failed._cookFromPlan(7).catch(() => {});
+result.push({ afterError: failed._levelOpen() });
+console.log(JSON.stringify(result));
+"""
+
+
 @unittest.skipUnless(NODE, "node not installed")
 class CookingStart(unittest.TestCase):
+    def test_the_phone_button_counts_as_opening_while_the_recipe_loads(self):
+        """Plan on the phone: no welcome dialog while the recipe for the cooking mode is still loading."""
+        self.assertEqual(run(COOK_FROM_PLAN), [{"loading": True, "after": False, "opened": None},
+                                               {"loading": True, "after": False, "opened": 7},
+                                               {"whileFirst": True, "bothDone": False}, {"afterError": False}])
+
     def test_welcome_waits_while_the_cooking_mode_loads(self):
         """No welcome or news dialog in between: the cooking mode counts as open while its recipe loads."""
         self.assertEqual(run(COOKING), {"before": False, "loading": True, "after": False})
