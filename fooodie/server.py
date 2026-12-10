@@ -344,21 +344,15 @@ class Handler(BaseHTTPRequestHandler):
                 d = keys.lookup(pk, ip)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
-            if d and d["permission"] == "person" and device_expired(d):
-                with db.transaction():         # read again and decide in one step: nobody writes in between
-                    d = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",  # or upgraded meanwhile
-                               d["id"], d["fast"], keys.fast_hash(pk))
+            if d and d["permission"] == "person":
+                with db.transaction():     # read again, then expire or renew in one step: nobody writes in between
+                    d = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",  # this key – also if
+                               d["id"], d["fast"], keys.fast_hash(pk))                          # upgraded meanwhile
                     if d and device_expired(d):            # unused for DEVICE_DAYS: gone, not renewed
                         db.run("DELETE FROM api_keys WHERE id=?", d["id"])
                         d = None
-                keys.forget()
-            if d and d["permission"] == "person":
-                with db.transaction():     # renew only the key that was checked – not a new key that got its id
-                    if db.one("SELECT 1 FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",
-                              d["id"], d["fast"], keys.fast_hash(pk)):
+                    elif d:                                # renewed: only the key that was checked
                         db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
-                    else:
-                        d = None
             self._key_gone = not d
             if d and d["permission"] == "person":
                 data["who"] = q["who"] = self._safe_who = d["who"]

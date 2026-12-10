@@ -304,6 +304,19 @@ class Device(Base):
         self.assertTrue(s["key_gone"])                                          # the old key is not valid any more
         self.assertEqual(db.one("SELECT last_used FROM api_keys WHERE fast='new'")["last_used"], an_hour_ago)  # not renewed
 
+    def test_key_that_expires_before_its_renewal_is_not_renewed(self):
+        code, v = self.confirm(B, device="tab94", label="Tablet")
+        real, long_ago = keys.lookup, time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+
+        def expired_meanwhile(key, address=""):
+            row = real(key, address)                                            # still valid here …
+            db.run("UPDATE api_keys SET last_used=?, created=? WHERE id=?", long_ago, long_ago, row["id"])
+            return row                                                          # … expired before the renewal
+        with mock.patch.object(keys, "lookup", side_effect=expired_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
+
     def test_expired_key_used_meanwhile_stays(self):
         code, v = self.confirm(B, device="tab92", label="Tablet")
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
