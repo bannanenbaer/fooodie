@@ -35,6 +35,17 @@ jobs:
           python -m coverage report --sort=miss --show-missing --skip-covered
           python -m coverage json -q -o coverage.json
           python -m coverage xml -q -o coverage.xml
+      - name: Coverage report for the coverage check
+        if: ${{ !cancelled() }}      # also after a failing step: the coverage job reports for itself
+        # A storage problem at GitHub must not stop the Codecov upload and the language check below; without the
+        # report the coverage job fails on its own, so nothing passes unmeasured.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: fooodie/coverage.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Test coverage 100 % of the lines and branches
         run: python tools/coverage_check.py fooodie/coverage.json --lines 100 --branches 100
       - name: Coverage to Codecov (report and pull request status; the hard limit is the step above)
@@ -48,3 +59,28 @@ jobs:
           fail_ci_if_error: false
       - name: Built-in languages complete and correct
         run: python tools/languages.py check
+
+  # The total coverage as a check of its own (Codecov's codecov/project is not sent on its Team plan): every line and
+  # every branch of the app covered. It runs even if tests-and-languages fails, and fails when there is no report, so
+  # it never passes without a measurement.
+  coverage:
+    name: Coverage 100 % (whole app)
+    needs: tests-and-languages
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Coverage report of the test run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-report
+          path: fooodie
+      - name: Every line and every branch covered
+        run: |
+          set -o pipefail
+          python tools/coverage_check.py fooodie/coverage.json --lines 100 --branches 100 | tee -a "$GITHUB_STEP_SUMMARY"

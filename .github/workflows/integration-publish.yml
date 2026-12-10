@@ -217,10 +217,27 @@ jobs:
           if draft=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$draft" == "true" ]]; then
               # left over from a run that stopped before publishing: point it at this run's commit (its old staging commit
-              # may no longer exist anywhere) – the tag is only created when it is published
+              # may no longer exist anywhere) – the tag is only created when it is published; nobody sees a draft, so its
+              # files may be replaced
               gh release edit "$RELEASE_TAG" --repo "$TARGET" --target "$(git rev-parse HEAD)"
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --clobber
+            else
+              # published: never replace a file (--clobber deletes it first – a failing upload would leave the release
+              # without fooodie.zip). Only missing files are added; a file that is there must be byte for byte this one.
+              there=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json assets --jq '.assets[].name')
+              mkdir -p "$RUNNER_TEMP/published"
+              for f in "${assets[@]}"; do
+                name=$(basename "$f")
+                if grep -qxF "$name" <<< "$there"; then
+                  rm -f "$RUNNER_TEMP/published/$name"
+                  gh release download "$RELEASE_TAG" --repo "$TARGET" --pattern "$name" --dir "$RUNNER_TEMP/published"
+                  cmp -s "$f" "$RUNNER_TEMP/published/$name" \
+                    || { echo "::error::$name of the published release $RELEASE_TAG in $TARGET differs from the signed file – not replacing it, check by hand"; exit 1; }
+                else
+                  gh release upload "$RELEASE_TAG" "$f" --repo "$TARGET"
+                fi
+              done
             fi
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --clobber
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --draft --target "$(git rev-parse HEAD)" \
               --title "Fooodie ${RELEASE_TAG#v}" \
