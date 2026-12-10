@@ -352,9 +352,15 @@ class Handler(BaseHTTPRequestHandler):
                         db.run("DELETE FROM api_keys WHERE id=?", d["id"])
                         d = None
                 keys.forget()
+            if d and d["permission"] == "person":
+                with db.transaction():     # renew only the key that was checked – not a new key that got its id
+                    if db.one("SELECT 1 FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",
+                              d["id"], d["fast"], keys.fast_hash(pk)):
+                        db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
+                    else:
+                        d = None
             self._key_gone = not d
             if d and d["permission"] == "person":
-                db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
                 data["who"] = q["who"] = self._safe_who = d["who"]
         if isinstance(data, dict):
             data.pop("key", None)

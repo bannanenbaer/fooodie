@@ -129,7 +129,11 @@ def _slot(wait):
     elif wait <= 0:                    # no time left: do not start
         got = False
     else:
+        deadline = time.monotonic() + wait
         got = _kdf.acquire(timeout=wait)
+        if got and time.monotonic() > deadline:    # a slot that came too late: not started after its time
+            _kdf.release()
+            got = False
     if not got:
         raise Busy()
     try:

@@ -289,6 +289,21 @@ class Device(Base):
             self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # not deleted
 
+    def test_only_the_checked_key_is_renewed(self):
+        code, v = self.confirm(B, device="tab93", label="Tablet")
+        an_hour_ago = time.time() - 3600                                        # used lately: not expired
+        db.run("UPDATE api_keys SET last_used=? WHERE who=?", an_hour_ago, B)
+        real = keys.lookup
+
+        def replaced(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET fast='new' WHERE id=?", row["id"])     # a new key got this id meanwhile
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=replaced):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])                                          # the old key is not valid any more
+        self.assertEqual(db.one("SELECT last_used FROM api_keys WHERE fast='new'")["last_used"], an_hour_ago)  # not renewed
+
     def test_expired_key_used_meanwhile_stays(self):
         code, v = self.confirm(B, device="tab92", label="Tablet")
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400

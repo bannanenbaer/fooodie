@@ -441,6 +441,16 @@ class Keys(unittest.TestCase):
             keys._kdf.release()
         self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")  # free again: found
 
+    def test_a_slot_that_comes_too_late_is_given_back(self):
+        clock = iter([100.0, 101.5])                                       # the slot came after its second
+        with mock.patch.object(keys.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(keys, "_kdf") as kdf, \
+                mock.patch.object(keys.hashlib, "pbkdf2_hmac") as computed, self.assertRaises(keys.Busy):
+            kdf.acquire.return_value = True
+            keys._pbkdf2(b"k", b"s", 1, 32, wait=1.0)
+        kdf.release.assert_called_once()
+        computed.assert_not_called()
+
     def test_old_lookup_does_not_start_after_its_time(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

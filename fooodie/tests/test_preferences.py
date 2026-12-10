@@ -4,6 +4,7 @@
 
 """Ratings, allergies/“I don't like” (encrypted) and duplicate recipes (1.14.0)."""
 import base64
+import contextlib
 import datetime as dt
 import importlib.util
 import os
@@ -370,6 +371,25 @@ class Encryption(unittest.TestCase):
         self.assertFalse(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 
+    def test_a_lock_file_that_cannot_be_opened_still_allows_a_hard_link(self):
+        class Fcntl:
+            LOCK_EX = 2
+        real = os.open
+
+        def no_lock_file(path, *a, **kw):
+            if str(path).endswith(".lock"):
+                raise PermissionError("stale lock file of another user")
+            return real(path, *a, **kw)
+        with mock.patch.object(preferences, "fcntl", Fcntl), mock.patch.object(preferences.os, "open", no_lock_file), \
+                mock.patch.object(preferences, "_sync_dir"):
+            self.assertEqual(len(preferences._key()), 32)                   # published by hard link
+            os.unlink(preferences.KEY)
+            with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                    mock.patch.object(preferences.os, "rename") as rename, \
+                    self.assertRaisesRegex(OSError, "cannot be created safely"):
+                preferences._key()
+        rename.assert_not_called()                                          # no rename without a lock
+
     def test_without_working_file_locks_only_a_hard_link_publishes(self):
         class Fcntl:
             LOCK_EX = 2
@@ -584,6 +604,45 @@ class Encryption(unittest.TestCase):
         with open(preferences.KEY_OLD + ".old", "rb") as f:
             self.assertEqual(f.read(), b"a different key")                    # not replaced
 
+    def test_keeping_the_old_key_never_replaces_a_file(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        target = preferences.KEY_OLD + ".old"
+
+        real = os.link
+
+        def taken_meanwhile(src, dst):
+            if dst != target:
+                return real(src, dst)                                         # the new key: as always
+            with open(dst, "wb") as f:
+                f.write(b"another kept key")
+            raise FileExistsError(dst)
+        with mock.patch.object(preferences.os, "link", side_effect=taken_meanwhile), mock.patch("builtins.print") as said:
+            preferences.owned(S)
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))
+        with open(target, "rb") as f:
+            self.assertEqual(f.read(), b"another kept key")                   # not replaced
+
+    def test_keeping_the_old_key_without_hard_links(self):
+        for locked, kept in ((True, True), (False, False)):
+            with self.subTest(locked=locked):
+                for n in (preferences.KEY_OLD + ".old", preferences.KEY):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(n)
+                preferences._state.update(moved=False, durable=None)
+                self.old_entry(S, "allergy", "Haselnüsse")
+
+                @contextlib.contextmanager
+                def lock(locked=locked):
+                    yield locked
+                with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                        mock.patch.object(preferences, "_publish", side_effect=lambda tmp: os.rename(tmp, preferences.KEY)), \
+                        mock.patch.object(preferences, "_file_lock", lock), mock.patch("builtins.print"):
+                    preferences.owned(S)
+                self.assertEqual(os.path.exists(preferences.KEY_OLD + ".old"), kept)     # rename only under the lock
+                self.assertEqual(os.path.exists(preferences.KEY_OLD), not kept)
+                db.run("DELETE FROM preferences")
+
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
         with open(path, "rb") as f:
@@ -599,18 +658,21 @@ class Encryption(unittest.TestCase):
 
         def second_fails(*a):
             calls.append(1)
-            if len(calls) == 2:
+            if len(calls) >= 2:                                              # full from the second entry on
                 raise OSError("disk full")
             return real(*a)
-        with mock.patch.object(preferences, "_encrypt", side_effect=second_fails), self.assertRaises(OSError):
-            preferences.owned(S)
+        with mock.patch.object(preferences, "_encrypt", side_effect=second_fails), mock.patch("builtins.print"):
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the old key
+            self.assertEqual(sorted(e[0] for e in preferences.planning_entries()), sorted([S, W]))
         self.assertEqual([r["value"] for r in db.rows("SELECT value FROM preferences ORDER BY id")], before)
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                  # the old key stays until it worked
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])     # next time it works
 
     def test_old_key_not_renamed(self):
         self.old_entry(S, "allergy", "Haselnüsse")
-        with mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")), \
+        preferences._key()                                                   # the new key exists already
+        with mock.patch.object(preferences.os, "link", side_effect=OSError("read-only")), \
+                mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")), \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertIn("could not be renamed", said.call_args[0][0])

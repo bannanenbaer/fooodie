@@ -94,7 +94,11 @@ def _file_lock():
     if fcntl is None:
         yield True
         return
-    fd = os.open(KEY + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fd = os.open(KEY + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:                    # lock file not writable: no lock – only what never replaces a key
+        yield False
+        return
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -204,6 +208,21 @@ def _free_kept_name(k):
     return "%s.old.%d" % (KEY_OLD, int(last) + 1 if last.isdigit() else 1)
 
 
+def _keep(target, locked):
+    """The old key to its free kept name, never replacing a file there: by hard link (FileExistsError if the name was
+    taken meanwhile), or – storage without hard links – by rename, but only under the file lock."""
+    try:
+        os.link(KEY_OLD, target)
+    except FileExistsError:
+        raise
+    except OSError:
+        if not locked:
+            raise
+        os.rename(KEY_OLD, target)
+    else:
+        os.unlink(KEY_OLD)
+
+
 def _move(ciphers, durable=True):
     """Entries encrypted with Fernet (up to 0.9.2.8) are encrypted again in one transaction; only then does the old key
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
@@ -249,18 +268,18 @@ def _move(ciphers, durable=True):
                 except (InvalidToken, ValueError):     # already unreadable before: stays as it is
                     continue
                 db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
-    except sqlite3.Error:              # e.g. locked or disk full: rolled back, tried again later
+    except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later
         print("Old preferences entries could not be converted yet – tried again later", flush=True)
         ciphers[_LEGACY] = old         # until then they are read with the kept key: no allergy goes missing
         return False
     if paths[0] != KEY_OLD:
         return True
     try:
-        with _file_lock():             # choose the name and take it as one step (all processes)
+        with _file_lock() as locked:   # choose the name and take it as one step (all processes)
             k = pathlib.Path(KEY_OLD).read_bytes()
             target = _free_kept_name(k)
             if not os.path.exists(target):
-                os.rename(KEY_OLD, target)
+                _keep(target, locked)
             elif pathlib.Path(target).read_bytes() == k:   # the very same key is kept there already: one copy is enough
                 os.unlink(KEY_OLD)
             else:                      # taken by a different key: nothing is replaced or deleted
