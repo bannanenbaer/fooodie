@@ -36,7 +36,7 @@ HITS = {
         "mandorle tritate", "nocciole", "noci", "anacardi", "pistacchi", "pinoli", "pesto alla genovese",
         "hazelnoten", "walnoten", "amandelen", "cashewnoten", "pistachenoten", "pijnboompitten", "kokosrasp",
         "Erdnüsse", "100 g peanuts", "Erdnussbutter", "cacahuètes", "maní tostado", "arachidi", "pindakaas",
-        "satay sauce"],                    # fail-safe: peanuts also warn a nut allergy
+        "satay sauce", "1 cocoanut"],      # fail-safe: peanuts also warn a nut allergy
     "peanuts": [
         "Erdnüsse", "Erdnussbutter", "Erdnussöl", "peanut butter", "roasted peanuts", "cacahuètes",
         "huile d'arachide", "cacahuetes", "maní tostado", "arachidi", "noccioline", "pindakaas", "pinda's",
@@ -57,7 +57,7 @@ HITS = {
         "tarwebloem", "bloem", "paneermeel", "havermout", "gerst", "roggebrood", "volkoren pasta", "bier",
         "sojasaus", "bladerdeeg", "beschuit", "triticale", "Kamut", "Emmer", "Einkorn"],
     "milk": [
-        "coconut + milk", "coconut, milk", "Kokosmilch; Milch", "Hafermilch/Milch", "Kokosmilch (oder Milch)",
+        "coconut milkshake", "Kokosmilchpulver", "coconut + milk", "coconut, milk", "Kokosmilch; Milch", "Hafermilch/Milch", "Kokosmilch (oder Milch)",
         "200 ml Sahne", "Schlagsahne", "50 g Butter", "Butterschmalz", "Buttermilch", "Vollmilch", "Milchpulver",
         "Parmesan", "geriebener Käse", "Frischkäse", "Mozzarella", "Magerquark", "Sahnejoghurt", "Naturjoghurt",
         "Schmand", "Crème fraîche", "saure Sahne", "Kondensmilch", "Ghee", "Molke", "Laktose",

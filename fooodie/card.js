@@ -3574,11 +3574,18 @@ const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in 
 // allergens.Group.hits there: folded text, look-alikes (v.match.skip) cut out, words anywhere, "whole" only as a word.
 const fooodieFold = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+// exclusions as in allergens.Group: whole word plus an inflection ending; words marked * (prefix) also in compounds
+const fooodieSkip = (m, esc) => {
+  const parts = [];
+  if (m.skip.length) parts.push("(?:" + m.skip.map(esc).join("|") + ")(?:e|n|s|en|er|es|ns|ern|nen)?(?= )");
+  if ((m.prefix || []).length) parts.push(m.prefix.map(esc).join("|"));
+  return parts.length ? new RegExp(parts.join("|"), "g") : null;
+};
 const fooodieAllergenHit = (v, text) => {
   if (!v._re) {
     const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const m = v.match;
-    v._re = { skip: m.skip.length ? new RegExp(m.skip.map(esc).join("|"), "g") : null,
+    v._re = { skip: fooodieSkip(m, esc),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
   }
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”

@@ -47,6 +47,10 @@ def fold(t):
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
 
 
+def _longest_first(words):
+    return sorted(set(words), key=lambda w: (-len(w), w))
+
+
 class Group:
     def __init__(self, key, names, words, whole=(), skip=None):
         self.key = key
@@ -54,8 +58,19 @@ class Group:
         self.words = sorted({fold(w) for w in words})
         self.whole = sorted(self.names | {fold(w) for w in whole})
         self.reasons = dict(skip or {})
-        self.skip = sorted({fold(w) for ws in self.reasons.values() for w in ws}, key=lambda w: (-len(w), w))  # longest first
-        self._skip = re.compile("|".join(map(re.escape, self.skip))) if self.skip else None
+        every = [w for ws in self.reasons.values() for w in ws]
+        # an exclusion ends with the word, plus at most an inflection ending (-e, -n, -s, -en, -er, -es …; never a word
+        # of its own like “nut” in “cocoanut”) – it never eats the start of a longer word (“coconut milk” in
+        # “coconut milkshake”); such a compound is checked like any other word (fail-safe).
+        # Only a word marked with * also covers every compound it starts (“Schwein*”: Schweinefilet is pork, never wine).
+        self.skip = _longest_first(fold(w) for w in every if not w.endswith("*"))
+        self.prefix = _longest_first(fold(w) for w in every if w.endswith("*"))
+        parts = []
+        if self.skip:
+            parts.append("(?:%s)(?:e|n|s|en|er|es|ns|ern|nen)?(?= )" % "|".join(map(re.escape, self.skip)))
+        if self.prefix:
+            parts.append("|".join(map(re.escape, self.prefix)))
+        self._skip = re.compile("|".join(parts)) if parts else None
         self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
 
     def hits(self, text):
@@ -71,7 +86,7 @@ class Group:
 
     def spec(self):
         """The terms for the card (folded, plain data)."""
-        return {"words": self.words, "whole": self.whole, "skip": self.skip}
+        return {"words": self.words, "whole": self.whole, "skip": self.skip, "prefix": self.prefix}
 
 
 GROUPS = {g.key: g for g in (
@@ -188,7 +203,7 @@ GROUPS = {g.key: g for g in (
            "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep"),
           ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez"),
           {"shellfish and squid are no fish (the shellfish group has them)": (
-              "shellfish", "tintenfisch", "cuttlefish", "crayfish", "jellyfish"),
+              "shellfish", "tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
            "Lachsschinken is pork": ("lachsschinken",)}),
     Group("crustaceans",          # EU Annex II no. 2
           ("Krebstiere", "Krustentiere", "crustacean", "crustáceos", "crustaceos", "crustacea", "crostaceo"),
@@ -208,7 +223,7 @@ GROUPS = {g.key: g for g in (
            "inktvis", "slak"),
           ("ostra", "ostras"),
           {"shell-shaped pasta is pasta": ("muschelnudel",),
-           "oyster mushrooms are mushrooms": ("austernpilz", "oyster mushroom", "oesterzwam"),
+           "oyster mushrooms are mushrooms": ("austernpilz", "oyster mushroom", "oesterzwam", "oesterzwammen"),
            "scalloped potatoes are a potato gratin": ("scalloped",),
            "sweet yeast rolls (Schnecken) are pastry": ("zimtschnecke", "nussschnecke", "rosinenschnecke",
                                                         "puddingschnecke", "quarkschnecke", "schneckennudel")}),
@@ -243,7 +258,7 @@ GROUPS = {g.key: g for g in (
            "raisin", "rosine", "sultan", "dried fruit", "trockenobst", "trockenfrucht", "dorrobst", "dried apricot",
            "getrocknete aprikose"),
           ("vin", "vins", "cava"),
-          {"Schwein is pork": ("schwein",)}),
+          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("schwein*",)}),
 )}
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
 # Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
