@@ -65,6 +65,26 @@ class Welcome(unittest.TestCase):
         self.assertTrue(r[0]["again"])                                   # a later load may still show it
 
 
+COOKING = r"""
+let release;
+const level = { children: [], append(x) { this.children.push(x); } };
+const c = card({ shadowRoot: { querySelector: () => level }, _to() {}, _rcache: {},
+  _api: () => new Promise((ok) => { release = ok; }), _el: () => { throw new Error("stop after loading"); } });
+const before = c._levelOpen();
+const started = c._cooking_mode({ id: 7 }).catch(() => {});
+const loading = c._levelOpen();
+release({ id: 7 }); await started;
+console.log(JSON.stringify({ before, loading, after: c._levelOpen() }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingStart(unittest.TestCase):
+    def test_welcome_waits_while_the_cooking_mode_loads(self):
+        """No welcome or news dialog in between: the cooking mode counts as open while its recipe loads."""
+        self.assertEqual(run(COOKING), {"before": False, "loading": True, "after": False})
+
+
 API = r"""
 const calls = [];
 const answers = %s;

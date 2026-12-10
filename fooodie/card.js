@@ -671,7 +671,8 @@ class AppleFooodieCard extends HTMLElement {
     if (typeof window.fooodieDesign === "function") window.fooodieDesign(s.design || "ha");
     if (fresh && !this._levelOpen()) this._render();
   }
-  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length); }
+  // a window is open – or the cooking mode is still loading its recipe and will open one (welcome/news must wait)
+  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length) || !!this._cookStarting; }
 
   _days() {
     if (this._c.size === "compact") return 2;
@@ -2067,7 +2068,9 @@ class AppleFooodieCard extends HTMLElement {
     const under = [...e.children];
     if (!under.length) this._to();
     let r = r0;
+    this._cookStarting = run;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
+    if (this._cookStarting === run) this._cookStarting = 0;
     if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
