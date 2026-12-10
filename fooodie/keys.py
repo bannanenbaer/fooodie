@@ -52,6 +52,7 @@ def _load_pepper():
     except OSError:                    # not readable right now: decided again under the lock below
         p = None
     if p is not None and len(p) >= 32:             # only ever published complete
+        _sync_pepper_dir()             # its name may not be on disk yet (another process stopped right after it)
         _pepper = p
         return _pepper
     if not (runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER")):
@@ -61,7 +62,9 @@ def _load_pepper():
         return _pepper
     try:
         os.makedirs(os.path.dirname(PEPPER_PATH) or ".", exist_ok=True)
-        _pepper = _create_pepper()
+        p = _create_pepper()
+        _sync_pepper_dir()             # its name survives a power loss before any key depends on it
+        _pepper = p
     except OSError:
         print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
         _pepper = secrets.token_bytes(32)
@@ -130,7 +133,6 @@ def _create_pepper():
                 if theirs is None or len(theirs) < 32:
                     raise OSError("pepper of another process is damaged") from None
                 return theirs
-            _sync_pepper_dir()
             return p
     finally:
         try:

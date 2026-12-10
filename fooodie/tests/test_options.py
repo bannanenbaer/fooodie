@@ -142,7 +142,8 @@ class Device(unittest.TestCase):
 
         def upgraded_meanwhile(key, address=""):
             row = dict(real(key, address))
-            row["fast"], row["hash"] = None, keys._old_hash(old)             # the snapshot from before the upgrade
+            self.assertEqual(db.one("SELECT fast FROM api_keys")["fast"], keys.fast_hash(old))    # upgraded …
+            row["fast"], row["hash"] = None, keys._old_hash(old)             # … but this is the snapshot from before
             return row
         with mock.patch.object(keys, "lookup", side_effect=upgraded_meanwhile):
             self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": old})["key"], old)

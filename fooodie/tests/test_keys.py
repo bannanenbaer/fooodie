@@ -97,12 +97,10 @@ class Keys(unittest.TestCase):
         self.assertTrue(keys.verify("x", h))                               # same pepper: the key still fits
 
     def test_pepper_of_another_process_is_used(self):
-        real = os.link
-
         def theirs_first(src, dst):
             with open(dst, "wb") as f:
                 f.write(b"p" * 32)                                         # complete: published the same way
-            return real(src, dst)
+            raise FileExistsError(dst)
         with mock.patch.object(keys.os, "link", side_effect=theirs_first):
             self.assertEqual(keys._load_pepper(), b"p" * 32)
         self.assertEqual(_read(self.path), b"p" * 32)                      # not replaced
@@ -239,12 +237,10 @@ class Keys(unittest.TestCase):
         self.assertEqual(_read(self.path), b"p" * 32)
 
     def test_temporary_pepper_that_cannot_be_removed_hides_nothing(self):
-        real = os.link
-
         def theirs_first(src, dst):
             with open(dst, "wb") as f:
                 f.write(b"w" * 32)
-            return real(src, dst)
+            raise FileExistsError(dst)
         with mock.patch.object(keys.os, "link", side_effect=theirs_first), \
                 mock.patch.object(keys.os, "unlink", side_effect=PermissionError("in use")), \
                 mock.patch("builtins.print") as said:
@@ -330,6 +326,16 @@ class Keys(unittest.TestCase):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 429
         with mock.patch.object(keys, "_throttled", return_value=True), self.assertRaises(keys.Throttled):
             keys.lookup("fe_unknown", "x")                                 # an unknown key: 429 as before
+
+    def test_a_pepper_read_from_disk_is_synced_first(self):
+        with open(self.path, "wb") as f:
+            f.write(b"p" * 32)                                             # made by another process
+        with mock.patch.object(keys, "_sync_pepper_dir") as sync:
+            self.assertEqual(keys._load_pepper(), b"p" * 32)
+            sync.assert_called_once_with()                                 # before it is used
+            sync.reset_mock()
+            keys._load_pepper()                                            # cached: no more file work
+            sync.assert_not_called()
 
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")

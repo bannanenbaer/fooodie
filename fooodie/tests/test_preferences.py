@@ -113,6 +113,9 @@ class Encryption(unittest.TestCase):
         s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False})
         s.start()
         self.addCleanup(s.stop)
+        left = mock.patch.dict(preferences._left, {"values": frozenset(), "keys": None})
+        left.start()
+        self.addCleanup(left.stop)
 
     def old_entry(self, who, kind, text):
         from cryptography.fernet import Fernet
@@ -147,10 +150,13 @@ class Encryption(unittest.TestCase):
 
     def test_gcm_siv_entries_on_a_system_without_gcm_siv_are_reported(self):
         from cryptography.exceptions import UnsupportedAlgorithm
-        if preferences._SIV not in preferences._ciphers(bytes(32)):
-            self.skipTest("this system has no GCM-SIV (OpenSSL < 3.2)")
         from cryptography.hazmat.primitives.ciphers import aead
+        try:                                                                # asked of the library, not of the app
+            aead.AESGCMSIV(bytes(32)).encrypt(bytes(12), b"probe", None)
+        except (AttributeError, UnsupportedAlgorithm):
+            self.skipTest("this system has no GCM-SIV (OpenSSL < 3.2)")
         preferences.enter(S, "allergy", "Haselnüsse")                      # GCM-SIV here …
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2s:"))
         with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")), \
                 mock.patch("builtins.print") as said:                       # … restored on a system without it
             self.assertEqual(preferences.planning_entries(), [])
@@ -763,6 +769,46 @@ class Encryption(unittest.TestCase):
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # left in place, nothing replaced
         self.assertFalse(os.path.exists(kept))
 
+    def test_old_database_put_back_while_running_is_converted_too(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        preferences.owned(S)                                                  # converted, the key kept as .old
+        self.assertTrue(preferences._state["moved"])
+        self.old_entry_with(preferences.KEY_OLD + ".old", W, "dislike", "Koriander")    # put back, no restart
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
+        self.assertEqual([e[0] for e in preferences.planning_entries()].count(W), 1)
+        self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'broken', 1.0)", W)
+        with mock.patch("builtins.print"):
+            self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])   # unreadable: left out
+        with mock.patch.object(preferences, "_move", wraps=preferences._move) as move:
+            preferences.owned(W)
+            preferences.planning_entries()
+        move.assert_not_called()                                              # not tried again on every request
+        os.replace(preferences.KEY_OLD + ".old", preferences.KEY_OLD + ".old.1")         # the old keys changed
+        with mock.patch.object(preferences, "_move", wraps=preferences._move) as move, mock.patch("builtins.print"):
+            preferences.owned(W)
+        move.assert_called_once()                                             # so it is tried again
+        with mock.patch.object(preferences.os, "listdir", side_effect=OSError("gone")):
+            self.assertIsNone(preferences._old_key_files())
+
+    def test_unreadable_values_are_remembered_only_for_known_unchanged_keys(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'broken', 1.0)", W)
+        real, calls = preferences._old_key_files, []
+
+        def changed_meanwhile():                                              # a key put back during the conversion
+            calls.append(1)
+            return real() if len(calls) == 1 else (("preferences.key.old.1", 1),)
+        with mock.patch.object(preferences, "_old_key_files", side_effect=changed_meanwhile), \
+                mock.patch("builtins.print"):
+            preferences.owned(S)
+        self.assertEqual(preferences._left, {"values": frozenset(), "keys": None})       # nothing remembered
+        preferences._left.update(values=frozenset({"broken"}), keys=None)
+        with mock.patch.object(preferences, "_old_key_files", return_value=None), \
+                mock.patch.object(preferences, "_move", wraps=preferences._move) as move, mock.patch("builtins.print"):
+            preferences.owned(W)
+        move.assert_called_once()                                             # unknown state: tried again
+
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
         with open(path, "rb") as f:
@@ -792,10 +838,11 @@ class Encryption(unittest.TestCase):
     def test_old_key_not_renamed(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         preferences._key()                                                   # the new key exists already
-        with mock.patch.object(preferences.os, "link", side_effect=OSError("read-only")), \
-                mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")), \
+        with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")) as rename, \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        rename.assert_called_once()                                          # the rename itself failed
         self.assertIn("could not be renamed", said.call_args[0][0])
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2"))
 
