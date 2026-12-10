@@ -1,0 +1,259 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Publish integration
+
+# The integration gets its own repository (bannanenbaer/fooodie-integration): the Home Assistant marketplace takes no
+# repository that also contains an app. This copies the built integration (tools/integration_build.py --repo) there, tags
+# the same version as a real release and attaches the signed fooodie.zip of this release.
+#
+# Called by "Sign release" after the signature (workflow_call), or by hand for a published release (workflow_dispatch).
+# The run builds the commit it runs on and nothing else: a release event runs on the release's tag; by hand, choose the
+# tag under "Use workflow from" (a release that contains this workflow) and give the same tag. The resolve job checks that
+# this commit is the commit of that tag of a published release.
+# Three jobs keep the token away from any code: "resolve" only asks the GitHub API, "build" runs the repository's code
+# without any secret, and "publish" holds the token but runs no code of the repository – it only copies the built files.
+#
+# Needs the secret INTEGRATION_REPO_TOKEN: a fine-grained token restricted to bannanenbaer/fooodie-integration with
+# "Contents: read and write" (commit, tag, release) and "Workflows: read and write" (the content brings its own
+# .github/workflows/validate.yml – GitHub refuses a push that adds or changes a workflow file without it).
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.9.2.8"
+        required: true
+        type: string
+    secrets:
+      INTEGRATION_REPO_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release, e.g. v0.9.2.8"
+        required: true
+        type: string
+
+permissions: {}
+
+# Every run block as bash -eo pipefail (without "shell:" GitHub runs bash -e only: a failing command in a pipeline would go
+# unnoticed)
+defaults:
+  run:
+    shell: bash
+
+# One run per tag: a shared group keeps only one waiting run and would drop the others. Runs of different tags cannot
+# overwrite each other: every push is a plain fast-forward push (a run that loses the race fails and can be re-run).
+concurrency:
+  group: integration-publish-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TARGET: bannanenbaer/fooodie-integration
+
+jobs:
+  resolve:
+    name: Published release and its commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read      # read the release and the tag through the API
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+    steps:
+      - name: Tag of a published release -> commit
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || { echo "::error::Not a release tag: $RELEASE_TAG"; exit 1; }
+          # the tag must belong to a published release (not a draft) of this repository
+          read -r state prerelease < <(gh api "repos/$REPO/releases/tags/$RELEASE_TAG" \
+            --jq '(if .draft then "draft" else "published" end) + " " + (.prerelease | tostring)') \
+            || { echo "::error::No release with the tag $RELEASE_TAG"; exit 1; }
+          [[ "$state" == "published" ]] || { echo "::error::The release $RELEASE_TAG is still a draft"; exit 1; }
+          # the commit of the tag (an annotated tag points to a tag object first)
+          read -r type sha < <(gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.type + " " + .object.sha')
+          if [[ "$type" == "tag" ]]; then
+            sha=$(gh api "repos/$REPO/git/tags/$sha" --jq '.object.sha')
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit for $RELEASE_TAG"; exit 1; }
+          # the build job checks out the commit of this run (github.sha) – it must be the tag's commit
+          [[ "$sha" == "$GITHUB_SHA" ]] || { echo "::error::This run is on $GITHUB_SHA, the tag $RELEASE_TAG is $sha – start the workflow from the tag $RELEASE_TAG (Use workflow from → Tags)"; exit 1; }
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"      # a pre-release stays a pre-release in the mirror (HACS)
+          echo "$RELEASE_TAG = $sha"
+
+  build:
+    name: Build the repository content (no secrets)
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read      # check out the run's commit, download the release assets
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      # the run's own commit – resolve checked that it is the tag's commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Content of the integration's repository
+        run: |
+          python tools/integration_build.py --check --tag "$RELEASE_TAG"      # manifest.json version = tag, hacs.json fits fooodie.zip
+          python tools/integration_build.py --repo "$RUNNER_TEMP/publish/content"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Signed fooodie.zip of this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$REPO" --pattern 'fooodie.zip*' --dir "$RUNNER_TEMP/publish/assets"
+          cd "$RUNNER_TEMP/publish/assets"
+          for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+            [[ -f "$f" ]] || { echo "::error::The release $RELEASE_TAG has no $f"; exit 1; }
+          done
+          sha256sum --check --strict fooodie.zip.sha256
+          # signed by "Sign release" of this repository – the guarantee the mirror's README gives
+          cosign verify-blob --bundle fooodie.zip.sigstore.json \
+            --certificate-identity-regexp '^https://github\.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie.zip
+          cd "$GITHUB_WORKSPACE"
+          # the asset HACS installs must be the integration of exactly this version
+          version=$(unzip -p "$RUNNER_TEMP/publish/assets/fooodie.zip" manifest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
+          [[ "v$version" == "$RELEASE_TAG" ]] || { echo "::error::fooodie.zip holds version $version, not $RELEASE_TAG"; exit 1; }
+          git rev-parse --short HEAD > "$RUNNER_TEMP/publish/commit"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-repository
+          path: ${{ runner.temp }}/publish
+          include-hidden-files: true      # .github/workflows/validate.yml, .gitignore
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Commit, tag and release in fooodie-integration
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    permissions: {}       # this repository is not touched; the token below only reaches fooodie-integration
+    env:
+      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: integration-repository
+          path: ${{ runner.temp }}/publish
+      # git clone instead of actions/checkout: the first run meets an empty repository
+      - name: Commit, tag and release
+        env:
+          GH_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+        run: |
+          content="$RUNNER_TEMP/publish/content"
+          assets=("$RUNNER_TEMP/publish/assets/fooodie.zip" "$RUNNER_TEMP/publish/assets/fooodie.zip.sha256" "$RUNNER_TEMP/publish/assets/fooodie.zip.sigstore.json")
+          # the built content must not reach into the clone's .git (e.g. a .git/config with a hook) – nor anywhere else
+          if [[ -n "$(find "$content" -name .git -print -quit)" || -n "$(find "$content" -type l -print -quit)" ]]; then
+            echo "::error::The built content contains a .git entry or a symbolic link"; exit 1
+          fi
+          [[ "$PRERELEASE" == "true" || "$PRERELEASE" == "false" ]] || { echo "::error::Unknown pre-release state"; exit 1; }
+          gh auth setup-git                       # git uses the token through gh; it is never written into a URL or a file
+          git clone -q "https://github.com/$TARGET.git" "$RUNNER_TEMP/target"
+          cd "$RUNNER_TEMP/target"
+          # always the branch main – never whatever the clone happened to check out
+          branch=main
+          if git rev-parse -q --verify "origin/$branch" >/dev/null; then
+            git checkout -q -B "$branch" "origin/$branch"
+            # the version on the branch now (it may be newer than every published release after a failed publication)
+            current=$(git show "origin/$branch:custom_components/fooodie/manifest.json" \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])') || current=""
+            [[ "$current" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]] \
+              || { echo "::error::Cannot read the integration's version on $branch – not publishing over it"; exit 1; }
+            empty=false
+          else                                                        # empty repository: main is created by this run
+            git checkout -q --orphan "$branch" 2>/dev/null || git symbolic-ref HEAD "refs/heads/$branch"
+            current=""
+            empty=true
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a "$content/." .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -q -m "release: Fooodie ${RELEASE_TAG#v} from bannanenbaer/fooodie@$(cat "$RUNNER_TEMP/publish/commit")"
+          # an older release (a retry or a backfill) gets its release, but never moves the branch back
+          # every page of the release list (gh release list stops at --limit, in creation order, before any sorting) – and
+          # all or nothing: gh api --paginate prints each page as it comes, a failing later page must not leave a partial list
+          published() {
+            local list
+            list=$(gh api --paginate "repos/$TARGET/releases?per_page=100" --jq ".[] | select(.draft | not) $1 | .tag_name") \
+              || { echo "::error::Cannot read the release list of $TARGET" >&2; return 1; }
+            if [[ -n "$list" ]]; then printf '%s\n' "$list"; fi
+          }
+          tags=$(published "")
+          newest=$( { if [[ -n "$tags" ]]; then printf '%s\n' "$tags"; fi
+                      if [[ -n "$current" ]]; then echo "v$current"; fi; } | sort -V | tail -1)
+          if [[ -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$RELEASE_TAG" | sort -V | tail -1)" != "$RELEASE_TAG" ]]; then
+            move=false
+          else
+            move=true
+          fi
+          # 0. an empty repository gets main first: the first branch pushed becomes the default branch, and the default
+          #    branch must never be the staging branch (it could not be deleted, and later runs would clone it)
+          if [[ "$empty" == "true" ]]; then
+            git push -q origin "HEAD:refs/heads/$branch"
+          fi
+          # 1. the commit on a staging branch, so the release can point at it without moving the branch yet
+          staging="publish/$RELEASE_TAG"
+          git push -q origin --delete "$staging" 2>/dev/null || true
+          git push -q origin "HEAD:refs/heads/$staging"
+          # 2. the release with all its files – a new one as a draft first, nobody sees it before it is complete
+          if draft=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" == "true" ]]; then
+              # left over from a run that stopped before publishing: point it at this run's commit (its old staging commit
+              # may no longer exist anywhere) – the tag is only created when it is published
+              gh release edit "$RELEASE_TAG" --repo "$TARGET" --target "$(git rev-parse HEAD)"
+            fi
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$TARGET" --draft --target "$(git rev-parse HEAD)" \
+              --title "Fooodie ${RELEASE_TAG#v}" \
+              --notes "Fooodie ${RELEASE_TAG#v} as a Home Assistant integration. What's new: https://github.com/bannanenbaer/fooodie/releases/tag/${RELEASE_TAG}"
+          fi
+          names=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+            [[ " $names " == *" $f "* ]] || { echo "::error::The release $RELEASE_TAG in $TARGET is missing $f"; exit 1; }
+          done
+          # 3. only now: the branch (unless it is an older version) and the published release with its pre-release state
+          if [[ "$move" == "true" ]]; then
+            git push -q origin "HEAD:refs/heads/$branch"
+          fi
+          gh release edit "$RELEASE_TAG" --repo "$TARGET" --draft=false --prerelease="$PRERELEASE" --latest=false
+          git push -q origin --delete "$staging"
+          # 4. "Latest" is never decided early: it is the highest published stable release, set again at the end of every
+          #    run – a run that finishes later corrects one that finished earlier – and checked against a fresh listing
+          stable() {
+            local list
+            list=$(published "| select(.prerelease | not)") || return 1
+            if [[ -n "$list" ]]; then sort -V <<< "$list" | tail -1; fi
+          }
+          for attempt in 1 2 3; do
+            highest=$(stable)                                           # a failed listing ends the run here (bash -e)
+            [[ -n "$highest" ]] || break                                # only pre-releases so far: no Latest
+            gh release edit "$highest" --repo "$TARGET" --latest=true
+            latest=$(gh api "repos/$TARGET/releases/latest" --jq .tag_name)
+            again=$(stable)
+            if [[ "$latest" == "$highest" && "$again" == "$highest" ]]; then
+              break
+            fi
+            [[ "$attempt" != 3 ]] || { echo "::error::Latest in $TARGET is not $highest – another publication is running; re-run this one"; exit 1; }
+          done
+          # a real release with the asset HACS downloads (hacs.json: zip_release, filename fooodie.zip)
+          ok=$(gh release view "$RELEASE_TAG" --repo "$TARGET" --json isDraft,assets --jq '.isDraft == false and any(.assets[]; .name == "fooodie.zip")')
+          [[ "$ok" == "true" ]] || { echo "::error::The release $RELEASE_TAG in $TARGET has no fooodie.zip"; exit 1; }

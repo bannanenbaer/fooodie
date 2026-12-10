@@ -29,6 +29,8 @@ jobs:
       contents: write       # upload the release assets
       id-token: write       # keyless signing (OIDC token)
       attestations: write   # SLSA build provenance
+    outputs:
+      integration: ${{ steps.integration.outcome == 'success' }}      # this release carries the integration (fooodie.zip)
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -54,6 +56,7 @@ jobs:
           python-version: "3.12"
       # Home Assistant integration: HACS installs this asset (hacs.json: zip_release) – the integration with the core bundled
       - name: Integration for HACS (fooodie.zip) and signature
+        id: integration
         if: hashFiles('tools/integration_build.py') != ''      # releases before the integration have no zip
         run: |
           python tools/integration_build.py --check
@@ -109,3 +112,31 @@ jobs:
         run: |
           shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
           gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip* --repo "${{ github.repository }}" --clobber
+
+  # The integration's own repository (bannanenbaer/fooodie-integration): published right after the signature, from the
+  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped; so is signing an old
+  # release by hand from another branch (the integration is built from the commit this run is on – start it from the tag).
+  integration:
+    needs: sign
+    if: needs.sign.outputs.integration == 'true' && (github.event_name == 'release' || github.ref == format('refs/tags/{0}', inputs.tag))
+    permissions:
+      contents: read      # the called workflow reads the release and checks out the tag's commit
+    uses: ./.github/workflows/integration-publish.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+    secrets:
+      INTEGRATION_REPO_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
+
+  # Signed by hand from a branch: the integration is not published (see above) – say so instead of skipping silently
+  integration-not-published:
+    needs: sign
+    if: needs.sign.outputs.integration == 'true' && github.event_name != 'release' && github.ref != format('refs/tags/{0}', inputs.tag)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Integration not published
+        env:
+          TAG: ${{ inputs.tag }}
+          REF: ${{ github.ref }}
+        run: |
+          echo "::warning title=Integration not published::This run is on $REF, not on the tag $TAG, so the integration was not published to fooodie-integration. Run \"Publish integration\" with \"Use workflow from\" set to the tag $TAG."

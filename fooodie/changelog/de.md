@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## [Unreleased]
+- **Integration (HACS):** Die Integration hat jetzt ein eigenes Repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – der Home-Assistant-Marketplace nimmt kein Repository, das auch eine App enthält. Sie wird dort mit jedem Release automatisch veröffentlicht, mit derselben Version und dem signierten `fooodie.zip`. Bisher über HACS aus `bannanenbaer/fooodie` installiert? In HACS dieses benutzerdefinierte Repository entfernen (deine Daten in `/config/fooodie` bleiben), `bannanenbaer/fooodie-integration` hinzufügen und Fooodie neu herunterladen. Für die App ändert sich nichts.
+
 ## 0.9.2.9 – stärkere Verschlüsselung
 - Allergien und Vorlieben werden jetzt mit AES-256-GCM-SIV verschlüsselt (AES-256-GCM, wo das System kein GCM-SIV kann) und an die Person gebunden, der sie gehören. Bestehende Einträge werden einmal umgestellt, wenn sie zum ersten Mal gebraucht werden; der alte Schlüssel bleibt als `preferences.key.old` erhalten.
 - API- und Geräteschlüssel werden jetzt als Argon2id-Hashes (64 MiB, eigenes Salz pro Schlüssel; PBKDF2 mit 600 000 Durchläufen, wo das System kein Argon2id kann) statt PBKDF2 mit 200 000 gespeichert. Bestehende Schlüssel funktionieren weiter und werden umgestellt, sobald eine Nutzung das zulässt. Eine Ausnahme: Schlüssel müssen neu angelegt werden, wenn die Pepper-Datei beschädigt war (sie wird ersetzt und als `key_pepper.short` aufbewahrt). Kann die App die beschädigte Pepper-Datei nicht ersetzen, steht das im Protokoll: dann erst diesen Speicher reparieren (`/data` in der App, in der Integration der Ordner `fooodie` im Konfigurationsverzeichnis von Home Assistant, meist `/config/fooodie`) und neu starten, danach die Schlüssel neu anlegen.

@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## [Unreleased]
+- **Integratie (HACS):** de integratie heeft nu een eigen repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – de Home Assistant-marketplace neemt geen repository op dat ook een app bevat. Ze wordt daar bij elke release automatisch gepubliceerd, met hetzelfde versienummer en de ondertekende `fooodie.zip`. Eerder via HACS uit `bannanenbaer/fooodie` geïnstalleerd? Verwijder in HACS die aangepaste repository (je gegevens in `/config/fooodie` blijven), voeg `bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw. Voor de app verandert er niets.
+
 ## 0.9.2.9 – sterkere versleuteling
 - Allergieën en voorkeuren worden nu versleuteld met AES-256-GCM-SIV (AES-256-GCM waar het systeem geen GCM-SIV biedt) en gebonden aan de persoon van wie ze zijn. Bestaande items worden één keer omgezet, bij het eerste gebruik; de oude sleutel blijft bewaard als `preferences.key.old`.
 - API- en apparaatsleutels worden nu opgeslagen als Argon2id-hashes (64 MiB, willekeurige salt per sleutel; PBKDF2 met 600 000 iteraties waar het systeem geen Argon2id biedt) in plaats van PBKDF2 met 200 000. Bestaande sleutels blijven werken en worden omgezet zodra een gebruik dat toelaat. Eén uitzondering: sleutels moeten opnieuw worden aangemaakt als het pepperbestand beschadigd was (het wordt vervangen en bewaard als `key_pepper.short`). Kan de app het beschadigde pepperbestand niet vervangen, dan staat dat in het logboek: herstel dan eerst die opslag (`/data` in de app, in de integratie de map `fooodie` in de configuratiemap van Home Assistant, meestal `/config/fooodie`) en start opnieuw voordat je sleutels opnieuw aanmaakt.

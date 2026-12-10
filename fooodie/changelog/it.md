@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## [Unreleased]
+- **Integrazione (HACS):** l'integrazione ora ha un suo repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – il marketplace di Home Assistant non accetta un repository che contiene anche un'app. Viene pubblicata lì automaticamente con ogni versione, con lo stesso numero e il `fooodie.zip` firmato. L'avevi installata tramite HACS da `bannanenbaer/fooodie`? In HACS rimuovi quel repository personalizzato (i tuoi dati in `/config/fooodie` restano), aggiungi `bannanenbaer/fooodie-integration` e scarica di nuovo Fooodie. Per l'app non cambia nulla.
+
 ## 0.9.2.9 – crittografia più forte
 - Allergie e preferenze sono ora cifrate con AES-256-GCM-SIV (AES-256-GCM dove il sistema non offre GCM-SIV) e legate alla persona a cui appartengono. Le voci esistenti vengono convertite una volta, al primo utilizzo; la vecchia chiave resta come `preferences.key.old`.
 - Le chiavi API e dei dispositivi sono ora salvate come hash Argon2id (64 MiB, sale casuale per chiave; PBKDF2 con 600 000 iterazioni dove il sistema non offre Argon2id) invece di PBKDF2 con 200 000. Le chiavi esistenti continuano a funzionare e vengono convertite appena un uso lo consente. Un’eccezione: le chiavi vanno ricreate se il file del pepe era danneggiato (viene sostituito e conservato come `key_pepper.short`). Se l’app non riesce a sostituire il file del pepe danneggiato, lo indica nel log: in quel caso riparare quello spazio (`/data` nell’app, nell’integrazione la cartella `fooodie` della directory di configurazione di Home Assistant, di solito `/config/fooodie`) e riavviare prima di ricreare le chiavi.

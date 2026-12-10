@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Validate
+
+# Home Assistant's hassfest and the HACS checks for the published integration, and every release: its fooodie.zip must
+# be exactly the signed file of the release with the same tag in the main repository – also if someone with write access
+# to this repository replaced it – and Latest must be the highest stable release.
+# Tests and everything else run in the main repository (bannanenbaer/fooodie), where this repository is generated from.
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+# Every run block as bash -eo pipefail (without "shell:" GitHub runs bash -e only: a failing command in a pipeline would go
+# unnoticed)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master 2026-11-23
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
+
+  signature:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Every release carries the signed fooodie.zip of the same release of the main repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE: bannanenbaer/fooodie
+        run: |
+          # every page of the release list (gh release list stops at --limit); a failing page fails the job (bash -e)
+          list() { gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name + " " + (.prerelease | tostring)'; }
+          releases=$(list)
+          [[ -n "$releases" ]] || { echo "No release yet."; exit 0; }
+          while read -r tag prerelease <&3; do                       # fd 3: the commands inside may read stdin
+            [[ "$tag" =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || { echo "::error::Not a release tag: $tag"; exit 1; }
+            dir=$(mktemp -d)
+            gh release download "$tag" --repo "$REPO" --pattern 'fooodie.zip*' --dir "$dir/mirror"
+            # the same tag must be a release of the main repository – its checksum is what this tag has to serve
+            gh release download "$tag" --repo "$SOURCE" --pattern 'fooodie.zip.sha256' --dir "$dir/source" \
+              || { echo "::error::$tag is not a release of $SOURCE"; exit 1; }
+            for f in fooodie.zip fooodie.zip.sha256 fooodie.zip.sigstore.json; do
+              [[ -f "$dir/mirror/$f" ]] || { echo "::error::$tag has no $f"; exit 1; }
+            done
+            ( cd "$dir/mirror"
+              sha256sum --check --strict fooodie.zip.sha256
+              # bound to the tag: exactly the file of this tag in the main repository, not any signed Fooodie zip
+              [[ "$(sha256sum fooodie.zip | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$dir/source/fooodie.zip.sha256")" ]] \
+                || { echo "::error::$tag: fooodie.zip is not the file of $SOURCE $tag"; exit 1; }
+              version=$(unzip -p fooodie.zip manifest.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
+              [[ "v$version" == "$tag" ]] || { echo "::error::$tag: fooodie.zip holds version $version"; exit 1; }
+              cosign verify-blob --bundle fooodie.zip.sigstore.json \
+                --certificate-identity-regexp '^https://github\.com/bannanenbaer/fooodie/\.github/workflows/release-sign\.yml@' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com fooodie.zip )
+            echo "$tag: fooodie.zip is the signed file of $SOURCE $tag"
+          done 3<<< "$releases"
+          # Latest must be the highest stable release. A publication may finish while this job checks the files: on a
+          # mismatch the list is read again (the new release is checked by its own run) – only a lasting mismatch fails
+          for attempt in 1 2 3; do
+            highest=$(awk '$2 == "false" {print $1}' <<< "$releases" | sort -V | tail -1)
+            [[ -n "$highest" ]] || break                                # only pre-releases: no Latest
+            latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+            [[ "$latest" != "$highest" ]] || break
+            [[ "$attempt" != 3 ]] || { echo "::error::Latest is $latest, not the highest stable release $highest"; exit 1; }
+            sleep 30
+            releases=$(list)
+          done
