@@ -41,6 +41,7 @@ _lock = threading.Lock()
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _pepper = None
 _pepper_synced = None             # its folder: None not tried yet, False failed (tried again), True synced
+_made: list[str] = []             # folders this process made for the pepper (their parents decide as well)
 
 
 def _load_pepper():
@@ -68,7 +69,7 @@ def _load_pepper():
         _pepper = secrets.token_bytes(32)          # tests/development on a PC: never write into a local /data
         return _pepper
     try:
-        os.makedirs(os.path.dirname(PEPPER_PATH) or ".", exist_ok=True)
+        _make_folders(os.path.dirname(PEPPER_PATH) or ".", _made)
         p = _create_pepper()
         _sync_pepper_dir()             # its name survives a power loss before any key depends on it
         _pepper = p
@@ -183,28 +184,60 @@ def _no_hard_links(e):
 
 
 def _sync_pepper_dir():
-    """The pepper's name – and the names of the folders above it – survive a power loss (Linux; Windows has no folder
-    fsync). A failure is reported once and tried
-    again on every later use until it works – refusing to work meanwhile would lock everybody out."""
+    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). Its own folder decides, and the
+    folder of each folder this process made for it: a failure there is reported once and tried again on every later
+    use (no new keys meanwhile – refusing to check keys would lock everybody out). The other folders above it are
+    synced as far as possible too; a failure there is reported, but blocks nothing: they existed before, and a lasting
+    error there would block for good."""
     global _pepper_synced
     if fcntl is None:
         _pepper_synced = True
         return
+    own, *above = _folders_up(os.path.dirname(PEPPER_PATH) or ".")
+    decisive = [own] + [f for f in above if any(os.path.dirname(m) == f for m in _made)]
     try:
-        for folder in _folders_up(os.path.dirname(PEPPER_PATH) or "."):    # whichever process made them
-            try:
-                fd = os.open(folder, os.O_RDONLY)
-            except PermissionError:    # a folder above that cannot be read (e.g. mode 0711): cannot be done there
-                continue
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-        _pepper_synced = True
+        for folder in decisive:
+            _fsync_folder(folder)
     except OSError:
         if _pepper_synced is None:
             print("Folder of the key pepper could not be synced – tried again on the next use", flush=True)
         _pepper_synced = False
+        return
+    _pepper_synced = True
+    _made.clear()
+    failed = False
+    for folder in (f for f in above if f not in decisive):     # all the others, as far as possible
+        try:
+            _fsync_folder(folder)
+        except OSError:
+            failed = True
+    if failed:
+        print("A folder above the key pepper could not be synced", flush=True)
+
+
+def _make_folders(folder, made):
+    """os.makedirs – and the folders it really made go to made: the folder each one is in has to be synced too."""
+    path = os.path.realpath(folder)
+    missing = []
+    while not os.path.isdir(path):
+        missing.append(path)
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    made.extend(m for m in missing if m not in made)      # before: makedirs may make some and then fail
+    os.makedirs(folder, exist_ok=True)
+
+
+def _fsync_folder(path):
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except PermissionError:            # a folder that cannot be read (e.g. mode 0711): cannot be done there
+        return
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _folders_up(path):

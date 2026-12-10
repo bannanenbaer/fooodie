@@ -1081,6 +1081,14 @@ class Triage092(Base):
         self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
         self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
 
+    def test_a_row_without_fast_hash_is_matched_by_its_hash(self):
+        k = new_key(A)
+        row = keys.lookup(k, "x")
+        db.run("UPDATE api_keys SET fast=NULL, hash='another key' WHERE id=?", row["id"])    # the id reused meanwhile
+        self.assertIsNone(self.server._in_use(dict(row, fast=None), k))   # not this key: no match by NULL = NULL
+        db.run("UPDATE api_keys SET hash=? WHERE id=?", row["hash"], row["id"])
+        self.assertIsNotNone(self.server._in_use(dict(row, fast=None), k))   # the same key from before 0.9.2
+
     def test_a_read_key_on_the_device_channel_is_not_renewed(self):
         k = new_key("", "read")
         db.run("UPDATE api_keys SET last_used=?", time.time() - 3600)

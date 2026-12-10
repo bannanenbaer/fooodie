@@ -110,9 +110,12 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False, "siv": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False, "siv": False, "above_told": False})
         s.start()
         self.addCleanup(s.stop)
+        made = mock.patch.object(preferences, "_made", [])
+        made.start()
+        self.addCleanup(made.stop)
 
     def old_entry(self, who, kind, text):
         from cryptography.fernet import Fernet
@@ -192,6 +195,15 @@ class Encryption(unittest.TestCase):
             preferences.owned(W)
             preferences.planning_entries()
         convert.assert_not_called()                                         # unreadable: no conversion each time
+
+    def test_gcm_siv_entries_wait_while_the_keys_folder_is_not_synced(self):
+        self.siv_entry(S, "allergy", "Haselnüsse")
+        with mock.patch.object(preferences, "_sync_key_dirs", return_value=preferences.FAILED):
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read as they are
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2s:"))   # not converted yet
+        self.assertFalse(preferences._state["siv"])
+        preferences.owned(S)                                                # synced now: converted
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))
 
     def test_gcm_siv_entries_on_a_system_without_gcm_siv_are_reported(self):
         from cryptography.exceptions import UnsupportedAlgorithm
@@ -836,7 +848,7 @@ class Encryption(unittest.TestCase):
         self.assertIn("could not be renamed", said.call_args[0][0])
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # the only real copy stays
 
-    def test_an_interrupted_move_is_finished_later(self):
+    def test_an_interrupted_move_is_finished_on_the_next_start(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         kept = preferences.KEY_OLD + ".old"
         os.link(preferences.KEY_OLD, kept)                                    # linked, but not yet removed
@@ -846,8 +858,8 @@ class Encryption(unittest.TestCase):
             preferences.owned(S)
         self.assertIn("could not be renamed", said.call_args[0][0])
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # not before the kept name is on disk
-        preferences._state.update(moved=False, durable=None)
-        preferences.owned(S)                                                  # synced now: finished
+        preferences._state.update(moved=False, durable=None)                 # the next start …
+        preferences.owned(S)                                                  # … can sync it: finished
         self.assertFalse(os.path.exists(preferences.KEY_OLD))
         self.assertTrue(os.path.exists(kept))
 
@@ -870,21 +882,56 @@ class Encryption(unittest.TestCase):
             self.assertEqual(next(preferences._folders_up(os.path.join(self.dir, "alias", "..", "x"))), real)
         resolved.assert_called_once_with(os.path.join(self.dir, "alias", "..", "x"))
 
-    def test_every_folder_above_the_key_is_synced(self):
+    def test_making_folders_on_a_drive_that_is_not_there_ends(self):
+        made = []
+        with mock.patch.object(preferences.os.path, "isdir", return_value=False), \
+                mock.patch.object(preferences.os, "makedirs", side_effect=FileNotFoundError("no such drive")), \
+                self.assertRaises(FileNotFoundError):
+            preferences._make_folders(os.path.join(self.dir, "a"), made)            # up to the root, then it stops
+        self.assertTrue(made)                                              # all that may have been made: decisive
+        self.assertEqual(made[0], os.path.realpath(os.path.join(self.dir, "a")))
+
+    def test_folders_made_for_the_key_decide_as_well(self):
+        deep = os.path.join(self.dir, "a", "b", "preferences.key")
+        made_in = os.path.realpath(self.dir)                               # where "a" was made
+        with mock.patch.multiple(preferences, KEY_OLD=deep, KEY=deep + "2"):
+            def fails_where_a_was_made(path):
+                return preferences.FAILED if path == made_in else preferences.SYNCED
+            with mock.patch.object(preferences, "_sync_dir", side_effect=fails_where_a_was_made), \
+                    mock.patch("builtins.print"), self.assertRaisesRegex(OSError, "not safely on disk"):
+                preferences.enter(S, "allergy", "Haselnüsse")               # nothing written meanwhile
+            self.assertEqual(sorted(preferences._made), sorted([os.path.join(made_in, "a"), os.path.join(made_in, "a", "b")]))
+            with mock.patch.object(preferences, "_sync_dir", return_value=preferences.SYNCED):
+                preferences.enter(S, "allergy", "Haselnüsse")               # synced now: saved
+            self.assertEqual(preferences._made, [])
+
+    def test_the_keys_folder_decides_the_folders_above_are_synced_too(self):
         deep = os.path.join(self.dir, "a", "b", "preferences.key")
         above = list(preferences._folders_up(os.path.join(self.dir, "a", "b")))
         real = os.path.realpath(self.dir)
         self.assertEqual(above[:3], [os.path.join(real, "a", "b"), os.path.join(real, "a"), real])
         self.assertEqual(os.path.dirname(above[-1]), above[-1])              # up to the root
         with mock.patch.multiple(preferences, KEY_OLD=deep, KEY=deep + "2"):
-            for failing, result in ((None, preferences.SYNCED), (real, preferences.FAILED)):
+            for failing, result, tried in ((None, preferences.SYNCED, above),
+                                           (real, preferences.SYNCED, above),         # above it: reported, not blocking
+                                           (above[0], preferences.FAILED, above[:1])):  # its own folder decides
                 def sync(path, failing=failing):
                     return preferences.FAILED if path == failing else preferences.SYNCED
-                with self.subTest(failing=failing), mock.patch.object(preferences, "_sync_dir", side_effect=sync) as synced:
+                with self.subTest(failing=failing), mock.patch.object(preferences, "_sync_dir", side_effect=sync) as synced, \
+                        mock.patch("builtins.print") as said:
                     self.assertEqual(preferences._sync_key_dirs(), result)
-                self.assertEqual([c[0][0] for c in synced.call_args_list], above)
+                self.assertEqual([c[0][0] for c in synced.call_args_list], tried)
+                self.assertEqual(said.called, failing == real)
+            with mock.patch.object(preferences, "_sync_dir", side_effect=lambda p: preferences.FAILED), \
+                    mock.patch("builtins.print") as said:
+                preferences._sync_key_dirs()
+            said.assert_not_called()                                         # told once per process
             with mock.patch.object(preferences, "_sync_dir", side_effect=lambda p: preferences.IMPOSSIBLE):
                 self.assertEqual(preferences._sync_key_dirs(), preferences.IMPOSSIBLE)
+            preferences._made.append(os.path.join(real, "a"))
+            with mock.patch.object(preferences, "_sync_dir", side_effect=lambda p: preferences.IMPOSSIBLE):
+                preferences._sync_key_dirs()
+            self.assertEqual(preferences._made, [os.path.join(real, "a")])   # not surely on disk: stays decisive
 
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet

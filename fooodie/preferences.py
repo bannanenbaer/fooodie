@@ -41,6 +41,7 @@ except ImportError:                    # Windows (development): os.rename never 
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False, "durable": None}
+_made: list[str] = []                  # folders this process made for the key (their parents decide as well)
 
 
 def _key():
@@ -48,7 +49,7 @@ def _key():
     by _publish (never replacing a key another process uses). A half key is never under the key's name."""
     if not os.path.exists(KEY):
         _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
-        os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
+        _make_folders(os.path.dirname(KEY) or ".", _made)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
         try:
@@ -126,14 +127,36 @@ def _folders_up(path):
 
 
 def _sync_key_dirs():
-    """The key's folder and every folder above it – whichever process made them, their names must survive a power loss
-    too: FAILED if one failed, else IMPOSSIBLE if one cannot be synced at all, else SYNCED."""
-    results = [_sync_dir(d) for d in _folders_up(os.path.dirname(KEY) or ".")]
+    """The folder that holds the key decides, and the folder of each folder this process made for it (FAILED if one of
+    them failed – then nothing depends on the key yet and it is tried again; else IMPOSSIBLE if one cannot be synced at
+    all; else SYNCED). The other folders above it are synced as far as possible too; a failure there is reported, but
+    blocks nothing: they existed before, and a lasting error there would block for good."""
+    own, *above = _folders_up(os.path.dirname(KEY) or ".")
+    decisive = [own] + [f for f in above if any(os.path.dirname(m) == f for m in _made)]
+    results = [_sync_dir(f) for f in decisive]
     if FAILED in results:
         return FAILED
-    if IMPOSSIBLE in results:
-        return IMPOSSIBLE
-    return SYNCED
+    if IMPOSSIBLE not in results:      # only once they are surely on disk: else they stay decisive
+        _made.clear()
+    others = [_sync_dir(f) for f in above if f not in decisive]          # all of them, as far as possible
+    if FAILED in others and not _state.get("above_told"):
+        print("A folder above the preferences key could not be synced", flush=True)
+        _state["above_told"] = True
+    return IMPOSSIBLE if IMPOSSIBLE in results else SYNCED
+
+
+def _make_folders(folder, made):
+    """os.makedirs – and the folders it really made go to made: the folder each one is in has to be synced too."""
+    path = os.path.realpath(folder)
+    missing = []
+    while not os.path.isdir(path):
+        missing.append(path)
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    made.extend(m for m in missing if m not in made)      # before: makedirs may make some and then fail
+    os.makedirs(folder, exist_ok=True)
 
 
 def _publish(tmp):
@@ -230,7 +253,7 @@ def _cipher():
             _state["durable"] = _sync_key_dirs()
         if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
-        if not _state.get("siv"):
+        if not _state.get("siv") and _state["durable"] != FAILED:    # converting writes: not before the key is on disk
             _state["siv"] = _from_siv(ciphers)
         # FAILED (e.g. EIO): reading works, writing waits until the folder could be synced. IMPOSSIBLE (storage that
         # cannot sync folders at all): writing is allowed – blocking it would mean never saving an allergy there; the

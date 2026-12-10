@@ -29,7 +29,7 @@ class Keys(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.path = os.path.join(self.dir, "key_pepper")
-        p = mock.patch.multiple(keys, PEPPER_PATH=self.path, _pepper=None, _pepper_synced=None)
+        p = mock.patch.multiple(keys, PEPPER_PATH=self.path, _pepper=None, _pepper_synced=None, _made=[])
         p.start()
         self.addCleanup(p.stop)
         e = mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": self.path})
@@ -374,6 +374,70 @@ class Keys(unittest.TestCase):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 429
         with mock.patch.object(keys, "_throttled", return_value=True), self.assertRaises(keys.Throttled):
             keys.lookup("fe_unknown", "x")                                 # an unknown key: 429 as before
+
+    def test_folders_made_for_the_pepper_block_new_keys_until_synced(self):
+        class Fcntl:
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                pass
+        deep = os.path.join(self.dir, "a", "b", "key_pepper")
+        made_in = os.path.realpath(self.dir)                               # where "a" was made
+        opened = []
+
+        def fails_where_a_was_made(path, flags):
+            opened.append(path)
+            if path == made_in:
+                raise OSError(5, "I/O error")
+            return 7
+        with mock.patch.multiple(keys, PEPPER_PATH=deep), mock.patch.object(keys, "fcntl", Fcntl), \
+                mock.patch.object(keys, "_pepper_lock", lambda: contextlib.nullcontext(True)), \
+                mock.patch("builtins.print"):
+            real_open = os.open
+
+            def open_files(path, flags, *a):                               # real files, the folders mocked
+                return real_open(path, flags, *a) if not os.path.isdir(path) else fails_where_a_was_made(path, flags)
+            with mock.patch.object(keys.os, "open", side_effect=open_files), mock.patch.object(keys.os, "fsync"), \
+                    mock.patch.object(keys.os, "close"):
+                keys._load_pepper()
+                self.assertFalse(keys._pepper_synced)                      # not yet surely on disk …
+                with self.assertRaises(OSError):
+                    keys.key_hash("fe_new")                                # … so no new key
+            self.assertEqual(sorted(keys._made), sorted([os.path.join(made_in, "a"), os.path.join(made_in, "a", "b")]))
+            with mock.patch.object(keys.os, "fsync"):
+                keys._sync_pepper_dir()                                    # works now
+            self.assertTrue(keys._pepper_synced)
+            self.assertEqual(keys._made, [])
+
+    def test_making_folders_on_a_drive_that_is_not_there_ends(self):
+        made = []
+        with mock.patch.object(keys.os.path, "isdir", return_value=False), \
+                mock.patch.object(keys.os, "makedirs", side_effect=FileNotFoundError("no such drive")), \
+                self.assertRaises(FileNotFoundError):
+            keys._make_folders(os.path.join(self.dir, "a"), made)            # up to the root, then it stops
+        self.assertTrue(made)                                              # all that may have been made: decisive
+        self.assertEqual(made[0], os.path.realpath(os.path.join(self.dir, "a")))
+
+    def test_a_folder_above_the_pepper_blocks_nothing(self):
+        class Fcntl:
+            LOCK_EX = 2
+        own = os.path.realpath(self.dir)
+        tried = []
+
+        def fsync_fails_above(fd):
+            tried.append(fd)
+            if len(tried) > 1:
+                raise OSError(22, "Invalid argument")                      # a folder above: cannot be synced
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7) as opened, \
+                mock.patch.object(keys.os, "close"), mock.patch.object(keys.os, "fsync", side_effect=fsync_fails_above), \
+                mock.patch("builtins.print") as said:
+            keys._sync_pepper_dir()
+        self.assertEqual(opened.call_args_list[0][0][0], own)              # its own folder first
+        self.assertEqual(len(tried), len(list(keys._folders_up(own))))     # and every one above it, failing or not
+        self.assertEqual(said.call_count, 1)
+        self.assertTrue(keys._pepper_synced)                               # new keys may be made
+        self.assertIn("above the key pepper", said.call_args[0][0])
 
     def test_a_failed_pepper_folder_sync_is_tried_again(self):
         class Fcntl:

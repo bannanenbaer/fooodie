@@ -141,7 +141,8 @@ def _in_use(row, key, person_only=False):
     if not row:
         return None
     with db.transaction():             # nobody writes in between
-        now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)", row["id"], row["fast"], keys.fast_hash(key))
+        now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast=? OR (fast IS NULL AND hash=?))",
+                     row["id"], keys.fast_hash(key), row["hash"])
         if now and now["permission"] == "person" and device_expired(now):
             db.run("DELETE FROM api_keys WHERE id=?", now["id"])
             now = None
@@ -453,8 +454,8 @@ class Handler(BaseHTTPRequestHandler):
             known = None
         if known and known["permission"] == "person" and known["who"] == person:     # its age: checked below, as it is now
             with db.transaction():     # only while it is still this key (not a new one with the same id)
-                now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",     # or upgraded meanwhile
-                             known["id"], known["fast"], keys.fast_hash(old))
+                now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast=? OR (fast IS NULL AND hash=?))",
+                             known["id"], keys.fast_hash(old), known["hash"])   # this key, also if upgraded meanwhile
                 still = bool(now) and not device_expired(now)              # also not expired while it waited
                 if still:
                     db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
