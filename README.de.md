@@ -27,7 +27,7 @@
   <tr><td align="center"><b>App</b> (empfohlen)</td><td align="center"><b>Integration</b> über HACS</td></tr>
   <tr>
     <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Das Fooodie-App-Repository zu Home Assistant hinzufügen"></a></td>
-    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie in HACS öffnen"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie-integration&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie in HACS öffnen"></a></td>
   </tr>
 </table>
 
@@ -187,19 +187,24 @@ Für **Home Assistant Container oder Core** (dort gibt es keine Apps) – oder w
 es Fooodie auch als benutzerdefinierte Integration über [HACS](https://hacs.xyz). Lies zuerst
 [App oder Integration?](#app-oder-integration).
 
-[![Das Fooodie-Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+[![Das Fooodie-Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie-integration&category=integration)
 
 1. HACS installieren, falls noch nicht geschehen ([Anleitung](https://hacs.xyz/docs/use/)).
 2. Auf den Knopf oben klicken (er öffnet Fooodie direkt im HACS deines Home Assistant und fügt es als benutzerdefiniertes
-   Repository hinzu) – oder in HACS: **⋮ → Benutzerdefinierte Repositories**, `https://github.com/bannanenbaer/fooodie` mit
-   dem Typ **Integration** hinzufügen. HACS installiert die `fooodie.zip` des neuesten Releases (die Integration ist ab dem
-   ersten Release, das sie enthält, Teil jedes Releases).
+   Repository hinzu) – oder in HACS: **⋮ → Benutzerdefinierte Repositories**, `https://github.com/bannanenbaer/fooodie-integration` mit
+   dem Typ **Integration** hinzufügen. HACS installiert die `fooodie.zip` des neuesten Releases aus ihrem eigenen Repository
+   [`fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration) – dort wird sie mit jedem Fooodie-Release
+   automatisch veröffentlicht.
 3. **Fooodie** in HACS herunterladen und **Home Assistant neu starten**.
 4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Fooodie** und bestätigen.
    [![Die Fooodie-Integration hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
 5. **Fooodie** in der Seitenleiste öffnen. Ein Home-Assistant-Administrator bekommt dieselbe geführte Einrichtung wie in der App.
 6. Die Dashboard-Karte ist sofort da: eine Karte vom Typ **Fooodie** (`type: custom:fooodie-card`) hinzufügen – keine
    Ressource und kein `rest_command` nötig.
+
+**Bisher aus `bannanenbaer/fooodie` installiert?** In HACS dieses benutzerdefinierte Repository entfernen (deine Daten in
+`/config/fooodie` bleiben), `https://github.com/bannanenbaer/fooodie-integration` hinzufügen und Fooodie neu herunterladen.
+Die Integration hat ein eigenes Repository, weil der Home-Assistant-Marketplace keine Repositories mit einer App annimmt.
 
 Die Daten liegen in `/config/fooodie` (Datenbank, Bilder, Einstellungen, Sprachen) und sind Teil jeder Home-Assistant-Sicherung.
 Skripte und Automationen erreichen die API unter `/api/fooodie/…` mit einem [langlebigen
@@ -298,6 +303,14 @@ python -m pytest --cov --cov-config=tests/coverage.ini
 ```
 App und Integration haben immer dieselbe Version (`config.yaml` und `manifest.json`, geprüft von
 `integration_build.py --check`).
+
+Der Home-Assistant-Marketplace nimmt kein Repository, das auch eine App enthält. Deshalb wird die Integration in ein eigenes
+Repository veröffentlicht: [`bannanenbaer/fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration). Es wird
+erzeugt und dort nie bearbeitet: Nach jedem signierten Release legt
+[`integration-publish.yml`](.github/workflows/integration-publish.yml) die Ausgabe von
+`python tools/integration_build.py --repo DIR` (die gebaute Integration, [`integration-repo/`](integration-repo) mit README,
+`hacs.json` und Prüfungen, die Lizenz) dort ab, setzt dieselbe Version als Tag und hängt das signierte `fooodie.zip` an.
+Änderungen an der Integration gehören deshalb immer in dieses Repository.
 
 ### Übersetzungen
 Der Code enthält englische Texte; Deutsch liegt in [`de.json`](fooodie/de.json) (Server) und `FOOODIE_DE` (Karte). Code,

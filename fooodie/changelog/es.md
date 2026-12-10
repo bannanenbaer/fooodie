@@ -2,6 +2,9 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## [Unreleased]
+- **Integración (HACS):** la integración tiene ahora su propio repositorio, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – el marketplace de Home Assistant no acepta un repositorio que también contenga una app. Se publica allí automáticamente con cada versión, con el mismo número y el `fooodie.zip` firmado. ¿La instalaste antes por HACS desde `bannanenbaer/fooodie`? En HACS quita ese repositorio personalizado (tus datos en `/config/fooodie` se quedan), añade `bannanenbaer/fooodie-integration` y vuelve a descargar Fooodie. La app no cambia.
+
 ## 0.9.2.8 – tema de Home Assistant en la barra lateral
 - La página de Fooodie en la barra lateral ahora adopta tu tema de Home Assistant: colores, color de acento, fuente, esquinas y sombras de las tarjetas. Cambiar el tema o el modo claro/oscuro en Home Assistant se aplica al instante, sin recargar.
 - Nuevo ajuste en ❓ Ayuda → Diseño: «Usar el tema de Home Assistant» (predeterminado) o «El propio de Fooodie». Se recuerda por persona, como el idioma. El diseño propio de Fooodie sigue el modo claro/oscuro del dispositivo.

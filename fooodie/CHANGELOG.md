@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## [Unreleased]
+- **Integration (HACS):** the integration now has its own repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – the Home Assistant marketplace takes no repository that also contains an app. It is published there automatically with every release, with the same version and the signed `fooodie.zip`. Installed through HACS from `bannanenbaer/fooodie` before? In HACS remove that custom repository (your data in `/config/fooodie` stays), add `bannanenbaer/fooodie-integration` and download Fooodie again. The app does not change.
+
 ## 0.9.2.8 – Home Assistant theme in the sidebar
 - The Fooodie page in the sidebar now takes over your Home Assistant theme: colours, accent colour, font, card corners and shadows. Switching the theme or light/dark mode in Home Assistant applies at once, without reloading.
 - New setting under ❓ Help → Design: “Use the Home Assistant theme” (default) or “Fooodie's own”. It is remembered per person, like the language. Fooodie's own look follows light/dark mode of the device.
