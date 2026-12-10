@@ -97,9 +97,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
           REPO: ${{ github.repository }}
+        # A rerun (e.g. after the image SBOMs failed) never replaces what is already attached: users and the integration
+        # mirror may already use those files, and a replacement deletes the old file before the new upload is complete.
+        # Only missing files are added; the files already there stay together with their own signatures.
         run: |
+          set -euo pipefail
           shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
-          gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie.zip* --repo "$REPO" --clobber
+          attached=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
+          # the attached archives must be exactly the ones built now, or their attached signatures would not fit
+          # the new companion files – then stop and touch nothing
+          for f in fooodie-"$TAG".tar.gz fooodie.zip; do
+            if [[ -f "$f" ]] && grep -qxF -- "$f" <<< "$attached"; then
+              rm -rf attached-copy && mkdir attached-copy
+              gh release download "$TAG" --repo "$REPO" --pattern "$f" --dir attached-copy
+              cmp -s "$f" "attached-copy/$f" || {
+                echo "::error::The attached $f differs from the one built from the tag – not replaced; check the release by hand"
+                exit 1; }
+            fi
+          done
+          missing=()
+          for f in fooodie-"$TAG".tar.gz* fooodie.zip*; do
+            grep -qxF -- "$f" <<< "$attached" || missing+=("$f")
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$TAG" "${missing[@]}" --repo "$REPO"
+          else
+            echo "All source assets are already attached – nothing replaced"
+          fi
       - name: Version of the app in this release
         id: version
         run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
