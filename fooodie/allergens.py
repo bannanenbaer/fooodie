@@ -62,14 +62,20 @@ class Group:
         # an exclusion ends with the word, plus at most an inflection ending (-e, -n, -s, -en, -er, -es …; never a word
         # of its own like “nut” in “cocoanut”) – it never eats the start of a longer word (“coconut milk” in
         # “coconut milkshake”); such a compound is checked like any other word (fail-safe).
-        # Only a word marked with * also covers every compound it starts (“Schwein*”: Schweinefilet is pork, never wine).
-        self.skip = _longest_first(fold(w) for w in every if not w.endswith("*"))
-        self.prefix = _longest_first(fold(w) for w in every if w.endswith("*"))
+        # It also starts with a word: “oat milk” never takes the milk out of “goat milk”.
+        # A leading * also covers every compound the word ends (“*schmalz”: Butterschmalz is fat, no malt), a leading and
+        # trailing * the word anywhere (“*schwein*”: Schweinefilet, Wildschweinbraten are pork, never wine).
+        self.skip = _longest_first(fold(w) for w in every if "*" not in w)
+        self.suffix = _longest_first(fold(w) for w in every if w.startswith("*") and not w.endswith("*"))
+        self.inner = _longest_first(fold(w) for w in every if w.startswith("*") and w.endswith("*"))
+        end = "(?:e|n|s|en|er|es|ns|ern|nen)?(?= )"
         parts = []
         if self.skip:
-            parts.append("(?:%s)(?:e|n|s|en|er|es|ns|ern|nen)?(?= )" % "|".join(map(re.escape, self.skip)))
-        if self.prefix:
-            parts.append("|".join(map(re.escape, self.prefix)))
+            parts.append("(?<= )(?:%s)%s" % ("|".join(map(re.escape, self.skip)), end))
+        if self.suffix:
+            parts.append("(?:%s)%s" % ("|".join(map(re.escape, self.suffix)), end))
+        if self.inner:
+            parts.append("|".join(map(re.escape, self.inner)))
         self._skip = re.compile("|".join(parts)) if parts else None
         self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
 
@@ -86,7 +92,7 @@ class Group:
 
     def spec(self):
         """The terms for the card (folded, plain data)."""
-        return {"words": self.words, "whole": self.whole, "skip": self.skip, "prefix": self.prefix}
+        return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner}
 
 
 GROUPS = {g.key: g for g in (
@@ -111,7 +117,7 @@ GROUPS = {g.key: g for g in (
            "noix de Saint-Jacques is scallop meat": ("noix de saint jacques", "noix de st jacques"),
            "water chestnut is a water plant tuber": ("wasserkastanie", "water chestnut", "chataigne d eau"),
            "cocoa is no coconut": ("cocoa",),
-           "Hefeknoten etc. are yeast-dough knots": ("knoten",)}),
+           "Hefeknoten etc. are yeast-dough knots": ("*knoten",)}),
     Group("peanuts",              # EU Annex II no. 5
           ("peanut", "aardnoten", "aardnoot", "Erdnüsse", "Erdnuss", "cacahuetes", "cacahuete", "cacahuètes", "maní", "arachides", "arachide",
            "arachidi", "pinda's", "pinda"),
@@ -150,7 +156,7 @@ GROUPS = {g.key: g for g in (
                                                                 "glass noodle", "rice vermicelli"),
            "pasta sauce and tomato paste are no pasta": ("pastasauce", "pasta sauce", "pastasosse",
                                                          "pasta de tomate"),
-           "Schmalz is rendered fat": ("schmalz",),
+           "Schmalz is rendered fat – also at the end of a compound (Butterschmalz)": ("*schmalz",),
            "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem"),
            "ginger ale is a soft drink": ("ginger ale",)}),
     Group("milk",                 # EU Annex II no. 7 (including lactose)
@@ -203,7 +209,7 @@ GROUPS = {g.key: g for g in (
            "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep"),
           ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez"),
           {"shellfish and squid are no fish (the shellfish group has them)": (
-              "shellfish", "tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
+              "shellfish", "*tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
            "Lachsschinken is pork": ("lachsschinken",)}),
     Group("crustaceans",          # EU Annex II no. 2
           ("Krebstiere", "Krustentiere", "crustacean", "crustáceos", "crustaceos", "crustacea", "crostaceo"),
@@ -258,7 +264,7 @@ GROUPS = {g.key: g for g in (
            "raisin", "rosine", "sultan", "dried fruit", "trockenobst", "trockenfrucht", "dorrobst", "dried apricot",
            "getrocknete aprikose"),
           ("vin", "vins", "cava"),
-          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("schwein*",)}),
+          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("*schwein*",)}),
 )}
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
 # Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
