@@ -57,15 +57,12 @@ maintainer agrees with the change.
   [uv](https://docs.astral.sh/uv/) after changing a version:
   ```
   uv pip compile --universal --python-version 3.12 --generate-hashes tools/requirements-ci.in -o tools/requirements-ci.txt
-  uv pip compile --python-version 3.14.2 --python-platform x86_64-manylinux_2_28 --generate-hashes     --override tools/requirements-integration-overrides.txt tools/requirements-integration.in -o tools/requirements-integration.txt
-  printf 'cryptography==50.0.2
-pillow==13.0.0
-playwright==1.65.3
-' | uv pip compile --universal --python-version 3.12     --generate-hashes --no-header --no-annotate - -o fooodie/requirements.txt
-  printf 'atheris==3.1.0
-cryptography==50.0.2
-pillow==13.0.0
-' | uv pip compile --universal --python-version 3.12     --generate-hashes --no-header --no-annotate - -o fuzz/requirements.txt
+  uv pip compile --python-version 3.14.2 --python-platform x86_64-manylinux_2_28 --generate-hashes \
+    --override tools/requirements-integration-overrides.txt tools/requirements-integration.in -o tools/requirements-integration.txt
+  printf 'cryptography==50.0.2\npillow==13.0.0\nplaywright==1.65.3\n' | uv pip compile --universal --python-version 3.12 \
+    --generate-hashes --no-header --no-annotate - -o fooodie/requirements.txt
+  printf 'atheris==3.1.0\ncryptography==50.0.2\npillow==13.0.0\n' | uv pip compile --universal --python-version 3.12 \
+    --generate-hashes --no-header --no-annotate - -o fuzz/requirements.txt
   ```
   The two app and fuzz commands list their direct dependencies inline; use the versions you want. Playwright must match
   the base image. The base image is pinned by digest in [`fooodie/Dockerfile`](fooodie/Dockerfile), GitHub Actions by
