@@ -14,6 +14,7 @@ out matching dishes, hint “does not suit everyone” without names). The entri
 import base64
 import contextlib
 import difflib
+import errno
 import os
 import pathlib
 import re
@@ -30,13 +31,14 @@ KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
 _LEGACY = "fernet"                     # the kept Fernet key, only while converting failed
+_NOT_ON_DISK = "not on disk"           # marker: the folder of a new key could not be synced yet – no writing
 _moved = threading.Lock()
 try:
     import fcntl
 except ImportError:                    # Windows (development): os.rename never replaces a file there
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
-_state = {"moved": False}
+_state = {"moved": False, "durable": False}
 
 
 def _key():
@@ -45,6 +47,7 @@ def _key():
     renamed while holding a file lock, so no process replaces a key another one uses). A half key is never under the
     key's name."""
     if not os.path.exists(KEY):
+        _state["durable"] = False      # a new key: its folder has to be synced (again) before anything depends on it
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
@@ -62,7 +65,6 @@ def _key():
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)
-        _sync_dir(os.path.dirname(KEY) or ".")      # the key's name survives a power loss, too
     k = pathlib.Path(KEY).read_bytes()
     if len(k) != 32:
         raise ValueError("preferences key broken")
@@ -70,18 +72,21 @@ def _key():
 
 
 def _sync_dir(path):
-    """fsync of the folder, so a new name in it is on disk (Linux; Windows has no folder fsync)."""
+    """fsync of the folder, so a new name in it is on disk (Linux; Windows has no folder fsync). False only for a real
+    error (e.g. EIO) – then it is tried again; where the storage cannot do it at all, the synced key file is all there is."""
     if fcntl is None:
-        return
+        return True
     try:
         fd = os.open(path, os.O_RDONLY)
-    except OSError:                    # folder not readable (e.g. mode 0300): the key file itself is synced
-        print("Folder of the preferences key could not be synced", flush=True)
-        return
+    except PermissionError:            # folder not readable (e.g. mode 0300): cannot be done here
+        return True
+    except OSError:                    # a real error (e.g. EIO): tried again
+        return False
     try:
         os.fsync(fd)
-    except OSError:                    # some network shares cannot do it: the key file itself is synced
-        print("Folder of the preferences key could not be synced", flush=True)
+        return True
+    except OSError as e:               # some network shares cannot sync folders at all
+        return e.errno in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP)
     finally:
         os.close(fd)
 
@@ -118,6 +123,8 @@ def _aad(who, kind):
 
 
 def _encrypt(ciphers, who, kind, text):
+    if _NOT_ON_DISK in ciphers:
+        raise OSError("preferences key is not safely on disk yet – please try again later")
     prefix, cipher = next(iter(ciphers.items()))
     nonce = os.urandom(12)
     return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, text.encode(), _aad(who, kind))).decode()
@@ -146,12 +153,16 @@ def _cipher():
     """The ciphers – after moving entries of the old Fernet key over once."""
     with _moved:
         ciphers = _ciphers(_key())
+        if not _state["durable"]:      # the key's name survives a power loss before anything depends on it
+            _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
         if not _state["moved"]:
-            _state["moved"] = _move(ciphers)
+            _state["moved"] = _move(ciphers, _state["durable"])
+        if not _state["durable"]:      # reading works; writing waits until the key is safely on disk
+            ciphers[_NOT_ON_DISK] = True
     return ciphers
 
 
-def _move(ciphers):
+def _move(ciphers, durable=True):
     """Entries encrypted with Fernet (up to 0.9.2.8) are encrypted again in one transaction; only then does the old key
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
     that is restored later is converted with that kept key."""
@@ -167,6 +178,10 @@ def _move(ciphers):
     except ValueError:                 # damaged for good: its entries cannot be read anyway – they stay as they are
         print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
         return True
+    if not durable:                    # the new key is not safely on disk yet: convert later, read with the old key
+        print("Folder of the preferences key could not be synced – converting is tried again later", flush=True)
+        ciphers[_LEGACY] = old
+        return False
     import sqlite3
     try:
         with db.transaction():

@@ -410,6 +410,19 @@ class Keys(unittest.TestCase):
             keys._kdf.release()
         self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")  # free again: found
 
+    def test_old_lookup_does_not_start_after_its_time(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+               keys._old_hash("fe_oldkey123"))
+        clock = iter([100.0, 110.0])                                       # the first slot took all 10 s
+        with mock.patch.object(keys.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(keys, "_pbkdf2", wraps=keys._pbkdf2) as old, \
+                mock.patch.object(keys.hashlib, "pbkdf2_hmac") as computed, self.assertRaises(keys.Throttled):
+            keys.lookup("fe_oldkey123", "x")
+        self.assertEqual(old.call_count, 1)
+        computed.assert_not_called()                                       # a free slot, but no time left
+
     def test_key_without_fast_hash_throttled_while_busy(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

@@ -104,8 +104,10 @@ def _slot(wait):
         got = _kdf.acquire()
     elif wait is False:
         got = _kdf.acquire(blocking=False)
+    elif wait <= 0:                    # no time left: do not start
+        got = False
     else:
-        got = _kdf.acquire(timeout=max(0.0, wait))
+        got = _kdf.acquire(timeout=wait)
     if not got:
         raise Busy()
     try:
@@ -249,7 +251,8 @@ def lookup(key, address=""):
         if _throttled(address):
             raise Throttled()
         if db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
-            deadline = time.monotonic() + 10                    # at most 10 s in all, then 429
+            deadline = time.monotonic() + 10    # waits at most 10 s in all for its slots, then 429 (the old hash
+            #                                     itself takes a fraction of a second and is not started after that)
             if not _slow.acquire(timeout=10):
                 raise Throttled()
             try:

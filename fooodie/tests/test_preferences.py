@@ -106,7 +106,7 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": False})
         s.start()
         self.addCleanup(s.stop)
 
@@ -308,34 +308,70 @@ class Encryption(unittest.TestCase):
                 mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")):
             self.assertEqual(len(preferences._key()), 32)
 
-    def test_folder_is_synced_once_the_key_is_made(self):
-        with mock.patch.object(preferences, "_sync_dir") as sync:
-            preferences._key()
-            preferences._key()                                              # exists already: nothing to sync
+    def test_folder_is_synced_before_anything_depends_on_the_key(self):
+        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+            preferences.owned(S)
+            preferences.owned(S)                                            # once per start, not per request
         sync.assert_called_once_with(os.path.dirname(preferences.KEY))
 
+    def test_until_the_folder_is_synced_reading_works_and_writing_waits(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with mock.patch.object(preferences, "_sync_dir", return_value=False) as sync, \
+                mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the old key
+            self.assertEqual([e[0] for e in preferences.planning_entries()], [S])
+            with self.assertRaisesRegex(OSError, "not safely on disk"):
+                preferences.enter(W, "allergy", "Sellerie")                 # nothing new with an unsaved key
+        self.assertGreaterEqual(sync.call_count, 3)                         # tried again every time
+        self.assertIn("tried again later", said.call_args_list[0][0][0])
+        self.assertFalse(db.one("SELECT value FROM preferences")["value"].startswith("v2"))    # not converted yet
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2"))     # now it is
+        preferences.enter(W, "allergy", "Sellerie")
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+
+    def test_without_old_entries_the_sync_is_tried_again_too(self):
+        with mock.patch.object(preferences, "_sync_dir", return_value=False), self.assertRaises(OSError):
+            preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertTrue(preferences._state["moved"])                        # nothing to convert …
+        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+            preferences.enter(S, "allergy", "Haselnüsse")                   # … and still tried again
+            preferences.enter(S, "allergy", "Sellerie")
+        sync.assert_called_once()
+        self.assertEqual(sorted(e["value"] for e in preferences.owned(S)), ["Haselnüsse", "Sellerie"])
+
     def test_sync_dir(self):
+        import errno
+
         class Fcntl:
             LOCK_EX = 2
         with mock.patch.object(preferences, "fcntl", None), mock.patch.object(preferences.os, "open") as opened:
-            preferences._sync_dir("/data")                                  # Windows: no folder fsync
+            self.assertTrue(preferences._sync_dir("/data"))                 # Windows: no folder fsync
         opened.assert_not_called()
-        for error in (None, OSError("not supported")):
+        for error, durable in ((None, True), (OSError(errno.EINVAL, "not supported"), True),
+                               (OSError(errno.EIO, "I/O error"), False)):
             with self.subTest(error=error), mock.patch.object(preferences, "fcntl", Fcntl), \
                     mock.patch.object(preferences.os, "open", return_value=7) as opened, \
                     mock.patch.object(preferences.os, "fsync", side_effect=error) as synced, \
-                    mock.patch.object(preferences.os, "close") as closed, mock.patch("builtins.print") as said:
-                preferences._sync_dir("/data")
+                    mock.patch.object(preferences.os, "close") as closed:
+                self.assertEqual(preferences._sync_dir("/data"), durable)
             opened.assert_called_once_with("/data", os.O_RDONLY)
             synced.assert_called_once_with(7)
             closed.assert_called_once_with(7)
-            self.assertEqual(said.called, error is not None)
-        with mock.patch.object(preferences, "fcntl", Fcntl), \
-                mock.patch.object(preferences.os, "open", side_effect=PermissionError("mode 0300")), \
-                mock.patch.object(preferences.os, "close") as closed, mock.patch("builtins.print") as said:
-            preferences._sync_dir("/data")                                  # no error after the key was published
-        closed.assert_not_called()
-        self.assertIn("could not be synced", said.call_args[0][0])
+        for error, durable in ((PermissionError("mode 0300"), True), (OSError(errno.EIO, "I/O error"), False)):
+            with self.subTest(open_error=error), mock.patch.object(preferences, "fcntl", Fcntl), \
+                    mock.patch.object(preferences.os, "open", side_effect=error), \
+                    mock.patch.object(preferences.os, "close") as closed:
+                self.assertEqual(preferences._sync_dir("/data"), durable)   # unreadable: cannot be done here
+            closed.assert_not_called()
+
+    def test_a_new_key_is_synced_again(self):
+        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+            preferences.owned(S)
+            os.unlink(preferences.KEY)                                      # gone while the app runs
+            preferences.owned(S)
+            preferences.owned(S)
+        self.assertEqual(sync.call_count, 2)                                # once per key
 
     def test_conversion_that_cannot_be_written_is_tried_again(self):
         import sqlite3
