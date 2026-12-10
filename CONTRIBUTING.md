@@ -30,8 +30,9 @@ does and how to install it.
    ```
    Every line and every branch of the app is covered by a test (**100 %**) – CI fails below that. `pragma: no cover`
    is only for code that cannot run in a test, with the reason on the same line.
-   On the pull request, Codecov also checks that the total coverage stays at 95 % or more (`codecov/project`)
-   and that every changed line is covered by a test (`codecov/patch`).
+   On the pull request, Codecov checks that every changed line is covered by a test (`codecov/patch`). Its check of
+   the total coverage (`codecov/project`, also 100 %) is configured, but Codecov only sends it on plans with project
+   coverage – the coverage step in CI enforces the same limit either way.
    Home Assistant, the AI services and the network are always mocked in tests; nothing leaves the machine.
    Inline `# noqa` comments are not honoured (CI runs ruff with `--ignore-noqa`): fix the finding, and put a deliberate
    exception into `ruff.toml` with its reason. Catch the exceptions a block can really raise; for work that must go on
