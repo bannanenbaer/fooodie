@@ -60,8 +60,8 @@ def _key():
 
 
 def _create_directly(path):
-    """Without hard links: O_EXCL and one write of the whole key. Only an incomplete key is removed again (no other process
-    can have used it: _key() refuses a key that is not 32 bytes long); a complete one stays even if syncing fails."""
+    """Without hard links: O_EXCL, one write of the whole key and fsync. If any of it fails, the file is removed and the
+    error raised: nothing has used the key yet – only this process reads it, and all its threads wait for _moved."""
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
     except FileExistsError:            # another process was faster: use its key
@@ -69,16 +69,12 @@ def _create_directly(path):
     try:
         if os.write(fd, os.urandom(32)) != 32:
             raise OSError("preferences key written incompletely")
+        os.fsync(fd)
     except OSError:
         os.close(fd)
         os.unlink(path)
         raise
-    try:
-        os.fsync(fd)
-    except OSError:                    # complete already – may be in use by now: keep it
-        print("Preferences key could not be synced to disk", flush=True)
-    finally:
-        os.close(fd)
+    os.close(fd)
 
 
 def _ciphers(k):

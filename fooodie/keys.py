@@ -89,7 +89,11 @@ _kdf = threading.BoundedSemaphore(2)   # at most two slow hashes at once, wherev
 
 
 def _argon2(key, salt, pepper, m, t, p, length=32):
-    from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+    from cryptography.exceptions import UnsupportedAlgorithm
+    try:
+        from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+    except ImportError:                # cryptography before 44 (e.g. an older Home Assistant): no Argon2id at all
+        raise UnsupportedAlgorithm("Argon2id needs cryptography 44 or later") from None
     with _kdf:
         return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
 
@@ -217,15 +221,14 @@ def lookup(key, address=""):
     if row is None:
         if _throttled(address):
             raise Throttled()
-        if not db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
-            _failed(address)
-            return None
-        if not _slow.acquire(timeout=10):
-            raise Throttled()
-        try:
-            row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", _old_hash(key))
-        finally:
-            _slow.release()
+        if db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
+            if not _slow.acquire(timeout=10):
+                raise Throttled()
+            try:
+                row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", _old_hash(key))
+            finally:
+                _slow.release()
+        row = row or db.one("SELECT * FROM api_keys WHERE fast=?", f)    # upgraded by another request meanwhile
         if not row:
             _failed(address)
             return None
@@ -233,7 +236,7 @@ def lookup(key, address=""):
     try:
         current = is_current(row["hash"])
     except (MemoryError, InternalError):           # the Argon2id probe failed: the key is valid, upgraded another time
-        return row
+        return _as_now(row, f)
     if row.get("fast") == f and current:
         return row
     if not _slow.acquire(blocking=False):
@@ -242,16 +245,22 @@ def lookup(key, address=""):
         new_hash = key_hash(key)
     except (MemoryError, InternalError):           # e.g. not enough memory for 64 MiB: the key is valid, try next time
         print("Key hash could not be upgraded (not enough memory?) – tried again on the next use", flush=True)
-        return row
+        return _as_now(row, f)
     finally:
         _slow.release()
     with db.transaction():             # compare and set: only the row that was found – not a key that got its id meanwhile
         db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=? AND hash=? AND fast IS ?",
                f, new_hash, row["id"], row["hash"], row.get("fast"))
-        now = db.one("SELECT * FROM api_keys WHERE id=?", row["id"])
-    if now and (now["fast"] == f or now["hash"] == row["hash"]):     # also when a second request upgraded it first
+    return _as_now(row, f)
+
+
+def _as_now(row, f):
+    """The row as it is now – None if it was deleted or replaced meanwhile (also when a second request upgraded it)."""
+    import db
+    now = db.one("SELECT * FROM api_keys WHERE id=?", row["id"])
+    if now and (now["fast"] == f or now["hash"] == row["hash"]):
         return now
-    return None                        # deleted or replaced meanwhile
+    return None
 
 
 def forget():

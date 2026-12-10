@@ -249,7 +249,7 @@ class Encryption(unittest.TestCase):
                 preferences.enter(S, "allergy", "Haselnüsse")
             self.assertFalse(os.path.exists(preferences.KEY))
 
-    def test_without_hard_links_a_complete_key_stays_when_sync_fails(self):
+    def test_without_hard_links_an_unsynced_key_is_not_used(self):
         real, calls = os.fsync, []
 
         def second_fails(fd):
@@ -258,12 +258,10 @@ class Encryption(unittest.TestCase):
                 raise OSError("sync failed")
             return real(fd)
         with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
-                mock.patch.object(preferences.os, "fsync", side_effect=second_fails), mock.patch("builtins.print") as said:
+                mock.patch.object(preferences.os, "fsync", side_effect=second_fails), self.assertRaises(OSError):
             preferences.enter(S, "allergy", "Haselnüsse")
-        self.assertIn("could not be synced", said.call_args[0][0])
-        with open(preferences.KEY, "rb") as f:
-            self.assertEqual(len(f.read()), 32)
-        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertFalse(os.path.exists(preferences.KEY))
+        self.assertIsNone(db.one("SELECT 1 FROM preferences"))                # nothing written with it
 
     def test_old_key_not_readable_right_now_is_tried_again(self):
         self.old_entry(S, "allergy", "Haselnüsse")

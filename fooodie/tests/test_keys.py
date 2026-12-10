@@ -289,6 +289,46 @@ class Keys(unittest.TestCase):
         with mock.patch.object(keys, "argon2_available", side_effect=InternalError("probe", [])):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")
 
+    def test_argon2id_missing_in_an_older_cryptography(self):
+        import builtins
+        from cryptography.exceptions import UnsupportedAlgorithm
+        real = builtins.__import__
+
+        def without_argon2(name, *a, **kw):
+            if name.endswith("kdf.argon2"):
+                raise ImportError("cannot import name 'Argon2id'")
+            return real(name, *a, **kw)
+        with mock.patch.object(builtins, "__import__", side_effect=without_argon2):
+            with self.assertRaises(UnsupportedAlgorithm):
+                keys._argon2(b"k", bytes(16), b"", 8, 1, 1)
+            self.assertTrue(keys.key_hash("abc").startswith("$pbkdf2-sha256$"))
+
+    def test_old_key_upgraded_by_another_request_before_the_old_lookup(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+                     keys._old_hash("fe_oldkey123"))
+        real = keys._old_hash
+
+        def other_request_first(key):
+            db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", keys.fast_hash(key), keys.key_hash(key), rid)
+            return real(key)
+        with mock.patch.object(keys, "_old_hash", side_effect=other_request_first):
+            self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 401
+        self.assertIsNone(keys.lookup("fe_unknown999", "x"))                            # unknown keys still fail
+
+    def test_failed_upgrade_of_a_deleted_key(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+                     keys._old_hash("fe_oldkey123"), keys.fast_hash("fe_oldkey123"))
+
+        def deleted_then_no_memory(key):
+            db.run("DELETE FROM api_keys WHERE id=?", rid)
+            raise MemoryError()
+        with mock.patch.object(keys, "key_hash", side_effect=deleted_then_no_memory), mock.patch("builtins.print"):
+            self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
+
     def test_key_without_fast_hash_throttled_while_busy(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
