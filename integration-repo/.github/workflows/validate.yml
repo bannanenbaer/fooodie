@@ -9,7 +9,10 @@ name: Validate
 # to this repository replaced it – and Latest must be the highest stable release.
 # Tests and everything else run in the main repository (bannanenbaer/fooodie), where this repository is generated from.
 on:
+  # main only: the publication pushes a short-lived staging branch (publish/<tag>) that is gone again before a check of
+  # it could run; tags and releases are covered by the release event
   push:
+    branches: [main]
   pull_request:
   release:
     types: [published]
