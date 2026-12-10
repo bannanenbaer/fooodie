@@ -35,7 +35,8 @@ HITS = {
         "almendras laminadas", "avellanas", "nueces picadas", "anacardos", "pistachos", "piñones",
         "mandorle tritate", "nocciole", "noci", "anacardi", "pistacchi", "pinoli", "pesto alla genovese",
         "hazelnoten", "walnoten", "amandelen", "cashewnoten", "pistachenoten", "pijnboompitten", "kokosrasp",
-        "Erdnüsse"],                       # fail-safe: peanuts also warn a nut allergy
+        "Erdnüsse", "100 g peanuts", "Erdnussbutter", "cacahuètes", "maní tostado", "arachidi", "pindakaas",
+        "satay sauce"],                    # fail-safe: peanuts also warn a nut allergy
     "peanuts": [
         "Erdnüsse", "Erdnussbutter", "Erdnussöl", "peanut butter", "roasted peanuts", "cacahuètes",
         "huile d'arachide", "cacahuetes", "maní tostado", "arachidi", "noccioline", "pindakaas", "pinda's",
@@ -341,6 +342,14 @@ class ServerMatching(unittest.TestCase):
         self.assertEqual(preferences.hits({"ingredients": ["1 Prise Muskatnuss"]})["allergy"], set())
         self.assertEqual(preferences.hits({"ingredients": ["400 ml Kokosmilch"]})["allergy"], {A})
         self.assertEqual(preferences.hits({"ingredients": ["100 g Mandeln"]})["allergy"], {A})
+
+    def test_nuts_also_warn_on_peanuts(self):
+        """The plan leaves a peanut recipe out for a nut allergy (fail-safe), in every language of the chip."""
+        for value in ("nuts", "Nüsse", "noix", "frutta a guscio"):
+            preferences.enter(A, "allergy", value)
+            for line in ("100 g peanuts", "2 EL Erdnussbutter", "pindakaas"):
+                self.assertEqual(preferences.hits({"ingredients": [line]})["allergy"], {A}, (value, line))
+            db.run("DELETE FROM preferences")
 
     def test_free_text_keeps_the_stem_match(self):
         preferences.enter(A, "allergy", "Kiwis")

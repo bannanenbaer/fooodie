@@ -238,6 +238,10 @@ GROUPS = {g.key: g for g in (
           {"Schwein is pork": ("schwein",)}),
 )}
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
+# Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
+# the nuts group takes over every peanut term, its exclusions (nutmeg …) stay.
+GROUPS["nuts"] = Group("nuts", tuple(GROUPS["nuts"].names), (*GROUPS["nuts"].words, *GROUPS["peanuts"].words),
+                       (*GROUPS["nuts"].whole, *GROUPS["peanuts"].whole), GROUPS["nuts"].reasons)
 GROUPS["shellfish"] = Group(
     "shellfish",
     ("seafood", "Schalentiere", "Meeresfrüchte", "marisco", "mariscos", "fruits de mer", "frutti di mare", "zeevruchten",
