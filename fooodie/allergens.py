@@ -62,7 +62,8 @@ class Group:
         # an exclusion ends with the word, plus at most an inflection ending (-e, -n, -s, -en, -er, -es …; never a word
         # of its own like “nut” in “cocoanut”) – it never eats the start of a longer word (“coconut milk” in
         # “coconut milkshake”); such a compound is checked like any other word (fail-safe).
-        # It also starts with a word: “oat milk” never takes the milk out of “goat milk”.
+        # It also starts with a word: “oat milk” never takes the milk out of “goat milk” (a consumed space, no
+        # lookbehind – Safari before 16.4 cannot compile one; the space comes back as the replacement).
         # A leading * also covers every compound the word ends (“*schmalz”: Butterschmalz is fat, no malt), a leading and
         # trailing * the word anywhere (“*schwein*”: Schweinefilet, Wildschweinbraten are pork, never wine).
         self.skip = _longest_first(fold(w) for w in every if "*" not in w)
@@ -71,7 +72,7 @@ class Group:
         end = "(?:e|n|s|en|er|es|ns|ern|nen)?(?= )"
         parts = []
         if self.skip:
-            parts.append("(?<= )(?:%s)%s" % ("|".join(map(re.escape, self.skip)), end))
+            parts.append(" (?:%s)%s" % ("|".join(map(re.escape, self.skip)), end))
         if self.suffix:
             parts.append("(?:%s)%s" % ("|".join(map(re.escape, self.suffix)), end))
         if self.inner:

@@ -231,6 +231,13 @@ class Groups(unittest.TestCase):
         for key, word in COMPOUNDS:
             self.assertTrue(allergens.GROUPS[key].hits(word), (key, word))
 
+    def test_no_lookbehind_for_old_safari(self):
+        """Safari before 16.4 cannot compile (?<= …): the card builds its matcher from these patterns at runtime."""
+        for g in allergens.GROUPS.values():
+            self.assertNotIn("(?<", g._skip.pattern if g._skip else "", g.key)
+        with open(CARD, encoding="utf-8") as f:
+            self.assertNotIn("(?<", f.read())
+
     def test_every_exclusion_has_a_reason_and_is_harmless(self):
         for g in allergens.GROUPS.values():
             for reason, words in g.reasons.items():
