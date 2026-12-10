@@ -201,7 +201,10 @@ def _cipher():
             _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
         if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
-        if _state["durable"] == FAILED:            # reading works; writing waits until the key is safely on disk
+        # FAILED (e.g. EIO): reading works, writing waits until the folder could be synced. IMPOSSIBLE (storage that
+        # cannot sync folders at all): writing is allowed – blocking it would mean never saving an allergy there; the
+        # key file itself is synced, and the risk exists only right after the key was first made.
+        if _state["durable"] == FAILED:
             ciphers[_NOT_ON_DISK] = OSError("preferences key is not safely on disk yet – please try again later")
     return ciphers
 
@@ -232,6 +235,10 @@ def _old_keys():
         try:
             k = pathlib.Path(name).read_bytes()
         except FileNotFoundError:
+            if not os.path.lexists(name):
+                continue               # really not there
+            print("Old preferences key cannot be read – converting is tried again later", flush=True)
+            waiting = True             # a link whose target is not there right now: tried again later
             continue
         except OSError:                # cannot be read right now (e.g. EIO): tried again on the next use
             print("Old preferences key cannot be read – converting is tried again later", flush=True)

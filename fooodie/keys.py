@@ -249,10 +249,13 @@ def key_hash(key, wait=True):
         return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
 
 
-def _old_hash(key, wait=True):
-    """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?)."""
+def _old_hash(key, wait=True, deadline=None):
+    """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?). deadline (a
+    time.monotonic() value): the time left is taken only after waiting for the pepper lock, so it is never restarted."""
     with _lock:
         pepper = _load_pepper()
+    if deadline is not None:
+        wait = deadline - time.monotonic()
     return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH, wait=wait).hex()
 
 
@@ -296,8 +299,8 @@ def verify(key, stored_hash):
             want, got = bytes.fromhex(stored), bytes.fromhex(_old_hash(key))
         else:
             return False
-    except (ValueError, KeyError, IndexError):    # a broken stored hash matches nothing
-        return False
+    except (ValueError, KeyError, IndexError, OverflowError):    # broken, or a parameter too large to compute:
+        return False                                              # matches nothing
     except UnsupportedAlgorithm:       # an Argon2id hash on a system without Argon2id: cannot be computed here
         return False
     return hmac.compare_digest(want, got)
@@ -358,7 +361,7 @@ def lookup(key, address=""):
             if not _slow.acquire(timeout=10):
                 return _upgraded_or_throttled(f)
             try:
-                old = _old_hash(key, wait=deadline - time.monotonic())
+                old = _old_hash(key, deadline=deadline)
             except Busy:
                 return _upgraded_or_throttled(f)
             finally:

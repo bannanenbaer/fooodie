@@ -294,6 +294,16 @@ class Keys(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
         self.assertTrue(keys._no_hard_links(OSError(errno.ENOTSUP, "not supported")))
 
+    def test_stored_hash_with_a_parameter_too_large_matches_nothing(self):
+        with mock.patch.object(keys, "_pbkdf2", side_effect=OverflowError("iterations too large")):
+            self.assertFalse(keys.verify("x", "$pbkdf2-sha256$i=2147483648$c2FsdA$aGFzaA"))
+
+    def test_old_hash_takes_its_time_only_after_the_pepper_lock(self):
+        with mock.patch.object(keys.time, "monotonic", return_value=111.0), \
+                mock.patch.object(keys.hashlib, "pbkdf2_hmac") as computed, self.assertRaises(keys.Busy):
+            keys._old_hash("fe_oldkey123", deadline=110.0)                 # the lock took the rest of the time
+        computed.assert_not_called()
+
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

@@ -689,25 +689,6 @@ class Encryption(unittest.TestCase):
         self.assertFalse(preferences._state["moved"])                         # not done: tried again
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])     # storage back: converted
 
-    def test_a_kept_name_that_points_nowhere_is_not_replaced(self):
-        self.old_entry(S, "allergy", "Haselnüsse")
-        kept = preferences.KEY_OLD + ".old"
-        real_lexists, real_read = os.path.lexists, pathlib.Path.read_bytes
-
-        def link_to_nowhere(path):
-            return True if path == kept else real_lexists(path)
-
-        def unreadable(path):
-            if str(path) == kept:
-                raise FileNotFoundError(kept)                                 # a link whose target is not there now
-            return real_read(path)
-        with mock.patch.object(preferences.os.path, "lexists", link_to_nowhere), \
-                mock.patch.object(pathlib.Path, "read_bytes", unreadable), mock.patch("builtins.print") as said:
-            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
-        self.assertIn("could not be renamed", said.call_args[0][0])
-        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # left in place
-        self.assertFalse(os.path.exists(kept))
-
     def test_a_passing_link_error_never_leads_to_a_rename(self):
         eio = OSError(errno.EIO, "I/O error")                                 # another process may be linking now
         with mock.patch.object(preferences.os, "link", side_effect=eio), \
@@ -734,6 +715,26 @@ class Encryption(unittest.TestCase):
         rename.assert_not_called()
         self.assertIn("could not be renamed", said.call_args[0][0])
         self.assertTrue(os.path.exists(preferences.KEY_OLD))
+
+    def test_a_kept_key_link_to_nowhere_keeps_converting_pending(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        kept = preferences.KEY_OLD + ".old"
+        real_lexists, real_read = os.path.lexists, pathlib.Path.read_bytes
+
+        def link_to_nowhere(path):
+            return True if path == kept else real_lexists(path)
+
+        def unreadable(path):
+            if str(path) == kept:
+                raise FileNotFoundError(kept)                                 # the target is not there right now
+            return real_read(path)
+        with mock.patch.object(preferences.os.path, "lexists", link_to_nowhere), \
+                mock.patch.object(pathlib.Path, "read_bytes", unreadable), mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # the other key reads it
+        self.assertIn("cannot be read", said.call_args_list[0][0][0])
+        self.assertFalse(preferences._state["moved"])                         # tried again later
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # left in place, nothing replaced
+        self.assertFalse(os.path.exists(kept))
 
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
