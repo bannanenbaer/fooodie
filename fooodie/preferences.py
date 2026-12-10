@@ -38,16 +38,14 @@ try:
 except ImportError:                    # Windows (development): os.rename never replaces a file there
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
-_state = {"moved": False, "durable": False}
+_state = {"moved": False, "durable": None}
 
 
 def _key():
     """The key; created once, complete or not at all: written and synced to a temporary file first, then given its name
-    (os.link fails if the name exists – then the key of another process is used; on storage without hard links it is
-    renamed while holding a file lock, so no process replaces a key another one uses). A half key is never under the
-    key's name."""
+    by _publish (never replacing a key another process uses). A half key is never under the key's name."""
     if not os.path.exists(KEY):
-        _state["durable"] = False      # a new key: its folder has to be synced (again) before anything depends on it
+        _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
@@ -56,12 +54,7 @@ def _key():
                 f.write(os.urandom(32))
                 f.flush()
                 os.fsync(f.fileno())
-            try:
-                os.link(tmp, KEY)
-            except FileExistsError:    # another process was faster: use its key
-                pass
-            except OSError:            # storage without hard links (FAT, some network shares)
-                _publish(tmp)
+            _publish(tmp)
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)
@@ -71,39 +64,64 @@ def _key():
     return k
 
 
+SYNCED, IMPOSSIBLE, FAILED = "synced", "impossible", "failed"
+
+
 def _sync_dir(path):
-    """fsync of the folder, so a new name in it is on disk (Linux; Windows has no folder fsync). False only for a real
-    error (e.g. EIO) – then it is tried again; where the storage cannot do it at all, the synced key file is all there is."""
+    """fsync of the folder, so a new name in it is on disk. SYNCED (also on Windows, which needs none); IMPOSSIBLE where
+    the storage cannot do it at all (unreadable folder, EINVAL/ENOTSUP); FAILED for a real error (e.g. EIO)."""
     if fcntl is None:
-        return True
+        return SYNCED
     try:
         fd = os.open(path, os.O_RDONLY)
-    except PermissionError:            # folder not readable (e.g. mode 0300): cannot be done here
-        return True
-    except OSError:                    # a real error (e.g. EIO): tried again
-        return False
+    except PermissionError:            # folder not readable (e.g. mode 0300)
+        return IMPOSSIBLE
+    except OSError:
+        return FAILED
     try:
         os.fsync(fd)
-        return True
+        return SYNCED
     except OSError as e:               # some network shares cannot sync folders at all
-        return e.errno in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP)
+        return IMPOSSIBLE if e.errno in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP) else FAILED
     finally:
         os.close(fd)
 
 
-def _publish(tmp):
-    """Give the complete temporary key its name unless another process did so already – never replacing a key."""
+@contextlib.contextmanager
+def _file_lock():
+    """All processes on Linux: one at a time. Yields False where the storage has no working flock (e.g. NFS without a
+    lock manager); Windows needs none (neither link nor rename ever replaces a file there)."""
     if fcntl is None:
-        with contextlib.suppress(FileExistsError):              # Windows: rename fails instead of replacing
-            os.rename(tmp, KEY)
+        yield True
         return
     fd = os.open(KEY + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)                         # all processes: check and rename as one step
-        if not os.path.exists(KEY):
-            os.rename(tmp, KEY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            locked = True
+        except OSError:                # ENOLCK and the like
+            locked = False
+        yield locked
     finally:
-        os.close(fd)                                           # closing releases the lock
+        os.close(fd)                   # closing releases the lock
+
+
+def _publish(tmp):
+    """Give the complete temporary key its name unless another process did so already – check and publish as one step
+    under the file lock, by hard link or (storage without hard links: FAT, some network shares) by rename. Without a
+    working lock only the hard link is used: it never replaces a key."""
+    with _file_lock() as locked:
+        if os.path.exists(KEY):        # another process was faster: use its key
+            return
+        try:
+            os.link(tmp, KEY)
+        except FileExistsError:
+            pass
+        except OSError:
+            if not locked:
+                raise OSError("preferences key cannot be created safely here (no hard links, no file locks)") from None
+            with contextlib.suppress(FileExistsError):
+                os.rename(tmp, KEY)
 
 
 def _ciphers(k):
@@ -153,11 +171,11 @@ def _cipher():
     """The ciphers – after moving entries of the old Fernet key over once."""
     with _moved:
         ciphers = _ciphers(_key())
-        if not _state["durable"]:      # the key's name survives a power loss before anything depends on it
+        if _state["durable"] != SYNCED:            # the key's name survives a power loss before anything depends on it
             _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
-        if not _state["moved"]:
-            _state["moved"] = _move(ciphers, _state["durable"])
-        if not _state["durable"]:      # reading works; writing waits until the key is safely on disk
+        if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
+            _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
+        if _state["durable"] == FAILED:            # reading works; writing waits until the key is safely on disk
             ciphers[_NOT_ON_DISK] = True
     return ciphers
 
@@ -179,7 +197,9 @@ def _move(ciphers, durable=True):
         print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
         return True
     if not durable:                    # the new key is not safely on disk yet: convert later, read with the old key
-        print("Folder of the preferences key could not be synced – converting is tried again later", flush=True)
+        if not _state.get("told"):     # once, not on every request (storage that cannot sync folders at all)
+            print("Folder of the preferences key could not be synced – converting is tried again later", flush=True)
+            _state["told"] = True
         ciphers[_LEGACY] = old
         return False
     import sqlite3

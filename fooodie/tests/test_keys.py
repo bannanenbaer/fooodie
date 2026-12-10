@@ -193,6 +193,7 @@ class Keys(unittest.TestCase):
     def test_at_most_two_slow_hashes_at_once(self):
         import threading
         running, most, gate = [0], [0], threading.Lock()
+        two_inside, go_on = threading.Event(), threading.Event()
         from cryptography.hazmat.primitives.kdf import argon2
 
         class Slow:
@@ -203,16 +204,22 @@ class Keys(unittest.TestCase):
                 with gate:
                     running[0] += 1
                     most[0] = max(most[0], running[0])
-                time.sleep(0.05)
+                    if running[0] == 2:
+                        two_inside.set()
+                go_on.wait(10)                                             # held inside until the test lets go
                 with gate:
                     running[0] -= 1
                 return bytes(32)
-        with mock.patch.object(argon2, "Argon2id", Slow):
-            threads = [threading.Thread(target=keys.key_hash, args=("k%d" % i,)) for i in range(6)]
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
+
+        from concurrent.futures import ThreadPoolExecutor
+        with mock.patch.object(argon2, "Argon2id", Slow), ThreadPoolExecutor(6) as pool:
+            futures = [pool.submit(keys.key_hash, "k%d" % i) for i in range(6)]
+            self.assertTrue(two_inside.wait(10))                           # two are inside …
+            time.sleep(0.05)                                               # … the others had time to try …
+            self.assertEqual(running[0], 2)                                # … and none got in
+            go_on.set()
+            for f in futures:
+                f.result(10)                                               # an error in a worker fails the test
         self.assertEqual(most[0], 2)
 
     def test_two_requests_upgrade_the_same_key(self):

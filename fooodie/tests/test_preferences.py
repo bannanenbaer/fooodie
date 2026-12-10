@@ -106,7 +106,7 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False, "durable": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False})
         s.start()
         self.addCleanup(s.stop)
 
@@ -233,12 +233,16 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
 
     def test_without_hard_links_another_process_was_faster(self):
-        def theirs(src, dst):
-            with open(dst, "wb") as f:
+        real = os.fsync
+
+        def theirs_meanwhile(fd):                                           # while this one writes its own key
+            with open(preferences.KEY, "wb") as f:
                 f.write(b"k" * 32)
-            raise PermissionError("no hard links")
-        with mock.patch.object(preferences.os, "link", side_effect=theirs):
+            return real(fd)
+        with mock.patch.object(preferences.os, "fsync", side_effect=theirs_meanwhile), \
+                mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")) as link:
             preferences.enter(S, "allergy", "Haselnüsse")
+        link.assert_not_called()                                            # found under the lock: not replaced
         with open(preferences.KEY, "rb") as f:
             self.assertEqual(f.read(), b"k" * 32)
 
@@ -309,14 +313,14 @@ class Encryption(unittest.TestCase):
             self.assertEqual(len(preferences._key()), 32)
 
     def test_folder_is_synced_before_anything_depends_on_the_key(self):
-        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.SYNCED) as sync:
             preferences.owned(S)
             preferences.owned(S)                                            # once per start, not per request
         sync.assert_called_once_with(os.path.dirname(preferences.KEY))
 
     def test_until_the_folder_is_synced_reading_works_and_writing_waits(self):
         self.old_entry(S, "allergy", "Haselnüsse")
-        with mock.patch.object(preferences, "_sync_dir", return_value=False) as sync, \
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.FAILED) as sync, \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the old key
             self.assertEqual([e[0] for e in preferences.planning_entries()], [S])
@@ -331,14 +335,44 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 
     def test_without_old_entries_the_sync_is_tried_again_too(self):
-        with mock.patch.object(preferences, "_sync_dir", return_value=False), self.assertRaises(OSError):
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.FAILED), self.assertRaises(OSError):
             preferences.enter(S, "allergy", "Haselnüsse")
         self.assertTrue(preferences._state["moved"])                        # nothing to convert …
-        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.SYNCED) as sync:
             preferences.enter(S, "allergy", "Haselnüsse")                   # … and still tried again
             preferences.enter(S, "allergy", "Sellerie")
         sync.assert_called_once()
         self.assertEqual(sorted(e["value"] for e in preferences.owned(S)), ["Haselnüsse", "Sellerie"])
+
+    def test_storage_that_cannot_sync_folders(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.IMPOSSIBLE), \
+                mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the old key
+            preferences.enter(W, "allergy", "Sellerie")                     # new entries work
+            preferences.owned(S)
+        self.assertEqual(said.call_count, 1)                                # told once, not on every request
+        self.assertFalse(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+
+    def test_without_working_file_locks_only_a_hard_link_publishes(self):
+        class Fcntl:
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                raise OSError(37, "No locks available")                     # NFS without a lock manager
+        with mock.patch.object(preferences, "fcntl", Fcntl), mock.patch.object(preferences, "_sync_dir"):
+            self.assertEqual(len(preferences._key()), 32)                   # hard link: fine
+        os.unlink(preferences.KEY)
+        with mock.patch.object(preferences, "fcntl", Fcntl), \
+                mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch.object(preferences.os, "rename") as rename, \
+                self.assertRaisesRegex(OSError, "cannot be created safely"):
+            preferences._key()
+        rename.assert_not_called()                                          # never replacing a key without a lock
+        self.assertFalse(os.path.exists(preferences.KEY))
+        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
 
     def test_sync_dir(self):
         import errno
@@ -346,10 +380,10 @@ class Encryption(unittest.TestCase):
         class Fcntl:
             LOCK_EX = 2
         with mock.patch.object(preferences, "fcntl", None), mock.patch.object(preferences.os, "open") as opened:
-            self.assertTrue(preferences._sync_dir("/data"))                 # Windows: no folder fsync
+            self.assertEqual(preferences._sync_dir("/data"), preferences.SYNCED)    # Windows: needs none
         opened.assert_not_called()
-        for error, durable in ((None, True), (OSError(errno.EINVAL, "not supported"), True),
-                               (OSError(errno.EIO, "I/O error"), False)):
+        for error, durable in ((None, preferences.SYNCED), (OSError(errno.EINVAL, "not supported"), preferences.IMPOSSIBLE),
+                               (OSError(errno.EIO, "I/O error"), preferences.FAILED)):
             with self.subTest(error=error), mock.patch.object(preferences, "fcntl", Fcntl), \
                     mock.patch.object(preferences.os, "open", return_value=7) as opened, \
                     mock.patch.object(preferences.os, "fsync", side_effect=error) as synced, \
@@ -358,7 +392,8 @@ class Encryption(unittest.TestCase):
             opened.assert_called_once_with("/data", os.O_RDONLY)
             synced.assert_called_once_with(7)
             closed.assert_called_once_with(7)
-        for error, durable in ((PermissionError("mode 0300"), True), (OSError(errno.EIO, "I/O error"), False)):
+        for error, durable in ((PermissionError("mode 0300"), preferences.IMPOSSIBLE),
+                               (OSError(errno.EIO, "I/O error"), preferences.FAILED)):
             with self.subTest(open_error=error), mock.patch.object(preferences, "fcntl", Fcntl), \
                     mock.patch.object(preferences.os, "open", side_effect=error), \
                     mock.patch.object(preferences.os, "close") as closed:
@@ -366,7 +401,7 @@ class Encryption(unittest.TestCase):
             closed.assert_not_called()
 
     def test_a_new_key_is_synced_again(self):
-        with mock.patch.object(preferences, "_sync_dir", return_value=True) as sync:
+        with mock.patch.object(preferences, "_sync_dir", return_value=preferences.SYNCED) as sync:
             preferences.owned(S)
             os.unlink(preferences.KEY)                                      # gone while the app runs
             preferences.owned(S)
