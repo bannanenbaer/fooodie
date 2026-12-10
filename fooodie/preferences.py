@@ -20,7 +20,6 @@ import pathlib
 import re
 import threading
 import time
-from typing import Any
 
 import db as db
 import ingredients
@@ -40,9 +39,6 @@ except ImportError:                    # Windows (development): os.rename never 
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False, "durable": None}
-# What the last conversion could not read, and with which old key files: not tried again on every request – only
-# when the old keys change (one put back).
-_left: dict[str, Any] = {"values": frozenset(), "keys": None}
 
 
 def _key():
@@ -257,16 +253,6 @@ def _old_keys():
     return (MultiFernet(found) if found else None), current, waiting
 
 
-def _old_key_files():
-    """The old key files as they are now (names and change times), or None if that cannot be told."""
-    folder, base = os.path.split(KEY_OLD)
-    try:
-        return tuple(sorted((n, os.stat(os.path.join(folder, n)).st_mtime_ns) for n in os.listdir(folder or ".")
-                            if n == base or n.startswith(base + ".old")))
-    except OSError:
-        return None
-
-
 def _free_kept_name(k):
     """Where the old key is kept: preferences.key.old – unless a different key is kept there already (downgrade and a
     second upgrade): then the next free .old.N, so no kept key is ever replaced. The same key again: its own name. A
@@ -301,7 +287,6 @@ def _move(ciphers, durable=True):
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
     that is restored later is converted with every kept key (after a downgrade and a second upgrade there are several:
     .old, .old.1, …; none is ever replaced)."""
-    before = _old_key_files()          # the old keys this conversion works with
     old, current, waiting = _old_keys()
     if old is None:
         return not waiting
@@ -316,25 +301,20 @@ def _move(ciphers, durable=True):
         return False
     import sqlite3
     from cryptography.fernet import InvalidToken
-    left = set()
     try:
         with db.transaction():
             for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
                 try:
                     text = old.decrypt(str(r["value"]).encode()).decode()
                 except (InvalidToken, ValueError):     # already unreadable before: stays as it is
-                    left.add(str(r["value"]))
                     continue
                 db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
     except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later
         print("Old preferences entries could not be converted yet – tried again later", flush=True)
         ciphers[_LEGACY] = old         # until then they are read with the kept key: no allergy goes missing
         return False
-    unchanged = before is not None and before == _old_key_files()
     if current:
         _keep_old_key()
-    # remembered only if no old key changed meanwhile (else the next request tries again); with the files as they are now
-    _left.update(values=frozenset(left) if unchanged else frozenset(), keys=_old_key_files() if unchanged else None)
     return True
 
 
@@ -428,18 +408,30 @@ MAX_PER_KIND = 100
 
 def _snapshot(sql, *a):
     """The ciphers and the rows, read together: no conversion can change the rows' form in between. Old Fernet rows
-    after the conversion (an old database put back while the app runs): converted too, with the kept keys."""
+    after the conversion (an old database put back while the app runs): converted too, if a kept key reads them – one
+    that none reads costs only reading the small key files, never a new conversion."""
     with _moved:
         c = _cipher()
         rows = db.rows(sql, *a)
-        now = _old_key_files()
-        left = _left["values"] if now is not None and now == _left["keys"] else frozenset()
-        if _state["moved"] and _LEGACY not in c and any(
-                not str(r["value"]).startswith((_SIV, _GCM)) and str(r["value"]) not in left for r in rows):
+        legacy = [r for r in rows if not str(r["value"]).startswith((_SIV, _GCM))]
+        if _state["moved"] and _LEGACY not in c and legacy and _readable(legacy):
             _state["moved"] = False
             c = _cipher()
             rows = db.rows(sql, *a)
         return c, rows
+
+
+def _readable(rows):
+    """Does one of the kept old keys read one of these rows?"""
+    from cryptography.fernet import InvalidToken
+    old, _current, _waiting = _old_keys()
+    for r in rows:
+        try:
+            if old is not None and old.decrypt(str(r["value"]).encode()):
+                return True
+        except (InvalidToken, ValueError):
+            continue
+    return False
 
 
 def owned(who):

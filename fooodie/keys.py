@@ -40,12 +40,15 @@ PBKDF2_ITERATIONS = 600_000
 _lock = threading.Lock()
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _pepper = None
+_pepper_synced = None             # its folder: None not tried yet, False failed (tried again), True synced
 
 
 def _load_pepper():
     """The app-wide pepper: read it, or create it once. Without a writable /data (tests) it lives in memory only."""
     global _pepper
     if _pepper is not None:
+        if _pepper_synced is False:    # tried again until its name is surely on disk
+            _sync_pepper_dir()
         return _pepper
     try:
         p = _read_pepper()
@@ -164,9 +167,11 @@ def _no_hard_links(e):
 
 
 def _sync_pepper_dir():
-    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). A failure is only reported: the key
-    file itself is synced, and refusing to start would lock everybody out."""
+    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). A failure is reported once and tried
+    again on every later use until it works – refusing to work meanwhile would lock everybody out."""
+    global _pepper_synced
     if fcntl is None:
+        _pepper_synced = True
         return
     try:
         fd = os.open(os.path.dirname(PEPPER_PATH) or ".", os.O_RDONLY)
@@ -174,8 +179,11 @@ def _sync_pepper_dir():
             os.fsync(fd)
         finally:
             os.close(fd)
+        _pepper_synced = True
     except OSError:
-        print("Folder of the key pepper could not be synced", flush=True)
+        if _pepper_synced is None:
+            print("Folder of the key pepper could not be synced – tried again on the next use", flush=True)
+        _pepper_synced = False
 
 
 def _b64(b):

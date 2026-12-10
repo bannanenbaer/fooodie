@@ -113,9 +113,6 @@ class Encryption(unittest.TestCase):
         s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False})
         s.start()
         self.addCleanup(s.stop)
-        left = mock.patch.dict(preferences._left, {"values": frozenset(), "keys": None})
-        left.start()
-        self.addCleanup(left.stop)
 
     def old_entry(self, who, kind, text):
         from cryptography.fernet import Fernet
@@ -783,31 +780,22 @@ class Encryption(unittest.TestCase):
         with mock.patch.object(preferences, "_move", wraps=preferences._move) as move:
             preferences.owned(W)
             preferences.planning_entries()
-        move.assert_not_called()                                              # not tried again on every request
-        os.replace(preferences.KEY_OLD + ".old", preferences.KEY_OLD + ".old.1")         # the old keys changed
-        with mock.patch.object(preferences, "_move", wraps=preferences._move) as move, mock.patch("builtins.print"):
-            preferences.owned(W)
-        move.assert_called_once()                                             # so it is tried again
-        with mock.patch.object(preferences.os, "listdir", side_effect=OSError("gone")):
-            self.assertIsNone(preferences._old_key_files())
+        move.assert_not_called()                                              # no conversion for what none reads
 
-    def test_unreadable_values_are_remembered_only_for_known_unchanged_keys(self):
+    def test_a_key_put_back_while_running_reads_its_entries(self):
+        from cryptography.fernet import Fernet
         self.old_entry(S, "allergy", "Haselnüsse")
-        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'broken', 1.0)", W)
-        real, calls = preferences._old_key_files, []
-
-        def changed_meanwhile():                                              # a key put back during the conversion
-            calls.append(1)
-            return real() if len(calls) == 1 else (("preferences.key.old.1", 1),)
-        with mock.patch.object(preferences, "_old_key_files", side_effect=changed_meanwhile), \
-                mock.patch("builtins.print"):
-            preferences.owned(S)
-        self.assertEqual(preferences._left, {"values": frozenset(), "keys": None})       # nothing remembered
-        preferences._left.update(values=frozenset({"broken"}), keys=None)
-        with mock.patch.object(preferences, "_old_key_files", return_value=None), \
-                mock.patch.object(preferences, "_move", wraps=preferences._move) as move, mock.patch("builtins.print"):
-            preferences.owned(W)
-        move.assert_called_once()                                             # unknown state: tried again
+        preferences.owned(S)                                                  # converted, the key kept as .old
+        lost = Fernet.generate_key()                                          # a key that is not kept here
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'dislike', ?, 1.0)",
+               W, Fernet(lost).encrypt("Koriander".encode()).decode())
+        with mock.patch("builtins.print"):
+            self.assertEqual(preferences.owned(W), [])                        # not readable yet
+        with open(preferences.KEY_OLD + ".old.1", "wb") as f:
+            f.write(lost)                                                     # put back – whatever its time stamp
+        os.utime(preferences.KEY_OLD + ".old.1", (1, 1))
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
+        self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
 
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet

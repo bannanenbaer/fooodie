@@ -29,7 +29,7 @@ class Keys(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.path = os.path.join(self.dir, "key_pepper")
-        p = mock.patch.multiple(keys, PEPPER_PATH=self.path, _pepper=None)
+        p = mock.patch.multiple(keys, PEPPER_PATH=self.path, _pepper=None, _pepper_synced=None)
         p.start()
         self.addCleanup(p.stop)
         e = mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": self.path})
@@ -263,6 +263,8 @@ class Keys(unittest.TestCase):
         opened.assert_called_once_with(self.dir, os.O_RDONLY)
         synced.assert_called_once_with(7)
         closed.assert_called_once_with(7)
+        self.assertTrue(keys._pepper_synced)
+        keys._pepper_synced = None                                         # as for a pepper not synced yet
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
                 mock.patch.object(keys.os, "fsync", side_effect=OSError(5, "I/O error")), \
                 mock.patch.object(keys.os, "close"), mock.patch("builtins.print") as said:
@@ -326,6 +328,23 @@ class Keys(unittest.TestCase):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 429
         with mock.patch.object(keys, "_throttled", return_value=True), self.assertRaises(keys.Throttled):
             keys.lookup("fe_unknown", "x")                                 # an unknown key: 429 as before
+
+    def test_a_failed_pepper_folder_sync_is_tried_again(self):
+        class Fcntl:
+            LOCK_EX = 2
+        with open(self.path, "wb") as f:
+            f.write(b"p" * 32)
+        results = [OSError(5, "I/O error"), OSError(5, "I/O error"), None]
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
+                mock.patch.object(keys.os, "close"), mock.patch.object(keys.os, "fsync", side_effect=results) as synced, \
+                mock.patch("builtins.print") as said:
+            keys._load_pepper()                                            # failed: the pepper is used all the same
+            keys._load_pepper()                                            # failed again
+            keys._load_pepper()                                            # now it worked
+            keys._load_pepper()                                            # nothing more to do
+        self.assertEqual(synced.call_count, 3)
+        self.assertEqual(said.call_count, 1)                               # reported once
+        self.assertTrue(keys._pepper_synced)
 
     def test_a_pepper_read_from_disk_is_synced_first(self):
         with open(self.path, "wb") as f:
