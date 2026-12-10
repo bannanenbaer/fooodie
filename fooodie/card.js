@@ -736,11 +736,13 @@ class AppleFooodieCard extends HTMLElement {
     const a = (r && r.response) || {};
     let content = a.content;
     if (typeof content === "string") { try { content = JSON.parse(content); } catch (e) { /* stays text */ } }
-    // Refused although the key went only in the header: this rest_command may have its old YAML again (rollback, partial
-    // update). Forget the remembered header capability before the error ends this request, and try once with the key in
-    // the address/payload as well – the next status or device answer turns it back on when the header does arrive.
+    // Refused and Fooodie says the key did not arrive in the header: this rest_command has its old YAML again (rollback,
+    // partial update). Forget the remembered header capability and try once with the key in the address/payload – the
+    // next status or device answer turns it back on when the header does arrive. A refusal of a key that did arrive
+    // (no access) keeps the key in the header.
     const failed = content && typeof content === "object" ? content.failed : undefined;
-    if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && !(content && content.key_gone)) {
+    if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
+        && !content.key_gone) {
       this._keyHeader(service, false);
       return this._api(path, data, true);
     }

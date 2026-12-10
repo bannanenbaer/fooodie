@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """SQLite database of the service (one file under /data)."""
+import contextlib
 import json
 import os
 import sqlite3
@@ -136,6 +137,21 @@ def one(sql, *a):
 def run(sql, *a):
     with _lock:
         return con().execute(sql, a).lastrowid
+
+
+@contextlib.contextmanager
+def transaction():
+    """Several statements as one: all are stored or none (an error rolls back everything). Yields run(sql, *a)."""
+    with _lock:
+        c = con()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            yield lambda sql, *a: c.execute(sql, a).lastrowid
+            c.execute("COMMIT")
+        except BaseException:
+            if c.in_transaction:          # SQLite may already have rolled back after some errors
+                c.execute("ROLLBACK")
+            raise
 
 
 def recipe(rid, full=True):

@@ -81,7 +81,8 @@ console.log(JSON.stringify({ out, error, paths: calls.map((s) => s.path), header
 @unittest.skipUnless(NODE, "node not installed")
 class KeyHeader(unittest.TestCase):
     def test_refused_header_falls_back_to_the_key_in_the_address(self):
-        answers = [{"status": 200, "content": {"error": "no key", "failed": 401}}, {"status": 200, "content": {"ok": 1}}]
+        answers = [{"status": 200, "content": {"error": "no key", "failed": 401, "key_header": False}},
+                   {"status": 200, "content": {"ok": 1}}]
         r = run(API % (json.dumps(answers), "true"))
         self.assertIsNone(r["error"])
         self.assertEqual(r["out"], {"ok": 1})
@@ -90,10 +91,21 @@ class KeyHeader(unittest.TestCase):
         self.assertIsNone(r["header"])                                   # forgotten: the next status answer decides again
 
     def test_plain_http_refusal_also_resets(self):
-        answers = [{"status": 403, "content": {"error": "no"}}, {"status": 200, "content": {"ok": 1, "key_header": True}}]
+        answers = [{"status": 403, "content": {"error": "no", "key_header": False}},
+                   {"status": 200, "content": {"ok": 1, "key_header": True}}]
         r = run(API % (json.dumps(answers), "true"))
         self.assertEqual(r["out"], {"ok": 1, "key_header": True})
         self.assertEqual(r["header"], "1")                               # the header does arrive after all: remembered again
+
+    def test_a_refused_key_that_arrived_stays_in_the_header(self):
+        """No access for this person (key did arrive): no second try, the key never goes into the address."""
+        for answer in ({"status": 200, "content": {"error": "no access", "failed": 403, "key_header": True}},
+                       {"status": 403, "content": {"error": "no access"}}):
+            r = run(API % (json.dumps([answer]), "true"))
+            self.assertEqual(r["error"], "no access")
+            self.assertEqual(len(r["paths"]), 1)
+            self.assertNotIn("key=", r["paths"][0])
+            self.assertEqual(r["header"], "1")
 
     def test_without_header_a_refusal_is_reported_once(self):
         r = run(API % (json.dumps([{"status": 200, "content": {"error": "denied", "failed": 403}}]), "false"))
