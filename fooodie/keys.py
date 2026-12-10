@@ -223,6 +223,8 @@ def _sync_pepper_dir():
     for folder in (f for f in above if f not in decisive):     # all the others, as far as possible
         try:
             _fsync_folder(folder)
+        except PermissionError:        # not readable (e.g. / for a non-root user): cannot be done there, nothing new
+            pass
         except OSError:
             failed = True
     if failed:
@@ -244,10 +246,9 @@ def _make_folders(folder, made):
 
 
 def _fsync_folder(path):
-    try:
-        fd = os.open(path, os.O_RDONLY)
-    except PermissionError:            # a folder that cannot be read (e.g. mode 0711): cannot be done there
-        return
+    """fsync of a folder; OSError if it cannot be done – also a folder that cannot be opened for reading (e.g. mode
+    0300): its new name is then not known to be on disk."""
+    fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:

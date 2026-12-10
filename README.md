@@ -278,7 +278,7 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   read on a system with GCM-SIV (OpenSSL 3.2 or later) – a system without it cannot read them:
   plans do not consider them (the log says so), and they have to be entered again.
   If the key's storage is not ready yet, the conversion waits and is tried again (the log says so); before moving such
-  data to a system without GCM-SIV, restart the app after the data was last restored and open the allergies once: the
+  data to a system without GCM-SIV, restart the app (the integration: Home Assistant) after the data was last restored and open the allergies once: the
   log must then say “GCM-SIV preferences entries converted to AES-256-GCM: N” (any N, also 0) and no “wait” line.
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.

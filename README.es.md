@@ -290,7 +290,7 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   vez que se leen las preferencias en un sistema con GCM-SIV (OpenSSL 3.2 o posterior); un sistema sin él no puede leerlas:
   los planes no las tienen en cuenta (el registro lo indica) y hay que volver a introducirlas.
   Si el almacenamiento de la clave aún no está listo, la conversión espera y se vuelve a intentar (el registro lo indica);
-  antes de mudar esos datos a un sistema sin GCM-SIV, reinicia la app tras la última restauración de los datos y abre las
+  antes de mudar esos datos a un sistema sin GCM-SIV, reinicia la app (la integración: Home Assistant) tras la última restauración de los datos y abre las
   alergias una vez: el registro debe indicar «GCM-SIV preferences entries converted to AES-256-GCM: N» (cualquier N,
   también 0) y ninguna línea «wait».
 - La app se ejecuta con su propio perfil de AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), que solo permite lo

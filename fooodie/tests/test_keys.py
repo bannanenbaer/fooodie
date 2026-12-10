@@ -336,15 +336,31 @@ class Keys(unittest.TestCase):
         self.assertTrue(keys._pepper_synced)
         keys._pepper_synced = None
 
+        decisive = above[:2]                                               # its folder and the one holding it
+
         def unreadable_above(path, flags):
-            if path != os.path.realpath(self.dir):
-                raise PermissionError("mode 0711")                         # cannot be done there: skipped
+            if path not in decisive:
+                raise PermissionError("mode 0711")                         # further up: cannot be done there, skipped
             return 7
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", side_effect=unreadable_above), \
-                mock.patch.object(keys.os, "fsync") as synced, mock.patch.object(keys.os, "close"):
+                mock.patch.object(keys.os, "fsync") as synced, mock.patch.object(keys.os, "close"), \
+                mock.patch("builtins.print") as said:
             keys._sync_pepper_dir()
-        synced.assert_called_once_with(7)
+        self.assertEqual(synced.call_count, 2)
         self.assertTrue(keys._pepper_synced)
+        said.assert_not_called()                                           # nothing to report
+        keys._pepper_synced = None
+
+        def own_unreadable(path, flags):
+            if path == above[0]:
+                raise PermissionError("mode 0300")                         # writable, but cannot be opened to sync
+            return 7
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", side_effect=own_unreadable), \
+                mock.patch.object(keys.os, "fsync"), mock.patch.object(keys.os, "close"), \
+                mock.patch("builtins.print") as said:
+            keys._sync_pepper_dir()
+        self.assertIs(keys._pepper_synced, False)                          # not known to be on disk: no new keys
+        self.assertIn("could not be synced", said.call_args[0][0])
         keys._pepper_synced = None                                         # as for a pepper not synced yet
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
                 mock.patch.object(keys.os, "fsync", side_effect=OSError(5, "I/O error")), \
@@ -441,7 +457,8 @@ class Keys(unittest.TestCase):
                 with self.assertRaises(OSError):
                     keys.key_hash("fe_new")                                # … so no new key
             self.assertEqual(sorted(keys._made), sorted([os.path.join(made_in, "a"), os.path.join(made_in, "a", "b")]))
-            with mock.patch.object(keys.os, "fsync"):
+            with mock.patch.object(keys.os, "open", return_value=7), mock.patch.object(keys.os, "fsync"), \
+                    mock.patch.object(keys.os, "close"):
                 keys._sync_pepper_dir()                                    # works now
             self.assertTrue(keys._pepper_synced)
             self.assertEqual(keys._made, [])

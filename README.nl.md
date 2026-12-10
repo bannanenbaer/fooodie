@@ -292,7 +292,7 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   worden gelezen op een systeem met GCM-SIV (OpenSSL 3.2 of nieuwer) – een systeem zonder kan ze niet lezen:
   plannen houden er geen rekening mee (het logboek meldt het) en ze moeten opnieuw worden ingevoerd.
   Is de opslag van de sleutel nog niet klaar, dan wacht de omzetting en wordt ze opnieuw geprobeerd (het logboek meldt het);
-  voordat je zulke gegevens naar een systeem zonder GCM-SIV verhuist, start je de app opnieuw na de laatste keer dat de
+  voordat je zulke gegevens naar een systeem zonder GCM-SIV verhuist, start je de app (de integratie: Home Assistant) opnieuw na de laatste keer dat de
   gegevens zijn teruggezet en open je de allergieën één keer: het logboek moet dan „GCM-SIV preferences entries converted to
   AES-256-GCM: N” melden (elke N, ook 0) en geen „wait”-regel.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
