@@ -37,6 +37,9 @@ jobs:
           python -m coverage xml -q -o coverage.xml
       - name: Coverage report for the coverage check
         if: ${{ !cancelled() }}      # also after a failing step: the coverage job reports for itself
+        # A storage problem at GitHub must not stop the Codecov upload and the language check below; without the
+        # report the coverage job fails on its own, so nothing passes unmeasured.
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
