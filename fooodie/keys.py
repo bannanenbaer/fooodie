@@ -15,6 +15,7 @@ The pepper is created once, stored with rights 600 (/data in the app; in the int
 the Home Assistant configuration directory, usually /config/fooodie) and never logged or sent anywhere.
 """
 import base64
+import contextlib
 import functools
 import hashlib
 import hmac
@@ -88,23 +89,42 @@ def _unb64(t):
 _kdf = threading.BoundedSemaphore(2)   # at most two slow hashes at once, wherever they come from (64 MiB each)
 
 
-def _argon2(key, salt, pepper, m, t, p, length=32):
+class Busy(Exception):
+    """Both slots for slow hashes are taken and the caller does not wait (an upgrade that can be done next time)."""
+
+
+@contextlib.contextmanager
+def _slot(wait):
+    """wait=True: wait for one of the two slots; False: Busy if none is free; None: no slot (tiny computations)."""
+    if wait is None:
+        yield
+        return
+    if not _kdf.acquire(blocking=wait):
+        raise Busy()
+    try:
+        yield
+    finally:
+        _kdf.release()
+
+
+def _argon2(key, salt, pepper, m, t, p, length=32, wait=True):
     from cryptography.exceptions import UnsupportedAlgorithm
     try:
         from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
     except ImportError:                # cryptography before 44 (e.g. an older Home Assistant): no Argon2id at all
         raise UnsupportedAlgorithm("Argon2id needs cryptography 44 or later") from None
-    with _kdf:
+    with _slot(wait):
         return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
 
 
-def _pbkdf2(key, salt, iterations, length):
-    with _kdf:
+def _pbkdf2(key, salt, iterations, length, wait=True):
+    with _slot(wait):
         return hashlib.pbkdf2_hmac("sha256", key, salt, iterations, length)
 
 
-def key_hash(key):
-    """The stored hash of a new API or device key (api_keys.hash), with its parameters."""
+def key_hash(key, wait=True):
+    """The stored hash of a new API or device key (api_keys.hash), with its parameters. wait=False: Busy instead of
+    waiting for a slot."""
     from cryptography.exceptions import UnsupportedAlgorithm
     key_b = str(key or "").strip().encode()
     with _lock:
@@ -112,9 +132,9 @@ def key_hash(key):
     salt = secrets.token_bytes(16)
     m, t, p = ARGON2["memory_cost"], ARGON2["iterations"], ARGON2["lanes"]
     try:
-        return "$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s" % (m, t, p, _b64(salt), _b64(_argon2(key_b, salt, pepper, m, t, p)))
+        return "$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s" % (m, t, p, _b64(salt), _b64(_argon2(key_b, salt, pepper, m, t, p, wait=wait)))
     except UnsupportedAlgorithm:          # Argon2id needs OpenSSL 3.2
-        h = _pbkdf2(pepper + key_b, salt, PBKDF2_ITERATIONS, 32)
+        h = _pbkdf2(pepper + key_b, salt, PBKDF2_ITERATIONS, 32, wait=wait)
         return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
 
 
@@ -127,10 +147,10 @@ def _old_hash(key):
 
 @functools.cache
 def argon2_available():
-    """Can this system compute Argon2id (OpenSSL 3.2 or later)? Asked once."""
+    """Can this system compute Argon2id (OpenSSL 3.2 or later)? Asked once; 8 KiB, so it never waits for a slot."""
     from cryptography.exceptions import UnsupportedAlgorithm
     try:
-        _argon2(b"probe", bytes(16), b"", 8, 1, 1)
+        _argon2(b"probe", bytes(16), b"", 8, 1, 1, wait=None)
         return True
     except UnsupportedAlgorithm:
         return False
@@ -242,15 +262,21 @@ def lookup(key, address=""):
     if not _slow.acquire(blocking=False):
         return row                     # busy: the key is valid, its hash is replaced next time
     try:
-        new_hash = key_hash(key)
+        new_hash = key_hash(key, wait=False)       # a known key never waits for a slow hash
+    except Busy:
+        return _as_now(row, f)
     except (MemoryError, InternalError):           # e.g. not enough memory for 64 MiB: the key is valid, try next time
         print("Key hash could not be upgraded (not enough memory?) – tried again on the next use", flush=True)
         return _as_now(row, f)
     finally:
         _slow.release()
-    with db.transaction():             # compare and set: only the row that was found – not a key that got its id meanwhile
-        db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=? AND hash=? AND fast IS ?",
-               f, new_hash, row["id"], row["hash"], row.get("fast"))
+    import sqlite3
+    try:
+        with db.transaction():         # compare and set: only the row that was found – not a key that got its id meanwhile
+            db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=? AND hash=? AND fast IS ?",
+                   f, new_hash, row["id"], row["hash"], row.get("fast"))
+    except sqlite3.Error:              # e.g. disk full or locked: rolled back, the key is valid, upgraded next time
+        print("Key hash could not be stored – tried again on the next use", flush=True)
     return _as_now(row, f)
 
 

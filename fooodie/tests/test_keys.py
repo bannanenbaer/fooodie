@@ -179,7 +179,7 @@ class Keys(unittest.TestCase):
                      old, keys.fast_hash("fe_oldkey123"))
         real = keys.key_hash
 
-        def deleted_and_reused(key):
+        def deleted_and_reused(key, **kw):
             db.run("DELETE FROM api_keys WHERE id=?", rid)             # an admin deletes the key …
             db.run("INSERT INTO api_keys (id, name, hash, who, permission, created, fast) "
                    "VALUES (?, 'new', 'other', 'Bo', 'read', 2.0, 'f2')", rid)   # … and a new key gets the same id
@@ -223,7 +223,7 @@ class Keys(unittest.TestCase):
                      old, keys.fast_hash("fe_oldkey123"))
         real = keys.key_hash
 
-        def other_request_first(key):
+        def other_request_first(key, **kw):
             theirs = real(key)                                             # the other request upgrades first …
             db.run("UPDATE api_keys SET hash=? WHERE id=?", theirs, rid)
             return real(key)
@@ -310,7 +310,7 @@ class Keys(unittest.TestCase):
                      keys._old_hash("fe_oldkey123"))
         real = keys._old_hash
 
-        def other_request_first(key):
+        def other_request_first(key, **kw):
             db.run("UPDATE api_keys SET fast=?, hash=? WHERE id=?", keys.fast_hash(key), keys.key_hash(key), rid)
             return real(key)
         with mock.patch.object(keys, "_old_hash", side_effect=other_request_first):
@@ -323,11 +323,67 @@ class Keys(unittest.TestCase):
         rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
                      keys._old_hash("fe_oldkey123"), keys.fast_hash("fe_oldkey123"))
 
-        def deleted_then_no_memory(key):
+        def deleted_then_no_memory(key, **kw):
             db.run("DELETE FROM api_keys WHERE id=?", rid)
             raise MemoryError()
         with mock.patch.object(keys, "key_hash", side_effect=deleted_then_no_memory), mock.patch("builtins.print"):
             self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
+
+    def test_known_key_never_waits_for_a_slot(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+               old, keys.fast_hash("fe_oldkey123"))
+        keys.argon2_available.cache_clear()                                  # the first request after a start
+        self.addCleanup(keys.argon2_available.cache_clear)
+        for _ in range(2):
+            keys._kdf.acquire()
+        try:
+            started = time.time()
+            self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")    # both slots taken: no waiting
+            self.assertLess(time.time() - started, 2)
+        finally:
+            keys._kdf.release()
+            keys._kdf.release()
+        self.assertEqual(db.one("SELECT hash FROM api_keys")["hash"], old)       # upgraded another time
+        self.assertIsNotNone(keys.lookup("fe_oldkey123", "x"))
+        self.assertTrue(keys.is_current(db.one("SELECT hash FROM api_keys")["hash"]))
+
+    def test_busy_slot_when_not_waiting(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        keys._kdf.acquire()
+        keys._kdf.acquire()
+        try:
+            with self.assertRaises(keys.Busy):
+                keys.key_hash("abc", wait=False)
+            with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")), \
+                    self.assertRaises(keys.Busy):
+                keys.key_hash("abc", wait=False)                           # also the PBKDF2 fallback
+        finally:
+            keys._kdf.release()
+            keys._kdf.release()
+
+    def test_upgrade_that_cannot_be_stored_keeps_the_key_valid(self):
+        import sqlite3
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+               old, keys.fast_hash("fe_oldkey123"))
+        real = db.run
+
+        def disk_full(sql, *a):
+            if sql.startswith("UPDATE api_keys SET fast=?, hash=?"):
+                raise sqlite3.OperationalError("database or disk is full")
+            return real(sql, *a)
+        with mock.patch.object(db, "run", side_effect=disk_full), mock.patch("builtins.print") as said:
+            self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")
+        self.assertIn("could not be stored", said.call_args[0][0])
+        self.assertEqual(db.one("SELECT hash FROM api_keys")["hash"], old)
+        self.assertFalse(db.con().in_transaction)                            # rolled back: the connection is usable
+        keys.lookup("fe_oldkey123", "x")
+        self.assertTrue(keys.is_current(db.one("SELECT hash FROM api_keys")["hash"]))
 
     def test_key_without_fast_hash_throttled_while_busy(self):
         db.reconnect(":memory:")
@@ -344,7 +400,7 @@ class Keys(unittest.TestCase):
                      keys._old_hash("fe_oldkey123"))
         real = keys.key_hash
 
-        def revoked_meanwhile(key):
+        def revoked_meanwhile(key, **kw):
             db.run("DELETE FROM api_keys WHERE id=?", rid)                 # an admin deletes it during the slow hash
             return real(key)
         with mock.patch.object(keys, "key_hash", side_effect=revoked_meanwhile):

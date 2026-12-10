@@ -12,6 +12,7 @@ contains unreadable data. Everyone sees only their own entries; the others only 
 out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
 import base64
+import contextlib
 import difflib
 import os
 import pathlib
@@ -29,13 +30,19 @@ KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
 _moved = threading.Lock()
+try:
+    import fcntl
+except ImportError:                    # Windows (development): os.rename never replaces a file there
+    fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False}
 
 
 def _key():
-    """The key; created once, complete or not at all: written to a temporary file first, then linked to its name
-    (os.link fails if the name exists – then the key of another process is used)."""
+    """The key; created once, complete or not at all: written and synced to a temporary file first, then given its name
+    (os.link fails if the name exists – then the key of another process is used; on storage without hard links it is
+    renamed while holding a file lock, so no process replaces a key another one uses). A half key is never under the
+    key's name."""
     if not os.path.exists(KEY):
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
@@ -49,32 +56,30 @@ def _key():
                 os.link(tmp, KEY)
             except FileExistsError:    # another process was faster: use its key
                 pass
-            except OSError:            # storage without hard links (FAT, some network shares): create it directly
-                _create_directly(KEY)
+            except OSError:            # storage without hard links (FAT, some network shares)
+                _publish(tmp)
         finally:
-            os.unlink(tmp)
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
     k = pathlib.Path(KEY).read_bytes()
     if len(k) != 32:
         raise ValueError("preferences key broken")
     return k
 
 
-def _create_directly(path):
-    """Without hard links: O_EXCL, one write of the whole key and fsync. If any of it fails, the file is removed and the
-    error raised: nothing has used the key yet – only this process reads it, and all its threads wait for _moved."""
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
-    except FileExistsError:            # another process was faster: use its key
+def _publish(tmp):
+    """Give the complete temporary key its name unless another process did so already – never replacing a key."""
+    if fcntl is None:
+        with contextlib.suppress(FileExistsError):              # Windows: rename fails instead of replacing
+            os.rename(tmp, KEY)
         return
+    fd = os.open(KEY + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        if os.write(fd, os.urandom(32)) != 32:
-            raise OSError("preferences key written incompletely")
-        os.fsync(fd)
-    except OSError:
-        os.close(fd)
-        os.unlink(path)
-        raise
-    os.close(fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)                         # all processes: check and rename as one step
+        if not os.path.exists(KEY):
+            os.rename(tmp, KEY)
+    finally:
+        os.close(fd)                                           # closing releases the lock
 
 
 def _ciphers(k):

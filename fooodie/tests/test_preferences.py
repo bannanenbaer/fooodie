@@ -242,27 +242,6 @@ class Encryption(unittest.TestCase):
         with open(preferences.KEY, "rb") as f:
             self.assertEqual(f.read(), b"k" * 32)
 
-    def test_without_hard_links_a_half_key_is_removed(self):
-        for name, error in (("short write", {"return_value": 5}), ("disk full", {"side_effect": OSError("disk full")})):
-            with self.subTest(name), mock.patch.object(preferences.os, "link", side_effect=PermissionError("no links")), \
-                    mock.patch.object(preferences.os, "write", **error), self.assertRaises(OSError):
-                preferences.enter(S, "allergy", "Haselnüsse")
-            self.assertFalse(os.path.exists(preferences.KEY))
-
-    def test_without_hard_links_an_unsynced_key_is_not_used(self):
-        real, calls = os.fsync, []
-
-        def second_fails(fd):
-            calls.append(fd)
-            if len(calls) == 2:
-                raise OSError("sync failed")
-            return real(fd)
-        with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
-                mock.patch.object(preferences.os, "fsync", side_effect=second_fails), self.assertRaises(OSError):
-            preferences.enter(S, "allergy", "Haselnüsse")
-        self.assertFalse(os.path.exists(preferences.KEY))
-        self.assertIsNone(db.one("SELECT 1 FROM preferences"))                # nothing written with it
-
     def test_old_key_not_readable_right_now_is_tried_again(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         real = pathlib.Path.read_bytes
@@ -277,6 +256,57 @@ class Encryption(unittest.TestCase):
             self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
         self.assertIn("tried again later", said.call_args[0][0])
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable again: converted now
+
+    def test_without_hard_links_a_failed_key_is_never_under_its_name(self):
+        with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch.object(preferences.os, "fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertFalse(os.path.exists(preferences.KEY))
+        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+
+    def test_without_hard_links_a_published_key_is_never_replaced(self):
+        locked = []
+
+        class Fcntl:
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                locked.append(op)
+                with open(preferences.KEY, "wb") as f:                     # another process published its key first
+                    f.write(b"k" * 32)
+        for name, fake in (("posix", Fcntl), ("windows", None)):
+            with self.subTest(name):
+                if os.path.exists(preferences.KEY):
+                    os.unlink(preferences.KEY)
+
+                def theirs_first(src, dst, fake=fake):
+                    if fake is None:
+                        with open(dst, "wb") as f:
+                            f.write(b"k" * 32)
+                    raise PermissionError("no hard links")
+                def rename_like_windows(src, dst, real=os.rename):
+                    if os.path.exists(dst):
+                        raise FileExistsError(dst)                          # Windows never replaces in a rename
+                    return real(src, dst)
+                rename = rename_like_windows if fake is None else os.rename
+                with mock.patch.object(preferences, "fcntl", fake), \
+                        mock.patch.object(preferences.os, "link", side_effect=theirs_first), \
+                        mock.patch.object(preferences.os, "rename", side_effect=rename):
+                    self.assertEqual(preferences._key(), b"k" * 32)               # theirs, not replaced
+                self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+        self.assertEqual(locked, [2])
+
+    def test_without_hard_links_under_the_lock(self):
+        class Fcntl:
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                pass
+        with mock.patch.object(preferences, "fcntl", Fcntl), \
+                mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")):
+            self.assertEqual(len(preferences._key()), 32)
 
     def test_planning_without_entries_touches_no_key(self):
         self.assertEqual(preferences.planning_entries(), [])
