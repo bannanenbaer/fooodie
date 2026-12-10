@@ -203,6 +203,12 @@ class Ha(unittest.TestCase):
             self.assertRaises(RuntimeError, ha.shopping_rename, ha.EINKAUFSLISTE, "1 l Milch", "2 l Milch")
         cs.assert_called_once_with(ha.EINKAUFSLISTE, "add_item", {"name": "2 l Milch", "added_by": "Fooodie"})
 
+    def test_rename_onto_the_entry_name_does_not_close_the_merged_entry(self):
+        """The Einkaufsliste merges “Milch” into the open “Milch” entry: no check_item, the entry stays open."""
+        with self.items({"name": "Milch", "quantity": "1 l"}), mock.patch("ha.call_service") as cs:
+            ha.shopping_rename(ha.EINKAUFSLISTE, "1 l Milch", " milch ")
+        cs.assert_called_once_with(ha.EINKAUFSLISTE, "add_item", {"name": " milch ", "added_by": "Fooodie"})
+
     def test_rename_to_the_same_name_changes_nothing(self):
         with self.items({"name": "Milch"}), mock.patch("ha.call_service") as cs:
             ha.shopping_rename(ha.EINKAUFSLISTE, "Milch", "Milch")

@@ -175,7 +175,9 @@ def shopping_rename(entity, old, new):
     found = next((item for item in external_items()
                   if external_label(item) == old or str(item.get("name") or "").strip() == old), None)
     call_service(EINKAUFSLISTE, "add_item", {"name": new, "added_by": "Fooodie"})
-    if found is not None:
+    # the same name (“1 l Milch” -> “Milch”): the Einkaufsliste merges the new entry into the old one – ticking off by
+    # name would close the renamed entry, so the old one stays (it now is the new one)
+    if found is not None and str(found["name"]).strip().casefold() != new.strip().casefold():
         data = {"name": found["name"]}
         if found.get("store"):
             data["store"] = found["store"]
