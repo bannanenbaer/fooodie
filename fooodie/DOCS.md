@@ -15,6 +15,16 @@ dish (burger, soup, curry …) at most every 7 days; the same recipe at most eve
 If nothing fits a day, the app searches the web (Google via Gemini if a key is set, otherwise DuckDuckGo), reads the star
 ratings of the recipe pages and imports the best-rated matching recipe. Chefkoch, REWE and EDEKA are skipped.
 
+## Allergies
+Everyone enters their own allergies (welcome dialog, menu “🥜 My allergies & preferences”); they are stored encrypted and
+never go to an AI. The common allergens – the 14 EU allergens (Regulation (EU) No 1169/2011, Annex II) plus the US and
+Canadian lists – also match their typical ingredients in all six languages, e.g. “shellfish” → shrimp, Garnelen, moules.
+Dishes with an allergy are never planned and are highlighted in the recipe.
+
+> **Note:** Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made
+> products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept
+> no responsibility.
+
 ## Switching from Mealie
 Settings → Import → “Switch from Mealie”: copies all recipes in one go (via the Mealie integration in HA, or Mealie address + API token).
 

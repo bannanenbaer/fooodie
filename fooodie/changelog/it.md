@@ -3,6 +3,7 @@
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
 ## 0.9.2.9 – segnalazioni delle revisioni corrette
+- Allergie: le allergie comuni seguono ora i 14 allergeni del regolamento europeo sulle informazioni alimentari (più le liste di Stati Uniti e Canada) e riconoscono i loro ingredienti tipici in tutte e sei le lingue – «crostacei e molluschi» trova anche gamberi e cozze, «latte» anche burro e formaggio, «glutine» anche farro e couscous, parole composte incluse. Nel dubbio Fooodie avvisa. Nuove scelte: lupini e solfiti. Una nota dice chiaramente che Fooodie può non riconoscere degli allergeni e non si assume alcuna responsabilità; un controllo settimanale segnala se le liste ufficiali cambiano.
 - Lista della spesa (integrazione Einkaufsliste): rinominando una voce viene aggiunto prima il nuovo nome; se non riesce, la voce vecchia resta invece di sparire. Le voci con trattino come «Coca-Cola» vengono di nuovo spuntate.
 - Stampante: la stampante scelta resta dopo un riavvio dell'app. Un indirizzo con `ipps://` ora viene rifiutato con un messaggio chiaro invece di stampare senza crittografia: usa `ipp://` o solo l'indirizzo.
 - Importazione: le sezioni di domande e risposte vengono omesse anche nelle ricette in francese, spagnolo, italiano e olandese, e con titoli come «FAQ sulla ricetta».

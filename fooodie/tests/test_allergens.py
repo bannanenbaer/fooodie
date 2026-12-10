@@ -1,0 +1,431 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Allergen groups: a common allergy also matches its typical ingredient words in every language – on the server
+(plan, fits_not) and in the card (highlighting), with the same groups; fail-safe; based on EU Annex II."""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess  # nosec B404 – runs node on our own card.js
+import tempfile
+import unittest
+from unittest import mock
+
+import allergens
+import db as db
+import preferences
+
+HERE = os.path.dirname(__file__)
+CARD = os.path.join(HERE, "..", "card.js")
+NODE = shutil.which("node")
+CRYPTO = importlib.util.find_spec("cryptography") is not None
+A, B = "Alex Example", "Sam Example"
+
+# real ingredient lines that must be marked, per group, in all six languages
+HITS = {
+    "nuts": [
+        "200 g gemahlene Haselnüsse", "50 g butternuts", "Haselnusskrokant", "Walnusskerne", "50 g Mandelstifte", "Pistazienkerne",
+        "Cashewkerne", "Marzipanrohmasse", "Nougatcreme", "Kokosraspeln", "Pinienkerne", "Maronen", "Paranüsse",
+        "1 cup chopped walnuts", "almond flour", "pecan halves", "macadamia nuts", "pistachios", "basil pesto",
+        "coconut milk", "pine nuts", "roasted chestnuts", "shea butter", "mixed nuts",
+        "poudre d'amandes", "noisettes grillées", "noix de cajou", "pistaches", "noix de pécan", "pâte de praliné",
+        "almendras laminadas", "avellanas", "nueces picadas", "anacardos", "pistachos", "piñones",
+        "mandorle tritate", "nocciole", "noci", "anacardi", "pistacchi", "pinoli", "pesto alla genovese",
+        "hazelnoten", "walnoten", "amandelen", "cashewnoten", "pistachenoten", "pijnboompitten", "kokosrasp",
+        "Erdnüsse"],                       # fail-safe: peanuts also warn a nut allergy
+    "peanuts": [
+        "Erdnüsse", "Erdnussbutter", "Erdnussöl", "peanut butter", "roasted peanuts", "cacahuètes",
+        "huile d'arachide", "cacahuetes", "maní tostado", "arachidi", "noccioline", "pindakaas", "pinda's",
+        "aardnoten", "satay sauce"],
+    "gluten": [
+        "250 g Weizenmehl", "Mehl Type 405", "Dinkelmehl", "Roggenmehl", "Haferflocken", "Gerstengraupen",
+        "Grünkern", "Couscous", "Bulgur", "Hartweizengrieß", "Semmelbrösel", "Paniermehl", "Weißbrot", "Brötchen",
+        "Spätzle", "Nudeln", "1 Flasche Bier", "Sojasauce", "Seitan", "Pizzateig", "Blätterteig", "Zwieback",
+        "Semmelknödel",
+        "all-purpose flour", "breadcrumbs", "rolled oats", "pearl barley", "rye bread", "spelt flour", "semolina",
+        "spaghetti", "egg noodles", "puff pastry", "1 bottle beer", "soy sauce", "pizza dough", "croutons",
+        "farine de blé", "chapelure", "pain de mie", "semoule de blé", "pâtes", "orge perlé", "flocons d'avoine",
+        "bière brune", "sauce soja",
+        "harina de trigo", "pan rallado", "cebada", "centeno", "avena", "fideos", "cuscús", "cerveza",
+        "salsa de soja", "masa de hojaldre",
+        "farina 00", "pangrattato", "pane raffermo", "orzo perlato", "segale", "farro", "semola di grano duro",
+        "pasta sfoglia", "birra", "salsa di soia", "grissini",
+        "tarwebloem", "bloem", "paneermeel", "havermout", "gerst", "roggebrood", "volkoren pasta", "bier",
+        "sojasaus", "bladerdeeg", "beschuit", "triticale", "Kamut", "Emmer", "Einkorn"],
+    "milk": [
+        "200 ml Sahne", "Schlagsahne", "50 g Butter", "Butterschmalz", "Buttermilch", "Vollmilch", "Milchpulver",
+        "Parmesan", "geriebener Käse", "Frischkäse", "Mozzarella", "Magerquark", "Sahnejoghurt", "Naturjoghurt",
+        "Schmand", "Crème fraîche", "saure Sahne", "Kondensmilch", "Ghee", "Molke", "Laktose",
+        "whole milk", "heavy cream", "unsalted butter", "cheddar cheese", "cream cheese", "greek yogurt",
+        "sour cream", "buttermilk", "whey protein",
+        "lait entier", "crème fraîche épaisse", "beurre doux", "fromage râpé", "yaourt nature", "gruyère râpé",
+        "béchamel",
+        "leche entera", "nata para montar", "mantequilla", "queso rallado", "yogur natural", "requesón",
+        "latte intero", "panna da cucina", "burro", "parmigiano reggiano", "ricotta", "mascarpone", "besciamella",
+        "formaggio grattugiato",
+        "volle melk", "slagroom", "roomboter", "geraspte kaas", "Goudse kaas", "kwark", "yoghurt", "karnemelk",
+        "zure room"],
+    "eggs": [
+        "100 g Vollei", "Flüssigei", "2 EL Trockenei", "Eipulver", "6 Wachteleier", "1 Freilandei",
+        "2 Eier", "1 Ei", "Eigelb", "3 Eiweiß", "Eiklar", "Eierlikör", "Eiernudeln", "Mayonnaise", "Rührei",
+        "Spiegelei", "Baiser",
+        "2 large eggs", "egg yolks", "egg whites", "meringue", "egg noodles", "hollandaise sauce", "custard",
+        "3 œufs", "jaunes d'œufs", "blanc d'oeuf", "mayonnaise maison",
+        "2 huevos", "yemas", "claras", "mayonesa", "alioli",
+        "3 uova", "tuorli", "albume", "maionese", "pasta all'uovo",
+        "2 eieren", "1 ei", "eidooiers", "eiwit", "mayonaise"],
+    "fish": [
+        "Lachsfilet", "Räucherlachs", "Thunfisch aus der Dose", "Kabeljaufilet", "Sardellenfilets", "Fischsauce",
+        "Forelle", "Matjes", "Seelachs", "Zander", "Makrele", "Worcestershiresauce",
+        "salmon fillets", "canned tuna", "anchovies", "cod", "fish sauce", "smoked mackerel",
+        "Worcestershire sauce",
+        "filet de saumon", "thon", "anchois", "cabillaud", "sauce de poisson",
+        "salmón", "atún", "anchoas", "bacalao", "merluza",
+        "salmone", "tonno", "acciughe", "alici", "merluzzo", "baccalà",
+        "zalm", "tonijn", "ansjovis", "kabeljauw", "vissaus", "haring", "makreel"],
+    "crustaceans": [
+        "Garnelen", "Riesengarnelen", "Krabben", "Nordseekrabben", "Hummer", "Languste", "Flusskrebse", "Scampi",
+        "shrimp", "king prawns", "crab meat", "lobster tails", "crayfish",
+        "crevettes", "crabe", "homard", "langoustines", "écrevisses",
+        "gambas", "langostinos", "cangrejo", "bogavante", "camarones",
+        "gamberi", "gamberetti", "granchio", "aragosta", "astice",
+        "garnalen", "gamba's", "krab", "kreeft"],
+    "molluscs": [
+        "Miesmuscheln", "Venusmuscheln", "Austern", "Jakobsmuscheln", "Tintenfisch", "Calamari", "Oktopus",
+        "Weinbergschnecken",
+        "mussels", "clams", "oysters", "scallops", "squid rings", "octopus", "snails",
+        "moules", "huîtres", "noix de Saint-Jacques", "calamars", "poulpe", "escargots", "seiche",
+        "mejillones", "almejas", "ostras", "vieiras", "calamares", "pulpo", "sepia",
+        "cozze", "vongole", "ostriche", "capesante", "polpo", "seppie",
+        "mosselen", "oesters", "sint-jakobsschelpen", "inktvis", "slakken"],
+    "soy": [
+        "Sojasauce", "Sojasoße", "Tofu", "Sojamilch", "Edamame", "Miso", "Tempeh",
+        "soy sauce", "soybeans", "tamari", "miso paste", "sauce soja", "tofu soyeux", "salsa de soja",
+        "salsa di soia", "sojasaus", "ketjap manis"],
+    "celery": [
+        "Staudensellerie", "Knollensellerie", "Selleriesalz", "Suppengrün", "celery stalks", "celery salt",
+        "celeriac", "céleri-rave", "céleri branche", "apio", "sedano", "selderij", "bleekselderij",
+        "knolselderij"],
+    "mustard": [
+        "Senf", "Dijon-Senf", "Senfkörner", "Senfsaat", "mustard seeds", "Dijon mustard", "moutarde à l'ancienne",
+        "mostaza", "senape", "mostarda", "mosterd", "grove mosterd"],
+    "sesame": [
+        "Sesamöl", "Sesamsaat", "Tahin", "Tahini", "Hummus", "sesame seeds", "graines de sésame",
+        "semillas de sésamo", "semi di sesamo", "sesamzaad", "gomasio", "za'atar"],
+    "lupin": ["Lupinenmehl", "lupin flour", "farine de lupin", "harina de altramuz", "altramuces", "lupini",
+              "lupinemeel"],
+    "sulphites": [
+        "Weißwein", "Rotwein", "dry white wine", "vin blanc", "vino tinto", "vino bianco", "witte wijn", "Balsamico",
+        "Weißweinessig", "vinaigre de vin", "Rosinen", "raisins", "getrocknete Aprikosen", "Sherry", "Prosecco",
+        "Sekt", "Apfelessig", "Schwefeldioxid"],
+}
+HITS["shellfish"] = HITS["crustaceans"] + HITS["molluscs"]
+
+# look-alikes that must not be marked (each is a documented exclusion or a plain other word)
+MISSES = {
+    "nuts": ["1 Prise Muskatnuss", "nutmeg", "noix de muscade", "nuez moscada", "noce moscata", "nootmuskaat",
+             "butternut squash", "1 Butternutkürbis", "Butternut-Kürbis", "beurre noisette", "noix de Saint-Jacques", "water chestnuts", "Hefeknoten",
+             "cocoa powder"],
+    "peanuts": ["Haselnüsse", "Romanesco"],
+    "gluten": ["Buchweizenmehl", "Reismehl", "Maismehl", "Kartoffelmehl", "Butterschmalz", "Gruyère", "Pastasauce",
+               "Reisnudeln", "Glasnudeln", "bloemkool", "Himbeeren", "Erdbeeren", "ginger ale", "goat cheese",
+               "cornflour", "rice vermicelli"],
+    "milk": ["Butternut squash", "Erdnussbutter", "Kokosmilch", "Hafermilch", "Mandelmilch", "coconut milk",
+             "oat milk", "lait de coco", "leche de coco", "latte di cocco", "kokosmelk", "cocoa butter", "pindakaas",
+             "laitue", "Champignons (mushrooms)", "Crema di Balsamico", "cream of tartar", "Kopfsalat"],
+    "eggs": ["200 g Reis", "1 Aubergine (eggplant)", "Parmigiano Reggiano", "bœuf bourguignon", "Eierschwammerl",
+             "Weißwein", "Veggie-Burger", "Eierfrucht"],
+    "fish": ["Tintenfischringe", "shellfish stock", "Lachsschinken", "milkshake", "avocado", "Marathon", "codorniz"],
+    "crustaceans": ["Miesmuscheln", "1 Lachsfilet"],
+    "molluscs": ["Muschelnudeln", "200 g Austernpilze", "scalloped potatoes", "Zimtschnecken", "oesterzwammen",
+                 "Garnelen"],
+    "shellfish": ["Muschelnudeln", "200 g Austernpilze", "scalloped potatoes", "Zimtschnecken", "1 Lachsfilet"],
+    "soy": ["Tamarindenpaste", "tamarind"],
+    "celery": ["Petersilie"],
+    "mustard": ["Kresse"],
+    "sesame": ["Kichererbsen"],
+    "lupin": ["Linsen"],
+    "sulphites": ["Schweinefilet", "Schweinebauch"],
+}
+
+# German and Dutch compound words that must never be missed
+COMPOUNDS = [
+    ("nuts", "Haselnusskrokant"), ("gluten", "Weizenmehl"), ("milk", "Sahnejoghurt"), ("peanuts", "Erdnussbutter"),
+    ("mustard", "Senfkörner"), ("nuts", "Walnussöl"), ("nuts", "Mandelmus"), ("gluten", "Dinkelvollkornmehl"),
+    ("gluten", "Roggenvollkornbrot"), ("milk", "Vollmilchschokolade"), ("eggs", "Eierteigwaren"),
+    ("fish", "Thunfischsteak"), ("crustaceans", "Garnelenspieße"), ("molluscs", "Miesmuschelsud"),
+    ("sesame", "Sesamkrokant"), ("celery", "Selleriesalz"), ("soy", "Sojaschnetzel"), ("lupin", "Lupinenprotein"),
+    ("sulphites", "Weinessig"), ("nuts", "hazelnootpasta"), ("gluten", "tarwebloem"), ("peanuts", "pindakaas"),
+    ("milk", "slagroom"), ("crustaceans", "garnalenkroket"), ("molluscs", "mosselsaus"), ("sesame", "sesamzaadjes"),
+    ("mustard", "mosterdsaus"), ("shellfish", "Garnelenspieße"), ("shellfish", "Miesmuschelsud"),
+]
+
+# EU Regulation 1169/2011 Annex II: the official term of each entry (from EUR-Lex, 2026-12-10) -> group
+ANNEX_GROUPS = ["gluten", "crustaceans", "eggs", "fish", "peanuts", "soy", "milk", "nuts", "celery", "mustard",
+                "sesame", "sulphites", "lupin", "molluscs"]
+ANNEX_TERMS = {
+    "de": ["Glutenhaltiges Getreide", "Krebstiere", "Eier", "Fische", "Erdnüsse", "Sojabohnen", "Milch",
+           "Schalenfrüchte", "Sellerie", "Senf", "Sesamsamen", "Schwefeldioxid und Sulphite", "Lupinen", "Weichtiere"],
+    "en": ["Cereals containing gluten", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk", "Nuts", "Celery",
+           "Mustard", "Sesame seeds", "Sulphur dioxide and sulphites", "Lupin", "Molluscs"],
+    "fr": ["Céréales contenant du gluten", "Crustacés", "Œufs", "Poissons", "Arachides", "Soja", "Lait",
+           "Fruits à coque", "Céleri", "Moutarde", "Graines de sésame", "Anhydride sulfureux et sulfites", "Lupin",
+           "Mollusques"],
+    "es": ["Cereales que contengan gluten", "Crustáceos", "Huevos", "Pescado", "Cacahuetes", "Soja", "Leche",
+           "Frutos de cáscara", "Apio", "Mostaza", "Granos de sésamo", "Dióxido de azufre y sulfitos", "Altramuces",
+           "Moluscos"],
+    "it": ["Cereali contenenti glutine", "Crostacei", "Uova", "Pesce", "Arachidi", "Soia", "Latte", "Frutta a guscio",
+           "Sedano", "Senape", "Semi di sesamo", "Anidride solforosa e solfiti", "Lupini", "Molluschi"],
+    "nl": ["Glutenbevattende granen", "Schaaldieren", "Eieren", "Vis", "Aardnoten", "Soja", "Melk", "Noten",
+           "Selderij", "Mosterd", "Sesamzaad", "Zwaveldioxide en sulfieten", "Lupine", "Weekdieren"],
+}
+
+
+def card_source():
+    with open(CARD, encoding="utf-8") as f:
+        return f.read()
+
+
+def chip_labels():
+    """{key: [chip label per language]} – from card.js (English, German) and languages/*.json."""
+    card = card_source()
+    keys = json.loads(re.search(r"const FOOODIE_ALLERGENS = (\[.*?\]);", card).group(1))
+    de = json.loads(re.search(r'Object\.assign\(FOOODIE_DE, (\{[^\n]*"shellfish"[^\n]*\})\);', card).group(1))
+    de.update(json.loads(re.search(r'Object\.assign\(FOOODIE_DE, (\{"lupin"[^\n]*\})\);', card).group(1)))
+    res = {k: [k, de[k]] for k in keys}
+    folder = os.path.join(HERE, "..", "languages")
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            lang = json.load(f)
+        for k in keys:
+            res[k].append(lang[k])
+    return res
+
+
+def covers(g, key):
+    """g matches at least everything of the group `key`."""
+    want = allergens.GROUPS[key]
+    return set(want.words) <= set(g.words) and set(want.whole) - want.names <= set(g.whole)
+
+
+class Groups(unittest.TestCase):
+    def test_typical_ingredients_in_every_language_are_marked(self):
+        for key, lines in HITS.items():
+            g = allergens.GROUPS[key]
+            for line in lines:
+                self.assertTrue(g.hits(line), (key, line))
+
+    def test_look_alikes_are_not_marked(self):
+        for key, lines in MISSES.items():
+            g = allergens.GROUPS[key]
+            for line in lines:
+                self.assertFalse(g.hits(line), (key, line))
+
+    def test_compound_words_are_never_missed(self):
+        for key, word in COMPOUNDS:
+            self.assertTrue(allergens.GROUPS[key].hits(word), (key, word))
+
+    def test_every_exclusion_has_a_reason_and_is_harmless(self):
+        for g in allergens.GROUPS.values():
+            for reason, words in g.reasons.items():
+                self.assertGreater(len(reason), 10, g.key)
+                self.assertTrue(words, (g.key, reason))
+                for w in words:
+                    self.assertFalse(g.hits(w), (g.key, w))
+        self.assertEqual(allergens.GROUPS["celery"].skip, [])          # no exclusions at all is fine
+
+    def test_every_chip_label_in_every_language_has_its_group(self):
+        labels = chip_labels()
+        self.assertEqual(len(labels), 13)
+        for key, names in labels.items():
+            self.assertEqual(len(names), 6)                                 # en, de, es, fr, it, nl
+            for n in names:
+                self.assertIs(allergens.group(n), allergens.GROUPS[key], n)
+                self.assertIs(allergens.group(" %s " % n.upper()), allergens.GROUPS[key], n)
+
+    def test_the_shellfish_chip_means_crustaceans_and_molluscs(self):
+        g = allergens.GROUPS["shellfish"]
+        self.assertTrue(covers(g, "crustaceans") and covers(g, "molluscs"))
+        for old in ("crustacés", "crostacei", "schaaldieren"):          # earlier chip labels stay as wide as now
+            self.assertIs(allergens.group(old), g)
+
+    def test_every_annex_ii_term_in_every_language_finds_its_group(self):
+        for lang, terms in ANNEX_TERMS.items():
+            for term, key in zip(terms, ANNEX_GROUPS, strict=True):
+                g = allergens.group(term)
+                self.assertIsNotNone(g, (lang, term))
+                self.assertTrue(covers(g, key), (lang, term, g.key))
+        for term, key in (("Lupine", "lupin"), ("Sulfite", "sulphites"), ("Weichtiere", "molluscs"),
+                          ("Krebstiere", "crustaceans"), ("mollusques", "molluscs")):
+            self.assertIs(allergens.group(term), allergens.GROUPS[key], term)
+
+    def test_the_snapshot_of_annex_ii_matches_the_groups(self):
+        with open(os.path.join(HERE, "..", "allergens_sources.json"), encoding="utf-8") as f:
+            snap = json.load(f)
+        self.assertEqual(sorted(snap["eu"]["annex_ii"]), sorted(ANNEX_TERMS))
+        for lang, entries in snap["eu"]["annex_ii"].items():
+            self.assertEqual(len(entries), 14, lang)
+            for text, key, term in zip(entries, ANNEX_GROUPS, ANNEX_TERMS[lang], strict=True):
+                self.assertTrue(allergens.GROUPS[key].hits(text), (lang, key))
+                self.assertTrue(allergens.fold(text).startswith(allergens.fold(term)), (lang, term, text[:40]))
+
+    def test_free_text_has_no_group(self):
+        self.assertIsNone(allergens.group("Kiwi"))
+        self.assertIsNone(allergens.group("Haselnüsse"))                  # a single nut stays a single nut
+
+    def test_fold(self):
+        self.assertEqual(allergens.fold("  Crème-Fraîche, Œufs & Grüße! "), "creme fraiche oeufs grusse")
+        self.assertEqual(allergens.fold(None), "")
+
+    def test_names_are_whole_words_only(self):
+        self.assertFalse(allergens.GROUPS["eggs"].hits("Reis"))
+        self.assertTrue(allergens.GROUPS["eggs"].hits("1 Ei"))
+
+
+class Disclaimer(unittest.TestCase):
+    NOTE = "Fooodie only recognises allergens by the words in the ingredient list."
+
+    def test_shown_in_the_welcome_the_preferences_and_the_recipe(self):
+        card = card_source()
+        self.assertIn('const FOOODIE_ALLERGY_NOTE = "%s' % self.NOTE, card)
+        for start, end in (("prototype._f_welcome = ", "\n};"), ("prototype._f_preferences = ", "\n};"),
+                           ("const fill = (f) => {", "target.append(zkopf, ul, note);")):
+            i = card.index(start)
+            self.assertIn("T(FOOODIE_ALLERGY_NOTE)", card[i:card.index(end, i) + len(end)], start)
+
+    def test_translated_and_in_the_docs(self):
+        note = re.search(r'const FOOODIE_ALLERGY_NOTE = ("[^"]*");', card_source()).group(1)
+        self.assertIn(note + ': "Fooodie erkennt Allergene', card_source())          # German (FOOODIE_DE)
+        for code in ("es", "fr", "it", "nl"):
+            with open(os.path.join(HERE, "..", "languages", code + ".json"), encoding="utf-8") as f:
+                self.assertIn(note[1:-1], json.load(f))
+        with open(os.path.join(HERE, "..", "languages", "fr.json"), encoding="utf-8") as f:
+            self.assertIn("Vérifie toujours toi-même", json.load(f)[note[1:-1]])
+        root = os.path.join(HERE, "..", "..")
+        for name, words in (("fooodie/DOCS.md", self.NOTE), ("README.md", self.NOTE),
+                            ("README.de.md", "Wir übernehmen keine Verantwortung."),
+                            ("README.es.md", "No asumimos ninguna responsabilidad."),
+                            ("README.fr.md", "Nous déclinons toute responsabilité."),
+                            ("README.it.md", "Non ci assumiamo alcuna responsabilità."),
+                            ("README.nl.md", "Wij aanvaarden geen enkele verantwoordelijkheid.")):
+            path = os.path.join(root, name)
+            if os.path.exists(path):                                         # the app image has no READMEs
+                with open(path, encoding="utf-8") as f:
+                    self.assertIn(words, " ".join(f.read().replace("> ", " ").split()), name)
+
+
+@unittest.skipUnless(CRYPTO, "cryptography missing")
+class ServerMatching(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.k = mock.patch.object(preferences, "KEY", os.path.join(tempfile.mkdtemp(), "v.key"))
+        self.k.start()
+
+    def tearDown(self):
+        self.k.stop()
+
+    def test_group_in_any_language_matches_all_its_words(self):
+        for value in ("Schalentiere", "shellfish", "crustacés et mollusques", "crostacei e molluschi",
+                      "schaal- en weekdieren", "marisco"):
+            db.run("DELETE FROM preferences")
+            preferences.enter(A, "allergy", value)
+            for line in ("200 g Garnelen", "shrimp", "Muscheln", "crevettes", "gambas", "calamari"):
+                self.assertEqual(preferences.hits({"ingredients": [line]})["allergy"], {A}, (value, line))
+            self.assertEqual(preferences.hits({"ingredients": ["Muschelnudeln", "1 Zwiebel"]})["allergy"], set())
+
+    def test_nuts_do_not_hide_nutmeg_but_warn_on_coconut(self):
+        preferences.enter(A, "allergy", "Nüsse")
+        self.assertEqual(preferences.hits({"ingredients": ["1 Prise Muskatnuss"]})["allergy"], set())
+        self.assertEqual(preferences.hits({"ingredients": ["400 ml Kokosmilch"]})["allergy"], {A})
+        self.assertEqual(preferences.hits({"ingredients": ["100 g Mandeln"]})["allergy"], {A})
+
+    def test_free_text_keeps_the_stem_match(self):
+        preferences.enter(A, "allergy", "Kiwis")
+        preferences.enter(B, "dislike", "Koriander")
+        t = preferences.hits({"ingredients": ["2 Kiwi", "frischer Koriander"]})
+        self.assertEqual(t, {"allergy": {A}, "dislike": {B}})
+        self.assertEqual(preferences.hits({"ingredients": ["Garnelen"]}), {"allergy": set(), "dislike": set()})
+
+    def test_dislike_of_a_group_also_counts(self):
+        preferences.enter(B, "dislike", "fish")
+        self.assertEqual(preferences.hits({"ingredients": ["200 g Lachs"]})["dislike"], {B})
+
+    def test_owned_carries_the_words_for_the_card(self):
+        preferences.enter(A, "allergy", "Eier")
+        preferences.enter(A, "dislike", "Rosinen")
+        own = preferences.owned(A)
+        self.assertEqual(own[0]["match"], allergens.GROUPS["eggs"].spec())
+        self.assertNotIn("match", own[1])
+        self.assertIs(preferences.planning_entries()[0][2], allergens.GROUPS["eggs"])
+
+
+CARD_RUN = r"""
+globalThis.window = globalThis; globalThis.HTMLElement = class {}; globalThis.customElements = { get() { return true; }, define() {} };
+eval(require("fs").readFileSync(process.argv[2], "utf8") + "\n;globalThis.Card = AppleFooodieCard;");
+const data = JSON.parse(require("fs").readFileSync(process.argv[3], "utf8"));
+const out = [];
+for (const [owned, lines] of data) {
+  const c = Object.assign(Object.create(Card.prototype), { _vl: owned });
+  out.push(lines.map((z) => c._myHits(z)));
+}
+console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(NODE and CRYPTO, "node or cryptography missing")
+class CardMatching(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.k = mock.patch.object(preferences, "KEY", os.path.join(tempfile.mkdtemp(), "v.key"))
+        self.k.start()
+
+    def tearDown(self):
+        self.k.stop()
+
+    def card(self, data):
+        d = tempfile.mkdtemp()
+        script, inp = os.path.join(d, "run.js"), os.path.join(d, "data.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(CARD_RUN)
+        with open(inp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        try:
+            out = subprocess.run([NODE, script, CARD, inp], capture_output=True, text=True, encoding="utf-8",
+                                 timeout=60, check=False)  # nosec B603
+        finally:
+            shutil.rmtree(d)
+        if out.returncode:
+            raise AssertionError(out.stderr)
+        return json.loads(out.stdout)
+
+    def test_card_highlights_exactly_what_the_server_leaves_out(self):
+        data, expected, labels = [], [], chip_labels()
+        for key in labels:
+            db.run("DELETE FROM preferences")
+            preferences.enter(A, "allergy", labels[key][1])                  # the German chip
+            preferences.enter(A, "dislike", "Rosinen")                       # free text next to it
+            lines = HITS[key] + MISSES[key] + ["100 g Rosinen"]
+            data.append([preferences.owned(A), lines])
+            expected.append([("allergy" if allergens.GROUPS[key].hits(z) else "dislike" if "Rosinen" in z else None)
+                             for z in lines])
+        got = self.card(data)
+        self.assertEqual(got, expected)
+        for key, row in zip(labels, got, strict=True):
+            n = len(HITS[key])
+            self.assertEqual(row[:n], ["allergy"] * n, key)
+
+    def test_card_and_server_agree_on_every_line(self):
+        db.run("DELETE FROM preferences")
+        for key in ("nuts", "gluten", "milk", "eggs", "shellfish", "sulphites"):
+            preferences.enter(A, "allergy", key)
+        lines = sorted({z for v in (*HITS.values(), *MISSES.values()) for z in v})
+        server = [("allergy" if preferences.hits({"ingredients": [z]})["allergy"] else None) for z in lines]
+        card = self.card([[preferences.owned(A), lines]])[0]
+        self.assertEqual([z for z, c, s in zip(lines, card, server, strict=True) if c != s], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

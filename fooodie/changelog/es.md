@@ -3,6 +3,7 @@
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
 ## 0.9.2.9 – avisos de las revisiones corregidos
+- Alergias: las alergias comunes siguen ahora los 14 alérgenos del reglamento europeo de información alimentaria (más las listas de EE. UU. y Canadá) y reconocen sus ingredientes típicos en los seis idiomas: «marisco» también encuentra gambas y mejillones, «leche» también mantequilla y queso, «gluten» también espelta y cuscús, incluidas palabras compuestas. En caso de duda, Fooodie avisa. Nuevas opciones: altramuces y sulfitos. Un aviso dice claramente que Fooodie puede pasar por alto alérgenos y no asume ninguna responsabilidad; una comprobación semanal avisa si cambian las listas oficiales.
 - Lista de la compra (integración Einkaufsliste): al renombrar una entrada se añade primero el nombre nuevo; si eso falla, la entrada antigua se queda en vez de desaparecer. Las entradas con guion como «Coca-Cola» vuelven a marcarse como hechas.
 - Impresora: la impresora elegida se conserva tras reiniciar la app. Una dirección con `ipps://` ahora se rechaza con un mensaje claro en vez de imprimir sin cifrar; usa `ipp://` o solo la dirección.
 - Importación: las secciones de preguntas y respuestas también se omiten en recetas en francés, español, italiano y neerlandés, y con títulos como «Preguntas frecuentes sobre la receta».
