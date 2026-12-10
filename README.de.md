@@ -290,8 +290,9 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   einem System mit GCM-SIV (OpenSSL 3.2 oder neuer) umgestellt – ein System ohne kann sie nicht lesen:
   Pläne berücksichtigen sie nicht (das Protokoll meldet es), und sie müssen neu eingetragen werden.
   Ist der Speicher des Schlüssels noch nicht bereit, wartet die Umstellung und wird erneut versucht (das Protokoll meldet es);
-  vor dem Umzug auf ein System ohne GCM-SIV muss das Protokoll „GCM-SIV preferences entries converted“
-  melden, und zwar nach dem letzten Zurückspielen der Daten (eine ältere Zeile zählt nicht).
+  vor dem Umzug auf ein System ohne GCM-SIV die App nach dem letzten Zurückspielen der Daten neu starten und die Allergien
+  einmal öffnen: Das Protokoll muss dann „GCM-SIV preferences entries converted to AES-256-GCM: N“ melden (jedes N, auch 0)
+  und keine „wait“-Zeile.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

@@ -288,8 +288,8 @@ def _from_siv(ciphers):
     except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later (readable meanwhile)
         print("GCM-SIV preferences entries could not be converted yet – tried again later", flush=True)
         return False
-    if n:                              # the check before moving such data to a system without GCM-SIV (README)
-        print("GCM-SIV preferences entries converted to AES-256-GCM: %d" % n, flush=True)
+    # always, also 0 (a backup made after converting): the check before moving the data to a system without GCM-SIV
+    print("GCM-SIV preferences entries converted to AES-256-GCM: %d" % n, flush=True)
     return True
 
 

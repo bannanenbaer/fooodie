@@ -28,6 +28,11 @@ def recipe(title, ingr, source=None):
     return db.save_recipe({"title": title, "ingredients": ingr, "steps": ["Kochen."], "source": source})
 
 
+def told(said):
+    """Everything printed (a test checks that a message was among it, not that nothing followed it)."""
+    return " | ".join(str(c[0][0]) for c in said.call_args_list)
+
+
 class Rating(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
@@ -170,9 +175,17 @@ class Encryption(unittest.TestCase):
         self.siv_entry(S, "allergy", "Haselnüsse")
         with mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
-        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 1", said.call_args[0][0])   # README: the check
+        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 1", told(said))   # README: the check
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))   # converted once
         self.assertTrue(preferences._state["siv"])
+
+    def test_a_backup_converted_before_is_reported_too(self):
+        self.siv_entry(S, "allergy", "Haselnüsse")                          # (skipped where GCM-SIV is missing)
+        db.run("DELETE FROM preferences")
+        preferences.enter(S, "allergy", "Haselnüsse")                       # only AES-GCM entries
+        with mock.patch.dict(preferences._state, {"siv": False}), mock.patch("builtins.print") as said:
+            preferences.owned(S)                                            # the first read after a restart
+        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 0", told(said))   # README: nothing left
 
     def test_gcm_siv_entries_that_cannot_be_converted_yet(self):
         self.siv_entry(S, "allergy", "Haselnüsse")
@@ -180,7 +193,7 @@ class Encryption(unittest.TestCase):
         with mock.patch.object(preferences, "_encrypt", side_effect=OSError("disk full")), \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable meanwhile
-        self.assertIn("tried again later", said.call_args[0][0])
+        self.assertIn("tried again later", told(said))
         self.assertFalse(preferences._state["siv"])
         preferences.owned(S)                                                # works now
         self.assertEqual([r["value"][:4] for r in db.rows("SELECT value FROM preferences ORDER BY id")],
@@ -218,7 +231,7 @@ class Encryption(unittest.TestCase):
         with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")), \
                 mock.patch("builtins.print") as said:                       # … restored on a system without it
             self.assertEqual(preferences.planning_entries(), [])
-        self.assertIn("1 allergy/preference entries cannot be read", said.call_args[0][0])
+        self.assertIn("1 allergy/preference entries cannot be read", told(said))
         self.assertTrue(preferences._state["siv"])                          # nothing to do here: not tried again
 
     def test_failed_commit_leaves_no_open_transaction(self):
@@ -344,7 +357,7 @@ class Encryption(unittest.TestCase):
             preferences.enter(W, "allergy", "Sellerie")
             self.assertEqual(preferences.owned(S), [])                      # not converted yet, new entries work
             self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
-        self.assertIn("tried again later", said.call_args[0][0])
+        self.assertIn("tried again later", told(said))
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable again: converted now
 
     def test_without_hard_links_a_failed_key_is_never_under_its_name(self):
@@ -437,7 +450,7 @@ class Encryption(unittest.TestCase):
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the old key
             preferences.enter(W, "allergy", "Sellerie")                     # new entries work
             preferences.owned(S)
-        self.assertEqual(said.call_count, 1)                                # told once, not on every request
+        self.assertEqual(sum("GCM-SIV" not in c[0][0] for c in said.call_args_list), 1)   # told once, not on every request
         self.assertFalse(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 
@@ -536,7 +549,7 @@ class Encryption(unittest.TestCase):
             f.write(b"broken")
         with mock.patch("builtins.print") as said:
             preferences.enter(W, "allergy", "Sellerie")
-        self.assertIn("damaged", said.call_args[0][0])
+        self.assertIn("damaged", told(said))
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
         self.assertEqual(sorted(e[0] for e in preferences.planning_entries()), [W])
 
@@ -655,7 +668,7 @@ class Encryption(unittest.TestCase):
                 f.write(b"a different key")
             with mock.patch("builtins.print") as said:
                 preferences.owned(S)
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # not deleted
         with open(preferences.KEY_OLD + ".old", "rb") as f:
             self.assertEqual(f.read(), b"a different key")                    # not replaced
@@ -674,7 +687,7 @@ class Encryption(unittest.TestCase):
             raise FileExistsError(dst)
         with mock.patch.object(preferences.os, "link", side_effect=taken_meanwhile), mock.patch("builtins.print") as said:
             preferences.owned(S)
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(os.path.exists(preferences.KEY_OLD))
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"another kept key")                   # not replaced
@@ -827,7 +840,7 @@ class Encryption(unittest.TestCase):
                 mock.patch.object(preferences.os, "rename") as rename, mock.patch("builtins.print") as said:
             preferences.owned(S)
         rename.assert_not_called()
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(os.path.exists(preferences.KEY_OLD))
 
     def test_a_kept_key_link_to_nowhere_keeps_converting_pending(self):
@@ -887,7 +900,7 @@ class Encryption(unittest.TestCase):
         shutil.copyfile(preferences.KEY_OLD, kept)
         with mock.patch.object(preferences.os.path, "islink", lambda p: p == kept), mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # the only real copy stays
 
     def test_an_interrupted_move_is_finished_on_the_next_start(self):
@@ -903,7 +916,7 @@ class Encryption(unittest.TestCase):
                 mock.patch.object(preferences, "_sync_dir", return_value=preferences.FAILED), \
                 mock.patch("builtins.print") as said:                       # the new key: yes; the kept name: not yet
             preferences.owned(S)
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # not before the kept name is on disk
         preferences._state.update(moved=False, durable=None)                 # the next start …
         preferences.owned(S)                                                  # … can sync it: finished
@@ -1018,7 +1031,7 @@ class Encryption(unittest.TestCase):
                 mock.patch.object(preferences, "_file_lock", lock), mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         rename.assert_called_once()                                          # the rename itself failed
-        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertIn("could not be renamed", told(said))
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2"))
 
 
