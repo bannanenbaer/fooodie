@@ -283,11 +283,11 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   damit erstellte Schlüssel müssen neu angelegt werden. Meldet die App, dass der Pepper nicht gespeichert werden konnte,
   erst diesen Speicher reparieren und neu starten, dann die Schlüssel neu anlegen. Seit 0.8.0 sind mit 0.7.0 angelegte
   API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren Geräteschlüssel selbst.
-- Allergien und Vorlieben sind mit AES-256-GCM-SIV verschlüsselt (AES-256-GCM, wo das System kein GCM-SIV kann) und an die
-  Person gebunden; der Schlüssel bleibt im `/data` der App (in der Integration im Ordner `fooodie` des
-  Home-Assistant-Konfigurationsverzeichnisses).
-  Mit GCM-SIV gespeicherte Einträge sind auf einem System ohne GCM-SIV (z. B. ein dort eingespieltes Backup) nicht
-  lesbar: Das Protokoll meldet es, Pläne berücksichtigen sie nicht, und sie müssen neu eingetragen werden.
+- Allergien und Vorlieben sind mit AES-256-GCM verschlüsselt, das jedes System lesen kann, und an die Person gebunden; der
+  Schlüssel bleibt im `/data` der App (in der Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses).
+  Testversionen von 0.9.2.9 haben sie mit AES-256-GCM-SIV gespeichert; solche Einträge werden beim ersten Lesen der Vorlieben auf
+  einem System mit GCM-SIV (OpenSSL 3.2 oder neuer) umgestellt – ein System ohne kann sie nicht lesen:
+  Pläne berücksichtigen sie nicht (das Protokoll meldet es), und sie müssen neu eingetragen werden.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

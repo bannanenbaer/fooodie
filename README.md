@@ -271,11 +271,11 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   reports that the pepper could not be stored, first fix that storage and restart, then create the keys again. Since
   0.8.0 API keys created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on
   their own.
-- Allergies and preferences are encrypted with AES-256-GCM-SIV (AES-256-GCM where the system has no GCM-SIV), bound to the
-  person; the key stays in the app's `/data` (in the integration in the `fooodie` folder of the Home Assistant
-  configuration directory).
-  Entries made with GCM-SIV cannot be read on a system without GCM-SIV (e.g. a backup restored there): the log says so,
-  plans do not consider them, and they have to be entered again.
+- Allergies and preferences are encrypted with AES-256-GCM, which every system can read, bound to the person; the key
+  stays in the app's `/data` (in the integration in the `fooodie` folder of the Home Assistant configuration directory).
+  Test versions of 0.9.2.9 stored them with AES-256-GCM-SIV; such entries are converted the first time preferences are
+  read on a system with GCM-SIV (OpenSSL 3.2 or later) – a system without it cannot read them:
+  plans do not consider them (the log says so), and they have to be entered again.
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 

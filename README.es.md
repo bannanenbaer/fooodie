@@ -283,11 +283,11 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   pimienta, repara primero ese almacenamiento y reinicia; después vuelve a crear las claves. Desde 0.8.0, las claves API
   creadas con 0.7.0 no son válidas y hay que volver a crearlas; las tarjetas del panel renuevan su clave de dispositivo por
   sí mismas.
-- Las alergias y preferencias están cifradas con AES-256-GCM-SIV (AES-256-GCM donde el sistema no ofrece GCM-SIV) y ligadas
-  a la persona; la clave se queda en el `/data` de la app (en la integración, en la carpeta `fooodie` del directorio de
-  configuración de Home Assistant).
-  Las entradas guardadas con GCM-SIV no se pueden leer en un sistema sin GCM-SIV (p. ej. una copia restaurada allí): el
-  registro lo indica, los planes no las tienen en cuenta y hay que volver a introducirlas.
+- Las alergias y preferencias están cifradas con AES-256-GCM, que cualquier sistema puede leer, y ligadas a la persona; la
+  clave se queda en el `/data` de la app (en la integración, en la carpeta `fooodie` del directorio de configuración de
+  Home Assistant). Las versiones de prueba de 0.9.2.9 las guardaban con AES-256-GCM-SIV; esas entradas se convierten la primera
+  vez que se leen las preferencias en un sistema con GCM-SIV (OpenSSL 3.2 o posterior); un sistema sin él no puede leerlas:
+  los planes no las tienen en cuenta (el registro lo indica) y hay que volver a introducirlas.
 - La app se ejecuta con su propio perfil de AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), que solo permite lo
   que necesita; por eso Home Assistant le da un 8 en lugar de un 7.
 

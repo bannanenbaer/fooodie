@@ -110,7 +110,7 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False, "siv": False})
         s.start()
         self.addCleanup(s.stop)
 
@@ -145,19 +145,63 @@ class Encryption(unittest.TestCase):
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])     # GCM stays readable
 
-    def test_gcm_siv_entries_on_a_system_without_gcm_siv_are_reported(self):
+    def siv_entry(self, who, kind, text):
+        """An entry as test versions of 0.9.2.9 stored it: AES-256-GCM-SIV."""
         from cryptography.exceptions import UnsupportedAlgorithm
         from cryptography.hazmat.primitives.ciphers import aead
         try:                                                                # asked of the library, not of the app
-            aead.AESGCMSIV(bytes(32)).encrypt(bytes(12), b"probe", None)
+            siv = aead.AESGCMSIV(preferences._key())
+            siv.encrypt(bytes(12), b"probe", None)
         except (AttributeError, UnsupportedAlgorithm):
             self.skipTest("this system has no GCM-SIV (OpenSSL < 3.2)")
-        preferences.enter(S, "allergy", "Haselnüsse")                      # GCM-SIV here …
-        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2s:"))
+        nonce = os.urandom(12)
+        value = "v2s:" + base64.b64encode(nonce + siv.encrypt(nonce, text.encode(), preferences._aad(who, kind))).decode()
+        return db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,1.0)", who, kind, value)
+
+    def test_new_entries_are_aes_gcm_everywhere(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))   # even with GCM-SIV
+
+    def test_gcm_siv_entries_of_a_test_version_become_aes_gcm(self):
+        self.siv_entry(S, "allergy", "Haselnüsse")
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))   # converted once
+        self.assertTrue(preferences._state["siv"])
+
+    def test_gcm_siv_entries_that_cannot_be_converted_yet(self):
+        self.siv_entry(S, "allergy", "Haselnüsse")
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'v2s:AAAA', 1.0)", W)   # broken
+        with mock.patch.object(preferences, "_encrypt", side_effect=OSError("disk full")), \
+                mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable meanwhile
+        self.assertIn("tried again later", said.call_args[0][0])
+        self.assertFalse(preferences._state["siv"])
+        preferences.owned(S)                                                # works now
+        self.assertEqual([r["value"][:4] for r in db.rows("SELECT value FROM preferences ORDER BY id")],
+                         ["v2g:", "v2s:"])                                  # the broken one stays as it is
+
+    def test_gcm_siv_entries_put_back_while_running_are_converted_too(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertTrue(preferences._state["siv"])
+        self.siv_entry(W, "dislike", "Koriander")                          # a test version's backup put back
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
+        self.assertTrue(all(r["value"].startswith("v2g:") for r in db.rows("SELECT value FROM preferences")))
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'v2s:AAAA', 1.0)", W)   # broken
+        with mock.patch.object(preferences, "_from_siv", wraps=preferences._from_siv) as convert, \
+                mock.patch("builtins.print"):
+            preferences.owned(W)
+            preferences.planning_entries()
+        convert.assert_not_called()                                         # unreadable: no conversion each time
+
+    def test_gcm_siv_entries_on_a_system_without_gcm_siv_are_reported(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives.ciphers import aead
+        self.siv_entry(S, "allergy", "Haselnüsse")                         # from a test version …
         with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")), \
                 mock.patch("builtins.print") as said:                       # … restored on a system without it
             self.assertEqual(preferences.planning_entries(), [])
         self.assertIn("1 allergy/preference entries cannot be read", said.call_args[0][0])
+        self.assertTrue(preferences._state["siv"])                          # nothing to do here: not tried again
 
     def test_failed_commit_leaves_no_open_transaction(self):
         import sqlite3

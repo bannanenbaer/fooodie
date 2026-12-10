@@ -285,11 +285,11 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   opgeslagen, herstel dan eerst die opslag en herstart, en maak daarna de sleutels opnieuw aan. Sinds 0.8.0 zijn met 0.7.0
   aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen hun
   apparaatsleutel zelf.
-- Allergieën en voorkeuren zijn versleuteld met AES-256-GCM-SIV (AES-256-GCM waar het systeem geen GCM-SIV biedt) en
-  gebonden aan de persoon; de sleutel blijft in de `/data` van de app (in de integratie in de map `fooodie` van de
-  configuratiemap van Home Assistant).
-  Met GCM-SIV opgeslagen items zijn op een systeem zonder GCM-SIV (bijv. een daar teruggezette back-up) niet leesbaar: het
-  logboek meldt het, plannen houden er geen rekening mee en ze moeten opnieuw worden ingevoerd.
+- Allergieën en voorkeuren zijn versleuteld met AES-256-GCM, dat elk systeem kan lezen, en gebonden aan de persoon; de
+  sleutel blijft in de `/data` van de app (in de integratie in de map `fooodie` van de configuratiemap van Home Assistant).
+  Testversies van 0.9.2.9 sloegen ze op met AES-256-GCM-SIV; zulke items worden omgezet zodra de voorkeuren voor het eerst
+  worden gelezen op een systeem met GCM-SIV (OpenSSL 3.2 of nieuwer) – een systeem zonder kan ze niet lezen:
+  plannen houden er geen rekening mee (het logboek meldt het) en ze moeten opnieuw worden ingevoerd.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 

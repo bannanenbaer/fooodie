@@ -286,11 +286,11 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   `key_pepper.short`; le chiavi create con esso vanno ricreate. Se l'app segnala che il pepe non è stato salvato, ripara
   prima quella memoria e riavvia, poi ricrea le chiavi. Dalla 0.8.0 le chiavi API create con la 0.7.0 non sono valide e
   vanno ricreate; le schede della dashboard rinnovano da sole la chiave del dispositivo.
-- Allergie e preferenze sono cifrate con AES-256-GCM-SIV (AES-256-GCM dove il sistema non offre GCM-SIV) e legate alla
-  persona; la chiave resta nella `/data` dell'app (nell'integrazione nella cartella `fooodie` della directory di
-  configurazione di Home Assistant).
-  Le voci salvate con GCM-SIV non sono leggibili su un sistema senza GCM-SIV (ad es. un backup ripristinato lì): il log
-  lo segnala, i piani non ne tengono conto e vanno inserite di nuovo.
+- Allergie e preferenze sono cifrate con AES-256-GCM, leggibile da ogni sistema, e legate alla persona; la chiave resta
+  nella `/data` dell'app (nell'integrazione nella cartella `fooodie` della directory di configurazione di Home Assistant).
+  Le versioni di prova di 0.9.2.9 le salvavano con AES-256-GCM-SIV; queste voci vengono convertite alla prima lettura delle
+  preferenze su un sistema con GCM-SIV (OpenSSL 3.2 o successivo) – un sistema senza non può leggerle:
+  i piani non ne tengono conto (il log lo segnala) e vanno inserite di nuovo.
 - L'app gira con un proprio profilo AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), che consente solo ciò che
   le serve; per questo Home Assistant le dà 8 invece di 7.
 

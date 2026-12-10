@@ -4,10 +4,10 @@
 
 """Ratings (⭐ after the meal) and preferences per person: allergies/intolerances and “I don't like”.
 
-Health data (allergies) are stored encrypted with AES-256-GCM-SIV (AES-256-GCM where the library offers no GCM-SIV): a
-random nonce per entry, and the person and the kind of entry as associated data, so an entry cannot be moved to another
-person unnoticed. The key is only on the VM (preferences.key2 in /data; in the integration in the
-fooodie folder of the Home Assistant configuration directory), not in the database – so the NAS backup only
+Health data (allergies) are stored encrypted with AES-256-GCM, which every system can read: a random nonce per entry,
+and the person and the kind of entry as associated data, so an entry cannot be moved to another person unnoticed. The
+key is only on the VM (preferences.key2 in /data; in the integration in the fooodie folder of the Home Assistant
+configuration directory), not in the database – so the NAS backup only
 contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
 out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
@@ -20,6 +20,7 @@ import pathlib
 import re
 import threading
 import time
+from typing import Any
 
 import db as db
 import ingredients
@@ -138,16 +139,19 @@ def _no_hard_links(e):
 
 
 def _ciphers(k):
-    """{prefix: cipher}; the first one encrypts. GCM-SIV needs OpenSSL 3.2 – without it AES-256-GCM."""
+    """{prefix: cipher}; the first one encrypts: AES-256-GCM, readable on every system. AES-256-GCM-SIV (test versions
+    of 0.9.2.9 wrote it; it needs OpenSSL 3.2) is only read, where the system can, to convert those entries."""
     from cryptography.exceptions import UnsupportedAlgorithm
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    ciphers: dict[str, Any] = {_GCM: AESGCM(k)}
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV      # cryptography 42 or later
         siv = AESGCMSIV(k)
         siv.encrypt(bytes(12), b"probe", None)      # not empty: some OpenSSL versions refuse that
-        return {_SIV: siv, _GCM: AESGCM(k)}
+        ciphers[_SIV] = siv
     except (ImportError, UnsupportedAlgorithm):
-        return {_GCM: AESGCM(k)}
+        pass
+    return ciphers
 
 
 def _aad(who, kind):
@@ -201,12 +205,35 @@ def _cipher():
             _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
         if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
+        if not _state.get("siv"):
+            _state["siv"] = _from_siv(ciphers)
         # FAILED (e.g. EIO): reading works, writing waits until the folder could be synced. IMPOSSIBLE (storage that
         # cannot sync folders at all): writing is allowed – blocking it would mean never saving an allergy there; the
         # key file itself is synced, and the risk exists only right after the key was first made.
         if _state["durable"] == FAILED:
             ciphers[_NOT_ON_DISK] = OSError("preferences key is not safely on disk yet – please try again later")
     return ciphers
+
+
+def _from_siv(ciphers):
+    """Entries test versions of 0.9.2.9 stored with AES-GCM-SIV become AES-GCM (once, in one transaction), so a backup
+    can be read on every system. True when done – or when this system cannot read them (then there is nothing to do
+    here; planning reports them)."""
+    if _SIV not in ciphers:
+        return True
+    import sqlite3
+    try:
+        with db.transaction():
+            for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value LIKE 'v2s:%'"):
+                try:
+                    text = _decrypt(ciphers, r["who"], r["kind"], r["value"])
+                except ValueError:     # changed or moved: stays as it is
+                    continue
+                db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+    except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later (readable meanwhile)
+        print("GCM-SIV preferences entries could not be converted yet – tried again later", flush=True)
+        return False
+    return True
 
 
 def _kept_keys():
@@ -416,11 +443,29 @@ def _snapshot(sql, *a):
         c = _cipher()
         rows = db.rows(sql, *a)
         legacy = [r for r in rows if not str(r["value"]).startswith((_SIV, _GCM))]
+        again = False
         if _state["moved"] and _LEGACY not in c and legacy and _readable(legacy):
             _state["moved"] = False
+            again = True
+        if _state.get("siv") and _readable_siv(c, rows):   # GCM-SIV entries put back while running: converted too
+            _state["siv"] = False
+            again = True
+        if again:
             c = _cipher()
             rows = db.rows(sql, *a)
         return c, rows
+
+
+def _readable_siv(c, rows):
+    """Is one of these rows a GCM-SIV entry this system reads (unreadable ones never start a conversion)?"""
+    for r in rows:
+        if str(r["value"]).startswith(_SIV) and _SIV in c:
+            try:
+                _decrypt(c, r["who"], r["kind"], r["value"])
+                return True
+            except ValueError:
+                continue
+    return False
 
 
 def _readable(rows):
@@ -458,7 +503,7 @@ def planning_entries():
     for r in rows:
         try:
             res.append((r["who"], r["kind"], _stem(_decrypt(c, r["who"], r["kind"], r["value"]))))
-        except ValueError:             # key gone/broken, entry changed, or GCM-SIV entry on a system without GCM-SIV
+        except ValueError:             # key gone/broken, entry changed, or a test version's GCM-SIV entry where it cannot be read
             unreadable += 1
     if unreadable:
         print("%d allergy/preference entries cannot be read here – the plan does not consider them; "

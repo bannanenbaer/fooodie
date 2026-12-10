@@ -288,11 +288,11 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   enregistré, réparez d'abord ce stockage et redémarrez, puis recréez les clés. Depuis 0.8.0, les clés API créées avec
   0.7.0 ne sont plus valides et doivent être recréées ; les cartes du tableau de bord renouvellent elles-mêmes leur clé
   d'appareil.
-- Les allergies et préférences sont chiffrées avec AES-256-GCM-SIV (AES-256-GCM là où le système n'offre pas GCM-SIV) et
-  liées à la personne ; la clé reste dans le `/data` de l'app (dans l'intégration, dans le dossier `fooodie` du répertoire
-  de configuration de Home Assistant).
-  Les entrées enregistrées avec GCM-SIV ne sont pas lisibles sur un système sans GCM-SIV (p. ex. une sauvegarde restaurée
-  là) : le journal le signale, les plans n'en tiennent pas compte et il faut les saisir à nouveau.
+- Les allergies et préférences sont chiffrées avec AES-256-GCM, que tout système sait lire, et liées à la personne ; la clé
+  reste dans le `/data` de l'app (dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home
+  Assistant). Les versions de test de 0.9.2.9 les enregistraient avec AES-256-GCM-SIV ; ces entrées sont converties à la
+  première lecture des préférences sur un système avec GCM-SIV (OpenSSL 3.2 ou plus récent) – un système sans ne peut pas les lire :
+  les plans n'en tiennent pas compte (le journal le signale) et il faut les saisir à nouveau.
 - L'app tourne sous son propre profil AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), qui n'autorise que ce dont
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 
