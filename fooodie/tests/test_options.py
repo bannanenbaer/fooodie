@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -84,6 +85,48 @@ class Device(unittest.TestCase):
         self.assertNotEqual(k1, k2)                                          # a new key instead of the old one
         self.assertIsNone(db.one("SELECT device FROM api_keys WHERE fast='other'")["device"])   # the other row untouched
 
+
+    def test_old_key_without_fast_hash_stays(self):
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
+        import db as db
+        import server
+        db.reconnect(":memory:")
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        h = server.Handler.__new__(server.Handler)
+        h._ingress_who, h._safe_who = who, who
+        old = "fe_" + "o" * 43                                               # a device key from before 0.9.2
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('d', ?, ?, 'person', ?)",
+               keys._old_hash(old), who, time.time())
+        real, calls = keys._slow.acquire, []
+
+        def busy_for_the_upgrade(*a, **kw):
+            calls.append(kw)
+            return real(*a, **kw) if len(calls) == 1 else False                 # busy: not upgraded this time
+        with mock.patch.object(keys._slow, "acquire", side_effect=busy_for_the_upgrade):
+            self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": old, "device": "tablet"})["key"], old)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 1)
+        self.assertIsNotNone(db.one("SELECT device FROM api_keys")["device"])
+
+    def test_old_key_upgraded_by_another_request_meanwhile(self):
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
+        import db as db
+        import server
+        db.reconnect(":memory:")
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        h = server.Handler.__new__(server.Handler)
+        h._ingress_who, h._safe_who = who, who
+        old = "fe_" + "u" * 43
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('d', ?, ?, 'person', ?)",
+               keys._old_hash(old), who, time.time())
+        real = keys.lookup
+
+        def upgraded_meanwhile(key, address=""):
+            row = dict(real(key, address))
+            row["fast"] = None                                               # the snapshot from before the upgrade
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=upgraded_meanwhile):
+            self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": old})["key"], old)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 1)
 
 if __name__ == "__main__":
     unittest.main()

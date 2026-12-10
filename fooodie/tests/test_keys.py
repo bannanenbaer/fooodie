@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Hashes of API and device keys (0.8.0): PBKDF2 with an app-wide pepper, cache, old SHA-256 entries invalid."""
+"""Hashes of API and device keys: Argon2id/PBKDF2 with an app-wide pepper, found by a fast HMAC, old forms upgraded."""
 import hashlib
 import os
 import shutil
@@ -36,6 +36,7 @@ class Keys(unittest.TestCase):
         keys.forget()
         self.addCleanup(keys.forget)
 
+    @unittest.skipUnless(keys.argon2_available(), "this system has no Argon2id (OpenSSL < 3.2)")
     def test_new_hash(self):
         h = keys.key_hash("abc ")
         self.assertTrue(h.startswith("$argon2id$v=19$m=65536,t=3,p=4$"))
@@ -50,7 +51,11 @@ class Keys(unittest.TestCase):
         with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")):
             h = keys.key_hash("abc")
         self.assertTrue(h.startswith("$pbkdf2-sha256$i=600000$"))
-        self.assertTrue(keys.is_current(h))
+        with mock.patch.object(keys, "argon2_available", return_value=True):
+            self.assertFalse(keys.is_current(h))                           # Argon2id is there: replaced on use
+        with mock.patch.object(keys, "argon2_available", return_value=False):
+            self.assertTrue(keys.is_current(h))
+            self.assertFalse(keys.is_current("$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"))
         self.assertTrue(keys.verify("abc", h))
         self.assertFalse(keys.verify("abd", h))
         self.assertGreaterEqual(keys.PBKDF2_ITERATIONS, 600_000)
@@ -61,6 +66,7 @@ class Keys(unittest.TestCase):
         self.assertFalse(keys.verify("abd", old))
         self.assertFalse(keys.is_current(old))
 
+    @unittest.skipUnless(keys.argon2_available(), "this system has no Argon2id (OpenSSL < 3.2)")
     def test_parameters_are_read_from_the_hash(self):
         with mock.patch.dict(keys.ARGON2, {"memory_cost": 8192, "iterations": 1, "lanes": 1}):
             weak = keys.key_hash("abc")
@@ -129,21 +135,6 @@ class Keys(unittest.TestCase):
             p = keys._load_pepper()
         self.assertEqual(len(p), 32)
 
-    def test_cache_bounded(self):
-        hashes = {k: keys.key_hash(k) for k in "abcde"}
-        keys.forget()
-        with mock.patch.object(keys, "CACHE_SIZE", 3):
-            for k in "abcde":
-                keys.verify(k, hashes[k])
-            self.assertEqual([k for k, _h in keys._cache], ["c", "d", "e"])
-        with mock.patch.object(keys, "_argon2", wraps=keys._argon2) as calc:
-            keys.verify("e", hashes["e"])
-            self.assertEqual(calc.call_count, 0)                           # cached
-        with mock.patch.object(keys.time, "time", return_value=time.time() + keys.CACHE_SECONDS + 1), \
-                mock.patch.object(keys, "_argon2", wraps=keys._argon2) as calc:
-            keys.verify("e", hashes["e"])
-            self.assertEqual(calc.call_count, 1)                           # expired: computed again
-
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
@@ -164,10 +155,20 @@ class Keys(unittest.TestCase):
         from cryptography.exceptions import UnsupportedAlgorithm
         h = keys.key_hash("abc")
         keys.forget()
-        with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")), \
-                mock.patch("builtins.print") as said:
+        with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")):
             self.assertFalse(keys.verify("abc", h))
-        self.assertIn("create it again", said.call_args[0][0])
+
+    def test_argon2_available_is_asked_once(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        keys.argon2_available.cache_clear()
+        self.addCleanup(keys.argon2_available.cache_clear)
+        with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")) as probe:
+            self.assertFalse(keys.argon2_available())
+            self.assertFalse(keys.argon2_available())
+        self.assertEqual(probe.call_count, 1)
+        keys.argon2_available.cache_clear()
+        with mock.patch.object(keys, "_argon2", return_value=bytes(32)):
+            self.assertTrue(keys.argon2_available())
 
     def test_upgrade_leaves_a_row_alone_that_changed_meanwhile(self):
         db.reconnect(":memory:")
@@ -213,6 +214,23 @@ class Keys(unittest.TestCase):
                 t.join()
         self.assertEqual(most[0], 2)
 
+    def test_two_requests_upgrade_the_same_key(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+                     old, keys.fast_hash("fe_oldkey123"))
+        real = keys.key_hash
+
+        def other_request_first(key):
+            theirs = real(key)                                             # the other request upgrades first …
+            db.run("UPDATE api_keys SET hash=? WHERE id=?", theirs, rid)
+            return real(key)
+        with mock.patch.object(keys, "key_hash", side_effect=other_request_first):
+            row = keys.lookup("fe_oldkey123", "x")
+        self.assertEqual(row["who"], "Anna")                               # still valid, no false 401
+        self.assertEqual(row["hash"], db.one("SELECT hash FROM api_keys WHERE id=?", rid)["hash"])
+
     def test_lookup_unknown_key_while_old_hashes_exist(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
@@ -229,29 +247,67 @@ class Keys(unittest.TestCase):
         old = keys._old_hash("fe_oldkey123")
         db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
                old, keys.fast_hash("fe_oldkey123"))
-        self.assertTrue(keys.verify("fe_oldkey123", old))                       # checked already (cached)
         with mock.patch.object(keys._slow, "acquire", return_value=False):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")    # valid, upgraded next time
         self.assertEqual(db.one("SELECT hash FROM api_keys")["hash"], old)
 
-    def test_lookup_refuses_a_wrong_slow_hash(self):
-        db.reconnect(":memory:")
-        self.addCleanup(db.reconnect, ":memory:")
-        keys._fails.clear()
-        self.addCleanup(keys._fails.clear)
-        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
-               keys.key_hash("fe_otherkey99"), keys.fast_hash("fe_somekey123"))     # fast fits, slow hash does not
-        self.assertIsNone(keys.lookup("fe_somekey123", "x"))
-        self.assertEqual(len(keys._fails["x"]), 1)
-
-    def test_lookup_throttled_while_busy(self):
+    def test_known_key_needs_no_slow_hash(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
         db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
                keys.key_hash("fe_somekey123"), keys.fast_hash("fe_somekey123"))
-        keys.forget()
+        keys.argon2_available()                                            # asked once at the start, not per request
+        with mock.patch.object(keys, "_argon2") as slow, mock.patch.object(keys, "_pbkdf2") as old, \
+                mock.patch.object(keys._slow, "acquire", return_value=False):
+            self.assertEqual(keys.lookup("fe_somekey123", "x")["who"], "Anna")     # also after a restart, also when busy
+        slow.assert_not_called()
+        old.assert_not_called()
+
+    def test_upgrade_without_memory_keeps_the_key_valid(self):
+        from cryptography.exceptions import InternalError
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+               old, keys.fast_hash("fe_oldkey123"))
+        for error in (MemoryError(), InternalError("no memory", [])):
+            with self.subTest(type(error).__name__), mock.patch.object(keys, "key_hash", side_effect=error), \
+                    mock.patch("builtins.print") as said:
+                self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")
+                self.assertIn("could not be upgraded", said.call_args[0][0])
+        self.assertEqual(db.one("SELECT hash FROM api_keys")["hash"], old)                 # tried again next time
+        self.assertTrue(keys._slow.acquire(blocking=False))                               # the slot was given back
+        keys._slow.release()
+
+    def test_failed_argon2_probe_keeps_the_key_valid(self):
+        from cryptography.exceptions import InternalError
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES ('t', ?, 'Anna', 'full', 1.0, ?)",
+               keys._old_hash("fe_oldkey123"), keys.fast_hash("fe_oldkey123"))
+        with mock.patch.object(keys, "argon2_available", side_effect=InternalError("probe", [])):
+            self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")
+
+    def test_key_without_fast_hash_throttled_while_busy(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+               keys._old_hash("fe_oldkey123"))
         with mock.patch.object(keys._slow, "acquire", return_value=False), self.assertRaises(keys.Throttled):
-            keys.lookup("fe_somekey123", "x")
+            keys.lookup("fe_oldkey123", "x")
+
+    def test_deleted_while_it_was_upgraded(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+                     keys._old_hash("fe_oldkey123"))
+        real = keys.key_hash
+
+        def revoked_meanwhile(key):
+            db.run("DELETE FROM api_keys WHERE id=?", rid)                 # an admin deletes it during the slow hash
+            return real(key)
+        with mock.patch.object(keys, "key_hash", side_effect=revoked_meanwhile):
+            self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
 
     def test_old_sha256_entries_invalid(self):
         path = os.path.join(self.dir, "fooodie.db")

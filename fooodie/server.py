@@ -345,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if d and d["permission"] == "person" and device_expired(d):
-                db.run("DELETE FROM api_keys WHERE id=?", d["id"])     # unused for DEVICE_DAYS: gone, not renewed
+                db.run("DELETE FROM api_keys WHERE id=? AND fast IS ?", d["id"], d["fast"])     # unused for DEVICE_DAYS: gone
                 keys.forget()
                 d = None
             self._key_gone = not d
@@ -417,7 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             known = None
         if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
             with db.transaction():     # only while it is still this key (not a new one with the same id)
-                still = db.one("SELECT 1 FROM api_keys WHERE id=? AND fast=?", known["id"], known["fast"])
+                still = db.one("SELECT 1 FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",   # or upgraded meanwhile
+                               known["id"], known["fast"], keys.fast_hash(old))
                 if still:
                     db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
             if still:

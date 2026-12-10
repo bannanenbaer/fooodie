@@ -6,7 +6,8 @@
 
 Health data (allergies) are stored encrypted with AES-256-GCM-SIV (AES-256-GCM where the library offers no GCM-SIV): a
 random nonce per entry, and the person and the kind of entry as associated data, so an entry cannot be moved to another
-person unnoticed. The key is only on the VM (preferences.key2 in /data, /config/fooodie in the integration), not in the database – so the NAS backup only
+person unnoticed. The key is only on the VM (preferences.key2 in /data; in the integration in the
+fooodie folder of the Home Assistant configuration directory), not in the database – so the NAS backup only
 contains unreadable data. Everyone sees only their own entries; the others only notice the effect (the AI plan leaves
 out matching dishes, hint “does not suit everyone” without names). The entries never go to an AI.
 """
@@ -32,18 +33,51 @@ _state = {"moved": False}
 
 
 def _key():
+    """The key; created once, complete or not at all: written to a temporary file first, then linked to its name
+    (os.link fails if the name exists – then the key of another process is used)."""
     if not os.path.exists(KEY):
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
+        tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
-            fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(os.urandom(32))
-        except FileExistsError:        # another thread was faster: use its key
-            pass
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.link(tmp, KEY)
+            except FileExistsError:    # another process was faster: use its key
+                pass
+            except OSError:            # storage without hard links (FAT, some network shares): create it directly
+                _create_directly(KEY)
+        finally:
+            os.unlink(tmp)
     k = pathlib.Path(KEY).read_bytes()
     if len(k) != 32:
         raise ValueError("preferences key broken")
     return k
+
+
+def _create_directly(path):
+    """Without hard links: O_EXCL and one write of the whole key. Only an incomplete key is removed again (no other process
+    can have used it: _key() refuses a key that is not 32 bytes long); a complete one stays even if syncing fails."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:            # another process was faster: use its key
+        return
+    try:
+        if os.write(fd, os.urandom(32)) != 32:
+            raise OSError("preferences key written incompletely")
+    except OSError:
+        os.close(fd)
+        os.unlink(path)
+        raise
+    try:
+        os.fsync(fd)
+    except OSError:                    # complete already – may be in use by now: keep it
+        print("Preferences key could not be synced to disk", flush=True)
+    finally:
+        os.close(fd)
 
 
 def _ciphers(k):
@@ -52,7 +86,7 @@ def _ciphers(k):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM, AESGCMSIV
     try:
         siv = AESGCMSIV(k)
-        siv.encrypt(bytes(12), b"", None)
+        siv.encrypt(bytes(12), b"probe", None)      # not empty: some OpenSSL versions refuse that
         return {_SIV: siv, _GCM: AESGCM(k)}
     except UnsupportedAlgorithm:
         return {_GCM: AESGCM(k)}
@@ -83,11 +117,10 @@ def _decrypt(ciphers, who, kind, stored):
 
 def _cipher():
     """The ciphers – after moving entries of the old Fernet key over once."""
-    ciphers = _ciphers(_key())
     with _moved:
+        ciphers = _ciphers(_key())
         if not _state["moved"]:
-            _move(ciphers)
-            _state["moved"] = True
+            _state["moved"] = _move(ciphers)
     return ciphers
 
 
@@ -97,9 +130,16 @@ def _move(ciphers):
     that is restored later is converted with that kept key."""
     path = KEY_OLD if os.path.exists(KEY_OLD) else KEY_OLD + ".old"
     if not os.path.exists(path):
-        return
+        return True
     from cryptography.fernet import Fernet, InvalidToken
-    old = Fernet(pathlib.Path(path).read_bytes())
+    try:
+        old = Fernet(pathlib.Path(path).read_bytes())
+    except OSError:                    # cannot be read right now: tried again on the next use
+        print("Old preferences key cannot be read – converting is tried again later", flush=True)
+        return False
+    except ValueError:                 # damaged for good: its entries cannot be read anyway – they stay as they are
+        print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
+        return True
     with db.transaction():
         for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
             try:
@@ -108,11 +148,12 @@ def _move(ciphers):
                 continue
             db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
     if path != KEY_OLD:
-        return
+        return True
     try:
         os.replace(KEY_OLD, KEY_OLD + ".old")
     except OSError:                    # the entries are moved already; the old key is only read again next start
         print("Old preferences key could not be renamed", flush=True)
+    return True
 
 
 def _tables():
@@ -201,14 +242,19 @@ def owned(who):
 def planning_entries():
     """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
     _tables()
+    if not db.one("SELECT 1 FROM preferences LIMIT 1"):
+        return []                      # nothing entered: plan without touching any key
     c = _cipher()                      # first: converts old entries before they are read
     rows = db.rows("SELECT who, kind, value FROM preferences")
-    res = []
+    res, unreadable = [], 0
     for r in rows:
         try:
             res.append((r["who"], r["kind"], _stem(_decrypt(c, r["who"], r["kind"], r["value"]))))
-        except ValueError:             # key gone/broken or entry changed: ignore the entry
-            continue
+        except ValueError:             # key gone/broken, entry changed, or GCM-SIV entry on a system without GCM-SIV
+            unreadable += 1
+    if unreadable:
+        print("%d allergy/preference entries cannot be read here – the plan does not consider them; "
+              "please enter them again" % unreadable, flush=True)
     return res
 
 

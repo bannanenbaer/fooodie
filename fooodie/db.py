@@ -147,10 +147,11 @@ def transaction():
         c.execute("BEGIN IMMEDIATE")
         try:
             yield
+            c.execute("COMMIT")
         except BaseException:
-            c.execute("ROLLBACK")
+            if c.in_transaction:       # a failed COMMIT may have rolled back already
+                c.execute("ROLLBACK")
             raise
-        c.execute("COMMIT")
 
 
 def recipe(rid, full=True):

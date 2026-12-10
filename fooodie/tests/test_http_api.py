@@ -275,6 +275,20 @@ class Device(Base):
         self.confirm(B, device="zzz999", label="Handy")
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 2)
 
+    def test_expired_key_deletes_only_its_own_row(self):
+        code, v = self.confirm(B, device="tab91", label="Tablet")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        real = keys.lookup
+
+        def replaced(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET fast='new' WHERE id=?", row["id"])     # a new key got this id meanwhile
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=replaced):
+            self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # not deleted
+
     def test_expired_device_key_confirms_again_quietly(self):
         """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
         code, v = self.confirm(B, device="tab90", label="Tablet")

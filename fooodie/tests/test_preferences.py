@@ -6,6 +6,7 @@
 import datetime as dt
 import importlib.util
 import os
+import pathlib
 import tempfile
 import unittest
 from unittest import mock
@@ -138,6 +139,46 @@ class Encryption(unittest.TestCase):
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])     # GCM stays readable
 
+    def test_gcm_siv_entries_on_a_system_without_gcm_siv_are_reported(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        if preferences._SIV not in preferences._ciphers(bytes(32)):
+            self.skipTest("this system has no GCM-SIV (OpenSSL < 3.2)")
+        from cryptography.hazmat.primitives.ciphers import aead
+        preferences.enter(S, "allergy", "Haselnüsse")                      # GCM-SIV here …
+        with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")), \
+                mock.patch("builtins.print") as said:                       # … restored on a system without it
+            self.assertEqual(preferences.planning_entries(), [])
+        self.assertIn("1 allergy/preference entries cannot be read", said.call_args[0][0])
+
+    def test_failed_commit_leaves_no_open_transaction(self):
+        import sqlite3
+        real = db.con()
+
+        class Failing:
+            def __init__(self, rolled_back):
+                self.rolled_back = rolled_back
+
+            @property
+            def in_transaction(self):
+                return real.in_transaction
+
+            def execute(self, sql, *a):
+                if sql == "COMMIT":
+                    if self.rolled_back:                                    # SQLite rolled back on its own
+                        real.execute("ROLLBACK")
+                    raise sqlite3.OperationalError("disk I/O error")
+                return real.execute(sql, *a)
+        for rolled_back in (False, True):
+            with self.subTest(rolled_back=rolled_back), mock.patch.object(db, "con", return_value=Failing(rolled_back)), \
+                    self.assertRaisesRegex(sqlite3.OperationalError, "disk I/O"):
+                with db.transaction():
+                    db.run("INSERT INTO preferences (who, kind, value, ts) VALUES ('x', 'allergy', 'v', 1.0)")
+            self.assertFalse(real.in_transaction)
+            self.assertIsNone(db.one("SELECT 1 FROM preferences WHERE who='x'"))
+        with db.transaction():                                              # the next one works
+            db.run("INSERT INTO preferences (who, kind, value, ts) VALUES ('x', 'allergy', 'v', 1.0)")
+        self.assertIsNotNone(db.one("SELECT 1 FROM preferences WHERE who='x'"))
+
     def test_changed_or_moved_entries_are_refused(self):
         preferences.enter(S, "allergy", "Haselnüsse")
         row = db.one("SELECT id, value FROM preferences")
@@ -160,17 +201,97 @@ class Encryption(unittest.TestCase):
         with self.assertRaises(ValueError):
             preferences.enter(S, "allergy", "Haselnüsse")
 
-    def test_key_created_by_another_thread(self):
-        real = os.open
+    def test_key_created_by_another_process(self):
+        real = os.link
 
-        def raced(path, flags, mode=0o777):
-            with open(path, "wb") as f:
+        def raced(src, dst):
+            with open(dst, "wb") as f:
                 f.write(b"k" * 32)
-            return real(path, flags, mode)
-        with mock.patch.object(preferences.os, "open", side_effect=raced):
+            return real(src, dst)
+        with mock.patch.object(preferences.os, "link", side_effect=raced):
             preferences.enter(S, "allergy", "Haselnüsse")
         with open(preferences.KEY, "rb") as f:
             self.assertEqual(f.read(), b"k" * 32)
+        self.assertEqual(os.listdir(os.path.dirname(preferences.KEY)).count(os.path.basename(preferences.KEY)), 1)
+        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+
+    def test_key_is_complete_or_not_there(self):
+        with mock.patch.object(preferences.os, "fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertFalse(os.path.exists(preferences.KEY))                   # no empty key left behind
+        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+        preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+
+    def test_key_on_storage_without_hard_links(self):
+        with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")):
+            preferences.enter(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY, "rb") as f:
+            self.assertEqual(len(f.read()), 32)
+        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+
+    def test_without_hard_links_another_process_was_faster(self):
+        def theirs(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"k" * 32)
+            raise PermissionError("no hard links")
+        with mock.patch.object(preferences.os, "link", side_effect=theirs):
+            preferences.enter(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY, "rb") as f:
+            self.assertEqual(f.read(), b"k" * 32)
+
+    def test_without_hard_links_a_half_key_is_removed(self):
+        for name, error in (("short write", {"return_value": 5}), ("disk full", {"side_effect": OSError("disk full")})):
+            with self.subTest(name), mock.patch.object(preferences.os, "link", side_effect=PermissionError("no links")), \
+                    mock.patch.object(preferences.os, "write", **error), self.assertRaises(OSError):
+                preferences.enter(S, "allergy", "Haselnüsse")
+            self.assertFalse(os.path.exists(preferences.KEY))
+
+    def test_without_hard_links_a_complete_key_stays_when_sync_fails(self):
+        real, calls = os.fsync, []
+
+        def second_fails(fd):
+            calls.append(fd)
+            if len(calls) == 2:
+                raise OSError("sync failed")
+            return real(fd)
+        with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch.object(preferences.os, "fsync", side_effect=second_fails), mock.patch("builtins.print") as said:
+            preferences.enter(S, "allergy", "Haselnüsse")
+        self.assertIn("could not be synced", said.call_args[0][0])
+        with open(preferences.KEY, "rb") as f:
+            self.assertEqual(len(f.read()), 32)
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+
+    def test_old_key_not_readable_right_now_is_tried_again(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        real = pathlib.Path.read_bytes
+
+        def locked(path):
+            if str(path) == preferences.KEY_OLD:
+                raise PermissionError("locked")
+            return real(path)
+        with mock.patch.object(pathlib.Path, "read_bytes", locked), mock.patch("builtins.print") as said:
+            preferences.enter(W, "allergy", "Sellerie")
+            self.assertEqual(preferences.owned(S), [])                      # not converted yet, new entries work
+            self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+        self.assertIn("tried again later", said.call_args[0][0])
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable again: converted now
+
+    def test_planning_without_entries_touches_no_key(self):
+        self.assertEqual(preferences.planning_entries(), [])
+        self.assertFalse(os.path.exists(preferences.KEY))
+
+    def test_unreadable_old_key_is_skipped(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY_OLD, "wb") as f:
+            f.write(b"broken")
+        with mock.patch("builtins.print") as said:
+            preferences.enter(W, "allergy", "Sellerie")
+        self.assertIn("damaged", said.call_args[0][0])
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+        self.assertEqual(sorted(e[0] for e in preferences.planning_entries()), [W])
 
     def test_old_entries_are_moved_once(self):
         self.old_entry(S, "allergy", "Haselnüsse")
