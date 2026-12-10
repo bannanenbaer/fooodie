@@ -304,6 +304,33 @@ class Keys(unittest.TestCase):
             keys._old_hash("fe_oldkey123", deadline=110.0)                 # the lock took the rest of the time
         computed.assert_not_called()
 
+    def test_a_slot_keeps_the_callers_deadline(self):
+        with mock.patch.object(keys.time, "monotonic", return_value=111.0), self.assertRaises(keys.Busy):
+            with keys._slot(True, deadline=110.0):                         # the caller paused past its end
+                self.fail("started after the deadline")
+        clock = iter([109.5, 110.5])                                       # free, but taken only after the end
+        with mock.patch.object(keys.time, "monotonic", side_effect=lambda: next(clock)), \
+                mock.patch.object(keys, "_kdf") as kdf, self.assertRaises(keys.Busy):
+            kdf.acquire.return_value = True
+            with keys._slot(True, deadline=110.0):
+                self.fail("started after the deadline")
+        kdf.acquire.assert_called_once_with(timeout=0.5)
+        kdf.release.assert_called_once()
+
+    def test_throttled_address_still_finds_a_key_upgraded_meanwhile(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+                     keys._old_hash("fe_oldkey123"))
+
+        def upgraded_meanwhile(address):
+            db.run("UPDATE api_keys SET fast=? WHERE id=?", keys.fast_hash("fe_oldkey123"), rid)
+            return True                                                    # this address is at its limit
+        with mock.patch.object(keys, "_throttled", side_effect=upgraded_meanwhile):
+            self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 429
+        with mock.patch.object(keys, "_throttled", return_value=True), self.assertRaises(keys.Throttled):
+            keys.lookup("fe_unknown", "x")                                 # an unknown key: 429 as before
+
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

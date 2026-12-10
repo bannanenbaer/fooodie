@@ -192,9 +192,12 @@ class Busy(Exception):
 
 
 @contextlib.contextmanager
-def _slot(wait):
+def _slot(wait, deadline=None):
     """wait=True: wait for one of the two slots; False: Busy if none is free; seconds: Busy after that long;
-    None: no slot (tiny computations)."""
+    None: no slot (tiny computations). deadline (a time.monotonic() value) instead of seconds: the same end however
+    long the caller took to get here."""
+    if deadline is not None:
+        wait = deadline - time.monotonic()
     if wait is None:
         yield
         return
@@ -205,7 +208,7 @@ def _slot(wait):
     elif wait <= 0:                    # no time left: do not start
         got = False
     else:
-        deadline = time.monotonic() + wait
+        deadline = deadline if deadline is not None else time.monotonic() + wait
         got = _kdf.acquire(timeout=wait)
         if got and time.monotonic() > deadline:    # a slot that came too late: not started after its time
             _kdf.release()
@@ -228,8 +231,8 @@ def _argon2(key, salt, pepper, m, t, p, length=32, wait=True):
         return Argon2id(salt=salt, length=length, iterations=t, lanes=p, memory_cost=m, secret=pepper).derive(key)
 
 
-def _pbkdf2(key, salt, iterations, length, wait=True):
-    with _slot(wait):
+def _pbkdf2(key, salt, iterations, length, wait=True, deadline=None):
+    with _slot(wait, deadline):
         return hashlib.pbkdf2_hmac("sha256", key, salt, iterations, length)
 
 
@@ -251,12 +254,10 @@ def key_hash(key, wait=True):
 
 def _old_hash(key, wait=True, deadline=None):
     """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?). deadline (a
-    time.monotonic() value): the time left is taken only after waiting for the pepper lock, so it is never restarted."""
+    time.monotonic() value): the same end through the pepper lock and the slot – never a fresh window."""
     with _lock:
         pepper = _load_pepper()
-    if deadline is not None:
-        wait = deadline - time.monotonic()
-    return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH, wait=wait).hex()
+    return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH, wait=wait, deadline=deadline).hex()
 
 
 @functools.cache
@@ -354,7 +355,7 @@ def lookup(key, address=""):
     row = db.one("SELECT * FROM api_keys WHERE fast=?", f)
     if row is None:
         if _throttled(address):
-            raise Throttled()
+            return _upgraded_or_throttled(f)    # upgraded by another request meanwhile: no slow hash, no 429
         if db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
             deadline = time.monotonic() + 10    # waits at most 10 s in all for its slots, then 429 (the old hash
             #                                     itself takes a fraction of a second and is not started after that)

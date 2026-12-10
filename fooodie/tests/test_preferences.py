@@ -131,9 +131,10 @@ class Encryption(unittest.TestCase):
             self.assertEqual(os.stat(preferences.KEY).st_mode & 0o777, 0o600)
         value = db.one("SELECT value FROM preferences")["value"]
         self.assertTrue(value.startswith(("v2s:", "v2g:")))
-        preferences.enter(S, "dislike", "Haselnüsse")
+        preferences.enter(S, "allergy", "Sellerie")                         # the same person and kind
         a, b = (r["value"] for r in db.rows("SELECT value FROM preferences"))
         self.assertNotEqual(base64.b64decode(a[4:])[:12], base64.b64decode(b[4:])[:12])     # a new nonce every time
+        self.assertEqual(sorted(e["value"] for e in preferences.owned(S)), ["Haselnüsse", "Sellerie"])
 
     def test_gcm_where_gcm_siv_is_missing(self):
         from cryptography.exceptions import UnsupportedAlgorithm
@@ -250,11 +251,13 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
 
     def test_without_hard_links_another_process_was_faster(self):
-        real = os.fsync
+        real, done = os.fsync, []
 
         def theirs_meanwhile(fd):                                           # while this one writes its own key
-            with open(preferences.KEY, "wb") as f:
-                f.write(b"k" * 32)
+            if not done:                                                    # once: a later fsync restores nothing
+                done.append(1)
+                with open(preferences.KEY, "wb") as f:
+                    f.write(b"k" * 32)
             return real(fd)
         with mock.patch.object(preferences.os, "fsync", side_effect=theirs_meanwhile), \
                 mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")) as link:
@@ -262,6 +265,7 @@ class Encryption(unittest.TestCase):
         link.assert_not_called()                                            # found under the lock: not replaced
         with open(preferences.KEY, "rb") as f:
             self.assertEqual(f.read(), b"k" * 32)
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # saved with the winning key
 
     def test_old_key_not_readable_right_now_is_tried_again(self):
         self.old_entry(S, "allergy", "Haselnüsse")
@@ -688,6 +692,29 @@ class Encryption(unittest.TestCase):
         self.assertIn("cannot be read", said.call_args_list[0][0][0])
         self.assertFalse(preferences._state["moved"])                         # not done: tried again
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])     # storage back: converted
+        self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
+
+    def test_keys_and_rows_are_read_together(self):
+        import threading
+        preferences.enter(S, "allergy", "Haselnüsse")
+        real, free = db.rows, []
+
+        def try_lock():
+            got = preferences._moved.acquire(blocking=False)
+            if got:
+                preferences._moved.release()                                # never kept
+            free.append(got)
+
+        def rows(sql, *a):                                                  # can a conversion run right now?
+            if "value FROM preferences" in sql or "SELECT * FROM preferences" in sql:   # the entries themselves
+                t = threading.Thread(target=try_lock)
+                t.start()
+                t.join(5)
+            return real(sql, *a)
+        with mock.patch.object(db, "rows", side_effect=rows):
+            preferences.owned(S)
+            preferences.planning_entries()
+        self.assertEqual(free, [False, False])                              # no: not between keys and rows
 
     def test_a_passing_link_error_never_leads_to_a_rename(self):
         eio = OSError(errno.EIO, "I/O error")                                 # another process may be linking now
@@ -760,6 +787,7 @@ class Encryption(unittest.TestCase):
         self.assertEqual([r["value"] for r in db.rows("SELECT value FROM preferences ORDER BY id")], before)
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                  # the old key stays until it worked
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])     # next time it works
+        self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
 
     def test_old_key_not_renamed(self):
         self.old_entry(S, "allergy", "Haselnüsse")

@@ -32,7 +32,7 @@ KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
 _LEGACY = "fernet"                     # the kept Fernet key, only while converting failed
 _NOT_ON_DISK = "not on disk"           # marker, with the error to raise: the new key is not safely usable – no writing
-_moved = threading.Lock()
+_moved = threading.RLock()            # converting, and reading keys + rows together (_snapshot)
 try:
     import fcntl
 except ImportError:                    # Windows (development): os.rename never replaces a file there
@@ -401,11 +401,18 @@ def delete(who, vid):
 MAX_PER_KIND = 100
 
 
+def _snapshot(sql, *a):
+    """The ciphers and the rows, read together: no conversion can change the rows' form in between."""
+    with _moved:
+        c = _cipher()
+        return c, db.rows(sql, *a)
+
+
 def owned(who):
     _tables()
-    c = _cipher()
+    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
     res = []
-    for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who):
+    for r in rows:
         try:
             res.append({"id": r["id"], "kind": r["kind"], "value": _decrypt(c, who, r["kind"], r["value"])})
         except ValueError:             # key gone/broken or entry changed: not shown
@@ -418,8 +425,7 @@ def planning_entries():
     _tables()
     if not db.one("SELECT 1 FROM preferences LIMIT 1"):
         return []                      # nothing entered: plan without touching any key
-    c = _cipher()                      # first: converts old entries before they are read
-    rows = db.rows("SELECT who, kind, value FROM preferences")
+    c, rows = _snapshot("SELECT who, kind, value FROM preferences")     # converts old entries first
     res, unreadable = [], 0
     for r in rows:
         try:

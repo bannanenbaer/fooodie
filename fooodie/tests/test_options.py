@@ -123,6 +123,7 @@ class Device(unittest.TestCase):
             return real(*a, **kw) if len(calls) == 1 else False                 # busy: not upgraded this time
         with mock.patch.object(keys._slow, "acquire", side_effect=busy_for_the_upgrade):
             self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": old, "device": "tablet"})["key"], old)
+        self.assertIn({"blocking": False}, calls)                           # the upgrade was tried, but busy
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 1)
         self.assertIsNotNone(db.one("SELECT device FROM api_keys")["device"])
 
@@ -141,7 +142,7 @@ class Device(unittest.TestCase):
 
         def upgraded_meanwhile(key, address=""):
             row = dict(real(key, address))
-            row["fast"] = None                                               # the snapshot from before the upgrade
+            row["fast"], row["hash"] = None, keys._old_hash(old)             # the snapshot from before the upgrade
             return row
         with mock.patch.object(keys, "lookup", side_effect=upgraded_meanwhile):
             self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": old})["key"], old)
