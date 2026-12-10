@@ -57,6 +57,7 @@ HITS = {
         "tarwebloem", "bloem", "paneermeel", "havermout", "gerst", "roggebrood", "volkoren pasta", "bier",
         "sojasaus", "bladerdeeg", "beschuit", "triticale", "Kamut", "Emmer", "Einkorn"],
     "milk": [
+        "coconut + milk", "coconut, milk", "Kokosmilch; Milch", "Hafermilch/Milch", "Kokosmilch (oder Milch)",
         "200 ml Sahne", "Schlagsahne", "50 g Butter", "Butterschmalz", "Buttermilch", "Vollmilch", "Milchpulver",
         "Parmesan", "geriebener Käse", "Frischkäse", "Mozzarella", "Magerquark", "Sahnejoghurt", "Naturjoghurt",
         "Schmand", "Crème fraîche", "saure Sahne", "Kondensmilch", "Ghee", "Molke", "Laktose",

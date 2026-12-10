@@ -44,6 +44,9 @@ def fold(t):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", t).split())
 
 
+SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
+
+
 class Group:
     def __init__(self, key, names, words, whole=(), skip=None):
         self.key = key
@@ -56,6 +59,11 @@ class Group:
         self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
 
     def hits(self, text):
+        """Each part of a line on its own (split at + , ; / & | and brackets): folding would join “coconut + milk” to
+        “coconut milk” and the exclusion would hide the milk."""
+        return any(self._part(p) for p in SEPARATORS.split(str(text or "")))
+
+    def _part(self, text):
         t = " %s " % fold(text)
         if self._skip:
             t = self._skip.sub(" ", t)

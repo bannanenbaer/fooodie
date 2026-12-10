@@ -3581,9 +3581,12 @@ const fooodieAllergenHit = (v, text) => {
     v._re = { skip: m.skip.length ? new RegExp(m.skip.map(esc).join("|"), "g") : null,
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
   }
-  let t = " " + fooodieFold(text) + " ";
-  if (v._re.skip) t = t.replace(v._re.skip, " ");
-  return v._re.hit.test(t);
+  // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
+  return String(text || "").split(/[+,;/&|()[\]\n]/).some((part) => {
+    let t = " " + fooodieFold(part) + " ";
+    if (v._re.skip) t = t.replace(v._re.skip, " ");
+    return v._re.hit.test(t);
+  });
 };
 AppleFooodieCard.prototype._f_welcome = async function () {
   this._mem("welcome", true);                 // shown once – everything can be changed later in the menu
