@@ -252,6 +252,12 @@ class Keys(unittest.TestCase):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")    # valid, upgraded next time
         self.assertEqual(db.one("SELECT hash FROM api_keys")["hash"], old)
 
+        def deleted_while_busy(*a, **kw):
+            db.run("DELETE FROM api_keys")                                       # an admin deletes it meanwhile
+            return False
+        with mock.patch.object(keys._slow, "acquire", side_effect=deleted_while_busy):
+            self.assertIsNone(keys.lookup("fe_oldkey123", "x"))
+
     def test_known_key_needs_no_slow_hash(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

@@ -271,7 +271,7 @@ def lookup(key, address=""):
     if row.get("fast") == f and current:
         return row
     if not _slow.acquire(blocking=False):
-        return row                     # busy: the key is valid, its hash is replaced next time
+        return _as_now(row, f)         # busy: the key is valid (if still there), its hash is replaced next time
     try:
         new_hash = key_hash(key, wait=False)       # a known key never waits for a slow hash
     except Busy:

@@ -304,6 +304,25 @@ class Device(Base):
         self.assertNotIn("key_gone", s)
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
 
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+
+        def old_key_upgraded_and_used_meanwhile(key, address=""):
+            row = dict(real(key, address), fast=None)                    # the snapshot of a key from before 0.9.2
+            db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), row["id"])
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=old_key_upgraded_and_used_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertNotIn("key_gone", s)
+
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+
+        def old_key_only_upgraded_meanwhile(key, address=""):
+            return dict(real(key, address), fast=None)                   # upgraded by another request, not used
+        with mock.patch.object(keys, "lookup", side_effect=old_key_only_upgraded_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])                                   # expired all the same
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
+
     def test_expired_device_key_confirms_again_quietly(self):
         """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
         code, v = self.confirm(B, device="tab90", label="Tablet")

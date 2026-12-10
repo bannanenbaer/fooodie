@@ -349,7 +349,12 @@ class Handler(BaseHTTPRequestHandler):
                 db.run("DELETE FROM api_keys WHERE id=? AND fast IS ? AND COALESCE(last_used, created, 0) < ?",
                        d["id"], d["fast"], cutoff)
                 keys.forget()
-                d = db.one("SELECT * FROM api_keys WHERE id=? AND fast IS ?", d["id"], d["fast"])
+                d = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",     # or upgraded meanwhile
+                           d["id"], d["fast"], keys.fast_hash(pk))
+                if d and device_expired(d):    # upgraded meanwhile, but still unused: gone all the same
+                    db.run("DELETE FROM api_keys WHERE id=? AND fast IS ? AND COALESCE(last_used, created, 0) < ?",
+                           d["id"], d["fast"], cutoff)
+                    d = None
             self._key_gone = not d
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
