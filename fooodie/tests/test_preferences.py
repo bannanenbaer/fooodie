@@ -290,7 +290,7 @@ class Encryption(unittest.TestCase):
                         raise FileExistsError(dst)                          # Windows never replaces in a rename
                     return real(src, dst)
                 rename = rename_like_windows if fake is None else os.rename
-                with mock.patch.object(preferences, "fcntl", fake), \
+                with mock.patch.object(preferences, "fcntl", fake), mock.patch.object(preferences, "_sync_dir"), \
                         mock.patch.object(preferences.os, "link", side_effect=theirs_first), \
                         mock.patch.object(preferences.os, "rename", side_effect=rename):
                     self.assertEqual(preferences._key(), b"k" * 32)               # theirs, not replaced
@@ -304,9 +304,65 @@ class Encryption(unittest.TestCase):
             @staticmethod
             def flock(fd, op):
                 pass
-        with mock.patch.object(preferences, "fcntl", Fcntl), \
+        with mock.patch.object(preferences, "fcntl", Fcntl), mock.patch.object(preferences, "_sync_dir"), \
                 mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")):
             self.assertEqual(len(preferences._key()), 32)
+
+    def test_folder_is_synced_once_the_key_is_made(self):
+        with mock.patch.object(preferences, "_sync_dir") as sync:
+            preferences._key()
+            preferences._key()                                              # exists already: nothing to sync
+        sync.assert_called_once_with(os.path.dirname(preferences.KEY))
+
+    def test_sync_dir(self):
+        class Fcntl:
+            LOCK_EX = 2
+        with mock.patch.object(preferences, "fcntl", None), mock.patch.object(preferences.os, "open") as opened:
+            preferences._sync_dir("/data")                                  # Windows: no folder fsync
+        opened.assert_not_called()
+        for error in (None, OSError("not supported")):
+            with self.subTest(error=error), mock.patch.object(preferences, "fcntl", Fcntl), \
+                    mock.patch.object(preferences.os, "open", return_value=7) as opened, \
+                    mock.patch.object(preferences.os, "fsync", side_effect=error) as synced, \
+                    mock.patch.object(preferences.os, "close") as closed, mock.patch("builtins.print") as said:
+                preferences._sync_dir("/data")
+            opened.assert_called_once_with("/data", os.O_RDONLY)
+            synced.assert_called_once_with(7)
+            closed.assert_called_once_with(7)
+            self.assertEqual(said.called, error is not None)
+        with mock.patch.object(preferences, "fcntl", Fcntl), \
+                mock.patch.object(preferences.os, "open", side_effect=PermissionError("mode 0300")), \
+                mock.patch.object(preferences.os, "close") as closed, mock.patch("builtins.print") as said:
+            preferences._sync_dir("/data")                                  # no error after the key was published
+        closed.assert_not_called()
+        self.assertIn("could not be synced", said.call_args[0][0])
+
+    def test_conversion_that_cannot_be_written_is_tried_again(self):
+        import sqlite3
+        self.old_entry(S, "allergy", "Haselnüsse")
+        real = db.run
+
+        def locked(sql, *a):
+            if sql.startswith("UPDATE preferences SET value"):
+                raise sqlite3.OperationalError("database is locked")
+            return real(sql, *a)
+        with mock.patch.object(db, "run", side_effect=locked), mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read with the kept key
+            self.assertEqual([e[0] for e in preferences.planning_entries()], [S])          # no allergy goes missing
+            preferences.enter(W, "allergy", "Sellerie")                     # new entries still work
+        self.assertIn("tried again later", said.call_args_list[0][0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                # the old key stays until it is done
+        self.assertFalse(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # converted on a later call
+        self.assertTrue(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+        self.assertFalse(os.path.exists(preferences.KEY_OLD))
+
+    def test_entry_unreadable_with_the_kept_key(self):
+        from cryptography.fernet import Fernet
+        ciphers = dict(preferences._ciphers(bytes(32)), fernet=Fernet(Fernet.generate_key()))
+        with self.assertRaisesRegex(ValueError, "not readable"):
+            preferences._decrypt(ciphers, S, "allergy", "gAAAAAbroken")
 
     def test_planning_without_entries_touches_no_key(self):
         self.assertEqual(preferences.planning_entries(), [])

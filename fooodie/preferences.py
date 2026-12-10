@@ -29,6 +29,7 @@ KEY_OLD = runtime.get("FOOODIE_PREFERENCES_KEY", "/data/preferences.key")    # F
 KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
+_LEGACY = "fernet"                     # the kept Fernet key, only while converting failed
 _moved = threading.Lock()
 try:
     import fcntl
@@ -61,10 +62,28 @@ def _key():
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(tmp)
+        _sync_dir(os.path.dirname(KEY) or ".")      # the key's name survives a power loss, too
     k = pathlib.Path(KEY).read_bytes()
     if len(k) != 32:
         raise ValueError("preferences key broken")
     return k
+
+
+def _sync_dir(path):
+    """fsync of the folder, so a new name in it is on disk (Linux; Windows has no folder fsync)."""
+    if fcntl is None:
+        return
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:                    # folder not readable (e.g. mode 0300): the key file itself is synced
+        print("Folder of the preferences key could not be synced", flush=True)
+        return
+    try:
+        os.fsync(fd)
+    except OSError:                    # some network shares cannot do it: the key file itself is synced
+        print("Folder of the preferences key could not be synced", flush=True)
+    finally:
+        os.close(fd)
 
 
 def _publish(tmp):
@@ -108,6 +127,12 @@ def _decrypt(ciphers, who, kind, stored):
     """The text of an entry; ValueError if it is not readable (wrong key, changed, moved to someone else)."""
     from cryptography.exceptions import InvalidTag
     cipher = ciphers.get(str(stored)[:4])
+    if cipher is None and _LEGACY in ciphers:       # not converted yet (the conversion failed this time)
+        from cryptography.fernet import InvalidToken
+        try:
+            return ciphers[_LEGACY].decrypt(str(stored).encode()).decode()
+        except InvalidToken:
+            raise ValueError("entry not readable") from None
     if cipher is None:
         raise ValueError("unknown form")
     raw = base64.b64decode(str(stored)[4:], validate=True)
@@ -142,13 +167,19 @@ def _move(ciphers):
     except ValueError:                 # damaged for good: its entries cannot be read anyway – they stay as they are
         print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
         return True
-    with db.transaction():
-        for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
-            try:
-                text = old.decrypt(str(r["value"]).encode()).decode()
-            except (InvalidToken, ValueError):     # already unreadable before: stays as it is
-                continue
-            db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+    import sqlite3
+    try:
+        with db.transaction():
+            for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
+                try:
+                    text = old.decrypt(str(r["value"]).encode()).decode()
+                except (InvalidToken, ValueError):     # already unreadable before: stays as it is
+                    continue
+                db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+    except sqlite3.Error:              # e.g. locked or disk full: rolled back, tried again later
+        print("Old preferences entries could not be converted yet – tried again later", flush=True)
+        ciphers[_LEGACY] = old         # until then they are read with the kept key: no allergy goes missing
+        return False
     if path != KEY_OLD:
         return True
     try:
