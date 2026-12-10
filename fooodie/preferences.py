@@ -209,15 +209,17 @@ def _move(ciphers, durable=True):
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
     that is restored later is converted with every kept key (after a downgrade and a second upgrade there are several:
     .old, .old.1, …; none is ever replaced)."""
+    waiting = False
     try:
         paths = [n for n in [KEY_OLD] + _kept_keys() if os.path.exists(n)]
-    except OSError:                    # the folder cannot be listed right now: tried again on the next use
+    except OSError:                    # the folder cannot be listed (e.g. mode 0300): the known names are still read,
         print("Old preferences keys cannot be listed – converting is tried again later", flush=True)
-        return False
+        paths = [n for n in (KEY_OLD, KEY_OLD + ".old") if os.path.exists(n)]   # converting waits
+        waiting = True
     if not paths:
-        return True
+        return not waiting
     from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-    found, waiting = [], False
+    found = []
     for path in paths:
         try:
             found.append(Fernet(pathlib.Path(path).read_bytes()))

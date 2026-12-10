@@ -154,15 +154,14 @@ class Keys(unittest.TestCase):
         self.assertIn("could not be stored", said.call_args_list[-1][0][0])
 
     def test_short_pepper_of_another_thread_is_not_used(self):
-        real_open = os.open
-
-        def raced(path, flags, mode=0o777):
-            with open(path, "wb") as f:
+        def raced(src, dst):                                               # a broken pepper got the name first
+            with open(dst, "wb") as f:
                 f.write(b"short")
-            return real_open(path, flags, mode)
-        with mock.patch.object(keys.os, "open", side_effect=raced):
+            raise FileExistsError(dst)
+        with mock.patch.object(keys.os, "link", side_effect=raced):
             p = keys._load_pepper()
         self.assertEqual(len(p), 32)
+        self.assertNotEqual(p, b"short")
 
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")

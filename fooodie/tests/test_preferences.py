@@ -557,11 +557,16 @@ class Encryption(unittest.TestCase):
         self.assertFalse(db.one("SELECT value FROM preferences")["value"].startswith("v2"))    # waits for that key
         self.assertTrue(os.path.exists(preferences.KEY_OLD))
 
+    def test_no_kept_key_and_a_folder_that_cannot_be_listed(self):
+        with mock.patch.object(preferences.os, "listdir", side_effect=PermissionError("not readable")),                 mock.patch("builtins.print"):
+            self.assertFalse(preferences._move({}))                          # tried again later
+
     def test_kept_keys_that_cannot_be_listed_are_waited_for(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         with mock.patch.object(preferences.os, "listdir", side_effect=PermissionError("not readable")), \
                 mock.patch("builtins.print") as said:
             preferences.owned(S)
+            self.assertEqual([e[0] for e in preferences.planning_entries()], [S])   # still read by its known name
         self.assertIn("cannot be listed", said.call_args_list[0][0][0])
         self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # nothing deleted, nothing renamed
         self.assertFalse(db.one("SELECT value FROM preferences")["value"].startswith("v2"))
