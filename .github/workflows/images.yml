@@ -93,20 +93,45 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: echo "${TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
 
-      # A published version is skipped by the builder – then this run builds nothing and must not attest anything.
+      # A published version is skipped by the builder – then this run builds nothing and attests nothing: a digest
+      # this run did not push is never signed (an image label proves nothing about who pushed it). If the image was
+      # pushed from this very commit but has no provenance (the attestation of the earlier attempt failed after the
+      # push), the job fails visibly instead of passing quietly – publish a new version to get an attested image.
       # Only a confirmed "not found" counts as missing (same answers as the builder's own check); any other error
-      # stops the job, so a temporary lookup failure never leads to provenance for an image this run did not push.
+      # stops the job.
       - name: Is this version already published?
         id: before
         if: needs.init.outputs.push == 'true'
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-fooodie
           VERSION: ${{ needs.init.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           image_ref="${IMAGE}:${VERSION}"
           if result=$(docker buildx imagetools inspect "${image_ref}" 2>&1); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "${image_ref} is already published – no new build, no attestation"
+            digest=$(docker buildx imagetools inspect "${image_ref}" --format '{{json .Manifest}}' | jq -r '.digest')
+            if [[ "${digest}" != sha256:* ]]; then
+              echo "::error::No digest found for ${image_ref}"
+              exit 1
+            fi
+            # build-provenance attestations (not SBOMs) of this repository for the digest: 404 = none, anything else unexpected stops the job
+            if answer=$(gh api "repos/${REPO}/attestations/${digest}?predicate_type=provenance" --jq '.attestations | length' 2>&1); then
+              count="${answer}"
+            elif [[ "${answer}" == *"(HTTP 404)"* ]]; then
+              count=0
+            else
+              printf '%s\n' "${answer}" >&2
+              echo "::error::Could not check the provenance of ${image_ref}"
+              exit 1
+            fi
+            if [[ "${count}" == "0" ]]; then
+              echo "::error::${image_ref} (${digest}) is published without build provenance – it is not attested afterwards; bump the version in config.yaml to publish an attested image"
+              exit 1
+            fi
+            echo "${image_ref} is already published with provenance – no new build, no attestation"
           elif [[ "${result}" == *"${image_ref}: not found"* || "${result}" == *"manifest unknown"* || "${result}" == *"MANIFEST_UNKNOWN"* ]]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
           else
@@ -147,11 +172,11 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           if [[ "${DIGEST}" != sha256:* ]]; then
-            echo "::error::The build step reported no image digest"
+            echo "::error::No image digest to attest"
             exit 1
           fi
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
-          echo "Pushed image digest: ${DIGEST}"
+          echo "Image digest: ${DIGEST}"
 
       - name: Build provenance attestation
         if: needs.init.outputs.push == 'true' && steps.before.outputs.exists == 'false'
