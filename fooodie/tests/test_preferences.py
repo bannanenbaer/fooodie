@@ -110,7 +110,8 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False, "siv": False, "above_told": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False, "siv": False, "above_told": False,
+                                                 "siv_told": False, "waiting": False})
         s.start()
         self.addCleanup(s.stop)
         made = mock.patch.object(preferences, "_made", [])
@@ -167,7 +168,9 @@ class Encryption(unittest.TestCase):
 
     def test_gcm_siv_entries_of_a_test_version_become_aes_gcm(self):
         self.siv_entry(S, "allergy", "Haselnüsse")
-        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        with mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 1", said.call_args[0][0])   # README: the check
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))   # converted once
         self.assertTrue(preferences._state["siv"])
 
@@ -198,8 +201,11 @@ class Encryption(unittest.TestCase):
 
     def test_gcm_siv_entries_wait_while_the_keys_folder_is_not_synced(self):
         self.siv_entry(S, "allergy", "Haselnüsse")
-        with mock.patch.object(preferences, "_sync_key_dirs", return_value=preferences.FAILED):
+        with mock.patch.object(preferences, "_sync_key_dirs", return_value=preferences.FAILED), \
+                mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # read as they are
+            preferences.owned(S)
+        self.assertEqual([c[0][0][:40] for c in said.call_args_list], ["GCM-SIV preferences entries wait until t"])   # once
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2s:"))   # not converted yet
         self.assertFalse(preferences._state["siv"])
         preferences.owned(S)                                                # synced now: converted

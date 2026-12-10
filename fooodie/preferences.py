@@ -255,6 +255,11 @@ def _cipher():
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
         if not _state.get("siv") and _state["durable"] != FAILED:    # converting writes: not before the key is on disk
             _state["siv"] = _from_siv(ciphers)
+        elif not _state.get("siv") and not _state.get("siv_told") and _SIV in ciphers \
+                and db.one("SELECT 1 FROM preferences WHERE value LIKE 'v2s:%' LIMIT 1"):
+            print("GCM-SIV preferences entries wait until the key's folder can be synced – tried again later "
+                  "(do not move this data to a system without GCM-SIV yet)", flush=True)
+            _state["siv_told"] = True
         # FAILED (e.g. EIO): reading works, writing waits until the folder could be synced. IMPOSSIBLE (storage that
         # cannot sync folders at all): writing is allowed – blocking it would mean never saving an allergy there; the
         # key file itself is synced, and the risk exists only right after the key was first made.
@@ -270,6 +275,7 @@ def _from_siv(ciphers):
     if _SIV not in ciphers:
         return True
     import sqlite3
+    n = 0
     try:
         with db.transaction():
             for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value LIKE 'v2s:%'"):
@@ -278,9 +284,12 @@ def _from_siv(ciphers):
                 except ValueError:     # changed or moved: stays as it is
                     continue
                 db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+                n += 1
     except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later (readable meanwhile)
         print("GCM-SIV preferences entries could not be converted yet – tried again later", flush=True)
         return False
+    if n:                              # the check before moving such data to a system without GCM-SIV (README)
+        print("GCM-SIV preferences entries converted to AES-256-GCM: %d" % n, flush=True)
     return True
 
 

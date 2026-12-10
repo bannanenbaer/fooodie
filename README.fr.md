@@ -295,7 +295,8 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   première lecture des préférences sur un système avec GCM-SIV (OpenSSL 3.2 ou plus récent) – un système sans ne peut pas les lire :
   les plans n'en tiennent pas compte (le journal le signale) et il faut les saisir à nouveau.
   Si le stockage de la clé n'est pas encore prêt, la conversion attend et est retentée (le journal le signale) ;
-  elle doit avoir réussi avant de déplacer ces données vers un système sans GCM-SIV.
+  avant de déplacer ces données vers un système sans GCM-SIV, le journal doit indiquer « GCM-SIV preferences entries converted »
+  après la dernière restauration des données (une ligne plus ancienne ne compte pas).
 - L'app tourne sous son propre profil AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), qui n'autorise que ce dont
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 

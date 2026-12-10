@@ -764,6 +764,8 @@ class Recipes(Base):
         self.assertEqual(code, 200)
         pid = v["owned"][0]["id"]
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
+        with mock.patch("preferences.enter", side_effect=OSError("old key not readable right now")):
+            self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Mais"})[0], 503)
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid})[1]["owned"], [])
 
     def test_duplicates(self):

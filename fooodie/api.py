@@ -1197,6 +1197,8 @@ def route(c, method, p, q, d, own=None):
                 preferences.delete(c.safe_who, d.get("id"))
         except ValueError as e:
             raise plan.Error(str(e)) from e
+        except OSError as e:           # key or an old entry not readable right now: nothing saved, nothing twice
+            raise plan.Unavailable(_("Allergies cannot be saved right now (storage not readable) – please try again in a moment.")) from e
         return {"owned": preferences.owned(c.safe_who)}
     if p.startswith("/duplicates"):
         plan.check_admin(c.sidebar_who or "")

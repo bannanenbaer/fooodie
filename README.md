@@ -277,8 +277,9 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   Test versions of 0.9.2.9 stored them with AES-256-GCM-SIV; such entries are converted the first time preferences are
   read on a system with GCM-SIV (OpenSSL 3.2 or later) – a system without it cannot read them:
   plans do not consider them (the log says so), and they have to be entered again.
-  If the key's storage is not ready yet, the conversion waits and is tried again (the log says so); convert before
-  moving such data to a system without GCM-SIV.
+  If the key's storage is not ready yet, the conversion waits and is tried again (the log says so); before moving such
+  data to a system without GCM-SIV, check that the log says “GCM-SIV preferences entries converted”
+  after the data was last restored (an older line does not count).
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 
