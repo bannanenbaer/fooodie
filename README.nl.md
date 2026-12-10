@@ -27,7 +27,7 @@
   <tr><td align="center"><b>App</b> (aanbevolen)</td><td align="center"><b>Integratie</b> via HACS</td></tr>
   <tr>
     <td align="center"><a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbannanenbaer%2Ffooodie"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="De repository van de Fooodie-app aan Home Assistant toevoegen"></a></td>
-    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie openen in HACS"></a></td>
+    <td align="center"><a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&amp;repository=fooodie-integration&amp;category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Fooodie openen in HACS"></a></td>
   </tr>
 </table>
 
@@ -189,19 +189,25 @@ type „Alleen boodschappen”, „Volledig” of „Alleen lezen” alleen als 
 Voor **Home Assistant Container of Core** (daar zijn geen apps) – of als je liever een integratie hebt – is Fooodie ook
 beschikbaar als aangepaste integratie via [HACS](https://hacs.xyz). Lees eerst [App of integratie?](#app-of-integratie).
 
-[![De Fooodie-repository openen in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie&category=integration)
+[![De Fooodie-repository openen in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bannanenbaer&repository=fooodie-integration&category=integration)
 
 1. Installeer HACS als je dat nog niet hebt gedaan ([instructies](https://hacs.xyz/docs/use/)).
 2. Klik op de knop hierboven (die opent Fooodie direct in de HACS van je Home Assistant en voegt het toe als aangepaste
-   repository) – of in HACS: **⋮ → Aangepaste repository's**, voeg `https://github.com/bannanenbaer/fooodie` toe met het
-   type **Integratie**. HACS installeert de `fooodie.zip` van de nieuwste release (de integratie zit in elke release vanaf
-   de eerste die haar bevat).
+   repository) – of in HACS: **⋮ → Aangepaste repository's**, voeg `https://github.com/bannanenbaer/fooodie-integration` toe met het
+   type **Integratie**. HACS installeert de `fooodie.zip` van de nieuwste release van haar eigen repository
+   [`fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration), waar ze met elke Fooodie-release
+   automatisch wordt gepubliceerd.
 3. Download **Fooodie** in HACS en **herstart Home Assistant**.
 4. **Instellingen → Apparaten & diensten → Integratie toevoegen → Fooodie** en bevestig.
    [![De Fooodie-integratie toevoegen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fooodie)
 5. Open **Fooodie** in de zijbalk. Een beheerder van Home Assistant krijgt dezelfde begeleide inrichting als in de app.
 6. De dashboardkaart is er meteen: voeg een kaart van het type **Fooodie** toe (`type: custom:fooodie-card`) – geen bron en
    geen `rest_command` nodig.
+
+**Eerder geïnstalleerd vanuit `bannanenbaer/fooodie`?** Verwijder in HACS die aangepaste repository (je gegevens in
+`/config/fooodie` blijven), voeg `https://github.com/bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw.
+De integratie heeft een eigen repository omdat de Home Assistant-marketplace geen repository's aanneemt die ook een app
+bevatten.
 
 De gegevens staan in `/config/fooodie` (database, afbeeldingen, instellingen, talen) en zitten in elke back-up van Home
 Assistant. Scripts en automatiseringen bereiken de API op `/api/fooodie/…` met een [langlevend
@@ -299,6 +305,14 @@ python -m pytest --cov --cov-config=tests/coverage.ini
 ```
 App en integratie hebben altijd dezelfde versie (`config.yaml` en `manifest.json`, gecontroleerd door
 `integration_build.py --check`).
+
+De Home Assistant-marketplace neemt geen repository op dat ook een app bevat, dus de integratie wordt gepubliceerd in een
+eigen repository: [`bannanenbaer/fooodie-integration`](https://github.com/bannanenbaer/fooodie-integration). Dat wordt
+gegenereerd en daar nooit bewerkt: na elke ondertekende release zet
+[`integration-publish.yml`](.github/workflows/integration-publish.yml) de uitvoer van
+`python tools/integration_build.py --repo DIR` (de gebouwde integratie, [`integration-repo/`](integration-repo) met README,
+`hacs.json` en controles, de licentie) daar neer, tagt dezelfde versie en voegt de ondertekende `fooodie.zip` toe.
+Wijzigingen aan de integratie horen daarom altijd in deze repository.
 
 ### Vertalingen
 De code bevat de Engelse teksten; Duits staat in [`de.json`](fooodie/de.json) (server) en `FOOODIE_DE` (kaart). Code,

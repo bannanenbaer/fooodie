@@ -1,0 +1,9 @@
+{
+  "name": "Fooodie",
+  "content_in_root": false,
+  "zip_release": true,
+  "filename": "fooodie.zip",
+  "hide_default_branch": true,
+  "homeassistant": "2026.10.0",
+  "render_readme": true
+}

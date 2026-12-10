@@ -29,6 +29,9 @@ jobs:
       contents: write       # upload the release assets
       id-token: write       # keyless signing (OIDC token)
       attestations: write   # SLSA build provenance
+    outputs:
+      integration: ${{ steps.integration.outcome == 'success' }}      # this release carries the integration (fooodie.zip)
+      assets: ${{ steps.assets.outcome == 'success' }}                # the signed source and zip are on the release
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -58,6 +61,7 @@ jobs:
           python-version: "3.12"
       # Home Assistant integration: HACS installs this asset (hacs.json: zip_release) – the integration with the core bundled
       - name: Integration for HACS (fooodie.zip) and signature
+        id: integration
         if: hashFiles('tools/integration_build.py') != ''      # releases before the integration have no zip
         run: |
           python tools/integration_build.py --check
@@ -88,6 +92,7 @@ jobs:
       # Attached before the image SBOMs: the images are built separately (images.yml on main), so a missing image tag
       # must not keep the signed source, its provenance and SBOM off the release. Rerun the job once the images exist.
       - name: Attach the source assets to the release
+        id: assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
@@ -123,3 +128,19 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
           REPO: ${{ github.repository }}
         run: gh release upload "$TAG" fooodie-"$TAG"-*-image.spdx.json --repo "$REPO" --clobber
+
+  # The integration's own repository (bannanenbaer/fooodie-integration): published right after the signature, from the
+  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped. The sign job only
+  # runs from the release's tag (see "Check the tag"), so the integration is always built from the tag's commit.
+  # Gated on the signed assets being attached, not on the whole job: a missing image SBOM (images not built yet) must not
+  # hold the integration back, a failed signature or upload must.
+  integration:
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.outputs.integration == 'true' && needs.sign.outputs.assets == 'true' }}
+    permissions:
+      contents: read      # the called workflow reads the release and checks out the tag's commit
+    uses: ./.github/workflows/integration-publish.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+    secrets:
+      INTEGRATION_REPO_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
