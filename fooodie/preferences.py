@@ -41,6 +41,7 @@ except ImportError:                    # Windows (development): os.rename never 
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False, "durable": None}
+_made_dirs: list[str] = []             # folders _key made for a new key: their entries in their parents are synced too
 
 
 def _key():
@@ -48,6 +49,10 @@ def _key():
     by _publish (never replacing a key another process uses). A half key is never under the key's name."""
     if not os.path.exists(KEY):
         _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
+        folder = os.path.dirname(KEY) or "."
+        while not os.path.isdir(folder) and folder not in _made_dirs:
+            _made_dirs.append(folder)
+            folder = os.path.dirname(folder) or "."
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
@@ -112,6 +117,18 @@ def _file_lock():
     finally:
         if fd is not None:
             os.close(fd)               # closing releases the lock
+
+
+def _sync_key_dirs():
+    """The key's folder, and the parent of every folder made for it: FAILED if one failed, else IMPOSSIBLE if one cannot
+    be synced at all, else SYNCED (then the made folders are done)."""
+    results = [_sync_dir(os.path.dirname(KEY) or ".")] + [_sync_dir(os.path.dirname(d) or ".") for d in _made_dirs]
+    if FAILED in results:
+        return FAILED
+    if IMPOSSIBLE in results:
+        return IMPOSSIBLE
+    _made_dirs.clear()
+    return SYNCED
 
 
 def _publish(tmp):
@@ -205,7 +222,7 @@ def _cipher():
             return ciphers
         _state["key_told"] = False
         if _state["durable"] != SYNCED:            # the key's name survives a power loss before anything depends on it
-            _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
+            _state["durable"] = _sync_key_dirs()
         if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
         if not _state.get("siv"):

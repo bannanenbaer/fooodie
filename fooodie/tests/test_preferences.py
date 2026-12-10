@@ -850,6 +850,26 @@ class Encryption(unittest.TestCase):
         self.assertFalse(os.path.exists(preferences.KEY_OLD))
         self.assertTrue(os.path.exists(kept))
 
+    def test_folders_made_for_a_new_key_are_synced_in_their_parents(self):
+        deep = os.path.join(self.dir, "a", "b", "preferences.key")
+        with mock.patch.multiple(preferences, KEY_OLD=deep, KEY=deep + "2"):
+            def parent_of_a_not_yet(path):                                  # the folder a was made in: fails for now
+                return preferences.FAILED if path == self.dir else preferences.SYNCED
+            with mock.patch.object(preferences, "_sync_dir", side_effect=parent_of_a_not_yet) as sync, \
+                    mock.patch("builtins.print"), self.assertRaises(OSError):
+                preferences.enter(S, "allergy", "Haselnüsse")               # nothing written meanwhile
+            synced = {c[0][0] for c in sync.call_args_list}
+            self.assertEqual(synced, {os.path.join(self.dir, "a", "b"), os.path.join(self.dir, "a"), self.dir})
+            with mock.patch.object(preferences, "_sync_dir", return_value=preferences.SYNCED) as sync:
+                preferences.enter(S, "allergy", "Haselnüsse")               # tried again: works now
+            self.assertEqual(len(sync.call_args_list), 3)
+            self.assertEqual(preferences._made_dirs, [])                     # done
+            with mock.patch.object(preferences, "_sync_dir", return_value=preferences.IMPOSSIBLE):
+                preferences._state["durable"] = None
+                preferences._made_dirs.append(os.path.join(self.dir, "a"))
+                self.assertEqual(preferences._sync_key_dirs(), preferences.IMPOSSIBLE)
+            preferences._made_dirs.clear()
+
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
         with open(path, "rb") as f:

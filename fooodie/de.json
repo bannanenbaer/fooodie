@@ -497,6 +497,7 @@
  "Printing failed: %s": "Drucken fehlgeschlagen: %s",
  "At most %d entries per list.": "Höchstens %d Einträge pro Liste.",
  "Too many invalid keys – please wait a few minutes.": "Zu viele ungültige Schlüssel – bitte ein paar Minuten warten.",
+ "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Schlüssel können gerade nicht geprüft werden (Speicher nicht lesbar) – bitte gleich noch einmal versuchen.",
  "Too many requests at once – please try again in a moment.": "Zu viele Anfragen gleichzeitig – bitte gleich noch einmal versuchen.",
  "Reading from the home network only with an API key or a confirmed device.": "Lesen aus dem Heimnetz nur mit API-Schlüssel oder bestätigtem Gerät.",
  "Only with an API key (header X-Api-Key) or from a confirmed device.": "Nur mit API-Schlüssel (Header X-Api-Key) oder von einem bestätigten Gerät.",

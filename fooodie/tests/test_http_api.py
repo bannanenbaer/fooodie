@@ -1070,6 +1070,15 @@ class Triage092(Base):
         self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
         self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
 
+    def test_a_pepper_that_cannot_be_read_gives_503(self):
+        k = new_key(A)
+        for case, target in (("lookup", "lookup"), ("use", "_in_use")):
+            owner = keys if target == "lookup" else self.server
+            with self.subTest(case), mock.patch.object(owner, target, side_effect=OSError(5, "I/O error")):
+                self.assertEqual(self.as_key(k, "/api/plan")[0], 503)        # an answer, try again later
+        with mock.patch.object(keys, "lookup", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(self.as_device(A, "/api/plan")[0], 503)          # a dashboard card's device key too
+
     def test_f2_read_key_is_refused_before_the_body(self):
         k = new_key("", "read")
         h = {"X-Api-Key": k, "Content-Length": str(150 * 1024 * 1024)}

@@ -298,13 +298,18 @@ class Handler(BaseHTTPRequestHandler):
                 k = keys.lookup(raw, ip)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            except OSError:            # the pepper cannot be read right now: tried again on the next request
+                return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
             if k["permission"] == "shopping" and u.path.rstrip("/").removeprefix("/api") not in SHOPPING_KEY_PATHS:
                 return self._json({"error": _("This API key may only fill the shopping list and scan barcodes.")}, 403)
             if method == "POST" and k["permission"] not in ("full", "person", "shopping"):
                 return self._json({"error": _('This API key may only read.')}, 403)
-            k = _in_use(k, raw)        # only a request it may make counts as its use (or ends an expired device key)
+            try:
+                k = _in_use(k, raw)    # only a request it may make counts as its use (or ends an expired device key)
+            except OSError:
+                return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
         local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
@@ -368,6 +373,8 @@ class Handler(BaseHTTPRequestHandler):
                 d = _in_use(keys.lookup(pk, ip), pk)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+            except OSError:            # the pepper cannot be read right now: tried again on the next request
+                return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             self._key_gone = not d
             if d and d["permission"] == "person":
                 data["who"] = q["who"] = self._safe_who = d["who"]

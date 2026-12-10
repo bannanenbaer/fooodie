@@ -414,6 +414,23 @@ class Keys(unittest.TestCase):
             with self.subTest(h[:10]):
                 self.assertFalse(keys.verify("fe_x", h + "$extra"))
 
+    def test_old_lookup_uses_the_pepper_it_has(self):
+        class Taken:                                                       # the pepper lock held by another request
+            def __enter__(self):
+                raise AssertionError("waited for the pepper lock")
+
+            def __exit__(self, *a):
+                return False
+        with mock.patch.object(keys, "_lock", Taken()):
+            self.assertEqual(len(keys._old_hash("fe_oldkey123", pepper=b"p" * 32)), keys.LENGTH * 2)
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+               keys._old_hash("fe_oldkey123"))
+        with mock.patch.object(keys, "_old_hash", wraps=keys._old_hash) as old:
+            keys.lookup("fe_oldkey123", "x")
+        self.assertIs(old.call_args.kwargs["pepper"], keys._pepper)
+
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

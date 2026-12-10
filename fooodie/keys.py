@@ -282,11 +282,13 @@ def key_hash(key, wait=True, new=True):
         return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
 
 
-def _old_hash(key, wait=True, deadline=None):
+def _old_hash(key, wait=True, deadline=None, pepper=None):
     """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?). deadline (a
-    time.monotonic() value): the same end through the pepper lock and the slot – never a fresh window."""
-    with _lock:
-        pepper = _load_pepper()
+    time.monotonic() value): the same end through the slot – never a fresh window. pepper: the one the caller already
+    has (lookup), so it never waits for the pepper lock again."""
+    if pepper is None:
+        with _lock:
+            pepper = _load_pepper()
     return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH, wait=wait, deadline=deadline).hex()
 
 
@@ -396,7 +398,7 @@ def lookup(key, address=""):
             if not _slow.acquire(timeout=10):
                 return _upgraded_or_throttled(f)
             try:
-                old = _old_hash(key, deadline=deadline)
+                old = _old_hash(key, deadline=deadline, pepper=_pepper)    # loaded by fast_hash above
             except Busy:
                 return _upgraded_or_throttled(f)
             finally:

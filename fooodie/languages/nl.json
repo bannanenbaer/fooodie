@@ -856,6 +856,7 @@
 "Tomorrow": "Morgen",
 "Tomorrow it's %s – take %s out of the freezer if frozen.": "Morgen is het %s – haal %s uit de vriezer als het bevroren is.",
 "Too many invalid keys – please wait a few minutes.": "Te veel ongeldige sleutels – wacht een paar minuten.",
+"Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Sleutels kunnen nu niet worden gecontroleerd (opslag niet leesbaar) – probeer het zo opnieuw.",
 "Too many requests at once – please try again in a moment.": "Te veel verzoeken tegelijk – probeer het zo opnieuw.",
 "Tools": "Gereedschap",
 "Tortellini in cream sauce": "Tortellini in roomsaus",
