@@ -95,11 +95,18 @@ class Busy(Exception):
 
 @contextlib.contextmanager
 def _slot(wait):
-    """wait=True: wait for one of the two slots; False: Busy if none is free; None: no slot (tiny computations)."""
+    """wait=True: wait for one of the two slots; False: Busy if none is free; seconds: Busy after that long;
+    None: no slot (tiny computations)."""
     if wait is None:
         yield
         return
-    if not _kdf.acquire(blocking=wait):
+    if wait is True:
+        got = _kdf.acquire()
+    elif wait is False:
+        got = _kdf.acquire(blocking=False)
+    else:
+        got = _kdf.acquire(timeout=max(0.0, wait))
+    if not got:
         raise Busy()
     try:
         yield
@@ -138,11 +145,11 @@ def key_hash(key, wait=True):
         return "$pbkdf2-sha256$i=%d$%s$%s" % (PBKDF2_ITERATIONS, _b64(salt), _b64(h))
 
 
-def _old_hash(key):
+def _old_hash(key, wait=True):
     """PBKDF2 with the pepper as salt, as stored up to 0.9.2.8 (deterministic: found with WHERE hash=?)."""
     with _lock:
         pepper = _load_pepper()
-    return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH).hex()
+    return _pbkdf2(str(key or "").strip().encode(), pepper, OLD_ITERATIONS, LENGTH, wait=wait).hex()
 
 
 @functools.cache
@@ -242,12 +249,16 @@ def lookup(key, address=""):
         if _throttled(address):
             raise Throttled()
         if db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
+            deadline = time.monotonic() + 10                    # at most 10 s in all, then 429
             if not _slow.acquire(timeout=10):
                 raise Throttled()
             try:
-                row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", _old_hash(key))
+                old = _old_hash(key, wait=deadline - time.monotonic())
+            except Busy:
+                raise Throttled() from None
             finally:
                 _slow.release()
+            row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", old)
         row = row or db.one("SELECT * FROM api_keys WHERE fast=?", f)    # upgraded by another request meanwhile
         if not row:
             _failed(address)

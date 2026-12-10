@@ -385,6 +385,25 @@ class Keys(unittest.TestCase):
         keys.lookup("fe_oldkey123", "x")
         self.assertTrue(keys.is_current(db.one("SELECT hash FROM api_keys")["hash"]))
 
+    def test_old_lookup_waits_at_most_ten_seconds_in_all(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+               keys._old_hash("fe_oldkey123"))
+        keys._kdf.acquire()
+        keys._kdf.acquire()                                                # two new keys are being made
+        try:
+            clock = iter([100.0, 109.5, 109.5])
+            with mock.patch.object(keys.time, "monotonic", side_effect=lambda: next(clock)), \
+                    mock.patch.object(keys._kdf, "acquire", wraps=keys._kdf.acquire) as slot, \
+                    self.assertRaises(keys.Throttled):
+                keys.lookup("fe_oldkey123", "x")
+            self.assertEqual(slot.call_args, mock.call(timeout=0.5))       # only what is left of the 10 s
+        finally:
+            keys._kdf.release()
+            keys._kdf.release()
+        self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")  # free again: found
+
     def test_key_without_fast_hash_throttled_while_busy(self):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")

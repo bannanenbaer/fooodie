@@ -345,9 +345,11 @@ class Handler(BaseHTTPRequestHandler):
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if d and d["permission"] == "person" and device_expired(d):
-                db.run("DELETE FROM api_keys WHERE id=? AND fast IS ?", d["id"], d["fast"])     # unused for DEVICE_DAYS: gone
+                cutoff = time.time() - DEVICE_DAYS * 86400          # unused for DEVICE_DAYS: gone – unless used meanwhile
+                db.run("DELETE FROM api_keys WHERE id=? AND fast IS ? AND COALESCE(last_used, created, 0) < ?",
+                       d["id"], d["fast"], cutoff)
                 keys.forget()
-                d = None
+                d = db.one("SELECT * FROM api_keys WHERE id=? AND fast IS ?", d["id"], d["fast"])
             self._key_gone = not d
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])

@@ -289,6 +289,21 @@ class Device(Base):
             self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # not deleted
 
+    def test_expired_key_used_meanwhile_stays(self):
+        code, v = self.confirm(B, device="tab92", label="Tablet")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        real = keys.lookup
+
+        def used_meanwhile(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), row["id"])     # another request used it
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=used_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertNotIn("key_gone", s)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
     def test_expired_device_key_confirms_again_quietly(self):
         """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
         code, v = self.confirm(B, device="tab90", label="Tablet")
