@@ -294,7 +294,10 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   Is de opslag van de sleutel nog niet klaar, dan wacht de omzetting en wordt ze opnieuw geprobeerd (het logboek meldt het);
   voordat je zulke gegevens naar een systeem zonder GCM-SIV verhuist, start je de app (de integratie: Home Assistant) opnieuw na de laatste keer dat de
   gegevens zijn teruggezet en open je de allergieën één keer: het logboek moet dan „GCM-SIV preferences entries converted to
-  AES-256-GCM: N” melden (elke N, ook 0) en geen „wait”-regel.
+  AES-256-GCM: N, not readable: 0” melden (elke N, ook 0) en geen „wait”-regel.
+  Wordt de database zonder zijn sleutel (`preferences.key2`) teruggezet, dan wordt niets nieuws opgeslagen tot de
+  bijbehorende sleutel terug is of die items zijn verwijderd (het logboek meldt het) – een nieuwe sleutel zou een van
+  beide groepen onleesbaar maken.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 

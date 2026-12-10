@@ -294,8 +294,11 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   i piani non ne tengono conto (il log lo segnala) e vanno inserite di nuovo.
   Se l'archiviazione della chiave non è ancora pronta, la conversione attende e viene ritentata (il log lo segnala);
   prima di spostare questi dati su un sistema senza GCM-SIV, riavvia l'app (l'integrazione: Home Assistant) dopo l'ultimo ripristino dei dati e apri una
-  volta le allergie: il log deve allora riportare «GCM-SIV preferences entries converted to AES-256-GCM: N» (qualsiasi N,
+  volta le allergie: il log deve allora riportare «GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0» (qualsiasi N,
   anche 0) e nessuna riga «wait».
+  Se il database viene ripristinato senza la sua chiave (`preferences.key2`), non viene salvato nulla di nuovo finché la
+  chiave corrispondente non è ripristinata o quelle voci non sono eliminate (il log lo segnala): una nuova chiave
+  renderebbe illeggibile uno dei due gruppi.
 - L'app gira con un proprio profilo AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), che consente solo ciò che
   le serve; per questo Home Assistant le dà 8 invece di 7.
 

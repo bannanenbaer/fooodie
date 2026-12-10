@@ -48,6 +48,10 @@ def _key():
     """The key; created once, complete or not at all: written and synced to a temporary file first, then given its name
     by _publish (never replacing a key another process uses). A half key is never under the key's name."""
     if not os.path.exists(KEY):
+        need = db.one("SELECT COUNT(*) AS n FROM preferences WHERE value LIKE 'v2_:%'")["n"]
+        if need:                       # a database without its key (e.g. restored alone): a new key would split them
+            raise OSError("preferences.key2 is missing, but %d entries need it – put back the key that belongs to this "
+                          "database, or delete those entries; until then nothing new is saved" % need)
         _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
         _make_folders(os.path.dirname(KEY) or ".", _made)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
@@ -275,13 +279,14 @@ def _from_siv(ciphers):
     if _SIV not in ciphers:
         return True
     import sqlite3
-    n = 0
+    n = left = 0
     try:
         with db.transaction():
             for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value LIKE 'v2s:%'"):
                 try:
                     text = _decrypt(ciphers, r["who"], r["kind"], r["value"])
-                except ValueError:     # changed or moved: stays as it is
+                except ValueError:     # changed, moved or another key: stays as it is, counted
+                    left += 1
                     continue
                 db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
                 n += 1
@@ -289,7 +294,7 @@ def _from_siv(ciphers):
         print("GCM-SIV preferences entries could not be converted yet – tried again later", flush=True)
         return False
     # always, also 0 (a backup made after converting): the check before moving the data to a system without GCM-SIV
-    print("GCM-SIV preferences entries converted to AES-256-GCM: %d" % n, flush=True)
+    print("GCM-SIV preferences entries converted to AES-256-GCM: %d, not readable: %d" % (n, left), flush=True)
     return True
 
 

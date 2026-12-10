@@ -291,8 +291,11 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   Pläne berücksichtigen sie nicht (das Protokoll meldet es), und sie müssen neu eingetragen werden.
   Ist der Speicher des Schlüssels noch nicht bereit, wartet die Umstellung und wird erneut versucht (das Protokoll meldet es);
   vor dem Umzug auf ein System ohne GCM-SIV die App (Integration: Home Assistant) nach dem letzten Zurückspielen der Daten neu starten und die Allergien
-  einmal öffnen: Das Protokoll muss dann „GCM-SIV preferences entries converted to AES-256-GCM: N“ melden (jedes N, auch 0)
+  einmal öffnen: Das Protokoll muss dann „GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0“ melden (jedes N, auch 0)
   und keine „wait“-Zeile.
+  Wird die Datenbank ohne ihren Schlüssel (`preferences.key2`) zurückgespielt, wird nichts Neues gespeichert, bis der
+  passende Schlüssel zurück ist oder diese Einträge gelöscht sind (das Protokoll meldet es) – ein neuer Schlüssel würde
+  eine der beiden Gruppen unlesbar machen.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

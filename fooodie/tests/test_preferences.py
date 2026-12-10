@@ -175,7 +175,7 @@ class Encryption(unittest.TestCase):
         self.siv_entry(S, "allergy", "Haselnüsse")
         with mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
-        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 1", told(said))   # README: the check
+        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 1, not readable: 0", told(said))   # README
         self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))   # converted once
         self.assertTrue(preferences._state["siv"])
 
@@ -185,7 +185,7 @@ class Encryption(unittest.TestCase):
         preferences.enter(S, "allergy", "Haselnüsse")                       # only AES-GCM entries
         with mock.patch.dict(preferences._state, {"siv": False}), mock.patch("builtins.print") as said:
             preferences.owned(S)                                            # the first read after a restart
-        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 0", told(said))   # README: nothing left
+        self.assertIn("GCM-SIV preferences entries converted to AES-256-GCM: 0, not readable: 0", told(said))   # nothing left
 
     def test_gcm_siv_entries_that_cannot_be_converted_yet(self):
         self.siv_entry(S, "allergy", "Haselnüsse")
@@ -195,7 +195,9 @@ class Encryption(unittest.TestCase):
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable meanwhile
         self.assertIn("tried again later", told(said))
         self.assertFalse(preferences._state["siv"])
-        preferences.owned(S)                                                # works now
+        with mock.patch("builtins.print") as said:
+            preferences.owned(S)                                            # works now
+        self.assertIn("converted to AES-256-GCM: 1, not readable: 1", told(said))   # the broken one is counted
         self.assertEqual([r["value"][:4] for r in db.rows("SELECT value FROM preferences ORDER BY id")],
                          ["v2g:", "v2s:"])                                  # the broken one stays as it is
 
@@ -734,6 +736,19 @@ class Encryption(unittest.TestCase):
             self.assertRaises(OSError, preferences.enter, S, "allergy", "Haselnüsse")
         self.assertEqual(db.one("SELECT COUNT(*) AS n FROM preferences")["n"], 1)       # never twice
         self.assertEqual(preferences.enter(S, "allergy", "haselnüsse"), db.one("SELECT id FROM preferences")["id"])
+
+    def test_a_database_without_its_key_saves_nothing_new(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        os.unlink(preferences.KEY)                                           # the database put back without its key
+        with mock.patch.dict(preferences._state, {"moved": False, "durable": None, "key_told": False}), \
+                mock.patch("builtins.print") as said:
+            self.assertRaises(OSError, preferences.enter, W, "allergy", "Sellerie")
+            self.assertEqual(preferences.owned(S), [])                       # not readable without it
+        self.assertIn("preferences.key2 is missing, but 1 entries need it", told(said))
+        self.assertFalse(os.path.exists(preferences.KEY))                    # no new key that would split them
+        preferences.delete(S, db.one("SELECT id FROM preferences")["id"])     # deleting still works …
+        preferences.enter(W, "allergy", "Sellerie")                          # … and then a new key is made
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 
     def test_a_broken_new_key_without_old_keys(self):
         with open(preferences.KEY, "wb") as f:

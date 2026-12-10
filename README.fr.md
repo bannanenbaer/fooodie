@@ -296,8 +296,11 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   les plans n'en tiennent pas compte (le journal le signale) et il faut les saisir à nouveau.
   Si le stockage de la clé n'est pas encore prêt, la conversion attend et est retentée (le journal le signale) ;
   avant de déplacer ces données vers un système sans GCM-SIV, redémarre l'app (l'intégration : Home Assistant) après la dernière restauration des données et
-  ouvre une fois les allergies : le journal doit alors indiquer « GCM-SIV preferences entries converted to AES-256-GCM: N »
+  ouvre une fois les allergies : le journal doit alors indiquer « GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0 »
   (n'importe quel N, même 0) et aucune ligne « wait ».
+  Si la base de données est restaurée sans sa clé (`preferences.key2`), rien de nouveau n'est enregistré tant que la clé
+  correspondante n'est pas remise ou que ces entrées ne sont pas supprimées (le journal le signale) – une nouvelle clé
+  rendrait l'un des deux groupes illisible.
 - L'app tourne sous son propre profil AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), qui n'autorise que ce dont
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 
