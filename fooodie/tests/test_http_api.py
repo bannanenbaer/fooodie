@@ -363,6 +363,9 @@ class Device(Base):
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)     # gone, not renewed
         code, bad = self.from_ha("/api/remember", {"name": "x", "value": 1}, headers={"X-Fooodie-Key": key})
         self.assertEqual((code, bad["failed"], bad["key_gone"]), (200, 400, True))           # quiet for HA's log
+        self.assertTrue(bad["key_header"])          # the key did arrive in the header: the card keeps sending it there
+        code, bad = self.from_ha("/api/remember?key=" + key, {"name": "x", "value": 1})
+        self.assertEqual((code, bad["key_header"]), (200, False))       # old YAML: only then may the card fall back
         code, v2 = self.confirm(B, device="tab90", label="Tablet")       # what the card does on key_gone
         self.assertNotEqual(v2["key"], key)
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
@@ -373,6 +376,29 @@ class Device(Base):
         code, v3 = self.confirm(B, device="tab90", label="Tablet", old=v2["key"])
         self.assertNotEqual(v3["key"], v2["key"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_failed_new_key_leaves_the_device_its_old_one(self):
+        """Insert or delete fails (disk error): the device keeps exactly its old key, no second key is left behind."""
+        key = self.confirm(B, device="tab92", label="Tablet")[1]["key"]
+        for when in ("INSERT", "DELETE"):
+            db.run("CREATE TEMP TRIGGER fail BEFORE %s ON api_keys BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END" % when)
+            try:
+                with mock.patch("traceback.print_exc"):
+                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 500)
+            finally:
+                db.run("DROP TRIGGER fail")
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+            self.assertEqual((code, s.get("key_gone")), (200, None))
+            self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_expired_device_key_is_no_api_key_either(self):
+        """Sent as X-Api-Key or Bearer, an expired device key is refused and deleted – never renewed by that use."""
+        key = self.confirm(B, device="tab91", label="Tablet")[1]["key"]
+        self.assertEqual(self.as_key(key, "/api/plan")[0], 200)                                     # valid: works as before
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        self.assertEqual(self.as_key(key, "/api/plan", bearer=True)[0], 401)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
     def test_long_steps_are_shown_split_and_stored_unchanged(self):
         long_step = ("Suppengemüse putzen und in grobe Stücke schneiden, Zwiebeln schälen und würfeln. Pfeffer, Piment, "

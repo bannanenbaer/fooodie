@@ -116,6 +116,8 @@ def check(tag=None):
             hacs = json.load(f)
         if not hacs.get("zip_release") or hacs.get("filename") != ZIP_NAME:
             problems.append("%s: HACS must download the release asset %s (zip_release, filename)" % (name, ZIP_NAME))
+        if hacs.get("hide_default_branch") is not True:     # a branch has no release asset to download
+            problems.append("%s: hide_default_branch must be true – only releases carry %s" % (name, ZIP_NAME))
     if manifest.get("version") != app_version():
         problems.append("Version differs: config.yaml %s, manifest.json %s – app and integration are released together"
                         % (app_version(), manifest.get("version")))
@@ -156,6 +158,15 @@ def pack(zip_path):
 
 def repo(out):
     """The content of the integration's own repository in `out`: the built integration, the template and the license."""
+    target = os.path.realpath(out)
+    for source in (REPO_TEMPLATE, INTEGRATION, os.path.join(ROOT, "LICENSES")):
+        inside = os.path.realpath(source)
+        try:
+            nested = os.path.commonpath([target, inside]) == inside      # the copy would copy itself into itself
+        except ValueError:                                              # another drive (Windows): never inside
+            nested = False
+        if nested:
+            raise SystemExit("%s is inside %s – choose a folder outside the sources" % (out, source))
     if os.path.exists(out) and os.listdir(out):
         raise SystemExit("%s is not empty" % out)
     build()

@@ -2,8 +2,16 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
-## [Unreleased]
+## 0.9.2.9 – review findings fixed
 - **Integration (HACS):** the integration now has its own repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – the Home Assistant marketplace takes no repository that also contains an app. It is published there automatically with every release, with the same version and the signed `fooodie.zip`. Installed through HACS from `bannanenbaer/fooodie` before? In HACS remove that custom repository (your data in `/config/fooodie` stays), add `bannanenbaer/fooodie-integration` and download Fooodie again. The app does not change.
+- Allergies: the common allergies now follow the 14 allergens of the EU food information regulation (plus the US and Canadian lists) and recognise their typical ingredients in all six languages – “shellfish” also finds shrimp and mussels, “milk” also butter and cheese, “gluten” also spelt and couscous, compound words like “Haselnusskrokant” included. When in doubt Fooodie warns. New chips: lupin and sulphites. A note says clearly that Fooodie can miss allergens and takes no responsibility; a weekly check reports when the official lists change.
+- Shopping list (Einkaufsliste integration): renaming an entry adds the new name first – if that fails, the old entry stays instead of disappearing. Entries with a hyphen such as “Coca-Cola” are ticked off again.
+- Printer: the chosen printer is kept after a restart of the app. An address with `ipps://` is now refused with a clear message instead of being printed to unencrypted – use `ipp://` or just the address.
+- Import: questions-and-answers sections are also left out in French, Spanish, Italian and Dutch recipes, and with headings like “FAQ about the recipe”.
+- Dashboard card: the welcome that asks for allergies also appears if you only entered things you don't like, and never covers the swipe vote, cooking mode or another open window. If a `rest_command` lost the key header (e.g. after going back to an older YAML), the card tries again with the key as before instead of showing an error.
+- Security: a device key unused for 90 days is refused on every way it can be sent, not only by the card. A device that confirms again keeps its old key until the new one is stored.
+- Home Assistant integration: one large upload per person at a time, until it is fully processed.
+- For developers: release assets are attached before the image SBOMs, the image check fails on registry errors instead of guessing, a manual signing run has to start from the release tag; CONTRIBUTING and SECURITY clarified.
 
 ## 0.9.2.9 – stronger encryption
 - Allergies and preferences are now encrypted with AES-256-GCM, readable on every system, and bound to the person they belong to. Existing entries are converted once when they are first used; the old key is kept as `preferences.key.old`.

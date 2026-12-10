@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Weekly: are the official allergen lists (EU Regulation 1169/2011 Annex II, FDA, Health Canada) still the ones the
+# allergen groups in fooodie/allergens.py are based on? A change fails the run, so the maintainer gets GitHub's mail.
+# Not on push or pull request – the normal checks never depend on outside sites.
+name: Allergen lists
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Compare the official lists with fooodie/allergens_sources.json (exit 1 changed, 2 not reachable)
+        run: python tools/allergens_check.py

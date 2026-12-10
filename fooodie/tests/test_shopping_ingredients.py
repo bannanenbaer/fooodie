@@ -71,7 +71,7 @@ class List(unittest.TestCase):
         self.assertIn("1 Dose Kidneybohnen (je 400 g)", found)
         self.assertEqual(found["Kräuterbutter: 50 g"], ingredients.CHILLED)
         self.assertEqual(found["1 Knoblauchbaguette"], ingredients.BREAD)
-        self.assertIn("2 Zehen Knoblauch", list(found) + ["2 Zehen Knoblauch"])
+        self.assertEqual(found["Knoblauch: 2 Zehen"], ingredients.OG)
         self.assertEqual(found["1 Gemüsebrühwürfel"], ingredients.SPICE)
 
     def test_rule_for_unknown(self):

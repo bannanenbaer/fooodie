@@ -70,7 +70,8 @@ corretto in un editor integrato.
   fornitore di IA come OpenAI o Gemini, il tuo server di immagini – Automatic1111/Forge, Fooocus o compatibile con OpenAI –
   o un servizio gratuito).
 - **Dispensa** (opzionale) – scansione dei codici a barre (Open Food Facts), date di scadenza, scorta minima.
-- **Valutazioni, allergie e preferenze** – le preferenze sono salvate cifrate e mostrate solo a chi le ha inserite.
+- **Valutazioni, allergie e preferenze** – le preferenze sono salvate cifrate e mostrate solo a chi le ha inserite. Gli allergeni comuni (i 14 allergeni UE, in tutte e sei le lingue) riconoscono anche i loro ingredienti tipici, ad es. «crostacei e molluschi» → gamberi, cozze.
+  > **Nota:** Fooodie riconosce gli allergeni solo dalle parole dell'elenco degli ingredienti e può non vederne alcuni – ad es. nei prodotti pronti, con nomi insoliti, con errori di battitura o come tracce. Controlla sempre tu stesso ingredienti e confezione. Non ci assumiamo alcuna responsabilità.
 - **Promemoria** tramite l'app di Home Assistant (votare, scongelare, alimenti mancanti).
 - **Assistente vocale** – «Cosa si mangia oggi?», cucinare passo dopo passo a voce, lista della spesa, pianificare e votare
   con Home Assistant Assist, in tutte le lingue che parla Fooodie.

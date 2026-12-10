@@ -68,7 +68,8 @@ corrected afterwards in a built-in editor.
 - **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant, an AI provider such as
   OpenAI or Gemini, your own image server – Automatic1111/Forge, Fooocus or OpenAI-compatible – or a free service).
 - **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
-- **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner.
+- **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner. Common allergens (the 14 EU allergens, in all six languages) also match their typical ingredients, e.g. “shellfish” → shrimp, mussels.
+  > **Note:** Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.
 - **Reminders** via the Home Assistant companion app (vote, thaw, missing groceries).
 - **Voice assistant** – “What's for dinner today?”, cooking step by step by voice, shopping list, planning and voting through
   Home Assistant Assist, in every language Fooodie speaks.

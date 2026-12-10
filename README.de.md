@@ -69,7 +69,8 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
 - **KI-Bilder** – ein Klick malt ein Foto für Rezepte ohne Bild (Bild-KI in Home Assistant, ein KI-Anbieter wie OpenAI oder
   Gemini, dein eigener Bildserver – Automatic1111/Forge, Fooocus oder OpenAI-kompatibel – oder ein kostenloser Dienst).
 - **Vorrat** (optional) – Barcodes scannen (Open Food Facts), Haltbarkeitsdaten, Mindestbestand.
-- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt.
+- **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
+  > **Hinweis:** Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung.
 - **Erinnerungen** über die Home-Assistant-App (abstimmen, auftauen, fehlende Lebensmittel).
 - **Sprachassistent** – „Was gibt's heute zu essen?“, Schritt für Schritt per Sprache kochen, Einkaufsliste, Planen und
   Abstimmen über Home Assistant Assist, in jeder Sprache, die Fooodie spricht.

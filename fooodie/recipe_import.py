@@ -194,7 +194,12 @@ def _faq(name):
     return n.endswith("?") or bool(_FAQ_HEADING.fullmatch(n))
 
 
-_FAQ_HEADING = re.compile(r"(?i)(faqs?|häufig(e| gestellte) fragen|fragen (und|&) antworten|(frequently asked )?questions( (and|&) answers)?)\W*")
+# in the languages of the app, also with a topic ("Häufig gestellte Fragen zum Rezept", "FAQ: Lagerung")
+_FAQ_HEADING = re.compile(
+    r"(?i)(faqs?|häufig(e| gestellte) fragen|fragen (und|&) antworten|(frequently asked )?questions( (and|&) answers)?"
+    r"|questions fréquentes|foire aux questions|questions (et|&) réponses|preguntas frecuentes|preguntas (y|&) respuestas"
+    r"|veel ?gestelde vragen|vragen (en|&) antwoorden|domande frequenti|domande (e|&) risposte)"
+    r"(\s*[:–-]\s*\S.*|\s+(zu[mr]?|über|about|on|for|sur|de|du|des|sobre|del?|over|bij|su|sul|sull[aoe]|sui|sugli|per|di)\s.*)?\W*")
 
 
 def _steps(x):

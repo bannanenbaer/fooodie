@@ -141,15 +141,16 @@ def run(sql, *a):
 
 @contextlib.contextmanager
 def transaction():
-    """All statements of the with block (db.run, db.rows …) as one: committed together, or none on an error."""
+    """Several statements as one: all are stored or none (an error rolls back everything). Yields run(sql, *a);
+    db.run, db.rows … inside the with block belong to it as well."""
     with _lock:
         c = con()
         c.execute("BEGIN IMMEDIATE")
         try:
-            yield
+            yield lambda sql, *a: c.execute(sql, a).lastrowid
             c.execute("COMMIT")
         except BaseException:
-            if c.in_transaction:       # a failed COMMIT may have rolled back already
+            if c.in_transaction:          # SQLite may already have rolled back after some errors
                 c.execute("ROLLBACK")
             raise
 

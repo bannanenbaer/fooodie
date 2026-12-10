@@ -265,11 +265,12 @@ class Read(unittest.TestCase):
         with Image.open(best) as i:
             self.assertEqual(i.size, (800, 600))
         huge = b"x\n-\n" + b"\n".join(b"1 %d image 9000 9000" % i for i in range(2))
-        with mock.patch.object(read, "_run", return_value=huge):
-            self.assertIsNone(read.pdf_image("r.pdf"))
         many = b"x\n-\n" + b"\n".join(b"1 %d image 6000 6000" % i for i in range(5))      # each one allowed, together too much
-        with mock.patch.object(read, "_run", return_value=many):
-            self.assertIsNone(read.pdf_image("r.pdf"))
+        for listing in (huge, many):
+            with mock.patch.object(read, "_run", return_value=listing) as only_list:
+                self.assertIsNone(read.pdf_image("r.pdf"))
+            only_list.assert_called_once()                   # nothing unpacked: only "pdfimages -list" ran
+            self.assertIn("-list", only_list.call_args.args[0])
         with mock.patch.object(read, "_run", side_effect=RuntimeError()):
             self.assertIsNone(read.pdf_image("r.pdf"))
 

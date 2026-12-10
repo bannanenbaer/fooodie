@@ -162,11 +162,22 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
     views._LARGE.add("someone-else")
     try:
         assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status != 503
-        assert not views._LARGE - {"someone-else"}           # the slot is given back after reading
+        assert not views._LARGE - {"someone-else"}           # the slot is given back after the request
         views._LARGE.update({"b", "c"})
         assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status == 503
     finally:
         views._LARGE.clear()
+    # the slot is held until the core is done with the parsed upload, not only while the body is read
+    fooodie, seen = hass.data[DOMAIN], []
+    real_api = fooodie.async_api
+
+    async def api_sees_slot(*a):
+        seen.append(hass_admin_user.id in views._LARGE)
+        return await real_api(*a)
+
+    with patch.object(fooodie, "async_api", new=api_sees_slot):
+        await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})
+    assert seen == [True] and not views._LARGE
 
     async def stalled(*_a):                                 # a real coroutine function: patch.object would make
         await asyncio.sleep(1)                                # an AsyncMock that returns the lambda's coroutine unawaited
@@ -177,3 +188,33 @@ async def test_large_uploads_one_per_user(hass: HomeAssistant, setup_fooodie: Mo
     assert not views._LARGE
     r = await c.post("/api/fooodie/import", data=b"x" * 10, headers={"Content-Length": str(80 * 1024 * 1024)})
     assert r.status == 413
+
+
+async def test_large_upload_slot_outlives_a_cancelled_request(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                             hass_admin_user) -> None:
+    """The client goes away while the core still works on its upload: the slot stays taken until that work ends."""
+    from homeassistant.components.http import KEY_HASS, KEY_HASS_USER
+
+    from custom_components.fooodie import views
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def working(*_a):
+        started.set()
+        await release.wait()
+        return views._error("done", 200)
+
+    class Request(dict):
+        content_length = 8 * 1024 * 1024
+        app = {KEY_HASS: hass}
+
+    request = Request({KEY_HASS_USER: hass_admin_user})
+    with patch.object(views.FooodieApiView, "_answer", new=working):
+        call = asyncio.ensure_future(views.FooodieApiView()._go(request, "POST", "import"))
+        await started.wait()
+        call.cancel()                                       # the request handler is cancelled (client disconnected)
+        await asyncio.gather(call, return_exceptions=True)
+        assert hass_admin_user.id in views._LARGE           # the work goes on, so does the slot
+        release.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert not views._LARGE

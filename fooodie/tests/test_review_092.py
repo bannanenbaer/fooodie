@@ -135,6 +135,17 @@ class LongSteps(unittest.TestCase):
                  {"@type": "HowToSection", "name": "FAQs", "itemListElement": [{"@type": "HowToStep", "text": "Vielleicht."}]}]
         self.assertEqual(recipe_import._steps(steps), ["Butter bräunen.", "Scheiben schneiden und backen."])
 
+    def test_faq_headings_in_other_languages_and_with_a_topic(self):
+        import recipe_import
+        for name in ("Questions fréquentes", "Preguntas frecuentes sobre la receta", "Veelgestelde vragen over het recept",
+                     "Domande frequenti sulla ricetta", "Häufig gestellte Fragen zum Rezept", "FAQ: Lagerung",
+                     "Frequently asked questions about this recipe"):
+            with self.subTest(name):
+                self.assertTrue(recipe_import._faq(name))
+        for name in ("Für den Teig", "Fragen", "Für die Füllung", "Questionable sauce", "Fazit"):
+            with self.subTest(name):
+                self.assertFalse(recipe_import._faq(name))
+
     def test_tiny_last_part_goes_to_the_part_before(self):
         a = "Das Fleisch " + "sehr " * 58 + "langsam anbraten."           # about 310 characters
         self.assertEqual(ingredients.split_long(a + " Heiß servieren."), [a + " Heiß servieren."])

@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any
 
+import allergens
 import db as db
 import ingredients
 from i18n import _
@@ -410,6 +411,11 @@ def _stem(t):
     return t[:max(4, len(t) - 2)] if len(t) > 4 else t
 
 
+def _matcher(value):
+    """A common allergen (any language) -> its allergens.Group with all its ingredient words; free text -> its stem."""
+    return allergens.group(value) or _stem(value)
+
+
 def enter(who, kind, value):
     _tables()
     if kind not in KINDS:
@@ -487,14 +493,18 @@ def owned(who):
     res = []
     for r in rows:
         try:
-            res.append({"id": r["id"], "kind": r["kind"], "value": _decrypt(c, who, r["kind"], r["value"])})
+            e = {"id": r["id"], "kind": r["kind"], "value": _decrypt(c, who, r["kind"], r["value"])}
         except ValueError:             # key gone/broken or entry changed: not shown
             continue
+        g = allergens.group(e["value"])
+        if g:
+            e["match"] = g.spec()        # the card highlights with the same words as the plan
+        res.append(e)
     return res
 
 
 def planning_entries():
-    """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
+    """Internal, for planning: [(who, kind, stem or allergens.Group)] – never leaves the server."""
     _tables()
     if not db.one("SELECT 1 FROM preferences LIMIT 1"):
         return []                      # nothing entered: plan without touching any key
@@ -502,7 +512,7 @@ def planning_entries():
     res, unreadable = [], 0
     for r in rows:
         try:
-            res.append((r["who"], r["kind"], _stem(_decrypt(c, r["who"], r["kind"], r["value"]))))
+            res.append((r["who"], r["kind"], _matcher(_decrypt(c, r["who"], r["kind"], r["value"]))))
         except ValueError:             # key gone/broken, entry changed, or a test version's GCM-SIV entry where it cannot be read
             unreadable += 1
     if unreadable:
@@ -521,11 +531,15 @@ def _recipe_texts(recipe):
 
 
 def hits(recipe, entries=None):
-    """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
+    """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
+
+    Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
+    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”)."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
+    lines = recipe.get("ingredients") or []
     texts = _recipe_texts(recipe)
-    for who, kind, stem in (entries if entries is not None else planning_entries()):
-        if any(stem in t for t in texts):
+    for who, kind, m in (entries if entries is not None else planning_entries()):
+        if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
     return res
 

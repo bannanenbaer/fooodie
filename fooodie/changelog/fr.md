@@ -2,8 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
-## [Unreleased]
+## 0.9.2.9 – remarques des revues corrigées
 - **Intégration (HACS) :** l'intégration a maintenant son propre dépôt, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – le marketplace de Home Assistant n'accepte pas de dépôt qui contient aussi une app. Elle y est publiée automatiquement à chaque version, avec le même numéro et le `fooodie.zip` signé. Installée auparavant par HACS depuis `bannanenbaer/fooodie` ? Dans HACS, retire ce dépôt personnalisé (tes données dans `/config/fooodie` restent), ajoute `bannanenbaer/fooodie-integration` et télécharge Fooodie à nouveau. Rien ne change pour l'app.
+- Allergies : les allergies courantes suivent maintenant les 14 allergènes du règlement européen sur l'information des consommateurs (plus les listes des États-Unis et du Canada) et reconnaissent leurs ingrédients typiques dans les six langues – « crustacés et mollusques » trouve aussi crevettes et moules, « lait » aussi beurre et fromage, « gluten » aussi épeautre et couscous, mots composés compris. En cas de doute, Fooodie avertit. Nouveaux choix : lupin et sulfites. Une note dit clairement que Fooodie peut manquer des allergènes et n'assume aucune responsabilité ; une vérification hebdomadaire signale tout changement des listes officielles.
+- Liste de courses (intégration Einkaufsliste) : en renommant une entrée, le nouveau nom est ajouté d'abord ; si cela échoue, l'ancienne entrée reste au lieu de disparaître. Les entrées avec un trait d'union comme « Coca-Cola » sont de nouveau cochées.
+- Imprimante : l'imprimante choisie est conservée après un redémarrage de l'app. Une adresse en `ipps://` est maintenant refusée avec un message clair au lieu d'imprimer sans chiffrement – utilise `ipp://` ou seulement l'adresse.
+- Import : les sections questions-réponses sont aussi ignorées dans les recettes en français, espagnol, italien et néerlandais, et avec des titres comme « FAQ sur la recette ».
+- Carte du tableau de bord : l'accueil qui demande tes allergies apparaît aussi si tu n'as indiqué que ce que tu n'aimes pas, et ne cache jamais le vote par balayage, le mode cuisine ou une autre fenêtre ouverte. Si un `rest_command` a perdu l'en-tête de la clé (p. ex. après retour à un ancien YAML), la carte réessaie avec la clé comme avant au lieu d'afficher une erreur.
+- Sécurité : une clé d'appareil inutilisée pendant 90 jours est refusée par tous les chemins, pas seulement par la carte. Un appareil qui se confirme de nouveau garde son ancienne clé jusqu'à ce que la nouvelle soit enregistrée.
+- Intégration Home Assistant : un seul gros envoi à la fois par personne, jusqu'à ce qu'il soit entièrement traité.
+- Pour les développeurs : les fichiers de la version sont joints avant les SBOM des images, la vérification de l'image s'arrête en cas d'erreur du registre au lieu de deviner, une signature manuelle doit partir de l'étiquette de la version ; CONTRIBUTING et SECURITY précisés.
 
 ## 0.9.2.9 – chiffrement renforcé
 - Les allergies et préférences sont désormais chiffrées avec AES-256-GCM, que tout système sait lire, et liées à la personne à qui elles appartiennent. Les entrées existantes sont converties une seule fois, à leur première utilisation ; l’ancienne clé est conservée sous `preferences.key.old`.

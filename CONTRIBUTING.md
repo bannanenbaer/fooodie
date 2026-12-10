@@ -53,11 +53,30 @@ maintainer agrees with the change.
 - **Selection:** a new dependency must be necessary, actively maintained, widely used and under a license compatible with the
   AGPL. Prefer the Python standard library.
 - **Obtaining:** Python packages come from PyPI and are pinned with hashes in [`fooodie/requirements.txt`](fooodie/requirements.txt) (app),
-  [`tools/requirements-ci.txt`](tools/requirements-ci.txt) (checks) and [`fuzz/requirements.txt`](fuzz/requirements.txt), generated with
-  `uv pip compile --universal --python-version 3.12 --generate-hashes`. The base image is pinned by digest in
-  [`fooodie/Dockerfile`](fooodie/Dockerfile), GitHub Actions by commit hash.
-- **Tracking:** Dependabot proposes updates weekly and reports known vulnerabilities; OpenSSF Scorecard checks the pinning
-  and known vulnerabilities; GitHub's dependency graph lists everything in use.
+  [`tools/requirements-ci.txt`](tools/requirements-ci.txt) (checks), [`fuzz/requirements.txt`](fuzz/requirements.txt) and
+  [`tools/requirements-integration.txt`](tools/requirements-integration.txt) (integration tests). Regenerate them with
+  [uv](https://docs.astral.sh/uv/) after changing a version:
+  ```
+  uv pip compile --universal --python-version 3.12 --generate-hashes tools/requirements-ci.in -o tools/requirements-ci.txt
+  uv pip compile --python-version 3.14.2 --python-platform x86_64-manylinux_2_28 --generate-hashes \
+    --override tools/requirements-integration-overrides.txt tools/requirements-integration.in -o tools/requirements-integration.txt
+  printf 'cryptography==50.0.2\npillow==13.0.0\nplaywright==1.65.3\n' | uv pip compile --universal --python-version 3.12 \
+    --generate-hashes --no-header --no-annotate - -o fooodie/requirements.txt
+  printf 'atheris==3.1.0\ncryptography==50.0.2\npillow==13.0.0\n' | uv pip compile --universal --python-version 3.12 \
+    --generate-hashes --no-header --no-annotate - -o fuzz/requirements.txt
+  ```
+  The two app and fuzz commands list their direct dependencies inline; use the versions you want. Playwright must match
+  the base image. The base image is pinned by digest in [`fooodie/Dockerfile`](fooodie/Dockerfile), GitHub Actions by
+  commit hash.
+- **Tracking:** Dependabot proposes updates weekly (Python packages, the base image and GitHub Actions) and reports known
+  vulnerabilities of the Python packages; OpenSSF Scorecard checks the pinning and known vulnerabilities.
+  Dependabot does **not** raise security alerts for actions pinned by commit hash: check the
+  [GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Aactions) for the actions in
+  `.github/workflows/` and merge the weekly Dependabot update for actions promptly.
+  GitHub's dependency graph covers only the Python packages and the GitHub Actions. It does not list the base image
+  (`mcr.microsoft.com/playwright/python`, by digest in `fooodie/Dockerfile`) or the Ubuntu packages installed there
+  (`tesseract-ocr`, `tesseract-ocr-eng`, `tesseract-ocr-deu`, `poppler-utils` and their libraries); track these through
+  the base image updates and the `UBUNTU_SNAPSHOT` date ([docs/reproducible-build.md](docs/reproducible-build.md)).
 
 ## License
 
