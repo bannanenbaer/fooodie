@@ -9,7 +9,8 @@
 
 Sources: EU Regulation (EU) No 1169/2011 Annex II (the newest consolidated version on EUR-Lex, in DE/EN/FR/ES/IT/NL),
 the FDA list of major food allergens and Health Canada's priority food allergens.
-Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched.
+Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched
+(also: an answer that is not the expected page at all, e.g. a robot check).
 Run weekly by .github/workflows/allergens.yml – never in the normal checks, so they do not depend on outside sites.
 """
 import argparse
@@ -60,8 +61,10 @@ def text(page):
 def eu_version(page):
     """The newest consolidated version, e.g. "02011R1169-20250401"."""
     found = sorted(set(re.findall(r"02011R1169-\d{8}", page)))
-    if not found:
+    if not found and "1169/2011" in page:      # the regulation's page, but its version links look different now
         raise Layout("EUR-Lex: no consolidated version of Regulation 1169/2011 listed")
+    if not found:      # a cookie/robot or error page instead of the regulation's page: a retrieval problem, no change
+        raise Unreachable("EUR-Lex: the answer is not the page of Regulation 1169/2011")
     return found[-1]
 
 

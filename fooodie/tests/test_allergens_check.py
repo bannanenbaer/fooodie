@@ -81,8 +81,10 @@ def snapshot(**changes):
 class Parsing(unittest.TestCase):
     def test_eu_version_is_the_newest(self):
         self.assertEqual(ac.eu_version(VERSIONS), "02011R1169-20250401")
-        with self.assertRaises(ac.Layout):
-            ac.eu_version("<p>no versions</p>")
+        with self.assertRaises(ac.Unreachable):       # not the regulation's page (robot check): NOT REACHABLE, exit 2
+            ac.eu_version("<p>Please verify you are human</p>")
+        with self.assertRaises(ac.Layout):            # the regulation's page without version links: CHANGED, exit 1
+            ac.eu_version("<h1>Regulation (EU) No 1169/2011</h1><p>no versions</p>")
 
     def test_annex_ii_entries_without_markers_and_footnotes(self):
         self.assertEqual(ac.annex_ii(eu_page(), "en"), ENTRIES)
