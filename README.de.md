@@ -294,7 +294,7 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   einmal öffnen: Das Protokoll muss dann „GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0“ melden (jedes N, auch 0)
   und keine „wait“-Zeile.
   Wird die Datenbank ohne ihren Schlüssel (`preferences.key2`) zurückgespielt, wird nichts Neues gespeichert, bis der
-  passende Schlüssel zurück ist oder diese Einträge gelöscht sind (das Protokoll meldet es) – ein neuer Schlüssel würde
+  passende Schlüssel zurück ist oder diese Einträge in der Seitenleiste entfernt sind, wo sie als „nicht lesbar“ erscheinen (das Protokoll meldet es) – ein neuer Schlüssel würde
   eine der beiden Gruppen unlesbar machen.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.

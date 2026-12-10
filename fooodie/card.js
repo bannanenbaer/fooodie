@@ -374,6 +374,7 @@ const FOOODIE_DE = {
 "{0} {1} selected – tap “Import”": "{0} {1} gewählt – „Importieren“ tippen",
 "{0} · created {1} · last used {2}": "{0} · angelegt {1} · zuletzt benutzt {2}",
 "– nothing entered –": "– nichts eingetragen –",
+"not readable – please remove and enter again": "nicht lesbar – bitte entfernen und neu eintragen",
 "– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day.": "– mit „KI: Gericht vorschlagen“ sucht die KI etwas für genau diesen Tag. Mit „Zur Abstimmung“ bekommen alle eine Nachricht aufs Handy und stimmen per Wischen ab (rechts 👍, links 👎, hoch ⭐). Ein Gericht verschiebst du am PC durch Ziehen auf einen anderen Tag, sonst im Tag über „📅 Auf anderen Tag verschieben“.",
 "“AI plan” fills free days (no meat or the same side dish twice in a row). Tap a day to suggest something yourself ": "„KI-Plan“ füllt freie Tage (kein Fleisch oder dieselbe Beilage zweimal hintereinander). Einen Tag antippen, um selbst etwas vorzuschlagen ",
 "“{0}” deleted": "„{0}“ gelöscht",
@@ -3289,8 +3290,18 @@ class AppleFooodieCard extends HTMLElement {
 
   async _myPreferences(fresh) {
     if (!this._c.direct) { this._vl = []; return []; }                // only in the sidebar – there it is certain who you are
-    if (!this._vl || fresh) { try { this._vl = (await this._api("preferences")).owned; } catch (e) { this._vl = []; } }
+    if (!this._vl || fresh) { try { this._prefs(await this._api("preferences")); } catch (e) { this._vl = []; this._vu = []; } }
     return this._vl;
+  }
+  _prefs(r) { this._vl = r.owned; this._vu = r.unreadable || []; }      // unreadable: only id and kind (key lost)
+  _unreadableLines(kind, again) {
+    return (this._vu || []).filter((e) => e.kind === kind).map((e) => {
+      const z = this._el("div", "line");
+      z.append(this._el("div", "v-name small", T("not readable – please remove and enter again")), this._button(T("Remove"), async () => {
+        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); again(r.owned); }
+      }, "button small"));
+      return z;
+    });
   }
   _myHits(ingredient) {
     const norm = (t) => (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "");
@@ -3561,11 +3572,12 @@ AppleFooodieCard.prototype._f_preferences = async function () {
       for (const e of there) {
         const z = this._el("div", "line");
         z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-          const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._vl = r.owned; render_view(r.owned); }
+          const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); render_view(r.owned); }
         }, "button small"));
         items.append(z);
       }
-      if (!there.length) items.append(this._el("div", "small", T("– nothing entered –")));
+      const lost = this._unreadableLines(kind, render_view); items.append(...lost);
+      if (!there.length && !lost.length) items.append(this._el("div", "small", T("– nothing entered –")));
     }
   };
   render_view(await this._myPreferences(true));
@@ -3575,7 +3587,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   const choice = this._segment([["allergy", T("Allergy")], ["dislike", T("I don't like")]], kind, (w) => { kind = w; });
   const extra = this._button(T("Add"), async () => {
     const r = await this._run(() => this._api("preferences", { kind, value: value.value.trim() }), false);
-    if (r) { value.value = ""; this._vl = r.owned; render_view(r.owned); this._ts = 0; this._dataState = null; this._load(); }
+    if (r) { value.value = ""; this._prefs(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load(); }
   }, "button blue");
   value.addEventListener("keydown", (e) => { if (e.key === "Enter") extra.click(); });
   fresh.append(value, choice, extra);
@@ -3624,16 +3636,17 @@ AppleFooodieCard.prototype._f_welcome = async function () {
     for (const e of al) {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name", e.value), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._vl = r.owned; show(r.owned); }
+        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); show(r.owned); }
       }, "button small"));
       mine.append(z);
     }
-    if (!al.length) mine.append(this._el("div", "small", T("– nothing entered –")));
+    const lost = this._unreadableLines("allergy", show); mine.append(...lost);
+    if (!al.length && !lost.length) mine.append(this._el("div", "small", T("– nothing entered –")));
   };
   const add = async (value) => {
     if (!value) return;
     const r = await this._run(() => this._api("preferences", { kind: "allergy", value }), false);
-    if (r) { this._vl = r.owned; show(r.owned); this._ts = 0; this._dataState = null; }
+    if (r) { this._prefs(r); show(r.owned); this._ts = 0; this._dataState = null; }
   };
   f.append(this._el("h4", null, T("Common allergies – tap to add:")));
   const chips = this._el("div", "row");

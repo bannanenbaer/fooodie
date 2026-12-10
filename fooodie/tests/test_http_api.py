@@ -762,6 +762,7 @@ class Recipes(Base):
         self.assertEqual(self.call("/api/preferences")[0], 400)
         code, v = self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Nüsse"})
         self.assertEqual(code, 200)
+        self.assertEqual(v["unreadable"], [])                                # ids of entries that cannot be read
         pid = v["owned"][0]["id"]
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
         with mock.patch("preferences.enter", side_effect=OSError("old key not readable right now")):

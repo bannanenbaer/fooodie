@@ -746,7 +746,10 @@ class Encryption(unittest.TestCase):
             self.assertEqual(preferences.owned(S), [])                       # not readable without it
         self.assertIn("preferences.key2 is missing, but 1 entries need it", told(said))
         self.assertFalse(os.path.exists(preferences.KEY))                    # no new key that would split them
-        preferences.delete(S, db.one("SELECT id FROM preferences")["id"])     # deleting still works …
+        lost = preferences.unreadable(S)                                     # shown without text, to be removed
+        self.assertEqual(lost, [{"id": db.one("SELECT id FROM preferences")["id"], "kind": "allergy"}])
+        self.assertEqual(preferences.unreadable(W), [])
+        preferences.delete(S, lost[0]["id"])                                  # deleting still works …
         preferences.enter(W, "allergy", "Sellerie")                          # … and then a new key is made
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 

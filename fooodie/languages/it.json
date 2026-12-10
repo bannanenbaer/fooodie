@@ -1118,6 +1118,7 @@
 "– none –": "– nessuno –",
 "– not used –": "– non usato –",
 "– nothing entered –": "– niente inserito –",
+"not readable – please remove and enter again": "non leggibile – rimuovilo e inseriscilo di nuovo",
 "– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day.": "– con «IA: proponi un piatto» l'IA cerca qualcosa proprio per quel giorno. Con «Metti ai voti» tutti ricevono una notifica sul telefono e votano scorrendo (destra 👍, sinistra 👎, su ⭐). Su un PC sposti un piatto trascinandolo su un altro giorno, altrimenti usa «📅 Sposta a un altro giorno» dentro il giorno.",
 "“%s” appears twice.": "«%s» compare due volte.",
 "“%s” may not vote or plan (view only).": "«%s» non può votare né pianificare (solo guardare).",

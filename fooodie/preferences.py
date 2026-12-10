@@ -51,7 +51,8 @@ def _key():
         need = db.one("SELECT COUNT(*) AS n FROM preferences WHERE value LIKE 'v2_:%'")["n"]
         if need:                       # a database without its key (e.g. restored alone): a new key would split them
             raise OSError("preferences.key2 is missing, but %d entries need it – put back the key that belongs to this "
-                          "database, or delete those entries; until then nothing new is saved" % need)
+                          "database, or remove those entries (shown as not readable in the sidebar); until then nothing "
+                          "new is saved" % need)
         _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
         _make_folders(os.path.dirname(KEY) or ".", _made)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
@@ -575,6 +576,15 @@ def owned(who):
     _tables()
     c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
     return _entries(c, rows, who)
+
+
+def unreadable(who):
+    """[{id, kind}] of this person's entries that cannot be read here (missing or other key, changed): shown without
+    their text, so the owner can remove them and enter them again – the only way out when the key is lost."""
+    _tables()
+    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    shown = {e["id"] for e in _entries(c, rows, who)}
+    return [{"id": r["id"], "kind": r["kind"]} for r in rows if r["id"] not in shown]
 
 
 def _entries(c, rows, who):
