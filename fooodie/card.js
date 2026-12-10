@@ -671,7 +671,8 @@ class AppleFooodieCard extends HTMLElement {
     if (typeof window.fooodieDesign === "function") window.fooodieDesign(s.design || "ha");
     if (fresh && !this._levelOpen()) this._render();
   }
-  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length); }
+  // a window is open – or the cooking mode is still loading its recipe and will open one (welcome/news must wait)
+  _levelOpen() { const e = this.shadowRoot && this.shadowRoot.querySelector(".level"); return !!(e && e.children.length) || !!this._cookStarting || this._cookLoading > 0; }
 
   _days() {
     if (this._c.size === "compact") return 2;
@@ -744,12 +745,12 @@ class AppleFooodieCard extends HTMLElement {
     if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
         && !content.key_gone) {
       this._keyHeader(service, false);
-      return this._api(path, data, true);
+      return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
     }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
     // One confirmation at a time – several requests of one load must not create several keys.
-    if (content && typeof content === "object" && content.key_gone && !again && !/^device(?:[?/]|$)/.test(path)) {
+    if (content && typeof content === "object" && content.key_gone && again !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
         try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
         this._deviceRuns = false;
@@ -1638,10 +1639,8 @@ class AppleFooodieCard extends HTMLElement {
     if (!act) d.append(...this._menu(t));
     // phone (expanded): cooking mode directly – like in the right column on the tablet
     const winner = t.suggestions.find((v) => v.id === t.winner);
-    if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), async () => {
-      const rz = this._rcache[winner.recipe_id] || await this._run(() => this._api(`recipe/${winner.recipe_id}`), false);
-      if (rz && (rz.steps || []).length) this._cooking_mode(rz, t.date); else if (rz) this._message(T("This recipe has no steps."));
-    }, "button wide blue"));
+    if (winner && !act && !embedded) d.append(this._button(T("👩‍🍳 Cooking mode"), () => this._cookFromPlan(winner.recipe_id, t.date),
+      "button wide blue"));
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
     if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
     if (this._admin && t.suggestions.length) {
@@ -2059,6 +2058,18 @@ class AppleFooodieCard extends HTMLElement {
     this._lock = null;
     if (this._awakeVideo) { this._awakeVideo.pause(); this._awakeVideo.remove(); this._awakeVideo = null; }
   }
+  // phone: the recipe is loaded first – the cooking mode already counts as opening (no welcome/news dialog in between)
+  async _cookFromPlan(id, date) {
+    this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
+    let rz;
+    try {
+      rz = this._rcache[id] || await this._run(() => this._api(`recipe/${id}`), false);
+    } finally {
+      this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
+    }
+    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date); else if (rz) this._message(T("This recipe has no steps."));
+  }
+
   async _cooking_mode(r0, date) {
     this._cookCleanup?.();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
@@ -2067,7 +2078,9 @@ class AppleFooodieCard extends HTMLElement {
     const under = [...e.children];
     if (!under.length) this._to();
     let r = r0;
+    this._cookStarting = run;
     try { r = await this._api(`recipe/${r0.id}`); this._rcache[r.id] = r; } catch (x) { /* take what is there */ }
+    if (this._cookStarting === run) this._cookStarting = 0;
     if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
