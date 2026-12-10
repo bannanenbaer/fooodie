@@ -98,25 +98,29 @@ def _file_lock():
         return
     try:
         fd = os.open(KEY + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
-    except OSError:                    # lock file not writable: no lock – only what never replaces a key
-        yield False
-        return
+    except OSError:                    # lock file not writable: no lock
+        fd = None
+    locked = False
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            locked = True
-        except OSError:                # ENOLCK and the like
-            locked = False
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                locked = True
+            except OSError:            # ENOLCK and the like
+                pass
         yield locked
     finally:
-        os.close(fd)                   # closing releases the lock
+        if fd is not None:
+            os.close(fd)               # closing releases the lock
 
 
 def _publish(tmp):
     """Give the complete temporary key its name unless another process did so already – check and publish as one step
     under the file lock, by hard link or (storage without hard links: FAT, some network shares) by rename. Without a
-    working lock only the hard link is used: it never replaces a key."""
+    working lock no process publishes at all: none could then replace a key another one already uses."""
     with _file_lock() as locked:
+        if not locked:
+            raise OSError("preferences key cannot be created safely here (no file locks)")
         if os.path.exists(KEY):        # another process was faster: use its key
             return
         try:
@@ -124,8 +128,6 @@ def _publish(tmp):
         except FileExistsError:
             pass
         except OSError as e:
-            if not locked:
-                raise OSError("preferences key cannot be created safely here (no hard links, no file locks)") from None
             if not _no_hard_links(e):
                 raise
             with contextlib.suppress(FileExistsError):
@@ -307,7 +309,15 @@ def _keep(target, locked):
             raise
         os.rename(KEY_OLD, target)
     else:
-        os.unlink(KEY_OLD)
+        _drop_old_key()
+
+
+def _drop_old_key():
+    """preferences.key goes once its kept name is surely on disk (folder synced) – else both stay (OSError) and it is
+    tried again on the next start."""
+    if _sync_dir(os.path.dirname(KEY_OLD) or ".") != SYNCED:
+        raise OSError("kept name of the old key not surely on disk")
+    os.unlink(KEY_OLD)
 
 
 def _move(ciphers, durable=True):
@@ -356,9 +366,9 @@ def _keep_old_key():
             if not os.path.lexists(target):
                 _keep(target, locked)
             elif pathlib.Path(target).read_bytes() == k:   # the very same key is kept there already: one copy is enough
-                if os.path.islink(target) or os.path.samefile(target, KEY_OLD):
-                    raise OSError("kept name is no copy of its own")      # it would point to nothing: both stay
-                os.unlink(KEY_OLD)
+                if os.path.islink(target):     # it would point to nothing: both stay
+                    raise OSError("kept name is a link")
+                _drop_old_key()        # a copy or a hard link of its own (e.g. left by an interrupted move)
             else:                      # taken by a different key: nothing is replaced or deleted
                 raise OSError("name taken")
     except OSError:                    # the entries are moved already; the old key is only read again next start

@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
-## 0.9.2.9 – opmerkingen uit de reviews opgelost
+## 0.9.2.9 – opmerkingen uit de reviews opgelost, sterkere versleuteling
 - **Integratie (HACS):** de integratie heeft nu een eigen repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – de Home Assistant-marketplace neemt geen repository op dat ook een app bevat. Ze wordt daar bij elke release automatisch gepubliceerd, met hetzelfde versienummer en de ondertekende `fooodie.zip`. Eerder via HACS uit `bannanenbaer/fooodie` geïnstalleerd? Verwijder in HACS die aangepaste repository (je gegevens in `/config/fooodie` blijven), voeg `bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw. Voor de app verandert er niets.
 - Allergieën: de veelvoorkomende allergieën volgen nu de 14 allergenen van de Europese verordening over voedselinformatie (plus de lijsten van de VS en Canada) en herkennen hun typische ingrediënten in alle zes talen – „schaal- en weekdieren” vindt ook garnalen en mosselen, „melk” ook boter en kaas, „gluten” ook spelt en couscous, samengestelde woorden inbegrepen. Bij twijfel waarschuwt Fooodie. Nieuwe keuzes: lupine en sulfieten. Een opmerking zegt duidelijk dat Fooodie allergenen kan missen en geen verantwoordelijkheid neemt; een wekelijkse controle meldt het als de officiële lijsten veranderen.
 - Boodschappenlijst (Einkaufsliste-integratie): bij het hernoemen van een item komt eerst de nieuwe naam erbij – lukt dat niet, dan blijft het oude item staan in plaats van te verdwijnen. Items met een koppelteken zoals „Coca-Cola” worden weer afgevinkt.
@@ -12,8 +12,6 @@
 - Beveiliging: een apparaatsleutel die 90 dagen niet is gebruikt, wordt via elke weg geweigerd, niet alleen door de kaart. Een apparaat dat zich opnieuw bevestigt, houdt zijn oude sleutel tot de nieuwe is opgeslagen.
 - Home Assistant-integratie: één grote upload tegelijk per persoon, tot die volledig verwerkt is.
 - Voor ontwikkelaars: releasebestanden worden vóór de SBOM's van de images toegevoegd, de imagecontrole stopt bij registerfouten in plaats van te gokken, een handmatige ondertekening moet vanaf de release-tag starten; CONTRIBUTING en SECURITY verduidelijkt.
-
-## 0.9.2.9 – sterkere versleuteling
 - Allergieën en voorkeuren worden nu versleuteld met AES-256-GCM, dat elk systeem kan lezen, en gebonden aan de persoon van wie ze zijn. Bestaande items worden één keer omgezet, bij het eerste gebruik; de oude sleutel blijft bewaard als `preferences.key.old`.
 - API- en apparaatsleutels worden nu opgeslagen als Argon2id-hashes (64 MiB, willekeurige salt per sleutel; PBKDF2 met 600 000 iteraties waar het systeem geen Argon2id biedt) in plaats van PBKDF2 met 200 000. Bestaande sleutels blijven werken en worden omgezet zodra een gebruik dat toelaat. Eén uitzondering: sleutels moeten opnieuw worden aangemaakt als het pepperbestand zo beschadigd was dat het korter is dan 32 bytes (het wordt vervangen en bewaard als `key_pepper.short`). Kan de app het beschadigde pepperbestand niet vervangen, dan staat dat in het logboek: herstel dan eerst die opslag (`/data` in de app, in de integratie de map `fooodie` in de configuratiemap van Home Assistant, meestal `/config/fooodie`) en start opnieuw voordat je sleutels opnieuw aanmaakt.
 

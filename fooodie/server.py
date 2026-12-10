@@ -295,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
         k = None
         if raw:          # looked up once, before anything is read (F2, F6, F15)
             try:
-                k = _in_use(keys.lookup(raw, ip), raw)
+                k = keys.lookup(raw, ip)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if not k:
@@ -304,6 +304,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("This API key may only fill the shopping list and scan barcodes.")}, 403)
             if method == "POST" and k["permission"] not in ("full", "person", "shopping"):
                 return self._json({"error": _('This API key may only read.')}, 403)
+            k = _in_use(k, raw)        # only a request it may make counts as its use (or ends an expired device key)
+            if not k:
+                return self._json({"error": _('Invalid API key.')}, 401)
         local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
         if method == "POST":
             # check first, then read (F24): from the home network without a key do not even accept it; large bodies only for uploads

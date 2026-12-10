@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.9 – remarques des revues corrigées
+## 0.9.2.9 – remarques des revues corrigées, chiffrement renforcé
 - **Intégration (HACS) :** l'intégration a maintenant son propre dépôt, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – le marketplace de Home Assistant n'accepte pas de dépôt qui contient aussi une app. Elle y est publiée automatiquement à chaque version, avec le même numéro et le `fooodie.zip` signé. Installée auparavant par HACS depuis `bannanenbaer/fooodie` ? Dans HACS, retire ce dépôt personnalisé (tes données dans `/config/fooodie` restent), ajoute `bannanenbaer/fooodie-integration` et télécharge Fooodie à nouveau. Rien ne change pour l'app.
 - Allergies : les allergies courantes suivent maintenant les 14 allergènes du règlement européen sur l'information des consommateurs (plus les listes des États-Unis et du Canada) et reconnaissent leurs ingrédients typiques dans les six langues – « crustacés et mollusques » trouve aussi crevettes et moules, « lait » aussi beurre et fromage, « gluten » aussi épeautre et couscous, mots composés compris. En cas de doute, Fooodie avertit. Nouveaux choix : lupin et sulfites. Une note dit clairement que Fooodie peut manquer des allergènes et n'assume aucune responsabilité ; une vérification hebdomadaire signale tout changement des listes officielles.
 - Liste de courses (intégration Einkaufsliste) : en renommant une entrée, le nouveau nom est ajouté d'abord ; si cela échoue, l'ancienne entrée reste au lieu de disparaître. Les entrées avec un trait d'union comme « Coca-Cola » sont de nouveau cochées.
@@ -12,8 +12,6 @@
 - Sécurité : une clé d'appareil inutilisée pendant 90 jours est refusée par tous les chemins, pas seulement par la carte. Un appareil qui se confirme de nouveau garde son ancienne clé jusqu'à ce que la nouvelle soit enregistrée.
 - Intégration Home Assistant : un seul gros envoi à la fois par personne, jusqu'à ce qu'il soit entièrement traité.
 - Pour les développeurs : les fichiers de la version sont joints avant les SBOM des images, la vérification de l'image s'arrête en cas d'erreur du registre au lieu de deviner, une signature manuelle doit partir de l'étiquette de la version ; CONTRIBUTING et SECURITY précisés.
-
-## 0.9.2.9 – chiffrement renforcé
 - Les allergies et préférences sont désormais chiffrées avec AES-256-GCM, que tout système sait lire, et liées à la personne à qui elles appartiennent. Les entrées existantes sont converties une seule fois, à leur première utilisation ; l’ancienne clé est conservée sous `preferences.key.old`.
 - Les clés API et d’appareil sont désormais stockées sous forme de hachages Argon2id (64 Mio, sel aléatoire par clé ; PBKDF2 avec 600 000 itérations là où le système n’offre pas Argon2id) au lieu de PBKDF2 avec 200 000. Les clés existantes continuent de fonctionner et sont converties dès qu’une utilisation le permet. Une exception : les clés doivent être recréées si le fichier de poivre était endommagé au point de faire moins de 32 octets (il est remplacé et conservé sous `key_pepper.short`). Si l’app ne peut pas remplacer le fichier de poivre endommagé, elle l’indique dans le journal : réparez alors ce stockage (`/data` dans l’app, dans l’intégration le dossier `fooodie` du répertoire de configuration de Home Assistant, en général `/config/fooodie`) et redémarrez avant de recréer les clés.
 

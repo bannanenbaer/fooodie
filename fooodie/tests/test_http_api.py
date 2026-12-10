@@ -1064,6 +1064,12 @@ class Triage092(Base):
         self.assertEqual(s, 403)
         self.assertIn("home_network_write", r["error"])
 
+    def test_a_forbidden_request_is_no_use_of_the_key(self):
+        k = new_key("", "read")
+        db.run("UPDATE api_keys SET last_used=1.0")
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
+
     def test_f2_read_key_is_refused_before_the_body(self):
         k = new_key("", "read")
         h = {"X-Api-Key": k, "Content-Length": str(150 * 1024 * 1024)}

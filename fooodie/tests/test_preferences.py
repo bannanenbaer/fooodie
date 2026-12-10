@@ -423,43 +423,29 @@ class Encryption(unittest.TestCase):
         self.assertFalse(db.one("SELECT value FROM preferences WHERE who=?", S)["value"].startswith("v2"))
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
 
-    def test_a_lock_file_that_cannot_be_opened_still_allows_a_hard_link(self):
-        class Fcntl:
-            LOCK_EX = 2
-        real = os.open
-
-        def no_lock_file(path, *a, **kw):
-            if str(path).endswith(".lock"):
-                raise PermissionError("stale lock file of another user")
-            return real(path, *a, **kw)
-        with mock.patch.object(preferences, "fcntl", Fcntl), mock.patch.object(preferences.os, "open", no_lock_file), \
-                mock.patch.object(preferences, "_sync_dir"):
-            self.assertEqual(len(preferences._key()), 32)                   # published by hard link
-            os.unlink(preferences.KEY)
-            with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
-                    mock.patch.object(preferences.os, "rename") as rename, \
-                    self.assertRaisesRegex(OSError, "cannot be created safely"):
-                preferences._key()
-        rename.assert_not_called()                                          # no rename without a lock
-
-    def test_without_working_file_locks_only_a_hard_link_publishes(self):
+    def test_without_working_file_locks_no_key_is_published(self):
         class Fcntl:
             LOCK_EX = 2
 
             @staticmethod
             def flock(fd, op):
                 raise OSError(37, "No locks available")                     # NFS without a lock manager
-        with mock.patch.object(preferences, "fcntl", Fcntl), mock.patch.object(preferences, "_sync_dir"):
-            self.assertEqual(len(preferences._key()), 32)                   # hard link: fine
-        os.unlink(preferences.KEY)
-        with mock.patch.object(preferences, "fcntl", Fcntl), \
-                mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
-                mock.patch.object(preferences.os, "rename") as rename, \
-                self.assertRaisesRegex(OSError, "cannot be created safely"):
-            preferences._key()
-        rename.assert_not_called()                                          # never replacing a key without a lock
-        self.assertFalse(os.path.exists(preferences.KEY))
-        self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
+        real = os.open
+
+        def no_lock_file(path, *a, **kw):
+            if str(path).endswith(".lock"):
+                raise PermissionError("stale lock file of another user")
+            return real(path, *a, **kw)
+        for case, patch in (("flock fails", contextlib.nullcontext()),
+                            ("lock file not writable", mock.patch.object(preferences.os, "open", no_lock_file))):
+            with self.subTest(case), mock.patch.object(preferences, "fcntl", Fcntl), patch, \
+                    mock.patch.object(preferences.os, "link") as link, mock.patch.object(preferences.os, "rename") as rename, \
+                    self.assertRaisesRegex(OSError, "cannot be created safely"):
+                preferences._key()
+            link.assert_not_called()                                        # no process publishes without a lock
+            rename.assert_not_called()
+            self.assertFalse(os.path.exists(preferences.KEY))
+            self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
 
     def test_sync_dir(self):
         import errno
@@ -841,26 +827,28 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
         self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
 
-    def test_a_kept_name_that_is_no_copy_of_its_own_keeps_the_old_key(self):
-        for case in ("hard link", "symlink"):
-            with self.subTest(case):
-                for n in (preferences.KEY_OLD, preferences.KEY_OLD + ".old", preferences.KEY):
-                    with contextlib.suppress(FileNotFoundError):
-                        os.unlink(n)
-                db.run("DELETE FROM preferences")
-                preferences._state.update(moved=False, durable=None)
-                self.old_entry(S, "allergy", "Haselnüsse")
-                kept = preferences.KEY_OLD + ".old"
-                if case == "hard link":
-                    os.link(preferences.KEY_OLD, kept)                        # the same file under both names
-                    patch = contextlib.nullcontext()
-                else:
-                    shutil.copyfile(preferences.KEY_OLD, kept)
-                    patch = mock.patch.object(preferences.os.path, "islink", lambda p, kept=kept: p == kept)
-                with patch, mock.patch("builtins.print") as said:
-                    self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
-                self.assertIn("could not be renamed", said.call_args[0][0])
-                self.assertTrue(os.path.exists(preferences.KEY_OLD))         # the only real copy stays
+    def test_a_kept_name_that_is_a_link_keeps_the_old_key(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        kept = preferences.KEY_OLD + ".old"
+        shutil.copyfile(preferences.KEY_OLD, kept)
+        with mock.patch.object(preferences.os.path, "islink", lambda p: p == kept), mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # the only real copy stays
+
+    def test_an_interrupted_move_is_finished_later(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        kept = preferences.KEY_OLD + ".old"
+        os.link(preferences.KEY_OLD, kept)                                    # linked, but not yet removed
+        synced = [preferences.SYNCED, preferences.FAILED]                    # the new key: yes; the kept name: not yet
+        with mock.patch.object(preferences, "_sync_dir", side_effect=synced), mock.patch("builtins.print") as said:
+            preferences.owned(S)
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # not before the kept name is on disk
+        preferences._state.update(moved=False, durable=None)
+        preferences.owned(S)                                                  # synced now: finished
+        self.assertFalse(os.path.exists(preferences.KEY_OLD))
+        self.assertTrue(os.path.exists(kept))
 
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet

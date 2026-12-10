@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.9 – Hinweise aus den Reviews behoben
+## 0.9.2.9 – Hinweise aus den Reviews behoben, stärkere Verschlüsselung
 - **Integration (HACS):** Die Integration hat jetzt ein eigenes Repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – der Home-Assistant-Marketplace nimmt kein Repository, das auch eine App enthält. Sie wird dort mit jedem Release automatisch veröffentlicht, mit derselben Version und dem signierten `fooodie.zip`. Bisher über HACS aus `bannanenbaer/fooodie` installiert? In HACS dieses benutzerdefinierte Repository entfernen (deine Daten in `/config/fooodie` bleiben), `bannanenbaer/fooodie-integration` hinzufügen und Fooodie neu herunterladen. Für die App ändert sich nichts.
 - Allergien: Die häufigen Allergien folgen jetzt den 14 Allergenen der EU-Lebensmittelinformationsverordnung (dazu die Listen der USA und Kanadas) und erkennen ihre typischen Zutaten in allen sechs Sprachen – „Schalentiere“ findet auch Garnelen und Muscheln, „Milch“ auch Butter und Käse, „Gluten“ auch Dinkel und Couscous, zusammengesetzte Wörter wie „Haselnusskrokant“ eingeschlossen. Im Zweifel warnt Fooodie. Neue Auswahl: Lupinen und Sulfite. Ein Hinweis sagt klar, dass Fooodie Allergene übersehen kann und keine Verantwortung übernimmt; eine wöchentliche Prüfung meldet, wenn sich die amtlichen Listen ändern.
 - Einkaufsliste (Einkaufsliste-Integration): Beim Umbenennen eines Eintrags kommt zuerst der neue Name dazu – klappt das nicht, bleibt der alte Eintrag stehen, statt zu verschwinden. Einträge mit Bindestrich wie „Coca-Cola“ werden wieder abgehakt.
@@ -12,8 +12,6 @@
 - Sicherheit: Ein Geräteschlüssel, der 90 Tage nicht benutzt wurde, wird auf jedem Weg abgelehnt, nicht nur von der Karte. Ein Gerät, das sich neu bestätigt, behält seinen alten Schlüssel, bis der neue gespeichert ist.
 - Home-Assistant-Integration: pro Person ein großer Upload gleichzeitig, bis er fertig verarbeitet ist.
 - Für Entwickler: Release-Dateien werden vor den Image-SBOMs angehängt, die Image-Prüfung bricht bei Registry-Fehlern ab, statt zu raten, ein manueller Signierlauf muss vom Release-Tag aus starten; CONTRIBUTING und SECURITY präzisiert.
-
-## 0.9.2.9 – stärkere Verschlüsselung
 - Allergien und Vorlieben werden jetzt mit AES-256-GCM verschlüsselt, das jedes System lesen kann, und an die Person gebunden, der sie gehören. Bestehende Einträge werden einmal umgestellt, wenn sie zum ersten Mal gebraucht werden; der alte Schlüssel bleibt als `preferences.key.old` erhalten.
 - API- und Geräteschlüssel werden jetzt als Argon2id-Hashes (64 MiB, eigenes Salz pro Schlüssel; PBKDF2 mit 600 000 Durchläufen, wo das System kein Argon2id kann) statt PBKDF2 mit 200 000 gespeichert. Bestehende Schlüssel funktionieren weiter und werden umgestellt, sobald eine Nutzung das zulässt. Eine Ausnahme: Schlüssel müssen neu angelegt werden, wenn die Pepper-Datei so beschädigt war, dass sie kürzer als 32 Bytes ist (sie wird ersetzt und als `key_pepper.short` aufbewahrt). Kann die App die beschädigte Pepper-Datei nicht ersetzen, steht das im Protokoll: dann erst diesen Speicher reparieren (`/data` in der App, in der Integration der Ordner `fooodie` im Konfigurationsverzeichnis von Home Assistant, meist `/config/fooodie`) und neu starten, danach die Schlüssel neu anlegen.
 

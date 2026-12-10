@@ -364,12 +364,12 @@ class Pepper(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": self.path}), mock.patch("os.link", side_effect=race):
             self.assertEqual(keys._load_pepper(), winner)
 
-    def test_not_writable_lives_in_memory(self):
+    def test_not_writable_is_reported_and_tried_again(self):
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": self.path}), \
                 mock.patch("os.makedirs", side_effect=PermissionError("read-only")), redirect_stdout(out):
-            pepper = keys._load_pepper()
-        self.assertEqual(len(pepper), 32)
+            self.assertRaises(OSError, keys._load_pepper)              # no substitute that later keys would need
+        self.assertIsNone(keys._pepper)
         self.assertFalse(os.path.exists(self.path))
         self.assertIn("could not be stored", out.getvalue())
 

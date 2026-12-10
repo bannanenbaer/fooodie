@@ -124,9 +124,16 @@ class Keys(unittest.TestCase):
         self.assertFalse([n for n in os.listdir(self.dir) if n.endswith(".tmp")])
 
     def test_short_pepper_is_replaced_and_kept(self):
+        class Fcntl:                                                       # Linux: a real lock between processes
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                pass
         with open(self.path, "wb") as f:
             f.write(b"short")
-        with mock.patch("builtins.print") as said:
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys, "_sync_pepper_dir"), \
+                mock.patch("builtins.print") as said:
             p = keys._load_pepper()
         self.assertEqual(len(p), 32)
         self.assertIn("too short", said.call_args_list[0][0][0])
@@ -134,6 +141,15 @@ class Keys(unittest.TestCase):
         self.assertEqual(_read(self.path + ".short"), b"short")             # … the damaged one kept, not deleted
         keys._pepper = None
         self.assertEqual(keys._load_pepper(), p)                             # and stays after a restart
+
+    def test_short_pepper_on_windows_is_not_replaced(self):
+        with open(self.path, "wb") as f:
+            f.write(b"short")
+        with mock.patch.object(keys, "fcntl", None), mock.patch("builtins.print") as said, self.assertRaises(OSError):
+            keys._load_pepper()                                            # nothing in memory either
+        self.assertIsNone(keys._pepper)
+        self.assertIn("could not be stored", said.call_args[0][0])
+        self.assertEqual(_read(self.path), b"short")                       # no lock between processes: left alone
 
     def test_short_pepper_without_storage(self):
         with open(self.path, "wb") as f:
@@ -149,8 +165,8 @@ class Keys(unittest.TestCase):
             f.write(b"short")
         with mock.patch.object(keys.os, "replace", side_effect=OSError("read-only")), \
                 mock.patch("builtins.print") as said:
-            p = keys._load_pepper()
-        self.assertEqual(len(p), 32)
+            self.assertRaises(OSError, keys._load_pepper)
+        self.assertIsNone(keys._pepper)
         self.assertIn("could not be stored", said.call_args_list[-1][0][0])
 
     def test_short_pepper_of_another_thread_is_not_used(self):
@@ -158,10 +174,10 @@ class Keys(unittest.TestCase):
             with open(dst, "wb") as f:
                 f.write(b"short")
             raise FileExistsError(dst)
-        with mock.patch.object(keys.os, "link", side_effect=raced):
-            p = keys._load_pepper()
-        self.assertEqual(len(p), 32)
-        self.assertNotEqual(p, b"short")
+        with mock.patch.object(keys.os, "link", side_effect=raced), mock.patch("builtins.print"), \
+                self.assertRaisesRegex(OSError, "damaged"):
+            keys._load_pepper()                                            # neither theirs nor a substitute
+        self.assertIsNone(keys._pepper)
 
     def test_pepper_lock(self):
         class Fcntl:
@@ -198,9 +214,9 @@ class Keys(unittest.TestCase):
         with mock.patch.object(keys, "_pepper_lock", no_lock), \
                 mock.patch.object(keys.os, "link", side_effect=PermissionError("no hard links")), \
                 mock.patch("builtins.print") as said:
-            p = keys._load_pepper()
-        self.assertEqual(len(p), 32)                                       # in memory only …
-        self.assertFalse(os.path.exists(self.path))                        # … never half published
+            self.assertRaises(OSError, keys._load_pepper)                  # not even in memory …
+        self.assertIsNone(keys._pepper)
+        self.assertFalse(os.path.exists(self.path))                        # … and never half published
         self.assertIn("could not be stored", said.call_args[0][0])
         self.assertFalse([n for n in os.listdir(self.dir) if n.endswith(".tmp")])
 
@@ -212,7 +228,7 @@ class Keys(unittest.TestCase):
         def no_lock():
             yield False
         with mock.patch.object(keys, "_pepper_lock", no_lock), mock.patch("builtins.print") as said:
-            self.assertEqual(len(keys._load_pepper()), 32)
+            self.assertRaises(OSError, keys._load_pepper)
         self.assertEqual(_read(self.path), b"short")                       # not moved without a lock
         self.assertIn("could not be stored", said.call_args[0][0])
 
@@ -288,7 +304,7 @@ class Keys(unittest.TestCase):
     def test_pepper_after_a_passing_link_error(self):
         with mock.patch.object(keys.os, "link", side_effect=OSError(errno.EIO, "I/O error")), \
                 mock.patch.object(keys.os, "rename") as rename, mock.patch("builtins.print") as said:
-            self.assertEqual(len(keys._load_pepper()), 32)                 # in memory only
+            self.assertRaises(OSError, keys._load_pepper)
         rename.assert_not_called()                                         # another process may be linking now
         self.assertIn("could not be stored", said.call_args[0][0])
         self.assertFalse(os.path.exists(self.path))
@@ -385,6 +401,18 @@ class Keys(unittest.TestCase):
                 mock.patch("builtins.print"), self.assertRaises(OSError):
             keys._load_pepper()
         self.assertIsNone(keys._pepper)
+
+    def test_no_new_key_while_the_pepper_is_not_on_disk(self):
+        keys._load_pepper()
+        keys._pepper_synced = False                                        # its folder could not be synced
+        with mock.patch.object(keys, "_sync_pepper_dir"), self.assertRaisesRegex(OSError, "not safely on disk"):
+            keys.key_hash("fe_new")
+        self.assertTrue(keys.key_hash("fe_old", wait=False, new=False))  # an upgrade of an existing key may
+
+    def test_stored_hashes_with_extra_fields_match_nothing(self):
+        for h in (keys.key_hash("fe_x"), "$pbkdf2-sha256$i=1$c2FsdA$aGFzaA"):
+            with self.subTest(h[:10]):
+                self.assertFalse(keys.verify("fe_x", h + "$extra"))
 
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")

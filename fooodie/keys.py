@@ -82,8 +82,9 @@ def _load_pepper():
             _sync_pepper_dir()
             _pepper = now
             return _pepper
-        print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
-        _pepper = secrets.token_bytes(32)
+        print("Key pepper could not be stored – API and device keys work again once its storage is fixed (tried again "
+              "on the next request)", flush=True)
+        raise                          # never a substitute in memory: keys made with it would fail after a restart
     return _pepper
 
 
@@ -133,13 +134,15 @@ def _create_pepper():
             f.flush()
             os.fsync(f.fileno())
         with _pepper_lock() as locked:
+            if not locked:             # without a lock no process may publish: none could replace another's pepper
+                raise OSError("key pepper cannot be stored safely here (no file locks)")
             now = _read_pepper()
             if now is not None and len(now) >= 32:
                 return now             # another process was faster
             if now is not None:        # too short (damaged): never used, kept, not deleted
                 print("Key pepper too short – a new one is made; API and device keys have to be created again",
                       flush=True)
-                if not locked:
+                if fcntl is None:      # Windows: no lock between processes – a damaged pepper is not replaced
                     raise OSError("damaged pepper cannot be replaced safely without a lock")
                 os.replace(PEPPER_PATH, PEPPER_PATH + ".short")
             try:
@@ -259,13 +262,17 @@ def _pbkdf2(key, salt, iterations, length, wait=True, deadline=None):
         return hashlib.pbkdf2_hmac("sha256", key, salt, iterations, length)
 
 
-def key_hash(key, wait=True):
+def key_hash(key, wait=True, new=True):
     """The stored hash of a new API or device key (api_keys.hash), with its parameters. wait=False: Busy instead of
-    waiting for a slot."""
+    waiting for a slot. new: a key about to be handed out – not while the pepper's name may still be lost in a power
+    loss (OSError; tried again on the next use). An upgrade of an existing key (new=False) may: it depends on the
+    pepper already."""
     from cryptography.exceptions import UnsupportedAlgorithm
     key_b = str(key or "").strip().encode()
     with _lock:
         pepper = _load_pepper()
+        if new and _pepper_synced is False:
+            raise OSError("key pepper not safely on disk yet – please try again later")
     salt = secrets.token_bytes(16)
     m, t, p = ARGON2["memory_cost"], ARGON2["iterations"], ARGON2["lanes"]
     try:
@@ -312,11 +319,15 @@ def verify(key, stored_hash):
     parts = stored.split("$")
     try:
         if stored.startswith("$argon2id$v=19$"):
+            if len(parts) != 6:        # $argon2id$v=19$m=…,t=…,p=…$salt$hash – nothing more, nothing less
+                return False
             params = dict(x.split("=") for x in parts[3].split(","))
             want = _unb64(parts[5])
             got = _argon2(key.encode(), _unb64(parts[4]), pepper, int(params["m"]), int(params["t"]), int(params["p"]),
                           len(want))
         elif stored.startswith("$pbkdf2-sha256$i="):
+            if len(parts) != 5:        # $pbkdf2-sha256$i=…$salt$hash
+                return False
             want = _unb64(parts[4])
             got = _pbkdf2(pepper + key.encode(), _unb64(parts[3]), int(parts[2][2:]), len(want))
         elif len(stored) == LENGTH * 2:
@@ -405,7 +416,7 @@ def lookup(key, address=""):
     if not _slow.acquire(blocking=False):
         return _as_now(row, f)         # busy: the key is valid (if still there), its hash is replaced next time
     try:
-        new_hash = key_hash(key, wait=False)       # a known key never waits for a slow hash
+        new_hash = key_hash(key, wait=False, new=False)     # a known key never waits for a slow hash
     except Busy:
         return _as_now(row, f)
     except (MemoryError, InternalError):           # e.g. not enough memory for 64 MiB: the key is valid, try next time
