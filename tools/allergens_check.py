@@ -9,12 +9,14 @@
 
 Sources: EU Regulation (EU) No 1169/2011 Annex II (the newest consolidated version on EUR-Lex, in DE/EN/FR/ES/IT/NL),
 the FDA list of major food allergens and Health Canada's priority food allergens.
-Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched.
+Exit codes: 0 unchanged, 1 changed (or a page no longer has the expected layout), 2 a page could not be fetched
+(also: an answer that is not the expected page at all, e.g. a robot check).
 Run weekly by .github/workflows/allergens.yml – never in the normal checks, so they do not depend on outside sites.
 """
 import argparse
 import datetime as dt
 import html
+import http.client
 import json
 import os
 import re
@@ -44,7 +46,7 @@ def fetch(url):
     try:
         with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310 – fixed https addresses
             return r.read().decode("utf-8", "replace")
-    except (OSError, ValueError) as e:          # URLError/HTTPError/timeouts are OSErrors
+    except (OSError, ValueError, http.client.HTTPException) as e:   # URLError/HTTPError/timeouts: OSError; cut off: IncompleteRead
         raise Unreachable("%s: %s" % (url, e)) from e
 
 
@@ -57,16 +59,25 @@ def text(page):
     return " ".join(t.split())
 
 
+def expect(page, marker, source):
+    """A cookie/robot or error page instead of the source (HTTP 200 all the same): a retrieval problem, no list change.
+    Only a page that is the source (its marker is there) can report a changed layout."""
+    if marker.lower() not in page.lower() and marker.lower() not in text(page).lower():   # also “Food&nbsp;Allergies”
+        raise Unreachable("%s: the answer is not the expected page (robot check or error page?)" % source)
+
+
 def eu_version(page):
     """The newest consolidated version, e.g. "02011R1169-20250401"."""
+    expect(page, "1169/2011", "EUR-Lex")
     found = sorted(set(re.findall(r"02011R1169-\d{8}", page)))
-    if not found:
+    if not found:      # the regulation's page, but its version links look different now
         raise Layout("EUR-Lex: no consolidated version of Regulation 1169/2011 listed")
     return found[-1]
 
 
 def annex_ii(page, lang):
     """The 14 entries of Annex II, as plain text."""
+    expect(page, "1169/2011", "EUR-Lex %s" % lang)
     m = re.search(r'(?s)id="anx_II".*?(?=<[^<>]*id="anx_III")', page)
     if not m:
         raise Layout("EUR-Lex %s: Annex II not found" % lang)
@@ -88,6 +99,7 @@ def annex_ii(page, lang):
 
 def fda(page):
     """FDA: “The major food allergens are milk, eggs, …, and sesame.” -> the list, lower case."""
+    expect(page, "food allerg", "FDA")              # the page title: Food Allergies
     m = re.search(r"major food allergens are ([^.]+)\.", text(page), re.I)
     if not m:
         raise Layout("FDA: the list of major food allergens was not found")
@@ -96,6 +108,7 @@ def fda(page):
 
 def canada(page):
     """Health Canada: the list after “… priority allergens:” -> its items, lower case."""
+    expect(page, "food allerg", "Health Canada")    # the page title: Food allergies
     m = re.search(r"(?is)priority (?:food )?allergens\s*:?\s*</[^>]+>.*?<ul[^>]*>(.*?)</ul>", page)
     if not m:
         raise Layout("Health Canada: the list of priority allergens was not found")

@@ -65,6 +65,59 @@ class Welcome(unittest.TestCase):
         self.assertTrue(r[0]["again"])                                   # a later load may still show it
 
 
+COOKING = r"""
+let release;
+const level = { children: [], append(x) { this.children.push(x); } };
+const c = card({ shadowRoot: { querySelector: () => level }, _to() {}, _rcache: {},
+  _api: () => new Promise((ok) => { release = ok; }), _el: () => { throw new Error("stop after loading"); } });
+const before = c._levelOpen();
+const started = c._cooking_mode({ id: 7 }).catch(() => {});
+const loading = c._levelOpen();
+release({ id: 7 }); await started;
+console.log(JSON.stringify({ before, loading, after: c._levelOpen() }));
+"""
+
+
+COOK_FROM_PLAN = r"""
+const result = [];
+for (const steps of [[], ["Kochen"]]) {
+  let release, opened = null;
+  const c = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _message() {},
+    _run: (f) => f(), _api: () => new Promise((ok) => { release = ok; }), _cooking_mode(r) { opened = r.id; } });
+  const started = c._cookFromPlan(7, "2026-12-10");
+  const loading = c._levelOpen();
+  release({ id: 7, steps }); await started;
+  result.push({ loading, after: c._levelOpen(), opened });
+}
+// two starts at once: the second fails (no steps) while the first still loads – still open until both are done
+const releases = [];
+const two = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _message() {}, _run: (f) => f(),
+  _api: () => new Promise((ok) => { releases.push(ok); }), _cooking_mode() {} });
+const a = two._cookFromPlan(1), b = two._cookFromPlan(2);
+releases[1]({ id: 2, steps: [] }); await b;
+const whileFirst = two._levelOpen();
+releases[0]({ id: 1, steps: ["x"] }); await a;
+result.push({ whileFirst, bothDone: two._levelOpen() });
+let failed = card({ shadowRoot: { querySelector: () => ({ children: [] }) }, _rcache: {}, _run: async () => { throw new Error("x"); } });
+await failed._cookFromPlan(7).catch(() => {});
+result.push({ afterError: failed._levelOpen() });
+console.log(JSON.stringify(result));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingStart(unittest.TestCase):
+    def test_the_phone_button_counts_as_opening_while_the_recipe_loads(self):
+        """Plan on the phone: no welcome dialog while the recipe for the cooking mode is still loading."""
+        self.assertEqual(run(COOK_FROM_PLAN), [{"loading": True, "after": False, "opened": None},
+                                               {"loading": True, "after": False, "opened": 7},
+                                               {"whileFirst": True, "bothDone": False}, {"afterError": False}])
+
+    def test_welcome_waits_while_the_cooking_mode_loads(self):
+        """No welcome or news dialog in between: the cooking mode counts as open while its recipe loads."""
+        self.assertEqual(run(COOKING), {"before": False, "loading": True, "after": False})
+
+
 API = r"""
 const calls = [];
 const answers = %s;
@@ -96,6 +149,19 @@ class KeyHeader(unittest.TestCase):
         r = run(API % (json.dumps(answers), "true"))
         self.assertEqual(r["out"], {"ok": 1, "key_header": True})
         self.assertEqual(r["header"], "1")                               # the header does arrive after all: remembered again
+
+    def test_a_deleted_key_on_the_fallback_still_confirms_the_device_once(self):
+        """Old YAML again and the key deleted meanwhile: the fallback answer key_gone leads to one confirmation."""
+        answers = [{"status": 200, "content": {"error": "no key", "failed": 401, "key_header": False}},
+                   {"status": 200, "content": {"error": "gone", "failed": 401, "key_header": False, "key_gone": True}},
+                   {"status": 200, "content": {"ok": 1}}]
+        script = (API % (json.dumps(answers), "true")).replace(
+            'let out, error = null;',
+            'let confirms = 0; c._deviceConfirm = async () => { confirms++; localStorage.setItem("fooodie_person:Anna", "fp_new"); };'
+            ' let out, error = null;').replace("paths: calls", "confirms, paths: calls")
+        r = run(script)
+        self.assertEqual((r["out"], r["error"], r["confirms"]), ({"ok": 1}, None, 1))
+        self.assertEqual(len(r["paths"]), 3)                             # header, fallback, once more after confirming
 
     def test_a_refused_key_that_arrived_stays_in_the_header(self):
         """No access for this person (key did arrive): no second try, the key never goes into the address."""

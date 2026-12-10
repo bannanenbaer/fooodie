@@ -175,7 +175,14 @@ def shopping_rename(entity, old, new):
     found = next((item for item in external_items()
                   if external_label(item) == old or str(item.get("name") or "").strip() == old), None)
     call_service(EINKAUFSLISTE, "add_item", {"name": new, "added_by": "Fooodie"})
-    if found is not None:
+    # the same name (“1 l Milch” -> “Milch”) and nothing else that tells them apart: the Einkaufsliste merges the new entry
+    # into the old one (same name, note, for whom and store) – ticking off by name would close the renamed entry, so the
+    # old one stays (it now is the new one). With a note, a person or a store it adds a second entry: the old one closes.
+    if found is None:
+        return
+    merged = (str(found["name"]).strip().casefold() == new.strip().casefold()
+              and not any(found.get(k) for k in ("note", "for_whom", "store")))
+    if not merged:
         data = {"name": found["name"]}
         if found.get("store"):
             data["store"] = found["store"]
