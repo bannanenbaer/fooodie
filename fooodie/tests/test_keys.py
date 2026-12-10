@@ -231,10 +231,12 @@ class Keys(unittest.TestCase):
     def test_pepper_not_readable_right_now(self):
         with open(self.path, "wb") as f:
             f.write(b"p" * 32)
-        with mock.patch("builtins.open", side_effect=OSError(5, "I/O error")), mock.patch("builtins.print") as said:
-            self.assertEqual(len(keys._load_pepper()), 32)                 # in memory, nothing replaced
-        self.assertIn("could not be stored", said.call_args[0][0])
-        self.assertEqual(_read(self.path), b"p" * 32)
+        with mock.patch("builtins.open", side_effect=OSError(5, "I/O error")), mock.patch("builtins.print") as said, \
+                self.assertRaises(OSError):
+            keys._load_pepper()                                            # no substitute that would stay
+        self.assertIn("cannot be read right now", said.call_args[0][0])
+        self.assertIsNone(keys._pepper)
+        self.assertEqual(keys._load_pepper(), b"p" * 32)                   # readable again: the real one
 
     def test_temporary_pepper_that_cannot_be_removed_hides_nothing(self):
         def theirs_first(src, dst):
@@ -355,6 +357,34 @@ class Keys(unittest.TestCase):
             sync.reset_mock()
             keys._load_pepper()                                            # cached: no more file work
             sync.assert_not_called()
+
+    def test_unreadable_pepper_without_storage(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_KEY_PEPPER": "", "SUPERVISOR_TOKEN": ""}), \
+                mock.patch.object(keys, "_read_pepper", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(len(keys._load_pepper()), 32)                 # tests/a PC: in memory, as before
+
+    def test_pepper_made_by_another_process_while_this_one_failed(self):
+        def theirs_then_fail():
+            with open(self.path, "wb") as f:
+                f.write(b"m" * 32)
+            raise OSError(28, "No space left")
+        with mock.patch.object(keys, "_create_pepper", side_effect=theirs_then_fail):
+            self.assertEqual(keys._load_pepper(), b"m" * 32)               # theirs, not a substitute
+
+    def test_pepper_unreadable_after_a_failed_creation_is_not_replaced(self):
+        real = keys._read_pepper
+        reads = []
+
+        def second_read_fails():
+            reads.append(1)
+            if len(reads) > 1:
+                raise OSError(5, "I/O error")
+            return real()
+        with mock.patch.object(keys, "_create_pepper", side_effect=OSError(28, "No space left")), \
+                mock.patch.object(keys, "_read_pepper", side_effect=second_read_fails), \
+                mock.patch("builtins.print"), self.assertRaises(OSError):
+            keys._load_pepper()
+        self.assertIsNone(keys._pepper)
 
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")

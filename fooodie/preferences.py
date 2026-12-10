@@ -328,6 +328,8 @@ def _keep_old_key():
             if not os.path.lexists(target):
                 _keep(target, locked)
             elif pathlib.Path(target).read_bytes() == k:   # the very same key is kept there already: one copy is enough
+                if os.path.islink(target) or os.path.samefile(target, KEY_OLD):
+                    raise OSError("kept name is no copy of its own")      # it would point to nothing: both stay
                 os.unlink(KEY_OLD)
             else:                      # taken by a different key: nothing is replaced or deleted
                 raise OSError("name taken")

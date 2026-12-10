@@ -797,6 +797,27 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
         self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
 
+    def test_a_kept_name_that_is_no_copy_of_its_own_keeps_the_old_key(self):
+        for case in ("hard link", "symlink"):
+            with self.subTest(case):
+                for n in (preferences.KEY_OLD, preferences.KEY_OLD + ".old", preferences.KEY):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.unlink(n)
+                db.run("DELETE FROM preferences")
+                preferences._state.update(moved=False, durable=None)
+                self.old_entry(S, "allergy", "Haselnüsse")
+                kept = preferences.KEY_OLD + ".old"
+                if case == "hard link":
+                    os.link(preferences.KEY_OLD, kept)                        # the same file under both names
+                    patch = contextlib.nullcontext()
+                else:
+                    shutil.copyfile(preferences.KEY_OLD, kept)
+                    patch = mock.patch.object(preferences.os.path, "islink", lambda p, kept=kept: p == kept)
+                with patch, mock.patch("builtins.print") as said:
+                    self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+                self.assertIn("could not be renamed", said.call_args[0][0])
+                self.assertTrue(os.path.exists(preferences.KEY_OLD))         # the only real copy stays
+
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
         with open(path, "rb") as f:

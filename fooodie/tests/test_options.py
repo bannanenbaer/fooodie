@@ -105,6 +105,23 @@ class Device(unittest.TestCase):
             k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
         self.assertNotEqual(k1, k2)                                          # a new key, not the expired one
 
+    def test_device_key_renewed_meanwhile_is_kept(self):
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
+        import db as db
+        import server
+        db.reconnect(":memory:")
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        h = server.Handler.__new__(server.Handler)
+        h._ingress_who, h._safe_who = who, who
+        k1 = h._api("POST", "/device", {}, {"who": who, "device": "tablet"})["key"]
+        real, long_ago = keys.lookup, time.time() - (server.DEVICE_DAYS + 1) * 86400
+
+        def old_snapshot(key, address=""):
+            return dict(real(key, address), last_used=long_ago, created=long_ago)   # expired as it was read …
+        with mock.patch.object(keys, "lookup", side_effect=old_snapshot):         # … renewed since
+            self.assertEqual(h._api("POST", "/device", {}, {"who": who, "old": k1, "device": "tablet"})["key"], k1)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 1)
+
     def test_old_key_without_fast_hash_stays(self):
         os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
         import db as db

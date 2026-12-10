@@ -50,15 +50,19 @@ def _load_pepper():
         if _pepper_synced is False:    # tried again until its name is surely on disk
             _sync_pepper_dir()
         return _pepper
+    stored = bool(runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER"))
     try:
         p = _read_pepper()
-    except OSError:                    # not readable right now: decided again under the lock below
+    except OSError:
+        if stored:                     # there, but not readable right now: never replaced – tried again next time
+            print("Key pepper cannot be read right now – tried again on the next request", flush=True)
+            raise
         p = None
     if p is not None and len(p) >= 32:             # only ever published complete
         _sync_pepper_dir()             # its name may not be on disk yet (another process stopped right after it)
         _pepper = p
         return _pepper
-    if not (runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER")):
+    if not stored:
         if p is not None:
             print("Key pepper too short – a new one is made; API and device keys have to be created again", flush=True)
         _pepper = secrets.token_bytes(32)          # tests/development on a PC: never write into a local /data
@@ -69,6 +73,15 @@ def _load_pepper():
         _sync_pepper_dir()             # its name survives a power loss before any key depends on it
         _pepper = p
     except OSError:
+        try:
+            now = _read_pepper()
+        except OSError:                # there, but not readable right now: never replaced – tried again next time
+            print("Key pepper cannot be read right now – tried again on the next request", flush=True)
+            raise
+        if now is not None and len(now) >= 32:     # made by another process meanwhile
+            _sync_pepper_dir()
+            _pepper = now
+            return _pepper
         print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
         _pepper = secrets.token_bytes(32)
     return _pepper

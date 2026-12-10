@@ -419,7 +419,7 @@ class Handler(BaseHTTPRequestHandler):
             known = keys.lookup(old, self._ip()) if old else None
         except keys.Throttled:
             known = None
-        if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
+        if known and known["permission"] == "person" and known["who"] == person:     # its age: checked below, as it is now
             with db.transaction():     # only while it is still this key (not a new one with the same id)
                 now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",     # or upgraded meanwhile
                              known["id"], known["fast"], keys.fast_hash(old))
