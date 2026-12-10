@@ -286,8 +286,10 @@ class Device(Base):
             db.run("UPDATE api_keys SET fast='new' WHERE id=?", row["id"])     # a new key got this id meanwhile
             return row
         with mock.patch.object(keys, "lookup", side_effect=replaced):
-            self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # not deleted
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertEqual(code, 200)
+        self.assertTrue(s["key_gone"])                                          # the old key is gone for this card …
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # … the new one stays
 
     def test_only_the_checked_key_is_renewed(self):
         code, v = self.confirm(B, device="tab93", label="Tablet")
@@ -384,12 +386,21 @@ class Device(Base):
             db.run("CREATE TEMP TRIGGER fail BEFORE %s ON api_keys BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END" % when)
             try:
                 with mock.patch("traceback.print_exc"):
-                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 500)
+                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 503)   # try again
             finally:
                 db.run("DROP TRIGGER fail")
             code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
             self.assertEqual((code, s.get("key_gone")), (200, None))
             self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_failed_clean_up_changes_nothing(self):
+        import sqlite3
+        key = self.confirm(B, device="tab97", label="Tablet")[1]["key"]
+        with mock.patch.object(self.server, "expire_device_keys", side_effect=sqlite3.OperationalError("disk I/O error")):
+            self.assertEqual(self.confirm(B, device="tab97", label="Tablet")[1]["failed"], 503)   # try again
+        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+        self.assertEqual((code, s.get("key_gone")), (200, None))                # the old key still works
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
 
     def test_expired_device_key_is_no_api_key_either(self):
         """Sent as X-Api-Key or Bearer, an expired device key is refused and deleted – never renewed by that use."""
@@ -1069,6 +1080,38 @@ class Triage092(Base):
         db.run("UPDATE api_keys SET last_used=1.0")
         self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
         self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
+
+    def test_a_read_key_on_the_device_channel_is_not_renewed(self):
+        k = new_key("", "read")
+        db.run("UPDATE api_keys SET last_used=?", time.time() - 3600)
+        before = db.one("SELECT last_used FROM api_keys")["last_used"]
+        self.as_key(k, "/api/plan")                                          # as an API key: its use
+        self.assertGreater(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+        db.run("UPDATE api_keys SET last_used=?", before)
+        self.call("/api/plan?key=" + k)                                       # as a device key: no use, no identity
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+
+    def test_new_keys_wait_while_the_pepper_is_not_safely_stored(self):
+        with mock.patch.object(keys, "key_hash", side_effect=OSError("key pepper not safely on disk yet")):
+            self.assertEqual(self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})[0], 503)
+            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab95"})[0], 503)    # try again later
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)                 # no broken key
+
+    def test_device_confirmation_with_unreadable_storage_gives_503(self):
+        import sqlite3
+        for error in (OSError(5, "I/O error"), sqlite3.OperationalError("database is locked")):
+            with self.subTest(error=error), mock.patch.object(keys, "lookup", side_effect=error):
+                self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96", "old": "fp_x"})[0], 503)
+        with mock.patch.object(keys, "fast_hash", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96"})[0], 503)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)       # nothing changed
+
+    def test_a_locked_database_during_the_key_check_gives_503(self):
+        import sqlite3
+        k = new_key(A)
+        with mock.patch.object(self.server, "_in_use", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(self.as_key(k, "/api/plan")[0], 503)
+            self.assertEqual(self.call("/api/plan?key=" + k)[0], 503)
 
     def test_a_pepper_that_cannot_be_read_gives_503(self):
         k = new_key(A)

@@ -46,6 +46,7 @@ migrate.files()          # data of 0.7.0 and earlier (German file names) – bef
 _options_load()
 migrate.nas(os.environ.get("FOOODIE_NAS"))
 import re
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -132,10 +133,11 @@ def device_expired(row):
     return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
 
 
-def _in_use(row, key):
+def _in_use(row, key, person_only=False):
     """The api_keys row of a key just used, as it is now, or None. Read again in one transaction with the presented key
     (its old or – upgraded meanwhile – its new fast hash, never a new key that got the same id): a device key unused for
-    DEVICE_DAYS is deleted, not renewed (whichever header brings it); any other is renewed (last_used)."""
+    DEVICE_DAYS is deleted, not renewed (whichever header brings it); any other is renewed (last_used) – with person_only
+    (the device-key channel) only a device key."""
     if not row:
         return None
     with db.transaction():             # nobody writes in between
@@ -143,7 +145,7 @@ def _in_use(row, key):
         if now and now["permission"] == "person" and device_expired(now):
             db.run("DELETE FROM api_keys WHERE id=?", now["id"])
             now = None
-        elif now:
+        elif now and (now["permission"] == "person" or not person_only):
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), now["id"])
     if now is None:
         keys.forget()
@@ -298,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
                 k = keys.lookup(raw, ip)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
-            except OSError:            # the pepper cannot be read right now: tried again on the next request
+            except (OSError, sqlite3.Error):    # pepper not readable, database locked: tried again next time
                 return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
@@ -308,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _('This API key may only read.')}, 403)
             try:
                 k = _in_use(k, raw)    # only a request it may make counts as its use (or ends an expired device key)
-            except OSError:
+            except (OSError, sqlite3.Error):
                 return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             if not k:
                 return self._json({"error": _('Invalid API key.')}, 401)
@@ -370,10 +372,10 @@ class Handler(BaseHTTPRequestHandler):
         q.pop("key", None)
         if pk and not self._safe_who and not self._ingress_who:
             try:
-                d = _in_use(keys.lookup(pk, ip), pk)
+                d = _in_use(keys.lookup(pk, ip), pk, person_only=True)
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
-            except OSError:            # the pepper cannot be read right now: tried again on the next request
+            except (OSError, sqlite3.Error):    # pepper not readable, database locked: tried again next time
                 return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
             self._key_gone = not d
             if d and d["permission"] == "person":
@@ -423,6 +425,14 @@ class Handler(BaseHTTPRequestHandler):
         return api.route(self._caller(), method, p, q, d, own=self._own)
 
     def _device(self, c, d):
+        """_confirm_device – storage that cannot be read or written right now (pepper, locked database) is a 503: the
+        card tries again later, and nothing was changed."""
+        try:
+            return self._confirm_device(c, d)
+        except (OSError, sqlite3.Error) as e:
+            raise plan.Unavailable(_("Keys cannot be checked right now (storage not readable) – please try again in a moment.")) from e
+
+    def _confirm_device(self, c, d):
         """Sidebar: HA says via Ingress who it is. Dashboard card: it sends a one-time nonce through rest_command;
         Home Assistant itself records who made that service call (see ha_users.caller) – no login token is sent."""
         d.pop("ha_token", None)                       # cards before 0.8.2 sent their login token: ignored, never used
@@ -451,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             if still:
                 return {"key": old, "who": person}         # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
-        hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
+        hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)     # OSError while the pepper is not safely stored
         # insert + delete as one transaction: two confirmations of one device leave one key, and a failure at any point
         # leaves the device exactly its old key – never the old and the new one side by side
         with _DEVICE_LOCK, db.transaction() as run:
@@ -459,12 +469,11 @@ class Handler(BaseHTTPRequestHandler):
                       name, hashed, person, "person", time.time(), fast, device)
             if device:                 # the same device asks again (key lost or deleted): its new key replaces the old one
                 run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=? AND id<>?", person, device, new)
-        if device:
-            keys.forget()
-        expire_device_keys()
-        for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
-            db.run("DELETE FROM api_keys WHERE id=?", old["id"])
-            keys.forget()
+            expire_device_keys()       # the clean-up belongs to it: a failure anywhere changes nothing at all
+            for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC",
+                               person)[20:]:
+                run("DELETE FROM api_keys WHERE id=?", old["id"])
+        keys.forget()
         return {"key": raw, "who": person}
 
     def _keys(self, c, method, p, d):
@@ -482,8 +491,12 @@ class Handler(BaseHTTPRequestHandler):
                 plan.check_who(as_person)
             keep = as_person if permission in ("full", "shopping") else ""
             raw = "fe_" + secrets.token_urlsafe(32)
+            try:
+                hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
+            except OSError as e:       # the pepper is not safely stored right now: no key that a restart would break
+                raise plan.Unavailable(_("Keys cannot be checked right now (storage not readable) – please try again in a moment.")) from e
             db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
-                  name, keys.key_hash(raw), keep, permission, time.time(), keys.fast_hash(raw))
+                  name, hashed, keep, permission, time.time(), fast)
             return {"key": raw, "name": name, "permission": permission, "as_person": keep or None}
         if p == "/key/away" and method == "POST":
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))

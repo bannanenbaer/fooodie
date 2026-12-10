@@ -161,11 +161,20 @@ class Keys(unittest.TestCase):
         self.assertEqual(_read(self.path), b"short")                         # nothing written on a PC
 
     def test_short_pepper_cannot_be_moved(self):
+        class Fcntl:                                                       # a working lock: the repair is tried
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                pass
         with open(self.path, "wb") as f:
             f.write(b"short")
-        with mock.patch.object(keys.os, "replace", side_effect=OSError("read-only")), \
+        with mock.patch.object(keys, "fcntl", Fcntl), \
+                mock.patch.object(keys.os, "replace", side_effect=OSError("read-only")) as replace, \
                 mock.patch("builtins.print") as said:
             self.assertRaises(OSError, keys._load_pepper)
+        replace.assert_called_once()                                       # it got as far as moving it
+        self.assertEqual(_read(self.path), b"short")                       # and left it as it was
         self.assertIsNone(keys._pepper)
         self.assertIn("could not be stored", said.call_args_list[-1][0][0])
 
@@ -265,6 +274,12 @@ class Keys(unittest.TestCase):
             self.assertEqual(keys._load_pepper(), b"w" * 32)               # the winner, not this one's pepper
         self.assertIn("could not be removed", said.call_args[0][0])
 
+    def test_folders_above_follow_the_real_path(self):
+        real = os.path.join(self.dir, "real")                              # where a link in the path really leads
+        with mock.patch.object(keys.os.path, "realpath", return_value=real) as resolved:
+            self.assertEqual(next(keys._folders_up(os.path.join(self.dir, "alias", "..", "x"))), real)
+        resolved.assert_called_once_with(os.path.join(self.dir, "alias", "..", "x"))
+
     def test_pepper_folder_is_synced(self):
         class Fcntl:
             LOCK_EX = 2
@@ -278,9 +293,22 @@ class Keys(unittest.TestCase):
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7) as opened, \
                 mock.patch.object(keys.os, "fsync") as synced, mock.patch.object(keys.os, "close") as closed:
             keys._sync_pepper_dir()
-        opened.assert_called_once_with(self.dir, os.O_RDONLY)
+        above = list(keys._folders_up(self.dir))                           # its folder and every one above it
+        self.assertEqual(above[0], os.path.realpath(self.dir))
+        self.assertEqual([c[0] for c in opened.call_args_list], [(f, os.O_RDONLY) for f in above])
+        self.assertEqual(synced.call_count, len(above))
+        self.assertEqual(closed.call_count, len(above))
+        self.assertTrue(keys._pepper_synced)
+        keys._pepper_synced = None
+
+        def unreadable_above(path, flags):
+            if path != os.path.realpath(self.dir):
+                raise PermissionError("mode 0711")                         # cannot be done there: skipped
+            return 7
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", side_effect=unreadable_above), \
+                mock.patch.object(keys.os, "fsync") as synced, mock.patch.object(keys.os, "close"):
+            keys._sync_pepper_dir()
         synced.assert_called_once_with(7)
-        closed.assert_called_once_with(7)
         self.assertTrue(keys._pepper_synced)
         keys._pepper_synced = None                                         # as for a pepper not synced yet
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
@@ -352,7 +380,12 @@ class Keys(unittest.TestCase):
             LOCK_EX = 2
         with open(self.path, "wb") as f:
             f.write(b"p" * 32)
-        results = [OSError(5, "I/O error"), OSError(5, "I/O error"), None]
+        calls = []
+
+        def results(fd):                                                   # the first two tries fail
+            calls.append(fd)
+            if len(calls) <= 2:
+                raise OSError(5, "I/O error")
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
                 mock.patch.object(keys.os, "close"), mock.patch.object(keys.os, "fsync", side_effect=results) as synced, \
                 mock.patch("builtins.print") as said:
@@ -360,7 +393,7 @@ class Keys(unittest.TestCase):
             keys._load_pepper()                                            # failed again
             keys._load_pepper()                                            # now it worked
             keys._load_pepper()                                            # nothing more to do
-        self.assertEqual(synced.call_count, 3)
+        self.assertEqual(synced.call_count, 2 + len(list(keys._folders_up(self.dir))))   # 2 failed, then all of them
         self.assertEqual(said.call_count, 1)                               # reported once
         self.assertTrue(keys._pepper_synced)
 

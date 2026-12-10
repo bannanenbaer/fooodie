@@ -41,7 +41,6 @@ except ImportError:                    # Windows (development): os.rename never 
     fcntl = None  # type: ignore[assignment]
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False, "durable": None}
-_made_dirs: list[str] = []             # folders _key made for a new key: their entries in their parents are synced too
 
 
 def _key():
@@ -49,10 +48,6 @@ def _key():
     by _publish (never replacing a key another process uses). A half key is never under the key's name."""
     if not os.path.exists(KEY):
         _state["durable"] = None       # a new key: its folder has to be synced (again) before anything depends on it
-        folder = os.path.dirname(KEY) or "."
-        while not os.path.isdir(folder) and folder not in _made_dirs:
-            _made_dirs.append(folder)
-            folder = os.path.dirname(folder) or "."
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
@@ -119,15 +114,25 @@ def _file_lock():
             os.close(fd)               # closing releases the lock
 
 
+def _folders_up(path):
+    """The folder and every folder above it, up to the root – of its real path (links resolved first)."""
+    path = os.path.realpath(path)
+    while True:
+        yield path
+        parent = os.path.dirname(path)
+        if parent == path:
+            return
+        path = parent
+
+
 def _sync_key_dirs():
-    """The key's folder, and the parent of every folder made for it: FAILED if one failed, else IMPOSSIBLE if one cannot
-    be synced at all, else SYNCED (then the made folders are done)."""
-    results = [_sync_dir(os.path.dirname(KEY) or ".")] + [_sync_dir(os.path.dirname(d) or ".") for d in _made_dirs]
+    """The key's folder and every folder above it – whichever process made them, their names must survive a power loss
+    too: FAILED if one failed, else IMPOSSIBLE if one cannot be synced at all, else SYNCED."""
+    results = [_sync_dir(d) for d in _folders_up(os.path.dirname(KEY) or ".")]
     if FAILED in results:
         return FAILED
     if IMPOSSIBLE in results:
         return IMPOSSIBLE
-    _made_dirs.clear()
     return SYNCED
 
 
@@ -483,6 +488,8 @@ def _snapshot(sql, *a):
         if _state.get("siv") and _readable_siv(c, rows):   # GCM-SIV entries put back while running: converted too
             _state["siv"] = False
             again = True
+        if _GCM not in c and any(str(r["value"]).startswith(_GCM) for r in rows):    # converted by another process
+            again = True               # while this one had no new key: read the key again
         if again:
             c = _cipher()
             rows = db.rows(sql, *a)

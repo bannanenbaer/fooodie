@@ -183,23 +183,39 @@ def _no_hard_links(e):
 
 
 def _sync_pepper_dir():
-    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). A failure is reported once and tried
+    """The pepper's name – and the names of the folders above it – survive a power loss (Linux; Windows has no folder
+    fsync). A failure is reported once and tried
     again on every later use until it works – refusing to work meanwhile would lock everybody out."""
     global _pepper_synced
     if fcntl is None:
         _pepper_synced = True
         return
     try:
-        fd = os.open(os.path.dirname(PEPPER_PATH) or ".", os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        for folder in _folders_up(os.path.dirname(PEPPER_PATH) or "."):    # whichever process made them
+            try:
+                fd = os.open(folder, os.O_RDONLY)
+            except PermissionError:    # a folder above that cannot be read (e.g. mode 0711): cannot be done there
+                continue
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         _pepper_synced = True
     except OSError:
         if _pepper_synced is None:
             print("Folder of the key pepper could not be synced – tried again on the next use", flush=True)
         _pepper_synced = False
+
+
+def _folders_up(path):
+    """The folder and every folder above it, up to the root – of its real path (links resolved first)."""
+    path = os.path.realpath(path)
+    while True:
+        yield path
+        parent = os.path.dirname(path)
+        if parent == path:
+            return
+        path = parent
 
 
 def _b64(b):

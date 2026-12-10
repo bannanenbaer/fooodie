@@ -151,6 +151,8 @@ def _answer(c, method, path, q, d, own):
         if method == "POST" and _round["active"] and not path.endswith("/round"):
             round_send()      # votes, suggestions, plans: the TV reloads
         return 200, res
+    except plan.Unavailable as e:
+        return 503, {"error": str(e)}
     except plan.Error as e:
         return 400, {"error": str(e)}
     except KeyError as e:          # a required field is missing in the request (e.g. script/shortcut) – no crash, but a hint
