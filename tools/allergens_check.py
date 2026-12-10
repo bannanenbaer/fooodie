@@ -16,6 +16,7 @@ Run weekly by .github/workflows/allergens.yml – never in the normal checks, so
 import argparse
 import datetime as dt
 import html
+import http.client
 import json
 import os
 import re
@@ -45,7 +46,7 @@ def fetch(url):
     try:
         with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310 – fixed https addresses
             return r.read().decode("utf-8", "replace")
-    except (OSError, ValueError) as e:          # URLError/HTTPError/timeouts are OSErrors
+    except (OSError, ValueError, http.client.HTTPException) as e:   # URLError/HTTPError/timeouts: OSError; cut off: IncompleteRead
         raise Unreachable("%s: %s" % (url, e)) from e
 
 

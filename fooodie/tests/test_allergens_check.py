@@ -6,6 +6,7 @@
 with small excerpts of the real pages (EUR-Lex consolidated text, FDA, Health Canada)."""
 import importlib.util
 import io
+import http.client
 import json
 import os
 import tempfile
@@ -128,7 +129,7 @@ class Fetching(unittest.TestCase):
 
     def test_network_errors_are_unreachable(self):
         for err in (urllib.error.URLError("refused"), TimeoutError("slow"),
-                    urllib.error.HTTPError(ac.FDA, 403, "Forbidden", None, None)):
+                    urllib.error.HTTPError(ac.FDA, 403, "Forbidden", None, None), http.client.IncompleteRead(b"<p>")):
             with mock.patch("urllib.request.urlopen", side_effect=err), self.assertRaises(ac.Unreachable):
                 ac.fetch(ac.FDA)
 
