@@ -58,18 +58,25 @@ def text(page):
     return " ".join(t.split())
 
 
+def expect(page, marker, source):
+    """A cookie/robot or error page instead of the source (HTTP 200 all the same): a retrieval problem, no list change.
+    Only a page that is the source (its marker is there) can report a changed layout."""
+    if marker.lower() not in page.lower() and marker.lower() not in text(page).lower():   # also “Food&nbsp;Allergies”
+        raise Unreachable("%s: the answer is not the expected page (robot check or error page?)" % source)
+
+
 def eu_version(page):
     """The newest consolidated version, e.g. "02011R1169-20250401"."""
+    expect(page, "1169/2011", "EUR-Lex")
     found = sorted(set(re.findall(r"02011R1169-\d{8}", page)))
-    if not found and "1169/2011" in page:      # the regulation's page, but its version links look different now
+    if not found:      # the regulation's page, but its version links look different now
         raise Layout("EUR-Lex: no consolidated version of Regulation 1169/2011 listed")
-    if not found:      # a cookie/robot or error page instead of the regulation's page: a retrieval problem, no change
-        raise Unreachable("EUR-Lex: the answer is not the page of Regulation 1169/2011")
     return found[-1]
 
 
 def annex_ii(page, lang):
     """The 14 entries of Annex II, as plain text."""
+    expect(page, "1169/2011", "EUR-Lex %s" % lang)
     m = re.search(r'(?s)id="anx_II".*?(?=<[^<>]*id="anx_III")', page)
     if not m:
         raise Layout("EUR-Lex %s: Annex II not found" % lang)
@@ -91,6 +98,7 @@ def annex_ii(page, lang):
 
 def fda(page):
     """FDA: “The major food allergens are milk, eggs, …, and sesame.” -> the list, lower case."""
+    expect(page, "food allerg", "FDA")              # the page title: Food Allergies
     m = re.search(r"major food allergens are ([^.]+)\.", text(page), re.I)
     if not m:
         raise Layout("FDA: the list of major food allergens was not found")
@@ -99,6 +107,7 @@ def fda(page):
 
 def canada(page):
     """Health Canada: the list after “… priority allergens:” -> its items, lower case."""
+    expect(page, "food allerg", "Health Canada")    # the page title: Food allergies
     m = re.search(r"(?is)priority (?:food )?allergens\s*:?\s*</[^>]+>.*?<ul[^>]*>(.*?)</ul>", page)
     if not m:
         raise Layout("Health Canada: the list of priority allergens was not found")
