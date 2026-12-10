@@ -12,6 +12,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -337,7 +338,7 @@ class Device(Base):
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
 
         def old_key_upgraded_and_used_meanwhile(key, address=""):
-            row = dict(real(key, address), fast=None)                    # the snapshot of a key from before 0.9.2
+            row = dict(real(key, address), fast=None, hash="pbkdf2-hash-before-the-upgrade")    # snapshot from before 0.9.2
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), row["id"])
             return row
         with mock.patch.object(keys, "lookup", side_effect=old_key_upgraded_and_used_meanwhile):
@@ -347,7 +348,7 @@ class Device(Base):
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
 
         def old_key_only_upgraded_meanwhile(key, address=""):
-            return dict(real(key, address), fast=None)                   # upgraded by another request, not used
+            return dict(real(key, address), fast=None, hash="pbkdf2-hash-before-the-upgrade")   # upgraded meanwhile, not used
         with mock.patch.object(keys, "lookup", side_effect=old_key_only_upgraded_meanwhile):
             code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
         self.assertTrue(s["key_gone"])                                   # expired all the same
@@ -1088,6 +1089,8 @@ class Triage092(Base):
         too_large = {"X-Api-Key": k, "Content-Length": str(5 * 1024 * 1024)}
         self.assertEqual(self.call("/api/vote", raw=b"{}", headers=too_large)[0], 413)
         self.assertEqual(self.call("/api/vote", raw=b"{not json", headers={"X-Api-Key": k})[0], 400)
+        for body in (b"[]", b'"[1]"', b'"{not json"'):                    # not an object (also as rest_command text)
+            self.assertEqual(self.call("/api/vote", raw=body, headers={"X-Api-Key": k})[0], 400)
         self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], before)  # not renewed
         self.as_key(k, "/api/vote", {"suggestion_id": 1})                    # a body it may send: its use
         self.assertGreater(db.one("SELECT last_used FROM api_keys")["last_used"], before)
@@ -1132,6 +1135,18 @@ class Triage092(Base):
             self.assertEqual(self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})[0], 503)
             self.assertEqual(self.ingress(A, "/api/device", {"device": "tab95"})[0], 503)    # try again later
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)                 # no broken key
+
+    def test_a_key_the_database_cannot_store_gives_503(self):
+        real = db.run
+
+        def locked(sql, *a):
+            if sql.startswith("INSERT INTO api_keys"):
+                raise sqlite3.OperationalError("database is locked")
+            return real(sql, *a)
+        with mock.patch.object(db, "run", side_effect=locked):
+            s, r = self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})
+        self.assertEqual(s, 503)
+        self.assertNotIn("key", r)                                           # never a key that was not stored
 
     def test_device_confirmation_with_unreadable_storage_gives_503(self):
         import sqlite3

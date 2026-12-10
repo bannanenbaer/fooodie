@@ -289,6 +289,8 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   Testversionen von 0.9.2.9 haben sie mit AES-256-GCM-SIV gespeichert; solche Einträge werden beim ersten Lesen der Vorlieben auf
   einem System mit GCM-SIV (OpenSSL 3.2 oder neuer) umgestellt – ein System ohne kann sie nicht lesen:
   Pläne berücksichtigen sie nicht (das Protokoll meldet es), und sie müssen neu eingetragen werden.
+  Ist der Speicher des Schlüssels noch nicht bereit, wartet die Umstellung und wird erneut versucht (das Protokoll meldet es);
+  vor dem Umzug auf ein System ohne GCM-SIV muss sie gelungen sein.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

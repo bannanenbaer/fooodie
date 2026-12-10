@@ -371,6 +371,7 @@ def _move(ciphers, durable=True):
     that is restored later is converted with every kept key (after a downgrade and a second upgrade there are several:
     .old, .old.1, …; none is ever replaced)."""
     old, current, waiting = _old_keys()
+    _state["waiting"] = waiting        # a kept key not readable right now (not: converting merely deferred)
     if old is None:
         return not waiting
     if waiting:                        # until then the entries of the readable keys are read with them
@@ -478,12 +479,21 @@ def enter(who, kind, value):
     value = str(value or "").strip()[:60]
     if len(_norm(value)) < 3:
         raise ValueError(_('Please at least 3 letters (e.g. “nuts”, “coriander”).'))
-    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    with _moved:                       # the rows and whether an old key is unreadable right now: one state
+        c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+        waiting = not _state["moved"] and _state.get("waiting")
     if _NOT_ON_DISK in c:              # key not readable right now: never checked against a list missing entries
         raise c[_NOT_ON_DISK]
     mine = _entries(c, rows, who)
-    if any(e["kind"] == kind and _norm(e["value"]) == _norm(value) for e in mine):
-        return next(e["id"] for e in mine if e["kind"] == kind and _norm(e["value"]) == _norm(value))
+    same = [e["id"] for e in mine if e["kind"] == kind and _norm(e["value"]) == _norm(value)]
+    if same:                           # there already
+        return same[0]
+    shown = {e["id"] for e in mine}
+    if waiting and any(r["kind"] == kind and r["id"] not in shown and not str(r["value"]).startswith((_SIV, _GCM))
+                       for r in rows):
+        # an old entry whose key cannot be read right now may be the same: tried again later (a row that no readable
+        # key opens is damaged for good and blocks nothing)
+        raise OSError("old entries cannot be checked right now – tried again later")
     if sum(1 for e in mine if e["kind"] == kind) >= MAX_PER_KIND:     # every plan view decrypts all entries
         raise ValueError(_('At most %d entries per list.') % MAX_PER_KIND)
     vid = db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", who, kind,

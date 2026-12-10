@@ -747,6 +747,34 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])     # storage back: converted
         self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
 
+    def test_nothing_is_entered_while_an_old_entry_cannot_be_checked(self):
+        preferences._key()                                                    # the new key works
+        self.old_entry(S, "allergy", "Haselnüsse")
+        real = pathlib.Path.read_bytes
+
+        def io_error(path):
+            if str(path) == preferences.KEY_OLD:
+                raise OSError(5, "I/O error")                                 # the old key: not readable right now
+            return real(path)
+        with mock.patch.object(pathlib.Path, "read_bytes", io_error), mock.patch("builtins.print"):
+            self.assertRaises(OSError, preferences.enter, S, "allergy", "Haselnüsse")
+            preferences.enter(S, "dislike", "Koriander")                      # another list: nothing to compare with
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM preferences WHERE kind='allergy'")["n"], 1)    # never twice
+        new = preferences._encrypt(preferences._ciphers(preferences._key()), S, "allergy", "Erdnüsse")
+        known = db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", S, "allergy", new, 0)
+        with mock.patch.object(pathlib.Path, "read_bytes", io_error), mock.patch("builtins.print"):
+            self.assertEqual(preferences.enter(S, "allergy", "erdnüsse"), known)   # a readable one: found all the same
+        self.assertEqual([e["value"] for e in preferences.owned(S) if e["kind"] == "allergy"], ["Haselnüsse", "Erdnüsse"])
+
+    def test_a_damaged_old_entry_blocks_nothing_while_converting_waits(self):
+        preferences._key()
+        self.old_entry(S, "allergy", "Haselnüsse")
+        db.run("UPDATE preferences SET value='gAAAAAdamaged'")              # no key opens it, for good
+        with mock.patch.object(preferences, "_sync_key_dirs", return_value=preferences.IMPOSSIBLE), \
+                mock.patch("builtins.print"):
+            preferences.enter(S, "allergy", "Erdnüsse")                       # converting deferred, every key read
+        self.assertEqual(sorted(e["value"] for e in preferences.owned(S)), ["Erdnüsse"])
+
     def test_keys_and_rows_are_read_together(self):
         import threading
         preferences.enter(S, "allergy", "Haselnüsse")

@@ -359,10 +359,15 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     if gate is not None:
                         gate.release()
-            if isinstance(data, str):          # rest_command sometimes sends JSON as text
-                data = json.loads(data or "{}")
+            try:
+                if isinstance(data, str):      # rest_command sometimes sends JSON as text
+                    data = json.loads(data or "{}")
+            except ValueError:
+                return self._json({"error": _('Not valid JSON.')}, 400)
+            if not isinstance(data, dict):     # every POST sends an object: anything else is refused before the key counts
+                return self._json({"error": _('Not valid JSON.')}, 400)
             data = migrate.legacy_fields(data)
-            if ip == HA_CORE and isinstance(data, dict) and any(x in data for x in ("key", "nonce", "ha_token", "old")):
+            if ip == HA_CORE and any(x in data for x in ("key", "nonce", "ha_token", "old")):
                 self._quiet = True              # a card (older cards send the key in the body)
             if k:
                 k = self._renewed(k, raw)
@@ -382,7 +387,7 @@ class Handler(BaseHTTPRequestHandler):
             q["who"] = data["who"]
             self._safe_who = data["who"] or None
         # device (card), also when reading: best in the header X-Fooodie-Key (rest_command), older cards in the query/body
-        pk = header_key or q.pop("key", None) or (data.get("key") if isinstance(data, dict) else None)
+        pk = header_key or q.pop("key", None) or data.get("key")
         q.pop("key", None)
         if pk and not self._safe_who and not self._ingress_who:
             try:
@@ -394,8 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             self._key_gone = not d
             if d and d["permission"] == "person":
                 data["who"] = q["who"] = self._safe_who = d["who"]
-        if isinstance(data, dict):
-            data.pop("key", None)
+        data.pop("key", None)
         # other apps and the home network without any key: only the page, pictures and texts – no family data (F25)
         if not internal and not k and not self._safe_who and not local_test and method == "GET" \
                 and not _PUBLIC_GET.match(migrate.legacy_path(u.path).rstrip("/")):
@@ -507,10 +511,10 @@ class Handler(BaseHTTPRequestHandler):
             raw = "fe_" + secrets.token_urlsafe(32)
             try:
                 hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
-            except OSError as e:       # the pepper is not safely stored right now: no key that a restart would break
+                db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+                       name, hashed, keep, permission, time.time(), fast)
+            except (OSError, sqlite3.Error) as e:      # pepper not safely stored or database not writable: no key handed out
                 raise plan.Unavailable(_("Keys cannot be checked right now (storage not readable) – please try again in a moment.")) from e
-            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
-                  name, hashed, keep, permission, time.time(), fast)
             return {"key": raw, "name": name, "permission": permission, "as_person": keep or None}
         if p == "/key/away" and method == "POST":
             db.run("DELETE FROM api_keys WHERE id=?", int(d.get("id") or 0))

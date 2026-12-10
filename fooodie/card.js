@@ -826,7 +826,10 @@ class AppleFooodieCard extends HTMLElement {
         localStorage.setItem("fooodie_person:" + this._who, r.key);
         if (r.key !== old && !this._c.direct) { this._rz = null; this._dataState = null; this._ts = 0; this._load(); }    // now with recipes & changing
       }
-    } catch (e) { /* next time */ }
+    } catch (e) {                       // not confirmed (storage busy: 503): tried again on a later load, at most 3 times
+      this._deviceTries = (this._deviceTries || 0) + 1;
+      if (this._deviceTries < 3) this._deviceRuns = false;
+    }
   }
   async _load() {
     if (!this._h || this._loading) return;

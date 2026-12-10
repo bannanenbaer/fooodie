@@ -289,6 +289,8 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   Home Assistant). Las versiones de prueba de 0.9.2.9 las guardaban con AES-256-GCM-SIV; esas entradas se convierten la primera
   vez que se leen las preferencias en un sistema con GCM-SIV (OpenSSL 3.2 o posterior); un sistema sin él no puede leerlas:
   los planes no las tienen en cuenta (el registro lo indica) y hay que volver a introducirlas.
+  Si el almacenamiento de la clave aún no está listo, la conversión espera y se vuelve a intentar (el registro lo indica);
+  debe haberse completado antes de mudar esos datos a un sistema sin GCM-SIV.
 - La app se ejecuta con su propio perfil de AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), que solo permite lo
   que necesita; por eso Home Assistant le da un 8 en lugar de un 7.
 

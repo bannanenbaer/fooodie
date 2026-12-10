@@ -291,6 +291,8 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   Testversies van 0.9.2.9 sloegen ze op met AES-256-GCM-SIV; zulke items worden omgezet zodra de voorkeuren voor het eerst
   worden gelezen op een systeem met GCM-SIV (OpenSSL 3.2 of nieuwer) – een systeem zonder kan ze niet lezen:
   plannen houden er geen rekening mee (het logboek meldt het) en ze moeten opnieuw worden ingevoerd.
+  Is de opslag van de sleutel nog niet klaar, dan wacht de omzetting en wordt ze opnieuw geprobeerd (het logboek meldt het);
+  ze moet gelukt zijn voordat je zulke gegevens naar een systeem zonder GCM-SIV verhuist.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 

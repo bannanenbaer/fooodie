@@ -373,9 +373,7 @@ def legacy_path(path):
 
 
 def legacy_fields(d):
-    """Old field names in a request (JSON body or query) -> current ones; a current name always wins."""
-    if not isinstance(d, dict):
-        return d
+    """Old field names in a request (JSON body or query, always an object) -> current ones; a current name always wins."""
     for old, new in LEGACY_FIELDS.items():
         if old in d and new not in d:
             d[new] = d.pop(old)

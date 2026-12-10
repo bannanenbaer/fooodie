@@ -292,6 +292,8 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   Le versioni di prova di 0.9.2.9 le salvavano con AES-256-GCM-SIV; queste voci vengono convertite alla prima lettura delle
   preferenze su un sistema con GCM-SIV (OpenSSL 3.2 o successivo) – un sistema senza non può leggerle:
   i piani non ne tengono conto (il log lo segnala) e vanno inserite di nuovo.
+  Se l'archiviazione della chiave non è ancora pronta, la conversione attende e viene ritentata (il log lo segnala);
+  deve essere riuscita prima di spostare questi dati su un sistema senza GCM-SIV.
 - L'app gira con un proprio profilo AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), che consente solo ciò che
   le serve; per questo Home Assistant le dà 8 invece di 7.
 

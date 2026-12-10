@@ -163,6 +163,25 @@ class KeyHeader(unittest.TestCase):
         self.assertEqual((r["out"], r["error"], r["confirms"]), ({"ok": 1}, None, 1))
         self.assertEqual(len(r["paths"]), 3)                             # header, fallback, once more after confirming
 
+    def test_a_failed_device_confirmation_is_tried_again_a_few_times(self):
+        """A 503 while confirming (pepper or storage busy) does not leave the card without a key until a reload."""
+        r = run(r"""
+let calls = 0;
+const c = card({ _h: { user: { name: "Anna" } }, _c: { direct: "http://app" }, _deviceId: () => "d1", _deviceLabel: () => "Phone",
+  _personKey: () => "", _keyHeader: () => false, _forgetOtherKeys() {},
+  _api: async () => { calls++; if (calls === 2) return { key: "fp_new", who: "Anna" }; throw new Error("503"); } });
+await c._deviceConfirm(); await c._deviceConfirm(); const second = localStorage.getItem("fooodie_person:Anna");
+await c._deviceConfirm();                                         // confirmed: once per session
+const d = card({ _h: { user: { name: "Ben" } }, _c: { direct: "http://app" }, _deviceId: () => "d1", _deviceLabel: () => "Phone",
+  _personKey: () => "", _keyHeader: () => false, _forgetOtherKeys() {}, _api: async () => { calls++; throw new Error("503"); } });
+const before = calls;
+for (let i = 0; i < 5; i++) await d._deviceConfirm();
+console.log(JSON.stringify({ calls, second, failing: calls - before }));
+""")
+        self.assertEqual(r["second"], "fp_new")                          # the second try got the key
+        self.assertEqual(r["failing"], 3)                                # then given up for this session
+        self.assertEqual(r["calls"], 5)
+
     def test_a_refused_key_that_arrived_stays_in_the_header(self):
         """No access for this person (key did arrive): no second try, the key never goes into the address."""
         for answer in ({"status": 200, "content": {"error": "no access", "failed": 403, "key_header": True}},
