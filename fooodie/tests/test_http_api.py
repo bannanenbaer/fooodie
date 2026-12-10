@@ -1081,6 +1081,34 @@ class Triage092(Base):
         self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
         self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
 
+    def test_a_refused_body_is_no_use_of_the_key(self):
+        k = new_key(A)                                                       # a device key
+        db.run("UPDATE api_keys SET last_used=?", time.time() - 3600)
+        before = db.one("SELECT last_used FROM api_keys")["last_used"]
+        too_large = {"X-Api-Key": k, "Content-Length": str(5 * 1024 * 1024)}
+        self.assertEqual(self.call("/api/vote", raw=b"{}", headers=too_large)[0], 413)
+        self.assertEqual(self.call("/api/vote", raw=b"{not json", headers={"X-Api-Key": k})[0], 400)
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], before)  # not renewed
+        self.as_key(k, "/api/vote", {"suggestion_id": 1})                    # a body it may send: its use
+        self.assertGreater(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+
+    def test_an_expired_key_is_refused_before_the_body_is_read(self):
+        k = new_key(A)
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=?", long_ago, long_ago)
+        announced = {"X-Api-Key": k, "Content-Length": str(5 * 1024 * 1024)}
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers=announced)[0], 401)   # never 413 or a large read
+        self.assertIsNone(db.one("SELECT 1 FROM api_keys"))                                 # and ended
+
+    def test_a_key_gone_while_the_body_was_read(self):
+        k = new_key(A)
+        def gone_after_the_body(row, key, person_only=False, renew=True):
+            return None if renew else row                                   # there when checked, gone when renewed
+        with mock.patch.object(self.server, "_in_use", side_effect=gone_after_the_body) as in_use:
+            s = self.as_key(k, "/api/vote", {"suggestion_id": 1})[0]
+        self.assertEqual(in_use.call_count, 2)
+        self.assertEqual(s, 401)
+
     def test_a_row_without_fast_hash_is_matched_by_its_hash(self):
         k = new_key(A)
         row = keys.lookup(k, "x")

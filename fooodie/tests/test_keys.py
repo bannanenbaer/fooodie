@@ -126,6 +126,7 @@ class Keys(unittest.TestCase):
     def test_short_pepper_is_replaced_and_kept(self):
         class Fcntl:                                                       # Linux: a real lock between processes
             LOCK_EX = 2
+            LOCK_NB = 4
 
             @staticmethod
             def flock(fd, op):
@@ -163,6 +164,7 @@ class Keys(unittest.TestCase):
     def test_short_pepper_cannot_be_moved(self):
         class Fcntl:                                                       # a working lock: the repair is tried
             LOCK_EX = 2
+            LOCK_NB = 4
 
             @staticmethod
             def flock(fd, op):
@@ -191,6 +193,7 @@ class Keys(unittest.TestCase):
     def test_pepper_lock(self):
         class Fcntl:
             LOCK_EX = 2
+            LOCK_NB = 4
             calls = []
 
             @classmethod
@@ -202,7 +205,7 @@ class Keys(unittest.TestCase):
         with mock.patch.object(keys, "fcntl", Fcntl):
             with keys._pepper_lock() as locked:
                 self.assertTrue(locked)
-        self.assertEqual(Fcntl.calls, [2])
+        self.assertEqual(Fcntl.calls, [6])                               # LOCK_EX | LOCK_NB: waits a bounded time
         self.assertTrue(os.path.exists(self.path + ".lock"))
 
         class NoLocks(Fcntl):
@@ -215,6 +218,37 @@ class Keys(unittest.TestCase):
                 mock.patch.object(keys.os, "open", side_effect=PermissionError("stale lock file")), \
                 keys._pepper_lock() as locked:
             self.assertFalse(locked)
+
+    def test_the_pepper_lock_is_waited_for_a_bounded_time(self):
+        class Busy:                                                        # another process holds it, then stalls
+            LOCK_EX = 2
+            LOCK_NB = 4
+            tries = 0
+
+            @classmethod
+            def flock(cls, fd, op):
+                cls.tries += 1
+                raise BlockingIOError(11, "Resource temporarily unavailable")
+        clock = iter(range(0, 100, 4))
+        with mock.patch.object(keys, "fcntl", Busy), mock.patch.object(keys.time, "monotonic", lambda: next(clock)), \
+                mock.patch.object(keys.time, "sleep") as slept, mock.patch("builtins.print") as said, \
+                keys._pepper_lock() as locked:
+            self.assertFalse(locked)                                       # given up after PEPPER_LOCK_WAIT
+        self.assertEqual(Busy.tries, 3)                                    # tried at 4 and 8 s, given up at 12
+        self.assertEqual(slept.call_count, 2)
+        self.assertIn("not free in time", said.call_args[0][0])
+
+        class FreeSoon(Busy):
+            @classmethod
+            def flock(cls, fd, op):
+                cls.tries += 1
+                if cls.tries < 3:
+                    raise BlockingIOError(11, "Resource temporarily unavailable")
+        FreeSoon.tries = 0
+        with mock.patch.object(keys, "fcntl", FreeSoon), mock.patch.object(keys.time, "sleep"), \
+                keys._pepper_lock() as locked:
+            self.assertTrue(locked)                                        # free again: taken
+        self.assertEqual(FreeSoon.tries, 3)
 
     def test_pepper_without_hard_links_and_without_a_lock_is_not_stored(self):
         @contextlib.contextmanager
@@ -283,6 +317,7 @@ class Keys(unittest.TestCase):
     def test_pepper_folder_is_synced(self):
         class Fcntl:
             LOCK_EX = 2
+            LOCK_NB = 4
 
             @staticmethod
             def flock(fd, op):
@@ -378,6 +413,7 @@ class Keys(unittest.TestCase):
     def test_folders_made_for_the_pepper_block_new_keys_until_synced(self):
         class Fcntl:
             LOCK_EX = 2
+            LOCK_NB = 4
 
             @staticmethod
             def flock(fd, op):
@@ -422,13 +458,14 @@ class Keys(unittest.TestCase):
     def test_a_folder_above_the_pepper_blocks_nothing(self):
         class Fcntl:
             LOCK_EX = 2
+            LOCK_NB = 4
         own = os.path.realpath(self.dir)
         tried = []
 
         def fsync_fails_above(fd):
             tried.append(fd)
-            if len(tried) > 1:
-                raise OSError(22, "Invalid argument")                      # a folder above: cannot be synced
+            if len(tried) > 2:
+                raise OSError(22, "Invalid argument")                      # further up: cannot be synced
         with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7) as opened, \
                 mock.patch.object(keys.os, "close"), mock.patch.object(keys.os, "fsync", side_effect=fsync_fails_above), \
                 mock.patch("builtins.print") as said:
@@ -439,9 +476,29 @@ class Keys(unittest.TestCase):
         self.assertTrue(keys._pepper_synced)                               # new keys may be made
         self.assertIn("above the key pepper", said.call_args[0][0])
 
+    def test_the_folder_holding_the_peppers_folder_decides_too(self):
+        class Fcntl:
+            LOCK_EX = 2
+            LOCK_NB = 4
+        tried = []
+
+        def fsync_fails_second(fd):                                        # another process made the pepper's folder
+            tried.append(fd)                                               # and stopped before syncing the one above
+            if len(tried) == 2:
+                raise OSError(5, "Input/output error")
+        keys._pepper_synced = None
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
+                mock.patch.object(keys.os, "close"), mock.patch.object(keys.os, "fsync", side_effect=fsync_fails_second), \
+                mock.patch("builtins.print") as said:
+            keys._sync_pepper_dir()
+        self.assertEqual(len(tried), 2)                                    # the folders above it wait
+        self.assertIs(keys._pepper_synced, False)                          # no new keys until it worked
+        self.assertIn("tried again", said.call_args[0][0])
+
     def test_a_failed_pepper_folder_sync_is_tried_again(self):
         class Fcntl:
             LOCK_EX = 2
+            LOCK_NB = 4
         with open(self.path, "wb") as f:
             f.write(b"p" * 32)
         calls = []

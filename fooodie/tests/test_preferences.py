@@ -708,6 +708,14 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         self.assertFalse(preferences._state["key_told"])
 
+    def test_nothing_is_entered_while_the_key_cannot_be_read(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        gone = ({preferences._NOT_ON_DISK: OSError("not readable right now")}, [])     # the list would look empty
+        with mock.patch.object(preferences, "_snapshot", return_value=gone):
+            self.assertRaises(OSError, preferences.enter, S, "allergy", "Haselnüsse")
+        self.assertEqual(db.one("SELECT COUNT(*) AS n FROM preferences")["n"], 1)       # never twice
+        self.assertEqual(preferences.enter(S, "allergy", "haselnüsse"), db.one("SELECT id FROM preferences")["id"])
+
     def test_a_broken_new_key_without_old_keys(self):
         with open(preferences.KEY, "wb") as f:
             f.write(b"short")
@@ -851,7 +859,12 @@ class Encryption(unittest.TestCase):
     def test_an_interrupted_move_is_finished_on_the_next_start(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         kept = preferences.KEY_OLD + ".old"
-        os.link(preferences.KEY_OLD, kept)                                    # linked, but not yet removed
+        try:
+            os.link(preferences.KEY_OLD, kept)                                # linked, but not yet removed
+        except OSError as e:
+            if not preferences._no_hard_links(e):
+                raise
+            self.skipTest("the temporary folder cannot hard link (e.g. exFAT)")
         with mock.patch.object(preferences, "_sync_key_dirs", return_value=preferences.SYNCED), \
                 mock.patch.object(preferences, "_sync_dir", return_value=preferences.FAILED), \
                 mock.patch("builtins.print") as said:                       # the new key: yes; the kept name: not yet
@@ -914,7 +927,8 @@ class Encryption(unittest.TestCase):
         with mock.patch.multiple(preferences, KEY_OLD=deep, KEY=deep + "2"):
             for failing, result, tried in ((None, preferences.SYNCED, above),
                                            (real, preferences.SYNCED, above),         # above it: reported, not blocking
-                                           (above[0], preferences.FAILED, above[:1])):  # its own folder decides
+                                           (above[0], preferences.FAILED, above[:2]),   # its own folder decides
+                                           (above[1], preferences.FAILED, above[:2])):  # and the one holding it
                 def sync(path, failing=failing):
                     return preferences.FAILED if path == failing else preferences.SYNCED
                 with self.subTest(failing=failing), mock.patch.object(preferences, "_sync_dir", side_effect=sync) as synced, \
@@ -962,9 +976,12 @@ class Encryption(unittest.TestCase):
     def test_old_key_not_renamed(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         preferences._key()                                                   # the new key exists already
+        @contextlib.contextmanager
+        def lock():
+            yield True                                                       # a working lock, whatever the host has
         with mock.patch.object(preferences.os, "link", side_effect=PermissionError("no hard links")), \
                 mock.patch.object(preferences.os, "rename", side_effect=OSError("read-only")) as rename, \
-                mock.patch("builtins.print") as said:
+                mock.patch.object(preferences, "_file_lock", lock), mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
         rename.assert_called_once()                                          # the rename itself failed
         self.assertIn("could not be renamed", said.call_args[0][0])

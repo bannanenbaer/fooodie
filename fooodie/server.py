@@ -133,11 +133,11 @@ def device_expired(row):
     return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
 
 
-def _in_use(row, key, person_only=False):
+def _in_use(row, key, person_only=False, renew=True):
     """The api_keys row of a key just used, as it is now, or None. Read again in one transaction with the presented key
     (its old or – upgraded meanwhile – its new fast hash, never a new key that got the same id): a device key unused for
     DEVICE_DAYS is deleted, not renewed (whichever header brings it); any other is renewed (last_used) – with person_only
-    (the device-key channel) only a device key."""
+    (the device-key channel) only a device key. Without renew only checked (a POST before its body passed every check)."""
     if not row:
         return None
     with db.transaction():             # nobody writes in between
@@ -146,7 +146,7 @@ def _in_use(row, key, person_only=False):
         if now and now["permission"] == "person" and device_expired(now):
             db.run("DELETE FROM api_keys WHERE id=?", now["id"])
             now = None
-        elif now and (now["permission"] == "person" or not person_only):
+        elif now and renew and (now["permission"] == "person" or not person_only):
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), now["id"])
     if now is None:
         keys.forget()
@@ -254,6 +254,18 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return next((a for a in sorted(_allowed_origins()) if a == o), None)
 
+    def _renewed(self, k, raw, renew=True):
+        """The key row as it is now, renewed – only a request it may make counts as its use (or ends an expired device
+        key). None once the answer is sent (key gone or expired meanwhile: 401; storage not readable: 503)."""
+        try:
+            k = _in_use(k, raw, renew=renew)
+        except (OSError, sqlite3.Error):
+            self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
+            return None
+        if not k:
+            self._json({"error": _('Invalid API key.')}, 401)
+        return k or None
+
     def _json(self, o, code=200):
         if code >= 400 and getattr(self, "_quiet", False) and isinstance(o, dict):
             # a card through rest_command: Home Assistant writes the whole payload (device key, nonce) into its log for every
@@ -309,12 +321,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("This API key may only fill the shopping list and scan barcodes.")}, 403)
             if method == "POST" and k["permission"] not in ("full", "person", "shopping"):
                 return self._json({"error": _('This API key may only read.')}, 403)
-            try:
-                k = _in_use(k, raw)    # only a request it may make counts as its use (or ends an expired device key)
-            except (OSError, sqlite3.Error):
-                return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
-            if not k:
-                return self._json({"error": _('Invalid API key.')}, 401)
+            k = self._renewed(k, raw, renew=method != "POST")     # a POST counts once its body passed every check
+            if k is None:
+                return
         local_test = ip == "127.0.0.1" and os.environ.get("FOOODIE_LOCAL_TEST")
         if method == "POST":
             # check first, then read (F24): from the home network without a key do not even accept it; large bodies only for uploads
@@ -355,6 +364,10 @@ class Handler(BaseHTTPRequestHandler):
             data = migrate.legacy_fields(data)
             if ip == HA_CORE and isinstance(data, dict) and any(x in data for x in ("key", "nonce", "ha_token", "old")):
                 self._quiet = True              # a card (older cards send the key in the body)
+            if k:
+                k = self._renewed(k, raw)
+                if k is None:
+                    return
         self._ingress_who = None
         self._ingress_id = None
         self._safe_who = None

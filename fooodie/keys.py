@@ -36,6 +36,7 @@ OLD_ITERATIONS = 200_000         # hashes of 0.8.0 to 0.9.2.8
 LENGTH = 48                      # their 96 hex characters – SHA-256 hashes of 0.7.0 have 64, so they can never match
 ARGON2 = {"memory_cost": 64 * 1024, "iterations": 3, "lanes": 4}      # RFC 9106, second recommended option
 PBKDF2_ITERATIONS = 600_000
+PEPPER_LOCK_WAIT = 10           # seconds at most for the pepper lock (another process making the pepper)
 
 _lock = threading.Lock()
 _BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
@@ -111,14 +112,26 @@ def _pepper_lock():
         yield False
         return
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            locked = True
-        except OSError:
-            locked = False
-        yield locked
+        yield _flock_within(fd, PEPPER_LOCK_WAIT)
     finally:
         os.close(fd)                   # closing releases the lock
+
+
+def _flock_within(fd, seconds):
+    """flock, but waiting at most seconds: a process that stalls holding it never blocks the key checks for good (it
+    is held only while a pepper is made). False without a lock: no working flock, or not free in time."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                print("Key pepper lock not free in time – tried again on the next request", flush=True)
+                return False
+            time.sleep(0.05)
+        except OSError:                # ENOLCK and the like
+            return False
 
 
 def _create_pepper():
@@ -184,8 +197,9 @@ def _no_hard_links(e):
 
 
 def _sync_pepper_dir():
-    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). Its own folder decides, and the
-    folder of each folder this process made for it: a failure there is reported once and tried again on every later
+    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). Its own folder decides, the folder
+    that holds it (another process may have made it and stopped before syncing) and the folder of each folder this
+    process made for it: a failure there is reported once and tried again on every later
     use (no new keys meanwhile – refusing to check keys would lock everybody out). The other folders above it are
     synced as far as possible too; a failure there is reported, but blocks nothing: they existed before, and a lasting
     error there would block for good."""
@@ -194,7 +208,7 @@ def _sync_pepper_dir():
         _pepper_synced = True
         return
     own, *above = _folders_up(os.path.dirname(PEPPER_PATH) or ".")
-    decisive = [own] + [f for f in above if any(os.path.dirname(m) == f for m in _made)]
+    decisive = [own] + above[:1] + [f for f in above[1:] if any(os.path.dirname(m) == f for m in _made)]
     try:
         for folder in decisive:
             _fsync_folder(folder)

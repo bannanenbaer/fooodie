@@ -127,12 +127,13 @@ def _folders_up(path):
 
 
 def _sync_key_dirs():
-    """The folder that holds the key decides, and the folder of each folder this process made for it (FAILED if one of
+    """The folder that holds the key decides, the folder that holds that one (another process may have made it and
+    stopped before syncing) and the folder of each folder this process made for it (FAILED if one of
     them failed – then nothing depends on the key yet and it is tried again; else IMPOSSIBLE if one cannot be synced at
     all; else SYNCED). The other folders above it are synced as far as possible too; a failure there is reported, but
     blocks nothing: they existed before, and a lasting error there would block for good."""
     own, *above = _folders_up(os.path.dirname(KEY) or ".")
-    decisive = [own] + [f for f in above if any(os.path.dirname(m) == f for m in _made)]
+    decisive = [own] + above[:1] + [f for f in above[1:] if any(os.path.dirname(m) == f for m in _made)]
     results = [_sync_dir(f) for f in decisive]
     if FAILED in results:
         return FAILED
@@ -207,8 +208,7 @@ def _aad(who, kind):
 
 
 def _encrypt(ciphers, who, kind, text):
-    if _NOT_ON_DISK in ciphers:
-        raise ciphers[_NOT_ON_DISK]
+    """Always with a key that is on disk: enter checks for _NOT_ON_DISK first, conversions have their key."""
     prefix, cipher = next(iter(ciphers.items()))
     nonce = os.urandom(12)
     return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, text.encode(), _aad(who, kind))).decode()
@@ -478,13 +478,16 @@ def enter(who, kind, value):
     value = str(value or "").strip()[:60]
     if len(_norm(value)) < 3:
         raise ValueError(_('Please at least 3 letters (e.g. “nuts”, “coriander”).'))
-    mine = owned(who)
+    c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    if _NOT_ON_DISK in c:              # key not readable right now: never checked against a list missing entries
+        raise c[_NOT_ON_DISK]
+    mine = _entries(c, rows, who)
     if any(e["kind"] == kind and _norm(e["value"]) == _norm(value) for e in mine):
         return next(e["id"] for e in mine if e["kind"] == kind and _norm(e["value"]) == _norm(value))
     if sum(1 for e in mine if e["kind"] == kind) >= MAX_PER_KIND:     # every plan view decrypts all entries
         raise ValueError(_('At most %d entries per list.') % MAX_PER_KIND)
     vid = db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", who, kind,
-                _encrypt(_cipher(), who, kind, value), time.time())
+                _encrypt(c, who, kind, value), time.time())       # the key the list was checked with
     return vid
 
 
@@ -547,6 +550,11 @@ def _readable(rows):
 def owned(who):
     _tables()
     c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
+    return _entries(c, rows, who)
+
+
+def _entries(c, rows, who):
+    """The readable entries of rows (read with ciphers c), each with the words the card highlights."""
     res = []
     for r in rows:
         try:
