@@ -151,6 +151,7 @@ class Keys(unittest.TestCase):
                 self.assertEqual(stored["fast"], keys.fast_hash("fe_oldkey123"))
                 self.assertEqual(keys.lookup("fe_oldkey123", "x")["id"], row["id"])
 
+    @unittest.skipUnless(keys.argon2_available(), "this system has no Argon2id (OpenSSL < 3.2)")
     def test_argon2_hash_where_argon2_is_missing(self):
         from cryptography.exceptions import UnsupportedAlgorithm
         h = keys.key_hash("abc")

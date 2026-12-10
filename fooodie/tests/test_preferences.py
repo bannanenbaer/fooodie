@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Ratings, allergies/“I don't like” (encrypted) and duplicate recipes (1.14.0)."""
+import base64
 import datetime as dt
 import importlib.util
 import os
@@ -128,7 +129,7 @@ class Encryption(unittest.TestCase):
         self.assertTrue(value.startswith(("v2s:", "v2g:")))
         preferences.enter(S, "dislike", "Haselnüsse")
         a, b = (r["value"] for r in db.rows("SELECT value FROM preferences"))
-        self.assertNotEqual(a[4:], b[4:])                                     # a new nonce every time
+        self.assertNotEqual(base64.b64decode(a[4:])[:12], base64.b64decode(b[4:])[:12])     # a new nonce every time
 
     def test_gcm_where_gcm_siv_is_missing(self):
         from cryptography.exceptions import UnsupportedAlgorithm

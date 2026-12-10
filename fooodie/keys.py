@@ -31,6 +31,7 @@ ARGON2 = {"memory_cost": 64 * 1024, "iterations": 3, "lanes": 4}      # RFC 9106
 PBKDF2_ITERATIONS = 600_000
 
 _lock = threading.Lock()
+_BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _pepper = None
 
 
@@ -62,7 +63,7 @@ def _load_pepper():
         return _pepper
     try:
         os.makedirs(os.path.dirname(PEPPER_PATH) or ".", exist_ok=True)
-        fd = os.open(PEPPER_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(PEPPER_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
         with os.fdopen(fd, "wb") as f:
             f.write(p)
     except FileExistsError:            # another thread was faster: use its pepper

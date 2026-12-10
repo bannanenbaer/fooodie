@@ -29,6 +29,7 @@ KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
 _moved = threading.Lock()
+_BINARY = getattr(os, "O_BINARY", 0)    # Windows (development): no newline translation in key files
 _state = {"moved": False}
 
 
@@ -38,7 +39,7 @@ def _key():
     if not os.path.exists(KEY):
         os.makedirs(os.path.dirname(KEY) or ".", exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (KEY, os.getpid(), threading.get_ident())
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(os.urandom(32))
@@ -62,7 +63,7 @@ def _create_directly(path):
     """Without hard links: O_EXCL and one write of the whole key. Only an incomplete key is removed again (no other process
     can have used it: _key() refuses a key that is not 32 bytes long); a complete one stays even if syncing fails."""
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
     except FileExistsError:            # another process was faster: use its key
         return
     try:
