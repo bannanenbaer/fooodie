@@ -345,16 +345,13 @@ class Handler(BaseHTTPRequestHandler):
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if d and d["permission"] == "person" and device_expired(d):
-                cutoff = time.time() - DEVICE_DAYS * 86400          # unused for DEVICE_DAYS: gone – unless used meanwhile
-                db.run("DELETE FROM api_keys WHERE id=? AND fast IS ? AND COALESCE(last_used, created, 0) < ?",
-                       d["id"], d["fast"], cutoff)
+                with db.transaction():         # read again and decide in one step: nobody writes in between
+                    d = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",  # or upgraded meanwhile
+                               d["id"], d["fast"], keys.fast_hash(pk))
+                    if d and device_expired(d):            # unused for DEVICE_DAYS: gone, not renewed
+                        db.run("DELETE FROM api_keys WHERE id=?", d["id"])
+                        d = None
                 keys.forget()
-                d = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",     # or upgraded meanwhile
-                           d["id"], d["fast"], keys.fast_hash(pk))
-                if d and device_expired(d):    # upgraded meanwhile, but still unused: gone all the same
-                    db.run("DELETE FROM api_keys WHERE id=? AND fast IS ? AND COALESCE(last_used, created, 0) < ?",
-                           d["id"], d["fast"], cutoff)
-                    d = None
             self._key_gone = not d
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
