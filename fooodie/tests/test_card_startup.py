@@ -97,6 +97,19 @@ class KeyHeader(unittest.TestCase):
         self.assertEqual(r["out"], {"ok": 1, "key_header": True})
         self.assertEqual(r["header"], "1")                               # the header does arrive after all: remembered again
 
+    def test_a_deleted_key_on_the_fallback_still_confirms_the_device_once(self):
+        """Old YAML again and the key deleted meanwhile: the fallback answer key_gone leads to one confirmation."""
+        answers = [{"status": 200, "content": {"error": "no key", "failed": 401, "key_header": False}},
+                   {"status": 200, "content": {"error": "gone", "failed": 401, "key_header": False, "key_gone": True}},
+                   {"status": 200, "content": {"ok": 1}}]
+        script = (API % (json.dumps(answers), "true")).replace(
+            'let out, error = null;',
+            'let confirms = 0; c._deviceConfirm = async () => { confirms++; localStorage.setItem("fooodie_person:Anna", "fp_new"); };'
+            ' let out, error = null;').replace("paths: calls", "confirms, paths: calls")
+        r = run(script)
+        self.assertEqual((r["out"], r["error"], r["confirms"]), ({"ok": 1}, None, 1))
+        self.assertEqual(len(r["paths"]), 3)                             # header, fallback, once more after confirming
+
     def test_a_refused_key_that_arrived_stays_in_the_header(self):
         """No access for this person (key did arrive): no second try, the key never goes into the address."""
         for answer in ({"status": 200, "content": {"error": "no access", "failed": 403, "key_header": True}},

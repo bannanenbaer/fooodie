@@ -744,12 +744,12 @@ class AppleFooodieCard extends HTMLElement {
     if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
         && !content.key_gone) {
       this._keyHeader(service, false);
-      return this._api(path, data, true);
+      return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
     }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
     // One confirmation at a time – several requests of one load must not create several keys.
-    if (content && typeof content === "object" && content.key_gone && !again && !/^device(?:[?/]|$)/.test(path)) {
+    if (content && typeof content === "object" && content.key_gone && again !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
         try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
         this._deviceRuns = false;
