@@ -421,8 +421,9 @@ class Handler(BaseHTTPRequestHandler):
             known = None
         if known and known["permission"] == "person" and known["who"] == person and not device_expired(known):
             with db.transaction():     # only while it is still this key (not a new one with the same id)
-                still = db.one("SELECT 1 FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",   # or upgraded meanwhile
-                               known["id"], known["fast"], keys.fast_hash(old))
+                now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast IS ? OR fast=?)",     # or upgraded meanwhile
+                             known["id"], known["fast"], keys.fast_hash(old))
+                still = bool(now) and not device_expired(now)              # also not expired while it waited
                 if still:
                     db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
             if still:

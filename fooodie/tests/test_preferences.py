@@ -180,6 +180,18 @@ class Encryption(unittest.TestCase):
             db.run("INSERT INTO preferences (who, kind, value, ts) VALUES ('x', 'allergy', 'v', 1.0)")
         self.assertIsNotNone(db.one("SELECT 1 FROM preferences WHERE who='x'"))
 
+    def test_gcm_where_gcm_siv_is_missing_in_the_library(self):
+        import builtins
+        real = builtins.__import__
+
+        def without_siv(name, *a, **kw):
+            fromlist = kw.get("fromlist") or (a[2] if len(a) > 2 else ())
+            if name.endswith("ciphers.aead") and "AESGCMSIV" in (fromlist or ()):
+                raise ImportError("cannot import name 'AESGCMSIV'")          # cryptography before 42
+            return real(name, *a, **kw)
+        with mock.patch.object(builtins, "__import__", side_effect=without_siv):
+            self.assertEqual(list(preferences._ciphers(bytes(32))), [preferences._GCM])
+
     def test_changed_or_moved_entries_are_refused(self):
         preferences.enter(S, "allergy", "Haselnüsse")
         row = db.one("SELECT id, value FROM preferences")

@@ -86,6 +86,25 @@ class Device(unittest.TestCase):
         self.assertIsNone(db.one("SELECT device FROM api_keys WHERE fast='other'")["device"])   # the other row untouched
 
 
+    def test_key_that_expired_while_it_waited_is_not_kept(self):
+        os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
+        import db as db
+        import server
+        db.reconnect(":memory:")
+        who = os.environ["FOOODIE_VOTERS"].split(",")[0]
+        h = server.Handler.__new__(server.Handler)
+        h._ingress_who, h._safe_who = who, who
+        k1 = h._api("POST", "/device", {}, {"who": who})["key"]
+        real, long_ago = keys.lookup, time.time() - (server.DEVICE_DAYS + 1) * 86400
+
+        def expired_meanwhile(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET last_used=?, created=? WHERE id=?", long_ago, long_ago, row["id"])
+            return row                                                       # the snapshot is still young
+        with mock.patch.object(keys, "lookup", side_effect=expired_meanwhile):
+            k2 = h._api("POST", "/device", {}, {"who": who, "old": k1})["key"]
+        self.assertNotEqual(k1, k2)                                          # a new key, not the expired one
+
     def test_old_key_without_fast_hash_stays(self):
         os.environ.setdefault("FOOODIE_VOTERS", "Alex Example,Sam Example,Kim Example")
         import db as db

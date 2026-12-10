@@ -254,11 +254,11 @@ def lookup(key, address=""):
             deadline = time.monotonic() + 10    # waits at most 10 s in all for its slots, then 429 (the old hash
             #                                     itself takes a fraction of a second and is not started after that)
             if not _slow.acquire(timeout=10):
-                raise Throttled()
+                return _upgraded_or_throttled(f)
             try:
                 old = _old_hash(key, wait=deadline - time.monotonic())
             except Busy:
-                raise Throttled() from None
+                return _upgraded_or_throttled(f)
             finally:
                 _slow.release()
             row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", old)
@@ -292,6 +292,15 @@ def lookup(key, address=""):
     except sqlite3.Error:              # e.g. disk full or locked: rolled back, the key is valid, upgraded next time
         print("Key hash could not be stored – tried again on the next use", flush=True)
     return _as_now(row, f)
+
+
+def _upgraded_or_throttled(f):
+    """No slot for the old hash in time: the row, if another request upgraded this key meanwhile; else 429."""
+    import db
+    row = db.one("SELECT * FROM api_keys WHERE fast=?", f)
+    if row is None:
+        raise Throttled()
+    return row
 
 
 def _as_now(row, f):

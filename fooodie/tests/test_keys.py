@@ -192,34 +192,30 @@ class Keys(unittest.TestCase):
 
     def test_at_most_two_slow_hashes_at_once(self):
         import threading
+        from concurrent.futures import ThreadPoolExecutor
+        from cryptography.exceptions import UnsupportedAlgorithm
         running, most, gate = [0], [0], threading.Lock()
         two_inside, go_on = threading.Event(), threading.Event()
-        from cryptography.hazmat.primitives.kdf import argon2
 
-        class Slow:
-            def __init__(self, **kw):
-                pass
-
-            def derive(self, key):
-                with gate:
-                    running[0] += 1
-                    most[0] = max(most[0], running[0])
-                    if running[0] == 2:
-                        two_inside.set()
-                go_on.wait(10)                                             # held inside until the test lets go
-                with gate:
-                    running[0] -= 1
-                return bytes(32)
-
-        from concurrent.futures import ThreadPoolExecutor
-        with mock.patch.object(argon2, "Argon2id", Slow), ThreadPoolExecutor(6) as pool:
+        def slow_pbkdf2(*a):                                               # the same slots as Argon2id; runs everywhere
+            with gate:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+                if running[0] == 2:
+                    two_inside.set()
+            go_on.wait(10)                                                 # held inside until the test lets go
+            with gate:
+                running[0] -= 1
+            return bytes(32)
+        with mock.patch.object(keys, "_argon2", side_effect=UnsupportedAlgorithm("no")), \
+                mock.patch.object(keys.hashlib, "pbkdf2_hmac", side_effect=slow_pbkdf2), ThreadPoolExecutor(6) as pool:
             futures = [pool.submit(keys.key_hash, "k%d" % i) for i in range(6)]
             self.assertTrue(two_inside.wait(10))                           # two are inside …
             time.sleep(0.05)                                               # … the others had time to try …
             self.assertEqual(running[0], 2)                                # … and none got in
             go_on.set()
             for f in futures:
-                f.result(10)                                               # an error in a worker fails the test
+                self.assertTrue(f.result(10).startswith("$pbkdf2-sha256$"))  # an error in a worker fails the test
         self.assertEqual(most[0], 2)
 
     def test_two_requests_upgrade_the_same_key(self):
@@ -429,6 +425,25 @@ class Keys(unittest.TestCase):
             keys.lookup("fe_oldkey123", "x")
         self.assertEqual(old.call_count, 1)
         computed.assert_not_called()                                       # a free slot, but no time left
+
+    def test_old_key_upgraded_by_another_request_while_this_one_waited(self):
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        old = keys._old_hash("fe_oldkey123")
+        for name, where, result in (("no slot for the lookup", "acquire", False), ("no slot for the hash", "hash", None)):
+            with self.subTest(name):
+                db.run("DELETE FROM api_keys")
+                rid = db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t', ?, 'Anna', 'full', 1.0)",
+                             old)
+
+                def upgraded_meanwhile(*a, rid=rid, result=result, **kw):  # the other request was faster
+                    db.run("UPDATE api_keys SET fast=? WHERE id=?", keys.fast_hash("fe_oldkey123"), rid)
+                    if result is None:
+                        raise keys.Busy()
+                    return result
+                target = (keys._slow, "acquire") if where == "acquire" else (keys, "_old_hash")
+                with mock.patch.object(*target, side_effect=upgraded_meanwhile):
+                    self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")      # no false 429
 
     def test_key_without_fast_hash_throttled_while_busy(self):
         db.reconnect(":memory:")

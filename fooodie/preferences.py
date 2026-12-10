@@ -127,12 +127,13 @@ def _publish(tmp):
 def _ciphers(k):
     """{prefix: cipher}; the first one encrypts. GCM-SIV needs OpenSSL 3.2 – without it AES-256-GCM."""
     from cryptography.exceptions import UnsupportedAlgorithm
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM, AESGCMSIV
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV      # cryptography 42 or later
         siv = AESGCMSIV(k)
         siv.encrypt(bytes(12), b"probe", None)      # not empty: some OpenSSL versions refuse that
         return {_SIV: siv, _GCM: AESGCM(k)}
-    except UnsupportedAlgorithm:
+    except (ImportError, UnsupportedAlgorithm):
         return {_GCM: AESGCM(k)}
 
 
