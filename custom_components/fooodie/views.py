@@ -43,6 +43,13 @@ async def _read(request: web.Request, limit: int) -> bytes | None:
     return b"".join(parts)
 
 
+def _done(task: asyncio.Task, user_id: str) -> None:
+    """A large upload is processed (or failed): free its slot; an error of an abandoned request is retrieved, not lost."""
+    _LARGE.discard(user_id)
+    if not task.cancelled():
+        task.exception()
+
+
 class FooodieApiView(HomeAssistantView):
     """GET/POST /api/fooodie/… for logged-in Home Assistant users."""
 
@@ -75,11 +82,13 @@ class FooodieApiView(HomeAssistantView):
                 if user_id in _LARGE or len(_LARGE) >= MAX_LARGE:
                     return _error("A large upload is already running – please try again in a moment.", 503)
                 _LARGE.add(user_id)
-        try:        # the slot stays taken until the core is done with the upload, not only until it is read
+        if not large:
             return await self._answer(request, fooodie, method, p, limit)
-        finally:
-            if large:
-                _LARGE.discard(user_id)
+        # The slot stays taken until the core is done with the upload, not only until it is read – also when the client
+        # goes away: the work runs as its own task, shielded from the request's cancellation, and frees the slot at its end.
+        task = hass.async_create_background_task(self._answer(request, fooodie, method, p, limit), "fooodie large upload")
+        task.add_done_callback(lambda t: _done(t, user_id))
+        return await asyncio.shield(task)
 
     async def _answer(self, request: web.Request, fooodie: Any, method: str, p: str, limit: int) -> web.StreamResponse:
         hass = request.app[KEY_HASS]
