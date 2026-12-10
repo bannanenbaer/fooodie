@@ -16,6 +16,7 @@ the Home Assistant configuration directory, usually /config/fooodie) and never l
 """
 import base64
 import contextlib
+import errno
 import functools
 import hashlib
 import hmac
@@ -24,6 +25,11 @@ import secrets
 import threading
 import time
 import runtime
+
+try:
+    import fcntl                       # Linux: file locks between processes
+except ImportError:                    # Windows (development)
+    fcntl = None  # type: ignore[assignment]
 
 PEPPER_PATH = runtime.get("FOOODIE_KEY_PEPPER", "/data/key_pepper")
 OLD_ITERATIONS = 200_000         # hashes of 0.8.0 to 0.9.2.8
@@ -42,44 +48,64 @@ def _load_pepper():
     if _pepper is not None:
         return _pepper
     try:
-        with open(PEPPER_PATH, "rb") as f:
-            p = f.read()
-        if len(p) >= 32:
-            _pepper = p
-            return _pepper
-    except OSError:
+        p = _read_pepper()
+    except OSError:                    # not readable right now: decided again under the lock below
         p = None
-    stored = bool(runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER"))
-    if p is not None:                  # too short (damaged): never used; kept as key_pepper.short, a new one is made
-        print("Key pepper too short – a new one is made; API and device keys have to be created again", flush=True)
-        if stored:
-            try:
-                os.replace(PEPPER_PATH, PEPPER_PATH + ".short")
-            except OSError:
-                print("Key pepper could not be stored – API and device keys are only valid until the app restarts",
-                      flush=True)
-    p = secrets.token_bytes(32)
-    if not stored:
-        _pepper = p                    # tests/development on a PC: never write into a local /data
+    if p is not None and len(p) >= 32:             # only ever published complete
+        _pepper = p
+        return _pepper
+    if not (runtime.get("SUPERVISOR_TOKEN") or runtime.get("FOOODIE_KEY_PEPPER")):
+        if p is not None:
+            print("Key pepper too short – a new one is made; API and device keys have to be created again", flush=True)
+        _pepper = secrets.token_bytes(32)          # tests/development on a PC: never write into a local /data
         return _pepper
     try:
         os.makedirs(os.path.dirname(PEPPER_PATH) or ".", exist_ok=True)
-        _publish_pepper(p)
-    except FileExistsError:            # another thread or process was faster: use its pepper
-        with open(PEPPER_PATH, "rb") as f:
-            theirs = f.read()
-        if len(theirs) >= 32:
-            p = theirs
+        _pepper = _create_pepper()
     except OSError:
         print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
-    _pepper = p
+        _pepper = secrets.token_bytes(32)
     return _pepper
 
 
-def _publish_pepper(p):
-    """Written and synced to a temporary file first, then given its name by a hard link, which never replaces a pepper
-    (FileExistsError if there is one): no other process ever reads a half pepper. Storage without hard links: created
-    with O_EXCL, as before."""
+def _read_pepper():
+    """The stored pepper, or None if there is none (other read errors: OSError)."""
+    try:
+        with open(PEPPER_PATH, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+@contextlib.contextmanager
+def _pepper_lock():
+    """All processes on Linux: one at a time. Yields False without a working lock (lock file not writable, NFS without a
+    lock manager); Windows needs none (neither link nor rename ever replaces a file there)."""
+    if fcntl is None:
+        yield True
+        return
+    try:
+        fd = os.open(PEPPER_PATH + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        yield False
+        return
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            locked = True
+        except OSError:
+            locked = False
+        yield locked
+    finally:
+        os.close(fd)                   # closing releases the lock
+
+
+def _create_pepper():
+    """A new pepper, made the way the preferences key is: written and synced to a temporary file, then – under the file
+    lock, after reading again (another process may have made it meanwhile) – given its name without ever replacing one:
+    by hard link, or without hard links by rename under the lock. A short (damaged) pepper is kept as key_pepper.short.
+    Without hard links and without a lock nothing is stored (OSError). Returns the pepper that has the name."""
+    p = secrets.token_bytes(32)
     tmp = "%s.%d.%d.tmp" % (PEPPER_PATH, os.getpid(), threading.get_ident())
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
     try:
@@ -87,17 +113,67 @@ def _publish_pepper(p):
             f.write(p)
             f.flush()
             os.fsync(f.fileno())
-        try:
-            os.link(tmp, PEPPER_PATH)
-        except FileExistsError:
-            raise
-        except OSError:                # no hard links here (FAT, some network shares)
-            fd = os.open(PEPPER_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(p)
+        with _pepper_lock() as locked:
+            now = _read_pepper()
+            if now is not None and len(now) >= 32:
+                return now             # another process was faster
+            if now is not None:        # too short (damaged): never used, kept, not deleted
+                print("Key pepper too short – a new one is made; API and device keys have to be created again",
+                      flush=True)
+                if not locked:
+                    raise OSError("damaged pepper cannot be replaced safely without a lock")
+                os.replace(PEPPER_PATH, PEPPER_PATH + ".short")
+            try:
+                _publish_pepper(tmp, locked)
+            except FileExistsError:    # another process was faster after all (no lock there, or Windows)
+                theirs = _read_pepper()
+                if theirs is None or len(theirs) < 32:
+                    raise OSError("pepper of another process is damaged") from None
+                return theirs
+            _sync_pepper_dir()
+            return p
     finally:
-        with contextlib.suppress(FileNotFoundError):
+        try:
             os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        except OSError:                # never hides which pepper has the name
+            print("Temporary key pepper file could not be removed", flush=True)
+
+
+def _publish_pepper(tmp, locked):
+    """The complete temporary pepper gets its name, never replacing one (FileExistsError if there is one): by hard link,
+    or on storage without hard links by rename under the lock – on Windows rename never replaces."""
+    try:
+        os.link(tmp, PEPPER_PATH)
+    except FileExistsError:
+        raise
+    except OSError as e:
+        if not (locked and _no_hard_links(e)):
+            raise
+        os.rename(tmp, PEPPER_PATH)
+
+
+def _no_hard_links(e):
+    """Does this storage refuse hard links for good (FAT, some network shares, AppArmor without link permission)? Then no
+    process can publish by hard link there, so a rename under the lock replaces nothing. Anything else (e.g. EIO) is
+    not a reason to rename: another process may be linking right now."""
+    return isinstance(e, PermissionError) or e.errno in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS)
+
+
+def _sync_pepper_dir():
+    """The pepper's name survives a power loss (Linux; Windows has no folder fsync). A failure is only reported: the key
+    file itself is synced, and refusing to start would lock everybody out."""
+    if fcntl is None:
+        return
+    try:
+        fd = os.open(os.path.dirname(PEPPER_PATH) or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        print("Folder of the key pepper could not be synced", flush=True)
 
 
 def _b64(b):

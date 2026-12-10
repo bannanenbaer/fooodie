@@ -4,6 +4,8 @@
 
 """Hashes of API and device keys: Argon2id/PBKDF2 with an app-wide pepper, found by a fast HMAC, old forms upgraded."""
 import hashlib
+import contextlib
+import errno
 import os
 import shutil
 import sqlite3
@@ -162,6 +164,135 @@ class Keys(unittest.TestCase):
             p = keys._load_pepper()
         self.assertEqual(len(p), 32)
         self.assertNotEqual(p, b"short")
+
+    def test_pepper_lock(self):
+        class Fcntl:
+            LOCK_EX = 2
+            calls = []
+
+            @classmethod
+            def flock(cls, fd, op):
+                cls.calls.append(op)
+        with mock.patch.object(keys, "fcntl", None):
+            with keys._pepper_lock() as locked:
+                self.assertTrue(locked)                                    # Windows: nothing replaces a file
+        with mock.patch.object(keys, "fcntl", Fcntl):
+            with keys._pepper_lock() as locked:
+                self.assertTrue(locked)
+        self.assertEqual(Fcntl.calls, [2])
+        self.assertTrue(os.path.exists(self.path + ".lock"))
+
+        class NoLocks(Fcntl):
+            @classmethod
+            def flock(cls, fd, op):
+                raise OSError(37, "No locks available")                    # NFS without a lock manager
+        with mock.patch.object(keys, "fcntl", NoLocks), keys._pepper_lock() as locked:
+            self.assertFalse(locked)
+        with mock.patch.object(keys, "fcntl", Fcntl), \
+                mock.patch.object(keys.os, "open", side_effect=PermissionError("stale lock file")), \
+                keys._pepper_lock() as locked:
+            self.assertFalse(locked)
+
+    def test_pepper_without_hard_links_and_without_a_lock_is_not_stored(self):
+        @contextlib.contextmanager
+        def no_lock():
+            yield False
+        with mock.patch.object(keys, "_pepper_lock", no_lock), \
+                mock.patch.object(keys.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch("builtins.print") as said:
+            p = keys._load_pepper()
+        self.assertEqual(len(p), 32)                                       # in memory only …
+        self.assertFalse(os.path.exists(self.path))                        # … never half published
+        self.assertIn("could not be stored", said.call_args[0][0])
+        self.assertFalse([n for n in os.listdir(self.dir) if n.endswith(".tmp")])
+
+    def test_short_pepper_without_a_lock_is_left_alone(self):
+        with open(self.path, "wb") as f:
+            f.write(b"short")
+
+        @contextlib.contextmanager
+        def no_lock():
+            yield False
+        with mock.patch.object(keys, "_pepper_lock", no_lock), mock.patch("builtins.print") as said:
+            self.assertEqual(len(keys._load_pepper()), 32)
+        self.assertEqual(_read(self.path), b"short")                       # not moved without a lock
+        self.assertIn("could not be stored", said.call_args[0][0])
+
+    def test_pepper_made_meanwhile_by_another_process_is_used(self):
+        real = keys._pepper_lock
+
+        @contextlib.contextmanager
+        def they_finished_first():
+            with open(self.path, "wb") as f:                               # while this one waited for the lock
+                f.write(b"t" * 32)
+            with real() as locked:
+                yield locked
+        with mock.patch.object(keys, "_pepper_lock", they_finished_first):
+            self.assertEqual(keys._load_pepper(), b"t" * 32)
+
+    def test_pepper_not_readable_right_now(self):
+        with open(self.path, "wb") as f:
+            f.write(b"p" * 32)
+        with mock.patch("builtins.open", side_effect=OSError(5, "I/O error")), mock.patch("builtins.print") as said:
+            self.assertEqual(len(keys._load_pepper()), 32)                 # in memory, nothing replaced
+        self.assertIn("could not be stored", said.call_args[0][0])
+        self.assertEqual(_read(self.path), b"p" * 32)
+
+    def test_temporary_pepper_that_cannot_be_removed_hides_nothing(self):
+        real = os.link
+
+        def theirs_first(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"w" * 32)
+            return real(src, dst)
+        with mock.patch.object(keys.os, "link", side_effect=theirs_first), \
+                mock.patch.object(keys.os, "unlink", side_effect=PermissionError("in use")), \
+                mock.patch("builtins.print") as said:
+            self.assertEqual(keys._load_pepper(), b"w" * 32)               # the winner, not this one's pepper
+        self.assertIn("could not be removed", said.call_args[0][0])
+
+    def test_pepper_folder_is_synced(self):
+        class Fcntl:
+            LOCK_EX = 2
+
+            @staticmethod
+            def flock(fd, op):
+                pass
+        with mock.patch.object(keys, "fcntl", None), mock.patch.object(keys.os, "fsync") as synced:
+            keys._sync_pepper_dir()                                        # Windows: no folder fsync
+        synced.assert_not_called()
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7) as opened, \
+                mock.patch.object(keys.os, "fsync") as synced, mock.patch.object(keys.os, "close") as closed:
+            keys._sync_pepper_dir()
+        opened.assert_called_once_with(self.dir, os.O_RDONLY)
+        synced.assert_called_once_with(7)
+        closed.assert_called_once_with(7)
+        with mock.patch.object(keys, "fcntl", Fcntl), mock.patch.object(keys.os, "open", return_value=7), \
+                mock.patch.object(keys.os, "fsync", side_effect=OSError(5, "I/O error")), \
+                mock.patch.object(keys.os, "close"), mock.patch("builtins.print") as said:
+            keys._sync_pepper_dir()                                        # reported, nobody locked out
+        self.assertIn("could not be synced", said.call_args[0][0])
+        with mock.patch.object(keys, "_sync_pepper_dir") as sync:
+            keys._load_pepper()
+        sync.assert_called_once_with()                                     # after a new pepper got its name
+
+    def test_pepper_renamed_by_another_process_first(self):
+        def theirs_first(src, dst):                                        # no hard links; on Windows rename fails
+            with open(dst, "wb") as f:
+                f.write(b"r" * 32)
+            raise FileExistsError(dst)
+        with mock.patch.object(keys.os, "link", side_effect=PermissionError("no hard links")), \
+                mock.patch.object(keys.os, "rename", side_effect=theirs_first):
+            self.assertEqual(keys._load_pepper(), b"r" * 32)
+
+    def test_pepper_after_a_passing_link_error(self):
+        with mock.patch.object(keys.os, "link", side_effect=OSError(errno.EIO, "I/O error")), \
+                mock.patch.object(keys.os, "rename") as rename, mock.patch("builtins.print") as said:
+            self.assertEqual(len(keys._load_pepper()), 32)                 # in memory only
+        rename.assert_not_called()                                         # another process may be linking now
+        self.assertIn("could not be stored", said.call_args[0][0])
+        self.assertFalse(os.path.exists(self.path))
+        self.assertTrue(keys._no_hard_links(OSError(errno.ENOTSUP, "not supported")))
 
     def test_lookup_upgrades_old_hashes(self):
         db.reconnect(":memory:")

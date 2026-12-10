@@ -31,7 +31,7 @@ KEY = KEY_OLD + "2"                    # 32 random bytes
 KINDS = ("allergy", "dislike")
 _SIV, _GCM = "v2s:", "v2g:"            # stored form: prefix + base64(nonce + ciphertext with tag)
 _LEGACY = "fernet"                     # the kept Fernet key, only while converting failed
-_NOT_ON_DISK = "not on disk"           # marker: the folder of a new key could not be synced yet – no writing
+_NOT_ON_DISK = "not on disk"           # marker, with the error to raise: the new key is not safely usable – no writing
 _moved = threading.Lock()
 try:
     import fcntl
@@ -121,11 +121,20 @@ def _publish(tmp):
             os.link(tmp, KEY)
         except FileExistsError:
             pass
-        except OSError:
+        except OSError as e:
             if not locked:
                 raise OSError("preferences key cannot be created safely here (no hard links, no file locks)") from None
+            if not _no_hard_links(e):
+                raise
             with contextlib.suppress(FileExistsError):
                 os.rename(tmp, KEY)
+
+
+def _no_hard_links(e):
+    """Does this storage refuse hard links for good (FAT, some network shares, AppArmor without link permission)? Then no
+    process can publish by hard link there, so a rename under the lock replaces nothing. Anything else (e.g. EIO) is
+    not a reason to rename: another process may be linking right now."""
+    return isinstance(e, PermissionError) or e.errno in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS)
 
 
 def _ciphers(k):
@@ -147,7 +156,7 @@ def _aad(who, kind):
 
 def _encrypt(ciphers, who, kind, text):
     if _NOT_ON_DISK in ciphers:
-        raise OSError("preferences key is not safely on disk yet – please try again later")
+        raise ciphers[_NOT_ON_DISK]
     prefix, cipher = next(iter(ciphers.items()))
     nonce = os.urandom(12)
     return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, text.encode(), _aad(who, kind))).decode()
@@ -173,32 +182,75 @@ def _decrypt(ciphers, who, kind, stored):
 
 
 def _cipher():
-    """The ciphers – after moving entries of the old Fernet key over once."""
+    """The ciphers – after moving entries of the old Fernet key over once. If the new key cannot be read or made (broken
+    file, full storage), old entries are still read with the old keys and nothing new is saved until it works again."""
     with _moved:
-        ciphers = _ciphers(_key())
+        try:
+            ciphers = _ciphers(_key())
+        except (OSError, ValueError) as e:
+            if not _state.get("key_told"):         # once, not on every request
+                print("Preferences key not usable (%s) – old entries are read, nothing new is saved" % e, flush=True)
+                _state["key_told"] = True
+            old, _current, _waiting = _old_keys()
+            ciphers = {_NOT_ON_DISK: e}           # saving fails as before, with the same error
+            if old is not None:
+                ciphers[_LEGACY] = old
+            return ciphers
+        _state["key_told"] = False
         if _state["durable"] != SYNCED:            # the key's name survives a power loss before anything depends on it
             _state["durable"] = _sync_dir(os.path.dirname(KEY) or ".")
         if not _state["moved"]:        # converting needs a synced folder; until then old entries are read as they are
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
         if _state["durable"] == FAILED:            # reading works; writing waits until the key is safely on disk
-            ciphers[_NOT_ON_DISK] = True
+            ciphers[_NOT_ON_DISK] = OSError("preferences key is not safely on disk yet – please try again later")
     return ciphers
 
 
 def _kept_keys():
-    """The kept old keys: preferences.key.old, then .old.1, .old.2, … in the order they were kept. An OSError if the
-    folder cannot be listed (never a list with keys missing)."""
+    """The kept old keys: preferences.key.old, then .old.1, .old.2, … in the order they were kept (only the names the
+    app writes: ASCII digits). An OSError if the folder cannot be listed (never a list with keys missing)."""
     folder, base = os.path.split(KEY_OLD)
     prefix = base + ".old."
     numbered = sorted((int(n[len(prefix):]), n) for n in os.listdir(folder or ".")
-                      if n.startswith(prefix) and n[len(prefix):].isdigit())
+                      if n.startswith(prefix) and n[len(prefix):].isascii() and n[len(prefix):].isdigit())
     return [KEY_OLD + ".old"] + [os.path.join(folder, n) for _, n in numbered]
+
+
+def _old_keys():
+    """The old Fernet keys: (a MultiFernet of all readable ones or None, whether preferences.key itself is one of them,
+    waiting). Every name is read directly: a missing one is skipped, a damaged one too; one that cannot be read right now
+    – or a folder that cannot be listed – makes waiting True, so converting is tried again later."""
+    from cryptography.fernet import Fernet, MultiFernet
+    waiting = False
+    try:
+        names = [KEY_OLD] + _kept_keys()
+    except OSError:                    # the folder cannot be listed (e.g. mode 0300): the known names are still read
+        print("Old preferences keys cannot be listed – converting is tried again later", flush=True)
+        names, waiting = [KEY_OLD, KEY_OLD + ".old"], True
+    found, current = [], False
+    for name in names:
+        try:
+            k = pathlib.Path(name).read_bytes()
+        except FileNotFoundError:
+            continue
+        except OSError:                # cannot be read right now (e.g. EIO): tried again on the next use
+            print("Old preferences key cannot be read – converting is tried again later", flush=True)
+            waiting = True
+            continue
+        try:
+            found.append(Fernet(k))
+        except ValueError:             # damaged for good: its entries cannot be read anyway – they stay as they are
+            print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
+            continue
+        current = current or name == KEY_OLD
+    return (MultiFernet(found) if found else None), current, waiting
 
 
 def _free_kept_name(k):
     """Where the old key is kept: preferences.key.old – unless a different key is kept there already (downgrade and a
-    second upgrade): then the next free .old.N, so no kept key is ever replaced. The same key again: its own name."""
-    kept = [n for n in _kept_keys() if os.path.exists(n)]
+    second upgrade): then the next free .old.N, so no kept key is ever replaced. The same key again: its own name. A
+    taken name counts even if it cannot be read (a link to a key that is not there right now): OSError, nothing moved."""
+    kept = [n for n in _kept_keys() if os.path.lexists(n)]
     for n in kept:
         if pathlib.Path(n).read_bytes() == k:
             return n                   # kept already: nothing is lost
@@ -215,8 +267,8 @@ def _keep(target, locked):
         os.link(KEY_OLD, target)
     except FileExistsError:
         raise
-    except OSError:
-        if not locked:
+    except OSError as e:
+        if not (locked and _no_hard_links(e)):
             raise
         os.rename(KEY_OLD, target)
     else:
@@ -228,28 +280,9 @@ def _move(ciphers, durable=True):
     go to preferences.key.old – kept, not deleted, in case a backup from before has to be read. A database from before
     that is restored later is converted with every kept key (after a downgrade and a second upgrade there are several:
     .old, .old.1, …; none is ever replaced)."""
-    waiting = False
-    try:
-        paths = [n for n in [KEY_OLD] + _kept_keys() if os.path.exists(n)]
-    except OSError:                    # the folder cannot be listed (e.g. mode 0300): the known names are still read,
-        print("Old preferences keys cannot be listed – converting is tried again later", flush=True)
-        paths = [n for n in (KEY_OLD, KEY_OLD + ".old") if os.path.exists(n)]   # converting waits
-        waiting = True
-    if not paths:
+    old, current, waiting = _old_keys()
+    if old is None:
         return not waiting
-    from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-    found = []
-    for path in paths:
-        try:
-            found.append(Fernet(pathlib.Path(path).read_bytes()))
-        except OSError:                # cannot be read right now: tried again on the next use
-            print("Old preferences key cannot be read – converting is tried again later", flush=True)
-            waiting = True
-        except ValueError:             # damaged for good: its entries cannot be read anyway – they stay as they are
-            print("Old preferences key is damaged – entries encrypted with it are skipped", flush=True)
-    if not found:
-        return not waiting
-    old = MultiFernet(found)
     if waiting:                        # until then the entries of the readable keys are read with them
         ciphers[_LEGACY] = old
         return False
@@ -260,6 +293,7 @@ def _move(ciphers, durable=True):
         ciphers[_LEGACY] = old
         return False
     import sqlite3
+    from cryptography.fernet import InvalidToken
     try:
         with db.transaction():
             for r in db.rows("SELECT id, who, kind, value FROM preferences WHERE value NOT LIKE 'v2_:%'"):
@@ -272,13 +306,13 @@ def _move(ciphers, durable=True):
         print("Old preferences entries could not be converted yet – tried again later", flush=True)
         ciphers[_LEGACY] = old         # until then they are read with the kept key: no allergy goes missing
         return False
-    if paths[0] != KEY_OLD:
+    if not current:
         return True
     try:
         with _file_lock() as locked:   # choose the name and take it as one step (all processes)
             k = pathlib.Path(KEY_OLD).read_bytes()
             target = _free_kept_name(k)
-            if not os.path.exists(target):
+            if not os.path.lexists(target):
                 _keep(target, locked)
             elif pathlib.Path(target).read_bytes() == k:   # the very same key is kept there already: one copy is enough
                 os.unlink(KEY_OLD)

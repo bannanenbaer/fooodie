@@ -7,6 +7,7 @@ import base64
 import contextlib
 import datetime as dt
 import importlib.util
+import errno
 import os
 import shutil
 import pathlib
@@ -109,7 +110,7 @@ class Encryption(unittest.TestCase):
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
         self.addCleanup(p.stop)
-        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False})
+        s = mock.patch.dict(preferences._state, {"moved": False, "durable": None, "told": False, "key_told": False})
         s.start()
         self.addCleanup(s.stop)
 
@@ -642,6 +643,97 @@ class Encryption(unittest.TestCase):
                 self.assertEqual(os.path.exists(preferences.KEY_OLD + ".old"), kept)     # rename only under the lock
                 self.assertEqual(os.path.exists(preferences.KEY_OLD), not kept)
                 db.run("DELETE FROM preferences")
+
+    def test_old_entries_readable_with_a_broken_new_key(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        with open(preferences.KEY, "wb") as f:
+            f.write(b"short")                                                 # the new key is damaged
+        with mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+            self.assertEqual([e[0] for e in preferences.planning_entries()], [S])   # still kept out of the plan
+            with self.assertRaisesRegex(ValueError, "broken"):
+                preferences.enter(W, "allergy", "Sellerie")                   # nothing new is saved
+        self.assertEqual(sum("not usable" in c[0][0] for c in said.call_args_list), 1)    # told once
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # nothing converted or moved
+        os.unlink(preferences.KEY)                                            # repaired: works again
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertFalse(preferences._state["key_told"])
+
+    def test_a_broken_new_key_without_old_keys(self):
+        with open(preferences.KEY, "wb") as f:
+            f.write(b"short")
+        with mock.patch("builtins.print"):
+            self.assertEqual(preferences.owned(S), [])
+            self.assertEqual(preferences._cipher(), {preferences._NOT_ON_DISK: mock.ANY})
+
+    def test_only_names_the_app_writes_count_as_kept_keys(self):
+        for n in (".old.2", ".old.²", ".old.٣"):                   # 2, superscript two, Arabic-Indic three
+            open(preferences.KEY_OLD + n, "wb").close()
+        self.assertEqual([os.path.basename(n) for n in preferences._kept_keys()],
+                         ["preferences.key.old", "preferences.key.old.2"])
+
+    def test_a_listed_key_that_cannot_be_read_keeps_converting_pending(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        preferences.owned(S)                                                  # converted, the key kept as .old
+        self.old_entry_with(preferences.KEY_OLD + ".old", W, "dislike", "Koriander")    # a backup restored
+        preferences._state["moved"] = False
+        real = pathlib.Path.read_bytes
+
+        def io_error(path):
+            if str(path).endswith(".old"):
+                raise OSError(5, "I/O error")                                 # listed, but not readable right now
+            return real(path)
+        with mock.patch.object(pathlib.Path, "read_bytes", io_error), mock.patch("builtins.print") as said:
+            preferences.owned(W)
+        self.assertIn("cannot be read", said.call_args_list[0][0][0])
+        self.assertFalse(preferences._state["moved"])                         # not done: tried again
+        self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])     # storage back: converted
+
+    def test_a_kept_name_that_points_nowhere_is_not_replaced(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        kept = preferences.KEY_OLD + ".old"
+        real_lexists, real_read = os.path.lexists, pathlib.Path.read_bytes
+
+        def link_to_nowhere(path):
+            return True if path == kept else real_lexists(path)
+
+        def unreadable(path):
+            if str(path) == kept:
+                raise FileNotFoundError(kept)                                 # a link whose target is not there now
+            return real_read(path)
+        with mock.patch.object(preferences.os.path, "lexists", link_to_nowhere), \
+                mock.patch.object(pathlib.Path, "read_bytes", unreadable), mock.patch("builtins.print") as said:
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))                 # left in place
+        self.assertFalse(os.path.exists(kept))
+
+    def test_a_passing_link_error_never_leads_to_a_rename(self):
+        eio = OSError(errno.EIO, "I/O error")                                 # another process may be linking now
+        with mock.patch.object(preferences.os, "link", side_effect=eio), \
+                mock.patch.object(preferences.os, "rename") as rename, self.assertRaises(OSError):
+            preferences._key()
+        rename.assert_not_called()
+        self.assertFalse(os.path.exists(preferences.KEY))
+        self.assertTrue(preferences._no_hard_links(PermissionError("AppArmor")))
+        self.assertTrue(preferences._no_hard_links(OSError(errno.EOPNOTSUPP, "not supported")))
+        self.assertFalse(preferences._no_hard_links(eio))
+
+    def test_keeping_the_old_key_after_a_passing_link_error(self):
+        self.old_entry(S, "allergy", "Haselnüsse")
+        preferences._key()
+        real = os.link
+
+        def eio_for_the_old_key(src, dst):
+            if src == preferences.KEY_OLD:
+                raise OSError(errno.EIO, "I/O error")
+            return real(src, dst)
+        with mock.patch.object(preferences.os, "link", side_effect=eio_for_the_old_key), \
+                mock.patch.object(preferences.os, "rename") as rename, mock.patch("builtins.print") as said:
+            preferences.owned(S)
+        rename.assert_not_called()
+        self.assertIn("could not be renamed", said.call_args[0][0])
+        self.assertTrue(os.path.exists(preferences.KEY_OLD))
 
     def old_entry_with(self, path, who, kind, text):
         from cryptography.fernet import Fernet
