@@ -71,7 +71,8 @@ en un editor integrado.
   de IA como OpenAI o Gemini, tu propio servidor de imágenes – Automatic1111/Forge, Fooocus o compatible con OpenAI – o un
   servicio gratuito).
 - **Despensa** (opcional) – escanear códigos de barras (Open Food Facts), fechas de caducidad, existencias mínimas.
-- **Valoraciones, alergias y preferencias** – las preferencias se guardan cifradas y solo se muestran a su dueño.
+- **Valoraciones, alergias y preferencias** – las preferencias se guardan cifradas y solo se muestran a su dueño. Los alérgenos frecuentes (los 14 alérgenos de la UE, en los seis idiomas) también detectan sus ingredientes típicos, p. ej. «marisco» → gambas, mejillones.
+  > **Aviso:** Fooodie solo reconoce los alérgenos por las palabras de la lista de ingredientes y puede pasar alguno por alto – p. ej. en productos preparados, con nombres poco habituales, con errores de escritura o como trazas. Comprueba siempre tú mismo los ingredientes y el envase. No asumimos ninguna responsabilidad.
 - **Recordatorios** mediante la app de Home Assistant (votar, descongelar, alimentos que faltan).
 - **Asistente de voz** – «¿Qué hay de cenar hoy?», cocinar paso a paso por voz, lista de la compra, planificar y votar con
   Home Assistant Assist, en todos los idiomas que habla Fooodie.

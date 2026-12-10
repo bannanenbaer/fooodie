@@ -33,8 +33,9 @@ A release is not published while a critical or high finding that affects the app
 example, MIT, BSD, ISC, Apache-2.0, PSF, MPL-2.0, LGPL and GPL-3.0.
 
 A reported vulnerability that does not affect Fooodie (for example because the vulnerable function is never used) is
-recorded with its reason in the VEX document [`vex/fooodie.openvex.json`](vex/fooodie.openvex.json) (OpenVEX format)
-and the Dependabot alert is dismissed with the same reason.
+recorded with its reason in the VEX document `vex/fooodie.openvex.json` (OpenVEX format) and the Dependabot alert is
+dismissed with the same reason. The document is created with the first such finding: an OpenVEX document needs at least
+one statement, so there is none while no finding has been recorded.
 
 ## Secrets and credentials
 
@@ -43,7 +44,9 @@ and the Dependabot alert is dismissed with the same reason.
 - Should a secret ever be needed, it is stored only as a GitHub Actions secret with the smallest possible scope,
   never written to logs or the repository, rotated at least once a year and immediately when a leak is suspected,
   and listed in [GOVERNANCE.md](GOVERNANCE.md).
-- Secret scanning with push protection blocks credentials from being committed.
+- Secret scanning with push protection blocks credentials of the token types GitHub recognises from being committed.
+  It does not detect every kind of credential (for example unsupported token types or generic passwords), so it is a
+  safety net, not a guarantee: never put credentials into the repository.
 - Credentials of users (API keys, device keys) are stored by the app only as PBKDF2 hashes; AI service keys stay in the
   app's settings under `/data`, readable by root only.
 

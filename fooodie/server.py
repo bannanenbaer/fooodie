@@ -32,7 +32,8 @@ def _options_load(path="/data/options.json"):
              "FOOODIE_NAS": o.get("nas_folder"), "FOOODIE_NAS_MODE": o.get("nas_mode"),
              "FOOODIE_NAS_FROM_MB": str(o.get("nas_from_mb") or ""), "FOOODIE_READ_ONLY": ",".join(o.get("read_only") or []),
                  "FOOODIE_ONLY_LISTED_USERS": "true" if o.get("only_listed_users") else "false",
-             "FOOODIE_PANTRY": "true" if o.get("pantry") else "false", "FOOODIE_PRINT_SCRIPT": o.get("print_script"), "AI_IMAGES": o.get("ai_images"),
+             "FOOODIE_PANTRY": "true" if o.get("pantry") else "false", "FOOODIE_PRINT_SCRIPT": o.get("print_script"),
+             "FOOODIE_PRINTER": o.get("printer"), "AI_IMAGES": o.get("ai_images"),
              "IMAGE_SERVER": o.get("image_server"), "IMAGE_SERVER_KIND": o.get("image_server_kind")}
     for k, v in pairs.items():
         if v:
@@ -129,6 +130,16 @@ DEVICE_DAYS = 90                 # a device key nobody used for 90 days is remov
 def device_expired(row):
     """A device key nobody used for DEVICE_DAYS – also while the app runs without a restart."""
     return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
+
+
+def _unexpired(row):
+    """The api_keys row, or None for a device key unused for DEVICE_DAYS: that one is deleted at its next use, not renewed
+    (whichever header brings it)."""
+    if row and row["permission"] == "person" and device_expired(row):
+        db.run("DELETE FROM api_keys WHERE id=?", row["id"])
+        keys.forget()
+        return None
+    return row
 
 
 def expire_device_keys():
@@ -236,7 +247,9 @@ class Handler(BaseHTTPRequestHandler):
         if code >= 400 and getattr(self, "_quiet", False) and isinstance(o, dict):
             # a card through rest_command: Home Assistant writes the whole payload (device key, nonce) into its log for every
             # answer >= 400 – the card gets 200 with the error and its code instead
-            o, code = dict(o, failed=code), 200
+            # key_header: did the device key arrive in the header? Only if not may the card fall back to its old YAML –
+            # a refusal of a key that did arrive (no access) never moves the key into the address or the payload
+            o, code = dict(o, failed=code, key_header=getattr(self, "_header_key", False)), 200
         if getattr(self, "_key_gone", False) and isinstance(o, dict):
             o = dict(o, key_gone=True)      # the card's device key expired or was deleted: it confirms itself again
         b = json.dumps(o, ensure_ascii=False).encode()
@@ -261,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
         data = {}
         ip = self.client_address[0]
         header_key = (self.headers.get("X-Fooodie-Key") or "").strip()      # device key of a card, via the rest_command header
+        self._header_key = bool(header_key)
         self._quiet = ip == HA_CORE and (bool(header_key) or "key" in q or bool(self.headers.get("X-Fooodie-Card")))
         if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
@@ -273,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
         k = None
         if raw:          # looked up once, before anything is read (F2, F6, F15)
             try:
-                k = keys.lookup(raw, ip)
+                k = _unexpired(keys.lookup(raw, ip))
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
             if not k:
@@ -341,13 +355,9 @@ class Handler(BaseHTTPRequestHandler):
         q.pop("key", None)
         if pk and not self._safe_who and not self._ingress_who:
             try:
-                d = keys.lookup(pk, ip)
+                d = _unexpired(keys.lookup(pk, ip))
             except keys.Throttled:
                 return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
-            if d and d["permission"] == "person" and device_expired(d):
-                db.run("DELETE FROM api_keys WHERE id=?", d["id"])     # unused for DEVICE_DAYS: gone, not renewed
-                keys.forget()
-                d = None
             self._key_gone = not d
             if d and d["permission"] == "person":
                 db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), d["id"])
@@ -420,12 +430,15 @@ class Handler(BaseHTTPRequestHandler):
             return {"key": old, "who": person}             # still valid – one device keeps one key
         raw = "fp_" + secrets.token_urlsafe(32)
         hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)
-        with _DEVICE_LOCK:             # delete + insert as one step: two confirmations of one device leave one key
-            if device:                 # the same device asks again (key lost or deleted): it replaces its old key
-                db.run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=?", person, device)
-                keys.forget()
-            db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
-                  name, hashed, person, "person", time.time(), fast, device)
+        # insert + delete as one transaction: two confirmations of one device leave one key, and a failure at any point
+        # leaves the device exactly its old key – never the old and the new one side by side
+        with _DEVICE_LOCK, db.transaction() as run:
+            new = run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
+                      name, hashed, person, "person", time.time(), fast, device)
+            if device:                 # the same device asks again (key lost or deleted): its new key replaces the old one
+                run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=? AND id<>?", person, device, new)
+        if device:
+            keys.forget()
         expire_device_keys()
         for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC", person)[20:]:
             db.run("DELETE FROM api_keys WHERE id=?", old["id"])

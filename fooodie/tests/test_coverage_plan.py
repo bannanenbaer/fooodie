@@ -279,7 +279,7 @@ class Preferences(Base):
     def test_broken_entry_is_ignored(self):
         preferences.enter(A, "allergy", "Erdnüsse")
         db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", B, "dislike", "kein-fernet-token", 1.0)
-        self.assertEqual(preferences.planning_entries(), [(A, "allergy", preferences._stem("Erdnüsse"))])
+        self.assertEqual(preferences.planning_entries(), [(A, "allergy", preferences._matcher("Erdnüsse"))])
 
 
 class Duplicates(Base):

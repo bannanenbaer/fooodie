@@ -13,9 +13,9 @@ on:
   release:
     types: [published]
   workflow_dispatch:        # sign an existing release by hand (e.g. one published from a Release Drafter draft,
-    inputs:                 # which does not trigger the release event)
+    inputs:                 # which does not trigger the release event); "Use workflow from" must be the same tag
       tag:
-        description: "Release tag, e.g. v0.9.1 or v0.9.0.1"
+        description: "Release tag, e.g. v0.9.1 or v0.9.0.1 (start the workflow from this tag)"
         required: true
         type: string
 
@@ -31,12 +31,17 @@ jobs:
       attestations: write   # SLSA build provenance
     outputs:
       integration: ${{ steps.integration.outcome == 'success' }}      # this release carries the integration (fooodie.zip)
+      assets: ${{ steps.assets.outcome == 'success' }}                # the signed source and zip are on the release
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      # The provenance and the signing certificate record the ref and commit the workflow runs from (OIDC claims).
+      # They must name the tag whose source is archived, so a manual run has to start from that tag, not from main.
       - name: Check the tag
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2,3}$ ]] || { echo "Not a release tag: $RELEASE_TAG"; exit 1; }
+          [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]] || {
+            echo "::error::Run this workflow from the tag $RELEASE_TAG (Use workflow from), not from $GITHUB_REF"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
@@ -75,10 +80,7 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: cp "$BUNDLE" "fooodie-${TAG}.tar.gz.intoto.jsonl"
-      - name: Version of the app in this release
-        id: version
-        run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
-      # Software bill of materials (SPDX) for the source and for both app images of this version
+      # Software bill of materials (SPDX) for the source
       - name: SBOM of the source
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -87,6 +89,45 @@ jobs:
           output-file: fooodie-${{ env.RELEASE_TAG }}.tar.gz.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      # Attached before the image SBOMs: the images are built separately (images.yml on main), so a missing image tag
+      # must not keep the signed source, its provenance and SBOM off the release. Rerun the job once the images exist.
+      - name: Attach the source assets to the release
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.RELEASE_TAG }}
+          REPO: ${{ github.repository }}
+        # A rerun (e.g. after the image SBOMs failed) never replaces what is already attached: users and the integration
+        # mirror may already use those files, and a replacement deletes the old file before the new upload is complete.
+        # Only missing files are added; the files already there stay together with their own signatures.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
+          attached=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')
+          # the attached archives must be exactly the ones built now, or their attached signatures would not fit
+          # the new companion files – then stop and touch nothing
+          for f in fooodie-"$TAG".tar.gz fooodie.zip; do
+            if [[ -f "$f" ]] && grep -qxF -- "$f" <<< "$attached"; then
+              rm -rf attached-copy && mkdir attached-copy
+              gh release download "$TAG" --repo "$REPO" --pattern "$f" --dir attached-copy
+              cmp -s "$f" "attached-copy/$f" || {
+                echo "::error::The attached $f differs from the one built from the tag – not replaced; check the release by hand"
+                exit 1; }
+            fi
+          done
+          missing=()
+          for f in fooodie-"$TAG".tar.gz* fooodie.zip*; do
+            grep -qxF -- "$f" <<< "$attached" || missing+=("$f")
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$TAG" "${missing[@]}" --repo "$REPO"
+          else
+            echo "All source assets are already attached – nothing replaced"
+          fi
+      - name: Version of the app in this release
+        id: version
+        run: echo "version=$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' fooodie/config.yaml)" >> "$GITHUB_OUTPUT"
+      # SBOMs of both app images of this version
       - name: SBOM of the amd64 image
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -105,20 +146,21 @@ jobs:
           output-file: fooodie-${{ env.RELEASE_TAG }}-aarch64-image.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - name: Attach to the release
+      - name: Attach the image SBOMs to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
-        run: |
-          shopt -s nullglob      # fooodie.zip* only exists for releases that contain the integration
-          gh release upload "$TAG" fooodie-"$TAG".tar.gz* fooodie-"$TAG"-*-image.spdx.json fooodie.zip* --repo "${{ github.repository }}" --clobber
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" fooodie-"$TAG"-*-image.spdx.json --repo "$REPO" --clobber
 
   # The integration's own repository (bannanenbaer/fooodie-integration): published right after the signature, from the
-  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped; so is signing an old
-  # release by hand from another branch (the integration is built from the commit this run is on – start it from the tag).
+  # signed fooodie.zip of this release. Releases before the integration have no zip and are skipped. The sign job only
+  # runs from the release's tag (see "Check the tag"), so the integration is always built from the tag's commit.
+  # Gated on the signed assets being attached, not on the whole job: a missing image SBOM (images not built yet) must not
+  # hold the integration back, a failed signature or upload must.
   integration:
     needs: sign
-    if: needs.sign.outputs.integration == 'true' && (github.event_name == 'release' || github.ref == format('refs/tags/{0}', inputs.tag))
+    if: ${{ !cancelled() && needs.sign.outputs.integration == 'true' && needs.sign.outputs.assets == 'true' }}
     permissions:
       contents: read      # the called workflow reads the release and checks out the tag's commit
     uses: ./.github/workflows/integration-publish.yml
@@ -126,17 +168,3 @@ jobs:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
     secrets:
       INTEGRATION_REPO_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
-
-  # Signed by hand from a branch: the integration is not published (see above) – say so instead of skipping silently
-  integration-not-published:
-    needs: sign
-    if: needs.sign.outputs.integration == 'true' && github.event_name != 'release' && github.ref != format('refs/tags/{0}', inputs.tag)
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Integration not published
-        env:
-          TAG: ${{ inputs.tag }}
-          REF: ${{ github.ref }}
-        run: |
-          echo "::warning title=Integration not published::This run is on $REF, not on the tag $TAG, so the integration was not published to fooodie-integration. Run \"Publish integration\" with \"Use workflow from\" set to the tag $TAG."

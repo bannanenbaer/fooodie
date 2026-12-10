@@ -194,8 +194,19 @@ class Ha(unittest.TestCase):
     def test_rename_ticks_off_the_entry_without_store(self):
         with self.items({"name": "Brot"}, {"name": "Milch", "quantity": "1 l"}), mock.patch("ha.call_service") as cs:
             ha.shopping_rename(ha.EINKAUFSLISTE, "1 l Milch", "2 l Milch")
-        self.assertEqual(cs.call_args_list, [mock.call(ha.EINKAUFSLISTE, "check_item", {"name": "Milch"}),
-                                             mock.call(ha.EINKAUFSLISTE, "add_item", {"name": "2 l Milch", "added_by": "Fooodie"})])
+        self.assertEqual(cs.call_args_list, [mock.call(ha.EINKAUFSLISTE, "add_item", {"name": "2 l Milch", "added_by": "Fooodie"}),
+                                             mock.call(ha.EINKAUFSLISTE, "check_item", {"name": "Milch"})])
+
+    def test_rename_keeps_the_old_entry_open_when_adding_fails(self):
+        with self.items({"name": "Milch", "quantity": "1 l"}), \
+                mock.patch("ha.call_service", side_effect=RuntimeError("HA weg")) as cs:
+            self.assertRaises(RuntimeError, ha.shopping_rename, ha.EINKAUFSLISTE, "1 l Milch", "2 l Milch")
+        cs.assert_called_once_with(ha.EINKAUFSLISTE, "add_item", {"name": "2 l Milch", "added_by": "Fooodie"})
+
+    def test_rename_to_the_same_name_changes_nothing(self):
+        with self.items({"name": "Milch"}), mock.patch("ha.call_service") as cs:
+            ha.shopping_rename(ha.EINKAUFSLISTE, "Milch", "Milch")
+        cs.assert_not_called()
 
     def test_rename_of_an_unknown_entry_only_adds(self):
         with self.items({"name": "Brot"}), mock.patch("ha.call_service") as cs:

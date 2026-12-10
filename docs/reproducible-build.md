@@ -44,8 +44,10 @@ Two builds of the same commit give the same digest.
   base image, the Python packages and the app itself are fixed there as well; only the Tesseract/Poppler packages and their
   libraries are not frozen.
 - **Published images on ghcr.io:** they are built by `home-assistant/builder`, which adds the label
-  `org.opencontainers.image.created` with the build time and compresses with zstd. Their file contents and timestamps come
-  from the same inputs (`SOURCE_DATE_EPOCH` is passed in), but the image digest differs from the reproducible build because
-  of that label. What `reproducible.yml` proves is that the **Dockerfile** builds reproducibly.
+  `org.opencontainers.image.created` with the build time and compresses with zstd. Their file contents come from the same
+  inputs and `SOURCE_DATE_EPOCH` is passed in, but the builder does not export with `rewrite-timestamp=true`: files written
+  during the build (installed packages, app files) can keep their build-time timestamps in the published layers. The
+  published image digest therefore differs from the reproducible build because of that label, the compression and these
+  file timestamps. What `reproducible.yml` proves is that the **Dockerfile** builds reproducibly.
 - The snapshot date is moved forward deliberately (a commit changing `UBUNTU_SNAPSHOT`) to pick up security updates of the
   Ubuntu packages.

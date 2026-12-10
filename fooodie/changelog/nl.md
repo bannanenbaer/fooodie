@@ -2,8 +2,16 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
-## [Unreleased]
+## 0.9.2.9 – opmerkingen uit de reviews opgelost
 - **Integratie (HACS):** de integratie heeft nu een eigen repository, [bannanenbaer/fooodie-integration](https://github.com/bannanenbaer/fooodie-integration) – de Home Assistant-marketplace neemt geen repository op dat ook een app bevat. Ze wordt daar bij elke release automatisch gepubliceerd, met hetzelfde versienummer en de ondertekende `fooodie.zip`. Eerder via HACS uit `bannanenbaer/fooodie` geïnstalleerd? Verwijder in HACS die aangepaste repository (je gegevens in `/config/fooodie` blijven), voeg `bannanenbaer/fooodie-integration` toe en download Fooodie opnieuw. Voor de app verandert er niets.
+- Allergieën: de veelvoorkomende allergieën volgen nu de 14 allergenen van de Europese verordening over voedselinformatie (plus de lijsten van de VS en Canada) en herkennen hun typische ingrediënten in alle zes talen – „schaal- en weekdieren” vindt ook garnalen en mosselen, „melk” ook boter en kaas, „gluten” ook spelt en couscous, samengestelde woorden inbegrepen. Bij twijfel waarschuwt Fooodie. Nieuwe keuzes: lupine en sulfieten. Een opmerking zegt duidelijk dat Fooodie allergenen kan missen en geen verantwoordelijkheid neemt; een wekelijkse controle meldt het als de officiële lijsten veranderen.
+- Boodschappenlijst (Einkaufsliste-integratie): bij het hernoemen van een item komt eerst de nieuwe naam erbij – lukt dat niet, dan blijft het oude item staan in plaats van te verdwijnen. Items met een koppelteken zoals „Coca-Cola” worden weer afgevinkt.
+- Printer: de gekozen printer blijft bewaard na een herstart van de app. Een adres met `ipps://` wordt nu met een duidelijke melding geweigerd in plaats van onversleuteld te printen – gebruik `ipp://` of alleen het adres.
+- Importeren: vraag-en-antwoordsecties worden ook weggelaten in Franse, Spaanse, Italiaanse en Nederlandse recepten, en bij koppen zoals „Veelgestelde vragen over het recept”.
+- Dashboardkaart: de begroeting die naar allergieën vraagt verschijnt ook als je alleen dingen hebt ingevuld die je niet lust, en bedekt nooit het swipe-stemmen, de kookmodus of een ander open venster. Als een `rest_command` de sleutelheader kwijt is (bijv. na terugkeer naar een oudere YAML), probeert de kaart het zoals vroeger opnieuw met de sleutel in plaats van een fout te tonen.
+- Beveiliging: een apparaatsleutel die 90 dagen niet is gebruikt, wordt via elke weg geweigerd, niet alleen door de kaart. Een apparaat dat zich opnieuw bevestigt, houdt zijn oude sleutel tot de nieuwe is opgeslagen.
+- Home Assistant-integratie: één grote upload tegelijk per persoon, tot die volledig verwerkt is.
+- Voor ontwikkelaars: releasebestanden worden vóór de SBOM's van de images toegevoegd, de imagecontrole stopt bij registerfouten in plaats van te gokken, een handmatige ondertekening moet vanaf de release-tag starten; CONTRIBUTING en SECURITY verduidelijkt.
 
 ## 0.9.2.8 – Home Assistant-thema in de zijbalk
 - De Fooodie-pagina in de zijbalk neemt nu je Home Assistant-thema over: kleuren, accentkleur, lettertype, hoeken en schaduwen van kaarten. Een ander thema of licht/donker in Home Assistant werkt meteen, zonder herladen.

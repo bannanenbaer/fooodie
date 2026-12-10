@@ -1,9 +1,0 @@
-{
-  "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://github.com/bannanenbaer/fooodie/blob/main/vex/fooodie.openvex.json",
-  "author": "bannanenbaer",
-  "role": "Maintainer",
-  "timestamp": "2026-12-02T15:30:00Z",
-  "version": 1,
-  "statements": []
-}

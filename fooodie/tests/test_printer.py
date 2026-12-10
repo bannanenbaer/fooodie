@@ -30,6 +30,11 @@ class Address(unittest.TestCase):
                 with self.assertRaises(printer.Error, msg=bad):
                     printer.parse(bad)
 
+    def test_ipps_is_refused_not_sent_unencrypted(self):
+        with self.assertRaisesRegex(printer.Error, "ipps") as e:
+            printer.parse("IPPS://192.168.1.20/ipp/print")
+        self.assertEqual(e.exception.kind, "address")
+
     def test_only_home_network(self):
         self.assertEqual(printer._private("192.168.1.20"), "192.168.1.20")
         for bad in ("8.8.8.8", "127.0.0.1"):

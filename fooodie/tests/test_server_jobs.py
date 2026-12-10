@@ -72,13 +72,15 @@ class Base(unittest.TestCase):
 
 class Options(Base):
     def test_options_become_environment(self):
-        o = {"notify": ["%s=mobile_app_a" % A], "voters": [A, B], "days": 5, "pantry": True, "only_listed_users": False}
+        o = {"notify": ["%s=mobile_app_a" % A], "voters": [A, B], "days": 5, "pantry": True, "only_listed_users": False,
+             "printer": "192.168.1.20"}
         with mock.patch("options.read", return_value=o), mock.patch.dict(os.environ, {}, clear=False), \
                 mock.patch("os.path.isdir", return_value=True):
             server._options_load("x")
             self.assertEqual(os.environ["FOOODIE_DAYS"], "5")
             self.assertEqual(os.environ["FOOODIE_PANTRY"], "true")
             self.assertEqual(os.environ["FOOODIE_PHONES"], "%s=mobile_app_a" % A)
+            self.assertEqual(os.environ["FOOODIE_PRINTER"], "192.168.1.20")       # the saved printer after a restart
         with mock.patch("options.read", return_value={}):
             server._options_load("x")          # nothing stored: nothing changes
 

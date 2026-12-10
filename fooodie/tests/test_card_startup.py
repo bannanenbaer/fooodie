@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""card.js at startup: the allergy welcome and the remembered key header of a rest_command (run in node with stand-ins)."""
+import json
+import os
+import shutil
+import subprocess  # nosec B404 – runs node on our own card.js
+import tempfile
+import unittest
+
+CARD = os.path.join(os.path.dirname(__file__), "..", "card.js")
+NODE = shutil.which("node")
+
+HEAD = r"""
+globalThis.window = globalThis; globalThis.HTMLElement = class {}; globalThis.customElements = { get() { return true; }, define() {} };
+const store = {};
+globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); },
+  removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
+eval(require("fs").readFileSync(process.argv[2], "utf8") + "\n;globalThis.Card = AppleFooodieCard;");
+const card = (o) => Object.assign(Object.create(Card.prototype), o);
+"""
+
+
+def run(script):
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+        f.write(HEAD + "(async () => {\n" + script + "\n})().catch((e) => { console.error(e); process.exit(1); });")
+    try:
+        out = subprocess.run([NODE, f.name, CARD], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
+    finally:
+        os.remove(f.name)
+    if out.returncode:
+        raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
+
+
+WELCOME = r"""
+const result = [];
+for (const [owned, opens] of %s) {
+  let open = false; const did = [];
+  const c = card({ _c: { direct: "http://app" }, _plan: { voters: ["Anna"] }, _h: { user: { name: "Anna" } },
+    _rememberLoad: async () => { window.__fooodieRemembered = {}; }, _levelOpen: () => open,
+    _myPreferences: async () => { if (opens) open = true; return owned; },
+    _mem: (n, v) => did.push(["mem", n, v]), _show: (k) => did.push(["show", k]) });
+  await c._welcomeCheck();
+  result.push({ did, again: !c._welcomeShown });
+}
+console.log(JSON.stringify(result));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Welcome(unittest.TestCase):
+    def test_only_allergies_skip_the_welcome(self):
+        cases = [[[{"kind": "dislike", "value": "olives"}], False], [[{"kind": "allergy", "value": "nuts"}], False], [[], False]]
+        r = run(WELCOME % json.dumps(cases))
+        self.assertEqual(r[0]["did"], [["show", "welcome"]])          # a "don't like" entry is no answer to the allergy question
+        self.assertEqual(r[1]["did"], [["mem", "welcome", True]])
+        self.assertEqual(r[2]["did"], [["show", "welcome"]])
+
+    def test_a_dialog_opened_meanwhile_is_not_replaced(self):
+        r = run(WELCOME % json.dumps([[[], True]]))
+        self.assertEqual(r[0]["did"], [])
+        self.assertTrue(r[0]["again"])                                   # a later load may still show it
+
+
+API = r"""
+const calls = [];
+const answers = %s;
+const c = card({ _c: {}, _h: { user: { name: "Anna" }, config: { components: [] },
+  callWS: async (m) => { calls.push(m.service_data); return { response: answers.shift() }; } } });
+localStorage.setItem("fooodie_person:Anna", "fp_k");
+if (%s) localStorage.setItem("fooodie_key_header:fooodie_get", "1");
+let out, error = null;
+try { out = await c._api("status"); } catch (e) { error = e.message; }
+console.log(JSON.stringify({ out, error, paths: calls.map((s) => s.path), header: localStorage.getItem("fooodie_key_header:fooodie_get") }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class KeyHeader(unittest.TestCase):
+    def test_refused_header_falls_back_to_the_key_in_the_address(self):
+        answers = [{"status": 200, "content": {"error": "no key", "failed": 401, "key_header": False}},
+                   {"status": 200, "content": {"ok": 1}}]
+        r = run(API % (json.dumps(answers), "true"))
+        self.assertIsNone(r["error"])
+        self.assertEqual(r["out"], {"ok": 1})
+        self.assertNotIn("key=", r["paths"][0])
+        self.assertIn("key=fp_k", r["paths"][1])
+        self.assertIsNone(r["header"])                                   # forgotten: the next status answer decides again
+
+    def test_plain_http_refusal_also_resets(self):
+        answers = [{"status": 403, "content": {"error": "no", "key_header": False}},
+                   {"status": 200, "content": {"ok": 1, "key_header": True}}]
+        r = run(API % (json.dumps(answers), "true"))
+        self.assertEqual(r["out"], {"ok": 1, "key_header": True})
+        self.assertEqual(r["header"], "1")                               # the header does arrive after all: remembered again
+
+    def test_a_refused_key_that_arrived_stays_in_the_header(self):
+        """No access for this person (key did arrive): no second try, the key never goes into the address."""
+        for answer in ({"status": 200, "content": {"error": "no access", "failed": 403, "key_header": True}},
+                       {"status": 403, "content": {"error": "no access"}}):
+            r = run(API % (json.dumps([answer]), "true"))
+            self.assertEqual(r["error"], "no access")
+            self.assertEqual(len(r["paths"]), 1)
+            self.assertNotIn("key=", r["paths"][0])
+            self.assertEqual(r["header"], "1")
+
+    def test_without_header_a_refusal_is_reported_once(self):
+        r = run(API % (json.dumps([{"status": 200, "content": {"error": "denied", "failed": 403}}]), "false"))
+        self.assertEqual(r["error"], "denied")
+        self.assertEqual(len(r["paths"]), 1)
+
+    def test_other_errors_keep_the_header(self):
+        r = run(API % (json.dumps([{"status": 200, "content": {"error": "boom", "failed": 500}}]), "true"))
+        self.assertEqual(r["error"], "boom")
+        self.assertEqual(r["header"], "1")
+
+
+if __name__ == "__main__":
+    unittest.main()

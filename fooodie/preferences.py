@@ -14,6 +14,7 @@ import os
 import re
 import time
 
+import allergens
 import db as db
 import ingredients
 import pathlib
@@ -81,6 +82,11 @@ def _stem(t):
     return t[:max(4, len(t) - 2)] if len(t) > 4 else t
 
 
+def _matcher(value):
+    """A common allergen (any language) -> its allergens.Group with all its ingredient words; free text -> its stem."""
+    return allergens.group(value) or _stem(value)
+
+
 def enter(who, kind, value):
     _tables()
     if kind not in KINDS:
@@ -109,12 +115,18 @@ MAX_PER_KIND = 100
 def owned(who):
     _tables()
     f = _fernet()
-    return [{"id": r["id"], "kind": r["kind"], "value": f.decrypt(r["value"].encode()).decode()}
-            for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)]
+    res = []
+    for r in db.rows("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who):
+        e = {"id": r["id"], "kind": r["kind"], "value": f.decrypt(r["value"].encode()).decode()}
+        g = allergens.group(e["value"])
+        if g:
+            e["match"] = g.spec()        # the card highlights with the same words as the plan
+        res.append(e)
+    return res
 
 
 def planning_entries():
-    """Internal, for planning: [(who, kind, stem)] – never leaves the server."""
+    """Internal, for planning: [(who, kind, stem or allergens.Group)] – never leaves the server."""
     _tables()
     rows = db.rows("SELECT who, kind, value FROM preferences")
     if not rows:
@@ -124,7 +136,7 @@ def planning_entries():
     res = []
     for r in rows:
         try:
-            res.append((r["who"], r["kind"], _stem(f.decrypt(r["value"].encode()).decode())))
+            res.append((r["who"], r["kind"], _matcher(f.decrypt(r["value"].encode()).decode())))
         except (InvalidToken, ValueError):     # key gone/broken: ignore the entry
             continue
     return res
@@ -140,11 +152,15 @@ def _recipe_texts(recipe):
 
 
 def hits(recipe, entries=None):
-    """-> {"allergy": {who…}, "dislike": {who…}} for a recipe"""
+    """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
+
+    Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
+    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”)."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
+    lines = recipe.get("ingredients") or []
     texts = _recipe_texts(recipe)
-    for who, kind, stem in (entries if entries is not None else planning_entries()):
-        if any(stem in t for t in texts):
+    for who, kind, m in (entries if entries is not None else planning_entries()):
+        if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
     return res
 
