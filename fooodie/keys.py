@@ -64,10 +64,8 @@ def _load_pepper():
         return _pepper
     try:
         os.makedirs(os.path.dirname(PEPPER_PATH) or ".", exist_ok=True)
-        fd = os.open(PEPPER_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(p)
-    except FileExistsError:            # another thread was faster: use its pepper
+        _publish_pepper(p)
+    except FileExistsError:            # another thread or process was faster: use its pepper
         with open(PEPPER_PATH, "rb") as f:
             theirs = f.read()
         if len(theirs) >= 32:
@@ -76,6 +74,30 @@ def _load_pepper():
         print("Key pepper could not be stored – API and device keys are only valid until the app restarts", flush=True)
     _pepper = p
     return _pepper
+
+
+def _publish_pepper(p):
+    """Written and synced to a temporary file first, then given its name by a hard link, which never replaces a pepper
+    (FileExistsError if there is one): no other process ever reads a half pepper. Storage without hard links: created
+    with O_EXCL, as before."""
+    tmp = "%s.%d.%d.tmp" % (PEPPER_PATH, os.getpid(), threading.get_ident())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _BINARY, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(p)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, PEPPER_PATH)
+        except FileExistsError:
+            raise
+        except OSError:                # no hard links here (FAT, some network shares)
+            fd = os.open(PEPPER_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(p)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
 
 
 def _b64(b):

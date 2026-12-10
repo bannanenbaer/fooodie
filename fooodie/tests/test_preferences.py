@@ -103,6 +103,7 @@ class Encryption(unittest.TestCase):
         db.reconnect(":memory:")
         self.addCleanup(db.reconnect, ":memory:")
         self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         old = os.path.join(self.dir, "preferences.key")
         p = mock.patch.multiple(preferences, KEY_OLD=old, KEY=old + "2")
         p.start()
@@ -135,7 +136,7 @@ class Encryption(unittest.TestCase):
     def test_gcm_where_gcm_siv_is_missing(self):
         from cryptography.exceptions import UnsupportedAlgorithm
         from cryptography.hazmat.primitives.ciphers import aead
-        with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")):
+        with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no"), create=True):
             preferences.enter(S, "allergy", "Haselnüsse")
             self.assertTrue(db.one("SELECT value FROM preferences")["value"].startswith("v2g:"))
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
@@ -226,6 +227,7 @@ class Encryption(unittest.TestCase):
             preferences.enter(S, "allergy", "Haselnüsse")
         with open(preferences.KEY, "rb") as f:
             self.assertEqual(f.read(), b"k" * 32)
+        self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # written with the winning key
         self.assertEqual(os.listdir(os.path.dirname(preferences.KEY)).count(os.path.basename(preferences.KEY)), 1)
         self.assertFalse([n for n in os.listdir(os.path.dirname(preferences.KEY)) if n.endswith(".tmp")])
 

@@ -94,6 +94,35 @@ class Keys(unittest.TestCase):
         self.assertEqual(_read(self.path), first)
         self.assertTrue(keys.verify("x", h))                               # same pepper: the key still fits
 
+    def test_pepper_of_another_process_is_used(self):
+        real = os.link
+
+        def theirs_first(src, dst):
+            with open(dst, "wb") as f:
+                f.write(b"p" * 32)                                         # complete: published the same way
+            return real(src, dst)
+        with mock.patch.object(keys.os, "link", side_effect=theirs_first):
+            self.assertEqual(keys._load_pepper(), b"p" * 32)
+        self.assertEqual(_read(self.path), b"p" * 32)                      # not replaced
+        self.assertFalse([n for n in os.listdir(self.dir) if n.endswith(".tmp")])
+
+    def test_pepper_is_complete_before_it_has_its_name(self):
+        seen = []
+        real = os.link
+
+        def check(src, dst):
+            seen.append((os.path.exists(dst), _read(src)))
+            return real(src, dst)
+        with mock.patch.object(keys.os, "link", side_effect=check):
+            p = keys._load_pepper()
+        self.assertEqual(seen, [(False, p)])                               # the name only for the whole pepper
+
+    def test_pepper_without_hard_links(self):
+        with mock.patch.object(keys.os, "link", side_effect=PermissionError("no hard links")):
+            p = keys._load_pepper()
+        self.assertEqual(_read(self.path), p)
+        self.assertFalse([n for n in os.listdir(self.dir) if n.endswith(".tmp")])
+
     def test_short_pepper_is_replaced_and_kept(self):
         with open(self.path, "wb") as f:
             f.write(b"short")

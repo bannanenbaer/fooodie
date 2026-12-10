@@ -6,7 +6,9 @@ Why Fooodie meets its security requirements. The components and trust boundaries
 ## What users can expect (security requirements)
 
 1. Only people Home Assistant knows can use Fooodie; only Home Assistant administrators can change its settings.
-2. Allergies, preferences, API keys and device keys cannot be read from the database or a backup in plain text.
+2. Allergies, preferences, API keys and device keys cannot be read from the database or a NAS backup in plain text.
+   A Home Assistant backup also holds the key of the allergies: it is protected by HA's backup encryption – keep it
+   turned on, or keep unencrypted copies as safe as the Home Assistant system itself.
 3. Content from the internet (recipe pages, AI answers, product data) cannot take over the app, reach other devices in
    the home network or read the app's data.
 4. A defect in one part (for example the browser) does not give access to Home Assistant or to other apps.
