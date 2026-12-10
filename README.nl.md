@@ -269,10 +269,21 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
 - De boodschappenlijst vullen en barcodes scannen vereisen een API-sleutel of een bevestigd apparaat, ook vanuit Home Assistant zelf.
 - Te veel onbekende sleutels vanaf één adres krijgen tien minuten lang 429; apparaatsleutels die 90 dagen niet gebruikt zijn,
   worden verwijderd.
-- API- en apparaatsleutels worden alleen als PBKDF2-hashes opgeslagen, met een app-brede pepper (`/data/key_pepper`). Sinds
-  0.8.0 zijn met 0.7.0 aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen
-  hun apparaatsleutel zelf.
-- Allergieën en voorkeuren zijn versleuteld (Fernet); de sleutel blijft in de `/data` van de app.
+- API- en apparaatsleutels worden alleen als hashes opgeslagen, met een app-brede pepper (`key_pepper` in `/data`; in de
+  integratie in de map `fooodie` van de configuratiemap van Home Assistant, meestal `/config/fooodie`). Elk verzoek wordt
+  gecontroleerd met een HMAC-SHA256 van sleutel en pepper; daarnaast heeft elke sleutel een Argon2id-hash (64 MiB,
+  willekeurige salt per sleutel), of PBKDF2-SHA256 met 600 000 iteraties waar het systeem geen Argon2id biedt.
+  PBKDF2-hashes van oudere versies (200 000 iteraties) blijven geldig en worden vervangen zodra een gebruik dat toelaat.
+  Uitzondering: een beschadigd pepperbestand (korter dan 32 bytes) wordt vervangen en bewaard als `key_pepper.short`;
+  sleutels die daarmee zijn gemaakt, moeten opnieuw worden aangemaakt. Meldt de app dat de pepper niet kon worden
+  opgeslagen, herstel dan eerst die opslag en herstart, en maak daarna de sleutels opnieuw aan. Sinds 0.8.0 zijn met 0.7.0
+  aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen hun
+  apparaatsleutel zelf.
+- Allergieën en voorkeuren zijn versleuteld met AES-256-GCM-SIV (AES-256-GCM waar het systeem geen GCM-SIV biedt) en
+  gebonden aan de persoon; de sleutel blijft in de `/data` van de app (in de integratie in de map `fooodie` van de
+  configuratiemap van Home Assistant).
+  Met GCM-SIV opgeslagen items zijn op een systeem zonder GCM-SIV (bijv. een daar teruggezette back-up) niet leesbaar: het
+  logboek meldt het, plannen houden er geen rekening mee en ze moeten opnieuw worden ingevoerd.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 

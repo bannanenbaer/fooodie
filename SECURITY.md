@@ -44,8 +44,10 @@ and the Dependabot alert is dismissed with the same reason.
   never written to logs or the repository, rotated at least once a year and immediately when a leak is suspected,
   and listed in [GOVERNANCE.md](GOVERNANCE.md).
 - Secret scanning with push protection blocks credentials from being committed.
-- Credentials of users (API keys, device keys) are stored by the app only as Argon2id hashes (PBKDF2-SHA256 with 600 000 iterations where
-  Argon2id is missing; PBKDF2 hashes of older versions until a use upgrades them); AI service keys stay in the
+- Credentials of users (API keys, device keys) are 256-bit random values, stored by the app only as hashes: an HMAC-SHA256
+  with an app-wide pepper (used to check requests) and an Argon2id hash (PBKDF2-SHA256 with 600 000 iterations where
+  Argon2id is missing; PBKDF2 hashes of older versions until a use upgrades them). The pepper is stored next to the
+  database, so against a stolen backup the protection rests on the 256 bits of the keys; AI service keys stay in the
   app's settings under `/data`, readable by root only.
 
 ## Verifying images

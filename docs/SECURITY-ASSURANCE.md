@@ -18,7 +18,7 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 
 | Threat | Where | Countermeasure |
 | --- | --- | --- |
-| Unauthenticated use of the API | direct port 8098 | Port disabled by default; writing requires an API key; keys stored as Argon2id hashes (64 MiB, 3 passes, random salt per key, app-wide pepper as secret), PBKDF2-SHA256 with 600 000 iterations where Argon2id is missing; PBKDF2 hashes of older versions (200 000 iterations) until a use upgrades them. |
+| Unauthenticated use of the API | direct port 8098 | Port disabled by default; writing requires an API key; keys are 256-bit random values, stored as an HMAC-SHA256 with an app-wide pepper (checks requests) and as Argon2id hashes (64 MiB, 3 passes, random salt per key, the pepper as secret), PBKDF2-SHA256 with 600 000 iterations where Argon2id is missing; PBKDF2 hashes of older versions (200 000 iterations) until a use upgrades them. |
 | A family member changes settings | Ingress | Settings only for HA administrators, checked with Home Assistant for the logged-in user. |
 | Forged voice requests | Assist | Fooodie looks the run of its own automation up in Home Assistant and answers only real runs; satellites never vote. |
 | Malicious recipe page (exploit, huge data) | import browser | Chromium runs as `pwuser` without root, under its own AppArmor child profile without access to `/data` or `/share`; page size and picture size are limited (decompression bomb limit); structured data that cannot be read is skipped (fuzz-tested). |
@@ -48,7 +48,7 @@ Out of scope: an attacker who already controls Home Assistant, the host or the A
 | Path traversal (CWE-22) | Files only under fixed folders, names built by the app | CodeQL, tests |
 | Uncontrolled resource consumption (CWE-400) | Size limits, decompression bomb limit, regex input limits | fuzz tests |
 | Improper input handling (CWE-20) | Odd recipe data is skipped | fuzz tests ([`fuzz/`](../fuzz)) |
-| Weak credential storage (CWE-916) | Argon2id (RFC 9106: 64 MiB, 3 passes, 4 lanes); PBKDF2-HMAC-SHA256 with 600 000 iterations where Argon2id is missing | tests ([`test_keys.py`](../fooodie/tests/test_keys.py)) |
+| Weak credential storage (CWE-916) | keys are 256-bit random values (no guessable passwords); stored as HMAC-SHA256 with a pepper and as Argon2id (RFC 9106: 64 MiB, 3 passes, 4 lanes), PBKDF2-HMAC-SHA256 with 600 000 iterations where Argon2id is missing | tests ([`test_keys.py`](../fooodie/tests/test_keys.py)) |
 
 ## Hardening
 

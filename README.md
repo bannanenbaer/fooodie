@@ -257,15 +257,20 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   reading family data requires an API key or a confirmed device.
 - Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
 - Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
-- API and device keys are stored only as hashes with an app-wide pepper (`key_pepper` in `/data`, in
-  the integration in `/config/fooodie`): Argon2id (64 MiB, random
-  salt per key), or PBKDF2-SHA256 with 600 000 iterations where the system has no Argon2id; PBKDF2 hashes of older
-  versions (200 000 iterations) stay valid and are replaced as soon as a use can upgrade them. Exception: a damaged pepper
-  file (shorter than 32 bytes) is replaced and kept as `key_pepper.short`; keys made with it have to be created again. If the
-  app reports that the pepper could not be stored, first fix that storage and restart, then create the keys again. Since 0.8.0 API keys
-  created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
+- API and device keys are stored only as hashes with an app-wide pepper (`key_pepper` in `/data`; in the integration in
+  the `fooodie` folder of the Home Assistant configuration directory, usually `/config/fooodie`). A request is checked
+  with an HMAC-SHA256 of the key and the pepper; in addition each key has an Argon2id hash (64 MiB, random salt per key),
+  or PBKDF2-SHA256 with 600 000 iterations where the system has no Argon2id. PBKDF2 hashes of older versions (200 000
+  iterations) stay valid and are replaced as soon as a use can upgrade them. Exception: a damaged pepper file (shorter
+  than 32 bytes) is replaced and kept as `key_pepper.short`; keys made with it have to be created again. If the app
+  reports that the pepper could not be stored, first fix that storage and restart, then create the keys again. Since
+  0.8.0 API keys created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on
+  their own.
 - Allergies and preferences are encrypted with AES-256-GCM-SIV (AES-256-GCM where the system has no GCM-SIV), bound to the
-  person; the key stays in the app's `/data` (in the integration in `/config/fooodie`).
+  person; the key stays in the app's `/data` (in the integration in the `fooodie` folder of the Home Assistant
+  configuration directory).
+  Entries made with GCM-SIV cannot be read on a system without GCM-SIV (e.g. a backup restored there): the log says so,
+  plans do not consider them, and they have to be entered again.
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 

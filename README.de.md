@@ -269,10 +269,20 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
 - Einkaufsliste füllen und Barcodes scannen brauchen einen API-Schlüssel oder ein bestätigtes Gerät, auch aus Home Assistant.
 - Zu viele unbekannte Schlüssel von einer Adresse werden zehn Minuten lang mit 429 beantwortet; Geräteschlüssel, die 90 Tage
   nicht benutzt wurden, werden gelöscht.
-- API- und Geräteschlüssel werden nur als PBKDF2-Hashes mit einem app-weiten Pepper (`/data/key_pepper`) gespeichert. Seit
-  0.8.0 sind mit 0.7.0 angelegte API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren
-  Geräteschlüssel selbst.
-- Allergien und Vorlieben sind verschlüsselt (Fernet); der Schlüssel bleibt im `/data` der App.
+- API- und Geräteschlüssel werden nur als Hashes mit einem app-weiten Pepper gespeichert (`key_pepper` in `/data`; in der
+  Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses, meist `/config/fooodie`). Eine Anfrage
+  wird mit einem HMAC-SHA256 aus Schlüssel und Pepper geprüft; zusätzlich hat jeder Schlüssel einen Argon2id-Hash (64 MiB,
+  eigenes Salz pro Schlüssel), oder PBKDF2-SHA256 mit 600 000 Durchläufen, wo das System kein Argon2id kann.
+  PBKDF2-Hashes älterer Versionen (200 000 Durchläufe) bleiben gültig und werden ersetzt, sobald eine Nutzung sie umstellen
+  kann. Ausnahme: Eine beschädigte Pepper-Datei (kürzer als 32 Bytes) wird ersetzt und als `key_pepper.short` aufbewahrt;
+  damit erstellte Schlüssel müssen neu angelegt werden. Meldet die App, dass der Pepper nicht gespeichert werden konnte,
+  erst diesen Speicher reparieren und neu starten, dann die Schlüssel neu anlegen. Seit 0.8.0 sind mit 0.7.0 angelegte
+  API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren Geräteschlüssel selbst.
+- Allergien und Vorlieben sind mit AES-256-GCM-SIV verschlüsselt (AES-256-GCM, wo das System kein GCM-SIV kann) und an die
+  Person gebunden; der Schlüssel bleibt im `/data` der App (in der Integration im Ordner `fooodie` des
+  Home-Assistant-Konfigurationsverzeichnisses).
+  Mit GCM-SIV gespeicherte Einträge sind auf einem System ohne GCM-SIV (z. B. ein dort eingespieltes Backup) nicht
+  lesbar: Das Protokoll meldet es, Pläne berücksichtigen sie nicht, und sie müssen neu eingetragen werden.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

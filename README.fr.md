@@ -273,10 +273,21 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   Assistant lui-même.
 - Trop de clés inconnues depuis une adresse reçoivent une réponse 429 pendant dix minutes ; les clés d'appareil inutilisées
   depuis 90 jours sont supprimées.
-- Les clés API et d'appareil sont stockées uniquement sous forme de hachages PBKDF2 avec un poivre commun à l'app
-  (`/data/key_pepper`). Depuis 0.8.0, les clés API créées avec 0.7.0 ne sont plus valides et doivent être recréées ; les
-  cartes du tableau de bord renouvellent elles-mêmes leur clé d'appareil.
-- Les allergies et préférences sont chiffrées (Fernet) ; la clé reste dans le `/data` de l'app.
+- Les clés API et d'appareil sont stockées uniquement sous forme de hachages avec un poivre commun à l'app (`key_pepper`
+  dans `/data` ; dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home Assistant, en général
+  `/config/fooodie`). Chaque requête est vérifiée par un HMAC-SHA256 de la clé et du poivre ; chaque clé a en plus un
+  hachage Argon2id (64 Mio, sel aléatoire par clé), ou PBKDF2-SHA256 avec 600 000 itérations là où le système n'offre pas
+  Argon2id. Les hachages PBKDF2 des versions antérieures (200 000 itérations) restent valides et sont remplacés dès qu'une
+  utilisation le permet. Exception : un fichier de poivre endommagé (moins de 32 octets) est remplacé et conservé sous
+  `key_pepper.short` ; les clés créées avec lui doivent être recréées. Si l'app signale que le poivre n'a pas pu être
+  enregistré, réparez d'abord ce stockage et redémarrez, puis recréez les clés. Depuis 0.8.0, les clés API créées avec
+  0.7.0 ne sont plus valides et doivent être recréées ; les cartes du tableau de bord renouvellent elles-mêmes leur clé
+  d'appareil.
+- Les allergies et préférences sont chiffrées avec AES-256-GCM-SIV (AES-256-GCM là où le système n'offre pas GCM-SIV) et
+  liées à la personne ; la clé reste dans le `/data` de l'app (dans l'intégration, dans le dossier `fooodie` du répertoire
+  de configuration de Home Assistant).
+  Les entrées enregistrées avec GCM-SIV ne sont pas lisibles sur un système sans GCM-SIV (p. ex. une sauvegarde restaurée
+  là) : le journal le signale, les plans n'en tiennent pas compte et il faut les saisir à nouveau.
 - L'app tourne sous son propre profil AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), qui n'autorise que ce dont
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 

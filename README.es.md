@@ -267,10 +267,21 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   el propio Home Assistant.
 - Demasiadas claves desconocidas desde una dirección se responden con 429 durante diez minutos; las claves de dispositivo sin
   usar durante 90 días se eliminan.
-- Las claves API y de dispositivo se guardan solo como hashes PBKDF2 con una pimienta común a toda la app
-  (`/data/key_pepper`). Desde 0.8.0, las claves API creadas con 0.7.0 no son válidas y hay que volver a crearlas; las
-  tarjetas del panel renuevan su clave de dispositivo por sí mismas.
-- Las alergias y preferencias están cifradas (Fernet); la clave se queda en el `/data` de la app.
+- Las claves API y de dispositivo se guardan solo como hashes con una pimienta común a toda la app (`key_pepper` en
+  `/data`; en la integración, en la carpeta `fooodie` del directorio de configuración de Home Assistant, normalmente
+  `/config/fooodie`). Cada petición se comprueba con un HMAC-SHA256 de la clave y la pimienta; además, cada clave tiene un
+  hash Argon2id (64 MiB, sal aleatoria por clave), o PBKDF2-SHA256 con 600 000 iteraciones donde el sistema no ofrece
+  Argon2id. Los hashes PBKDF2 de versiones anteriores (200 000 iteraciones) siguen siendo válidos y se sustituyen en cuanto
+  un uso lo permite. Excepción: un archivo de pimienta dañado (menos de 32 bytes) se sustituye y se conserva como
+  `key_pepper.short`; las claves creadas con él hay que volver a crearlas. Si la app indica que no pudo guardar la
+  pimienta, repara primero ese almacenamiento y reinicia; después vuelve a crear las claves. Desde 0.8.0, las claves API
+  creadas con 0.7.0 no son válidas y hay que volver a crearlas; las tarjetas del panel renuevan su clave de dispositivo por
+  sí mismas.
+- Las alergias y preferencias están cifradas con AES-256-GCM-SIV (AES-256-GCM donde el sistema no ofrece GCM-SIV) y ligadas
+  a la persona; la clave se queda en el `/data` de la app (en la integración, en la carpeta `fooodie` del directorio de
+  configuración de Home Assistant).
+  Las entradas guardadas con GCM-SIV no se pueden leer en un sistema sin GCM-SIV (p. ej. una copia restaurada allí): el
+  registro lo indica, los planes no las tienen en cuenta y hay que volver a introducirlas.
 - La app se ejecuta con su propio perfil de AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), que solo permite lo
   que necesita; por eso Home Assistant le da un 8 en lugar de un 7.
 
