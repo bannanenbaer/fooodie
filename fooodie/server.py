@@ -244,9 +244,38 @@ def nas_care():
         time.sleep(3600)
 
 
+KEEP_ALIVE = 15                   # seconds an idle kept-alive connection may wait for its next request
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 120                 # do not keep hanging connections open forever (F24)
     server_version = "fooodie/1"
+    # keep-alive: one connection serves several requests (fewer connection setups, mostly on direct access). Every answer
+    # carries its length; a request whose body was not read closes its connection – its bytes are no next request
+    protocol_version = "HTTP/1.1"
+
+    def handle_one_request(self):
+        if getattr(self, "_served", False):         # waiting for the next request on a kept connection: not for long
+            self.connection.settimeout(KEEP_ALIVE)
+        self._served = True
+        self._unread = False
+        super().handle_one_request()
+
+    def parse_request(self):
+        self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
+        ok = super().parse_request()
+        if ok:
+            try:
+                self._unread = bool(self.headers.get("Transfer-Encoding")) or int(self.headers.get("Content-Length") or 0) != 0
+            except ValueError:
+                self._unread = True
+        return ok
+
+    def _close_if_unread(self):
+        """A body that was not read (refused before reading, chunked, bad length) ends the connection after this answer."""
+        if getattr(self, "_unread", False):
+            self.send_header("Connection", "close")
+            self.close_connection = True
 
     def log_message(self, fmt, *a):
         if os.environ.get("FOOODIE_LOG"):
@@ -261,6 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(304)
             self.send_header("ETag", tag)
             self.send_header("Cache-Control", "no-cache")      # no Content-Length: it would have to be the page's
+            self._close_if_unread()
             return self.end_headers()
         self._header(200, field_type, len(b), etag=tag)
         return self.wfile.write(b)
@@ -268,7 +298,8 @@ class Handler(BaseHTTPRequestHandler):
     def _header(self, code, field_type, length, etag=None):
         self.send_response(code)
         self.send_header("Content-Type", field_type)
-        self.send_header("Content-Length", str(length))
+        if code != 204:                              # a 204 has no body and no length (RFC 9110 8.6)
+            self.send_header("Content-Length", str(length))
         if etag:
             self.send_header("ETag", etag)
         origin = self._cors_origin()      # only our own HA frontend, no foreign web page (F26)
@@ -277,6 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Cache-Control", "max-age=86400" if field_type.startswith("image/") else "no-cache")
+        self._close_if_unread()
         self.end_headers()
 
     def _cors_origin(self):
@@ -393,7 +425,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
                                        if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
-                    data = json.loads(self.rfile.read(n).decode() or "{}")
+                    body = self.rfile.read(n)
+                    # read in full: the connection may serve the next request (not with a chunked body besides)
+                    self._unread = len(body) != n or bool(self.headers.get("Transfer-Encoding"))
+                    data = json.loads(body.decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
                 finally:
