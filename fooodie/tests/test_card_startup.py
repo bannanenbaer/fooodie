@@ -384,3 +384,150 @@ for (const lang of ["fr", "en", null]) {
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, [1, 0, 0])                                   # only a translated one needs its texts first
+
+
+IMAGES = r"""
+let observer = null;
+const observers = [];
+globalThis.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; this.seen = new Set(); observer = this; observers.push(this); }
+  observe(el) { this.seen.add(el); } unobserve(el) { this.seen.delete(el); } disconnect() { this.seen.clear(); this.off = true; }
+  show(el, on = true) { this.fn([{ target: el, isIntersecting: on }]); } };
+const asked = [];
+globalThis.location = { protocol: "https:" };
+const c = card({ _c: {}, _images: {}, _api: async (p) => { asked.push(p); return { image: "data:" + p }; } });
+const img = () => ({ src: "", isConnected: true, remove() { this.gone = true; } });
+const tick = () => new Promise((ok) => setImmediate(ok));
+const timers = []; globalThis.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Images(unittest.TestCase):
+    def test_a_picture_is_fetched_only_when_it_comes_near_the_screen(self):
+        r = run(IMAGES + r"""
+const a = img(), b = img();
+c._image(1, a, false, 1); c._image(2, b, false, 1);
+await tick();
+const before = asked.slice();
+observer.show(a, false); await tick();                  // still far away
+const far = asked.slice();
+observer.show(a); await tick();
+observer.show(a); await tick();                         // a second report changes nothing
+const again = img(); c._image(1, again, false, 1); observer.show(again); await tick();   // known already: no new fetch
+console.log(JSON.stringify({ before, far, asked, a: a.src, b: b.src, again: again.src, watching: observer.seen.size,
+  margin: observer.o.rootMargin }));
+""")
+        self.assertEqual((r["before"], r["far"]), ([], []))
+        self.assertEqual(r["asked"], ["image64/1"])
+        self.assertEqual((r["a"], r["b"], r["again"]), ("data:image64/1", "", "data:image64/1"))
+        self.assertEqual((r["watching"], r["margin"]), (1, "400px"))     # only b is still waited for
+
+    def test_pictures_of_a_view_drawn_again_are_let_go(self):
+        r = run(IMAGES + r"""
+const sweep = () => timers.shift()[0]();
+const built = [];
+for (let n = 0; n < 200; n++) { const x = img(); x.isConnected = false; c._image(n, x, false, 1); built.push(x); }  // a list being built
+const old = img(); c._image(500, old, false, 1);
+const first = timers.length;                              // one sweep planned, none ran while building
+for (const x of built) x.isConnected = true;              // the list is on the page now
+old.isConnected = false;                                  // this view was drawn again
+sweep(); const afterOne = observer.seen.has(old);
+sweep(); const afterTwo = observer.seen.has(old);
+for (const x of built) observer.show(x);
+await new Promise((ok) => setImmediate(ok)); sweep();
+console.log(JSON.stringify({ first, afterOne, afterTwo, loaded: built.filter((x) => x.src).length, fn: "__fooodieSeen" in old,
+  ms: timers.length ? timers[0][1] : null, rest: observer.seen.size }));
+""")
+        self.assertEqual((r["first"], r["afterOne"], r["afterTwo"], r["fn"]), (1, True, False, True))    # gone at the second sweep, fn kept
+        self.assertEqual(r["loaded"], 200)                                     # every picture of the built list still loads
+        self.assertEqual((r["ms"], r["rest"]), (None, 0))                      # nothing left to watch: no further sweep
+
+    def test_a_picture_in_a_scrolling_box_comes_when_it_and_its_box_are_near(self):
+        r = run(IMAGES + r"""
+const frames = []; globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+globalThis.getComputedStyle = (x) => x.style;
+const box = (overflow, parentElement = null, scrolls = true, x = "visible") => ({ style: { overflowY: overflow, overflowX: x },
+  parentElement, scrollHeight: scrolls ? 900 : 300, clientHeight: 300, scrollWidth: 300, clientWidth: 300 });
+const page = box("visible");
+const shadow = { host: box("visible", page) };                                 // the card's shadow root
+const grown = box("auto", null, false);                                        // a card grown to its content: no scrolling
+grown.parentNode = shadow;
+const list = box("auto", grown);
+const row = Object.assign(box("hidden", page, false, "auto"), { scrollWidth: 900 });   // a row that scrolls sideways
+const at = (parent) => Object.assign(img(), { parentElement: parent });
+const overlay = Object.assign(box("hidden", list, false), { style: { overflowY: "hidden", overflowX: "hidden", position: "fixed" } });
+const swipe = at(overlay);                                                     // a fixed overlay inside the scrolling list
+const a = at(list), b = at(list), top = at(grown), later = at(list), dropped = at(list), never = at(list), side = at(row);
+c._image(1, a, false, 1); c._image(2, b, false, 1); c._image(3, top, false, 1); c._image(7, side, false, 1); c._image(8, swipe, false, 1);
+const pageIo = observers[0], listIo = observers.find((o) => o.o.root === list), rowIo = observers.find((o) => o.o.root === row);
+const start = { boxes: observers.filter((o) => o.o.root === list).length, margin: listIo.o.rootMargin, sameBox: listIo.seen.has(b),
+  topOnPage: pageIo.seen.has(top) && pageIo.seen.has(swipe), boxesOnPage: pageIo.seen.has(list) && pageIo.seen.has(row), side: rowIo.seen.has(side) };
+listIo.show(a); await tick(); const boxFar = asked.length;                     // near in its list, the list far below
+pageIo.show(list); await tick(); const boxNear = asked.slice();                // the list comes near: a comes
+pageIo.show(list, false); listIo.show(b); await tick(); const bFar = asked.length;
+pageIo.show(list); await tick(); const bNear = asked.length;
+pageIo.show(row); rowIo.show(side); await tick();                              // the last picture of the row: its observer goes
+const rowGone = rowIo.off === true && !pageIo.seen.has(row) && !window.__fooodieSeen.boxes.has(row);
+for (const x of [later, dropped, never]) x.isConnected = false;               // a list still being built
+c._image(4, later, false, 1); c._image(5, dropped, false, 1); c._image(6, never, false, 1);
+const waitedOnPage = [later, dropped, never].every((x) => pageIo.seen.has(x));
+const planned = frames.length;
+later.isConnected = true;                                                      // attached now
+top.parentElement = list;                                                      // moved into the list's box
+timers.shift()[0](); timers.shift()[0]();                                       // two sweeps: dropped is let go, top gets its box
+frames.shift()();
+const now = observers.filter((o) => o.o.root === list).at(-1);                 // the list's first observer went with b
+const moved = listIo.off && now.seen.has(later) && !pageIo.seen.has(later) && now.seen.has(top) && !pageIo.seen.has(top);
+for (let n = 0; n < 40 && frames.length; n++) frames.shift()();                 // nothing left waiting: no further frame
+console.log(JSON.stringify({ ...start, boxFar, boxNear, bFar, bNear, rowGone, waitedOnPage, planned, moved,
+  droppedGone: !pageIo.seen.has(dropped), frames: frames.length, waiting: window.__fooodieSeen.waiting.size, a: a.src }));
+""")
+        self.assertEqual((r["boxes"], r["margin"], r["sameBox"], r["topOnPage"], r["boxesOnPage"], r["side"]),
+                         (1, "400px", True, True, True, True))
+        self.assertEqual((r["boxFar"], r["boxNear"], r["a"]), (0, ["image64/1"], "data:image64/1"))
+        self.assertEqual((r["bFar"], r["bNear"], r["rowGone"]), (1, 2, True))   # b waits for its list to be near again
+        self.assertEqual((r["waitedOnPage"], r["planned"], r["moved"], r["droppedGone"]), (True, 1, True, True))
+        self.assertEqual((r["frames"], r["waiting"]), (0, 0))                      # no frame keeps running
+
+    def test_a_picture_whose_list_never_comes_stops_being_looked_for_after_30_frames(self):
+        r = run(IMAGES + r"""
+const frames = []; globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+globalThis.getComputedStyle = (x) => x.style;
+const never = Object.assign(img(), { isConnected: false });                    // its list is never attached
+c._image(9, never, false, 1);
+let ran = 0;
+for (let n = 0; n < 40 && frames.length; n++) { frames.shift()(); ran++; }
+console.log(JSON.stringify({ ran, left: frames.length, waiting: window.__fooodieSeen.waiting.size,
+  watched: observers[0].seen.has(never) }));
+""")
+        self.assertEqual((r["ran"], r["left"], r["waiting"]), (30, 0, 0))       # without the cap frames would keep coming
+        self.assertTrue(r["watched"])                                             # it still waits with the page's observer
+
+    def test_pictures_of_a_card_that_comes_back_are_waited_for_again(self):
+        r = run(IMAGES + r"""
+const sweep = () => timers.shift()[0]();
+const away = img(), done = img(), other = img();
+c._image(1, away, false, 1); c._image(2, done, false, 1); c._image(3, other, false, 1);
+observer.show(done); await tick();                                             // done is loaded already
+away.isConnected = false; sweep(); sweep();                                     // the card was in another view for a minute
+const letGo = !observer.seen.has(away);
+globalThis.setInterval = () => 1;
+c.shadowRoot = { querySelectorAll: () => [away, done, other] };
+away.isConnected = true; c.connectedCallback();                                // back on the page
+const again = observer.seen.has(away);
+observer.show(away); await tick();
+console.log(JSON.stringify({ letGo, again, src: away.src, asked, watched: [...window.__fooodieSeen.watched].length }));
+""")
+        self.assertEqual((r["letGo"], r["again"], r["src"]), (True, True, "data:image64/1"))
+        self.assertEqual((r["asked"], r["watched"]), (["image64/2", "image64/1"], 1))   # done not again; other still waited for
+
+    def test_without_an_observer_pictures_come_at_once(self):
+        r = run(r"""
+const asked = [];
+globalThis.location = { protocol: "https:" };
+const c = card({ _c: {}, _images: {}, _api: async (p) => { asked.push(p); return { image: "x" }; } });
+const el = { src: "" };
+c._image(5, el, true, 2); await new Promise((ok) => setTimeout(ok, 0));
+console.log(JSON.stringify({ asked, src: el.src }));
+""")
+        self.assertEqual(r, {"asked": ["image64/5"], "src": "x"})

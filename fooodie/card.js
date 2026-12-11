@@ -620,6 +620,9 @@ class AppleFooodieCard extends HTMLElement {
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     if (this._ro) this._ro.observe(this);
+    // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
+    const w = window.__fooodieSeen;
+    if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
   }
   disconnectedCallback() {
     clearInterval(this._clock); if (this._ro) this._ro.disconnect();
@@ -917,10 +920,97 @@ class AppleFooodieCard extends HTMLElement {
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }
-    const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};      // fetch the same picture only once at a time
-    if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
-      .finally(() => { delete running[key]; });
-    running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
+    this._whenSeen(el, () => {                     // fetched only when it comes near the screen: a long list asks for a few
+      if (this._images[key]) { el.src = this._images[key]; return; }
+      const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};    // fetch the same picture only once at a time
+      if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
+        .finally(() => { delete running[key]; });
+      running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
+    });
+  }
+  // runs fn once el is within 400px of the screen; without IntersectionObserver at once. A picture in a box that
+  // scrolls of its own (a dialog's list, a column) counts as near once it is within 400px of that box AND the box is
+  // within 400px of the screen: one observer per such box, one for the page that watches the boxes and the pictures
+  // outside any. A picture whose list is not on the page yet waits with the page's observer and gets its box once the
+  // list is attached (checked for up to 30 frames). Every 30 s a sweep lets go of pictures that were off the page at
+  // two sweeps in a row (their view was drawn again) and gives the others the box they scroll in now; a list still
+  // being built is never swept, as sweeps run only after it.
+  _whenSeen(el, fn) {
+    const IO = window.IntersectionObserver;
+    if (typeof IO !== "function") return fn();
+    const w = window.__fooodieSeen = window.__fooodieSeen
+      || { watched: new Set(), timer: null, page: null, boxes: new Map(), waiting: new Set(), frame: 0, tries: 0 };
+    const drop = (x) => {                          // x no longer watched by any observer
+      const box = x.__fooodieBox;
+      if (box === null) w.page.unobserve(x);
+      else if (box) {
+        const b = w.boxes.get(box);
+        b.io.unobserve(x); b.pictures.delete(x);
+        if (!b.pictures.size) { b.io.disconnect(); w.page.unobserve(box); w.boxes.delete(box); delete box.__fooodieNear; }
+      }
+      delete x.__fooodieBox; delete x.__fooodieIn;
+    };
+    const fire = (x) => {
+      drop(x); w.watched.delete(x); w.waiting.delete(x);
+      const f = x.__fooodieSeen; delete x.__fooodieSeen; f();
+    };
+    w.page = w.page || new IO((entries) => {
+      for (const e of entries) {
+        const t = e.target, b = w.boxes.get(t);
+        if (b) { t.__fooodieNear = e.isIntersecting; if (e.isIntersecting) [...b.pictures].filter((x) => x.__fooodieIn).forEach(fire); }
+        else if (e.isIntersecting && w.watched.has(t) && t.__fooodieBox === null) fire(t);
+      }
+    }, { rootMargin: "400px" });
+    const scroller = (x) => {    // nearest ancestor that really scrolls (the card grown to its content does not), across shadow roots
+      for (let p = x.parentElement || (x.parentNode && x.parentNode.host); p; p = p.parentElement || (p.parentNode && p.parentNode.host)) {
+        const st = getComputedStyle(p);
+        if ((/(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 1)
+          || (/(auto|scroll)/.test(st.overflowX) && p.scrollWidth > p.clientWidth + 1)) return p;
+        if (st.position === "fixed") return null;  // a fixed overlay sits in the screen, not in the boxes around it
+      }
+      return null;
+    };
+    const watch = (x, box) => {
+      if (x.__fooodieBox === box) return;
+      drop(x); x.__fooodieBox = box;
+      if (!box) return w.page.observe(x);
+      if (!w.boxes.has(box)) {
+        w.boxes.set(box, { pictures: new Set(), io: new IO((entries) => {
+          for (const e of entries) {
+            const y = e.target;
+            if (!w.watched.has(y)) continue;
+            y.__fooodieIn = e.isIntersecting;
+            if (e.isIntersecting && box.__fooodieNear) fire(y);
+          }
+        }, { root: box, rootMargin: "400px" }) });
+        w.page.observe(box);
+      }
+      const b = w.boxes.get(box); b.pictures.add(x); b.io.observe(x);
+    };
+    const frame = () => {
+      w.frame = 0; w.tries += 1;
+      for (const x of w.waiting) {
+        if (!w.watched.has(x)) w.waiting.delete(x);
+        else if (x.isConnected) { w.waiting.delete(x); watch(x, scroller(x)); }
+      }
+      if (w.waiting.size && w.tries < 30) w.frame = requestAnimationFrame(frame);
+      else { w.waiting.clear(); w.tries = 0; }
+    };
+    const sweep = () => {
+      for (const x of w.watched) {
+        if (x.isConnected) { x.__fooodieGone = false; watch(x, scroller(x)); }   // moved to another scrolling box: its box now
+        else if (x.__fooodieGone) { drop(x); w.watched.delete(x); w.waiting.delete(x); }   // keeps fn: its card may come back
+        else x.__fooodieGone = true;
+      }
+      w.timer = w.watched.size ? setTimeout(sweep, 30000) : null;
+    };
+    if (!w.timer) w.timer = setTimeout(sweep, 30000);
+    el.__fooodieSeen = fn; w.watched.add(el);
+    if (el.isConnected) return watch(el, scroller(el));
+    watch(el, null);
+    if (typeof requestAnimationFrame !== "function") return;
+    w.waiting.add(el); w.tries = 0;
+    if (!w.frame) w.frame = requestAnimationFrame(frame);
   }
   // steps as shown: Fooodie sends long stored steps split into parts (view_steps); origin = index of the stored step,
   // its picture and notes belong to it. Older Fooodie versions send no view – then the stored steps as they are.
@@ -934,8 +1024,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
-    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
-    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
+    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
+    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
     return null;
   }
   // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)
