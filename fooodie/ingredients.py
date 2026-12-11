@@ -902,16 +902,129 @@ def split_long(t):
 STEP_MAX = 20000         # longest stored step: kept whole (no index shift for step pictures and notes), shown split
 
 
+# trivia a recipe site appends to its last step (“Info: Chicken Tikka Masala is a British invention …”); only markers
+# of background knowledge – “Tipp:”/“Hinweis:” often hold a real cooking hint and stay in the step
+_INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
+                   r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
+# an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
+_TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|grad|degree|degré|graden)", re.I)
+
+
+def _trivia(steps):
+    """(index of the stored step, where its trivia starts) – only at the end of the last step, after cooking text,
+    and without a time or temperature in it; otherwise None."""
+    if not steps:
+        return None
+    last = str(steps[-1])
+    m = _INFO.search(last)
+    if not m or not last[:m.start()].strip() or _TO_DO.search(last[m.start():]):
+        return None
+    return len(steps) - 1, m.start()
+
+
 def view_steps(steps):
     """Steps as shown (recipe, cooking mode, voice): [(text, index of the stored step)]. Long stored steps become
-    several; the stored recipe is never changed (old recipes too, without migrating anything)."""
-    return [(p, i) for i, s in enumerate(steps or []) for p in split_long(str(s))]
+    several; trivia at the end of the last step is no step (see view_info). The stored recipe is never changed (old
+    recipes too, without migrating anything)."""
+    steps = [str(s) for s in steps or []]
+    cut = _trivia(steps)
+    if cut:
+        steps[cut[0]] = steps[cut[0]][:cut[1]].strip()
+    return [(p, i) for i, s in enumerate(steps) for p in split_long(s)]
 
 
-def step_mapping(ingredients_list, steps):
+def mapped_view(steps):
+    """The shown steps for the ingredient mapping: the trivia is read with the last one, where the cooking mode shows
+    it – an info that names an ingredient (“Info: mit Sahne verdünnen”) lists it there."""
+    texts = [t for t, _o in view_steps(steps)]
+    info = view_info(steps)
+    if info and texts:
+        texts[-1] = " ".join([texts[-1], *info])
+    return texts
+
+
+def view_info(steps):
+    """The trivia cut from the steps by view_steps. Nothing is lost: the recipe and the print show it below the
+    steps, the cooking mode on its last step, the voice reads it with the last step."""
+    cut = _trivia(list(steps or []))
+    return [str(steps[cut[0]])[cut[1]:].strip()] if cut else []
+
+
+# words that end the name of the dish in a title: “Chicken Tikka Masala | mit Basmati-Reis und Koriander”
+_TITLE_END = {"mit", "und", "an", "auf", "aus", "im", "in", "nach", "vom", "von", "zu", "with", "and", "on", "from",
+              "avec", "et", "au", "aux", "à", "met", "en", "op", "van"}
+
+
+_ANY_WORD = re.compile(r"[^\W\d_]+")      # words of any language (“jalapeño”, “rôti”)
+_NAME_MAX = 8                 # words of a dish's name that count; longer titles are a sentence, not a name
+
+
+def _dish_name(title):
+    """The words of the dish's name: the title up to the first linking word, comma or bracket (at most _NAME_MAX)."""
+    words: list[str] = []
+    for w in re.findall(_ANY_WORD.pattern + r"|[,(/]", str(title or "").lower()[:300]):
+        if w in _TITLE_END or w in ",(/" or len(words) == _NAME_MAX:
+            break
+        words.append(w)
+    return words
+
+
+def _start(w):
+    """The word as the mapping compares it (same beginning: “potato” – “potatoes”, see fits in step_mapping)."""
+    return w[:5]
+
+
+def _holds(line, name):
+    """Whether an ingredient line is the dish itself: nothing but an amount and a unit before the whole name
+    (“200 g Chicken Tikka Masala”, “1,5 EL Sweet Chili Sauce”) – not “Chicken-Tikka-Masala-Gewürz”, not “Gewürz für
+    das Chicken Tikka Masala”. Notes in brackets and anything after a comma are left out; words compared by their
+    beginnings, as _without_dish_name sees them."""
+    if len(name) < 3:
+        return False
+    line, before = str(line)[:500], None
+    while line != before:                         # a note (“für Chicken Tikka Masala (optional)”) is no name
+        before, line = line, re.sub(r"\([^()]*\)", " ", line)     # innermost first; at most 250 rounds on 500 characters
+    head = re.split(r",(?!\d)", line)[0].strip()            # “…, gehackt” is no name either; “1,5 EL” keeps its comma
+    head = head.lstrip("-–•*· ")                             # a bullet (“- 200 g …”), as split takes it off
+    amount = _AMOUNT_RE.match(head)
+    head = head[amount.end():] if amount else head
+    def named(t):
+        return [_start(w) for w in _ANY_WORD.findall(t.lower())] == name
+    unit = _UNIT_RE.match(head)                   # the name first: “Clove Infused Oil” starts with a unit word
+    return named(head) or bool(unit and named(head[unit.end():].lstrip(". ")))
+
+
+def _without_dish_name(text, name):
+    """The step text without the whole name of the dish (“Chicken Tikka Masala anrichten” names the dish, not the
+    garam masala) – only a name of three or more words, all of them in a row with nothing but spaces or hyphens
+    between them. Parts of the name (“Garam Masala zugeben”) and two-word names (“Roast chicken until done”) stay:
+    there the words are mostly the ingredient itself. name: the words' beginnings (_start)."""
+    n = len(name)
+    if n < 3:
+        return text
+    tokens = list(_ANY_WORD.finditer(text))
+    words = [_start(t.group()) for t in tokens]
+    def joined(a):                                  # only spaces or hyphens between word a and the next
+        return not text[tokens[a].end():tokens[a + 1].start()].strip(" -")
+    out, last, i = [], 0, 0
+    while i <= len(words) - n:
+        if words[i] == name[0] and words[i:i + n] == name and all(joined(k) for k in range(i, i + n - 1)):
+            out.append(text[last:tokens[i].start()] + " ")
+            last = tokens[i + n - 1].end()
+            i += n
+        else:
+            i += 1
+    return "".join(out) + text[last:]
+
+
+def step_mapping(ingredients_list, steps, title=""):
     """For every step the indices of the ingredients that occur in the step text.
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
-    same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”)."""
+    same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
+    The whole dish's name from the title (three or more words) counts for no ingredient."""
+    name = [_start(w) for w in _dish_name(title)]
+    # the dish may itself be a listed ingredient (“Sweet Chili Sauce”): its name then maps to that line alone
+    holders = [i for i, z in enumerate(ingredients_list) if not is_heading(z) and _holds(z, name)]
     words_per = []
     for z in ingredients_list:
         terms: set[str] = set()
@@ -969,10 +1082,14 @@ def step_mapping(ingredients_list, steps):
 
     res = []
     for s in steps:
-        text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
-        words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
+        raw = str(s).lower()[:STEP_MAX]
+        named = _without_dish_name(raw, name)          # the dish's name first: “Nuss-Nougat-Creme zugeben” may be it
+        rest = _MIXTURE.sub(mixture, named)  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        words = set(re.findall(r"[a-zäöüß]{2,}", rest)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)
+        if named != raw:                         # the dish's whole name was in the step: the lines that are it
+            idx |= set(holders)
         res.append(sorted(idx))
     return res

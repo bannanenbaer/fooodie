@@ -82,3 +82,124 @@ class Units(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TIKKA = ["1 St. Zwiebeln, gelb", "Prise Zucker", "600 g Hähnchenbrustfilets", "150 g Joghurt, natur", "3 EL Butter", "1 EL Öl",
+         "Prise Salz", "300 g Basmatireis", "20 g Koriander, frisch", "1 St. Bio Limetten", "600 g Tomaten, gehackt",
+         "300 ml Kokosnussmilch", "1 TL Garam Masala Gewürz"]
+TIKKA_TITLE = "Chicken Tikka Masala mit Basmati-Reis und Koriander"
+TIKKA_LAST = ("Hähnchen zur Soße geben und nach Belieben etwas vom Joghurt unterrühren. Chicken Tikka Masala mit Basmati-Reis "
+              "auf Tellern anrichten und mit Koriander bestreut servieren. Info: Chicken Tikka Masala hat nur im weitesten "
+              "Sinne etwas mit authentischer indischer Küche zu tun. Es handelt sich vielmehr um eine britische Erfindung.")
+
+
+class DishNameAndTrivia(unittest.TestCase):
+    """The Lidl Chicken Tikka Masala as imported: its last step ends in trivia, and its name holds “Masala”."""
+
+    def test_the_dish_name_counts_for_no_ingredient(self):
+        steps = ["Chicken Tikka Masala mit Basmati-Reis anrichten.", "0,5 TL Garam Masala zugeben.",
+                 "Den Basmati-Reis kochen.", "Masala Chicken anbraten."]
+        self.assertEqual(Z.step_mapping(TIKKA, steps, TIKKA_TITLE), [[7], [12], [7], [12]])   # not in the name's order: masala stays
+        self.assertEqual(Z.step_mapping(TIKKA, steps[:1]), [[7, 12]])           # without the title as before
+        self.assertEqual(Z.step_mapping(TIKKA, steps[:1], "Masala"), [[7, 12]])  # a one-word name takes nothing away
+
+    def test_the_name_ends_at_a_linking_word_comma_or_bracket(self):
+        self.assertEqual(Z._dish_name(TIKKA_TITLE), ["chicken", "tikka", "masala"])
+        self.assertEqual(Z._dish_name("Pasta alla Norma, schnell (vegan)"), ["pasta", "alla", "norma"])
+        self.assertEqual(Z._dish_name("Poulet tikka masala avec riz"), ["poulet", "tikka", "masala"])
+        self.assertEqual(Z._dish_name(None), [])
+
+    def test_a_run_that_is_an_ingredient_still_counts(self):
+        self.assertEqual(Z.step_mapping(TIKKA, ["0,5 TL Garam Masala zugeben.", "Garam Masala Chicken servieren."],
+                                        "Garam Masala Chicken"), [[12], []])
+
+    def test_trivia_at_the_end_of_the_last_step_is_no_step(self):
+        view = Z.view_steps(["Limette waschen.", TIKKA_LAST])
+        self.assertEqual([t for t, _ in view], ["Limette waschen.", TIKKA_LAST[:TIKKA_LAST.index(" Info:")]])
+        self.assertEqual([o for _, o in view], [0, 1])
+        self.assertEqual(Z.view_info(["Limette waschen.", TIKKA_LAST]), [TIKKA_LAST[TIKKA_LAST.index("Info:"):]])
+        self.assertEqual(Z.view_info(["Kochen. Wist je dat? Het komt uit Glasgow."]), ["Wist je dat? Het komt uit Glasgow."])
+        self.assertEqual((Z.view_steps([]), Z.view_info([]), Z.view_info(None)), ([], [], []))
+        self.assertEqual(Z.view_info(["Rühren. Info: 3 Hähnchen reichen für vier."]), ["Info: 3 Hähnchen reichen für vier."])
+
+    def test_an_info_that_may_be_something_to_do_stays_a_step(self):
+        for steps in (["Kochen.", "Info: nur Geschichte."],                       # a step of an info only
+                      ["Kochen. Info: Den Teig 2 Stunden kühlen.", "Backen."],     # not the last step
+                      ["Rühren. Info: Den Teig 2 Stunden kühlen."],                # a time in it
+                      ["Rühren. Info: Bei 180 °C backen."],                        # a temperature in it
+                      ["Rühren. Info: Dann 2h ruhen lassen."],                     # hours in short
+                      ["Rühren. Info: 30 Sekunden ruhen lassen."], ["Rühren. Info: Rest 10 s."],   # seconds
+                      ["Tipp: Den Reis vorher waschen."], ["Hinweis: Ofen vorheizen."],
+                      ["Die Information: siehe Packung."], ["Siehe Kochinfo: 5 Minuten."]):
+            with self.subTest(steps):
+                self.assertEqual([t for t, _ in Z.view_steps(steps)], steps)
+                self.assertEqual(Z.view_info(steps), [])
+
+    def test_accents_one_line_per_run_and_the_name_capped(self):
+        self.assertEqual(Z.step_mapping(["200 g Poulet"], ["Poulet rôti servieren."], "Poulet rôti"), [[0]])   # two words stay
+        self.assertEqual(Z.step_mapping(["1 whole chicken"], ["Roast chicken until cooked through."], "Roast Chicken"), [[0]])
+        self.assertEqual(Z.step_mapping(["2 Jalapeños"], ["Jalapeño Poppers mit Käse servieren.", "Jalapeño hacken."],
+                                        "Jalapeño Poppers mit Käse"), [[0], [0]])
+        self.assertEqual(Z.step_mapping(["1 Chili"], ["Chili con carne servieren."], "Chili con carne"), [[]])     # three words: the dish
+        self.assertEqual(Z._dish_name("Jalapeño-Poppers"), ["jalapeño", "poppers"])
+        self.assertEqual(Z.step_mapping(["## Dip", "100 ml Sweet Chili Sauce"], ["Sweet Chili Sauce zugeben."], "Sweet Chili Sauce"), [[1]])
+        self.assertEqual(Z.step_mapping(["100 ml Sweet Chili Sauce", "1 Chili"], ["Sweet Chili Sauce zugeben.", "Chili hacken."],
+                                        "Sweet Chili Sauce"), [[0], [0, 1]])       # the name maps to its line alone
+        self.assertEqual(Z.step_mapping(["1 TL Garam Masala (für Chicken Tikka Masala)"], ["Chicken Tikka Masala servieren."],
+                                        "Chicken Tikka Masala"), [[]])              # a note is no ingredient name
+        self.assertEqual(Z.step_mapping(["200 g Joghurt (für Chicken Tikka Masala (optional))"], ["Chicken Tikka Masala servieren."],
+                                        "Chicken Tikka Masala"), [[]])              # nor is a note with a note in it
+        self.assertTrue(Z._holds("(" * 300 + "Chicken Tikka Masala", ["chick", "tikka", "masal"]))   # unclosed: no note
+        self.assertFalse(Z._holds("1 TL Chicken-Tikka-Masala-Gewürz", ["chick", "tikka", "masal"]))    # a spice, not the dish
+        self.assertTrue(Z._holds("200 g Chicken Tikka Masala, tiefgekühlt", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("1,5 EL Sweet Chili Sauce", ["sweet", "chili", "sauce"]))               # a decimal comma
+        self.assertTrue(Z._holds("Sweet Chili Sauce", ["sweet", "chili", "sauce"]))
+        self.assertFalse(Z._holds("1 TL Gewürz für Chicken Tikka Masala", ["chick", "tikka", "masal"]))  # for the dish
+        self.assertFalse(Z._holds("1 TL Gewürz für das Chicken Tikka Masala", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("1 Dose Chicken Tikka Masala", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("St. Chicken Tikka Masala", ["chick", "tikka", "masal"]))                # a unit, no amount
+        self.assertTrue(Z._holds("- 200 g Sweet Chili Sauce", ["sweet", "chili", "sauce"]))              # a bullet
+        self.assertEqual(Z.step_mapping(["Clove Infused Oil"], ["Clove Infused Oil"], "Clove Infused Oil"), [[0]])  # a unit word
+        self.assertTrue(Z._holds("100 ml Clove Infused Oil", ["clove", "infus", "oil"]))
+        self.assertEqual(Z.step_mapping(["200 g Nuss Nougat Creme"], ["Nuss-Nougat-Creme zugeben."], "Nuss Nougat Creme"), [[0]])
+        self.assertFalse(Z._holds("(" * 200 + "Chicken Tikka Masala" + ")" * 200, ["chick", "tikka", "masal"]))
+        self.assertEqual(Z.step_mapping(["200 g dunkle belgische Schokolade"], ["Dunkle belgische Schokolade schmelzen."],
+                                        "Dunkle Belgische Schokolade mit Beeren"), [[0]])   # the whole name is a listed one
+        self.assertEqual(Z._dish_name(" ".join(["kuchen"] * 20)), ["kuchen"] * 8)
+        self.assertEqual(Z.step_mapping(["2 sweet potatoes"], ["Peel and dice the sweet potato.", "Serve the sweet potato soup."],
+                                        "Sweet Potato Soup"), [[0], []])       # compared by their beginnings; the whole name stays out
+        self.assertEqual(Z.step_mapping(["2 Tomaten", "1 Mozzarella"], ["Tomaten, Mozzarella vermengen.",
+                                        "Tomaten Mozzarella Salat anrichten."], "Tomaten Mozzarella Salat"), [[0, 1], []])
+        self.assertEqual(Z.step_mapping(TIKKA, ["Chicken-Tikka-Masala servieren."], TIKKA_TITLE), [[]])   # hyphens join
+        self.assertEqual(Z.step_mapping(["1 TL Garam Masala", "2 EL Chicken Curry Paste"], ["Chicken Curry, Garam Masala zugeben.",
+                                        "Garam Masala Chicken Curry servieren."], "Garam Masala Chicken Curry"), [[0, 1], []])
+
+    def test_a_crafted_recipe_maps_in_bounded_time(self):
+        import time
+        title, steps = " ".join(["aa"] * 66), [" ".join(["aa"] * 2000)] * 150
+        start = time.monotonic()
+        m = Z.step_mapping(["200 g aa aa Mehl", "1 aa"], steps, title)
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertEqual(m[0], [])                     # the whole step is the dish's name
+
+    def test_an_info_naming_an_ingredient_lists_it_on_the_last_step(self):
+        steps = ["Sauce pürieren. Info: Mit Sahne verdünnen."]
+        self.assertEqual(Z.view_steps(steps), [("Sauce pürieren.", 0)])
+        self.assertEqual(Z.mapped_view(steps), ["Sauce pürieren. Info: Mit Sahne verdünnen."])
+        self.assertEqual(Z.step_mapping(["100 ml Sahne"], Z.mapped_view(steps)), [[0]])
+        self.assertEqual(Z.mapped_view([]), [])
+
+    def test_voice_and_print_keep_the_trivia(self):
+        import assist
+        import recipe_print
+        r = {"title": TIKKA_TITLE, "ingredients": TIKKA, "steps": ["Limette waschen.", TIKKA_LAST], "servings": 4}
+        info = TIKKA_LAST[TIKKA_LAST.index("Info:"):]
+        shown = assist._as_shown(r)
+        self.assertEqual(len(shown["steps"]), 2)                                 # no extra step …
+        self.assertTrue(shown["steps"][-1].endswith(info))                       # … but read with the last one
+        self.assertEqual(assist._as_shown({"steps": []})["steps"], [])
+        sheet = recipe_print.sheet(r)
+        self.assertEqual((sheet["info"], len(sheet["steps"])), ([info], 2))
+        self.assertIn('<p class="info">Info: Chicken Tikka Masala', recipe_print.html(sheet))
+        self.assertEqual(len(recipe_print.pages(sheet, 30)), 1)                  # drawn sheet: the info below the steps
+        self.assertNotIn('class="info"', recipe_print.html(recipe_print.sheet(dict(r, steps=["Kochen."]))))

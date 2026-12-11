@@ -512,6 +512,20 @@ class Device(Base):
         self.assertEqual((r2["view_steps"], r2["view_origin"]), (["Linsen waschen.", "Kochen."], [0, 1]))
         self.assertEqual(r2["view_ingredients"], r2["step_ingredients"])
 
+    def test_trivia_is_shown_below_the_steps_and_the_dish_name_maps_nothing(self):
+        rid = self.recipe("Chicken Tikka Masala mit Basmati-Reis", ("300 g Basmatireis", "1 TL Garam Masala Gewürz"),
+                          steps=["0,5 TL Garam Masala zugeben.",
+                                 "Chicken Tikka Masala anrichten. Info: Eine britische Erfindung."])
+        code, r = self.as_device(B, "/api/recipe/%d" % rid)
+        self.assertEqual(code, 200)
+        self.assertEqual(r["steps"][1], "Chicken Tikka Masala anrichten. Info: Eine britische Erfindung.")   # stored as is
+        self.assertEqual((r["view_steps"], r["view_origin"]), (["0,5 TL Garam Masala zugeben.", "Chicken Tikka Masala anrichten."], [0, 1]))
+        self.assertEqual(r["view_info"], ["Info: Eine britische Erfindung."])
+        self.assertEqual((r["step_ingredients"], r["view_ingredients"]), ([[1], []], [[1], []]))
+        code, saved = self.as_device(B, "/api/recipe/%d/edit" % rid, {"servings": 4})
+        self.assertEqual(code, 200)
+        self.assertEqual((saved["view_steps"], saved["view_info"]), (r["view_steps"], r["view_info"]))   # as when opened
+
     def test_key_in_the_header_not_in_address_or_payload(self):
         code, v = self.confirm(B, device="hdr1")
         key = v["key"]

@@ -245,7 +245,7 @@ def _as_shown(r):
         return r
     import ingredients
     r = dict(r)
-    r["steps"] = [t for t, _ in ingredients.view_steps(r.get("steps"))]
+    r["steps"] = ingredients.mapped_view(r.get("steps"))     # trivia is no step of its own, but read with the last one
     return r
 
 

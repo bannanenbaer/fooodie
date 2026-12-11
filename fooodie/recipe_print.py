@@ -106,7 +106,8 @@ def sheet(r, servings=None, image=None, step_images=None):
     view = ingredients.view_steps([str(x) for x in r.get("steps") or []])
     texts = [t for t, _o in view]
     origin = [o for _t, o in view]
-    mapping = ingredients.step_mapping(r.get("ingredients") or [], texts) if texts else []
+    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []])
+    mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
     needs = [[scaled[i] for i in m if i < len(scaled) and scaled[i]] for m in mapping]
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None
@@ -115,7 +116,8 @@ def sheet(r, servings=None, image=None, step_images=None):
     if r.get("minutes"):
         meta.append(_("%d min") % int(r["minutes"]))
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
-            "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics}
+            "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics,
+            "info": ingredients.view_info([str(x) for x in r.get("steps") or []])}
 
 
 def _esc(t):
@@ -137,6 +139,7 @@ def html(s, language="de"):
         return '<li>%s<span class="txt">%s</span>%s</li>' % (above, _esc(t), below)
     steps = "".join(step(t, b, need) for t, b, need in zip(s["steps"], s.get("step_images") or [None] * n,
                                                            s.get("step_needs") or [[]] * n, strict=False))
+    info = "".join('<p class="info">%s</p>' % _esc(t) for t in s.get("info") or [])     # trivia below the steps
     footer = (_esc(_("Source: ")) + _esc(s["source"]) + " · " if s["source"] else "") + "Fooodie"
     return """<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>
   @page { size: A4; margin: 16mm 15mm; }
@@ -152,13 +155,14 @@ def html(s, language="de"):
   .txt { display: block; position: relative; } .txt::before { content: counter(st) "."; position: absolute; left: -16pt; }
   .need { color:#555; font-size: 8.5pt; margin-bottom: 1pt; }
   .step { display: block; max-width: 100%%; max-height: 60mm; border-radius: 4pt; margin: 4pt 0 2pt; break-inside: avoid; }
+  .info { color:#555; font-size: 9.5pt; margin: 6pt 0 0; }
   .footer { margin-top: 14pt; font-size: 8.5pt; color:#777; }
 </style></head><body>
   <h1>%s</h1><div class="meta">%s</div>%s
-  <div class="columns"><div><h2>%s</h2><ul>%s</ul></div><div><h2>%s</h2><ol>%s</ol></div></div>
+  <div class="columns"><div><h2>%s</h2><ul>%s</ul></div><div><h2>%s</h2><ol>%s</ol>%s</div></div>
   <div class="footer">%s</div>
 </body></html>""" % (_esc(language), _esc(s["title"]), _esc(s["title"]), _esc(s["meta"]), image, _esc(_("Ingredients")), items,
-                     _esc(_("Method")), steps, footer)
+                     _esc(_("Method")), steps, info, footer)
 
 
 def pdf(s, language="de"):
@@ -413,6 +417,8 @@ def pages(s, dpi=150):
         steps.append((t, 11, False, "#111111", 16, 0, 2 if b else 6, "%d." % (i + 1)))
         if b:
             steps.append((b, 0, False, None, 16, 2, 8, "image"))
+    for t in s.get("info") or []:               # trivia below the steps
+        steps.append((t, 9.5, False, "#555555", 16, 4, 4, None))
     end_left = _column(p, (page, y), p.left, left_w, head(_("Ingredients")) + items)
     end_right = _column(p, (page, y), right_x, right_w, head(_("Method")) + steps)
     for x, w in ((p.left, left_w), (right_x, right_w)):        # the line under both headings

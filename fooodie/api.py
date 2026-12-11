@@ -1041,6 +1041,27 @@ def assist_answer(d, speaker=None):
     return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker)
 
 
+def _recipe_shown(r):
+    """A recipe as the card shows it: classification, filters, steps as shown with their ingredients, notes.
+    The edit answer is the same, so a saved recipe looks as it does when opened again."""
+    r["classification"] = plan.classification(r)
+    with runtime.keep_going():
+        r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
+        r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
+    r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
+    # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
+    # view_origin = index of the stored step (step pictures and notes belong to it)
+    view = ingredients.view_steps(r["steps"])
+    r["view_steps"] = [t for t, _ in view]
+    r["view_origin"] = [o for _, o in view]
+    r["view_info"] = ingredients.view_info(r["steps"])           # trivia cut from the steps, shown below them
+    split = len(view) != len(r["steps"]) or bool(r["view_info"])
+    r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"]), r["title"])
+                             if split else r["step_ingredients"])
+    r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
+    return r
+
+
 def route(c, method, p, q, d, own=None):
     safe = c.safe_who
     named = d.get("who") or q.get("who")
@@ -1266,20 +1287,7 @@ def route(c, method, p, q, d, own=None):
         if not r:
             raise plan.Error(_('Recipe does not exist.'))
         if not act:
-            r["classification"] = plan.classification(r)
-            with runtime.keep_going():
-                r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
-                r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
-            r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
-            # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
-            # view_origin = index of the stored step (step pictures and notes belong to it)
-            view = ingredients.view_steps(r["steps"])
-            r["view_steps"] = [t for t, _ in view]
-            r["view_origin"] = [o for _, o in view]
-            split = len(view) != len(r["steps"])
-            r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
-            r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
-            return r
+            return _recipe_shown(r)
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)
             s, doc = _recipe_document(rid, q.get("servings"))
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
@@ -1359,7 +1367,7 @@ def route(c, method, p, q, d, own=None):
             db.save_recipe(dict(r, image=r.get("image")), rid)
             if r.get("image", 0) > 1:      # keep the picture version
                 db.run("UPDATE recipes SET image=? WHERE id=?", r["image"], rid)
-            return db.recipe(rid)
+            return _recipe_shown(db.recipe(rid))
         if act == "image" and method == "POST":
             # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
             # so that browsers load the new picture instead of the old one from their cache.
