@@ -578,13 +578,15 @@ def owned(who):
     return _entries(c, rows, who)
 
 
-def unreadable(who):
-    """[{id, kind}] of this person's entries that cannot be read here (missing or other key, changed): shown without
-    their text, so the owner can remove them and enter them again – the only way out when the key is lost."""
+def listing(who):
+    """The sidebar's lists, from one read: owned (readable) and unreadable – [{id, kind}] of entries that cannot be
+    read here (missing or other key, changed), shown without their text so the owner can remove them and enter them
+    again (the only way out when the key is lost). An entry is never in both."""
     _tables()
     c, rows = _snapshot("SELECT * FROM preferences WHERE who=? ORDER BY kind, id", who)
-    shown = {e["id"] for e in _entries(c, rows, who)}
-    return [{"id": r["id"], "kind": r["kind"]} for r in rows if r["id"] not in shown]
+    owned_ = _entries(c, rows, who)
+    shown = {e["id"] for e in owned_}
+    return {"owned": owned_, "unreadable": [{"id": r["id"], "kind": r["kind"]} for r in rows if r["id"] not in shown]}
 
 
 def _entries(c, rows, who):

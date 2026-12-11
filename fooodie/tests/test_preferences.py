@@ -737,6 +737,18 @@ class Encryption(unittest.TestCase):
         self.assertEqual(db.one("SELECT COUNT(*) AS n FROM preferences")["n"], 1)       # never twice
         self.assertEqual(preferences.enter(S, "allergy", "haselnüsse"), db.one("SELECT id FROM preferences")["id"])
 
+    def test_an_entry_is_never_in_both_lists(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        real, reads = preferences._snapshot, []
+
+        def counted(*a):
+            reads.append(a)
+            return real(*a)
+        with mock.patch.object(preferences, "_snapshot", side_effect=counted):
+            listed = preferences.listing(S)
+        self.assertEqual(len(reads), 1)                                      # both lists from one read
+        self.assertEqual(([e["value"] for e in listed["owned"]], listed["unreadable"]), (["Haselnüsse"], []))
+
     def test_a_database_without_its_key_saves_nothing_new(self):
         preferences.enter(S, "allergy", "Haselnüsse")
         os.unlink(preferences.KEY)                                           # the database put back without its key
@@ -746,9 +758,9 @@ class Encryption(unittest.TestCase):
             self.assertEqual(preferences.owned(S), [])                       # not readable without it
         self.assertIn("preferences.key2 is missing, but 1 entries need it", told(said))
         self.assertFalse(os.path.exists(preferences.KEY))                    # no new key that would split them
-        lost = preferences.unreadable(S)                                     # shown without text, to be removed
+        lost = preferences.listing(S)["unreadable"]                         # shown without text, to be removed
         self.assertEqual(lost, [{"id": db.one("SELECT id FROM preferences")["id"], "kind": "allergy"}])
-        self.assertEqual(preferences.unreadable(W), [])
+        self.assertEqual(preferences.listing(W), {"owned": [], "unreadable": []})
         preferences.delete(S, lost[0]["id"])                                  # deleting still works …
         preferences.enter(W, "allergy", "Sellerie")                          # … and then a new key is made
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])

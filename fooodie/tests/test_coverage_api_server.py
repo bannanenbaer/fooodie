@@ -390,9 +390,9 @@ class Routes(Base):
         self.assertEqual(uc.call_args[0][0], A)
 
     def test_preferences_read(self):
-        with mock.patch("preferences.owned", return_value=[{"id": 1}]) as owned, mock.patch("preferences.enter") as enter, \
-                mock.patch("preferences.unreadable", return_value=[]):
-            self.assertEqual(api.handle(self.me, "GET", "/preferences", {}, {}), (200, {"owned": [{"id": 1}], "unreadable": []}))
+        listed = {"owned": [{"id": 1}], "unreadable": []}
+        with mock.patch("preferences.listing", return_value=listed) as owned, mock.patch("preferences.enter") as enter:
+            self.assertEqual(api.handle(self.me, "GET", "/preferences", {}, {}), (200, listed))
         owned.assert_called_once_with(A)
         enter.assert_not_called()
 
