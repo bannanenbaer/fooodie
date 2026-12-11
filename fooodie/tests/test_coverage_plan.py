@@ -49,6 +49,42 @@ class Base(unittest.TestCase):
         plan.request_end()
 
 
+# ---------------------------------------------------------------- plan: the votes of a day, fetched at once
+class DayVotes(Base):
+    def test_each_suggestion_gets_its_own_votes_in_time_order_with_one_query(self):
+        d = day_in(3)
+        dal, curry, soup = recipe("Dal", ["200 g Linsen"]), recipe("Curry", ["1 Zucchini"]), recipe("Suppe", ["1 l Brühe"])
+        s1, s2, s3 = (db.run("INSERT INTO suggestions(date, recipe_id, author, ts) VALUES (?,?,?,?)", d, r, A, n)
+                      for n, r in enumerate((dal, curry, soup)))
+        for sid, who, value, ts in ((s1, B, "no", 30), (s1, A, "yes", 10), (s2, C, "must", 20), (s1, "Gone Guest", "yes", 5),
+                                    (s2, A, "yes", 40), (s1, C, "yes", 20)):
+            db.run("INSERT INTO votes(suggestion_id, who, value, ts) VALUES (?,?,?,?)", sid, who, value, ts)
+        queries = []
+        db.con().set_trace_callback(queries.append)
+        try:
+            r = plan.day(d)
+        finally:
+            db.con().set_trace_callback(None)
+        got = {v["id"]: v for v in r["suggestions"]}
+        self.assertEqual(got[s1]["votes"], [{"who": A, "value": "yes"}, {"who": C, "value": "yes"}, {"who": B, "value": "no"}])
+        self.assertEqual((got[s1]["for_it"], got[s1]["against"], got[s1]["must"]), ([A, C], [B], []))
+        self.assertEqual(got[s2]["votes"], [{"who": C, "value": "must"}, {"who": A, "value": "yes"}])
+        self.assertEqual((got[s2]["for_it"], got[s2]["must"]), ([C, A], [C]))
+        self.assertEqual(got[s3]["votes"], [])                                    # no votes: an empty list, not missing
+        self.assertEqual(r["missing"], [])
+        self.assertEqual(sum("FROM votes" in q for q in queries), 1)               # one query for the three suggestions
+
+    def test_a_day_without_suggestions_asks_no_votes(self):
+        queries = []
+        db.con().set_trace_callback(queries.append)
+        try:
+            r = plan.day(day_in(4))
+        finally:
+            db.con().set_trace_callback(None)
+        self.assertEqual((r["suggestions"], r["status"]), ([], "empty"))
+        self.assertFalse(any("FROM votes" in q for q in queries))
+
+
 # ---------------------------------------------------------------- plan: deciding a day
 class Decision(Base):
     def setUp(self):
