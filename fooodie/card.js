@@ -385,6 +385,7 @@ const FOOODIE_DE = {
 "‹ Back": "‹ Zurück",
 "← Dishes": "← Gerichte",
 "⏰ Time's up!": "⏰ Zeit ist um!",
+"Timer for step {0} – tap to stop": "Timer für Schritt {0} – antippen zum Stoppen",
 "⏳ reading": "⏳ wird gelesen",
 "⏳ still open – missing {0}": "⏳ noch offen – es fehlen {0}",
 "⏳ waiting": "⏳ wartet",
@@ -2241,21 +2242,46 @@ class AppleFooodieCard extends HTMLElement {
     const mapping = shown.mapping;
     const firstPart = (j) => j === 0 || origin[j] !== origin[j - 1];       // the step picture only on the first part
     const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step", i); } };
-    const timer = (min, button) => {
-      clearInterval(clock);
-      let rest = min * 60;
-      const reveal = () => { button.textContent = `⏱ ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`; };
-      reveal();
-      clock = setInterval(() => {
-        rest -= 1; reveal();
-        if (rest <= 0) {
-          clearInterval(clock); button.textContent = T("⏰ Time's up!"); button.classList.add("alarm");
-          try { const a = new AudioContext(); for (let t = 0; t < 3; t++) { const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(a.currentTime + t * 0.5); o.stop(a.currentTime + t * 0.5 + 0.25); } } catch (x) { /* without sound */ }
+    // kitchen timers keep running while you page through the steps: they sit in the bottom bar, one per step,
+    // counted from their end time (a phone that slept a while still shows the right rest)
+    const timers = [];
+    let timerBar = null, stepTimer = null;
+    const restOf = (t) => Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
+    const clockOf = (t) => { const s = restOf(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    const ring = () => {
+      try { const a = new AudioContext(); for (let t = 0; t < 3; t++) { const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(a.currentTime + t * 0.5); o.stop(a.currentTime + t * 0.5 + 0.25); } } catch (x) { /* without sound */ }
+    };
+    const paintTimers = () => {
+      if (stepTimer) {
+        const t = timers.find((x) => x.step === stepTimer.step);
+        stepTimer.button.textContent = !t ? T`⏱ Timer ${stepTimer.min} min` : t.alarm ? T("⏰ Time's up!") : `⏱ ${clockOf(t)}`;
+        stepTimer.button.classList.toggle("alarm", !!(t && t.alarm));
+      }
+      if (!timerBar) return;
+      for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
+        if (!t.chip) {
+          t.chip = this._button("", () => { timers.splice(timers.indexOf(t), 1); t.chip.remove(); paintTimers(); }, "button c-chip");
+          t.chip.title = T`Timer for step ${t.step + 1} – tap to stop`;
         }
-      }, 1000);
+        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step + 1} · ${clockOf(t)}`;
+        t.chip.classList.toggle("alarm", t.alarm);
+        if (t.chip.parentNode !== timerBar) timerBar.append(t.chip);
+      }
+    };
+    const tickTimers = () => {
+      for (const t of timers) if (!t.alarm && restOf(t) <= 0) { t.alarm = true; ring(); }
+      if (!timers.length) { clearInterval(clock); clock = null; }
+      paintTimers();
+    };
+    const timer = (min, step) => {
+      if (timers.some((x) => x.step === step)) return;               // already running: tap the bar to stop it
+      timers.push({ step, min, end: Date.now() + min * 60000, alarm: false });
+      if (!clock) clock = setInterval(tickTimers, 1000);
+      paintTimers();
     };
     const draw = () => {
       k.replaceChildren();
+      stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
         this._button(allIngredients ? T("Ingredients for this step") : T("All ingredients"), () => { allIngredients = !allIngredients; draw(); }, "button"));
@@ -2305,7 +2331,8 @@ class AppleFooodieCard extends HTMLElement {
         const m = steps[i].match(/(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
         if (m) {
           const min = Number(m[2] || m[1]) * (/^st/i.test(m[3]) ? 60 : 1);
-          const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, tk), "button c-timer");
+          const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
+          stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
         }
         sheet.append(this._notes(r, origin[i], draw));
@@ -2336,8 +2363,10 @@ class AppleFooodieCard extends HTMLElement {
       const bottom = this._el("div", "c-bottom");
       const to = this._button(T("‹ Back"), () => go_to(-1), "button c-large"); to.disabled = i === 0;
       const before = this._button(i < n - 1 ? T("Next ›") : i === n - 1 ? T("Done ✓") : T("Close"), () => (i < n ? go_to(1) : end_date()), "button c-large blue");
-      bottom.append(to, before);
+      timerBar = this._el("div", "c-timers");
+      bottom.append(to, timerBar, before);
       k.append(bottom);
+      paintTimers();
     };
     draw();
     syncCooking("open", i);
@@ -4773,6 +4802,9 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
+.c-timers { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:flex-end; } .c-timers:empty { display:none; }
+.c-bottom .c-chip { padding:8px 12px; font-size:15px; font-variant-numeric:tabular-nums; background-color: rgba(255,159,10,.22); border-color: rgba(255,159,10,.5); }
+.c-bottom .c-chip.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 .c-close { flex:0 0 52px; width:52px; min-height:48px; padding:0; border-radius:16px; font-size:20px; }
 .c-large:disabled { opacity:.35; }
 @media (max-width: 700px) { .c-middle { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
