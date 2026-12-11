@@ -271,8 +271,10 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return False
         length = next(iter(lengths), "0")
-        # any Transfer-Encoding (even empty) or a length that is no plain number: this body is not read – close after it
-        self._unread = self.headers.get_all("Transfer-Encoding") is not None or re.fullmatch(r"0+", length) is None
+        # any Transfer-Encoding (even empty) or a length that is no plain number: this body is not read – close after it.
+        # A broken header line ends the parser's header map early (later Content-Length unseen): close after it as well
+        self._unread = bool(getattr(self.headers, "defects", None)) or self.headers.get_all("Transfer-Encoding") is not None \
+            or re.fullmatch(r"0+", length) is None
         return True
 
     def _close_if_unread(self):
@@ -431,8 +433,10 @@ class Handler(BaseHTTPRequestHandler):
                                        if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
                     body = self.rfile.read(n)
-                    # read in full: the connection may serve the next request (not with a chunked body besides)
-                    self._unread = len(body) != n or self.headers.get_all("Transfer-Encoding") is not None
+                    # read in full: the connection may serve the next request (not with a chunked body besides, and
+                    # not after a broken header line – a framing header behind it was never seen)
+                    self._unread = len(body) != n or self.headers.get_all("Transfer-Encoding") is not None \
+                        or bool(getattr(self.headers, "defects", None))
                     data = json.loads(body.decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
