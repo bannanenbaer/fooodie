@@ -6,6 +6,7 @@
 and the error cases. Home Assistant, the AI and the network are mocked – nothing leaves the machine."""
 import base64
 import datetime as dt
+import http.client
 import io
 import json
 import os
@@ -67,7 +68,7 @@ class Base(unittest.TestCase):
                         mock.patch.object(server.api, "UPLOADS", os.path.join(cls.tmp, "uploads"))]
         for p in cls._patches:
             p.start()
-        cls.srv = server.ThreadingHTTPServer((LOCAL, 0), server.Handler)
+        cls.srv = server.Server((LOCAL, 0), server.Handler)          # as in the app: hang-ups are no error
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
 
@@ -280,6 +281,96 @@ class Access(Base):
             self.assertEqual(self.call("/api/plan")[0], 400)
         with mock.patch("plan.overview", side_effect=RuntimeError("boom")), mock.patch("traceback.print_exc"):
             self.assertEqual(self.call("/api/plan")[0], 500)
+
+
+CHUNKED = b"2\r\n{}\r\n0\r\n\r\n"           # a chunked body “{}”: the server reads Content-Length only
+
+
+class KeepAlive(Base):
+    """HTTP/1.1: one connection serves several requests; a body that was not read ends it (#88)."""
+
+    def connect(self):
+        c = http.client.HTTPConnection(LOCAL, self.srv.server_address[1], timeout=10)
+        self.addCleanup(c.close)
+        return c
+
+    def test_two_requests_on_one_connection(self):
+        c = self.connect()
+        c.request("GET", "/api/status")
+        r = c.getresponse()
+        r.read()
+        sock = c.sock
+        self.assertIsNotNone(sock)                                    # kept open after the answer
+        c.request("GET", "/api/status")
+        r2 = c.getresponse()
+        r2.read()
+        self.assertEqual((r.status, r2.status, r.version, r2.version), (200, 200, 11, 11))
+        self.assertIs(c.sock, sock)                                   # the same connection
+        self.assertIsNone(r2.getheader("Connection"))
+
+    def raw(self, request):
+        """Send bytes on a socket of its own and read until the server closes it (a timeout fails the test)."""
+        import socket
+        with socket.create_connection((LOCAL, self.srv.server_address[1]), timeout=10) as s:
+            s.sendall(request)
+            answer = b""
+            while chunk := s.recv(4096):
+                answer += chunk
+        return answer
+
+    def test_a_body_refused_unread_closes_the_connection(self):
+        head = b"POST /api/remember HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+        for request in (head + b"Content-Type: text/plain\r\nContent-Length: 8\r\n\r\n" + b'{"x": 1}',     # refused: JSON only
+                        head + b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n" + CHUNKED,
+                        head + b"Content-Type: application/json\r\nContent-Length: x\r\n\r\n",
+                        head + b"Content-Type: application/json\r\nContent-Length: \xc2\xb2\r\n\r\n",     # “²”: no plain number
+                        head + b"Content-Type: application/json\r\nContent-Length: +2\r\n\r\n{}",       # int() would take these
+                        head + b"Content-Type: application/json\r\nContent-Length: 0_2\r\n\r\n{}",
+                        head + b"Content-Type: application/json\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n",   # too long
+                        head + b"Content-Type: application/json\r\nContent-Length: 1\r\nTransfer-Encoding:\r\n\r\nx",   # read, yet
+                        b"GET /api/status HTTP/1.1\r\nTransfer-Encoding:\r\n\r\nGET /api/status HTTP/1.1\r\n\r\n",
+                        b"GET /api/status HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"):
+            with self.subTest(request[:90]):
+                answer = self.raw(request)                               # returns only once the server hung up
+                self.assertIn(b"\r\nConnection: close\r\n", answer)
+                self.assertEqual(answer.count(b"HTTP/1.1 "), 1)          # the unread bytes were no second request
+
+    def test_conflicting_lengths_are_refused_and_end_the_connection(self):
+        answer = self.raw(b"GET /api/status HTTP/1.1\r\nContent-Length: 0\r\nContent-Length: 45\r\n\r\n"
+                          b"GET /api/status HTTP/1.1\r\n\r\n")
+        self.assertTrue(answer.startswith(b"HTTP/1.1 400"))
+        self.assertEqual(answer.count(b"HTTP/1.1 "), 1)                  # the bytes behind it were no second request
+
+    def test_the_same_length_twice_is_one_length(self):
+        answer = self.raw(b"GET /api/status HTTP/1.1\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n"
+                          b"GET /api/status HTTP/1.1\r\nConnection: close\r\n\r\n")
+        self.assertEqual(answer.count(b"HTTP/1.1 200"), 2)               # kept: both requests answered
+
+    def test_a_read_body_keeps_the_connection(self):
+        c = self.connect()
+        c.request("POST", "/api/remember", body=json.dumps({"name": "x"}), headers={"Content-Type": "application/json"})
+        r = c.getresponse()
+        r.read()
+        sock = c.sock
+        self.assertIsNotNone(sock)
+        self.assertIsNone(r.getheader("Connection"))
+        c.request("GET", "/api/status")
+        self.assertEqual(c.getresponse().status, 200)
+        self.assertIs(c.sock, sock)                                   # the GET came on the POST's connection
+
+    def test_an_idle_connection_is_closed_and_a_204_has_no_length(self):
+        import server
+        with mock.patch.object(server, "KEEP_ALIVE", 0.2):
+            c = self.connect()
+            c.request("OPTIONS", "/api/status")
+            r = c.getresponse()
+            r.read()
+            self.assertEqual((r.status, r.getheader("Content-Length")), (204, None))
+            c.sock.settimeout(1.0)                                    # closed within the idle time, not 10 s later
+            self.assertEqual(c.sock.recv(10), b"")                   # idle too long: closed by the server
+
+    def test_a_broken_request_line_is_answered_and_the_connection_ends(self):
+        self.assertTrue(self.raw(b"GET /a b HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 400"))   # four words: no request
 
 
 class Device(Base):
