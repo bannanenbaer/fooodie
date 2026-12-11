@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS imports (
   id INTEGER PRIMARY KEY, url TEXT, who TEXT, status TEXT, recipe_id INTEGER, error TEXT, ts REAL, auto INTEGER DEFAULT 0,
   text TEXT
 );
+-- 0.9.3: the plan, week and recipe views look these up on every load
+CREATE INDEX IF NOT EXISTS suggestions_date ON suggestions (date);
+CREATE INDEX IF NOT EXISTS suggestions_plan ON suggestions (plan_id);
+CREATE INDEX IF NOT EXISTS courses_date ON courses (date);
+CREATE INDEX IF NOT EXISTS ratings_who ON ratings (who, date);
+CREATE INDEX IF NOT EXISTS activities_recipe ON activities (recipe_id);
+CREATE INDEX IF NOT EXISTS comments_recipe ON comments (recipe_id);
+CREATE INDEX IF NOT EXISTS imports_status ON imports (status);
+CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status);
 """
 
 

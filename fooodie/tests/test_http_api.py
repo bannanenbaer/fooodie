@@ -141,6 +141,42 @@ class Base(unittest.TestCase):
 
 
 class Access(Base):
+    def test_pages_carry_an_etag_and_an_unchanged_one_is_not_sent_again(self):
+        for path in ("/card.js", "/"):
+            with urllib.request.urlopen(self.url + path) as r:
+                tag, body = r.headers["ETag"], r.read()
+            self.assertTrue(tag.startswith('"') and body)
+            req = urllib.request.Request(self.url + path, headers={"If-None-Match": 'W/"other", W/' + tag})
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual((e.exception.code, e.exception.headers["ETag"]), (304, tag))   # the browser keeps its copy
+            e.exception.close()
+            req = urllib.request.Request(self.url + path, headers={"If-None-Match": "*"})   # any version will do
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 304)
+            e.exception.close()
+            for other in ('"other"', '"foo,*,bar"'):                              # a * inside a tag is no wildcard
+                req = urllib.request.Request(self.url + path, headers={"If-None-Match": other})
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual((r.status, r.read()), (200, body))
+
+    def test_a_page_is_read_again_only_when_it_changed(self):
+        folder = tempfile.mkdtemp(prefix="fooodie_page_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        name = os.path.join(folder, "page.js")
+        with open(name, "w", encoding="utf-8") as f:
+            f.write("one")
+        with mock.patch.dict(self.server._PAGES, clear=True):
+            b, tag = self.server._page_bytes(name)
+            with mock.patch("pathlib.Path.read_bytes", side_effect=AssertionError("read again")):
+                self.assertEqual(self.server._page_bytes(name), (b, tag))               # unchanged: from memory
+            with open(name, "w", encoding="utf-8") as f:
+                f.write("two, longer")                                                    # an app update
+            b2, tag2 = self.server._page_bytes(name)
+        self.assertEqual((b, b2), (b"one", b"two, longer"))
+        self.assertNotEqual(tag, tag2)
+
     def test_unknown_host_is_refused(self):
         self.assertEqual(self.call("/api/status", headers={"Host": "evil.example"})[0], 403)
 
@@ -194,6 +230,24 @@ class Access(Base):
         self.assertEqual((code, v), (200, {"ok": True}))
         self.assertEqual(self.as_key(full, "/api/remember")[1], {"view": "list"})
         self.assertIsNotNone(db.one("SELECT last_used FROM api_keys WHERE who=?", A)["last_used"])
+
+    def test_last_used_is_written_at_most_once_an_hour(self):
+        full = new_key(A, "full")
+        lately = time.time() - 60
+        db.run("UPDATE api_keys SET last_used=? WHERE who=?", lately, A)
+        self.assertEqual(self.as_key(full, "/api/plan?days=2")[0], 200)
+        self.assertEqual(db.one("SELECT last_used FROM api_keys WHERE who=?", A)["last_used"], lately)   # no write
+        long_ago = time.time() - self.server.LAST_USED_STEP - 1
+        db.run("UPDATE api_keys SET last_used=? WHERE who=?", long_ago, A)
+        self.assertEqual(self.as_key(full, "/api/plan?days=2")[0], 200)
+        self.assertGreater(db.one("SELECT last_used FROM api_keys WHERE who=?", A)["last_used"], lately)  # renewed
+        device = new_key(B)
+        lagging = time.time() - self.server.DEVICE_DAYS * 86400 - self.server.LAST_USED_STEP / 2
+        db.run("UPDATE api_keys SET last_used=? WHERE who=?", lagging, B)   # used within the days, written an hour before
+        self.server.expire_device_keys()
+        self.assertIsNotNone(db.one("SELECT 1 FROM api_keys WHERE who=?", B))  # not removed
+        self.assertFalse(self.server.device_expired(db.one("SELECT * FROM api_keys WHERE who=?", B)))
+        self.assertEqual(self.from_ha("/api/status", headers={"X-Fooodie-Key": device})[0], 200)
 
     def test_bearer_from_ha_is_not_an_api_key(self):
         # HA and the Supervisor send their own Authorization – it must neither count nor fail

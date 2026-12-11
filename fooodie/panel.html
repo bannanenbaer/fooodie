@@ -144,9 +144,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       return;
     }
     let who = "", days = 7;
-    try { who = (await (await fetch("api/me", { cache: "no-store" })).json()).who || ""; } catch (e) { /* without Ingress: view only */ }
+    const me = fetch("api/me", { cache: "no-store" }).then((r) => r.json());      // both at once
+    const status = fetch("api/status", { cache: "no-store" }).then((r) => r.json());
+    me.catch(() => null); status.catch(() => null);                                 // no unhandled rejection while the other one waits
+    try { who = (await me).who || ""; } catch (e) { /* without Ingress: view only */ }
     try {
-      const st = await (await fetch("api/status", { cache: "no-store" })).json();
+      const st = await status;
       days = st.days || 7;
       if (st.language === "de" || st.language === "en") window.FOOODIE_LANGUAGE = st.language;   // app option, otherwise HA user language
     } catch (e) { /* defaults */ }

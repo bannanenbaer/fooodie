@@ -10,6 +10,7 @@ the sidebar directly (there the logged-in HA user comes from the Supervisor). Th
 """
 import datetime as dt
 import glob
+import hashlib
 import secrets
 import json
 import os
@@ -129,8 +130,30 @@ DEVICE_DAYS = 90                 # a device key nobody used for 90 days is remov
 
 
 def device_expired(row):
-    """A device key nobody used for DEVICE_DAYS – also while the app runs without a restart."""
-    return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400
+    """A device key nobody used for DEVICE_DAYS – also while the app runs without a restart. last_used may be up to
+    LAST_USED_STEP older than the last use: that much longer, so no key in use goes early."""
+    return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP
+
+
+_PAGES: dict[str, tuple[tuple[int, int], bytes, str]] = {}   # name -> (mtime_ns, size), bytes, ETag
+_PAGES_LOCK = threading.Lock()
+
+
+def _page_bytes(name):
+    """A page's bytes and ETag, read from disk only when its time or size changed (an app update)."""
+    p = pathlib.Path(HERE, name)
+    st = p.stat()
+    with _PAGES_LOCK:
+        hit = _PAGES.get(name)
+        if hit and hit[0] == (st.st_mtime_ns, st.st_size):
+            return hit[1], hit[2]
+        b = p.read_bytes()
+        tag = '"%s"' % hashlib.sha256(b).hexdigest()[:32]
+        _PAGES[name] = ((st.st_mtime_ns, st.st_size), b, tag)
+        return b, tag
+
+
+LAST_USED_STEP = 3600      # last_used is written at most once an hour: not a write on every request of a card
 
 
 def _in_use(row, key, person_only=False, renew=True):
@@ -146,7 +169,8 @@ def _in_use(row, key, person_only=False, renew=True):
         if now and now["permission"] == "person" and device_expired(now):
             db.run("DELETE FROM api_keys WHERE id=?", now["id"])
             now = None
-        elif now and renew and (now["permission"] == "person" or not person_only):
+        elif now and renew and (now["permission"] == "person" or not person_only) \
+                and time.time() - (now["last_used"] or 0) >= LAST_USED_STEP:
             db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), now["id"])
     if now is None:
         keys.forget()
@@ -154,7 +178,8 @@ def _in_use(row, key, person_only=False, renew=True):
 
 
 def expire_device_keys():
-    n = db.changed("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?", time.time() - DEVICE_DAYS * 86400)
+    n = db.changed("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?",
+                   time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP)       # last_used lags up to LAST_USED_STEP
     keys.forget()
     return n
 
@@ -227,10 +252,25 @@ class Handler(BaseHTTPRequestHandler):
         if os.environ.get("FOOODIE_LOG"):
             super().log_message(fmt, *a)
 
-    def _header(self, code, field_type, length):
+    def _page(self, name, field_type):
+        """panel.html / card.js: read again only when the file changed; a browser that has this version gets a 304."""
+        b, tag = _page_bytes(name)
+        raw = self.headers.get("If-None-Match") or ""
+        asked = {t.strip().removeprefix("W/") for t in raw.split(",")}
+        if raw.strip() == "*" or tag in asked:            # "*" alone: any version of the page (RFC 9110 13.1.2)
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            self.send_header("Cache-Control", "no-cache")      # no Content-Length: it would have to be the page's
+            return self.end_headers()
+        self._header(200, field_type, len(b), etag=tag)
+        return self.wfile.write(b)
+
+    def _header(self, code, field_type, length, etag=None):
         self.send_response(code)
         self.send_header("Content-Type", field_type)
         self.send_header("Content-Length", str(length))
+        if etag:
+            self.send_header("ETag", etag)
         origin = self._cors_origin()      # only our own HA frontend, no foreign web page (F26)
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
@@ -408,9 +448,7 @@ class Handler(BaseHTTPRequestHandler):
         c = self._caller()
         code, res = api.handle(c, method, u.path, q, data, own=self._own)
         if isinstance(res, tuple) and res[0] == "file":
-            b = pathlib.Path(HERE, res[1]).read_bytes()
-            self._header(200, res[2], len(b))
-            return self.wfile.write(b)
+            return self._page(res[1], res[2])
         if isinstance(res, dict) and u.path.rstrip("/") in ("/status", "/api/status", "/device", "/api/device"):
             res = dict(res, key_header=bool(header_key and self._safe_who))      # the card may stop sending its key in the payload
         if isinstance(res, tuple) and res[0] == "image":

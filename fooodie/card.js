@@ -474,17 +474,18 @@ Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recip
 Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
 Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "Planning & AI": "Planung & KI", "Shopping & import": "Einkauf & Import", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
-function fooodieLanguage(h) {
+function fooodieLanguage(h, has) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
+  // has(code): is that translation there – by default loaded; _trLoad asks with "can be loaded" to fetch only that one
+  has = has || ((c) => !!(window.__fooodieTr || {})[c]);
   let own = window.__fooodieRemembered && window.__fooodieRemembered.language;
   if (!own) { try { own = JSON.parse(localStorage.getItem("fooodie_language") || "null"); } catch (e) { /* none */ } }
-  const tr = window.__fooodieTr || {};
-  if (own === "de" || own === "en" || (own && tr[own])) return own;
+  if (own === "de" || own === "en" || (own && has(own))) return own;
   const fixed = window.FOOODIE_LANGUAGE;
-  if (fixed === "de" || fixed === "en" || (fixed && tr[fixed])) return fixed;
+  if (fixed === "de" || fixed === "en" || (fixed && has(fixed))) return fixed;
   const l = fooodieHaLanguage(h);
   if (l === "de") return "de";
-  return tr[l] ? l : "en";
+  return has(l) ? l : "en";
 }
 function fooodieHaLanguage(h) {
   let l = (h && ((h.locale && h.locale.language) || h.language)) || "";
@@ -664,6 +665,9 @@ class AppleFooodieCard extends HTMLElement {
     let fresh = false;
     const sp = fooodieLanguage(this._h);           // the language of this person (chosen on another device) only arrived now
     if (sp !== FOOODIE_LANGUAGE) { FOOODIE_LANGUAGE = sp; this._rz = null; this._rcache = {}; this._fl = null; this._ts = 0; this._load(); fresh = true; }
+    else if (s.language && s.language !== "en" && s.language !== "de" && !(window.__fooodieTr || {})[s.language]) {
+      this._trLoad();                  // its texts are not loaded yet (only the shown language is): fetch them, then switch
+    }
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
     if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
     if (s.servings) this._servings = s.servings;
@@ -840,8 +844,9 @@ class AppleFooodieCard extends HTMLElement {
       // is denied until this one-time HA-authenticated confirmation has completed.
       await this._deviceConfirm();
       let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
-        this._api("stock").catch(() => null)]);
+        this._status && this._status.pantry === false ? null : this._api("stock").catch(() => null)]);   // pantry off: not asked
       if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
+      else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(() => null);   // switched on meanwhile
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
@@ -865,12 +870,13 @@ class AppleFooodieCard extends HTMLElement {
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
   async _trLoad(fresh) {
     const there = (this._status && this._status.languages) || [];
-    const wish = [...new Set(["en", "de", "es", "fr", "it", "nl", ...there])]; // shipped languages are always available
+    // shipped languages are always available; English and German are built in – no texts to fetch
+    const all = window.__fooodieLanguages = [...new Set(["en", "de", "es", "fr", "it", "nl", ...there])];
     const tr = window.__fooodieTr = window.__fooodieTr || {};
+    const want = fooodieLanguage(this._h, (c) => all.includes(c));   // only the one this person sees (about 100 KB each)
     let loaded = false;
-    for (const c of wish) {
-      if (tr[c] && !fresh) continue;
-      try { tr[c] = (await this._api(`language/${c}`)).texts || {}; loaded = true; } catch (e) { /* later */ }
+    if (want !== "en" && want !== "de" && (!tr[want] || fresh)) {
+      try { tr[want] = (await this._api(`language/${want}`)).texts || {}; loaded = true; } catch (e) { /* later */ }
     }
     if (!loaded) return;
     const old = FOOODIE_LANGUAGE; FOOODIE_LANGUAGE = fooodieLanguage(this._h);
@@ -1334,7 +1340,7 @@ class AppleFooodieCard extends HTMLElement {
   // EN/DE: switches at once – no saving, no page reload; remembered per person
   _languageButton() {
     // cycles through English, German and the languages the AI translated
-    const all = [...new Set(["en", "de", "es", "fr", "it", "nl", ...Object.keys(window.__fooodieTr || {})])];
+    const all = [...new Set(["en", "de", "es", "fr", "it", "nl", ...(window.__fooodieLanguages || []), ...Object.keys(window.__fooodieTr || {})])];
     // shows the CURRENT language; tapping opens the list (each language in its own name)
     const s = this._gselect("input select-field lang-choice");
     s.title = T("Language");
@@ -1342,7 +1348,12 @@ class AppleFooodieCard extends HTMLElement {
     const ownName = (c) => { try { const n = new Intl.DisplayNames([c], { type: "language" }).of(c); return n[0].toUpperCase() + n.slice(1); } catch (e) { return c; } };
     for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
-    s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value).then(() => this._show("admin")); });
+    // every pick counts, also going back to the shown language: it cancels a switch still fetching its texts.
+    // Help is drawn again after the last pick only, while this picker is on screen and Help is in another language.
+    const drawn = FOOODIE_LANGUAGE;
+    s.addEventListener("change", () => this._languageSwitch(s.value).then((last) => {
+      if (last && s.isConnected && FOOODIE_LANGUAGE !== drawn) this._show("admin");
+    }));
     return s;
   }
   // Design of the sidebar page: the Home Assistant theme (default) or Fooodie's own look – per person, like the language
@@ -1355,14 +1366,24 @@ class AppleFooodieCard extends HTMLElement {
     s.addEventListener("change", () => { this._mem("design", s.value); window.fooodieDesign(s.value); });
     return s;
   }
+  // true: this is still the latest pick and the card shows s; false: a later pick came meanwhile
   async _languageSwitch(s) {
     this._mem("language", s);
+    // one counter for the page, like the language itself: a pick on another card also wins over this one
+    const ticket = window.__fooodieLangTicket = (window.__fooodieLangTicket || 0) + 1;
+    if (s === FOOODIE_LANGUAGE) return true;         // shown already – the new ticket drops a switch still loading
+    const tr = window.__fooodieTr = window.__fooodieTr || {};
+    if (s !== "en" && s !== "de" && !tr[s]) {        // only the shown language is loaded at startup: fetch it first
+      try { tr[s] = (await this._api(`language/${s}`)).texts || {}; } catch (e) { /* the next load tries again */ }
+      if (ticket !== window.__fooodieLangTicket) return false; // another language was picked meanwhile: that one wins
+    }
     FOOODIE_LANGUAGE = s;
     this._rz = null; this._rcache = {};          // server texts (filters, messages) come in the new language
     this._ts = 0;
     this._render();
     try { await this._load(); } catch (e) { /* stays as it is */ }
     this._render();
+    return ticket === window.__fooodieLangTicket;
   }
   // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
   _wk(icon, text, fn, color, name) {
