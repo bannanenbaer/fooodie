@@ -158,7 +158,7 @@ class CardCooking(unittest.TestCase):
         cooking = source[start:end]
         self.assertIn('header.append(qk, this._button("✕", end_date, "closed"));', cooking)
         self.assertEqual(cooking.count('this._button("✕", end_date'), 1)
-        self.assertIn("bottom.append(to, before)", cooking)
+        self.assertIn("bottom.append(to, timerBar, before)", cooking)     # back, the running timers, next
 
 
 if __name__ == "__main__":
