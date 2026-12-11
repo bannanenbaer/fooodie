@@ -136,8 +136,12 @@ class DishNameAndTrivia(unittest.TestCase):
                 self.assertEqual(Z.view_info(steps), [])
 
     def test_accents_one_line_per_run_and_the_name_capped(self):
-        self.assertEqual(Z.step_mapping(["200 g Poulet"], ["Poulet rôti servieren.", "Poulet anbraten."], "Poulet rôti"), [[], [0]])
-        self.assertEqual(Z.step_mapping(["200 g Chicken", "Masala"], ["Chicken Masala servieren."], "Chicken Masala"), [[]])
+        self.assertEqual(Z.step_mapping(["200 g Poulet"], ["Poulet rôti servieren."], "Poulet rôti"), [[0]])   # two words stay
+        self.assertEqual(Z.step_mapping(["1 whole chicken"], ["Roast chicken until cooked through."], "Roast Chicken"), [[0]])
+        self.assertEqual(Z.step_mapping(["2 Jalapeños"], ["Jalapeño Poppers mit Käse servieren.", "Jalapeño hacken."],
+                                        "Jalapeño Poppers mit Käse"), [[0], [0]])
+        self.assertEqual(Z.step_mapping(["1 Chili"], ["Chili con carne servieren."], "Chili con carne"), [[]])     # three words: the dish
+        self.assertEqual(Z._dish_name("Jalapeño-Poppers"), ["jalapeño", "poppers"])
         self.assertEqual(Z._dish_name(" ".join(["kuchen"] * 20)), ["kuchen"] * 8)
         self.assertEqual(Z.step_mapping(["2 sweet potatoes"], ["Peel and dice the sweet potato.", "Serve the sweet potato soup."],
                                         "Sweet Potato Soup"), [[0], []])       # compared by their beginnings; the whole name stays out

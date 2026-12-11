@@ -955,14 +955,14 @@ _TITLE_END = {"mit", "und", "an", "auf", "aus", "im", "in", "nach", "vom", "von"
               "avec", "et", "au", "aux", "à", "met", "en", "op", "van"}
 
 
-_TITLE_WORD = re.compile(r"[a-zäöüßàâçéèêëîïôûùüÿœ]+")
+_ANY_WORD = re.compile(r"[^\W\d_]+")      # words of any language (“jalapeño”, “rôti”)
 _NAME_MAX = 8                 # words of a dish's name that count; longer titles are a sentence, not a name
 
 
 def _dish_name(title):
     """The words of the dish's name: the title up to the first linking word, comma or bracket (at most _NAME_MAX)."""
     words: list[str] = []
-    for w in re.findall(_TITLE_WORD.pattern + r"|[,(/]", str(title or "").lower()[:300]):
+    for w in re.findall(_ANY_WORD.pattern + r"|[,(/]", str(title or "").lower()[:300]):
         if w in _TITLE_END or w in ",(/" or len(words) == _NAME_MAX:
             break
         words.append(w)
@@ -974,47 +974,26 @@ def _start(w):
     return w[:5]
 
 
-def _ingredient_runs(ingredients_list, name):
-    """Every run of two or more words of the dish's name that one ingredient line holds itself (“garam masala”),
-    compared by their stems."""
-    inside, runs = {_start(w) for w in name}, set()
-    for z in ingredients_list:
-        if is_heading(z):
-            continue
-        ws = [_start(w) for w in _TITLE_WORD.findall(str(z).lower()[:500])]
-        for a in range(len(ws)):
-            b = a
-            while b < len(ws) and b - a < len(name) and ws[b] in inside:
-                b += 1
-                if b - a >= 2:
-                    runs.add(" ".join(ws[a:b]))
-    return runs
-
-
-def _without_dish_name(text, pairs, runs):
-    """The step text without the dish's name: words that stand next to each other in the name and in the step
-    (“Chicken Tikka Masala servieren” names the dish, not the garam masala). A single word (“Chicken anbraten”)
-    stays, and so does a run that one ingredient line holds itself (title “Garam Masala Chicken”, step “Garam
-    Masala zugeben”). One pass over the words: a pair of neighbours is looked up, never searched."""
-    if not pairs:
+def _without_dish_name(text, name):
+    """The step text without the whole name of the dish (“Chicken Tikka Masala anrichten” names the dish, not the
+    garam masala) – only a name of three or more words, all of them in a row with nothing but spaces or hyphens
+    between them. Parts of the name (“Garam Masala zugeben”) and two-word names (“Roast chicken until done”) stay:
+    there the words are mostly the ingredient itself. name: the words' beginnings (_start)."""
+    n = len(name)
+    if n < 3:
         return text
-    tokens = list(_TITLE_WORD.finditer(text))
+    tokens = list(_ANY_WORD.finditer(text))
     words = [_start(t.group()) for t in tokens]
-
-    def pair(a):                                    # neighbours in the name, apart only by spaces or a hyphen here
-        return (words[a], words[a + 1]) in pairs and not text[tokens[a].end():tokens[a + 1].start()].strip(" -")
+    def joined(a):                                  # only spaces or hyphens between word a and the next
+        return not text[tokens[a].end():tokens[a + 1].start()].strip(" -")
     out, last, i = [], 0, 0
-    while i < len(words) - 1:
-        if not pair(i):
-            i += 1
-            continue
-        j = i + 1                                   # a run goes on only while each next pair is one of the name's too
-        while j + 1 < len(words) and pair(j):
-            j += 1
-        if " ".join(words[i:j + 1]) not in runs:
+    while i <= len(words) - n:
+        if words[i] == name[0] and words[i:i + n] == name and all(joined(k) for k in range(i, i + n - 1)):
             out.append(text[last:tokens[i].start()] + " ")
-            last = tokens[j].end()
-        i = j + 1
+            last = tokens[i + n - 1].end()
+            i += n
+        else:
+            i += 1
     return "".join(out) + text[last:]
 
 
@@ -1022,11 +1001,9 @@ def step_mapping(ingredients_list, steps, title=""):
     """For every step the indices of the ingredients that occur in the step text.
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
     same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
-    The dish's name from the title (two or more of its words in a row) counts for no ingredient."""
+    The whole dish's name from the title (three or more words) counts for no ingredient."""
     name = _dish_name(title)
-    stems = [_start(w) for w in name]
-    pairs = set(zip(stems, stems[1:], strict=False))
-    runs = _ingredient_runs(ingredients_list, name) if pairs else set()
+    name = [_start(w) for w in name]
     words_per = []
     for z in ingredients_list:
         terms: set[str] = set()
@@ -1085,7 +1062,7 @@ def step_mapping(ingredients_list, steps, title=""):
     res = []
     for s in steps:
         text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
-        words = set(re.findall(r"[a-zäöüß]{2,}", _without_dish_name(text, pairs, runs))) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
+        words = set(re.findall(r"[a-zäöüß]{2,}", _without_dish_name(text, name))) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)
