@@ -153,6 +153,13 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 5)
         self.assertEqual(m[0], [])                     # the whole step is the dish's name
 
+    def test_an_info_naming_an_ingredient_lists_it_on_the_last_step(self):
+        steps = ["Sauce pürieren. Info: Mit Sahne verdünnen."]
+        self.assertEqual(Z.view_steps(steps), [("Sauce pürieren.", 0)])
+        self.assertEqual(Z.mapped_view(steps), ["Sauce pürieren. Info: Mit Sahne verdünnen."])
+        self.assertEqual(Z.step_mapping(["100 ml Sahne"], Z.mapped_view(steps)), [[0]])
+        self.assertEqual(Z.mapped_view([]), [])
+
     def test_voice_and_print_keep_the_trivia(self):
         import assist
         import recipe_print

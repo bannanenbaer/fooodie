@@ -1056,8 +1056,8 @@ def _recipe_shown(r):
     r["view_origin"] = [o for _, o in view]
     r["view_info"] = ingredients.view_info(r["steps"])           # trivia cut from the steps, shown below them
     split = len(view) != len(r["steps"]) or bool(r["view_info"])
-    r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], r["view_steps"], r["title"]) if split
-                             else r["step_ingredients"])
+    r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"]), r["title"])
+                             if split else r["step_ingredients"])
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     return r
 

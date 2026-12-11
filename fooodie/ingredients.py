@@ -933,6 +933,16 @@ def view_steps(steps):
     return [(p, i) for i, s in enumerate(steps) for p in split_long(s)]
 
 
+def mapped_view(steps):
+    """The shown steps for the ingredient mapping: the trivia is read with the last one, where the cooking mode shows
+    it – an info that names an ingredient (“Info: mit Sahne verdünnen”) lists it there."""
+    texts = [t for t, _o in view_steps(steps)]
+    info = view_info(steps)
+    if info and texts:
+        texts[-1] = " ".join([texts[-1], *info])
+    return texts
+
+
 def view_info(steps):
     """The trivia cut from the steps by view_steps. Nothing is lost: the recipe and the print show it below the
     steps, the cooking mode on its last step, the voice reads it with the last step."""
