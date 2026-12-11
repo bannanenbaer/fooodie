@@ -143,7 +143,8 @@ def recipe_find(text):
         return None
     words = set(t.split())
     best, points = None, 0.0
-    for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error')"):
+    # ORDER BY id: on equal points the oldest recipe wins, whatever order an index would give
+    for r in db.rows("SELECT id, title FROM recipes WHERE status IN ('ok','takeover','import_error') ORDER BY id"):
         n = _flat(r["title"])
         p = max(difflib.SequenceMatcher(None, t, n).ratio(),
                 len(words & set(n.split())) / max(1, len(words)) * 0.9 + (0.1 if t in n else 0))

@@ -151,6 +151,11 @@ class Access(Base):
                 urllib.request.urlopen(req)
             self.assertEqual((e.exception.code, e.exception.headers["ETag"]), (304, tag))   # the browser keeps its copy
             e.exception.close()
+            req = urllib.request.Request(self.url + path, headers={"If-None-Match": "*"})   # any version will do
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual(e.exception.code, 304)
+            e.exception.close()
             req = urllib.request.Request(self.url + path, headers={"If-None-Match": '"other"'})
             with urllib.request.urlopen(req) as r:
                 self.assertEqual((r.status, r.read()), (200, body))

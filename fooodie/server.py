@@ -256,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
         """panel.html / card.js: read again only when the file changed; a browser that has this version gets a 304."""
         b, tag = _page_bytes(name)
         asked = {t.strip().removeprefix("W/") for t in (self.headers.get("If-None-Match") or "").split(",")}
-        if tag in asked:
+        if tag in asked or "*" in asked:                  # "*": any version of the page (RFC 9110 13.1.2)
             self.send_response(304)
             self.send_header("ETag", tag)
             self.send_header("Cache-Control", "no-cache")      # no Content-Length: it would have to be the page's

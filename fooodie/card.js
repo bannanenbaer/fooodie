@@ -1348,7 +1348,9 @@ class AppleFooodieCard extends HTMLElement {
     const ownName = (c) => { try { const n = new Intl.DisplayNames([c], { type: "language" }).of(c); return n[0].toUpperCase() + n.slice(1); } catch (e) { return c; } };
     for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
-    s.addEventListener("change", () => { if (s.value !== FOOODIE_LANGUAGE) this._languageSwitch(s.value).then(() => this._show("admin")); });
+    // every pick counts, also going back to the shown language: it cancels a switch still fetching its texts.
+    // Help is drawn again only for a switch that took place and while this picker is still on screen.
+    s.addEventListener("change", () => this._languageSwitch(s.value).then((done) => { if (done && s.isConnected) this._show("admin"); }));
     return s;
   }
   // Design of the sidebar page: the Home Assistant theme (default) or Fooodie's own look – per person, like the language
@@ -1361,13 +1363,15 @@ class AppleFooodieCard extends HTMLElement {
     s.addEventListener("change", () => { this._mem("design", s.value); window.fooodieDesign(s.value); });
     return s;
   }
+  // true: the card now shows s; false: nothing to change, or a later pick won meanwhile
   async _languageSwitch(s) {
     this._mem("language", s);
     const ticket = this._langTicket = (this._langTicket || 0) + 1;
+    if (s === FOOODIE_LANGUAGE) return false;        // shown already – the new ticket drops a switch still loading
     const tr = window.__fooodieTr = window.__fooodieTr || {};
     if (s !== "en" && s !== "de" && !tr[s]) {        // only the shown language is loaded at startup: fetch it first
       try { tr[s] = (await this._api(`language/${s}`)).texts || {}; } catch (e) { /* the next load tries again */ }
-      if (ticket !== this._langTicket) return;       // another language was picked meanwhile: that one wins
+      if (ticket !== this._langTicket) return false; // another language was picked meanwhile: that one wins
     }
     FOOODIE_LANGUAGE = s;
     this._rz = null; this._rcache = {};          // server texts (filters, messages) come in the new language
@@ -1375,6 +1379,7 @@ class AppleFooodieCard extends HTMLElement {
     this._render();
     try { await this._load(); } catch (e) { /* stays as it is */ }
     this._render();
+    return ticket === this._langTicket;
   }
   // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
   _wk(icon, text, fn, color, name) {

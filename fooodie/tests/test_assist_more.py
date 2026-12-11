@@ -54,6 +54,12 @@ class Days(Base):
         self.assertEqual(A._enumerate(["a"]), "a")
         self.assertIsNone(A.recipe_find(""))
 
+    def test_on_equal_points_the_oldest_recipe_is_found(self):
+        first = db.save_recipe({"title": "Soup", "ingredients": [], "steps": []})
+        second = db.save_recipe({"title": "Soup", "ingredients": [], "steps": []})
+        db.run("UPDATE recipes SET status='import_error' WHERE id=?", second)       # the status index would list it first
+        self.assertEqual(A.recipe_find("soup")["id"], first)
+
     def test_ai_language_files(self):
         tmp = tempfile.mkdtemp(prefix="fooodie_assist_")
         self.addCleanup(shutil.rmtree, tmp, True)

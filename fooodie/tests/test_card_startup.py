@@ -305,6 +305,38 @@ console.log(JSON.stringify({ now: T("Hi"), loads }));
 """)
         self.assertEqual(r, {"now": "language/fr", "loads": ["language/fr"]})   # French texts shown, Italian ignored
 
+    def test_picking_the_shown_language_again_cancels_a_pending_switch(self):
+        r = run(r"""
+let release; const slow = new Promise((ok) => { release = ok; });
+const mem = [];
+const c = card({ _mem: (n, v) => mem.push(v), _render() {}, _load: async () => {},
+  _api: async () => { await slow; return { texts: { Hi: "Ciao" } }; } });
+const before = T("Hi");
+const first = c._languageSwitch("it");
+const back = await c._languageSwitch(before === "Hi" ? "en" : "de");
+release();
+console.log(JSON.stringify({ first: await first, back, mem, now: T("Hi") === before }));
+""")
+        self.assertEqual(r["mem"][0], "it")
+        self.assertEqual((r["first"], r["back"], r["now"]), (False, False, True))   # stays in the shown language
+
+    def test_help_is_drawn_again_only_after_a_switch_that_happened_and_is_still_open(self):
+        r = run(r"""
+const out = [];
+for (const [done, connected] of [[true, true], [false, true], [true, false]]) {
+  let change = null; const shown = [];
+  const sel = { title: "", value: "", isConnected: connected, setAttribute() {}, append() {},
+    addEventListener: (ev, fn) => { change = fn; } };
+  const c = card({ _gselect: () => sel, _el: () => ({ dataset: {} }), _show: (k) => shown.push(k),
+    _languageSwitch: async () => done });
+  c._languageButton();
+  sel.value = "fr"; change(); await new Promise((ok) => setTimeout(ok, 0));
+  out.push(shown.length);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [1, 0, 0])
+
     def test_a_remembered_language_that_arrives_later_is_loaded(self):
         r = run(r"""
 const out = [];
