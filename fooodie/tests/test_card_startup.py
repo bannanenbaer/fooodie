@@ -438,7 +438,7 @@ await new Promise((ok) => setImmediate(ok)); sweep();
 console.log(JSON.stringify({ first, afterOne, afterTwo, loaded: built.filter((x) => x.src).length, fn: "__fooodieSeen" in old,
   ms: timers.length ? timers[0][1] : null, rest: observer.seen.size }));
 """)
-        self.assertEqual((r["first"], r["afterOne"], r["afterTwo"], r["fn"]), (1, True, False, False))   # gone at the second sweep
+        self.assertEqual((r["first"], r["afterOne"], r["afterTwo"], r["fn"]), (1, True, False, True))    # gone at the second sweep, fn kept
         self.assertEqual(r["loaded"], 200)                                     # every picture of the built list still loads
         self.assertEqual((r["ms"], r["rest"]), (None, 0))                      # nothing left to watch: no further sweep
 
@@ -502,6 +502,24 @@ console.log(JSON.stringify({ ran, left: frames.length, waiting: window.__fooodie
 """)
         self.assertEqual((r["ran"], r["left"], r["waiting"]), (30, 0, 0))       # without the cap frames would keep coming
         self.assertTrue(r["watched"])                                             # it still waits with the page's observer
+
+    def test_pictures_of_a_card_that_comes_back_are_waited_for_again(self):
+        r = run(IMAGES + r"""
+const sweep = () => timers.shift()[0]();
+const away = img(), done = img(), other = img();
+c._image(1, away, false, 1); c._image(2, done, false, 1); c._image(3, other, false, 1);
+observer.show(done); await tick();                                             // done is loaded already
+away.isConnected = false; sweep(); sweep();                                     // the card was in another view for a minute
+const letGo = !observer.seen.has(away);
+globalThis.setInterval = () => 1;
+c.shadowRoot = { querySelectorAll: () => [away, done, other] };
+away.isConnected = true; c.connectedCallback();                                // back on the page
+const again = observer.seen.has(away);
+observer.show(away); await tick();
+console.log(JSON.stringify({ letGo, again, src: away.src, asked, watched: [...window.__fooodieSeen.watched].length }));
+""")
+        self.assertEqual((r["letGo"], r["again"], r["src"]), (True, True, "data:image64/1"))
+        self.assertEqual((r["asked"], r["watched"]), (["image64/2", "image64/1"], 1))   # done not again; other still waited for
 
     def test_without_an_observer_pictures_come_at_once(self):
         r = run(r"""

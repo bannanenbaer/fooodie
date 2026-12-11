@@ -620,6 +620,9 @@ class AppleFooodieCard extends HTMLElement {
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     if (this._ro) this._ro.observe(this);
+    // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
+    const w = window.__fooodieSeen;
+    if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
   }
   disconnectedCallback() {
     clearInterval(this._clock); if (this._ro) this._ro.disconnect();
@@ -996,7 +999,7 @@ class AppleFooodieCard extends HTMLElement {
     const sweep = () => {
       for (const x of w.watched) {
         if (x.isConnected) { x.__fooodieGone = false; watch(x, scroller(x)); }   // moved to another scrolling box: its box now
-        else if (x.__fooodieGone) { drop(x); w.watched.delete(x); w.waiting.delete(x); delete x.__fooodieSeen; }
+        else if (x.__fooodieGone) { drop(x); w.watched.delete(x); w.waiting.delete(x); }   // keeps fn: its card may come back
         else x.__fooodieGone = true;
       }
       w.timer = w.watched.size ? setTimeout(sweep, 30000) : null;
