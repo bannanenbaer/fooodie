@@ -12,6 +12,7 @@ import os
 import pathlib
 import secrets
 import shutil
+import sqlite3
 import tempfile
 import threading
 import time
@@ -39,8 +40,8 @@ def day_in(n):
 
 def new_key(who, permission="person"):
     raw = ("fp_" if permission == "person" else "fe_") + secrets.token_urlsafe(16)
-    db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-           "Test", keys.key_hash(raw), who, permission, time.time())
+    db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+           "Test", keys.key_hash(raw), who, permission, time.time(), keys.fast_hash(raw))
     return raw
 
 
@@ -275,6 +276,84 @@ class Device(Base):
         self.confirm(B, device="zzz999", label="Handy")
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 2)
 
+    def test_expired_key_deletes_only_its_own_row(self):
+        code, v = self.confirm(B, device="tab91", label="Tablet")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        real = keys.lookup
+
+        def replaced(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET fast='new' WHERE id=?", row["id"])     # a new key got this id meanwhile
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=replaced):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertEqual(code, 200)
+        self.assertTrue(s["key_gone"])                                          # the old key is gone for this card …
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # … the new one stays
+
+    def test_only_the_checked_key_is_renewed(self):
+        code, v = self.confirm(B, device="tab93", label="Tablet")
+        an_hour_ago = time.time() - 3600                                        # used lately: not expired
+        db.run("UPDATE api_keys SET last_used=? WHERE who=?", an_hour_ago, B)
+        real = keys.lookup
+
+        def replaced(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET fast='new' WHERE id=?", row["id"])     # a new key got this id meanwhile
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=replaced):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])                                          # the old key is not valid any more
+        self.assertEqual(db.one("SELECT last_used FROM api_keys WHERE fast='new'")["last_used"], an_hour_ago)  # not renewed
+
+    def test_key_that_expires_before_its_renewal_is_not_renewed(self):
+        code, v = self.confirm(B, device="tab94", label="Tablet")
+        real, long_ago = keys.lookup, time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+
+        def expired_meanwhile(key, address=""):
+            row = real(key, address)                                            # still valid here …
+            db.run("UPDATE api_keys SET last_used=?, created=? WHERE id=?", long_ago, long_ago, row["id"])
+            return row                                                          # … expired before the renewal
+        with mock.patch.object(keys, "lookup", side_effect=expired_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
+
+    def test_expired_key_used_meanwhile_stays(self):
+        code, v = self.confirm(B, device="tab92", label="Tablet")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+        real = keys.lookup
+
+        def used_meanwhile(key, address=""):
+            row = real(key, address)
+            db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), row["id"])     # another request used it
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=used_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertNotIn("key_gone", s)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+
+        def old_key_upgraded_and_used_meanwhile(key, address=""):
+            row = dict(real(key, address), fast=None, hash="pbkdf2-hash-before-the-upgrade")    # snapshot from before 0.9.2
+            db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), row["id"])
+            return row
+        with mock.patch.object(keys, "lookup", side_effect=old_key_upgraded_and_used_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertNotIn("key_gone", s)
+
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
+
+        def old_key_only_upgraded_meanwhile(key, address=""):
+            return dict(real(key, address), fast=None, hash="pbkdf2-hash-before-the-upgrade")   # upgraded meanwhile, not used
+        with mock.patch.object(keys, "lookup", side_effect=old_key_only_upgraded_meanwhile):
+            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": v["key"]})
+        self.assertTrue(s["key_gone"])                                   # expired all the same
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
+
     def test_expired_device_key_confirms_again_quietly(self):
         """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
         code, v = self.confirm(B, device="tab90", label="Tablet")
@@ -308,12 +387,21 @@ class Device(Base):
             db.run("CREATE TEMP TRIGGER fail BEFORE %s ON api_keys BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END" % when)
             try:
                 with mock.patch("traceback.print_exc"):
-                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 500)
+                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 503)   # try again
             finally:
                 db.run("DROP TRIGGER fail")
             code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
             self.assertEqual((code, s.get("key_gone")), (200, None))
             self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
+    def test_failed_clean_up_changes_nothing(self):
+        import sqlite3
+        key = self.confirm(B, device="tab97", label="Tablet")[1]["key"]
+        with mock.patch.object(self.server, "expire_device_keys", side_effect=sqlite3.OperationalError("disk I/O error")):
+            self.assertEqual(self.confirm(B, device="tab97", label="Tablet")[1]["failed"], 503)   # try again
+        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
+        self.assertEqual((code, s.get("key_gone")), (200, None))                # the old key still works
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
 
     def test_expired_device_key_is_no_api_key_either(self):
         """Sent as X-Api-Key or Bearer, an expired device key is refused and deleted – never renewed by that use."""
@@ -674,8 +762,11 @@ class Recipes(Base):
         self.assertEqual(self.call("/api/preferences")[0], 400)
         code, v = self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Nüsse"})
         self.assertEqual(code, 200)
+        self.assertEqual(v["unreadable"], [])                                # ids of entries that cannot be read
         pid = v["owned"][0]["id"]
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
+        with mock.patch("preferences.enter", side_effect=OSError("old key not readable right now")):
+            self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Mais"})[0], 503)
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid})[1]["owned"], [])
 
     def test_duplicates(self):
@@ -988,6 +1079,103 @@ class Triage092(Base):
         self.assertEqual(s, 403)
         self.assertIn("home_network_write", r["error"])
 
+    def test_a_forbidden_request_is_no_use_of_the_key(self):
+        k = new_key("", "read")
+        db.run("UPDATE api_keys SET last_used=1.0")
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Api-Key": k})[0], 403)
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], 1.0)     # not renewed
+
+    def test_a_refused_body_is_no_use_of_the_key(self):
+        k = new_key(A)                                                       # a device key
+        db.run("UPDATE api_keys SET last_used=?", time.time() - 3600)
+        before = db.one("SELECT last_used FROM api_keys")["last_used"]
+        too_large = {"X-Api-Key": k, "Content-Length": str(5 * 1024 * 1024)}
+        self.assertEqual(self.call("/api/vote", raw=b"{}", headers=too_large)[0], 413)
+        self.assertEqual(self.call("/api/vote", raw=b"{not json", headers={"X-Api-Key": k})[0], 400)
+        for body in (b"[]", b'"[1]"', b'"{not json"'):                    # not an object (also as rest_command text)
+            self.assertEqual(self.call("/api/vote", raw=body, headers={"X-Api-Key": k})[0], 400)
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], before)  # not renewed
+        self.as_key(k, "/api/vote", {"suggestion_id": 1})                    # a body it may send: its use
+        self.assertGreater(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+
+    def test_an_expired_key_is_refused_before_the_body_is_read(self):
+        k = new_key(A)
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=?", long_ago, long_ago)
+        announced = {"X-Api-Key": k, "Content-Length": str(5 * 1024 * 1024)}
+        self.assertEqual(self.call("/api/import", raw=b"{}", headers=announced)[0], 401)   # never 413 or a large read
+        self.assertIsNone(db.one("SELECT 1 FROM api_keys"))                                 # and ended
+
+    def test_a_key_gone_while_the_body_was_read(self):
+        k = new_key(A)
+        def gone_after_the_body(row, key, person_only=False, renew=True):
+            return None if renew else row                                   # there when checked, gone when renewed
+        with mock.patch.object(self.server, "_in_use", side_effect=gone_after_the_body) as in_use:
+            s = self.as_key(k, "/api/vote", {"suggestion_id": 1})[0]
+        self.assertEqual(in_use.call_count, 2)
+        self.assertEqual(s, 401)
+
+    def test_a_row_without_fast_hash_is_matched_by_its_hash(self):
+        k = new_key(A)
+        row = keys.lookup(k, "x")
+        db.run("UPDATE api_keys SET fast=NULL, hash='another key' WHERE id=?", row["id"])    # the id reused meanwhile
+        self.assertIsNone(self.server._in_use(dict(row, fast=None), k))   # not this key: no match by NULL = NULL
+        db.run("UPDATE api_keys SET hash=? WHERE id=?", row["hash"], row["id"])
+        self.assertIsNotNone(self.server._in_use(dict(row, fast=None), k))   # the same key from before 0.9.2
+
+    def test_a_read_key_on_the_device_channel_is_not_renewed(self):
+        k = new_key("", "read")
+        db.run("UPDATE api_keys SET last_used=?", time.time() - 3600)
+        before = db.one("SELECT last_used FROM api_keys")["last_used"]
+        self.as_key(k, "/api/plan")                                          # as an API key: its use
+        self.assertGreater(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+        db.run("UPDATE api_keys SET last_used=?", before)
+        self.call("/api/plan?key=" + k)                                       # as a device key: no use, no identity
+        self.assertEqual(db.one("SELECT last_used FROM api_keys")["last_used"], before)
+
+    def test_new_keys_wait_while_the_pepper_is_not_safely_stored(self):
+        with mock.patch.object(keys, "key_hash", side_effect=OSError("key pepper not safely on disk yet")):
+            self.assertEqual(self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})[0], 503)
+            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab95"})[0], 503)    # try again later
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)                 # no broken key
+
+    def test_a_key_the_database_cannot_store_gives_503(self):
+        real = db.run
+
+        def locked(sql, *a):
+            if sql.startswith("INSERT INTO api_keys"):
+                raise sqlite3.OperationalError("database is locked")
+            return real(sql, *a)
+        with mock.patch.object(db, "run", side_effect=locked):
+            s, r = self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})
+        self.assertEqual(s, 503)
+        self.assertNotIn("key", r)                                           # never a key that was not stored
+
+    def test_device_confirmation_with_unreadable_storage_gives_503(self):
+        import sqlite3
+        for error in (OSError(5, "I/O error"), sqlite3.OperationalError("database is locked")):
+            with self.subTest(error=error), mock.patch.object(keys, "lookup", side_effect=error):
+                self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96", "old": "fp_x"})[0], 503)
+        with mock.patch.object(keys, "fast_hash", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96"})[0], 503)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)       # nothing changed
+
+    def test_a_locked_database_during_the_key_check_gives_503(self):
+        import sqlite3
+        k = new_key(A)
+        with mock.patch.object(self.server, "_in_use", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(self.as_key(k, "/api/plan")[0], 503)
+            self.assertEqual(self.call("/api/plan?key=" + k)[0], 503)
+
+    def test_a_pepper_that_cannot_be_read_gives_503(self):
+        k = new_key(A)
+        for case, target in (("lookup", "lookup"), ("use", "_in_use")):
+            owner = keys if target == "lookup" else self.server
+            with self.subTest(case), mock.patch.object(owner, target, side_effect=OSError(5, "I/O error")):
+                self.assertEqual(self.as_key(k, "/api/plan")[0], 503)        # an answer, try again later
+        with mock.patch.object(keys, "lookup", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(self.as_device(A, "/api/plan")[0], 503)          # a dashboard card's device key too
+
     def test_f2_read_key_is_refused_before_the_body(self):
         k = new_key("", "read")
         h = {"X-Api-Key": k, "Content-Length": str(150 * 1024 * 1024)}
@@ -997,7 +1185,8 @@ class Triage092(Base):
     def test_f6_unknown_keys_are_cheap_and_throttled(self):
         k = new_key(A)
         self.assertEqual(keys.lookup(k, "x")["who"], A)          # first use: stores the fast hash
-        with mock.patch.object(keys, "key_hash", side_effect=AssertionError("no PBKDF2")):
+        with mock.patch.object(keys, "key_hash", side_effect=AssertionError("no slow hash")), \
+                mock.patch.object(keys, "_old_hash", side_effect=AssertionError("no PBKDF2")):
             self.assertEqual(keys.lookup(k, "x")["who"], A)
             self.assertIsNone(keys.lookup("fe_" + "y" * 40, "x"))      # every key has its fast hash: no PBKDF2
             self.assertIsNone(keys.lookup("short", "x"))

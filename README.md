@@ -263,9 +263,25 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   reading family data requires an API key or a confirmed device.
 - Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
 - Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
-- API and device keys are stored only as PBKDF2 hashes with an app-wide pepper (`/data/key_pepper`). Since 0.8.0 API keys
-  created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on their own.
-- Allergies and preferences are encrypted (Fernet); the key stays in the app's `/data`.
+- API and device keys are stored only as hashes with an app-wide pepper (`key_pepper` in `/data`; in the integration in
+  the `fooodie` folder of the Home Assistant configuration directory, usually `/config/fooodie`). A request is checked
+  with an HMAC-SHA256 of the key and the pepper; in addition each key has an Argon2id hash (64 MiB, random salt per key),
+  or PBKDF2-SHA256 with 600 000 iterations where the system has no Argon2id. PBKDF2 hashes of older versions (200 000
+  iterations) stay valid and are replaced as soon as a use can upgrade them. Exception: a damaged pepper file (shorter
+  than 32 bytes) is replaced and kept as `key_pepper.short`; keys made with it have to be created again. If the app
+  reports that the pepper could not be stored, first fix that storage and restart, then create the keys again. Since
+  0.8.0 API keys created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on
+  their own.
+- Allergies and preferences are encrypted with AES-256-GCM, which every system can read, bound to the person; the key
+  stays in the app's `/data` (in the integration in the `fooodie` folder of the Home Assistant configuration directory).
+  Test versions of 0.9.2.9 stored them with AES-256-GCM-SIV; such entries are converted the first time preferences are
+  read on a system with GCM-SIV (OpenSSL 3.2 or later) – a system without it cannot read them:
+  plans do not consider them (the log says so), and they have to be entered again.
+  If the key's storage is not ready yet, the conversion waits and is tried again (the log says so); before moving such
+  data to a system without GCM-SIV, restart the app (the integration: Home Assistant) after the data was last restored and open the allergies once: the
+  log must then say “GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0” (any N, also 0) and no “wait” line.
+  If the database is put back without its key (`preferences.key2`), nothing new is saved until the matching key is
+  put back or those entries are removed in the sidebar, where they show as “not readable” (the log says so) – a new key would make one of the two sets unreadable.
 - The app runs under its own AppArmor profile ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), which only allows what it needs; Home Assistant
   therefore rates it 8 instead of 7.
 

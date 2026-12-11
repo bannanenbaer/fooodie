@@ -45,8 +45,8 @@ def device(who):
 
     import db
     raw = "fp_" + secrets.token_urlsafe(16)
-    db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES (?,?,?,?,?)",
-                "Test", keys.key_hash(raw), who, "person", time.time())
+    db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+                "Test", keys.key_hash(raw), who, "person", time.time(), keys.fast_hash(raw))
     return raw
 
 class Amounts(unittest.TestCase):

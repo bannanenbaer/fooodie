@@ -151,6 +151,8 @@ def _answer(c, method, path, q, d, own):
         if method == "POST" and _round["active"] and not path.endswith("/round"):
             round_send()      # votes, suggestions, plans: the TV reloads
         return 200, res
+    except plan.Unavailable as e:
+        return 503, {"error": str(e)}
     except plan.Error as e:
         return 400, {"error": str(e)}
     except KeyError as e:          # a required field is missing in the request (e.g. script/shortcut) – no crash, but a hint
@@ -1195,7 +1197,9 @@ def route(c, method, p, q, d, own=None):
                 preferences.delete(c.safe_who, d.get("id"))
         except ValueError as e:
             raise plan.Error(str(e)) from e
-        return {"owned": preferences.owned(c.safe_who)}
+        except OSError as e:           # key or an old entry not readable right now: nothing saved, nothing twice
+            raise plan.Unavailable(_("Allergies cannot be saved right now (storage not readable) – please try again in a moment.")) from e
+        return preferences.listing(c.safe_who)
     if p.startswith("/duplicates"):
         plan.check_admin(c.sidebar_who or "")
         if p == "/duplicates/together" and method == "POST":

@@ -275,10 +275,27 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
 - Einkaufsliste füllen und Barcodes scannen brauchen einen API-Schlüssel oder ein bestätigtes Gerät, auch aus Home Assistant.
 - Zu viele unbekannte Schlüssel von einer Adresse werden zehn Minuten lang mit 429 beantwortet; Geräteschlüssel, die 90 Tage
   nicht benutzt wurden, werden gelöscht.
-- API- und Geräteschlüssel werden nur als PBKDF2-Hashes mit einem app-weiten Pepper (`/data/key_pepper`) gespeichert. Seit
-  0.8.0 sind mit 0.7.0 angelegte API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren
-  Geräteschlüssel selbst.
-- Allergien und Vorlieben sind verschlüsselt (Fernet); der Schlüssel bleibt im `/data` der App.
+- API- und Geräteschlüssel werden nur als Hashes mit einem app-weiten Pepper gespeichert (`key_pepper` in `/data`; in der
+  Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses, meist `/config/fooodie`). Eine Anfrage
+  wird mit einem HMAC-SHA256 aus Schlüssel und Pepper geprüft; zusätzlich hat jeder Schlüssel einen Argon2id-Hash (64 MiB,
+  eigenes Salz pro Schlüssel), oder PBKDF2-SHA256 mit 600 000 Durchläufen, wo das System kein Argon2id kann.
+  PBKDF2-Hashes älterer Versionen (200 000 Durchläufe) bleiben gültig und werden ersetzt, sobald eine Nutzung sie umstellen
+  kann. Ausnahme: Eine beschädigte Pepper-Datei (kürzer als 32 Bytes) wird ersetzt und als `key_pepper.short` aufbewahrt;
+  damit erstellte Schlüssel müssen neu angelegt werden. Meldet die App, dass der Pepper nicht gespeichert werden konnte,
+  erst diesen Speicher reparieren und neu starten, dann die Schlüssel neu anlegen. Seit 0.8.0 sind mit 0.7.0 angelegte
+  API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren Geräteschlüssel selbst.
+- Allergien und Vorlieben sind mit AES-256-GCM verschlüsselt, das jedes System lesen kann, und an die Person gebunden; der
+  Schlüssel bleibt im `/data` der App (in der Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses).
+  Testversionen von 0.9.2.9 haben sie mit AES-256-GCM-SIV gespeichert; solche Einträge werden beim ersten Lesen der Vorlieben auf
+  einem System mit GCM-SIV (OpenSSL 3.2 oder neuer) umgestellt – ein System ohne kann sie nicht lesen:
+  Pläne berücksichtigen sie nicht (das Protokoll meldet es), und sie müssen neu eingetragen werden.
+  Ist der Speicher des Schlüssels noch nicht bereit, wartet die Umstellung und wird erneut versucht (das Protokoll meldet es);
+  vor dem Umzug auf ein System ohne GCM-SIV die App (Integration: Home Assistant) nach dem letzten Zurückspielen der Daten neu starten und die Allergien
+  einmal öffnen: Das Protokoll muss dann „GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0“ melden (jedes N, auch 0)
+  und keine „wait“-Zeile.
+  Wird die Datenbank ohne ihren Schlüssel (`preferences.key2`) zurückgespielt, wird nichts Neues gespeichert, bis der
+  passende Schlüssel zurück ist oder diese Einträge in der Seitenleiste entfernt sind, wo sie als „nicht lesbar“ erscheinen (das Protokoll meldet es) – ein neuer Schlüssel würde
+  eine der beiden Gruppen unlesbar machen.
 - Die App läuft unter einem eigenen AppArmor-Profil ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), das nur erlaubt, was
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 

@@ -276,10 +276,28 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
 - De boodschappenlijst vullen en barcodes scannen vereisen een API-sleutel of een bevestigd apparaat, ook vanuit Home Assistant zelf.
 - Te veel onbekende sleutels vanaf één adres krijgen tien minuten lang 429; apparaatsleutels die 90 dagen niet gebruikt zijn,
   worden verwijderd.
-- API- en apparaatsleutels worden alleen als PBKDF2-hashes opgeslagen, met een app-brede pepper (`/data/key_pepper`). Sinds
-  0.8.0 zijn met 0.7.0 aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen
-  hun apparaatsleutel zelf.
-- Allergieën en voorkeuren zijn versleuteld (Fernet); de sleutel blijft in de `/data` van de app.
+- API- en apparaatsleutels worden alleen als hashes opgeslagen, met een app-brede pepper (`key_pepper` in `/data`; in de
+  integratie in de map `fooodie` van de configuratiemap van Home Assistant, meestal `/config/fooodie`). Elk verzoek wordt
+  gecontroleerd met een HMAC-SHA256 van sleutel en pepper; daarnaast heeft elke sleutel een Argon2id-hash (64 MiB,
+  willekeurige salt per sleutel), of PBKDF2-SHA256 met 600 000 iteraties waar het systeem geen Argon2id biedt.
+  PBKDF2-hashes van oudere versies (200 000 iteraties) blijven geldig en worden vervangen zodra een gebruik dat toelaat.
+  Uitzondering: een beschadigd pepperbestand (korter dan 32 bytes) wordt vervangen en bewaard als `key_pepper.short`;
+  sleutels die daarmee zijn gemaakt, moeten opnieuw worden aangemaakt. Meldt de app dat de pepper niet kon worden
+  opgeslagen, herstel dan eerst die opslag en herstart, en maak daarna de sleutels opnieuw aan. Sinds 0.8.0 zijn met 0.7.0
+  aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen hun
+  apparaatsleutel zelf.
+- Allergieën en voorkeuren zijn versleuteld met AES-256-GCM, dat elk systeem kan lezen, en gebonden aan de persoon; de
+  sleutel blijft in de `/data` van de app (in de integratie in de map `fooodie` van de configuratiemap van Home Assistant).
+  Testversies van 0.9.2.9 sloegen ze op met AES-256-GCM-SIV; zulke items worden omgezet zodra de voorkeuren voor het eerst
+  worden gelezen op een systeem met GCM-SIV (OpenSSL 3.2 of nieuwer) – een systeem zonder kan ze niet lezen:
+  plannen houden er geen rekening mee (het logboek meldt het) en ze moeten opnieuw worden ingevoerd.
+  Is de opslag van de sleutel nog niet klaar, dan wacht de omzetting en wordt ze opnieuw geprobeerd (het logboek meldt het);
+  voordat je zulke gegevens naar een systeem zonder GCM-SIV verhuist, start je de app (de integratie: Home Assistant) opnieuw na de laatste keer dat de
+  gegevens zijn teruggezet en open je de allergieën één keer: het logboek moet dan „GCM-SIV preferences entries converted to
+  AES-256-GCM: N, not readable: 0” melden (elke N, ook 0) en geen „wait”-regel.
+  Wordt de database zonder zijn sleutel (`preferences.key2`) teruggezet, dan wordt niets nieuws opgeslagen tot de
+  bijbehorende sleutel terug is of die items in de zijbalk zijn verwijderd, waar ze als „niet leesbaar” staan (het logboek meldt het) – een nieuwe sleutel zou een van
+  beide groepen onleesbaar maken.
 - De app draait onder een eigen AppArmor-profiel ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), dat alleen toestaat wat
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 

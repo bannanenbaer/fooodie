@@ -279,10 +279,28 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   Assistant lui-même.
 - Trop de clés inconnues depuis une adresse reçoivent une réponse 429 pendant dix minutes ; les clés d'appareil inutilisées
   depuis 90 jours sont supprimées.
-- Les clés API et d'appareil sont stockées uniquement sous forme de hachages PBKDF2 avec un poivre commun à l'app
-  (`/data/key_pepper`). Depuis 0.8.0, les clés API créées avec 0.7.0 ne sont plus valides et doivent être recréées ; les
-  cartes du tableau de bord renouvellent elles-mêmes leur clé d'appareil.
-- Les allergies et préférences sont chiffrées (Fernet) ; la clé reste dans le `/data` de l'app.
+- Les clés API et d'appareil sont stockées uniquement sous forme de hachages avec un poivre commun à l'app (`key_pepper`
+  dans `/data` ; dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home Assistant, en général
+  `/config/fooodie`). Chaque requête est vérifiée par un HMAC-SHA256 de la clé et du poivre ; chaque clé a en plus un
+  hachage Argon2id (64 Mio, sel aléatoire par clé), ou PBKDF2-SHA256 avec 600 000 itérations là où le système n'offre pas
+  Argon2id. Les hachages PBKDF2 des versions antérieures (200 000 itérations) restent valides et sont remplacés dès qu'une
+  utilisation le permet. Exception : un fichier de poivre endommagé (moins de 32 octets) est remplacé et conservé sous
+  `key_pepper.short` ; les clés créées avec lui doivent être recréées. Si l'app signale que le poivre n'a pas pu être
+  enregistré, réparez d'abord ce stockage et redémarrez, puis recréez les clés. Depuis 0.8.0, les clés API créées avec
+  0.7.0 ne sont plus valides et doivent être recréées ; les cartes du tableau de bord renouvellent elles-mêmes leur clé
+  d'appareil.
+- Les allergies et préférences sont chiffrées avec AES-256-GCM, que tout système sait lire, et liées à la personne ; la clé
+  reste dans le `/data` de l'app (dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home
+  Assistant). Les versions de test de 0.9.2.9 les enregistraient avec AES-256-GCM-SIV ; ces entrées sont converties à la
+  première lecture des préférences sur un système avec GCM-SIV (OpenSSL 3.2 ou plus récent) – un système sans ne peut pas les lire :
+  les plans n'en tiennent pas compte (le journal le signale) et il faut les saisir à nouveau.
+  Si le stockage de la clé n'est pas encore prêt, la conversion attend et est retentée (le journal le signale) ;
+  avant de déplacer ces données vers un système sans GCM-SIV, redémarre l'app (l'intégration : Home Assistant) après la dernière restauration des données et
+  ouvre une fois les allergies : le journal doit alors indiquer « GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0 »
+  (n'importe quel N, même 0) et aucune ligne « wait ».
+  Si la base de données est restaurée sans sa clé (`preferences.key2`), rien de nouveau n'est enregistré jusqu'à ce que
+  soit la clé correspondante soit remise, soit ces entrées soient supprimées dans la barre latérale, où elles apparaissent
+  comme « illisible » (le journal le signale) – une nouvelle clé rendrait l'un des deux groupes illisible.
 - L'app tourne sous son propre profil AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), qui n'autorise que ce dont
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 

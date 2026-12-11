@@ -69,6 +69,19 @@ class ImportFallbacks(unittest.TestCase):
         import runtime
         self.assertEqual(copy.IMAGES, runtime.get("FOOODIE_IMAGES", "/data/images"))      # the module still loads
 
+    def test_key_files_without_fcntl(self):
+        for name in ("preferences", "keys"):                    # Windows: no fcntl – no file locks are needed there
+            with self.subTest(name), mock.patch.dict(sys.modules, {"fcntl": None}):
+                copy = load_copy(name, name + "_without_fcntl")
+            self.assertIsNone(copy.fcntl)
+
+    def test_key_files_with_fcntl(self):
+        fake = types.ModuleType("fcntl")                      # Linux: file locks between processes
+        for name in ("preferences", "keys"):
+            with self.subTest(name), mock.patch.dict(sys.modules, {"fcntl": fake}):
+                copy = load_copy(name, name + "_with_fcntl")
+            self.assertIs(copy.fcntl, fake)
+
     def test_image_ai_command_line_prints_the_description(self):
         out = io.StringIO()
         with mock.patch.object(sys, "argv", ["image_ai.py", "Kartoffelpuffer"]), contextlib.redirect_stdout(out):

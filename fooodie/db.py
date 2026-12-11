@@ -141,7 +141,8 @@ def run(sql, *a):
 
 @contextlib.contextmanager
 def transaction():
-    """Several statements as one: all are stored or none (an error rolls back everything). Yields run(sql, *a)."""
+    """Several statements as one: all are stored or none (an error rolls back everything). Yields run(sql, *a);
+    db.run, db.rows … inside the with block belong to it as well."""
     with _lock:
         c = con()
         c.execute("BEGIN IMMEDIATE")

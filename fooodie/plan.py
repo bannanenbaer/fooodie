@@ -38,6 +38,10 @@ class Error(Exception):
     pass
 
 
+class Unavailable(Exception):
+    """Cannot be done right now (e.g. storage not readable) – the same request works later: HTTP 503."""
+
+
 def voters():
     raw = runtime.get("FOOODIE_VOTERS", "")
     return [w.strip() for w in raw.split(",") if w.strip()]

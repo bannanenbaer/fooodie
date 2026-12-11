@@ -274,10 +274,28 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   el propio Home Assistant.
 - Demasiadas claves desconocidas desde una dirección se responden con 429 durante diez minutos; las claves de dispositivo sin
   usar durante 90 días se eliminan.
-- Las claves API y de dispositivo se guardan solo como hashes PBKDF2 con una pimienta común a toda la app
-  (`/data/key_pepper`). Desde 0.8.0, las claves API creadas con 0.7.0 no son válidas y hay que volver a crearlas; las
-  tarjetas del panel renuevan su clave de dispositivo por sí mismas.
-- Las alergias y preferencias están cifradas (Fernet); la clave se queda en el `/data` de la app.
+- Las claves API y de dispositivo se guardan solo como hashes con una pimienta común a toda la app (`key_pepper` en
+  `/data`; en la integración, en la carpeta `fooodie` del directorio de configuración de Home Assistant, normalmente
+  `/config/fooodie`). Cada petición se comprueba con un HMAC-SHA256 de la clave y la pimienta; además, cada clave tiene un
+  hash Argon2id (64 MiB, sal aleatoria por clave), o PBKDF2-SHA256 con 600 000 iteraciones donde el sistema no ofrece
+  Argon2id. Los hashes PBKDF2 de versiones anteriores (200 000 iteraciones) siguen siendo válidos y se sustituyen en cuanto
+  un uso lo permite. Excepción: un archivo de pimienta dañado (menos de 32 bytes) se sustituye y se conserva como
+  `key_pepper.short`; las claves creadas con él hay que volver a crearlas. Si la app indica que no pudo guardar la
+  pimienta, repara primero ese almacenamiento y reinicia; después vuelve a crear las claves. Desde 0.8.0, las claves API
+  creadas con 0.7.0 no son válidas y hay que volver a crearlas; las tarjetas del panel renuevan su clave de dispositivo por
+  sí mismas.
+- Las alergias y preferencias están cifradas con AES-256-GCM, que cualquier sistema puede leer, y ligadas a la persona; la
+  clave se queda en el `/data` de la app (en la integración, en la carpeta `fooodie` del directorio de configuración de
+  Home Assistant). Las versiones de prueba de 0.9.2.9 las guardaban con AES-256-GCM-SIV; esas entradas se convierten la primera
+  vez que se leen las preferencias en un sistema con GCM-SIV (OpenSSL 3.2 o posterior); un sistema sin él no puede leerlas:
+  los planes no las tienen en cuenta (el registro lo indica) y hay que volver a introducirlas.
+  Si el almacenamiento de la clave aún no está listo, la conversión espera y se vuelve a intentar (el registro lo indica);
+  antes de mudar esos datos a un sistema sin GCM-SIV, reinicia la app (la integración: Home Assistant) tras la última restauración de los datos y abre las
+  alergias una vez: el registro debe indicar «GCM-SIV preferences entries converted to AES-256-GCM: N, not readable: 0» (cualquier N,
+  también 0) y ninguna línea «wait».
+  Si se restaura la base de datos sin su clave (`preferences.key2`), no se guarda nada nuevo hasta que se restaure la
+  clave correspondiente o se eliminen esas entradas en la barra lateral, donde aparecen como «no legible» (el registro lo indica): una clave nueva dejaría ilegible uno de los
+  dos grupos.
 - La app se ejecuta con su propio perfil de AppArmor ([`fooodie/apparmor.txt`](fooodie/apparmor.txt)), que solo permite lo
   que necesita; por eso Home Assistant le da un 8 en lugar de un 7.
 
