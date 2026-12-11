@@ -969,13 +969,19 @@ def _dish_name(title):
     return words
 
 
+def _start(w):
+    """The word as the mapping compares it (same beginning: “potato” – “potatoes”, see fits in step_mapping)."""
+    return w[:5]
+
+
 def _ingredient_runs(ingredients_list, name):
-    """Every run of two or more words of the dish's name that one ingredient line holds itself (“garam masala”)."""
-    inside, runs = set(name), set()
+    """Every run of two or more words of the dish's name that one ingredient line holds itself (“garam masala”),
+    compared by their stems."""
+    inside, runs = {_start(w) for w in name}, set()
     for z in ingredients_list:
         if is_heading(z):
             continue
-        ws = _TITLE_WORD.findall(str(z).lower()[:500])
+        ws = [_start(w) for w in _TITLE_WORD.findall(str(z).lower()[:500])]
         for a in range(len(ws)):
             b = a
             while b < len(ws) and b - a < len(name) and ws[b] in inside:
@@ -993,7 +999,7 @@ def _without_dish_name(text, pairs, runs):
     if not pairs:
         return text
     tokens = list(_TITLE_WORD.finditer(text))
-    words = [t.group() for t in tokens]
+    words = [_start(t.group()) for t in tokens]
 
     def pair(a):                                    # neighbours in the name, apart only by spaces or a hyphen here
         return (words[a], words[a + 1]) in pairs and not text[tokens[a].end():tokens[a + 1].start()].strip(" -")
@@ -1018,7 +1024,8 @@ def step_mapping(ingredients_list, steps, title=""):
     same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
     The dish's name from the title (two or more of its words in a row) counts for no ingredient."""
     name = _dish_name(title)
-    pairs = set(zip(name, name[1:], strict=False))
+    stems = [_start(w) for w in name]
+    pairs = set(zip(stems, stems[1:], strict=False))
     runs = _ingredient_runs(ingredients_list, name) if pairs else set()
     words_per = []
     for z in ingredients_list:
