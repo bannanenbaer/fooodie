@@ -202,7 +202,13 @@ def _sync_pepper_dir():
     process made for it: a failure there is reported once and tried again on every later
     use (no new keys meanwhile – refusing to check keys would lock everybody out). The other folders above it are
     synced as far as possible too; a failure there is reported, but blocks nothing: they existed before, and a lasting
-    error there would block for good."""
+    error there would block for good.
+
+    Known limit, accepted on purpose: a folder chain several levels deep that another process made, or that this
+    process made before a restart (the list of made folders lives in memory only), is not decisive beyond the folder
+    holding the pepper's folder. A power loss in that moment could lose the chain. In the app the pepper lives directly
+    in /data, which the Supervisor makes before the start, so this needs FOOODIE_KEY_PEPPER pointing at a new nested
+    folder. Making every folder up to the root decisive would let a lasting error there block new keys for good."""
     global _pepper_synced
     if fcntl is None:
         _pepper_synced = True

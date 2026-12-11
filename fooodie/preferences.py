@@ -136,7 +136,12 @@ def _sync_key_dirs():
     stopped before syncing) and the folder of each folder this process made for it (FAILED if one of
     them failed – then nothing depends on the key yet and it is tried again; else IMPOSSIBLE if one cannot be synced at
     all; else SYNCED). The other folders above it are synced as far as possible too; a failure there is reported, but
-    blocks nothing: they existed before, and a lasting error there would block for good."""
+    blocks nothing: they existed before, and a lasting error there would block for good.
+
+    Known limit, accepted on purpose (as for the key pepper in keys._sync_pepper_dir): a folder chain several levels
+    deep that another process made, or that this process made before a restart (_made lives in memory only), is not
+    decisive beyond the folder holding the key's folder. In the app the key lives directly in /data, which the
+    Supervisor makes before the start, so this needs FOOODIE_PREFERENCES_KEY pointing at a new nested folder."""
     own, *above = _folders_up(os.path.dirname(KEY) or ".")
     decisive = [own] + above[:1] + [f for f in above[1:] if any(os.path.dirname(m) == f for m in _made)]
     results = [_sync_dir(f) for f in decisive]
