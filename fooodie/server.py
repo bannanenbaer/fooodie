@@ -254,11 +254,24 @@ class Handler(BaseHTTPRequestHandler):
     # carries its length; a request whose body was not read closes its connection – its bytes are no next request
     protocol_version = "HTTP/1.1"
 
+    def handle_expect_100(self):
+        """“Expect: 100-continue”: the invitation waits for Fooodie's own checks (host, key, size, upload gate) – sent
+        right before the body is read (_continue); a refused request gets its final answer instead (RFC 9110 10.1.1)."""
+        self._expect = True
+        return True
+
+    def _continue(self):
+        if getattr(self, "_expect", False):
+            self._expect = False
+            self.send_response_only(100)
+            self.end_headers()
+
     def handle_one_request(self):
         if getattr(self, "_served", False):         # waiting for the next request on a kept connection: not for long
             self.connection.settimeout(KEEP_ALIVE)
         self._served = True
         self._unread = False
+        self._expect = False
         super().handle_one_request()
 
     def parse_request(self):
@@ -432,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
                                        if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
+                    self._continue()                  # every check passed: now the client may send its body
                     body = self.rfile.read(n)
                     # read in full: the connection may serve the next request (not with a chunked body besides, and
                     # not after a broken header line – a framing header behind it was never seen)
@@ -570,8 +584,9 @@ class Handler(BaseHTTPRequestHandler):
             if device:                 # the same device asks again (key lost or deleted): its new key replaces the old one
                 run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=? AND id<>?", person, device, new)
             expire_device_keys()       # the clean-up belongs to it: a failure anywhere changes nothing at all
-            for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? ORDER BY created DESC",
-                               person)[20:]:
+            # at most 20 per person: the ones used longest ago go first (not the oldest – an old key may be in daily use)
+            for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? "
+                               "ORDER BY COALESCE(last_used, created, 0) DESC, id DESC", person)[20:]:
                 run("DELETE FROM api_keys WHERE id=?", old["id"])
         keys.forget()
         return {"key": raw, "who": person}

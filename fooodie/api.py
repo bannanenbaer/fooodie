@@ -18,6 +18,7 @@ import queue
 import re
 import secrets
 import shutil
+import sqlite3
 import threading
 import time
 import traceback
@@ -1367,7 +1368,11 @@ def route(c, method, p, q, d, own=None):
             db.save_recipe(dict(r, image=r.get("image")), rid)
             if r.get("image", 0) > 1:      # keep the picture version
                 db.run("UPDATE recipes SET image=? WHERE id=?", r["image"], rid)
-            return _recipe_shown(db.recipe(rid))
+            saved = db.recipe(rid)
+            try:
+                return _recipe_shown(saved)
+            except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
+                return saved
         if act == "image" and method == "POST":
             # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
             # so that browsers load the new picture instead of the old one from their cache.
