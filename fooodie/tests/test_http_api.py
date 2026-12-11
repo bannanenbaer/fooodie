@@ -767,7 +767,10 @@ class Recipes(Base):
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
         with mock.patch("preferences.enter", side_effect=OSError("old key not readable right now")):
             self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Mais"})[0], 503)
-        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid})[1]["owned"], [])
+        v = self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid, "unreadable": True})[1]
+        self.assertEqual([e["id"] for e in v["owned"]], [pid])               # readable: the "not readable" Remove keeps it
+        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid, "unreadable": "true"})[1]["owned"],
+                         [])                                                 # only a real true is the flag
 
     def test_duplicates(self):
         keep = self.recipe("Dal", ["200 g Linsen"])
