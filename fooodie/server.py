@@ -135,7 +135,7 @@ def device_expired(row):
     return (row["last_used"] or row["created"] or 0) < time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP
 
 
-_PAGES = {}                # name -> (mtime_ns, size), bytes, ETag
+_PAGES: dict[str, tuple[tuple[int, int], bytes, str]] = {}   # name -> (mtime_ns, size), bytes, ETag
 _PAGES_LOCK = threading.Lock()
 
 
