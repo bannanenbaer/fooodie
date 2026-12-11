@@ -2280,6 +2280,7 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
     };
     const draw = () => {
+      const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
       k.replaceChildren();
       stepTimer = null;
       const header = this._el("div", "c-head");
@@ -2367,6 +2368,7 @@ class AppleFooodieCard extends HTMLElement {
       bottom.append(to, timerBar, before);
       k.append(bottom);
       paintTimers();
+      if (focused && focused.chip.isConnected) focused.chip.focus();
     };
     draw();
     syncCooking("open", i);
