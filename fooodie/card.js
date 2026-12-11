@@ -1369,12 +1369,13 @@ class AppleFooodieCard extends HTMLElement {
   // true: this is still the latest pick and the card shows s; false: a later pick came meanwhile
   async _languageSwitch(s) {
     this._mem("language", s);
-    const ticket = this._langTicket = (this._langTicket || 0) + 1;
+    // one counter for the page, like the language itself: a pick on another card also wins over this one
+    const ticket = window.__fooodieLangTicket = (window.__fooodieLangTicket || 0) + 1;
     if (s === FOOODIE_LANGUAGE) return true;         // shown already – the new ticket drops a switch still loading
     const tr = window.__fooodieTr = window.__fooodieTr || {};
     if (s !== "en" && s !== "de" && !tr[s]) {        // only the shown language is loaded at startup: fetch it first
       try { tr[s] = (await this._api(`language/${s}`)).texts || {}; } catch (e) { /* the next load tries again */ }
-      if (ticket !== this._langTicket) return false; // another language was picked meanwhile: that one wins
+      if (ticket !== window.__fooodieLangTicket) return false; // another language was picked meanwhile: that one wins
     }
     FOOODIE_LANGUAGE = s;
     this._rz = null; this._rcache = {};          // server texts (filters, messages) come in the new language
@@ -1382,7 +1383,7 @@ class AppleFooodieCard extends HTMLElement {
     this._render();
     try { await this._load(); } catch (e) { /* stays as it is */ }
     this._render();
-    return ticket === this._langTicket;
+    return ticket === window.__fooodieLangTicket;
   }
   // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
   _wk(icon, text, fn, color, name) {

@@ -305,6 +305,19 @@ console.log(JSON.stringify({ now: T("Hi"), loads }));
 """)
         self.assertEqual(r, {"now": "language/fr", "loads": ["language/fr"]})   # French texts shown, Italian ignored
 
+    def test_a_pick_on_another_card_wins_too(self):
+        r = run(r"""
+let release; const slow = new Promise((ok) => { release = ok; });
+const stubs = () => ({ _mem() {}, _render() {}, _load: async () => {},
+  _api: async (p) => { if (p === "language/it") await slow; return { texts: { Hi: p } }; } });
+const a = card(stubs()), b = card(stubs());
+const first = a._languageSwitch("it");
+const second = await b._languageSwitch("fr");
+release();
+console.log(JSON.stringify({ first: await first, second, now: T("Hi") }));
+""")
+        self.assertEqual(r, {"first": False, "second": True, "now": "language/fr"})   # card A's late Italian is dropped
+
     def test_picking_the_shown_language_again_cancels_a_pending_switch(self):
         r = run(r"""
 let release; const slow = new Promise((ok) => { release = ok; });
@@ -329,7 +342,7 @@ for (const [pick, connected, last] of [[shownNow, true, true], ["fr", false, tru
   const sel = { title: "", value: "", isConnected: connected, setAttribute() {}, append() {},
     addEventListener: (ev, fn) => { change = fn; } };
   const c = card({ _gselect: () => sel, _el: () => ({ dataset: {} }), _show: (k) => shown.push(k),
-    _mem() {}, _render() {}, _load: async () => { if (!last) c._langTicket++; },
+    _mem() {}, _render() {}, _load: async () => { if (!last) window.__fooodieLangTicket++; },
     _api: async (p) => ({ texts: { Hi: p } }) });
   c._languageButton();
   sel.value = pick; change(); await new Promise((ok) => setTimeout(ok, 0));
