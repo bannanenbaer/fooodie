@@ -106,7 +106,7 @@ def sheet(r, servings=None, image=None, step_images=None):
     view = ingredients.view_steps([str(x) for x in r.get("steps") or []])
     texts = [t for t, _o in view]
     origin = [o for _t, o in view]
-    mapping = ingredients.step_mapping(r.get("ingredients") or [], texts) if texts else []
+    mapping = ingredients.step_mapping(r.get("ingredients") or [], texts, r.get("title") or "") if texts else []
     needs = [[scaled[i] for i in m if i < len(scaled) and scaled[i]] for m in mapping]
     pictures = step_images or []
     step_pics = [pictures[o] if o < len(pictures) and (k + 1 == len(origin) or origin[k + 1] != o) else None

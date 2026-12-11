@@ -1270,14 +1270,16 @@ def route(c, method, p, q, d, own=None):
             with runtime.keep_going():
                 r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
                 r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
-            r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"])
+            r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
             # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
             # view_origin = index of the stored step (step pictures and notes belong to it)
             view = ingredients.view_steps(r["steps"])
             r["view_steps"] = [t for t, _ in view]
             r["view_origin"] = [o for _, o in view]
-            split = len(view) != len(r["steps"])
-            r["view_ingredients"] = ingredients.step_mapping(r["ingredients"], r["view_steps"]) if split else r["step_ingredients"]
+            r["view_info"] = ingredients.view_info(r["steps"])           # trivia cut from the steps, shown below them
+            split = len(view) != len(r["steps"]) or bool(r["view_info"])
+            r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], r["view_steps"], r["title"]) if split
+                                     else r["step_ingredients"])
             r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", rid)
             return r
         if act == "pdf" and method == "GET":         # “Save as PDF”: the sheet of the print button as a file (base64 in JSON)

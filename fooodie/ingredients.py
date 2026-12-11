@@ -902,16 +902,82 @@ def split_long(t):
 STEP_MAX = 20000         # longest stored step: kept whole (no index shift for step pictures and notes), shown split
 
 
+# trivia a recipe site appends to its last step (“Info: Chicken Tikka Masala is a British invention …”); only markers
+# of background knowledge – “Tipp:”/“Hinweis:” often hold a real cooking hint and stay in the step
+_INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
+                   r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
+# an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
+_TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|°|grad|degree|degré|graden)", re.I)
+
+
+def _trivia(steps):
+    """(index of the stored step, where its trivia starts) – only at the end of the last step, after cooking text,
+    and without a time or temperature in it; otherwise None."""
+    if not steps:
+        return None
+    last = str(steps[-1])
+    m = _INFO.search(last)
+    if not m or not last[:m.start()].strip() or _TO_DO.search(last[m.start():]):
+        return None
+    return len(steps) - 1, m.start()
+
+
 def view_steps(steps):
     """Steps as shown (recipe, cooking mode, voice): [(text, index of the stored step)]. Long stored steps become
-    several; the stored recipe is never changed (old recipes too, without migrating anything)."""
-    return [(p, i) for i, s in enumerate(steps or []) for p in split_long(str(s))]
+    several; trivia at the end of the last step is no step (see view_info). The stored recipe is never changed (old
+    recipes too, without migrating anything)."""
+    steps = [str(s) for s in steps or []]
+    cut = _trivia(steps)
+    if cut:
+        steps[cut[0]] = steps[cut[0]][:cut[1]].strip()
+    return [(p, i) for i, s in enumerate(steps) for p in split_long(s)]
 
 
-def step_mapping(ingredients_list, steps):
+def view_info(steps):
+    """The trivia cut from the steps by view_steps, shown below them in the recipe."""
+    cut = _trivia(list(steps or []))
+    return [str(steps[cut[0]])[cut[1]:].strip()] if cut else []
+
+
+# words that end the name of the dish in a title: “Chicken Tikka Masala | mit Basmati-Reis und Koriander”
+_TITLE_END = {"mit", "und", "an", "auf", "aus", "im", "in", "nach", "vom", "von", "zu", "with", "and", "on", "from",
+              "avec", "et", "au", "aux", "à", "met", "en", "op", "van"}
+
+
+def _dish_name(title):
+    """The words of the dish's name: the title up to the first linking word, comma or bracket."""
+    words = []
+    for w in re.findall(r"[a-zäöüßàâçéèêëîïôûùüÿœ]+|[,(/]", str(title or "").lower()[:300]):
+        if w in _TITLE_END or w in ",(/":
+            break
+        words.append(w)
+    return words
+
+
+def _without_dish_name(text, name, listed):
+    """The words of a step, without runs of two or more words of the dish's name (“Chicken Tikka Masala servieren”
+    names the dish, not the garam masala) – a single word (“Chicken anbraten”) stays, and so does a run that is itself
+    in the ingredient list (title “Garam Masala Chicken”, step “Garam Masala zugeben”)."""
+    words = re.findall(r"[a-zäöüß]{2,}", text)
+    if len(name) < 2:
+        return words
+    gone = [False] * len(words)
+    for i in range(len(words)):
+        for j in range(len(name)):
+            k = 0
+            while i + k < len(words) and j + k < len(name) and words[i + k] == name[j + k]:
+                k += 1
+            if k >= 2 and f" {' '.join(words[i:i + k])} " not in listed:
+                gone[i:i + k] = [True] * k
+    return [w for w, g in zip(words, gone, strict=True) if not g]
+
+
+def step_mapping(ingredients_list, steps, title=""):
     """For every step the indices of the ingredients that occur in the step text.
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
-    same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”)."""
+    same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
+    The dish's name from the title (two or more of its words in a row) counts for no ingredient."""
+    name = _dish_name(title)
     words_per = []
     for z in ingredients_list:
         terms: set[str] = set()
@@ -963,6 +1029,7 @@ def step_mapping(ingredients_list, steps):
         return remembered[w]
 
     listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
+    listed_words = f" {' '.join(re.findall(r'[a-zäöüß]{2,}', listed))} "
 
     def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
         return m.group(0) if m.group(0) in listed else " "
@@ -970,7 +1037,7 @@ def step_mapping(ingredients_list, steps):
     res = []
     for s in steps:
         text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
-        words = set(re.findall(r"[a-zäöüß]{2,}", text)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
+        words = set(_without_dish_name(text, name, listed_words)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)

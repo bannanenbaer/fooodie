@@ -3099,6 +3099,7 @@ class AppleFooodieCard extends HTMLElement {
       ol.append(li);
     });
     target.append(ol);
+    for (const x of r.view_info || []) target.append(this._el("div", "small step-info", x));   // trivia: no step to cook
     if (r.source) { const a = this._el("a", "link", T("Open original page ↗")); a.href = r.source; a.target = "_blank"; a.rel = "noopener"; target.append(a); }
     if (r.id && r.status !== "preview") {
       target.append(this._el("h4", null, T("Notes & comments")));
