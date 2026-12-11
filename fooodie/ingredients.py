@@ -988,9 +988,10 @@ def _holds(line, name):
     head = head.lstrip("-–•*· ")                             # a bullet (“- 200 g …”), as split takes it off
     amount = _AMOUNT_RE.match(head)
     head = head[amount.end():] if amount else head
-    unit = _UNIT_RE.match(head)
-    head = head[unit.end():].lstrip(". ") if unit else head
-    return [_start(w) for w in _ANY_WORD.findall(head.lower())] == name
+    def named(t):
+        return [_start(w) for w in _ANY_WORD.findall(t.lower())] == name
+    unit = _UNIT_RE.match(head)                   # the name first: “Clove Infused Oil” starts with a unit word
+    return named(head) or bool(unit and named(head[unit.end():].lstrip(". ")))
 
 
 def _without_dish_name(text, name):

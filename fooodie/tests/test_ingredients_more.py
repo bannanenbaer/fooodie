@@ -159,6 +159,8 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertTrue(Z._holds("1 Dose Chicken Tikka Masala", ["chick", "tikka", "masal"]))
         self.assertTrue(Z._holds("St. Chicken Tikka Masala", ["chick", "tikka", "masal"]))                # a unit, no amount
         self.assertTrue(Z._holds("- 200 g Sweet Chili Sauce", ["sweet", "chili", "sauce"]))              # a bullet
+        self.assertEqual(Z.step_mapping(["Clove Infused Oil"], ["Clove Infused Oil"], "Clove Infused Oil"), [[0]])  # a unit word
+        self.assertTrue(Z._holds("100 ml Clove Infused Oil", ["clove", "infus", "oil"]))
         self.assertEqual(Z.step_mapping(["200 g Nuss Nougat Creme"], ["Nuss-Nougat-Creme zugeben."], "Nuss Nougat Creme"), [[0]])
         self.assertFalse(Z._holds("(" * 200 + "Chicken Tikka Masala" + ")" * 200, ["chick", "tikka", "masal"]))
         self.assertEqual(Z.step_mapping(["200 g dunkle belgische Schokolade"], ["Dunkle belgische Schokolade schmelzen."],
