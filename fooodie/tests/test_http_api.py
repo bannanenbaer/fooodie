@@ -322,11 +322,25 @@ class KeepAlive(Base):
         head = b"POST /api/remember HTTP/1.1\r\nHost: 127.0.0.1\r\n"
         for request in (head + b"Content-Type: text/plain\r\nContent-Length: 8\r\n\r\n" + b'{"x": 1}',     # refused: JSON only
                         head + b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n" + CHUNKED,
-                        head + b"Content-Type: application/json\r\nContent-Length: x\r\n\r\n"):
+                        head + b"Content-Type: application/json\r\nContent-Length: x\r\n\r\n",
+                        head + b"Content-Type: application/json\r\nContent-Length: \xc2\xb2\r\n\r\n",     # “²”: no plain number
+                        b"GET /api/status HTTP/1.1\r\nTransfer-Encoding:\r\n\r\nGET /api/status HTTP/1.1\r\n\r\n",
+                        b"GET /api/status HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"):
             with self.subTest(request[:90]):
                 answer = self.raw(request)                               # returns only once the server hung up
                 self.assertIn(b"\r\nConnection: close\r\n", answer)
                 self.assertEqual(answer.count(b"HTTP/1.1 "), 1)          # the unread bytes were no second request
+
+    def test_conflicting_lengths_are_refused_and_end_the_connection(self):
+        answer = self.raw(b"GET /api/status HTTP/1.1\r\nContent-Length: 0\r\nContent-Length: 45\r\n\r\n"
+                          b"GET /api/status HTTP/1.1\r\n\r\n")
+        self.assertTrue(answer.startswith(b"HTTP/1.1 400"))
+        self.assertEqual(answer.count(b"HTTP/1.1 "), 1)                  # the bytes behind it were no second request
+
+    def test_the_same_length_twice_is_one_length(self):
+        answer = self.raw(b"GET /api/status HTTP/1.1\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n"
+                          b"GET /api/status HTTP/1.1\r\nConnection: close\r\n\r\n")
+        self.assertEqual(answer.count(b"HTTP/1.1 200"), 2)               # kept: both requests answered
 
     def test_a_read_body_keeps_the_connection(self):
         c = self.connect()

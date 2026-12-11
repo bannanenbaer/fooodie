@@ -263,13 +263,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def parse_request(self):
         self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
-        ok = super().parse_request()
-        if ok:
-            try:
-                self._unread = bool(self.headers.get("Transfer-Encoding")) or int(self.headers.get("Content-Length") or 0) != 0
-            except ValueError:
-                self._unread = True
-        return ok
+        if not super().parse_request():
+            return False
+        lengths = {v.strip() for v in self.headers.get_all("Content-Length") or []}
+        if len(lengths) > 1:                          # where does the body end? No answer to that (RFC 9112 6.3)
+            self.send_error(400, "Conflicting Content-Length")
+            self.close_connection = True
+            return False
+        length = next(iter(lengths), "0")
+        # any Transfer-Encoding (even empty) or a length that is no plain number: this body is not read – close after it
+        self._unread = self.headers.get_all("Transfer-Encoding") is not None or re.fullmatch(r"0+", length) is None
+        return True
 
     def _close_if_unread(self):
         """A body that was not read (refused before reading, chunked, bad length) ends the connection after this answer."""
