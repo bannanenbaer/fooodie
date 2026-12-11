@@ -478,7 +478,7 @@ timers.shift()[0](); timers.shift()[0]();                                       
 frames.shift()();
 const now = observers.filter((o) => o.o.root === list).at(-1);                 // the list's first observer went with b
 const moved = listIo.off && now.seen.has(later) && !pageIo.seen.has(later) && now.seen.has(top) && !pageIo.seen.has(top);
-for (let n = 0; n < 40 && frames.length; n++) frames.shift()();                 // never attached: given up after 30 frames
+for (let n = 0; n < 40 && frames.length; n++) frames.shift()();                 // nothing left waiting: no further frame
 console.log(JSON.stringify({ ...start, boxFar, boxNear, bFar, bNear, rowGone, waitedOnPage, planned, moved,
   droppedGone: !pageIo.seen.has(dropped), frames: frames.length, waiting: window.__fooodieSeen.waiting.size, a: a.src }));
 """)
@@ -488,6 +488,20 @@ console.log(JSON.stringify({ ...start, boxFar, boxNear, bFar, bNear, rowGone, wa
         self.assertEqual((r["bFar"], r["bNear"], r["rowGone"]), (1, 2, True))   # b waits for its list to be near again
         self.assertEqual((r["waitedOnPage"], r["planned"], r["moved"], r["droppedGone"]), (True, 1, True, True))
         self.assertEqual((r["frames"], r["waiting"]), (0, 0))                      # no frame keeps running
+
+    def test_a_picture_whose_list_never_comes_stops_being_looked_for_after_30_frames(self):
+        r = run(IMAGES + r"""
+const frames = []; globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+globalThis.getComputedStyle = (x) => x.style;
+const never = Object.assign(img(), { isConnected: false });                    // its list is never attached
+c._image(9, never, false, 1);
+let ran = 0;
+for (let n = 0; n < 40 && frames.length; n++) { frames.shift()(); ran++; }
+console.log(JSON.stringify({ ran, left: frames.length, waiting: window.__fooodieSeen.waiting.size,
+  watched: observers[0].seen.has(never) }));
+""")
+        self.assertEqual((r["ran"], r["left"], r["waiting"]), (30, 0, 0))       # without the cap frames would keep coming
+        self.assertTrue(r["watched"])                                             # it still waits with the page's observer
 
     def test_without_an_observer_pictures_come_at_once(self):
         r = run(r"""
