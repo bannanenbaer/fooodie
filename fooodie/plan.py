@@ -370,9 +370,13 @@ def day(date):
                            (SELECT a.emoji FROM activities a WHERE a.recipe_id=r.id) AS emoji
                     FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=? ORDER BY v.ts, v.id""", date)
     voted = set()
+    by: dict[int, list] = {v["id"]: [] for v in vs}         # the votes of all of the day's suggestions in one query
+    if vs:
+        for s in db.rows("SELECT suggestion_id, who, value FROM votes WHERE suggestion_id IN (%s) ORDER BY suggestion_id, ts"
+                         % ",".join("?" * len(by)), *by):
+            by[s.pop("suggestion_id")].append(s)
     for v in vs:
-        st = db.rows("SELECT who, value FROM votes WHERE suggestion_id=? ORDER BY ts", v["id"])
-        st = [s for s in st if s["who"] in W]
+        st = [s for s in by[v["id"]] if s["who"] in W]
         v["votes"] = st
         v["for_it"] = [s["who"] for s in st if s["value"] in ("yes", "must")]
         v["against"] = [s["who"] for s in st if s["value"] == "no"]
