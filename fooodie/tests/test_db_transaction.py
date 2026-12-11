@@ -42,3 +42,14 @@ class Transaction(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Changed(unittest.TestCase):
+    def test_counts_changed_rows_where_run_gives_the_row_id(self):
+        db.reconnect(":memory:")
+        db.run("CREATE TABLE t (x INTEGER)")
+        for x in (1, 2, 3):
+            self.assertEqual(db.run("INSERT INTO t VALUES (?)", x), x)          # run: the new row's id
+        self.assertEqual(db.changed("UPDATE t SET x=x+10 WHERE x>1"), 2)
+        self.assertEqual(db.changed("DELETE FROM t WHERE x>10"), 2)
+        self.assertEqual(db.changed("DELETE FROM t WHERE x>10"), 0)

@@ -761,9 +761,24 @@ class Encryption(unittest.TestCase):
         lost = preferences.listing(S)["unreadable"]                         # shown without text, to be removed
         self.assertEqual(lost, [{"id": db.one("SELECT id FROM preferences")["id"], "kind": "allergy"}])
         self.assertEqual(preferences.listing(W), {"owned": [], "unreadable": []})
-        preferences.delete(S, lost[0]["id"])                                  # deleting still works …
+        preferences.delete(S, lost[0]["id"], unreadable=True)                 # deleting still works …
         preferences.enter(W, "allergy", "Sellerie")                          # … and then a new key is made
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
+
+    def test_the_not_readable_remove_keeps_an_entry_that_is_readable_again(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        vid = db.one("SELECT id FROM preferences")["id"]
+        os.rename(preferences.KEY, preferences.KEY + ".away")               # key gone for a while: listed as not readable
+        with mock.patch.dict(preferences._state, {"moved": False, "durable": None, "key_told": False}),                 mock.patch("builtins.print"):
+            self.assertEqual(preferences.listing(S)["unreadable"], [{"id": vid, "kind": "allergy"}])
+        os.rename(preferences.KEY + ".away", preferences.KEY)               # back before the owner clicks Remove
+        with mock.patch.dict(preferences._state, {"moved": False, "durable": None, "key_told": False}):
+            preferences.delete(S, vid, unreadable=True)
+            self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])     # kept, shown again
+            preferences.delete(W, vid)                                       # never someone else's
+            self.assertEqual(len(preferences.owned(S)), 1)
+            preferences.delete(S, vid)                                       # the normal Remove deletes it
+            self.assertEqual(preferences.owned(S), [])
 
     def test_a_broken_new_key_without_old_keys(self):
         with open(preferences.KEY, "wb") as f:

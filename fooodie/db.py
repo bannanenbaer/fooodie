@@ -135,8 +135,15 @@ def one(sql, *a):
 
 
 def run(sql, *a):
+    """One statement; the id of the row it inserted (lastrowid) – for UPDATE/DELETE use changed()."""
     with _lock:
         return con().execute(sql, a).lastrowid
+
+
+def changed(sql, *a):
+    """One UPDATE or DELETE; how many rows it changed (rowcount)."""
+    with _lock:
+        return con().execute(sql, a).rowcount
 
 
 @contextlib.contextmanager
