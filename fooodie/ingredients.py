@@ -974,6 +974,25 @@ def _start(w):
     return w[:5]
 
 
+def _holds(line, name):
+    """Whether an ingredient line is the dish itself: nothing but an amount and a unit before the whole name
+    (“200 g Chicken Tikka Masala”, “1,5 EL Sweet Chili Sauce”) – not “Chicken-Tikka-Masala-Gewürz”, not “Gewürz für
+    das Chicken Tikka Masala”. Notes in brackets and anything after a comma are left out; words compared by their
+    beginnings, as _without_dish_name sees them."""
+    if len(name) < 3:
+        return False
+    line, before = str(line)[:500], None
+    while line != before:                         # a note (“für Chicken Tikka Masala (optional)”) is no name
+        before, line = line, re.sub(r"\([^()]*\)", " ", line)     # innermost first; at most 250 rounds on 500 characters
+    head = re.split(r",(?!\d)", line)[0].strip()            # “…, gehackt” is no name either; “1,5 EL” keeps its comma
+    head = head.lstrip("-–•*· ")                             # a bullet (“- 200 g …”), as split takes it off
+    amount = _AMOUNT_RE.match(head)
+    head = head[amount.end():] if amount else head
+    unit = _UNIT_RE.match(head)
+    head = head[unit.end():].lstrip(". ") if unit else head
+    return [_start(w) for w in _ANY_WORD.findall(head.lower())] == name
+
+
 def _without_dish_name(text, name):
     """The step text without the whole name of the dish (“Chicken Tikka Masala anrichten” names the dish, not the
     garam masala) – only a name of three or more words, all of them in a row with nothing but spaces or hyphens
@@ -1002,8 +1021,9 @@ def step_mapping(ingredients_list, steps, title=""):
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
     same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
     The whole dish's name from the title (three or more words) counts for no ingredient."""
-    name = _dish_name(title)
-    name = [_start(w) for w in name]
+    name = [_start(w) for w in _dish_name(title)]
+    # the dish may itself be a listed ingredient (“Sweet Chili Sauce”): its name then maps to that line alone
+    holders = [i for i, z in enumerate(ingredients_list) if not is_heading(z) and _holds(z, name)]
     words_per = []
     for z in ingredients_list:
         terms: set[str] = set()
@@ -1061,10 +1081,14 @@ def step_mapping(ingredients_list, steps, title=""):
 
     res = []
     for s in steps:
-        text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
-        words = set(re.findall(r"[a-zäöüß]{2,}", _without_dish_name(text, name))) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
+        raw = str(s).lower()[:STEP_MAX]
+        named = _without_dish_name(raw, name)          # the dish's name first: “Nuss-Nougat-Creme zugeben” may be it
+        rest = _MIXTURE.sub(mixture, named)  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
+        words = set(re.findall(r"[a-zäöüß]{2,}", rest)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)
+        if named != raw:                         # the dish's whole name was in the step: the lines that are it
+            idx |= set(holders)
         res.append(sorted(idx))
     return res

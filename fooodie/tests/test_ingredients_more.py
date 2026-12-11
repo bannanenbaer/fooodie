@@ -142,6 +142,27 @@ class DishNameAndTrivia(unittest.TestCase):
                                         "Jalapeño Poppers mit Käse"), [[0], [0]])
         self.assertEqual(Z.step_mapping(["1 Chili"], ["Chili con carne servieren."], "Chili con carne"), [[]])     # three words: the dish
         self.assertEqual(Z._dish_name("Jalapeño-Poppers"), ["jalapeño", "poppers"])
+        self.assertEqual(Z.step_mapping(["## Dip", "100 ml Sweet Chili Sauce"], ["Sweet Chili Sauce zugeben."], "Sweet Chili Sauce"), [[1]])
+        self.assertEqual(Z.step_mapping(["100 ml Sweet Chili Sauce", "1 Chili"], ["Sweet Chili Sauce zugeben.", "Chili hacken."],
+                                        "Sweet Chili Sauce"), [[0], [0, 1]])       # the name maps to its line alone
+        self.assertEqual(Z.step_mapping(["1 TL Garam Masala (für Chicken Tikka Masala)"], ["Chicken Tikka Masala servieren."],
+                                        "Chicken Tikka Masala"), [[]])              # a note is no ingredient name
+        self.assertEqual(Z.step_mapping(["200 g Joghurt (für Chicken Tikka Masala (optional))"], ["Chicken Tikka Masala servieren."],
+                                        "Chicken Tikka Masala"), [[]])              # nor is a note with a note in it
+        self.assertTrue(Z._holds("(" * 300 + "Chicken Tikka Masala", ["chick", "tikka", "masal"]))   # unclosed: no note
+        self.assertFalse(Z._holds("1 TL Chicken-Tikka-Masala-Gewürz", ["chick", "tikka", "masal"]))    # a spice, not the dish
+        self.assertTrue(Z._holds("200 g Chicken Tikka Masala, tiefgekühlt", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("1,5 EL Sweet Chili Sauce", ["sweet", "chili", "sauce"]))               # a decimal comma
+        self.assertTrue(Z._holds("Sweet Chili Sauce", ["sweet", "chili", "sauce"]))
+        self.assertFalse(Z._holds("1 TL Gewürz für Chicken Tikka Masala", ["chick", "tikka", "masal"]))  # for the dish
+        self.assertFalse(Z._holds("1 TL Gewürz für das Chicken Tikka Masala", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("1 Dose Chicken Tikka Masala", ["chick", "tikka", "masal"]))
+        self.assertTrue(Z._holds("St. Chicken Tikka Masala", ["chick", "tikka", "masal"]))                # a unit, no amount
+        self.assertTrue(Z._holds("- 200 g Sweet Chili Sauce", ["sweet", "chili", "sauce"]))              # a bullet
+        self.assertEqual(Z.step_mapping(["200 g Nuss Nougat Creme"], ["Nuss-Nougat-Creme zugeben."], "Nuss Nougat Creme"), [[0]])
+        self.assertFalse(Z._holds("(" * 200 + "Chicken Tikka Masala" + ")" * 200, ["chick", "tikka", "masal"]))
+        self.assertEqual(Z.step_mapping(["200 g dunkle belgische Schokolade"], ["Dunkle belgische Schokolade schmelzen."],
+                                        "Dunkle Belgische Schokolade mit Beeren"), [[0]])   # the whole name is a listed one
         self.assertEqual(Z._dish_name(" ".join(["kuchen"] * 20)), ["kuchen"] * 8)
         self.assertEqual(Z.step_mapping(["2 sweet potatoes"], ["Peel and dice the sweet potato.", "Serve the sweet potato soup."],
                                         "Sweet Potato Soup"), [[0], []])       # compared by their beginnings; the whole name stays out
