@@ -374,6 +374,17 @@ class Device(Base):
         self.assertTrue(s["key_gone"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
+    def test_clean_up_returns_how_many_device_keys_went(self):
+        self.confirm(B, device="tab95", label="Tablet")
+        self.confirm(B, device="tab96", label="Handy")
+        self.confirm(B, device="tab97", label="Laptop")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name LIKE '%Laptop'", time.time(), time.time(), B)
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name NOT LIKE '%Laptop'", long_ago, long_ago, B)
+        self.assertEqual(self.server.expire_device_keys(), 2)                   # a count, not the last row id
+        self.assertEqual(self.server.expire_device_keys(), 0)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
     def test_expired_key_used_meanwhile_stays(self):
         code, v = self.confirm(B, device="tab92", label="Tablet")
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
@@ -821,7 +832,10 @@ class Recipes(Base):
         self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "nonsense", "value": "x"})[0], 400)
         with mock.patch("preferences.enter", side_effect=OSError("old key not readable right now")):
             self.assertEqual(self.as_device(OUTSIDER, "/api/preferences", {"kind": "allergy", "value": "Mais"})[0], 503)
-        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid})[1]["owned"], [])
+        v = self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid, "unreadable": True})[1]
+        self.assertEqual([e["id"] for e in v["owned"]], [pid])               # readable: the "not readable" Remove keeps it
+        self.assertEqual(self.as_device(OUTSIDER, "/api/preferences/away", {"id": pid, "unreadable": "true"})[1]["owned"],
+                         [])                                                 # only a real true is the flag
 
     def test_duplicates(self):
         keep = self.recipe("Dal", ["200 g Linsen"])

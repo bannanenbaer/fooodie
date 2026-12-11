@@ -1194,7 +1194,7 @@ def route(c, method, p, q, d, own=None):
             if p == "/preferences" and method == "POST":
                 preferences.enter(c.safe_who, d.get("kind"), d.get("value"))
             elif p == "/preferences/away" and method == "POST":
-                preferences.delete(c.safe_who, d.get("id"))
+                preferences.delete(c.safe_who, d.get("id"), unreadable=d.get("unreadable") is True)
         except ValueError as e:
             raise plan.Error(str(e)) from e
         except OSError as e:           # key or an old entry not readable right now: nothing saved, nothing twice

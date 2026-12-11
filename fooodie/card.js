@@ -3319,7 +3319,7 @@ class AppleFooodieCard extends HTMLElement {
     return (this._vu || []).filter((e) => e.kind === kind).map((e) => {
       const z = this._el("div", "line");
       z.append(this._el("div", "v-name small", T("not readable – please remove and enter again")), this._button(T("Remove"), async () => {
-        const r = await this._run(() => this._api("preferences/away", { id: e.id }), false); if (r) { this._prefs(r); again(r.owned); }
+        const r = await this._run(() => this._api("preferences/away", { id: e.id, unreadable: true }), false); if (r) { this._prefs(r); again(r.owned); }
       }, "button small"));
       return z;
     });

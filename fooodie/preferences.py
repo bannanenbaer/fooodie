@@ -516,9 +516,17 @@ def enter(who, kind, value):
     return vid
 
 
-def delete(who, vid):
+def delete(who, vid, unreadable=False):
+    """unreadable: removed from the sidebar's "not readable" list – only while it still cannot be read. An entry whose
+    key came back in the meantime stays, and the answer's lists show it to the owner again."""
     _tables()
-    db.run("DELETE FROM preferences WHERE id=? AND who=?", int(vid), who)
+    if not unreadable:
+        db.run("DELETE FROM preferences WHERE id=? AND who=?", int(vid), who)
+        return
+    with _moved:                       # read and delete as one state: no conversion or key change in between
+        c, rows = _snapshot("SELECT * FROM preferences WHERE id=? AND who=?", int(vid), who)
+        if not _entries(c, rows, who):
+            db.run("DELETE FROM preferences WHERE id=? AND who=?", int(vid), who)
 
 
 MAX_PER_KIND = 100

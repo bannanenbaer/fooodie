@@ -189,7 +189,7 @@ const removed = [];
 globalThis.T = (t) => t;
 const el = (tag, cls, text) => ({ tag, cls, text, kids: [], append(...k) { this.kids.push(...k); } });
 const c = card({ _el: el, _button: (label, act) => ({ label, act }),
-  _run: async (f) => f(), _api: async (p, d) => { removed.push([p, d.id]); return { owned: [], unreadable: [] }; } });
+  _run: async (f) => f(), _api: async (p, d) => { removed.push([p, d.id, d.unreadable]); return { owned: [], unreadable: [] }; } });
 c._prefs({ owned: [{ id: 1, kind: "allergy", value: "Nüsse" }], unreadable: [{ id: 7, kind: "allergy" }, { id: 8, kind: "dislike" }] });
 let again = null;
 const lines = c._unreadableLines("allergy", (owned) => { again = owned; });
@@ -198,7 +198,7 @@ console.log(JSON.stringify({ n: lines.length, text: lines[0].kids[0].text, remov
 """)
         self.assertEqual(r["n"], 1)                                      # only this list's
         self.assertIn("not readable", r["text"])
-        self.assertEqual(r["removed"], [["preferences/away", 7]])
+        self.assertEqual(r["removed"], [["preferences/away", 7, True]])      # only while still unreadable
         self.assertEqual((r["again"], r["left"], r["vl"]), ([], [], []))  # drawn again from the answer
 
     def test_a_refused_key_that_arrived_stays_in_the_header(self):

@@ -178,8 +178,8 @@ def _in_use(row, key, person_only=False, renew=True):
 
 
 def expire_device_keys():
-    n = db.run("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?",
-               time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP)       # last_used lags up to LAST_USED_STEP
+    n = db.changed("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?",
+                   time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP)       # last_used lags up to LAST_USED_STEP
     keys.forget()
     return n
 
