@@ -917,10 +917,37 @@ class AppleFooodieCard extends HTMLElement {
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }
-    const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};      // fetch the same picture only once at a time
-    if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
-      .finally(() => { delete running[key]; });
-    running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
+    this._whenSeen(el, () => {                     // fetched only when it comes near the screen: a long list asks for a few
+      if (this._images[key]) { el.src = this._images[key]; return; }
+      const running = window.__fooodieImagesLoad = window.__fooodieImagesLoad || {};    // fetch the same picture only once at a time
+      if (!running[key]) running[key] = this._api(`image64/${id}`).then((r) => { if (r && r.image) this._images[key] = r.image; return r && r.image; })
+        .finally(() => { delete running[key]; });
+      running[key].then((b) => { if (b) el.src = b; else el.remove(); }).catch(() => el.remove());
+    });
+  }
+  // runs fn once el is within 400px of the screen; without IntersectionObserver at once. One observer for the page.
+  // Every 30 s a sweep lets go of pictures that were off the page at two sweeps in a row (their view was drawn again);
+  // a list still being built is never swept, as sweeps run only after it.
+  _whenSeen(el, fn) {
+    const IO = window.IntersectionObserver;
+    if (typeof IO !== "function") return fn();
+    const w = window.__fooodieSeen = window.__fooodieSeen || { watched: new Set(), timer: null, io: new IO((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting || !w.watched.has(e.target)) continue;
+        w.io.unobserve(e.target); w.watched.delete(e.target);
+        const f = e.target.__fooodieSeen; delete e.target.__fooodieSeen; f();
+      }
+    }, { rootMargin: "400px" }) };
+    const sweep = () => {
+      for (const x of w.watched) {
+        if (x.isConnected) x.__fooodieGone = false;
+        else if (x.__fooodieGone) { w.io.unobserve(x); w.watched.delete(x); delete x.__fooodieSeen; }
+        else x.__fooodieGone = true;
+      }
+      w.timer = w.watched.size ? setTimeout(sweep, 30000) : null;
+    };
+    if (!w.timer) w.timer = setTimeout(sweep, 30000);
+    el.__fooodieSeen = fn; w.watched.add(el); w.io.observe(el);
   }
   // steps as shown: Fooodie sends long stored steps split into parts (view_steps); origin = index of the stored step,
   // its picture and notes belong to it. Older Fooodie versions send no view – then the stored steps as they are.
@@ -934,8 +961,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
-    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
-    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
+    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
+    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
     return null;
   }
   // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)

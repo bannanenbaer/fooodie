@@ -384,3 +384,70 @@ for (const lang of ["fr", "en", null]) {
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r, [1, 0, 0])                                   # only a translated one needs its texts first
+
+
+IMAGES = r"""
+let observer = null;
+globalThis.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; this.seen = new Set(); observer = this; }
+  observe(el) { this.seen.add(el); } unobserve(el) { this.seen.delete(el); }
+  show(el, on = true) { this.fn([{ target: el, isIntersecting: on }]); } };
+const asked = [];
+globalThis.location = { protocol: "https:" };
+const c = card({ _c: {}, _images: {}, _api: async (p) => { asked.push(p); return { image: "data:" + p }; } });
+const img = () => ({ src: "", isConnected: true, remove() { this.gone = true; } });
+const tick = () => new Promise((ok) => setImmediate(ok));
+const timers = []; globalThis.setTimeout = (fn, ms) => { timers.push([fn, ms]); return timers.length; };
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Images(unittest.TestCase):
+    def test_a_picture_is_fetched_only_when_it_comes_near_the_screen(self):
+        r = run(IMAGES + r"""
+const a = img(), b = img();
+c._image(1, a, false, 1); c._image(2, b, false, 1);
+await tick();
+const before = asked.slice();
+observer.show(a, false); await tick();                  // still far away
+const far = asked.slice();
+observer.show(a); await tick();
+observer.show(a); await tick();                         // a second report changes nothing
+const again = img(); c._image(1, again, false, 1); observer.show(again); await tick();   // known already: no new fetch
+console.log(JSON.stringify({ before, far, asked, a: a.src, b: b.src, again: again.src, watching: observer.seen.size,
+  margin: observer.o.rootMargin }));
+""")
+        self.assertEqual((r["before"], r["far"]), ([], []))
+        self.assertEqual(r["asked"], ["image64/1"])
+        self.assertEqual((r["a"], r["b"], r["again"]), ("data:image64/1", "", "data:image64/1"))
+        self.assertEqual((r["watching"], r["margin"]), (1, "400px"))     # only b is still waited for
+
+    def test_pictures_of_a_view_drawn_again_are_let_go(self):
+        r = run(IMAGES + r"""
+const sweep = () => timers.shift()[0]();
+const built = [];
+for (let n = 0; n < 200; n++) { const x = img(); x.isConnected = false; c._image(n, x, false, 1); built.push(x); }  // a list being built
+const old = img(); c._image(500, old, false, 1);
+const first = timers.length;                              // one sweep planned, none ran while building
+for (const x of built) x.isConnected = true;              // the list is on the page now
+old.isConnected = false;                                  // this view was drawn again
+sweep(); const afterOne = observer.seen.has(old);
+sweep(); const afterTwo = observer.seen.has(old);
+for (const x of built) observer.show(x);
+await new Promise((ok) => setImmediate(ok)); sweep();
+console.log(JSON.stringify({ first, afterOne, afterTwo, loaded: built.filter((x) => x.src).length, fn: "__fooodieSeen" in old,
+  ms: timers.length ? timers[0][1] : null, rest: observer.seen.size }));
+""")
+        self.assertEqual((r["first"], r["afterOne"], r["afterTwo"], r["fn"]), (1, True, False, False))   # gone at the second sweep
+        self.assertEqual(r["loaded"], 200)                                     # every picture of the built list still loads
+        self.assertEqual((r["ms"], r["rest"]), (None, 0))                      # nothing left to watch: no further sweep
+
+    def test_without_an_observer_pictures_come_at_once(self):
+        r = run(r"""
+const asked = [];
+globalThis.location = { protocol: "https:" };
+const c = card({ _c: {}, _images: {}, _api: async (p) => { asked.push(p); return { image: "x" }; } });
+const el = { src: "" };
+c._image(5, el, true, 2); await new Promise((ok) => setTimeout(ok, 0));
+console.log(JSON.stringify({ asked, src: el.src }));
+""")
+        self.assertEqual(r, {"asked": ["image64/5"], "src": "x"})
