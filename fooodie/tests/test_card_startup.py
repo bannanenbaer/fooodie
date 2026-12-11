@@ -388,8 +388,9 @@ console.log(JSON.stringify(out));
 
 IMAGES = r"""
 let observer = null;
-globalThis.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; this.seen = new Set(); observer = this; }
-  observe(el) { this.seen.add(el); } unobserve(el) { this.seen.delete(el); }
+const observers = [];
+globalThis.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; this.seen = new Set(); observer = this; observers.push(this); }
+  observe(el) { this.seen.add(el); } unobserve(el) { this.seen.delete(el); } disconnect() { this.seen.clear(); this.off = true; }
   show(el, on = true) { this.fn([{ target: el, isIntersecting: on }]); } };
 const asked = [];
 globalThis.location = { protocol: "https:" };
@@ -440,6 +441,53 @@ console.log(JSON.stringify({ first, afterOne, afterTwo, loaded: built.filter((x)
         self.assertEqual((r["first"], r["afterOne"], r["afterTwo"], r["fn"]), (1, True, False, False))   # gone at the second sweep
         self.assertEqual(r["loaded"], 200)                                     # every picture of the built list still loads
         self.assertEqual((r["ms"], r["rest"]), (None, 0))                      # nothing left to watch: no further sweep
+
+    def test_a_picture_in_a_scrolling_box_comes_when_it_and_its_box_are_near(self):
+        r = run(IMAGES + r"""
+const frames = []; globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
+globalThis.getComputedStyle = (x) => x.style;
+const box = (overflow, parentElement = null, scrolls = true, x = "visible") => ({ style: { overflowY: overflow, overflowX: x },
+  parentElement, scrollHeight: scrolls ? 900 : 300, clientHeight: 300, scrollWidth: 300, clientWidth: 300 });
+const page = box("visible");
+const shadow = { host: box("visible", page) };                                 // the card's shadow root
+const grown = box("auto", null, false);                                        // a card grown to its content: no scrolling
+grown.parentNode = shadow;
+const list = box("auto", grown);
+const row = Object.assign(box("hidden", page, false, "auto"), { scrollWidth: 900 });   // a row that scrolls sideways
+const at = (parent) => Object.assign(img(), { parentElement: parent });
+const overlay = Object.assign(box("hidden", list, false), { style: { overflowY: "hidden", overflowX: "hidden", position: "fixed" } });
+const swipe = at(overlay);                                                     // a fixed overlay inside the scrolling list
+const a = at(list), b = at(list), top = at(grown), later = at(list), dropped = at(list), never = at(list), side = at(row);
+c._image(1, a, false, 1); c._image(2, b, false, 1); c._image(3, top, false, 1); c._image(7, side, false, 1); c._image(8, swipe, false, 1);
+const pageIo = observers[0], listIo = observers.find((o) => o.o.root === list), rowIo = observers.find((o) => o.o.root === row);
+const start = { boxes: observers.filter((o) => o.o.root === list).length, margin: listIo.o.rootMargin, sameBox: listIo.seen.has(b),
+  topOnPage: pageIo.seen.has(top) && pageIo.seen.has(swipe), boxesOnPage: pageIo.seen.has(list) && pageIo.seen.has(row), side: rowIo.seen.has(side) };
+listIo.show(a); await tick(); const boxFar = asked.length;                     // near in its list, the list far below
+pageIo.show(list); await tick(); const boxNear = asked.slice();                // the list comes near: a comes
+pageIo.show(list, false); listIo.show(b); await tick(); const bFar = asked.length;
+pageIo.show(list); await tick(); const bNear = asked.length;
+pageIo.show(row); rowIo.show(side); await tick();                              // the last picture of the row: its observer goes
+const rowGone = rowIo.off === true && !pageIo.seen.has(row) && !window.__fooodieSeen.boxes.has(row);
+for (const x of [later, dropped, never]) x.isConnected = false;               // a list still being built
+c._image(4, later, false, 1); c._image(5, dropped, false, 1); c._image(6, never, false, 1);
+const waitedOnPage = [later, dropped, never].every((x) => pageIo.seen.has(x));
+const planned = frames.length;
+later.isConnected = true;                                                      // attached now
+top.parentElement = list;                                                      // moved into the list's box
+timers.shift()[0](); timers.shift()[0]();                                       // two sweeps: dropped is let go, top gets its box
+frames.shift()();
+const now = observers.filter((o) => o.o.root === list).at(-1);                 // the list's first observer went with b
+const moved = listIo.off && now.seen.has(later) && !pageIo.seen.has(later) && now.seen.has(top) && !pageIo.seen.has(top);
+for (let n = 0; n < 40 && frames.length; n++) frames.shift()();                 // never attached: given up after 30 frames
+console.log(JSON.stringify({ ...start, boxFar, boxNear, bFar, bNear, rowGone, waitedOnPage, planned, moved,
+  droppedGone: !pageIo.seen.has(dropped), frames: frames.length, waiting: window.__fooodieSeen.waiting.size, a: a.src }));
+""")
+        self.assertEqual((r["boxes"], r["margin"], r["sameBox"], r["topOnPage"], r["boxesOnPage"], r["side"]),
+                         (1, "400px", True, True, True, True))
+        self.assertEqual((r["boxFar"], r["boxNear"], r["a"]), (0, ["image64/1"], "data:image64/1"))
+        self.assertEqual((r["bFar"], r["bNear"], r["rowGone"]), (1, 2, True))   # b waits for its list to be near again
+        self.assertEqual((r["waitedOnPage"], r["planned"], r["moved"], r["droppedGone"]), (True, 1, True, True))
+        self.assertEqual((r["frames"], r["waiting"]), (0, 0))                      # no frame keeps running
 
     def test_without_an_observer_pictures_come_at_once(self):
         r = run(r"""
