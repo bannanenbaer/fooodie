@@ -410,17 +410,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": _("JSON only.")}, 415)
                 if self.headers.get("Origin") and not self._cors_origin():
                     return self._json({"error": _("Foreign origin.")}, 403)
-            try:
-                n = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
+            raw_length = (self.headers.get("Content-Length") or "0").strip()
+            # digits only: “+5”, “5_0”, “²” are no length (RFC 9110 8.6); 15 at most, far above any limit, so int() never fails
+            if not re.fullmatch(r"[0-9]{1,15}", raw_length):
                 return self._json({"error": _("Invalid length.")}, 400)
+            n = int(raw_length)
             sidebar = self.headers.get("X-Remote-User-Display-Name") if ip == SUPERVISOR else None
             # large uploads only for someone who may change things: a write key or a sidebar user who may plan (F2)
             writer = bool(k) or bool(sidebar and plan.access(sidebar) == "full")
             limit = 4 * 1024 * 1024
             if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
                 limit = MAX_REQUEST if writer else 25 * 1024 * 1024 if ip == HA_CORE else limit
-            if n > limit or n < 0:
+            if n > limit:
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024

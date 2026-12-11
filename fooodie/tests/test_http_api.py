@@ -324,6 +324,9 @@ class KeepAlive(Base):
                         head + b"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n" + CHUNKED,
                         head + b"Content-Type: application/json\r\nContent-Length: x\r\n\r\n",
                         head + b"Content-Type: application/json\r\nContent-Length: \xc2\xb2\r\n\r\n",     # “²”: no plain number
+                        head + b"Content-Type: application/json\r\nContent-Length: +2\r\n\r\n{}",       # int() would take these
+                        head + b"Content-Type: application/json\r\nContent-Length: 0_2\r\n\r\n{}",
+                        head + b"Content-Type: application/json\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n",   # too long
                         head + b"Content-Type: application/json\r\nContent-Length: 1\r\nTransfer-Encoding:\r\n\r\nx",   # read, yet
                         b"GET /api/status HTTP/1.1\r\nTransfer-Encoding:\r\n\r\nGET /api/status HTTP/1.1\r\n\r\n",
                         b"GET /api/status HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"):
