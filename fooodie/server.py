@@ -431,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     body = self.rfile.read(n)
                     # read in full: the connection may serve the next request (not with a chunked body besides)
-                    self._unread = len(body) != n or bool(self.headers.get("Transfer-Encoding"))
+                    self._unread = len(body) != n or self.headers.get_all("Transfer-Encoding") is not None
                     data = json.loads(body.decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
