@@ -245,7 +245,10 @@ def _as_shown(r):
         return r
     import ingredients
     r = dict(r)
+    info = ingredients.view_info(r.get("steps"))
     r["steps"] = [t for t, _ in ingredients.view_steps(r.get("steps"))]
+    if info and r["steps"]:                      # trivia is no step of its own, but it is read with the last one
+        r["steps"][-1] = " ".join([r["steps"][-1], *info])
     return r
 
 

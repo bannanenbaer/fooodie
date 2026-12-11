@@ -2302,6 +2302,7 @@ class AppleFooodieCard extends HTMLElement {
         const sb = firstPart(i) && this._remembered("cook_images", true) && this._stepImage(r, origin[i], false);
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
+        if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         const m = steps[i].match(/(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
         if (m) {
           const min = Number(m[2] || m[1]) * (/^st/i.test(m[3]) ? 60 : 1);

@@ -907,7 +907,7 @@ STEP_MAX = 20000         # longest stored step: kept whole (no index shift for s
 _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
-_TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|°|grad|degree|degré|graden)", re.I)
+_TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|grad|degree|degré|graden)", re.I)
 
 
 def _trivia(steps):
@@ -934,7 +934,8 @@ def view_steps(steps):
 
 
 def view_info(steps):
-    """The trivia cut from the steps by view_steps, shown below them in the recipe."""
+    """The trivia cut from the steps by view_steps. Nothing is lost: the recipe and the print show it below the
+    steps, the cooking mode on its last step, the voice reads it with the last step."""
     cut = _trivia(list(steps or []))
     return [str(steps[cut[0]])[cut[1]:].strip()] if cut else []
 
@@ -944,32 +945,58 @@ _TITLE_END = {"mit", "und", "an", "auf", "aus", "im", "in", "nach", "vom", "von"
               "avec", "et", "au", "aux", "à", "met", "en", "op", "van"}
 
 
+_TITLE_WORD = re.compile(r"[a-zäöüßàâçéèêëîïôûùüÿœ]+")
+_NAME_MAX = 8                 # words of a dish's name that count; longer titles are a sentence, not a name
+
+
 def _dish_name(title):
-    """The words of the dish's name: the title up to the first linking word, comma or bracket."""
-    words = []
-    for w in re.findall(r"[a-zäöüßàâçéèêëîïôûùüÿœ]+|[,(/]", str(title or "").lower()[:300]):
-        if w in _TITLE_END or w in ",(/":
+    """The words of the dish's name: the title up to the first linking word, comma or bracket (at most _NAME_MAX)."""
+    words: list[str] = []
+    for w in re.findall(_TITLE_WORD.pattern + r"|[,(/]", str(title or "").lower()[:300]):
+        if w in _TITLE_END or w in ",(/" or len(words) == _NAME_MAX:
             break
         words.append(w)
     return words
 
 
-def _without_dish_name(text, name, listed):
-    """The words of a step, without runs of two or more words of the dish's name (“Chicken Tikka Masala servieren”
-    names the dish, not the garam masala) – a single word (“Chicken anbraten”) stays, and so does a run that is itself
-    in the ingredient list (title “Garam Masala Chicken”, step “Garam Masala zugeben”)."""
-    words = re.findall(r"[a-zäöüß]{2,}", text)
-    if len(name) < 2:
-        return words
-    gone = [False] * len(words)
-    for i in range(len(words)):
-        for j in range(len(name)):
-            k = 0
-            while i + k < len(words) and j + k < len(name) and words[i + k] == name[j + k]:
-                k += 1
-            if k >= 2 and f" {' '.join(words[i:i + k])} " not in listed:
-                gone[i:i + k] = [True] * k
-    return [w for w, g in zip(words, gone, strict=True) if not g]
+def _ingredient_runs(ingredients_list, name):
+    """Every run of two or more words of the dish's name that one ingredient line holds itself (“garam masala”)."""
+    inside, runs = set(name), set()
+    for z in ingredients_list:
+        if is_heading(z):
+            continue
+        ws = _TITLE_WORD.findall(str(z).lower()[:500])
+        for a in range(len(ws)):
+            b = a
+            while b < len(ws) and b - a < len(name) and ws[b] in inside:
+                b += 1
+                if b - a >= 2:
+                    runs.add(" ".join(ws[a:b]))
+    return runs
+
+
+def _without_dish_name(text, pairs, runs):
+    """The step text without the dish's name: words that stand next to each other in the name and in the step
+    (“Chicken Tikka Masala servieren” names the dish, not the garam masala). A single word (“Chicken anbraten”)
+    stays, and so does a run that one ingredient line holds itself (title “Garam Masala Chicken”, step “Garam
+    Masala zugeben”). One pass over the words: a pair of neighbours is looked up, never searched."""
+    if not pairs:
+        return text
+    tokens = list(_TITLE_WORD.finditer(text))
+    words = [t.group() for t in tokens]
+    out, last, i = [], 0, 0
+    while i < len(words) - 1:
+        if (words[i], words[i + 1]) not in pairs:
+            i += 1
+            continue
+        j = i + 1                                   # a run goes on only while each next pair is one of the name's too
+        while j + 1 < len(words) and (words[j], words[j + 1]) in pairs:
+            j += 1
+        if " ".join(words[i:j + 1]) not in runs:
+            out.append(text[last:tokens[i].start()] + " ")
+            last = tokens[j].end()
+        i = j + 1
+    return "".join(out) + text[last:]
 
 
 def step_mapping(ingredients_list, steps, title=""):
@@ -978,6 +1005,8 @@ def step_mapping(ingredients_list, steps, title=""):
     same word, same beginning (5 letters) or abbreviation (“Hack” -> “Hackfleisch”, “Zwiebelwürfel” -> “Zwiebel”).
     The dish's name from the title (two or more of its words in a row) counts for no ingredient."""
     name = _dish_name(title)
+    pairs = set(zip(name, name[1:], strict=False))
+    runs = _ingredient_runs(ingredients_list, name) if pairs else set()
     words_per = []
     for z in ingredients_list:
         terms: set[str] = set()
@@ -1029,7 +1058,6 @@ def step_mapping(ingredients_list, steps, title=""):
         return remembered[w]
 
     listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
-    listed_words = f" {' '.join(re.findall(r'[a-zäöüß]{2,}', listed))} "
 
     def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
         return m.group(0) if m.group(0) in listed else " "
@@ -1037,7 +1065,7 @@ def step_mapping(ingredients_list, steps, title=""):
     res = []
     for s in steps:
         text = _MIXTURE.sub(mixture, str(s).lower()[:STEP_MAX])  # “die Mehl-Mischung unter die Butter-Zucker-Masse” is no raw flour or butter
-        words = set(_without_dish_name(text, name, listed_words)) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
+        words = set(re.findall(r"[a-zäöüß]{2,}", _without_dish_name(text, pairs, runs))) - _FILL - _DESCRIBING     # “zart und mürbe” is no Zartbitter
         idx = set()
         for w in words:
             idx |= hits(w)

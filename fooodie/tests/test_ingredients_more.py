@@ -128,8 +128,39 @@ class DishNameAndTrivia(unittest.TestCase):
                       ["Rühren. Info: Den Teig 2 Stunden kühlen."],                # a time in it
                       ["Rühren. Info: Bei 180 °C backen."],                        # a temperature in it
                       ["Rühren. Info: Dann 2h ruhen lassen."],                     # hours in short
+                      ["Rühren. Info: 30 Sekunden ruhen lassen."], ["Rühren. Info: Rest 10 s."],   # seconds
                       ["Tipp: Den Reis vorher waschen."], ["Hinweis: Ofen vorheizen."],
                       ["Die Information: siehe Packung."], ["Siehe Kochinfo: 5 Minuten."]):
             with self.subTest(steps):
                 self.assertEqual([t for t, _ in Z.view_steps(steps)], steps)
                 self.assertEqual(Z.view_info(steps), [])
+
+    def test_accents_one_line_per_run_and_the_name_capped(self):
+        self.assertEqual(Z.step_mapping(["200 g Poulet"], ["Poulet rôti servieren.", "Poulet anbraten."], "Poulet rôti"), [[], [0]])
+        self.assertEqual(Z.step_mapping(["200 g Chicken", "Masala"], ["Chicken Masala servieren."], "Chicken Masala"), [[]])
+        self.assertEqual(Z._dish_name(" ".join(["kuchen"] * 20)), ["kuchen"] * 8)
+        self.assertEqual(Z.step_mapping(["1 TL Garam Masala", "2 EL Chicken Curry Paste"], ["Chicken Curry, Garam Masala zugeben.",
+                                        "Garam Masala Chicken Curry servieren."], "Garam Masala Chicken Curry"), [[0, 1], []])
+
+    def test_a_crafted_recipe_maps_in_bounded_time(self):
+        import time
+        title, steps = " ".join(["aa"] * 66), [" ".join(["aa"] * 2000)] * 150
+        start = time.monotonic()
+        m = Z.step_mapping(["200 g aa aa Mehl", "1 aa"], steps, title)
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertEqual(m[0], [])                     # the whole step is the dish's name
+
+    def test_voice_and_print_keep_the_trivia(self):
+        import assist
+        import recipe_print
+        r = {"title": TIKKA_TITLE, "ingredients": TIKKA, "steps": ["Limette waschen.", TIKKA_LAST], "servings": 4}
+        info = TIKKA_LAST[TIKKA_LAST.index("Info:"):]
+        shown = assist._as_shown(r)
+        self.assertEqual(len(shown["steps"]), 2)                                 # no extra step …
+        self.assertTrue(shown["steps"][-1].endswith(info))                       # … but read with the last one
+        self.assertEqual(assist._as_shown({"steps": []})["steps"], [])
+        sheet = recipe_print.sheet(r)
+        self.assertEqual((sheet["info"], len(sheet["steps"])), ([info], 2))
+        self.assertIn('<p class="info">Info: Chicken Tikka Masala', recipe_print.html(sheet))
+        self.assertEqual(len(recipe_print.pages(sheet, 30)), 1)                  # drawn sheet: the info below the steps
+        self.assertNotIn('class="info"', recipe_print.html(recipe_print.sheet(dict(r, steps=["Kochen."]))))
