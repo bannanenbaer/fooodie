@@ -1349,8 +1349,11 @@ class AppleFooodieCard extends HTMLElement {
     for (const c of all) { const o = this._el("option", null, `${c.toUpperCase()} · ${ownName(c)}`); o.value = c; o.dataset.label = c.toUpperCase(); s.append(o); }
     s.value = all.includes(FOOODIE_LANGUAGE) ? FOOODIE_LANGUAGE : "en";
     // every pick counts, also going back to the shown language: it cancels a switch still fetching its texts.
-    // Help is drawn again only for a switch that took place and while this picker is still on screen.
-    s.addEventListener("change", () => this._languageSwitch(s.value).then((done) => { if (done && s.isConnected) this._show("admin"); }));
+    // Help is drawn again after the last pick only, while this picker is on screen and Help is in another language.
+    const drawn = FOOODIE_LANGUAGE;
+    s.addEventListener("change", () => this._languageSwitch(s.value).then((last) => {
+      if (last && s.isConnected && FOOODIE_LANGUAGE !== drawn) this._show("admin");
+    }));
     return s;
   }
   // Design of the sidebar page: the Home Assistant theme (default) or Fooodie's own look – per person, like the language
@@ -1363,11 +1366,11 @@ class AppleFooodieCard extends HTMLElement {
     s.addEventListener("change", () => { this._mem("design", s.value); window.fooodieDesign(s.value); });
     return s;
   }
-  // true: the card now shows s; false: nothing to change, or a later pick won meanwhile
+  // true: this is still the latest pick and the card shows s; false: a later pick came meanwhile
   async _languageSwitch(s) {
     this._mem("language", s);
     const ticket = this._langTicket = (this._langTicket || 0) + 1;
-    if (s === FOOODIE_LANGUAGE) return false;        // shown already – the new ticket drops a switch still loading
+    if (s === FOOODIE_LANGUAGE) return true;         // shown already – the new ticket drops a switch still loading
     const tr = window.__fooodieTr = window.__fooodieTr || {};
     if (s !== "en" && s !== "de" && !tr[s]) {        // only the shown language is loaded at startup: fetch it first
       try { tr[s] = (await this._api(`language/${s}`)).texts || {}; } catch (e) { /* the next load tries again */ }

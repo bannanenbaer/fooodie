@@ -156,9 +156,10 @@ class Access(Base):
                 urllib.request.urlopen(req)
             self.assertEqual(e.exception.code, 304)
             e.exception.close()
-            req = urllib.request.Request(self.url + path, headers={"If-None-Match": '"other"'})
-            with urllib.request.urlopen(req) as r:
-                self.assertEqual((r.status, r.read()), (200, body))
+            for other in ('"other"', '"foo,*,bar"'):                              # a * inside a tag is no wildcard
+                req = urllib.request.Request(self.url + path, headers={"If-None-Match": other})
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual((r.status, r.read()), (200, body))
 
     def test_a_page_is_read_again_only_when_it_changed(self):
         folder = tempfile.mkdtemp(prefix="fooodie_page_")

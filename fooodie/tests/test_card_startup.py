@@ -318,24 +318,43 @@ release();
 console.log(JSON.stringify({ first: await first, back, mem, now: T("Hi") === before }));
 """)
         self.assertEqual(r["mem"][0], "it")
-        self.assertEqual((r["first"], r["back"], r["now"]), (False, False, True))   # stays in the shown language
+        self.assertEqual((r["first"], r["back"], r["now"]), (False, True, True))    # stays in the shown language
 
-    def test_help_is_drawn_again_only_after_a_switch_that_happened_and_is_still_open(self):
+    def test_help_is_drawn_again_only_after_the_last_pick_in_another_language(self):
         r = run(r"""
 const out = [];
-for (const [done, connected] of [[true, true], [false, true], [true, false]]) {
+const shownNow = T("Hi") === "Hi" ? "en" : "de";
+for (const [pick, connected, last] of [[shownNow, true, true], ["fr", false, true], ["it", true, false], ["es", true, true]]) {
   let change = null; const shown = [];
   const sel = { title: "", value: "", isConnected: connected, setAttribute() {}, append() {},
     addEventListener: (ev, fn) => { change = fn; } };
   const c = card({ _gselect: () => sel, _el: () => ({ dataset: {} }), _show: (k) => shown.push(k),
-    _languageSwitch: async () => done });
+    _mem() {}, _render() {}, _load: async () => { if (!last) c._langTicket++; },
+    _api: async (p) => ({ texts: { Hi: p } }) });
   c._languageButton();
-  sel.value = "fr"; change(); await new Promise((ok) => setTimeout(ok, 0));
+  sel.value = pick; change(); await new Promise((ok) => setTimeout(ok, 0));
   out.push(shown.length);
 }
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(r, [1, 0, 0])
+        self.assertEqual(r, [0, 0, 0, 1])     # same language / picker gone / a later pick came / switched: Help again
+
+    def test_going_back_to_an_applied_language_redraws_help_drawn_in_another_one(self):
+        r = run(r"""
+let release; const slow = new Promise((ok) => { release = ok; });
+const other = T("Hi") === "Hi" ? "de" : "en";
+let change = null; const shown = [];
+const sel = { title: "", value: "", isConnected: true, setAttribute() {}, append() {}, addEventListener: (ev, fn) => { change = fn; } };
+const c = card({ _gselect: () => sel, _el: () => ({ dataset: {} }), _show: (k) => shown.push(k),
+  _mem() {}, _render() {}, _load: () => slow, _api: async (p) => { await slow; return { texts: {} }; } });
+c._languageButton();                                    // Help drawn in the shown language
+sel.value = other; change(); await new Promise((ok) => setTimeout(ok, 0));       // applied, still loading
+sel.value = "fr"; change(); await new Promise((ok) => setTimeout(ok, 0));        // fetching
+sel.value = other; change(); await new Promise((ok) => setTimeout(ok, 0));       // back again
+release(); await new Promise((ok) => setTimeout(ok, 0));
+console.log(JSON.stringify(shown));
+""")
+        self.assertEqual(r, ["admin"])                  # drawn again once, in the final language
 
     def test_a_remembered_language_that_arrives_later_is_loaded(self):
         r = run(r"""
