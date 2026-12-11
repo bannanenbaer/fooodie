@@ -984,13 +984,16 @@ def _without_dish_name(text, pairs, runs):
         return text
     tokens = list(_TITLE_WORD.finditer(text))
     words = [t.group() for t in tokens]
+
+    def pair(a):                                    # neighbours in the name, apart only by spaces or a hyphen here
+        return (words[a], words[a + 1]) in pairs and not text[tokens[a].end():tokens[a + 1].start()].strip(" -")
     out, last, i = [], 0, 0
     while i < len(words) - 1:
-        if (words[i], words[i + 1]) not in pairs:
+        if not pair(i):
             i += 1
             continue
         j = i + 1                                   # a run goes on only while each next pair is one of the name's too
-        while j + 1 < len(words) and (words[j], words[j + 1]) in pairs:
+        while j + 1 < len(words) and pair(j):
             j += 1
         if " ".join(words[i:j + 1]) not in runs:
             out.append(text[last:tokens[i].start()] + " ")

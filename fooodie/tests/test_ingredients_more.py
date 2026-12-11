@@ -139,6 +139,9 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertEqual(Z.step_mapping(["200 g Poulet"], ["Poulet rôti servieren.", "Poulet anbraten."], "Poulet rôti"), [[], [0]])
         self.assertEqual(Z.step_mapping(["200 g Chicken", "Masala"], ["Chicken Masala servieren."], "Chicken Masala"), [[]])
         self.assertEqual(Z._dish_name(" ".join(["kuchen"] * 20)), ["kuchen"] * 8)
+        self.assertEqual(Z.step_mapping(["2 Tomaten", "1 Mozzarella"], ["Tomaten, Mozzarella vermengen.",
+                                        "Tomaten Mozzarella Salat anrichten."], "Tomaten Mozzarella Salat"), [[0, 1], []])
+        self.assertEqual(Z.step_mapping(TIKKA, ["Chicken-Tikka-Masala servieren."], TIKKA_TITLE), [[]])   # hyphens join
         self.assertEqual(Z.step_mapping(["1 TL Garam Masala", "2 EL Chicken Curry Paste"], ["Chicken Curry, Garam Masala zugeben.",
                                         "Garam Masala Chicken Curry servieren."], "Garam Masala Chicken Curry"), [[0, 1], []])
 
