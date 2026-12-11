@@ -442,6 +442,22 @@ console.log(JSON.stringify({ first, afterOne, afterTwo, loaded: built.filter((x)
         self.assertEqual(r["loaded"], 200)                                     # every picture of the built list still loads
         self.assertEqual((r["ms"], r["rest"]), (None, 0))                      # nothing left to watch: no further sweep
 
+    def test_a_late_report_of_a_box_the_picture_left_loads_nothing(self):
+        r = run(IMAGES + r"""
+globalThis.getComputedStyle = (x) => x.style;
+const box = () => ({ style: { overflowY: "auto", overflowX: "visible" }, parentElement: null, scrollHeight: 900, clientHeight: 300,
+  scrollWidth: 300, clientWidth: 300 });
+const one = box(), two = box();
+const pic = Object.assign(img(), { parentElement: one });
+c._image(1, pic, false, 1);
+const oneIo = observers.find((o) => o.o.root === one), page = observers[0];
+page.show(one);                                                                // the first box is near the screen
+pic.__fooodieBox = two;                                                        // moved meanwhile (the sweep gave it its new box)
+oneIo.show(pic); await tick();                                                 // a report queued before the move
+console.log(JSON.stringify({ asked, src: pic.src }));
+""")
+        self.assertEqual(r, {"asked": [], "src": ""})
+
     def test_a_picture_in_a_scrolling_box_comes_when_it_and_its_box_are_near(self):
         r = run(IMAGES + r"""
 const frames = []; globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };

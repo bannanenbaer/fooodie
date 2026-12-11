@@ -525,8 +525,9 @@ def delete(who, vid, unreadable=False):
         return
     with _moved:                       # read and delete as one state: no conversion or key change in between
         c, rows = _snapshot("SELECT * FROM preferences WHERE id=? AND who=?", int(vid), who)
-        if not _entries(c, rows, who):
-            db.run("DELETE FROM preferences WHERE id=? AND who=?", int(vid), who)
+        if rows and not _entries(c, rows, who):
+            # only the row as it was checked: saved again meanwhile (new value) or gone, it stays as it is
+            db.run("DELETE FROM preferences WHERE id=? AND who=? AND value=?", int(vid), who, rows[0]["value"])
 
 
 MAX_PER_KIND = 100

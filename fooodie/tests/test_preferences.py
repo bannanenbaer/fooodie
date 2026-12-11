@@ -780,6 +780,21 @@ class Encryption(unittest.TestCase):
             preferences.delete(S, vid)                                       # the normal Remove deletes it
             self.assertEqual(preferences.owned(S), [])
 
+    def test_the_not_readable_remove_deletes_only_the_row_it_checked(self):
+        preferences.enter(S, "allergy", "Haselnüsse")
+        row = db.one("SELECT * FROM preferences")
+        checked = dict(row, value="an older ciphertext")                     # saved again after the check
+        with mock.patch.object(preferences, "_snapshot", return_value=(None, [checked])), \
+                mock.patch.object(preferences, "_entries", return_value=[]):
+            preferences.delete(S, row["id"], unreadable=True)
+            self.assertEqual(db.one("SELECT COUNT(*) n FROM preferences")["n"], 1)      # kept: not the row it checked
+        with mock.patch.object(preferences, "_snapshot", return_value=(None, [])):
+            preferences.delete(S, row["id"], unreadable=True)                # gone meanwhile: nothing to do
+        with mock.patch.object(preferences, "_snapshot", return_value=(None, [row])), \
+                mock.patch.object(preferences, "_entries", return_value=[]):
+            preferences.delete(S, row["id"], unreadable=True)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM preferences")["n"], 0)          # the checked row: deleted
+
     def test_a_broken_new_key_without_old_keys(self):
         with open(preferences.KEY, "wb") as f:
             f.write(b"short")

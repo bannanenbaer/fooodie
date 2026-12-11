@@ -372,6 +372,32 @@ class KeepAlive(Base):
             c.sock.settimeout(1.0)                                    # closed within the idle time, not 10 s later
             self.assertEqual(c.sock.recv(10), b"")                   # idle too long: closed by the server
 
+    def test_100_continue_only_after_the_checks(self):
+        import socket
+
+        def ask(content_type):
+            with socket.create_connection((LOCAL, self.srv.server_address[1]), timeout=10) as s:
+                s.sendall(b"POST /api/remember HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: " + content_type +
+                          b"\r\nContent-Length: 13\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n")
+                early = b""
+                while b"\r\n\r\n" not in early:                       # the server speaks first: invitation or refusal
+                    chunk = s.recv(100)
+                    self.assertTrue(chunk, "closed before a complete head")
+                    early += chunk
+                if early.startswith(b"HTTP/1.1 100"):
+                    s.sendall(b'{"name": "x"}')
+                answer = early
+                while chunk := s.recv(4096):
+                    answer += chunk
+            return early, answer
+
+        early, answer = ask(b"application/json")                     # passes the checks: invited, then answered
+        self.assertTrue(early.startswith(b"HTTP/1.1 100 Continue\r\n"))
+        self.assertIn(b"Content-Type: application/json", answer.split(b"\r\n\r\n", 1)[1])
+        early, answer = ask(b"text/plain")                           # refused: the final answer, no invitation
+        self.assertTrue(early.startswith(b"HTTP/1.1 415"))
+        self.assertNotIn(b"100 Continue", answer)
+
     def test_a_broken_request_line_is_answered_and_the_connection_ends(self):
         self.assertTrue(self.raw(b"GET /a b HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 400"))   # four words: no request
 
@@ -619,6 +645,21 @@ class Device(Base):
         code, saved = self.as_device(B, "/api/recipe/%d/edit" % rid, {"servings": 4})
         self.assertEqual(code, 200)
         self.assertEqual((saved["view_steps"], saved["view_info"]), (r["view_steps"], r["view_info"]))   # as when opened
+        import api
+        with mock.patch.object(api, "_recipe_shown", side_effect=sqlite3.OperationalError("locked")):
+            code, plain = self.as_device(B, "/api/recipe/%d/edit" % rid, {"servings": 3})
+        self.assertEqual((code, plain["servings"], "view_steps" in plain), (200, 3, False))   # saved: no error, plain recipe
+
+    def test_the_key_used_longest_ago_goes_first_at_twenty(self):
+        for _i in range(20):
+            self.ingress(B, "/api/device", {})
+        ids = [r["id"] for r in db.rows("SELECT id FROM api_keys WHERE who=? ORDER BY created, id", B)]
+        db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), ids[0])          # the oldest one, in daily use
+        self.ingress(B, "/api/device", {})                                                  # the 21st
+        left = {r["id"] for r in db.rows("SELECT id FROM api_keys WHERE who=?", B)}
+        self.assertEqual(len(left), 20)
+        self.assertIn(ids[0], left)                                                         # kept: used just now
+        self.assertNotIn(ids[1], left)                                                      # gone: used longest ago
 
     def test_key_in_the_header_not_in_address_or_payload(self):
         code, v = self.confirm(B, device="hdr1")

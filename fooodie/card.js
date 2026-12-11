@@ -979,7 +979,7 @@ class AppleFooodieCard extends HTMLElement {
         w.boxes.set(box, { pictures: new Set(), io: new IO((entries) => {
           for (const e of entries) {
             const y = e.target;
-            if (!w.watched.has(y)) continue;
+            if (!w.watched.has(y) || y.__fooodieBox !== box) continue;   // a report from before it moved to another box
             y.__fooodieIn = e.isIntersecting;
             if (e.isIntersecting && box.__fooodieNear) fire(y);
           }
