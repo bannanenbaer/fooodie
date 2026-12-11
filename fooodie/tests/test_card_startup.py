@@ -224,3 +224,99 @@ console.log(JSON.stringify({ n: lines.length, text: lines[0].kids[0].text, remov
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Speed(unittest.TestCase):
+    """Startup: only the translation this person sees is fetched; the pantry's stock only when the pantry is on."""
+
+    def setUp(self):
+        if not NODE:
+            self.skipTest("node not installed")
+
+    def test_only_the_needed_translation_is_fetched(self):
+        r = run(r"""
+const out = {};
+for (const [name, ha, own, langs] of [["fr", "fr", null, []], ["de", "de", null, []], ["own", "fr", "pt", ["pt"]],
+                                     ["unknown", "xx", null, []], ["en", "en", null, []]]) {
+  delete window.__fooodieTr; delete window.__fooodieRemembered; localStorage.removeItem("fooodie_language");
+  if (own) localStorage.setItem("fooodie_language", JSON.stringify(own));
+  const asked = [];
+  const c = card({ _h: { locale: { language: ha } }, _status: { languages: langs }, _render() {}, _load() {},
+    _api: async (p) => { asked.push(p); return { texts: { Hi: "Salut" } }; } });
+  await c._trLoad();
+  const again = asked.length; await c._trLoad(); const fresh = asked.length; await c._trLoad(true);
+  out[name] = { asked, again, fresh, all: window.__fooodieLanguages };
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r["fr"]["asked"][:1], ["language/fr"])             # one file, not all of them
+        self.assertEqual((r["fr"]["again"], r["fr"]["fresh"]), (1, 1))      # kept …
+        self.assertEqual(r["fr"]["asked"], ["language/fr", "language/fr"])   # … and fetched again when asked to
+        self.assertEqual(r["de"]["asked"], [])                               # built in
+        self.assertEqual(r["en"]["asked"], [])
+        self.assertEqual(r["unknown"]["asked"], [])                          # not offered: English
+        self.assertEqual(r["own"]["asked"][:1], ["language/pt"])             # the AI-translated one this person picked
+        self.assertIn("pt", r["own"]["all"])                                 # offered in the language list
+
+    def test_the_stock_is_not_asked_with_the_pantry_off(self):
+        r = run(r"""
+const out = {};
+for (const pantry of [false, true]) {
+  const asked = [];
+  const c = card({ _h: {}, _c: {}, _status: { pantry: false }, _days: () => 7, _render() {}, _deviceConfirm: async () => {},
+    _trLoad: async () => {}, _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {},
+    _api: async (p) => { asked.push(p.split("?")[0]); return p === "status" ? { pantry } : {}; } });
+  await c._load();
+  out[pantry] = { asked, stock: c._pantry };
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r["false"], {"asked": ["plan", "status"], "stock": None})
+        self.assertEqual(r["true"]["asked"], ["plan", "status", "stock"])  # switched on meanwhile: asked after the status
+        self.assertEqual(r["true"]["stock"], {})
+
+    def test_switching_fetches_the_new_language_first(self):
+        r = run(r"""
+const out = [];
+for (const [code, fails] of [["it", false], ["it", false], ["nl", true], ["de", false]]) {
+  const asked = []; let shown = null;
+  const c = card({ _mem() {}, _load: async () => {}, _render() { shown = shown || T("Hi"); },
+    _api: async (p) => { asked.push(p); if (fails) throw new Error("offline"); return { texts: { Hi: "Ciao" } }; } });
+  await c._languageSwitch(code);
+  out.push({ asked, shown });
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r[0], {"asked": ["language/it"], "shown": "Ciao"})   # drawn already in the new language
+        self.assertEqual(r[1]["asked"], [])                                   # already there
+        self.assertEqual(r[2], {"asked": ["language/nl"], "shown": "Hi"})     # not reachable: English for now
+        self.assertEqual(r[3]["asked"], [])                                   # built in
+
+    def test_a_later_pick_wins_over_an_earlier_slower_one(self):
+        r = run(r"""
+let release; const slow = new Promise((ok) => { release = ok; });
+const loads = [];
+const c = card({ _mem() {}, _render() {}, _load: async () => { loads.push(T("Hi")); },
+  _api: async (p) => { if (p === "language/it") await slow; return { texts: { Hi: p } }; } });
+const first = c._languageSwitch("it");
+await c._languageSwitch("fr");
+release(); await first;
+console.log(JSON.stringify({ now: T("Hi"), loads }));
+""")
+        self.assertEqual(r, {"now": "language/fr", "loads": ["language/fr"]})   # French texts shown, Italian ignored
+
+    def test_a_remembered_language_that_arrives_later_is_loaded(self):
+        r = run(r"""
+const out = [];
+for (const lang of ["fr", "en", null]) {
+  delete window.__fooodieTr; window.__fooodieRemembered = {};
+  let loads = 0;
+  const c = card({ _h: {}, _render() {}, _load() {}, _levelOpen: () => false, _trLoad: async () => { loads++; } });
+  c._rememberApply();                                   // shown in English so far
+  window.__fooodieRemembered = lang ? { language: lang } : {};
+  c._rememberApply();                                   // the remembered choice arrives
+  out.push(loads);
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r, [1, 0, 0])                                   # only a translated one needs its texts first
