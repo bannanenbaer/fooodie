@@ -320,6 +320,17 @@ class Device(Base):
         self.assertTrue(s["key_gone"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
+    def test_clean_up_returns_how_many_device_keys_went(self):
+        self.confirm(B, device="tab95", label="Tablet")
+        self.confirm(B, device="tab96", label="Handy")
+        self.confirm(B, device="tab97", label="Laptop")
+        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name LIKE '%Laptop'", time.time(), time.time(), B)
+        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name NOT LIKE '%Laptop'", long_ago, long_ago, B)
+        self.assertEqual(self.server.expire_device_keys(), 2)                   # a count, not the last row id
+        self.assertEqual(self.server.expire_device_keys(), 0)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
+
     def test_expired_key_used_meanwhile_stays(self):
         code, v = self.confirm(B, device="tab92", label="Tablet")
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400

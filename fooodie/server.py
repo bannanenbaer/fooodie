@@ -154,7 +154,7 @@ def _in_use(row, key, person_only=False, renew=True):
 
 
 def expire_device_keys():
-    n = db.run("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?", time.time() - DEVICE_DAYS * 86400)
+    n = db.changed("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?", time.time() - DEVICE_DAYS * 86400)
     keys.forget()
     return n
 
