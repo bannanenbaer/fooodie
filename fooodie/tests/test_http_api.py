@@ -329,7 +329,10 @@ class KeepAlive(Base):
                         head + b"Content-Type: application/json\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n",   # too long
                         head + b"Content-Type: application/json\r\nContent-Length: 1\r\nTransfer-Encoding:\r\n\r\nx",   # read, yet
                         b"GET /api/status HTTP/1.1\r\nTransfer-Encoding:\r\n\r\nGET /api/status HTTP/1.1\r\n\r\n",
-                        b"GET /api/status HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"):
+                        b"GET /api/status HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}",
+                        # a broken header line hides the length behind it from the parser
+                        b"GET /api/status HTTP/1.1\r\nBroken line\r\nContent-Length: 2\r\n\r\n{}",
+                        head + b"Content-Type: application/json\r\nContent-Length: 2\r\nBroken line\r\n\r\n{}"):
             with self.subTest(request[:90]):
                 answer = self.raw(request)                               # returns only once the server hung up
                 self.assertIn(b"\r\nConnection: close\r\n", answer)
