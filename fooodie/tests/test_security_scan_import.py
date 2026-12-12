@@ -9,6 +9,7 @@ import base64
 import io
 import os
 import shutil
+import ssl
 import tempfile
 import time
 import unittest
@@ -71,6 +72,20 @@ class Deadlines(unittest.TestCase):
             c.return_value.getresponse.return_value.status = 200
             net.request("https://a.example/")
         self.assertEqual(c.call_args[0][1], ["2001:db8::1", "93.184.215.14"])   # every checked address goes along
+
+    def test_the_watchdog_can_break_off_a_stalled_tls_handshake(self):
+        c = net._FixedHTTPS("a.example", ["93.184.215.14"], end=time.monotonic() + 5, port=443, timeout=5)
+        raw, seen = mock.Mock(), []
+
+        def wrap(sock, server_hostname):
+            seen.append(c.sock)                     # what the watchdog would shut while the handshake runs
+            net._cut(c)
+            raise ssl.SSLError("handshake broken off")
+        with mock.patch.object(net, "_open", return_value=raw), mock.patch.object(c, "_context") as ctx:
+            ctx.wrap_socket.side_effect = wrap
+            self.assertRaises(ssl.SSLError, c.connect)
+        self.assertEqual(seen, [raw])
+        raw.shutdown.assert_called_once()
 
     def test_a_gzip_answer_of_several_members_is_unpacked_whole(self):
         import gzip

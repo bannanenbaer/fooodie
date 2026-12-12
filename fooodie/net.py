@@ -113,9 +113,11 @@ class _FixedHTTPS(http.client.HTTPSConnection):
         self._ip, self._end = ip, end
 
     def connect(self):
-        raw = _open(self._ip, self.port, self.timeout, self._end)
+        # the plain socket is the connection's own already during the handshake: the request's watchdog (_cut) can
+        # break off a handshake that stalls past the deadline
+        self.sock = _open(self._ip, self.port, self.timeout, self._end)
         # certificate for the name, not the address
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self.host)  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
 
 
 def _cut(c):
