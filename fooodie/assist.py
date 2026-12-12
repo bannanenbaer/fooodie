@@ -437,8 +437,8 @@ def swap(person, day, code):
         raise Error(_("Which day should I swap?"))
     info = plan.ai_day(person or HOUSEHOLD, d.isoformat())
     new = (db.recipe(info["days"][0]["recipe_id"]) or {}).get("title") if info.get("days") else None
-    if not new:
-        return _("I couldn't find anything else that fits for %s right now.") % _day_text(d, True)
+    if not new:                          # nothing changed: answered as a hint (the TV view does not reload)
+        raise Error(_("I couldn't find anything else that fits for %s right now.") % _day_text(d, True))
     return _("New suggestion for %s: %s.") % (_day_text(d, True), _speakable(new))
 
 
@@ -492,6 +492,7 @@ def who_speaks(d):
     return ("person" if access == "full" else "read" if access == "read" else "no"), name
 
 
+PLANNING = ("plan_days", "swap", "vote_for", "vote_against", "must")     # changes the TV planning view shows
 CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may carry – a recipe title is at most 200
 
@@ -512,9 +513,11 @@ def _day_from_dish(dish, code):
     return "", dish
 
 
-def answer(d, fill, speaker=None):
+def answer(d, fill, speaker=None, changed=None):
     """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}
-    speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself."""
+    speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself.
+    changed: a list that gets the intent when a checked speaker's change was carried out (the TV planning view reloads
+    only then, F201)."""
     code = str(d.get("language") or "").lower()[:2]
     if code:
         i18n.apply(code)
@@ -557,6 +560,8 @@ def answer(d, fill, speaker=None):
             s = swap(person, day, code)
         else:
             s = ballot(person, dish, day, {"vote_for": "yes", "vote_against": "no"}.get(a, a), code)
+        if changed is not None and a in PLANNING:
+            changed.append(a)            # a vote or a plan went through (the shopping list is not part of that view)
     except (Error, plan.Error) as e:
         s = str(e)
     return {"answer": s}

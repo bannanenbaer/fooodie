@@ -91,6 +91,7 @@ class Caller:
         self.sidebar_who, self.sidebar_id = sidebar_who, sidebar_id
         self.safe_who = safe_who or sidebar_who
         self.read, self.from_ha, self.admin = read, from_ha, admin
+        self.voice_changed = False      # a checked voice run changed something (assist_answer)
 
 
 def may_configure(c):
@@ -151,10 +152,11 @@ def _answer(c, method, path, q, d, own):
         res = route(c, method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, d or {}, own)
         if res is None:
             return 404, {"error": _('Does not exist: %s') % path}
+        voice = path in ("/assist", "/api/assist")
         if method == "POST" and _round["active"] and not path.endswith("/round") \
-                and (c.safe_who or (c.from_ha and path in ("/assist", "/api/assist") and settings.value("voice_assistant") == "on")):
-            # votes, suggestions, plans of a known person: the TV reloads (F201: not for anyone unverified, not for the
-            # switched-off voice assistant, which changes nothing)
+                and (getattr(c, "voice_changed", False) if voice else c.safe_who):
+            # votes, suggestions, plans of a known person: the TV reloads (F201: not for anyone unverified; a voice
+            # request only when its checked run changed something – never a refusal or a switched-off assistant)
             round_send()
         return 200, res
     except plan.Unavailable as e:
@@ -1096,9 +1098,14 @@ PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day
                "/poll", "/course", "/course/away"}
 
 
-def assist_answer(d, speaker=None):
-    """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it)."""
-    return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker)
+def assist_answer(d, speaker=None, c=None):
+    """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it).
+    c: the caller – marked voice_changed when a checked run changed something (only then the TV view reloads, F201)."""
+    changed: list[str] = []
+    res = assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker, changed)
+    if c is not None and changed:
+        c.voice_changed = True
+    return res
 
 
 def _recipe_shown(r):
@@ -1147,10 +1154,10 @@ def route(c, method, p, q, d, own=None):
         if not c.from_ha:
             raise plan.Error(_("Only for the Home Assistant voice assistant."))
         if settings.value("voice_assistant") != "on":
-            # switched off (the default): no run of its automation can be real – answered before anything of the request
-            # is read or looked up in Home Assistant, with the answer a request that is no real run gets
+            # switched off (the default): no run of its automation can be real – answered at once, before anything of
+            # it is looked up in Home Assistant (its body is already read), as a request that is no real run is answered
             return {"answer": _("Fooodie only answers its voice assistant – and only people who may use Fooodie.")}
-        return assist_answer(d)
+        return assist_answer(d, c=c)
     if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
         return assist.ui_cooking(safe, d)
     if p == "/assist/setup" and method == "POST":

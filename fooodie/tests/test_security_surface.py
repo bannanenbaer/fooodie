@@ -26,8 +26,11 @@ class RoundRefresh(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def post(self, c, path="/api/vote"):
-        with mock.patch.object(api, "route", return_value={"ok": True}), mock.patch.object(api, "round_send") as sent:
+    def post(self, c, path="/api/vote", changed=False):
+        def route(c, *a):
+            c.voice_changed = changed                   # what assist_answer marks after a checked run's change
+            return {"ok": True}
+        with mock.patch.object(api, "route", side_effect=route), mock.patch.object(api, "round_send") as sent:
             self.assertEqual(api.handle(c, "POST", path, {}, {})[0], 200)
         return sent.called
 
@@ -39,10 +42,38 @@ class RoundRefresh(unittest.TestCase):
     def test_known_people_and_voice_runs_send(self):
         self.assertTrue(self.post(api.Caller(None, None, "Alex")))
         self.assertTrue(self.post(api.Caller("Alex", "u1")))
-        with mock.patch.dict(settings.current, {"voice_assistant": "on"}):
-            self.assertTrue(self.post(api.Caller(from_ha=True), "/api/assist"))   # checked by its voice run
-        with mock.patch.dict(settings.current, {"voice_assistant": "off"}):
-            self.assertFalse(self.post(api.Caller(from_ha=True), "/api/assist"))  # switched off: it changes nothing
+        self.assertTrue(self.post(api.Caller(from_ha=True), "/api/assist", changed=True))   # a checked run changed it
+        self.assertFalse(self.post(api.Caller(from_ha=True), "/api/assist"))        # a refusal or a question: nothing
+        self.assertFalse(self.post(api.Caller("Alex", "u1", from_ha=True), "/api/assist"))   # a key alone is not enough
+
+    def test_only_a_checked_voice_change_marks_the_caller(self):
+        c = api.Caller(from_ha=True)
+        with mock.patch.object(api.assist, "answer", side_effect=lambda d, fill, speaker, changed: changed.append("swap")
+                               or {"answer": "ok"}):
+            self.assertEqual(api.assist_answer({"intent": "swap"}, c=c), {"answer": "ok"})
+        self.assertTrue(c.voice_changed)
+        with mock.patch.object(api.assist, "answer", return_value={"answer": "no"}):
+            other = api.Caller(from_ha=True)
+            api.assist_answer({"intent": "swap"}, c=other)
+            self.assertFalse(other.voice_changed)
+            api.assist_answer({"intent": "swap"})                             # the integration: no caller to mark
+        changed = []
+        with mock.patch.object(assist, "who_speaks", return_value=("no", None)):
+            assist.answer({"intent": "swap", "language": "en"}, None, changed=changed)
+        self.assertEqual(changed, [])                                           # refused: nothing changed
+        with mock.patch.object(assist, "who_speaks", return_value=("person", "Alex")), \
+                mock.patch.object(assist, "swap", return_value="Swapped."):
+            assist.answer({"intent": "swap", "language": "en"}, None, changed=changed)
+        self.assertEqual(changed, ["swap"])
+        with mock.patch.object(assist, "who_speaks", return_value=("person", "Alex")), \
+                mock.patch.object(assist, "shopping", return_value="On the list."):
+            assist.answer({"intent": "shopping", "language": "en"}, None, changed=changed)
+        self.assertEqual(changed, ["swap"])                                     # the shopping list is no planning change
+        with mock.patch.object(assist, "who_speaks", return_value=("person", "Alex")), \
+                mock.patch.object(assist.plan, "ai_day", return_value={"days": []}):
+            said = assist.answer({"intent": "swap", "day": "tomorrow", "language": "en"}, None, changed=changed)
+        self.assertEqual(changed, ["swap"])                                     # nothing else found: nothing changed
+        self.assertIn("anything else", said["answer"])                          # the same answer as before
 
 
 class VoiceParsedLate(unittest.TestCase):
