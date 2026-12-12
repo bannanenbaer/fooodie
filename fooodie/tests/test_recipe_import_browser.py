@@ -188,7 +188,9 @@ class DirectBrowser(Base):
                 bare = url.split("#")[0]
                 if bare in self.chain:                  # the routed answer: _awake records the checked next step
                     with mock.patch("net.request", return_value=(302, [("Location", self.chain.pop(bare))], b"")):
-                        self.browser.routes[0](Route(bare))
+                        routed = Route(bare)
+                        routed.request.frame.page = self        # the import page itself
+                        self.browser.routes[0](routed)
 
             def reload(self, **kw):
                 self.reloads = getattr(self, "reloads", 0) + 1
@@ -211,7 +213,7 @@ class DirectBrowser(Base):
         page.browser = browser
         with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
             r = recipe_import.page_load_direct("https://www.example.org/dal")
-        self.assertEqual(page.url, "https://site.example/dal")                  # the browser is on the final page
+        self.assertEqual(page.url, "https://site.example/dal#steps")            # the final page, the #fragment kept
         self.assertEqual(r["recipe"]["title"], "Linsen-Dal")
         page = Redirecting()
         page.chain = {"https://site.example/gate": "https://site.example/dal"}
@@ -236,6 +238,13 @@ class DirectBrowser(Base):
         with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
             r = recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual((page.url, page.reloads), ("https://www.example.org/dal#steps", 1))   # loaded anew, not scrolled
+        page = Redirecting()
+        page.chain = {"https://www.example.org/dal": "https://site.example/", "https://site.example/": "https://site.example/b#"}
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal#/recipe/42")
+        self.assertEqual(page.url, "https://site.example/b#")                   # kept once, an explicit empty one wins
         self.assertEqual(r["recipe"]["title"], "Linsen-Dal")
         page = Redirecting()
         page.chain = {"https://www.example.org/dal": "https://www.example.org/dal"}     # to itself: goto asks again
@@ -266,7 +275,7 @@ class Route:
         self.request = types.SimpleNamespace(url=url, method=method, resource_type=resource_type,
                                              headers={"Accept": "*/*", "X-Secret": "no"}, all_headers=lambda: sent,
                                              is_navigation_request=lambda: resource_type == "document",
-                                             frame=types.SimpleNamespace(parent_frame=None))
+                                             frame=types.SimpleNamespace(parent_frame=None, page=None))
         self.location, self.did = location, []
 
     def continue_(self):
@@ -316,6 +325,12 @@ class NetworkGuard(Base):
                 recipe_import._awake(route, None, where)
             self.assertEqual(route.did, ["abort"])
             self.assertEqual(where or {}, {})
+        other = recipe_import.Moves()
+        other.page = object()                                                   # the import page
+        popup = Route("https://a.example/p")                                    # the main frame of another page
+        with mock.patch("net.request", return_value=(302, [("Location", "/next")], b"")):
+            recipe_import._awake(popup, None, other)
+        self.assertEqual((popup.did, dict(other)), (["abort"], {}))             # it puts no step for the import page
         frameless = Route("https://a.example/x", resource_type="image")
         frameless.request.is_navigation_request = mock.Mock(side_effect=PlaywrightError("service worker"))
         with mock.patch("net.request", return_value=(200, [], b"ok")):

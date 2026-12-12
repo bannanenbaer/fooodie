@@ -677,13 +677,15 @@ def _settle(p, moved, answer, hops):
     """The page answered with a redirect (_awake): open the checked next address, as often as it goes on – at most
     REDIRECTS steps per import (hops: [steps so far], shared by every call). -> the answer of the page now shown."""
     while True:
-        here = urllib.parse.urldefrag(p.url)[0]                       # the browser keeps a #fragment, the request not
+        here, fragment = urllib.parse.urldefrag(p.url)               # the browser keeps a #fragment, the request not
         step = moved.pop(here, None)
         if step is None:
             return answer
         hops[0] += 1
         if hops[0] > REDIRECTS:
             raise RuntimeError(_('The page redirects too often – check the link.'))
+        if "#" not in step and fragment:
+            step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
         answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
         if answer is None and urllib.parse.urldefrag(step)[0] == here:
             # only the #fragment differs: goto just scrolls and asks nothing (answer None) – the address is loaded
@@ -691,10 +693,18 @@ def _settle(p, moved, answer, hops):
             answer = p.reload(wait_until="domcontentloaded", timeout=45000)
 
 
-def _main_frame_navigation(req):
+class Moves(dict):
+    """The import page's redirects: {address: checked next address} (_awake records, _settle opens). page: the import
+    page – another page of the browser (a popup) never puts a step here; its redirects are not loaded."""
+    page: typing.Any = None
+
+
+def _main_frame_navigation(req, moved):
+    """A navigation of the import page itself (not a frame, not another page of the browser)."""
     from playwright.sync_api import Error as PlaywrightError
     try:
-        return req.is_navigation_request() and req.frame.parent_frame is None
+        own = getattr(moved, "page", None)
+        return req.is_navigation_request() and req.frame.parent_frame is None and (own is None or req.frame.page is own)
     except PlaywrightError:              # a request without a frame (service worker): no page of its own
         return False
 
@@ -721,7 +731,7 @@ def _awake(route, until=None, moved=None):
         # at most 20 MB a response (route.fetch had no limit and unpacked whatever came, F6)
         if req.method != "GET":
             return route.abort()
-        page = moved is not None and _main_frame_navigation(req)
+        page = moved is not None and _main_frame_navigation(req, moved)
         if page:
             moved.pop(u, None)               # a new answer for this address: an older next step no longer counts
         # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
@@ -734,6 +744,8 @@ def _awake(route, until=None, moved=None):
         target = next((b for a, b in abbr if a.lower() == "location"), None)
         if 300 <= status < 400 and target:
             step = urllib.parse.urljoin(u, target)
+            if target.endswith("#") and not step.endswith("#"):
+                step += "#"                      # an explicit empty fragment drops the old one (urljoin loses it)
             if not page or urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
                 return route.abort()
             moved[u] = step
@@ -875,13 +887,14 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                                 service_workers="block")      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
-            moved: dict[str, str] = {}             # the page redirects: {address: checked next address} (_awake)
+            moved = Moves()                        # the page's redirects: {address: checked next address} (_awake)
             ctx.route("**/*", lambda route: _awake(route, until, moved))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):
                 raise RuntimeError(_('Addresses in the local network are not imported.'))
             p = ctx.new_page()
+            moved.page = p
             if not still:
                 report(15, _('Loading page …'))
             try:
