@@ -180,14 +180,24 @@ class DirectBrowser(Base):
     def test_a_redirecting_page_is_opened_step_by_step_by_the_import(self):
         class Redirecting(FakePage):
             browser = None
-            chain = {"https://www.example.org/dal": "https://short.example/2", "https://short.example/2": "https://site.example/dal"}
+            later = None
+            chain = {"https://www.example.org/dal": "https://short.example/2#steps", "https://short.example/2": "https://site.example/dal"}
+
+            def _arrive(self, url):
+                self.url = url
+                bare = url.split("#")[0]
+                if bare in self.chain:                  # the routed answer: _awake records the checked next step
+                    with mock.patch("net.request", return_value=(302, [("Location", self.chain[bare])], b"")):
+                        self.browser.routes[0](Route(bare))
 
             def goto(self, url, **kw):
-                self.url = url
-                if url in self.chain:                   # the routed answer: _awake records the checked next step
-                    with mock.patch("net.request", return_value=(302, [("Location", self.chain[url])], b"")):
-                        self.browser.routes[0](Route(url))
+                self._arrive(url)
                 return super().goto(url, **kw)
+
+            def wait_for_load_state(self, *a, **kw):
+                if self.later:                          # the page itself goes on to an address that redirects
+                    self._arrive(self.later.pop(0))
+                raise PlaywrightTimeout("still loading")
         page = Redirecting()
         patch, browser, _c = fake_playwright(page)
         page.browser = browser
@@ -195,6 +205,22 @@ class DirectBrowser(Base):
             r = recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual(page.url, "https://site.example/dal")                  # the browser is on the final page
         self.assertEqual(r["recipe"]["title"], "Linsen-Dal")
+        page = Redirecting()
+        page.chain = {"https://site.example/gate": "https://site.example/dal"}
+        page.later = ["https://site.example/gate"]
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertEqual(page.url, "https://site.example/dal")                  # opened after the wait as well
+        page = Redirecting()
+        page.chain = {"https://site.example/g1": "https://site.example/a", "https://site.example/g2": "https://site.example/b"}
+        page.later = ["https://site.example/g1", "https://site.example/g2"]
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertEqual(page.url, "https://site.example/b")                    # every page shown gets its wait
         page = Redirecting()
         page.chain = {"https://www.example.org/dal": "https://loop.example/a", "https://loop.example/a": "https://loop.example/a"}
         patch, browser, _c = fake_playwright(page)
@@ -241,9 +267,9 @@ class NetworkGuard(Base):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_redirects_are_followed_and_checked_here_never_by_the_browser(self):
+    def test_redirects_are_never_handed_to_the_browser(self):
         """Chromium followed a redirect handed to it on its own: the next step never came back to the check."""
-        moved = {}
+        moved = {"https://site.example/r": "https://old.example/"}            # an older answer for the same address
         with mock.patch("net.request", return_value=(301, [("Location", "/dal/"), ("Set-Cookie", "seen=1"),
                                                            ("Content-Length", "0")], b"")):
             r = Route("https://site.example/r")
@@ -251,38 +277,26 @@ class NetworkGuard(Base):
         self.assertEqual(r.did, [("fulfill", {"status": 200, "body": b"",
                                               "headers": {"set-cookie": "seen=1", "content-type": "text/html"}})])
         self.assertEqual(moved, {"https://site.example/r": "https://site.example/dal/"})   # the import opens it next
-        chain = {"https://a.example/x": (302, [("Location", "https://a.example/y")], b""),
-                 "https://a.example/y": (302, [("Location", "https://b.example/z")], b""),
-                 "https://b.example/z": (200, [("Content-Type", "application/json")], b"{}")}
-        with mock.patch("net.request", side_effect=lambda url, *a, **kw: chain[url]) as req:
-            r = Route("https://a.example/x", resource_type="fetch")
-            recipe_import._awake(r, None, moved)                                # data: followed here
-        self.assertEqual(r.did[0][1]["body"], b"{}")
-        cookies = [c[0][1].get("Cookie") for c in req.call_args_list]
-        self.assertEqual(cookies, ["session=1", "session=1", None])            # same site yes, another site no
-        down = {"https://a.example/x": (302, [("Location", "http://a.example/y")], b""), "http://a.example/y": (200, [], b"ok")}
-        with mock.patch("net.request", side_effect=lambda url, *a, **kw: down[url]) as req:
-            recipe_import._awake(Route("https://a.example/x", resource_type="image"))
-        self.assertNotIn("Cookie", req.call_args_list[1][0][1])                # never in clear text
+        with mock.patch("net.request", return_value=(200, [], b"<p>now a page</p>")):
+            recipe_import._awake(Route("https://site.example/r"), None, moved)
+        self.assertEqual(moved, {})                                             # no stale next step stays behind
+        for name, route, where in (("a script", Route("https://a.example/boot.js", resource_type="script"), {}),
+                                   ("a frame", Route("https://a.example/f", resource_type="document"), {}),
+                                   ("no record wanted", Route("https://a.example/x"), None),
+                                   ("into the home network", Route("https://evil.example/go"), {}),
+                                   ("not http", Route("https://evil.example/file"), {})):
+            if name == "a frame":
+                route.request.frame = types.SimpleNamespace(parent_frame=object())
+            target = {"into the home network": "http://192.168.178.10:8123/", "not http": "file:///etc/passwd"}.get(name, "/next")
+            with self.subTest(name), mock.patch("net.request", return_value=(302, [("Location", target)], b"")):
+                recipe_import._awake(route, None, where)
+            self.assertEqual(route.did, ["abort"])
+            self.assertEqual(where or {}, {})
         frameless = Route("https://a.example/x", resource_type="image")
         frameless.request.is_navigation_request = mock.Mock(side_effect=PlaywrightError("service worker"))
         with mock.patch("net.request", return_value=(200, [], b"ok")):
             recipe_import._awake(frameless, None, moved)
         self.assertEqual(frameless.did[0][1]["body"], b"ok")
-        for name, answers in (("home network at step 2", [(302, [("Location", "https://hop.example/")], b""),
-                                                          (302, [("Location", "http://192.168.178.10:8123/")], b"")]),
-                              ("not http", [(302, [("Location", "file:///etc/passwd")], b"")]),
-                              ("endless", [(302, [("Location", "https://loop.example/")], b"")] * (recipe_import.REDIRECTS + 1))):
-            with self.subTest(name), mock.patch("net.request", side_effect=answers) as req:
-                r = Route("https://evil.example/go", resource_type="script")
-                recipe_import._awake(r)
-            self.assertEqual(r.did, ["abort"])
-            self.assertFalse(any("192.168." in c[0][0] for c in req.call_args_list))   # never asked
-        with mock.patch("net.request", return_value=(302, [("Location", "https://b.example/")], b"")), \
-                mock.patch("time.monotonic", side_effect=[0, 100]):
-            r = Route("https://a.example/", resource_type="script")
-            recipe_import._awake(r, 50)                                         # the time ran out between two steps
-        self.assertEqual(r.did, ["abort"])
 
     def test_every_request_is_checked(self):
         r = Route("data:image/png;base64,xx")
