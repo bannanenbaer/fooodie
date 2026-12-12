@@ -248,6 +248,7 @@
  "Own image server returned no image": "Eigener Bildserver hat kein Bild geliefert",
  "Own image server: %s": "Eigener Bildserver: %s",
  "Page not found (HTTP %d) – check the link.": "Seite nicht gefunden (HTTP %d) – Link prüfen.",
+ "The page redirects too often – check the link.": "Die Seite leitet zu oft weiter – Link prüfen.",
  "Past days cannot be moved.": "Vergangene Tage lassen sich nicht verschieben.",
  "Pasta": "Nudeln",
  "Pasta with broccoli": "Nudeln mit Brokkoli",

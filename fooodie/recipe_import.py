@@ -670,9 +670,60 @@ def _gunzip(content, limit):
     return b"".join(out)
 
 
-def _awake(route, until=None):
-    """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
-    otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
+REDIRECTS = 20                   # as many as Chromium follows itself: a chain it loaded still loads
+
+
+def _settle(p, moved, answer, hops):
+    """The page answered with a redirect (_awake): open the checked next address, as often as it goes on – at most
+    REDIRECTS steps per import (hops: [steps so far], shared by every call). -> the answer of the page now shown."""
+    while True:
+        here, fragment = urllib.parse.urldefrag(p.url)               # the browser keeps a #fragment, the request not
+        target = moved.pop(here, None)
+        if target is None:
+            return answer
+        hops[0] += 1
+        if hops[0] > REDIRECTS:
+            raise RuntimeError(_('The page redirects too often – check the link.'))
+        # resolved by the browser itself, in the empty page of the redirect: its rules, not urljoin's (an empty ?
+        # or #, spaces around the value) – then checked again before anything is asked from it
+        step = p.evaluate("([t, b]) => new URL(t, b).href", [target, here])
+        if urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+            raise RuntimeError(_('Addresses in the local network are not imported.'))
+        if "#" not in target and fragment:
+            step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
+        answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
+        if answer is None and urllib.parse.urldefrag(step)[0] == here:
+            # only the #fragment differs: goto just scrolls and asks nothing (answer None) – the address is loaded
+            # anew, now with the cookies the redirect set (a cookie gate that sends back to itself)
+            answer = p.reload(wait_until="domcontentloaded", timeout=45000)
+
+
+class Moves(dict):
+    """The import page's redirects: {address: its Location} (_awake records, _settle resolves, checks and opens). page: the import
+    page – another page of the browser (a popup) never puts a step here; its redirects are not loaded."""
+    page: typing.Any = None
+
+
+def _main_frame_navigation(req, moved):
+    """A navigation of the import page itself (not a frame, not another page of the browser)."""
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        own = getattr(moved, "page", None)
+        return req.is_navigation_request() and req.frame.parent_frame is None and (own is None or req.frame.page is own)
+    except PlaywrightError:              # a request without a frame (service worker): no page of its own
+        return False
+
+
+def _awake(route, until=None, moved=None):
+    """Every request of the page in the import browser: public targets only, fetched from the checked address (no DNS
+    rebinding). A redirect is never handed to Chromium – it followed every further step on its own, so neither the
+    next address nor a later redirect (into the home network, say) came back here to be checked:
+    - the page itself (main frame): its redirect is answered with an empty page carrying that step's cookies, and the
+      checked next address goes into moved {address: next address}; the import opens it itself (_settle), so the
+      browser really is on the final address, with its own URL, base and cookie rules;
+    - anything else (scripts, data, pictures, frames): a redirect is not loaded. Following it here would serve the
+      final answer under the first address (wrong base for relative imports, wrong origin and cookie scope); the
+      recipe pictures are fetched by the app itself, with every redirect checked (net.fetch)."""
     from playwright.sync_api import Error as PlaywrightError
     req = route.request
     u = req.url
@@ -685,6 +736,9 @@ def _awake(route, until=None):
         # at most 20 MB a response (route.fetch had no limit and unpacked whatever came, F6)
         if req.method != "GET":
             return route.abort()
+        page = moved is not None and _main_frame_navigation(req, moved)
+        if page:
+            moved.pop(u, None)               # a new answer for this address: an older next step no longer counts
         # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
         header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
         left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
@@ -693,10 +747,15 @@ def _awake(route, until=None):
         status, abbr, content = net.request(u, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
                                             until=until)
         target = next((b for a, b in abbr if a.lower() == "location"), None)
-        answer = {"status": status, "body": _plain_body(abbr, content), "headers": _browser_headers(abbr)}
-        if target and net.internal(urllib.parse.urljoin(u, target)):
-            return route.abort()
-        return route.fulfill(**answer)
+        if 300 <= status < 400 and target:
+            target = target.strip(" \t")        # HTTP allows spaces and tabs around the value
+            step = urllib.parse.urljoin(u, target)              # a first check; _settle checks what the browser resolves
+            if not page or urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+                return route.abort()
+            moved[u] = target
+            kept = {k: v for k, v in _browser_headers(abbr).items() if k == "set-cookie"}
+            return route.fulfill(status=200, body=b"", headers={**kept, "content-type": "text/html"})
+        return route.fulfill(status=status, body=_plain_body(abbr, content), headers=_browser_headers(abbr))
     except (OSError, ValueError, http.client.HTTPException, PlaywrightError):      # when in doubt, do not load
         try:
             route.abort()
@@ -832,12 +891,14 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                                 service_workers="block")      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
-            ctx.route("**/*", lambda route: _awake(route, until))
+            moved = Moves()                        # the page's redirects: {address: checked next address} (_awake)
+            ctx.route("**/*", lambda route: _awake(route, until, moved))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):
                 raise RuntimeError(_('Addresses in the local network are not imported.'))
             p = ctx.new_page()
+            moved.page = p
             if not still:
                 report(15, _('Loading page …'))
             try:
@@ -847,10 +908,17 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            try:
-                p.wait_for_load_state("networkidle", timeout=12000)
-            except PlaywrightError:          # some pages keep loading forever
-                pass
+            hops = [0]
+            answer = _settle(p, moved, answer, hops)      # the page redirected: the next, checked address
+            while True:                          # ends: every round that opens a page uses one of the REDIRECTS steps
+                try:
+                    p.wait_for_load_state("networkidle", timeout=12000)
+                except PlaywrightError:          # some pages keep loading forever
+                    pass
+                later = _settle(p, moved, answer, hops)   # the page went on to an address that redirects
+                if later is answer:
+                    break
+                answer = later                   # the page now shown gets its own wait before it is read
             title = p.title()
             text = p.inner_text("body")
             status = answer.status if answer else 0
