@@ -42,7 +42,13 @@ class Uploads(Base):
         head = ("POST /api/import HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
                 "Content-Length: %d\r\nExpect: 100-continue\r\n" % (30 * 1024 * 1024))
         s.sendall((head + "".join("%s: %s\r\n" % kv for kv in headers.items()) + "\r\n").encode())
-        return s.recv(200).split(b" ")[1]
+        line = b""
+        while b"\r\n" not in line and len(line) < 1000:   # TCP keeps no message boundaries: read the whole status line
+            more = s.recv(200)
+            if not more:
+                break
+            line += more
+        return line.split(b"\r\n", 1)[0].split(b" ")[1]
 
     def test_large_uploads_only_for_keys_of_people_who_may_plan(self):
         self.assertEqual(self.big({"X-Api-Key": new_key(OUTSIDER)}), b"413")         # a view-only device key (F25)
