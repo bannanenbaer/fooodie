@@ -182,6 +182,13 @@ class IngredientLines(unittest.TestCase):
         self.assertFalse(k("200 g Mehl", "900 g flour"))
         self.assertFalse(k("200 g Mehl", "flour"))
         self.assertTrue(k("1 cup flour", "240 ml flour"))
+        self.assertTrue(k("1 cup flour", "125 g flour"))                # volume -> weight within a factor of 2
+        self.assertTrue(k("2 tbsp oil", "30 ml oil"))
+        self.assertTrue(k("1 lb beef", "450 g beef"))
+        self.assertFalse(k("200 g Mehl", "900 ml flour"))
+        self.assertFalse(k("1 cup flour", "1 l flour"))
+        self.assertFalse(k("2 zxq", "9 kg onions"))                      # an unknown count stays a count
+        self.assertFalse(k("2 Dosen Tomaten", "2 Bund tomatoes"))        # units the code cannot compare
         self.assertFalse(k("2 cebollas", "2 g onions"))
 
 

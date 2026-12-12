@@ -51,6 +51,9 @@ def _unknown(line):
 
 MAX_REQUESTS = 12        # one AI request per recipe (F40): at most this many per round
 _COUNT = (None, "Stück")
+# units the catalogue normalises to, in ml or g: a rewrite into another unit must keep the quantity (cups: 200–250 ml)
+_VOLUME = {"ml": 1, "TL": 5, "EL": 15, "Tasse": 240, "Cup": 240}
+_MASS = {"g": 1}
 
 
 def _keeps_amount(raw, new):
@@ -67,13 +70,19 @@ def _keeps_amount(raw, new):
         return b is None or b <= 1
     if b is None:
         return False
-    counted = old.get("known") and old.get("unit") in _COUNT
-    if counted and now.get("unit") not in _COUNT:
-        return False
-    same = old.get("unit") == now.get("unit") or (old.get("unit") in _COUNT and now.get("unit") in _COUNT)
-    if same or counted:
+    u, v = old.get("unit"), now.get("unit")
+    if u in _COUNT or v in _COUNT:        # a count stays a count of the same number (“2 zxq” never becomes “9 kg”)
+        return u in _COUNT and v in _COUNT and abs(a - b) <= 0.02 * max(a, b)
+    if u == v:
         return abs(a - b) <= 0.02 * max(a, b)
-    return True                           # a real unit conversion (cup -> ml …)
+    for table, slack in ((_VOLUME, 1.3), (_MASS, 1.02)):
+        if u in table and v in table:     # cup -> ml, tbsp -> ml …: the same quantity, give or take cup sizes
+            x, y = a * table[u], b * table[v]
+            return max(x, y) <= slack * min(x, y)
+    if (u in _VOLUME and v in _MASS) or (u in _MASS and v in _VOLUME):
+        x, y = a * {**_VOLUME, **_MASS}[u], b * {**_VOLUME, **_MASS}[v]
+        return max(x, y) <= 2 * min(x, y)   # volume <-> weight: depends on the food, but never several times as much
+    return False                          # units the code cannot compare: the line stays as it is
 
 
 def _key(target, scope):
