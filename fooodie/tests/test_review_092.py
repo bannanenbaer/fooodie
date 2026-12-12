@@ -81,7 +81,8 @@ class Import(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         names = []
         real = os.replace
-        with mock.patch("os.replace", side_effect=lambda a, b: (names.append(a), real(a, b))):
+        with mock.patch.object(recipe_import, "DIR_FD", False), \
+                mock.patch("os.replace", side_effect=lambda a, b: (names.append(a), real(a, b))):
             recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"1")
             recipe_import.write_safely(os.path.join(tmp, "p.jpg"), b"2")
         self.assertNotEqual(names[0], names[1])

@@ -68,7 +68,8 @@ class Files(Tmp):
     def test_write_safely_old_temporary_file_cannot_be_removed(self):
         target = os.path.join(self.tmp, "a.jpg")
         real_lexists = os.path.lexists
-        with mock.patch("os.path.lexists", side_effect=lambda p: p.endswith(".tmp") or real_lexists(p)), \
+        with mock.patch.object(recipe_import, "DIR_FD", False), \
+                mock.patch("os.path.lexists", side_effect=lambda p: p.endswith(".tmp") or real_lexists(p)), \
                 mock.patch("os.remove", side_effect=OSError("busy")) as remove:
             recipe_import.write_safely(target, b"data")
         remove.assert_called_once()
@@ -77,6 +78,9 @@ class Files(Tmp):
 
     def test_write_safely_cleans_up_when_renaming_fails(self):
         target = os.path.join(self.tmp, "b.jpg")
+        p = mock.patch.object(recipe_import, "DIR_FD", False)       # the path way (Windows); dir_fd: test_folder_writes
+        p.start()
+        self.addCleanup(p.stop)
         with mock.patch("os.replace", side_effect=OSError("disk")):
             self.assertRaises(OSError, recipe_import.write_safely, target, b"data")
         self.assertEqual(os.listdir(self.tmp), [])           # the temporary file is gone, no target

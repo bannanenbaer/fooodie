@@ -689,19 +689,8 @@ def _recipe_document(rid, servings):
     r = db.recipe(rid)
     if not r:
         raise plan.Error(_('Recipe does not exist.'))
-    image = None
-    path = _image_path(rid, False)
-    if r.get("image") and os.path.exists(path):
-        with open(path, "rb") as f:
-            image = f.read()
-    step_images: list[bytes | None] = []
-    for i, v in enumerate(r.get("step_images") or []):
-        sp = _image_path(rid, False, i) if v else None
-        if sp and os.path.exists(sp):
-            with open(sp, "rb") as f:
-                step_images.append(f.read())
-        else:
-            step_images.append(None)
+    image = _picture(_image_path(rid, False)) if r.get("image") else None
+    step_images = [_picture(_image_path(rid, False, i)) if v else None for i, v in enumerate(r.get("step_images") or [])]
     s = recipe_print.sheet(r, servings, image, step_images)
     made = {}
 
@@ -1076,6 +1065,15 @@ def recipes(search="", status="ok"):
         s = search.lower()
         res = [r for r in res if s in r["title"].lower()]
     return res
+
+
+def _picture(path):
+    """A stored picture's bytes, or None. Read with O_NOFOLLOW and a size limit (read_regular): a link swapped in on the
+    network share after image_find's check is refused, never followed to /data or /dev/zero (F2)."""
+    try:
+        return recipe_import.read_regular(path)
+    except OSError:
+        return None
 
 
 def _image_path(rid, small, step=None):
@@ -1484,10 +1482,8 @@ def route(c, method, p, q, d, own=None):
         return None
     m = re.match(r"^/image64/(\d+)(?:_s(\d+))?$", p)
     if m:
-        pf = _image_path(m.group(1), m.group(2) is None, m.group(2))
-        if not os.path.exists(pf):
-            return {"image": None}
-        return {"image": "data:image/jpeg;base64," + base64.b64encode(pathlib.Path(pf).read_bytes()).decode()}
+        b = _picture(_image_path(m.group(1), m.group(2) is None, m.group(2)))
+        return {"image": "data:image/jpeg;base64," + base64.b64encode(b).decode() if b is not None else None}
     if p == "/import/batch" and method == "POST":
         return batch_import(d.get("urls"), who, report=d.get("report", True) is not False)
     if p == "/import" and method == "POST":
