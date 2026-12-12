@@ -214,7 +214,7 @@ PAGE = """<html><head><title>Lasagne &amp; mehr</title><meta property="og:image"
 
 
 class PlainImport(unittest.TestCase):
-    def fetch(self, url, header=None, timeout=20, max_bytes=0):
+    def fetch(self, url, header=None, timeout=20, max_bytes=0, until=None):
         if url.endswith(".jpg"):
             return png(), "image/jpeg", url
         return PAGE.encode("latin-1", "replace"), "text/html; charset=latin-1", url
@@ -268,6 +268,19 @@ class FakePage:
             raise ValueError("broken")
         return FakeImages(self._images)
 
+    def __getitem__(self, key):                       # /Resources: each picture's stated size, like a real PDF
+        return {"/XObject": {"/Im%d" % i: stated(b) for i, b in enumerate(self._images or [])}}
+
+
+def stated(data):
+    """The /Width and /Height a PDF states for a picture (bytes that are no picture: some size all the same)."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            return {"/Width": im.width, "/Height": im.height}
+    except OSError:
+        return {"/Width": 10, "/Height": 10}
+
 
 class FakeImages:
     """Like pypdf's lazy image list: keys() are the names, an image is only decoded when it is fetched."""
@@ -316,9 +329,20 @@ class PdfWithoutTools(unittest.TestCase):
             self.assertIsNone(read.pdf_image("x.pdf"))
 
     def test_error_cleans_up(self):
-        reader = types.SimpleNamespace(PdfReader=mock.Mock(side_effect=[types.SimpleNamespace(pages=[FakePage("")]), RuntimeError("x")]))
-        with Integration(), mock.patch.dict(sys.modules, {"pypdf": reader}), self.assertRaises(RuntimeError):
+        class Reader:                                   # text first, then the pictures of the same reader fail
+            looked = 0
+
+            @property
+            def pages(self):
+                Reader.looked += 1
+                if Reader.looked > 1:
+                    raise RuntimeError("x")
+                return [FakePage("")]
+        made = mock.Mock(return_value=Reader())
+        with Integration(), mock.patch.dict(sys.modules, {"pypdf": types.SimpleNamespace(PdfReader=made)}), \
+                self.assertRaises(RuntimeError):
             read.pdf_text("x.pdf")
+        made.assert_called_once_with("x.pdf")            # parsed once for text and pictures (F7)
 
     def test_photo_goes_to_the_image_model(self):
         d = tempfile.mkdtemp()

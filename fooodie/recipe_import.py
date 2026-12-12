@@ -532,8 +532,12 @@ def _large_url(u):
     return [m.group(1) + m.group(2), u] if m else [u]
 
 
-def _step_images_load(ctx, urls, referer):
-    """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together."""
+IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
+
+
+def _step_images_load(ctx, urls, referer, until=None):
+    """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
     res, total = [], 0
     for u in urls[:20]:
         b = None
@@ -541,7 +545,8 @@ def _step_images_load(ctx, urls, referer):
             if total > 30 * 1024 * 1024:
                 break
             try:
-                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024)
+                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024,
+                                                      until=until)
                 if len(content) > 1000 and "image" in (field_type or "image"):
                     b = content
                     total += len(b)
@@ -589,7 +594,83 @@ def step_images_by_page(url, steps, main_image_present=False):
 _BROWSER_INFO: list[int] = []
 
 
-def _awake(route):
+def _browser_headers(abbr):
+    """Answer headers for route.fulfill: repeated Set-Cookie fields stay apart (Playwright takes them one per line),
+    other repeated fields are joined; length and transfer encoding are set anew."""
+    out: dict[str, str] = {}
+    for a, b in abbr:
+        k = a.lower()
+        if k in ("transfer-encoding", "content-length", "content-encoding"):
+            continue
+        out[k] = out[k] + ("\n" if k == "set-cookie" else ", ") + b if k in out else b   # Set-Cookie and set-cookie are one
+    return out
+
+
+def _plain_body(abbr, content, limit=20 * 1024 * 1024):
+    """The body as the browser must get it: a server that compressed it although we asked for none (gzip, deflate) is
+    unpacked here – at most `limit` bytes, a bomb stays one. Another encoding: ValueError (not loaded)."""
+    import zlib
+    kind = next((b.strip().lower() for a, b in abbr if a.lower() == "content-encoding"), "identity")
+    if kind in ("", "identity"):
+        return content
+    if kind not in ("gzip", "x-gzip", "deflate"):
+        raise ValueError("unknown content encoding")
+    if "gzip" in kind:
+        return _gunzip(content, limit)
+    d = zlib.decompressobj(15)
+    try:
+        out = d.decompress(content, limit + 1)
+    except zlib.error:
+        d = zlib.decompressobj(-15)                  # deflate without its zlib header, as some servers send it
+        try:
+            out = d.decompress(content, limit + 1)
+        except zlib.error:
+            raise ValueError("broken compression") from None
+    if len(out) > limit or d.unconsumed_tail:
+        raise ValueError("response too large")
+    return out
+
+
+GZIP_MEMBERS = 64          # real servers send one member; thousands of empty ones would only cost work
+GZIP_CHUNK = 64 * 1024
+_DATA = re.compile(rb"[^\0]")
+
+
+def _gunzip(content, limit):
+    """A gzip answer of one or more members, zero padding between and after them allowed (as gzip.decompress does).
+    The input is fed in pieces, so a member's leftover is never more than one piece: the work grows with the size of
+    the answer, not with the number of members squared. At most `limit` bytes out and GZIP_MEMBERS members, otherwise
+    ValueError; a last member cut short keeps what it gave (as before)."""
+    import zlib
+    view, pos, out, size, members = memoryview(content), 0, [], 0, 0
+    while pos < len(view):
+        if members:
+            m = _DATA.search(content, pos)               # zero padding after a member
+            if not m:
+                break
+            pos = m.start()
+        members += 1
+        if members > GZIP_MEMBERS:
+            raise ValueError("too many gzip members")
+        d = zlib.decompressobj(31)
+        while not d.eof and pos < len(view):
+            data: bytes | memoryview = view[pos:pos + GZIP_CHUNK]
+            pos += len(data)
+            while data:
+                try:
+                    part = d.decompress(data, limit + 1 - size)
+                except zlib.error:
+                    raise ValueError("broken compression") from None
+                out.append(part)
+                size += len(part)
+                if size > limit:
+                    raise ValueError("response too large")
+                data = d.unconsumed_tail
+        pos -= len(d.unused_data)                         # the next member starts here
+    return b"".join(out)
+
+
+def _awake(route, until=None):
     """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
     otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
     from playwright.sync_api import Error as PlaywrightError
@@ -600,18 +681,19 @@ def _awake(route):
     try:
         if req.resource_type in ("media", "font") or net.internal(u):
             return route.abort()
-        if u.startswith("http:"):
-            if req.method != "GET":
-                return route.abort()
-            header = {k: v for k, v in req.headers.items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
-            status, abbr, content = net.request(u, header, timeout=30, max_bytes=20 * 1024 * 1024)
-            target = next((b for a, b in abbr if a.lower() == "location"), None)
-            answer = {"status": status, "body": content,
-                       "headers": {a: b for a, b in abbr if a.lower() not in ("content-encoding", "transfer-encoding", "content-length")}}
-        else:
-            a = route.fetch(max_redirects=0, timeout=30000)        # https: the certificate protects against rebound names
-            target = a.headers.get("location")
-            answer = {"response": a}
+        # http and https alike through net.request: the checked address, no compression (a gzip bomb stays a few MB),
+        # at most 20 MB a response (route.fetch had no limit and unpacked whatever came, F6)
+        if req.method != "GET":
+            return route.abort()
+        # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
+        header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
+        left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
+        if left <= 0:
+            return route.abort()
+        status, abbr, content = net.request(u, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
+                                            until=until)
+        target = next((b for a, b in abbr if a.lower() == "location"), None)
+        answer = {"status": status, "body": _plain_body(abbr, content), "headers": _browser_headers(abbr)}
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
@@ -730,6 +812,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
     with BROWSER, sync_playwright() as pw:
+        until = time.monotonic() + IMPORT_TIME      # from now on, not while waiting for the browser: page and pictures
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
         kw = {"args": ["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
@@ -749,7 +832,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                                 service_workers="block")      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
-            ctx.route("**/*", _awake)
+            ctx.route("**/*", lambda route: _awake(route, until))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):
@@ -807,14 +890,14 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 if any(urls):
                     if not still:
                         report(46, _('Loading step pictures …'))
-                    step_images = _step_images_load(ctx, urls, final)
+                    step_images = _step_images_load(ctx, urls, final, until)
             if still:
                 return {"step_images": step_images, "steps_base": base}
             image = None
             if image_url:
                 report(48, _('Loading picture …'))
                 try:
-                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
+                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
                 except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
@@ -902,8 +985,10 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
     if not still:
         report(15, _('Loading page …'))
     import urllib.error
+    until = time.monotonic() + IMPORT_TIME
     try:
-        raw, field_type, final = net.fetch(url, {"Accept": "text/html,application/xhtml+xml"}, timeout=30, max_bytes=8 * 1024 * 1024)
+        raw, field_type, final = net.fetch(url, {"Accept": "text/html,application/xhtml+xml"}, timeout=30, max_bytes=8 * 1024 * 1024,
+                                           until=until)
     except urllib.error.HTTPError as e:
         if e.code in (401, 402, 403, 429):
             raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, '
@@ -935,14 +1020,14 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
         if any(urls):
             if not still:
                 report(46, _('Loading step pictures …'))
-            step_images = _step_images_load(None, urls, final)
+            step_images = _step_images_load(None, urls, final, until)
     if still:
         return {"step_images": step_images, "steps_base": base}
     image = None
     if image_url:
         report(48, _('Loading picture …'))
         try:
-            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
+            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
         except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
@@ -1034,11 +1119,11 @@ def import_recipe(url):
     return r
 
 
-def image_load(url):
+def image_load(url, until=None):
     """Fetch the recipe picture from the picture address (public picture servers); if that fails, go without a picture.
-    Through the network guard: every redirect is checked, nothing in the local network."""
+    Through the network guard: every redirect is checked, nothing in the local network; nothing after `until`."""
     try:
-        data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024)[0]
+        data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024, until=until)[0]
         return data or None
     except (OSError, ValueError, http.client.HTTPException):
         return None
@@ -1054,14 +1139,15 @@ def off_pasted(text, url=None):
         m = re.match(r"^(https?://\S+)\s", text)
         url = (r or {}).get("url") or (m.group(1) if m else None)
     image_url = (r or {}).get("image_url")
+    until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
     r, hint = _off_source(r, text if not r else "", None)
     r["source"] = url
     if image_url:
         report(85, _('Loading picture …'))
-    r["image"] = image_load(image_url) if image_url else None
+    r["image"] = image_load(image_url, until) if image_url else None
     if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
         urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"], strict=False)), None, image_url)
-        r["step_images"] = [image_load(u) if u else None for u in urls[:20]]
+        r["step_images"] = [image_load(u, until) if u else None for u in urls[:20]]
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
     return r
 
@@ -1080,7 +1166,15 @@ def off_images_with_ai(image_paths):
     """Second try: the image model reads the photo itself (if text recognition delivers too little)."""
     import read
     report(70, _('Image model is reading the photo …'))
-    res, source = ai.question_json(IMAGE_PROMPT, images=[read.jpeg_b64(p) for p in image_paths[:4]])
+    pictures = []
+    for p in image_paths[:4]:
+        try:
+            pictures.append(read.jpeg_b64(p))
+        except (ValueError, OSError):        # too large for the model (or unreadable): the other pictures are read
+            continue
+    if not pictures:
+        raise RuntimeError(_('No recipe recognised in the picture.'))
+    res, source = ai.question_json(IMAGE_PROMPT, images=pictures)
     if not res.get("recipe_found"):
         raise RuntimeError(_('No recipe recognised in the picture.'))
     r = {"title": plain_text(res.get("title")), "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],

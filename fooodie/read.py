@@ -13,6 +13,7 @@ import base64
 import glob
 import io
 import os
+import re
 import subprocess
 import tempfile
 import typing
@@ -163,16 +164,26 @@ def _pdf_image(path, folder, Image):
     return best
 
 
+FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
+
+
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
     from PIL import Image, ImageOps
     in_: Image.Image = Image.open(path)
-    if in_.width * in_.height > 60_000_000:
+    # JPEG is read already scaled down (draft); PNG/TIFF/GIF are decoded in full, so they may be much smaller (F31)
+    limit = 60_000_000 if in_.format == "JPEG" else FULL_DECODE_PIXELS
+    if in_.width * in_.height > limit:
         in_.close()
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
+    if in_.mode in ("1", "P"):
+        # Pillow shrinks these modes with nearest neighbour: thin strokes of a scanned page would vanish. Converted
+        # first (at most FULL_DECODE_PIXELS – JPEG never has these modes), the shrink averages them into gray
+        src, in_ = in_, in_.convert("L" if in_.mode == "1" else "RGB")
+        src.close()
+    in_.thumbnail((size, size))                  # shrink first, then turn and convert the small picture: no full copies
     in_ = ImageOps.exif_transpose(in_).convert("RGB")
-    in_.thumbnail((size, size))
     b = io.BytesIO()
     in_.save(b, "JPEG", quality=85)
     return base64.b64encode(b.getvalue()).decode()
@@ -196,37 +207,92 @@ def _pdf_text_pure(path):
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
     try:
-        images = _pdf_images_pure(path, folder, Image)
+        images = _pdf_images_pure(reader, folder, Image)          # the same reader: the file is parsed once
     finally:
         if images is None:
             shutil.rmtree(folder, ignore_errors=True)
     return "", images
 
 
+def _xobject_pixels(page, name):
+    """Width × height that an embedded picture's own dictionary states, read without decoding it; None if unknown.
+    name: "/Im1", or a picture inside a form: ("/Fm1", "/Im1") or "/Fm1/Im1" – followed through each form's resources."""
+    if not isinstance(name, (tuple, list)):
+        try:                       # the exact name first: “/Photo#2FMain” is one name “/Photo/Main”, not a form path
+            x = page["/Resources"]["/XObject"][name]
+            return int(x["/Width"]) * int(x["/Height"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
+    parts = list(name) if isinstance(name, (tuple, list)) else ["/" + p for p in str(name).split("/") if p]
+    try:
+        x = page
+        for part in parts:
+            x = x["/Resources"]["/XObject"][part]
+        return int(x["/Width"]) * int(x["/Height"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+# PDF content streams: what separates one token from the next
+_DELIM = rb"\0\t\n\f\r ()<>\[\]{}/%"
+_INLINE = re.compile(rb"(?<![^" + _DELIM + rb"])BI(?=[" + _DELIM + rb"]|\Z)")
+
+
+def _inline_pictures(page, stop=None):
+    """How many pictures the page's own content may hold: every BI operator, counted in its bytes without building
+    them. On purpose also a “BI” in a comment, a string or picture data – a scanner that skips those can be led to
+    skip real pictures, so it never counts fewer than pypdf builds. With stop: counting ends once there are more."""
+    get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
+    contents = get() if get else None
+    count = 0
+    for _ in _INLINE.finditer(contents.get_data() if contents is not None else b""):
+        count += 1
+        if stop is not None and count > stop:
+            break
+    return count
+
+
 def _pdf_images_pure(path, folder, Image, best_only=False):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
-    -> paths (largest per page), or with best_only the largest photo overall (or None)."""
+    path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
+    Pictures are decoded one at a time, and only those whose stated size passes the limit (F7: twenty large pictures
+    of a page were decoded at once inside Home Assistant before any size check)."""
     from pypdf import PdfReader
     res, best, area = [], None, 0
-    for n, page in enumerate(PdfReader(path).pages[:MAX_PAGES]):
+    reader = PdfReader(path) if isinstance(path, (str, os.PathLike)) else path
+    for n, page in enumerate(reader.pages[:MAX_PAGES]):
         page_best, page_area = None, 0
-        items = None
+        names = None
         with runtime.keep_going():          # broken image data: next page
+            # pypdf builds every picture inside the page's own content (BI … EI) at full size as soon as the names are
+            # asked for, and how large they are can be written so that only a full PDF parser reads it right: a page
+            # with such pictures gives none (recipe photos are pictures of their own, XObjects, checked below)
+            if _inline_pictures(page, 0):
+                continue
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)
             images = page.images
-            items = [images[k] for k in list(images.keys())[:20]]
-        if items is None:
+            names = list(images.keys())[:20]
+        if names is None:
             continue
-        for i, img in enumerate(items):
+        for i, k in enumerate(names):
             saved = False
-            with runtime.keep_going():
+            with runtime.keep_going():           # a broken picture (even its stated size) skips only this picture
+                stated = _xobject_pixels(page, k)
+                # a picture inside the page's own content (pypdf names it "~0~") has no /XObject entry: its data is
+                # already part of the page and is checked after opening, as before
+                inline = str(k).startswith("~")
+                if (stated is None and not inline) or (stated or 0) > 40_000_000:
+                    continue                     # no stated size, or too large: never decoded
+                img = images[k]
                 with Image.open(io.BytesIO(img.data)) as in_:
                     w, h = in_.size
                     if w * h > 40_000_000 or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
                         continue
                     target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
-                    in_.convert("RGB").save(target)
+                    out = in_.convert("RGB")
+                    out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
+                    out.save(target)
                     saved = True
             if not saved:
                 continue
