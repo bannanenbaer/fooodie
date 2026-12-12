@@ -9,6 +9,7 @@ the sidebar directly (there the logged-in HA user comes from the Supervisor). Th
 (Ingress header, API key, device key) and serves the answer; the API itself is api.py. Endpoints: see README.md.
 """
 import datetime as dt
+import fnmatch
 import glob
 import hashlib
 import secrets
@@ -210,6 +211,40 @@ def _backup_folder_ok(nas, folder):
     return os.path.dirname(real) == base
 
 
+def _backup(nas, backup_dir, sqlite3):
+    """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is opened once,
+    without following a link, directly in the NAS folder: the copy and the cleanup stay in it, even if someone swaps
+    the folder for a link meanwhile (F37). Where the system cannot open folders (Windows: tests) its path is checked."""
+    name = "fooodie-%s.db" % dt.date.today().isoformat()
+    try:
+        folder = recipe_import.open_folder(nas, "backup")
+    except OSError:                  # the backup folder is a link (or gone): no backup
+        return
+    try:
+        if folder is None and not _backup_folder_ok(nas, backup_dir):
+            return
+        names = os.listdir(backup_dir if folder is None else folder)
+        if name in names:
+            return
+        # the copy is made in memory, then put on the share by write_safely: a link that someone
+        # planted at a name on the share is replaced, never followed (F37)
+        source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
+        source.backup(copy)
+        data = copy.serialize()
+        copy.close()
+        source.close()
+        recipe_import.write_safely(os.path.join(backup_dir, name), data, 0o600, folder)   # holds the allergies and names
+        for old in sorted(n for n in names + [name] if fnmatch.fnmatch(n, "fooodie-*.db"))[:-7]:
+            if folder is None:
+                os.remove(os.path.join(backup_dir, old))
+            else:
+                os.remove(old, dir_fd=folder)
+        print(_('Database backup to the NAS: %s') % os.path.join(backup_dir, name), flush=True)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
 def nas_care():
     """Hourly: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
     database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
@@ -233,19 +268,7 @@ def nas_care():
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
                 backup_dir = os.path.join(nas, "backup")
                 os.makedirs(backup_dir, exist_ok=True)
-                today = os.path.join(backup_dir, "fooodie-%s.db" % dt.date.today().isoformat())
-                if _backup_folder_ok(nas, backup_dir) and not os.path.lexists(today):
-                    # the copy is made in memory, then put on the share by write_safely: a link that someone
-                    # planted at a name on the share is replaced, never followed (F37)
-                    source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
-                    source.backup(copy)
-                    data = copy.serialize()
-                    copy.close()
-                    source.close()
-                    recipe_import.write_safely(today, data, 0o600)       # holds the allergies (encrypted) and names
-                    for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
-                        os.remove(old)
-                    print(_('Database backup to the NAS: %s') % today, flush=True)
+                _backup(nas, backup_dir, sqlite3)
         time.sleep(3600)
 
 

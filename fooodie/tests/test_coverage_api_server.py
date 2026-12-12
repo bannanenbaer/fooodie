@@ -519,7 +519,8 @@ class ServerJobs(Base):
         os.remove(today)
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=False), \
                 mock.patch("builtins.print"), mock.patch("time.sleep", side_effect=sleeps(0)), \
-                mock.patch("os.path.islink", side_effect=lambda p: p.endswith("backup")):
+                mock.patch("os.path.islink", side_effect=lambda p: p.endswith("backup")), \
+                mock.patch.object(recipe_import, "DIR_FD", False):        # the path check (Windows); Linux: test_folder_writes
             with self.assertRaises(Stop):
                 server.nas_care()
         self.assertFalse(os.path.exists(today))                               # a linked backup folder: no backup

@@ -66,24 +66,55 @@ def read_regular(path, limit=60 * 1024 * 1024):
         return f.read(limit + 1)[:limit]
 
 
-def write_safely(path, data, mode=0o644):
-    """Write bytes without following a link at the target name: new file next to it, then rename over it."""
-    tmp = "%s.%d.%s.tmp" % (path, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
+DIR_FD = {os.open, os.replace, os.remove} <= os.supports_dir_fd and hasattr(os, "O_DIRECTORY")     # Linux: yes
+
+
+def open_folder(path, child=None):
+    """A folder opened once (Linux): what is written relative to it stays in it, even if a name on the way to it is
+    swapped for a link later. child: a folder directly in path, opened without following a link (OSError if it is one).
+    None where the system cannot do this (Windows: tests)."""
+    if not DIR_FD:
+        return None
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    if child is None:
+        return fd
     try:
-        os.remove(tmp) if os.path.lexists(tmp) else None
-    except OSError:
-        pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), mode)
+        return os.open(child, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def write_safely(path, data, mode=0o644, folder=None):
+    """Write bytes without following a link at the target name: new file next to it, then rename over it. The folder is
+    looked up once (open_folder) – both steps happen in it, even if its name is swapped for a link meanwhile.
+    folder: a folder from open_folder to write the file name of path into."""
+    own = folder is None and DIR_FD
+    if own:
+        folder = open_folder(os.path.dirname(path) or ".")
+    name = path if folder is None else os.path.basename(path)
+    at = {} if folder is None else {"dir_fd": folder}
+    tmp = "%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
     try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)          # replaces a planted link itself, never its target
-    except BaseException:
+        if folder is None:
+            try:
+                os.remove(tmp) if os.path.lexists(tmp) else None
+            except OSError:
+                pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0),
+                     mode, **at)
         try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp, name, **({} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}))
+        except BaseException:          # the replace above replaces a planted link itself, never its target
+            try:
+                os.remove(tmp, **at)
+            except OSError:
+                pass
+            raise
+    finally:
+        if own:
+            os.close(folder)
 
 
 def free_mb(path):
