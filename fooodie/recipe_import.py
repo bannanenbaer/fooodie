@@ -673,16 +673,26 @@ def _gunzip(content, limit):
 REDIRECTS = 20                   # as many as Chromium follows itself: a chain it loaded still loads
 
 
-def _settle(p, moved, answer, hops):
-    """The page answered with a redirect (_awake): open the checked next address, as often as it goes on – at most
-    REDIRECTS steps per import (hops: [steps so far], shared by every call). -> the answer of the page now shown."""
+ROUNDS = 5                       # chains the page starts on its own while loading, after the first one
+
+
+def _split(url):
+    """Address and #fragment, split at the first # as the browser has them (urldefrag rebuilds and drops an empty ?)."""
+    here, _sep, fragment = url.partition("#")
+    return here, fragment
+
+
+def _settle(p, moved, answer):
+    """The page answered with a redirect (_awake): open the checked next address, as often as this chain goes on –
+    at most REDIRECTS steps, as many as Chromium follows itself. -> the answer of the page now shown."""
+    steps = 0
     while True:
-        here, fragment = urllib.parse.urldefrag(p.url)               # the browser keeps a #fragment, the request not
+        here, fragment = _split(p.url)                    # the browser keeps a #fragment, the request not
         target = moved.pop(here, None)
         if target is None:
             return answer
-        hops[0] += 1
-        if hops[0] > REDIRECTS:
+        steps += 1
+        if steps > REDIRECTS:
             raise RuntimeError(_('The page redirects too often – check the link.'))
         # resolved by the browser itself, in the empty page of the redirect: its rules, not urljoin's (an empty ?
         # or #, spaces around the value) – then checked again before anything is asked from it
@@ -692,7 +702,7 @@ def _settle(p, moved, answer, hops):
         if "#" not in target and fragment:
             step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
         answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
-        if answer is None and urllib.parse.urldefrag(step)[0] == here:
+        if answer is None and _split(step)[0] == here:
             # only the #fragment differs: goto just scrolls and asks nothing (answer None) – the address is loaded
             # anew, now with the cookies the redirect set (a cookie gate that sends back to itself)
             answer = p.reload(wait_until="domcontentloaded", timeout=45000)
@@ -908,14 +918,13 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
-            hops = [0]
-            answer = _settle(p, moved, answer, hops)      # the page redirected: the next, checked address
-            while True:                          # ends: every round that opens a page uses one of the REDIRECTS steps
+            answer = _settle(p, moved, answer)            # the page redirected: the next, checked address
+            for _round in range(ROUNDS):         # a page that keeps going on to redirecting addresses is read as it is
                 try:
                     p.wait_for_load_state("networkidle", timeout=12000)
                 except PlaywrightError:          # some pages keep loading forever
                     pass
-                later = _settle(p, moved, answer, hops)   # the page went on to an address that redirects
+                later = _settle(p, moved, answer)         # the page went on to an address that redirects, own chain
                 if later is answer:
                     break
                 answer = later                   # the page now shown gets its own wait before it is read

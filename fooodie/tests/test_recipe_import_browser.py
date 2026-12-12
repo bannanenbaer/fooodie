@@ -197,7 +197,10 @@ class DirectBrowser(Base):
                 if js.startswith("([t, b])"):           # the browser resolves the Location (checked in Chrome)
                     t, b = arg
                     joined = urllib.parse.urljoin(b, t)
-                    return joined + "#" if t.endswith("#") and not joined.endswith("#") else joined
+                    for mark in "?#":                      # urljoin drops an empty ? or #, the browser keeps it
+                        if t.endswith(mark) and not joined.endswith(mark):
+                            joined += mark
+                    return joined
                 return super().evaluate(js, arg)
 
             def reload(self, **kw):
@@ -239,6 +242,21 @@ class DirectBrowser(Base):
         with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
             recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual(page.url, "https://site.example/b")                    # every page shown gets its wait
+        page = Redirecting()
+        page.chain = {"https://site.example/g%d" % i: "https://site.example/p%d" % i for i in range(recipe_import.ROUNDS + 1)}
+        page.later = ["https://site.example/g%d" % i for i in range(recipe_import.ROUNDS + 1)]
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal")    # every chain short, but they keep coming
+        self.assertEqual(page.url, "https://site.example/p%d" % (recipe_import.ROUNDS - 1))   # read after ROUNDS
+        page = Redirecting()
+        page.chain = {"https://www.example.org/dal": "https://site.example/r?", "https://site.example/r?": "https://site.example/dal"}
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal#steps")
+        self.assertEqual(page.url, "https://site.example/dal#steps")            # the empty ? did not hide the next step
         page = Redirecting()
         page.chain = {"https://www.example.org/dal": "https://www.example.org/dal#steps"}    # a cookie gate to itself
         patch, browser, _c = fake_playwright(page)
