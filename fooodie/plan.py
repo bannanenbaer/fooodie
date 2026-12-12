@@ -301,18 +301,19 @@ def open_cards(who):
 def withdraw(vid, who):
     """Withdraw your own suggestion (only while nobody else is in favour)."""
     check_who(who)
-    v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
-    if not v or v["author"] != who:
-        raise Error(_('Only your own suggestions can be withdrawn.'))
-    if not is_admin(who):          # as in move(): what an admin fixed, and what is past, stays (F24)
-        if v.get("fixed"):
-            raise Error(_('The day was fixed by the admin – please ask an admin.'))
-        if v["date"] < iso(today()):
-            raise Error(_("Past days can no longer be changed."))
-    if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
-        raise Error(_("Others are already in favour – please don't withdraw it any more."))
-    db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
-    db.run("DELETE FROM suggestions WHERE id=?", vid)
+    with db.transaction():          # read, check and delete as one: an admin's fix in between is seen
+        v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
+        if not v or v["author"] != who:
+            raise Error(_('Only your own suggestions can be withdrawn.'))
+        if not is_admin(who):          # as in move(): what an admin fixed, and what is past, stays (F24)
+            if v.get("fixed"):
+                raise Error(_('The day was fixed by the admin – please ask an admin.'))
+            if v["date"] < iso(today()):
+                raise Error(_("Past days can no longer be changed."))
+        if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
+            raise Error(_("Others are already in favour – please don't withdraw it any more."))
+        db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
+        db.run("DELETE FROM suggestions WHERE id=?", vid)
 
 
 def suggestion_delete(vid, who):
