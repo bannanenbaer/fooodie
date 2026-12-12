@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -186,8 +187,9 @@ class DirectBrowser(Base):
 
 class Route:
     def __init__(self, url, method="GET", resource_type="document", location=None):
+        sent = {"Accept": "*/*", "X-Secret": "no", "Cookie": "session=1"}      # all_headers(): with the browser's cookies
         self.request = types.SimpleNamespace(url=url, method=method, resource_type=resource_type,
-                                             headers={"Accept": "*/*", "X-Secret": "no"})
+                                             headers={"Accept": "*/*", "X-Secret": "no"}, all_headers=lambda: sent)
         self.location, self.did = location, []
 
     def continue_(self):
@@ -217,23 +219,67 @@ class NetworkGuard(Base):
         recipe_import._awake(r)
         self.assertEqual(r.did, ["continue"])
         for name, r in (("font", Route("https://cdn.example/f.woff", resource_type="font")), ("home network", Route("http://192.168.1.1/")),
-                        ("POST", Route("http://cdn.example/x", method="POST")),
-                        ("redirect to localhost", Route("https://cdn.example/x", location="http://localhost/"))):
+                        ("POST", Route("http://cdn.example/x", method="POST"))):
             with self.subTest(name):
                 recipe_import._awake(r)
                 self.assertEqual(r.did, ["abort"], r.request.url)
-        r = Route("https://cdn.example/x")
-        recipe_import._awake(r)
-        self.assertEqual(r.did[0][0], "fulfill")
-        with mock.patch("net.request", return_value=(200, [("Content-Length", "3"), ("X-A", "b")], b"abc")) as req:
-            r = Route("http://cdn.example/x")
+        with mock.patch("net.request", return_value=(302, [("Location", "http://localhost/")], b"")):
+            r = Route("https://cdn.example/x")
             recipe_import._awake(r)
-        self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
-        self.assertNotIn("X-Secret", req.call_args[0][1])
+        self.assertEqual(r.did, ["abort"])                                   # a redirect to localhost is not followed
+        for url in ("http://cdn.example/x", "https://cdn.example/x"):   # https too: limited, never unpacked (F6)
+            with self.subTest(url), mock.patch("net.request", return_value=(200, [("Content-Length", "3"), ("X-A", "b"),
+                                                                                  ("Content-Encoding", "identity")], b"abc")) as req:
+                r = Route(url)
+                recipe_import._awake(r)
+            self.assertEqual(r.did[0][1]["headers"], {"x-a": "b"})
+            self.assertEqual(r.did[0][1]["body"], b"abc")
+            self.assertNotIn("X-Secret", req.call_args[0][1])
+            self.assertEqual(req.call_args[0][1]["Cookie"], "session=1")        # the page's session goes along
+            self.assertEqual(req.call_args[1]["max_bytes"], 20 * 1024 * 1024)
+        with self.subTest("POST over https"):
+            r = Route("https://cdn.example/x", method="POST")
+            recipe_import._awake(r)
+            self.assertEqual(r.did, ["abort"])
         with mock.patch("net.request", side_effect=OSError("connection refused")):
             r = Route("http://cdn.example/x", location="abort fails")
             recipe_import._awake(r)
         self.assertEqual(r.did, ["abort"])
+
+    def test_answers_keep_cookies_and_are_unpacked_within_limits(self):
+        import gzip
+        import zlib
+        page = b"<html>" + b"x" * 100 + b"</html>"
+        raw = zlib.compressobj(wbits=-15)
+        cases = [("gzip", gzip.compress(page)), ("deflate", zlib.compress(page)), ("x-gzip", gzip.compress(page)),
+                 ("deflate", raw.compress(page) + raw.flush())]                  # the last without its zlib header
+        for kind, body in cases:
+            with self.subTest(kind), mock.patch("net.request", return_value=(200, [
+                    ("Set-Cookie", "session=a"), ("set-cookie", "pref=b"), ("Vary", "x"), ("VARY", "y"),
+                    ("Content-Encoding", kind)], body)):
+                r = Route("https://cdn.example/x")
+                recipe_import._awake(r)
+            self.assertEqual(r.did[0][1]["body"], page)
+            # names differing only in case are one field (Playwright lowercases them: the later would win)
+            self.assertEqual(r.did[0][1]["headers"], {"set-cookie": "session=a\npref=b", "vary": "x, y"})
+        for kind, body in (("br", b"x"), ("gzip", b"not gzip"), ("deflate", b"not deflate"),
+                           ("gzip", gzip.compress(b"0" * (21 * 1024 * 1024)))):          # unknown, broken, a bomb
+            with self.subTest(kind), mock.patch("net.request", return_value=(200, [("Content-Encoding", kind)], body)):
+                r = Route("https://cdn.example/x")
+                recipe_import._awake(r)
+            self.assertEqual(r.did, ["abort"])
+
+    def test_browser_requests_end_with_the_import(self):
+        with mock.patch("net.request") as req:
+            r = Route("https://cdn.example/x")
+            recipe_import._awake(r, time.monotonic() - 1)
+        self.assertEqual(r.did, ["abort"])
+        req.assert_not_called()
+        until = time.monotonic() + 5
+        with mock.patch("net.request", return_value=(200, [], b"ok")) as req:
+            recipe_import._awake(Route("https://cdn.example/x"), until)
+        self.assertLessEqual(req.call_args[1]["timeout"], 5)
+        self.assertEqual(req.call_args[1]["until"], until)
 
     def test_small_and_as_json(self):
         self.assertEqual(recipe_import._small('{"a": 1}'), {"a": 1})
@@ -244,7 +290,7 @@ class NetworkGuard(Base):
 
 class StepPictures(Base):
     def test_load_large_first_and_limits(self):
-        def fetch(u, header=None, timeout=None, max_bytes=None):
+        def fetch(u, header=None, timeout=None, max_bytes=None, until=None):
             if u.endswith("bild.jpg"):
                 raise OSError("404")
             return (b"x" * 2000, "image/jpeg", "")

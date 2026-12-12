@@ -278,7 +278,7 @@ class NetDeadline(unittest.TestCase):
         class Conn:
             closed = False
 
-            def __init__(self, host, ip, port=None, timeout=None):
+            def __init__(self, host, ip, end=None, port=None, timeout=None):
                 pass
 
             def request(self, method, path, body=None, headers=None):
@@ -348,8 +348,13 @@ class ReadHelpers(unittest.TestCase):
     def test_pure_pdf_images_largest_per_page_and_overall(self):
         from PIL import Image
         big, small = png((800, 600)), png((600, 400))
-        pages = [types.SimpleNamespace(images={"a": types.SimpleNamespace(data=big), "b": types.SimpleNamespace(data=big)}),
-                 types.SimpleNamespace(images={"c": types.SimpleNamespace(data=small)})]
+
+        class Page(dict):                              # a page states its pictures' sizes (/Resources /XObject)
+            def __init__(self, images, sizes):
+                super().__init__({"/Resources": {"/XObject": {"/" + k: {"/Width": w, "/Height": h} for k, (w, h) in sizes.items()}}})
+                self.images = images
+        pages = [Page({"a": types.SimpleNamespace(data=big), "b": types.SimpleNamespace(data=big)}, {"a": (800, 600), "b": (800, 600)}),
+                 Page({"c": types.SimpleNamespace(data=small)}, {"c": (600, 400)})]
         pypdf = types.ModuleType("pypdf")
         pypdf.PdfReader = lambda path: types.SimpleNamespace(pages=pages)
         with mock.patch.dict(sys.modules, {"pypdf": pypdf}):

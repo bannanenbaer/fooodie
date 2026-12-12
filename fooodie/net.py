@@ -82,24 +82,53 @@ def internal(url):
         return True
 
 
+TRY_ADDRESSES = 4               # a name with IPv6 and IPv4: one family may be unreachable here – the next is tried
+
+
+def _open(ips, port, timeout, end=None):
+    """A connection to the first checked address that answers (at most TRY_ADDRESSES, none after end)."""
+    error: OSError = OSError("no address")
+    for ip in ([ips] if isinstance(ips, str) else list(ips))[:TRY_ADDRESSES]:
+        if end is not None and time.monotonic() >= end:
+            raise TimeoutError("request took too long")
+        try:
+            return socket.create_connection((ip, port), timeout if end is None else max(0.5, min(timeout, end - time.monotonic())))
+        except OSError as e:
+            error = e
+    raise error
+
+
 class _FixedHTTP(http.client.HTTPConnection):
-    def __init__(self, host, ip, **kw):
+    def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, **kw)
-        self._ip = ip
+        self._ip, self._end = ip, end
 
     def connect(self):
-        self.sock = socket.create_connection((self._ip, self.port), self.timeout)
+        self.sock = _open(self._ip, self.port, self.timeout, self._end)
+        _in_time(self._end)
+
+
+def _in_time(end):
+    """A connection that only came about after the deadline is not used: the request's watchdog has already run
+    while there was no socket to cut, so nothing would end a slow answer any more."""
+    if end is not None and time.monotonic() >= end:
+        raise TimeoutError("request took too long")
 
 
 class _FixedHTTPS(http.client.HTTPSConnection):
-    def __init__(self, host, ip, **kw):
+    def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, context=ssl.create_default_context(), **kw)
-        self._ip = ip
+        self._ip, self._end = ip, end
 
     def connect(self):
-        raw = socket.create_connection((self._ip, self.port), self.timeout)
-        # certificate for the name, not the address
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
+        raw = _open(self._ip, self.port, self.timeout, self._end)
+        # certificate for the name, not the address. The TLS socket is the connection's own before its handshake
+        # starts: the request's watchdog (_cut) can break off a handshake that stalls past the deadline
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host,  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
+                                              do_handshake_on_connect=False)
+        _in_time(self._end)
+        self.sock.do_handshake()
+        _in_time(self._end)
 
 
 def _cut(c):
@@ -111,18 +140,23 @@ def _cut(c):
         pass
 
 
-def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None, deadline=None):
+def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None, deadline=None, until=None):
     """A single request without redirect, bound firmly to the checked address. -> (status, headers, bytes)
     timeout applies to every single read; deadline (default 3 × timeout, at least 60 s) to the whole request –
-    a server that drips one byte every few seconds must not hold an import worker for ever."""
+    a server that drips one byte every few seconds must not hold an import worker for ever. until: an absolute end
+    (time.monotonic()) that the name lookup counts against too – what is left after it bounds connection and answer."""
     u = urllib.parse.urlsplit(str(url))
     if u.scheme not in ("http", "https") or not u.hostname:
         raise Internal(url)
-    ip = resolve(u.hostname)[0]
+    end = time.monotonic() + (deadline or max(60, 3 * (timeout or 20)))
+    if until is not None:
+        end = min(end, until)
+    ips = resolve(u.hostname)                     # every address is checked; tried in order until one answers
+    total = end - time.monotonic()
+    if total <= 0:
+        raise TimeoutError("request took too long")
     kind = _FixedHTTPS if u.scheme == "https" else _FixedHTTP
-    c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=timeout)
-    total = deadline or max(60, 3 * (timeout or 20))
-    end = time.monotonic() + total
+    c = kind(u.hostname, ips, end=end, port=u.port or (443 if u.scheme == "https" else 80), timeout=min(timeout or 20, max(0.5, total)))
     watch = threading.Timer(total, _cut, (c,))
     watch.daemon = True
     watch.start()
@@ -153,10 +187,19 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
         c.close()
 
 
-def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5):
-    """GET with a check of every hop (also redirects). -> (bytes, content_type, end_url). Errors: Internal, HTTPError …"""
+def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5, until=None):
+    """GET with a check of every hop (also redirects). -> (bytes, content_type, end_url). Errors: Internal, HTTPError …
+    One deadline for all hops together (3 × timeout, at least 60 s), and never later than `until` (time.monotonic()
+    value: the end of a whole import) – a server that redirects slowly from hop to hop gets no fresh time per hop."""
+    end = time.monotonic() + max(60, 3 * (timeout or 20))
+    if until is not None:
+        end = min(end, until)
     for _ in range(redirects + 1):
-        status, abbr, content = request(url, header, timeout, max_bytes)
+        left = end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("request took too long")
+        # the connection too: never longer than the time left (the watchdog cannot cut a socket not yet open)
+        status, abbr, content = request(url, header, min(timeout or 20, max(1.0, left)), max_bytes, until=end)
         k = {a.lower(): b for a, b in abbr}
         if status in (301, 302, 303, 307, 308):
             if not k.get("location"):
