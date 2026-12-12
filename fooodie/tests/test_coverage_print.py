@@ -358,6 +358,18 @@ class Ipp(unittest.TestCase):
             printer._ipp("127.0.0.1", port, "/", b"x", timeout=1)
         self.assertLess(time.monotonic() - start, 4)                  # cut at 2 s, not when the printer stops
 
+    def test_a_read_broken_by_the_watchdog_is_too_slow_other_errors_stay(self):
+        """How a cut socket ends a read differs: an error (Windows) or an empty read (Linux). Both mean “too slow”."""
+        def cut_then_fail(req, timeout=None):
+            printer._watched.holder["cut"] = True
+            raise OSError("connection reset")
+        with mock.patch.object(printer._OPENER, "open", side_effect=cut_then_fail), \
+                self.assertRaisesRegex(printer.Error, "too slow"):
+            printer._ipp("127.0.0.1", 9, "/", b"x", timeout=1)
+        with mock.patch.object(printer._OPENER, "open", side_effect=OSError("refused")), \
+                self.assertRaisesRegex(OSError, "refused"):
+            printer._ipp("127.0.0.1", 9, "/", b"x", timeout=1)
+
     def test_a_deadline_passed_while_connecting_cuts_at_once(self):
         port = self.server(b"HTTP/1.1 200 OK\r\n")
         printer._watched.holder = {"cut": True}
