@@ -66,14 +66,14 @@ def read_regular(path, limit=60 * 1024 * 1024):
         return f.read(limit + 1)[:limit]
 
 
-def write_safely(path, data):
+def write_safely(path, data, mode=0o644):
     """Write bytes without following a link at the target name: new file next to it, then rename over it."""
     tmp = "%s.%d.%s.tmp" % (path, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
     try:
         os.remove(tmp) if os.path.lexists(tmp) else None
     except OSError:
         pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), mode)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)

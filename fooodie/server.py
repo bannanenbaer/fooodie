@@ -202,6 +202,14 @@ def pdf_images_catch_up():
                         break
 
 
+def _backup_folder_ok(nas, folder):
+    """The backup folder on the share: no link, and really inside the NAS folder. Else no backup is written (F37)."""
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        return False
+    real, base = os.path.realpath(folder), os.path.realpath(nas)
+    return os.path.dirname(real) == base
+
+
 def nas_care():
     """Hourly: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
     database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
@@ -226,18 +234,15 @@ def nas_care():
                 backup_dir = os.path.join(nas, "backup")
                 os.makedirs(backup_dir, exist_ok=True)
                 today = os.path.join(backup_dir, "fooodie-%s.db" % dt.date.today().isoformat())
-                if not os.path.exists(today):
-                    source = sqlite3.connect(db.PATH)
-                    target_db = sqlite3.connect(today + ".neu")
-                    with target_db:
-                        source.backup(target_db)
-                    target_db.close()
+                if _backup_folder_ok(nas, backup_dir) and not os.path.lexists(today):
+                    # the copy is made in memory, then put on the share by write_safely: a link that someone
+                    # planted at a name on the share is replaced, never followed (F37)
+                    source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
+                    source.backup(copy)
+                    data = copy.serialize()
+                    copy.close()
                     source.close()
-                    try:
-                        os.chmod(today + ".neu", 0o600)        # holds the allergies (encrypted) and names
-                    except OSError:
-                        pass
-                    os.replace(today + ".neu", today)
+                    recipe_import.write_safely(today, data, 0o600)       # holds the allergies (encrypted) and names
                     for old in sorted(glob.glob(os.path.join(backup_dir, "fooodie-*.db")))[:-7]:
                         os.remove(old)
                     print(_('Database backup to the NAS: %s') % today, flush=True)
