@@ -153,10 +153,19 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
         c.close()
 
 
-def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5):
-    """GET with a check of every hop (also redirects). -> (bytes, content_type, end_url). Errors: Internal, HTTPError …"""
+def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5, until=None):
+    """GET with a check of every hop (also redirects). -> (bytes, content_type, end_url). Errors: Internal, HTTPError …
+    One deadline for all hops together (3 × timeout, at least 60 s), and never later than `until` (time.monotonic()
+    value: the end of a whole import) – a server that redirects slowly from hop to hop gets no fresh time per hop."""
+    end = time.monotonic() + max(60, 3 * (timeout or 20))
+    if until is not None:
+        end = min(end, until)
     for _ in range(redirects + 1):
-        status, abbr, content = request(url, header, timeout, max_bytes)
+        left = end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("request took too long")
+        # the connection too: never longer than the time left (the watchdog cannot cut a socket not yet open)
+        status, abbr, content = request(url, header, min(timeout or 20, max(1.0, left)), max_bytes, deadline=left)
         k = {a.lower(): b for a, b in abbr}
         if status in (301, 302, 303, 307, 308):
             if not k.get("location"):

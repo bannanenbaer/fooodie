@@ -1,0 +1,160 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Security scan of 2026-12-12, import limits: one deadline for a whole import (F11, F12), uploads that leave nothing
+behind (F10), PDF pictures checked before decoding (F7), smaller pictures decoded in full (F31), short ingredient lines
+for the catalogue (F38) and a bounded step mapping (F39)."""
+import base64
+import io
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import api
+import ingredients
+import net
+import plan
+import read
+import recipe_import
+
+
+class Deadlines(unittest.TestCase):
+    def test_one_deadline_for_all_redirect_hops(self):
+        hops = []
+
+        def request(url, header, timeout, max_bytes, deadline=None):
+            hops.append(deadline)
+            return (302, [("Location", url + "x")], b"")
+        with mock.patch.object(net, "request", side_effect=request), self.assertRaises(net.urllib.error.HTTPError):
+            net.fetch("https://a.example/", timeout=20)
+        self.assertEqual(len(hops), 6)
+        self.assertTrue(all(a >= b for a, b in zip(hops, hops[1:], strict=False)))     # time left shrinks, never resets
+        self.assertLessEqual(hops[0], 60)
+
+    def test_nothing_is_fetched_after_the_end_of_the_import(self):
+        with mock.patch.object(net, "request") as req, self.assertRaises(TimeoutError):
+            net.fetch("https://a.example/", until=time.monotonic() - 1)
+        req.assert_not_called()
+        with mock.patch.object(net, "request", return_value=(200, [], b"ok")) as req:
+            net.fetch("https://a.example/", timeout=20, until=time.monotonic() + 5)
+        self.assertLessEqual(req.call_args[1]["deadline"], 5)
+        self.assertLessEqual(req.call_args[0][2], 5)                          # the connection too, not 20 s
+
+    def test_the_import_hands_its_end_to_every_fetch(self):
+        page = ('<script type="application/ld+json">{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", '
+                '"recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [{"@type": "HowToStep", '
+                '"text": "Kochen.", "image": "https://a.example/s1.jpg"}]}</script>')
+        ends = []
+
+        def fetch(url, header=None, timeout=20, max_bytes=0, until=None):
+            ends.append(until)
+            return (page.encode(), "text/html", url) if url.endswith("/dal") else (b"x" * 2000, "image/jpeg", url)
+        with mock.patch("net.fetch", side_effect=fetch), mock.patch("net.internal", return_value=False), \
+                mock.patch.object(recipe_import, "report"):
+            recipe_import.page_load_plain("https://a.example/dal")
+        self.assertGreaterEqual(len(ends), 3)                                  # page, step picture, picture
+        self.assertEqual(len(set(ends)), 1)                                    # all under the same end (F11)
+        self.assertLessEqual(ends[0] - time.monotonic(), recipe_import.IMPORT_TIME)
+        ends.clear()
+        text = ('{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", "recipeIngredient": ["200 g Linsen", '
+                '"1 Zwiebel"], "recipeInstructions": [{"@type": "HowToStep", "text": "Kochen.", "image": "https://a.example/s1.jpg"}]}')
+        with mock.patch("net.fetch", side_effect=fetch), mock.patch.object(recipe_import, "report"):
+            recipe_import.off_pasted(text, "https://a.example/dal")
+        self.assertEqual(len(ends), 2)
+        self.assertEqual(len(set(ends)), 1)                                    # the bookmarklet's pictures too (F12)
+
+
+class Uploads(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="fooodie_up_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p = mock.patch.object(api, "UPLOADS", self.tmp)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_rejected_upload_leaves_no_files(self):
+        good = {"data": base64.b64encode(b"%PDF-1.4 x").decode()}
+        for bad in ({"data": ""}, {"data": "abc"}, "not a dict", {"data": base64.b64encode(b"x" * (api.MAX_FILE + 1)).decode()}):
+            with self.subTest(str(bad)[:20]), self.assertRaises(plan.Error):
+                api.files_save([good, good, bad])
+        self.assertEqual(os.listdir(self.tmp), [])                             # nothing written for them (F10)
+        with mock.patch("pathlib.Path.write_bytes", side_effect=[None, OSError("disk full")]), self.assertRaises(OSError):
+            api.files_save([good, good])
+        self.assertEqual(os.listdir(self.tmp), [])                             # a write that fails takes its folder along
+        self.assertEqual(len(api.files_save([good])), 1)
+
+
+class Pictures(unittest.TestCase):
+    def test_a_pdf_picture_too_large_by_its_dictionary_is_not_decoded(self):
+        class Images(dict):
+            def __getitem__(self, k):
+                raise AssertionError("decoded")
+
+        class Page:
+            images = Images({"/Im1": None})
+
+            def __getitem__(self, k):
+                return {"/XObject": {"/Im1": {"/Width": 10000, "/Height": 5000}}}
+        self.assertEqual(read._xobject_pixels(Page(), "/Im1"), 50_000_000)
+        self.assertIsNone(read._xobject_pixels(Page(), "/Fm1/Im2"))           # not stated: never decoded
+        form = {"/Resources": {"/XObject": {"/Fm1": {"/Resources": {"/XObject": {"/Im2": {"/Width": 7000, "/Height": 7000}}}}}}}
+        self.assertEqual(read._xobject_pixels(form, ("/Fm1", "/Im2")), 49_000_000)       # a picture inside a form
+        self.assertEqual(read._xobject_pixels(form, "/Fm1/Im2"), 49_000_000)
+        reader = mock.Mock(pages=[Page()])
+        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+            self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
+
+    def test_a_picture_inside_the_page_content_is_still_read(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (800, 600), "red").save(buf, "PNG")
+
+        class Page(dict):                              # pypdf's inline picture: no /XObject entry
+            images = {"~0~": mock.Mock(data=buf.getvalue())}
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+            self.assertEqual(len(read._pdf_images_pure(mock.Mock(pages=[Page()]), d, Image)), 1)
+
+    def test_a_large_png_is_refused_before_it_is_decoded(self):
+        from PIL import Image
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        p = os.path.join(d, "big.png")
+        Image.new("1", (5000, 4500)).save(p)                                   # 22.5 MP, a few KB as a file
+        with self.assertRaises(ValueError):
+            read.jpeg_b64(p)                                                    # F31: PNG decodes in full
+        q = os.path.join(d, "ok.png")
+        Image.new("RGB", (2000, 1000), "red").save(q)
+        self.assertTrue(base64.b64decode(read.jpeg_b64(q)).startswith(b"\xff\xd8"))
+
+
+class Ingredients(unittest.TestCase):
+    def test_long_lines_are_cut_before_the_catalogue(self):
+        start = time.monotonic()
+        lines = ["1 " + "a" * 199_990 + "e", "x Ab"] * 5
+        out = ingredients.lines_join(lines)
+        self.assertLess(time.monotonic() - start, 5)                          # F38: was minutes
+        self.assertTrue(all(len(z) <= 2 * ingredients.LINE_MAX + 1 for z in out))
+        with mock.patch.object(ingredients, "_catalog_hits", return_value=None) as hits:
+            ingredients.catalog_hits("b" * 10_000)
+        self.assertEqual(len(hits.call_args[0][0]), 400)
+
+    def test_step_mapping_work_is_bounded(self):
+        import itertools
+        words = ["aaaa" + "".join(t) for t in itertools.product("bcdefghij", repeat=3)][:200]
+        lines = [" ".join(words[i:i + 40]) for i in range(0, 200, 40)]
+        steps = [" ".join("aaaa" + "".join(t) for t in itertools.product("klmnopqrst", repeat=4))[:20000]] * 3
+        start = time.monotonic()
+        ingredients.step_mapping(lines, steps)
+        self.assertLess(time.monotonic() - start, 5)                          # F39: was many seconds per view
+        self.assertEqual(ingredients.step_mapping(["200 g Linsen", "1 Zwiebel"], ["Zwiebel würfeln.", "Linsen kochen."]),
+                         [[1], [0]])                                           # real recipes map as before
+
+
+if __name__ == "__main__":
+    unittest.main()

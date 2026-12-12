@@ -488,8 +488,12 @@ def _large_url(u):
     return [m.group(1) + m.group(2), u] if m else [u]
 
 
-def _step_images_load(ctx, urls, referer):
-    """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together."""
+IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
+
+
+def _step_images_load(ctx, urls, referer, until=None):
+    """Fetch step pictures through the network guard (every redirect checked), at most 30 MB together and none after
+    `until` (the end of the whole import: a slow picture server must not hold the import queue for hours, F11)."""
     res, total = [], 0
     for u in urls[:20]:
         b = None
@@ -497,7 +501,8 @@ def _step_images_load(ctx, urls, referer):
             if total > 30 * 1024 * 1024:
                 break
             try:
-                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024)
+                content, field_type, _end = net.fetch(candidate, {"Referer": referer}, timeout=20, max_bytes=8 * 1024 * 1024,
+                                                      until=until)
                 if len(content) > 1000 and "image" in (field_type or "image"):
                     b = content
                     total += len(b)
@@ -556,18 +561,16 @@ def _awake(route):
     try:
         if req.resource_type in ("media", "font") or net.internal(u):
             return route.abort()
-        if u.startswith("http:"):
-            if req.method != "GET":
-                return route.abort()
-            header = {k: v for k, v in req.headers.items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
-            status, abbr, content = net.request(u, header, timeout=30, max_bytes=20 * 1024 * 1024)
-            target = next((b for a, b in abbr if a.lower() == "location"), None)
-            answer = {"status": status, "body": content,
-                       "headers": {a: b for a, b in abbr if a.lower() not in ("content-encoding", "transfer-encoding", "content-length")}}
-        else:
-            a = route.fetch(max_redirects=0, timeout=30000)        # https: the certificate protects against rebound names
-            target = a.headers.get("location")
-            answer = {"response": a}
+        # http and https alike through net.request: the checked address, no compression (a gzip bomb stays a few MB),
+        # at most 20 MB a response (route.fetch had no limit and unpacked whatever came, F6)
+        if req.method != "GET":
+            return route.abort()
+        # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
+        header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
+        status, abbr, content = net.request(u, header, timeout=30, max_bytes=20 * 1024 * 1024)
+        target = next((b for a, b in abbr if a.lower() == "location"), None)
+        answer = {"status": status, "body": content,
+                  "headers": {a: b for a, b in abbr if a.lower() not in ("content-encoding", "transfer-encoding", "content-length")}}
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
@@ -685,6 +688,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
     """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
+    until = time.monotonic() + IMPORT_TIME          # the page's pictures under one end, as in page_load_plain
     with BROWSER, sync_playwright() as pw:
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
@@ -763,14 +767,14 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 if any(urls):
                     if not still:
                         report(46, _('Loading step pictures …'))
-                    step_images = _step_images_load(ctx, urls, final)
+                    step_images = _step_images_load(ctx, urls, final, until)
             if still:
                 return {"step_images": step_images, "steps_base": base}
             image = None
             if image_url:
                 report(48, _('Loading picture …'))
                 try:
-                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
+                    image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
                 except (OSError, ValueError, http.client.HTTPException):
                     image = None
             return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": page,
@@ -858,8 +862,10 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
     if not still:
         report(15, _('Loading page …'))
     import urllib.error
+    until = time.monotonic() + IMPORT_TIME
     try:
-        raw, field_type, final = net.fetch(url, {"Accept": "text/html,application/xhtml+xml"}, timeout=30, max_bytes=8 * 1024 * 1024)
+        raw, field_type, final = net.fetch(url, {"Accept": "text/html,application/xhtml+xml"}, timeout=30, max_bytes=8 * 1024 * 1024,
+                                           until=until)
     except urllib.error.HTTPError as e:
         if e.code in (401, 402, 403, 429):
             raise Locked(_('The site blocks automatic downloads (bot protection). Please open the recipe in your own browser, select all, '
@@ -891,14 +897,14 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
         if any(urls):
             if not still:
                 report(46, _('Loading step pictures …'))
-            step_images = _step_images_load(None, urls, final)
+            step_images = _step_images_load(None, urls, final, until)
     if still:
         return {"step_images": step_images, "steps_base": base}
     image = None
     if image_url:
         report(48, _('Loading picture …'))
         try:
-            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024)[0]
+            image = net.fetch(image_url, {"Referer": final}, timeout=20, max_bytes=15 * 1024 * 1024, until=until)[0]
         except (OSError, ValueError, http.client.HTTPException):
             image = None
     return {"recipe": r, "text": text, "title": title, "image": image, "url": final, "page": None,
@@ -990,11 +996,11 @@ def import_recipe(url):
     return r
 
 
-def image_load(url):
+def image_load(url, until=None):
     """Fetch the recipe picture from the picture address (public picture servers); if that fails, go without a picture.
-    Through the network guard: every redirect is checked, nothing in the local network."""
+    Through the network guard: every redirect is checked, nothing in the local network; nothing after `until`."""
     try:
-        data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024)[0]
+        data = net.fetch(url, timeout=15, max_bytes=10 * 1024 * 1024, until=until)[0]
         return data or None
     except (OSError, ValueError, http.client.HTTPException):
         return None
@@ -1010,14 +1016,15 @@ def off_pasted(text, url=None):
         m = re.match(r"^(https?://\S+)\s", text)
         url = (r or {}).get("url") or (m.group(1) if m else None)
     image_url = (r or {}).get("image_url")
+    until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
     r, hint = _off_source(r, text if not r else "", None)
     r["source"] = url
     if image_url:
         report(85, _('Loading picture …'))
-    r["image"] = image_load(image_url) if image_url else None
+    r["image"] = image_load(image_url, until) if image_url else None
     if r.get("step_image_urls") and any(r["step_image_urls"]):          # bookmarklet: step pictures from the recipe data
         urls = step_image_urls(r["steps"], list(zip(r["steps"], r["step_image_urls"], strict=False)), None, image_url)
-        r["step_images"] = [image_load(u) if u else None for u in urls[:20]]
+        r["step_images"] = [image_load(u, until) if u else None for u in urls[:20]]
     r["hint"] = hint or (_('Taken over via the bookmarklet.') if image_url or url else _('Taken over from pasted text.'))
     return r
 

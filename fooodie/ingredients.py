@@ -308,7 +308,8 @@ def _pattern():
 
 
 def catalog_hits(name):
-    return _catalog_hits(name, list_language())
+    # one name: some 2,500 patterns search it, so a 200,000-character “word” must never get here whole (F38)
+    return _catalog_hits(str(name)[:400], list_language())
 
 
 @functools.lru_cache(maxsize=8192)
@@ -368,6 +369,9 @@ _BROKEN_HYPHEN = re.compile(r"(?<=[a-zäöüß]) -(?=[A-ZÄÖÜ][a-zäöüß])")
 _OPEN_END = re.compile(r"^[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/ -]*(?:[A-Za-zÄÖÜäöü]{1,6}\.? )?((?:[a-zäöüß]+ )*[a-zäöüß]+(?:e|en|er|es|em))$")
 
 
+LINE_MAX = 300                    # longest ingredient line the database keeps (db.save_recipe)
+
+
 def lines_join(items):
     """New imports: “3 EL rote” + “vegane Thai-Curry -Paste” (one ingredient over two lines of the page) -> one line;
     “Thai-Curry -Paste” -> “Thai-Curry-Paste”. A line is joined only if the line before has an amount and ends in an
@@ -375,7 +379,7 @@ def lines_join(items):
     (German: “salt to taste” after “grains of paradise” stays apart). Saved recipes are not touched."""
     out: list[str] = []
     for z in items or []:
-        t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)).strip())
+        t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)[:LINE_MAX]).strip())     # as saved: 300 (F38)
         m = _OPEN_END.match(out[-1]) if out else None
         if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not t.endswith(":")
                 and not catalog_hits(m.group(1).split()[-1])):
@@ -1017,6 +1021,9 @@ def _without_dish_name(text, name):
     return "".join(out) + text[last:]
 
 
+MAPPING_WORK = 200_000             # fits() calls one step mapping may make
+
+
 def step_mapping(ingredients_list, steps, title=""):
     """For every step the indices of the ingredients that occur in the step text.
     The distinctive words of the ingredient (catalogue name, display name, line) are compared with the words of the step:
@@ -1063,12 +1070,16 @@ def step_mapping(ingredients_list, steps, title=""):
             if len(z) >= 4:
                 begin.setdefault(z[:4], {}).setdefault(z, set()).add(i)     # each word once per beginning
     remembered = {}
+    work = [0]                           # fits() calls so far: real recipes need a few thousand at most
 
     def hits(w):
         if w not in remembered:
             t = set(exact.get(w, ()))
             bucket = begin.get(w[:4], {}) if len(w) >= 4 else {}
-            if len(bucket) <= 200:       # a crafted recipe (all words “aaaa…”) must not cost minutes per view
+            # a crafted recipe (all words “aaaa…”, or many distinct ones against a full bucket) must not cost
+            # seconds per view: buckets over 200 words, and any work past MAPPING_WORK, are left out (F39)
+            if len(bucket) <= 200 and work[0] + len(bucket) <= MAPPING_WORK:
+                work[0] += len(bucket)
                 for z, i in bucket.items():
                     if fits(w, z):
                         t |= i

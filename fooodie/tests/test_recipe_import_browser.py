@@ -186,8 +186,9 @@ class DirectBrowser(Base):
 
 class Route:
     def __init__(self, url, method="GET", resource_type="document", location=None):
+        sent = {"Accept": "*/*", "X-Secret": "no", "Cookie": "session=1"}      # all_headers(): with the browser's cookies
         self.request = types.SimpleNamespace(url=url, method=method, resource_type=resource_type,
-                                             headers={"Accept": "*/*", "X-Secret": "no"})
+                                             headers={"Accept": "*/*", "X-Secret": "no"}, all_headers=lambda: sent)
         self.location, self.did = location, []
 
     def continue_(self):
@@ -217,19 +218,27 @@ class NetworkGuard(Base):
         recipe_import._awake(r)
         self.assertEqual(r.did, ["continue"])
         for name, r in (("font", Route("https://cdn.example/f.woff", resource_type="font")), ("home network", Route("http://192.168.1.1/")),
-                        ("POST", Route("http://cdn.example/x", method="POST")),
-                        ("redirect to localhost", Route("https://cdn.example/x", location="http://localhost/"))):
+                        ("POST", Route("http://cdn.example/x", method="POST"))):
             with self.subTest(name):
                 recipe_import._awake(r)
                 self.assertEqual(r.did, ["abort"], r.request.url)
-        r = Route("https://cdn.example/x")
-        recipe_import._awake(r)
-        self.assertEqual(r.did[0][0], "fulfill")
-        with mock.patch("net.request", return_value=(200, [("Content-Length", "3"), ("X-A", "b")], b"abc")) as req:
-            r = Route("http://cdn.example/x")
+        with mock.patch("net.request", return_value=(302, [("Location", "http://localhost/")], b"")):
+            r = Route("https://cdn.example/x")
             recipe_import._awake(r)
-        self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
-        self.assertNotIn("X-Secret", req.call_args[0][1])
+        self.assertEqual(r.did, ["abort"])                                   # a redirect to localhost is not followed
+        for url in ("http://cdn.example/x", "https://cdn.example/x"):   # https too: limited, never unpacked (F6)
+            with self.subTest(url), mock.patch("net.request", return_value=(200, [("Content-Length", "3"), ("X-A", "b"),
+                                                                                  ("Content-Encoding", "gzip")], b"abc")) as req:
+                r = Route(url)
+                recipe_import._awake(r)
+            self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
+            self.assertNotIn("X-Secret", req.call_args[0][1])
+            self.assertEqual(req.call_args[0][1]["Cookie"], "session=1")        # the page's session goes along
+            self.assertEqual(req.call_args[1]["max_bytes"], 20 * 1024 * 1024)
+        with self.subTest("POST over https"):
+            r = Route("https://cdn.example/x", method="POST")
+            recipe_import._awake(r)
+            self.assertEqual(r.did, ["abort"])
         with mock.patch("net.request", side_effect=OSError("connection refused")):
             r = Route("http://cdn.example/x", location="abort fails")
             recipe_import._awake(r)
@@ -244,7 +253,7 @@ class NetworkGuard(Base):
 
 class StepPictures(Base):
     def test_load_large_first_and_limits(self):
-        def fetch(u, header=None, timeout=None, max_bytes=None):
+        def fetch(u, header=None, timeout=None, max_bytes=None, until=None):
             if u.endswith("bild.jpg"):
                 raise OSError("404")
             return (b"x" * 2000, "image/jpeg", "")

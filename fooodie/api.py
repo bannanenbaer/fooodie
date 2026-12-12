@@ -383,17 +383,29 @@ def files_save(files):
         raise plan.Error(_("Many uploaded files are already waiting for import – please try again a bit later."))
     if len(files) > 8:
         raise plan.Error(_('At most 8 photos/PDFs at once.'))
+    # every file is checked and decoded before anything is written, and a write that fails takes its folder along:
+    # files of a rejected upload no longer stay behind for good and fill the 300 MB that blocks all imports (F10)
+    raws = []
+    for d in files:
+        try:
+            raw = base64.b64decode(str(d.get("data") or "").split(",")[-1]) if isinstance(d, dict) else b""
+        except ValueError:
+            raw = b""
+        if not raw or len(raw) > MAX_FILE:
+            raise plan.Error(_('File empty or too large (max. 20 MB).'))
+        raws.append(raw)
     folder = os.path.join(UPLOADS, "%d_%d" % (time.time(), threading.get_ident()))
     os.makedirs(folder, exist_ok=True)
     paths = []
-    for i, d in enumerate(files):
-        raw = base64.b64decode((d.get("data") or "").split(",")[-1])
-        if not raw or len(raw) > MAX_FILE:
-            raise plan.Error(_('File empty or too large (max. 20 MB).'))
-        ending = ".pdf" if raw[:5] == b"%PDF-" else ".jpg"
-        path = os.path.join(folder, "%02d%s" % (i, ending))
-        pathlib.Path(path).write_bytes(raw)
-        paths.append(path)
+    try:
+        for i, raw in enumerate(raws):
+            ending = ".pdf" if raw[:5] == b"%PDF-" else ".jpg"
+            path = os.path.join(folder, "%02d%s" % (i, ending))
+            pathlib.Path(path).write_bytes(raw)
+            paths.append(path)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return paths
 
 

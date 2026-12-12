@@ -163,16 +163,21 @@ def _pdf_image(path, folder, Image):
     return best
 
 
+FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
+
+
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
     from PIL import Image, ImageOps
     in_: Image.Image = Image.open(path)
-    if in_.width * in_.height > 60_000_000:
+    # JPEG is read already scaled down (draft); PNG/TIFF/GIF are decoded in full, so they may be much smaller (F31)
+    limit = 60_000_000 if in_.format == "JPEG" else FULL_DECODE_PIXELS
+    if in_.width * in_.height > limit:
         in_.close()
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
+    in_.thumbnail((size, size))                  # shrink first, then turn and convert the small picture: no full copies
     in_ = ImageOps.exif_transpose(in_).convert("RGB")
-    in_.thumbnail((size, size))
     b = io.BytesIO()
     in_.save(b, "JPEG", quality=85)
     return base64.b64encode(b.getvalue()).decode()
@@ -196,37 +201,62 @@ def _pdf_text_pure(path):
     folder = tempfile.mkdtemp(prefix="pdf_")
     images = None
     try:
-        images = _pdf_images_pure(path, folder, Image)
+        images = _pdf_images_pure(reader, folder, Image)          # the same reader: the file is parsed once
     finally:
         if images is None:
             shutil.rmtree(folder, ignore_errors=True)
     return "", images
 
 
+def _xobject_pixels(page, name):
+    """Width × height that an embedded picture's own dictionary states, read without decoding it; None if unknown.
+    name: "/Im1", or a picture inside a form: ("/Fm1", "/Im1") or "/Fm1/Im1" – followed through each form's resources."""
+    parts = list(name) if isinstance(name, (tuple, list)) else ["/" + p for p in str(name).split("/") if p]
+    try:
+        x = page
+        for part in parts:
+            x = x["/Resources"]["/XObject"][part]
+        return int(x["/Width"]) * int(x["/Height"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
 def _pdf_images_pure(path, folder, Image, best_only=False):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
-    -> paths (largest per page), or with best_only the largest photo overall (or None)."""
+    path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
+    Pictures are decoded one at a time, and only those whose stated size passes the limit (F7: twenty large pictures
+    of a page were decoded at once inside Home Assistant before any size check)."""
     from pypdf import PdfReader
     res, best, area = [], None, 0
-    for n, page in enumerate(PdfReader(path).pages[:MAX_PAGES]):
+    reader = PdfReader(path) if isinstance(path, (str, os.PathLike)) else path
+    for n, page in enumerate(reader.pages[:MAX_PAGES]):
         page_best, page_area = None, 0
-        items = None
+        names = None
         with runtime.keep_going():          # broken image data: next page
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)
             images = page.images
-            items = [images[k] for k in list(images.keys())[:20]]
-        if items is None:
+            names = list(images.keys())[:20]
+        if names is None:
             continue
-        for i, img in enumerate(items):
+        for i, k in enumerate(names):
             saved = False
+            stated = _xobject_pixels(page, k)
+            # a picture inside the page's own content (pypdf names it "~0~") has no /XObject entry: its data is
+            # already part of the page and is checked after opening, as before
+            inline = str(k).startswith("~")
+            if (stated is None and not inline) or (stated or 0) > 40_000_000:
+                continue                     # no stated size, or too large: never decoded
             with runtime.keep_going():
+                img = images[k]
                 with Image.open(io.BytesIO(img.data)) as in_:
                     w, h = in_.size
                     if w * h > 40_000_000 or w < 300 or h < 200 or not 0.4 <= w / h <= 2.6 or in_.mode == "1":
                         continue
                     target = os.path.join(folder, "p%02d_%02d.png" % (n, i))
-                    in_.convert("RGB").save(target)
+                    out = in_.convert("RGB")
+                    out.thumbnail((4000, 4000))     # at most 16 MP: jpeg_b64 must take it for the image model
+                    out.save(target)
                     saved = True
             if not saved:
                 continue
