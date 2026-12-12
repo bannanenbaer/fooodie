@@ -1276,5 +1276,9 @@
 "🥜 My allergies & preferences": "🥜 Le mie allergie e preferenze",
 "🥦 Vegetarian": "🥦 Vegetariano",
 "🧊 Remember to thaw": "🧊 Ricordati di scongelare",
-"🧭 Run the setup again": "🧭 Rifai la configurazione iniziale"
+"🧭 Run the setup again": "🧭 Rifai la configurazione iniziale",
+"Past days can no longer be changed.": "I giorni passati non si possono più modificare.",
+"At most %d side dishes per day.": "Al massimo %d contorni al giorno.",
+"At most %d notes per recipe.": "Al massimo %d note per ricetta.",
+"Invalid date.": "Data non valida."
 }
