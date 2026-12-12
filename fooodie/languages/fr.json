@@ -591,6 +591,7 @@
 "Own image server: %s": "Serveur d'images personnel : %s",
 "Own server": "Serveur personnel",
 "Page not found (HTTP %d) – check the link.": "Page introuvable (HTTP %d) – vérifie le lien.",
+"The page redirects too often – check the link.": "La page redirige trop souvent – vérifie le lien.",
 "Pantry": "Garde-manger",
 "Pantry not reachable.": "Garde-manger injoignable.",
 "Past days cannot be moved.": "Les jours passés ne peuvent pas être déplacés.",

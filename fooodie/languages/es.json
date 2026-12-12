@@ -591,6 +591,7 @@
 "Own image server: %s": "Servidor de imágenes propio: %s",
 "Own server": "Servidor propio",
 "Page not found (HTTP %d) – check the link.": "Página no encontrada (HTTP %d) – comprueba el enlace.",
+"The page redirects too often – check the link.": "La página redirige demasiadas veces – comprueba el enlace.",
 "Pantry": "Despensa",
 "Pantry not reachable.": "Despensa no disponible.",
 "Past days cannot be moved.": "Los días pasados no se pueden mover.",
