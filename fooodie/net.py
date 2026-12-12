@@ -31,10 +31,86 @@ class Internal(ValueError):
     """Target is in the local network, is not http(s) or cannot be resolved."""
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")          # a NAT64 gateway forwards to the IPv4 address in the last 32 bits
+_REFUSED = (ipaddress.ip_network("fec0::/10"),          # site-local: obsolete, but still routed inside some networks
+            ipaddress.ip_network("::/96"))              # IPv4-compatible: a tunnel to the IPv4 address inside
+_own: set = set()
+_own_at = 0.0
+_own_lock = threading.Lock()       # two lookups at once: the second adds to the first, never stores over it
+_own_job: "threading.Thread | None" = None
+_own_job_at = 0.0
+OWN_S = 300                        # looked up again after this long: an address the machine got later counts too
+OWN_WAIT = 2.0                     # longest a check waits for a lookup (the machine's name can hang in DNS)
+IF_INET6 = "/proc/net/if_inet6"
+
+
+def _discover():
+    """One lookup of the machine's own addresses, added to _own (see _own_addresses)."""
+    global _own, _own_at
+    found = set()
+    try:
+        found.update(socket.gethostbyname_ex(socket.gethostname())[2])
+    except (OSError, UnicodeError):
+        pass
+    for family, probe in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):   # documentation addresses
+        try:
+            with socket.socket(family, socket.SOCK_DGRAM) as s:
+                s.connect((probe, 9))
+                found.add(s.getsockname()[0])
+        except OSError:
+            pass
+    try:
+        with open(IF_INET6, encoding="ascii", errors="replace") as f:                 # 32 hex digits, then index, prefix, scope, flags, name
+            found.update(":".join(x[0][i:i + 4] for i in range(0, 32, 4)) for x in (z.split() for z in f) if x)
+    except OSError:
+        pass
+    fresh = set()
+    for a in found:
+        try:
+            fresh.add(str(ipaddress.ip_address(str(a).split("%")[0])))
+        except ValueError:                              # a line of the interface list that is no address
+            pass
+    # added, never replaced: a lookup that finds only part (the name fails, the probe works) must not drop an address
+    # the machine still has. A new set: a check running meanwhile keeps a whole one. The time is set after every
+    # lookup, also one that found nothing, so the next one waits OWN_S (with nothing known, `not _own` asks at once)
+    with _own_lock:
+        _own, _own_at = _own | fresh, time.monotonic()
+
+
+def _own_addresses():
+    """The addresses of this machine itself (a public one too, IPv4 and IPv6): a page must not reach the app through
+    them. From the machine's name, every IPv6 address of its interfaces (Linux), and the address each family leaves by
+    (a UDP connect sends nothing). Looked up again every OWN_S seconds, and what is new is added (an address the
+    machine got later); nothing known is dropped.
+    The lookup runs on its own thread; a check waits for it at most OWN_WAIT seconds from its start. Until it is done
+    nothing counts as known (an address the machine got since the last lookup must not pass meanwhile): every address
+    is internal. So a hanging name lookup refuses checks for a while, but holds none past OWN_WAIT."""
+    global _own_job, _own_job_at
+    if _own and time.monotonic() - _own_at < OWN_S:
+        return _own
+    with _own_lock:
+        job = _own_job
+        if job is None or not job.is_alive():
+            job = _own_job = threading.Thread(target=_discover, name="own-addresses", daemon=True)
+            _own_job_at = time.monotonic()
+            job.start()
+    job.join(max(0.0, _own_job_at + OWN_WAIT - time.monotonic()))
+    return set() if job.is_alive() else _own
+
+
 def _ip_internal(a):
     ip = ipaddress.ip_address(str(a).split("%")[0])
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    own = _own_addresses()
+    if not own or str(ip) in own:
+        return True                                     # unknown own addresses: refuse rather than reach the machine itself
+    if ip.version == 6:
+        if any(ip in n for n in _REFUSED):
+            return True
+        inner = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in _NAT64 else None)
+        if inner is not None:                           # the IPv4 address the packet really goes to (F20)
+            ip = inner
+    if str(ip) in own:
+        return True                                     # an own IPv4 address inside a tunnel address
     # only addresses reachable worldwide: no private network, loopback, link-local, CGNAT/Tailscale (100.64/10), reserved …
     return not ip.is_global or ip.is_multicast
 

@@ -14,6 +14,7 @@ from unittest import mock
 
 import db
 import image_ai
+import net
 import recipe_search
 import settings
 
@@ -183,12 +184,14 @@ class Images(unittest.TestCase):
                 self.assertRaises(image_ai.Error, image_ai._about_ha, "x")
 
     def test_pollinations_and_providers(self):
-        with mock.patch("urllib.request.urlopen", return_value=Answer(b"img", "image/jpeg")):
+        with mock.patch("net.fetch", return_value=(b"img", "image/jpeg", "u")) as f:
             self.assertEqual(image_ai._pollinations("x"), b"img")
-        with mock.patch("urllib.request.urlopen", return_value=Answer(b"<html>", "text/html")):
+        self.assertEqual(f.call_args[1]["max_bytes"], 15 * 1024 * 1024)       # through the network guard (F22)
+        with mock.patch("net.fetch", return_value=(b"<html>", "text/html", "u")):
             self.assertRaises(image_ai.Error, image_ai._pollinations, "x")
-        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("dns")):
-            self.assertRaises(image_ai.Error, image_ai._pollinations, "x")
+        for error in (urllib.error.URLError("dns"), net.Internal("redirect to 10.0.0.1"), TimeoutError()):
+            with mock.patch("net.fetch", side_effect=error):
+                self.assertRaises(image_ai.Error, image_ai._pollinations, "x")
         with mock.patch("providers.items", return_value=[{"kind": "ollama"}, {"kind": "openai"}, {"kind": "gemini"}]), \
                 mock.patch("providers.image", side_effect=[RuntimeError("no money"), b"png"]):
             self.assertEqual(image_ai._about_providers("x"), b"png")
