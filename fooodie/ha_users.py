@@ -306,7 +306,9 @@ def run(item_id, run_id):
     """Did the request really come from a run of the voice automation `item_id`? The app trusts nothing sent along,
     but looks for the trace with the id `run_id` (context.id) – only HA itself can create it. A run counts once and only
     within RUN_AGE seconds, so another HA user cannot replay someone else's run (F8).
-    -> None (no such run) or {"user_id": HA user who spoke – None for speakers}."""
+    Only a conversation trigger counts, and the run also tells what was said (its intent and slots), so a request
+    cannot borrow a run for another command.
+    -> None (no such run) or {"user_id": HA user who spoke – None for speakers, "intent", "slots"}."""
     run_id = str(run_id or "").strip()
     if not run_id or not item_id or not ha.available():
         return None
@@ -341,9 +343,13 @@ def run(item_id, run_id):
                 if not step.startswith("trigger"):
                     continue
                 for e in entries or []:
-                    ui = (((e.get("changed_variables") or {}).get("trigger") or {}).get("user_input") or {})
-                    return {"user_id": ((ui.get("context") or {}).get("user_id")) or None}
-            return {"user_id": None}
+                    trig = (e.get("changed_variables") or {}).get("trigger") or {}
+                    if trig.get("platform") != "conversation":
+                        return None        # started by hand (automation.trigger) or otherwise: nobody spoke (F4, F23)
+                    ui = trig.get("user_input") or {}
+                    return {"user_id": ((ui.get("context") or {}).get("user_id")) or None,
+                            "intent": str(trig.get("id") or ""), "slots": dict(trig.get("slots") or {})}
+            return None                    # no trigger step: no sentence was recognised in this run
         return None
     except ha.ERRORS as e:
         print("Voice assistant: run not readable: %s" % e, flush=True)
