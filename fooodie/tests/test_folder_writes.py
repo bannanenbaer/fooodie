@@ -143,6 +143,9 @@ class Backup(Base):
         db.reconnect(dbfile)
         self.addCleanup(db.reconnect, ":memory:")
         self.today = "fooodie-%s.db" % dt.date.today().isoformat()
+        room = mock.patch.object(recipe_import, "free_mb", return_value=10 ** 9)   # the local-file way, whatever the disk
+        room.start()
+        self.addCleanup(room.stop)
 
     def test_backup_inside_the_opened_folder_and_only_the_last_seven(self):
         for i in range(8):

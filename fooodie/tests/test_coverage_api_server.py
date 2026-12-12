@@ -510,6 +510,7 @@ class ServerJobs(Base):
         today = os.path.join(nas, "backup", "fooodie-%s.db" % dt.date.today().isoformat())
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=False), \
                 mock.patch("builtins.print"), mock.patch("time.sleep", side_effect=sleeps(0)), \
+                mock.patch.object(recipe_import, "free_mb", return_value=10 ** 9), \
                 mock.patch.object(recipe_import, "write_safely", wraps=recipe_import.write_safely) as wrote:
             with self.assertRaises(Stop):
                 server.nas_care()
