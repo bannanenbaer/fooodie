@@ -138,7 +138,7 @@ def _enumerate(parts):
 
 
 def recipe_find(text):
-    t = _flat(text)
+    t = _flat(str(text or "")[:SLOT_MAX])
     if not t:
         return None
     words = set(t.split())
@@ -249,10 +249,15 @@ def _as_shown(r):
     return r
 
 
+_MINUTES = re.compile(r"(?<!\d)(\d{1,4})(?:\s*(?:-|–|to|bis|a|à)\s*(\d{1,4}))?\s*(?:min|Min)")
+
+
 def _step_sentence(r, i):
     s = r["steps"][i]
     sentence = _("Step %d of %d: %s") % (i + 1, len(r["steps"]), s)
-    m = re.search(r"(\d+)\s*(?:-|–|to|bis|a|à)?\s*(\d+)?\s*(?:min|Min)", s)
+    # at most 4 digits each and a separator between them: linear on any step text (a run of 20,000 digits once
+    # took the cubic path of “(\d+)\s*(\d+)?” and froze the process, F1)
+    m = _MINUTES.search(s)
     if m:
         sentence += " " + _("Say “set a timer for %s minutes” if I should count along.") % (m.group(2) or m.group(1))
     return sentence
@@ -455,6 +460,15 @@ def ballot(person, dish, day, value, code):
     return _("Noted. %s: %s %s.") % (opinion, _speakable(v["title"]), _day_text(dt.date.fromisoformat(v["date"])))
 
 
+def _said_in(run, d):
+    """Does the request carry exactly what was said in that run? Intent and slots come from HA's own trace; a
+    request that borrows a run id for another intent, day or dish is refused (F4, F16, F23, F30)."""
+    if str(d.get("intent") or "").strip() != str(run.get("intent") or ""):
+        return False
+    slots = run.get("slots") or {}
+    return all(str(d.get(k) or "").strip() == str(slots.get(k) or "").strip() for k in ("day", "dish", "ingredient"))
+
+
 def who_speaks(d):
     """-> ("household", None) speaker | ("person", name) may plan | ("read", name) query only | ("no", None) no access
     or no real run of the voice automation (e.g. rest_command called by hand)."""
@@ -462,7 +476,7 @@ def who_speaks(d):
     with runtime.keep_going():
         import ha_users
         run = ha_users.run(AUTOMATION, d.get("run"))
-    if run is None:
+    if run is None or not _said_in(run, d):
         return "no", None
     if not run.get("user_id"):
         return "household", None
@@ -473,6 +487,7 @@ def who_speaks(d):
 
 
 CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
+SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may carry – a recipe title is at most 200
 
 
 _PREPOSITIONS = {"on", "am", "for", "für", "el", "le", "il", "op", "voor", "per", "pour", "para", "the"}
@@ -485,7 +500,9 @@ def answer(d, fill, speaker=None):
     if code:
         i18n.apply(code)
     a = str(d.get("intent") or "").strip()
-    day, dish = str(d.get("day") or "").strip(), str(d.get("dish") or "").strip()
+    # spoken slots are short: capped like recipe titles (200), so no request makes the fuzzy search slow (F3)
+    # (the dish gets room for a day at its end first, “… on Friday”, and is cut to SLOT_MAX once that is taken off)
+    day, dish = str(d.get("day") or "").strip()[:SLOT_MAX], str(d.get("dish") or "").strip()[:SLOT_MAX + 60]
     if dish and not day:                         # “I vote for lasagne on Friday” -> dish + day
         words = dish.split()
         for n in range(min(3, len(words) - 1), 0, -1):
@@ -497,6 +514,7 @@ def answer(d, fill, speaker=None):
                     rest = rest[:-1]
                 dish = " ".join(rest)
                 break
+    dish = dish[:SLOT_MAX]
     device = str(d.get("device") or "-")[:80]
     try:
         if a not in S.INTENTS:
@@ -507,6 +525,7 @@ def answer(d, fill, speaker=None):
         if kind == "read" and a in CHANGE:
             raise Error(_("You can only look things up in Fooodie, not change them."))
         person = name if kind == "person" else None
+        own = name if kind in ("person", "read") else None        # cooking pages: only one's own, never another's (F33)
         if a == "meal":
             s = server(day, code)
         elif a == "week":
@@ -514,13 +533,13 @@ def answer(d, fill, speaker=None):
         elif a == "ingredients":
             s = ingredients(dish, day, code)
         elif a == "cook":
-            s = cook(device, dish, day, code, person)
+            s = cook(device, dish, day, code, own)
         elif a in ("next", "back", "retry", "end"):
-            s = step(device, a, person)
+            s = step(device, a, own)
         elif a == "shopping":
             s = shopping(day, code, fill)
         elif a == "pantry":
-            s = pantry_question(d.get("ingredient") or dish)
+            s = pantry_question(str(d.get("ingredient") or "")[:SLOT_MAX] or dish)
         elif a == "plan_days":
             s = plan_days(person, dish, day, code)
         elif a == "swap":
