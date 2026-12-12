@@ -5,13 +5,16 @@
 """Attack surface analysis of 2026-12-12: F201 (round refresh), F202 (voice input parsed late), F301 (voters and
 read_only together), F302 (settings while HA's user list cannot be read)."""
 import io
+import os
 import contextlib
+import threading
 import unittest
 from unittest import mock
 
 import api
 import assist
 import db as db
+import options
 import settings
 
 
@@ -60,6 +63,9 @@ class VoiceParsedLate(unittest.TestCase):
 class VotersAndReadOnly(unittest.TestCase):
     """F301: one name in both lists is refused when saved, and named in the log at start."""
     def setUp(self):
+        env = mock.patch.dict(os.environ)                  # apply() also sets the environment: back afterwards
+        env.start()
+        self.addCleanup(env.stop)
         self.addCleanup(settings.current.clear)
         settings.current.update(voters=["Alex", "Kim"], read_only=[], admins=["Alex"])
 
@@ -71,6 +77,34 @@ class VotersAndReadOnly(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Kim"):
             settings.apply({"voters": ["Alex", "Kim"], "read_only": ["Kim"]})
         self.assertFalse(settings.apply({"read_only": ["Guest"]})["saved"])     # apart: fine
+        # two saves at once: the second checks against what the first stored, not against the lists before it
+        settings.apply({"voters": ["Alex"], "read_only": ["Guest"]})
+        entered, release, errors = threading.Event(), threading.Event(), []
+        real_save = options.save
+
+        def slow_save(checked):
+            entered.set()
+            release.wait(5)
+            return real_save(checked)
+
+        def second():
+            try:
+                settings.apply({"read_only": ["Kim"]})
+            except ValueError as e:
+                errors.append(e)
+        with mock.patch("options.save", side_effect=slow_save):
+            first = threading.Thread(target=settings.apply, args=({"voters": ["Alex", "Kim"]},))
+            first.start()
+            entered.wait(5)
+            other = threading.Thread(target=second)
+            other.start()
+            other.join(0.3)
+            self.assertTrue(other.is_alive())                                   # waits for the first save
+            release.set()
+            first.join(5)
+            other.join(5)
+        self.assertEqual(len(errors), 1)                                        # Kim cannot be in both lists
+        self.assertNotIn("Kim", settings.value("read_only"))
 
     def test_named_at_start(self):
         with mock.patch("options.read", return_value={"voters": ["Alex", "Kim"], "read_only": ["Kim"]}), \

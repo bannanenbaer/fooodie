@@ -9,6 +9,7 @@ them right away (without a restart).
 """
 import json
 import os
+import threading
 import urllib.request
 from typing import Any
 from i18n import _
@@ -270,23 +271,29 @@ def _check(k, v):
     return str(v or "").strip()
 
 
+_apply_lock = threading.Lock()
+
+
 def apply(new):
-    """Admin change: check, apply right away and store in the app's settings file."""
+    """Admin change: check, apply right away and store in the app's settings file. One change at a time: two admins
+    saving at once could each pass the check against the other's old lists (Kim in “May plan” here, in “May only view”
+    there) and both be stored."""
     checked = {k: _check(k, v) for k, v in (new or {}).items()}
     if "voters" in checked and not checked["voters"]:
         raise ValueError(_('At least one person must be allowed to plan.'))
     if "admins" in checked and not checked["admins"]:
         raise ValueError(_('At least one admin must remain.'))
-    if "voters" in checked or "read_only" in checked:
-        both = in_both(checked.get("voters", value("voters")), checked.get("read_only", value("read_only")))
-        if both:
-            raise ValueError(_('%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.')
-                             % ", ".join(both))
-    import options
-    saved = options.save(checked)
-    current.update(checked)
-    for k, v in checked.items():
-        _set_env(k, v)
+    with _apply_lock:
+        if "voters" in checked or "read_only" in checked:
+            both = in_both(checked.get("voters", value("voters")), checked.get("read_only", value("read_only")))
+            if both:
+                raise ValueError(_('%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.')
+                                 % ", ".join(both))
+        import options
+        saved = options.save(checked)
+        current.update(checked)
+        for k, v in checked.items():
+            _set_env(k, v)
     return {"ok": True, "saved": saved, "values": form()["values"]}
 
 
