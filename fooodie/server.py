@@ -482,7 +482,9 @@ class Handler(BaseHTTPRequestHandler):
         header_key = (self.headers.get("X-Fooodie-Key") or "").strip()      # device key of a card, via the rest_command header
         self._header_key = bool(header_key)
         self._quiet = ip == HA_CORE and (bool(header_key) or "key" in q or bool(self.headers.get("X-Fooodie-Card")))
-        if ip not in (SUPERVISOR, HA_CORE) and not net.host_local(self.headers.get("Host")) \
+        # only the Supervisor (Ingress) is trusted by its address: other apps in the host network reach us from
+        # HA Core's address too (F14) – they get the host check and, without a key, no family data
+        if ip != SUPERVISOR and not net.host_local(self.headers.get("Host")) \
                 and not net.host_local(self.headers.get("Host"), _ha_names()):
             return self._json({"error": _("Unknown server name.")}, 403)
         internal = ip in (SUPERVISOR, HA_CORE)
@@ -592,8 +594,9 @@ class Handler(BaseHTTPRequestHandler):
             if d and d["permission"] == "person":
                 data["who"] = q["who"] = self._safe_who = d["who"]
         data.pop("key", None)
-        # other apps and the home network without any key: only the page, pictures and texts – no family data (F25)
-        if not internal and not k and not self._safe_who and not local_test and method == "GET" \
+        # other apps, HA Core's address and the home network without any key: only the page, pictures and texts –
+        # no family data (F25, F14); dashboard cards read with their device key or an API key in the rest_command
+        if ip != SUPERVISOR and not k and not self._safe_who and not local_test and method == "GET" \
                 and not _PUBLIC_GET.match(migrate.legacy_path(u.path).rstrip("/")):
             return self._json({"error": _("Reading from the home network only with an API key or a confirmed device.")}, 401)
         self._safe_who = self._safe_who or self._ingress_who
@@ -603,6 +606,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(res[1], res[2])
         if isinstance(res, dict) and u.path.rstrip("/") in ("/status", "/api/status", "/device", "/api/device"):
             res = dict(res, key_header=bool(header_key and self._safe_who))      # the card may stop sending its key in the payload
+        if isinstance(res, dict) and "voters" in res and u.path.rstrip("/") in ("", "/api", "/status", "/api/status") \
+                and ip != SUPERVISOR and not k and not self._safe_who and not local_test:
+            # the status without any key (other apps, HA Core's address, the home network): no family names (F15)
+            res = dict(res, voters=[], round=dict(res.get("round") or {}, who=None))
         if isinstance(res, tuple) and res[0] == "image":
             try:
                 b = recipe_import.read_regular(res[1])      # no link swapped in after the check (F4)

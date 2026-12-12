@@ -1328,11 +1328,29 @@ class Triage092(Base):
     def test_f25_no_family_data_without_identity(self):
         self.assertEqual(self.lan("/api/plan")[0], 401)
         self.assertEqual(self.lan("/api/poll")[0], 401)
-        self.assertEqual(self.lan("/api/status")[0], 200)
+        code, s = self.lan("/api/status")
+        self.assertEqual((code, s["voters"], s["round"]["who"], s["days"]), (200, [], None, 7))     # no names, the rest stays
+        self.assertEqual(self.lan("/api")[1]["voters"], [])
+        self.assertEqual(self.from_ha("/api/status")[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/card.js")[0], 200)
         k = new_key(A)
+        self.assertEqual(self.lan("/api/status?key=" + k)[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/api/plan?key=" + k)[0], 200)                 # confirmed device
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)
+
+    def test_f14_the_ha_core_address_alone_proves_nothing(self):
+        """Other apps in the host network reach the app from HA Core's address: without a key they get what the home
+        network gets, and the host check; a card's device key or an API key in the rest_command reads as before."""
+        k, read = new_key(A), new_key("", "read")
+        with mock.patch.object(self.server, "HA_CORE", LOCAL):
+            self.assertEqual(self.lan("/api/plan")[0], 401)
+            self.assertEqual(self.lan("/api/import")[0], 401)
+            self.assertEqual(self.lan("/api/status")[1]["voters"], [])                       # F15
+            self.assertEqual(self.lan("/api/plan", headers={"X-Fooodie-Key": k})[0], 200)   # a confirmed card
+            self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": read})[0], 200)    # a read-only key
+            self.assertEqual(self.lan("/api/status", headers={"X-Api-Key": read})[1]["voters"], NAMES.split(","))
+            self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": read, "Host": "evil.example"})[0], 403)
+            self.assertEqual(self.lan("/card.js")[0], 200)
 
     def test_f22_blank_bearer_is_no_key(self):
         s, r = self.lan("/api/vote", {"suggestion_id": 1}, headers={"Authorization": "Bearer "})
