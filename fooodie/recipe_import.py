@@ -670,20 +670,25 @@ def _gunzip(content, limit):
     return b"".join(out)
 
 
-REDIRECTS = 5
+REDIRECTS = 20                   # as many as Chromium follows itself: a chain it loaded still loads
 
 
 def _settle(p, moved, answer, hops):
     """The page answered with a redirect (_awake): open the checked next address, as often as it goes on – at most
     REDIRECTS steps per import (hops: [steps so far], shared by every call). -> the answer of the page now shown."""
     while True:
-        step = moved.pop(urllib.parse.urldefrag(p.url)[0], None)       # the browser keeps a #fragment, the request not
+        here = urllib.parse.urldefrag(p.url)[0]                       # the browser keeps a #fragment, the request not
+        step = moved.pop(here, None)
         if step is None:
             return answer
         hops[0] += 1
         if hops[0] > REDIRECTS:
             raise RuntimeError(_('The page redirects too often – check the link.'))
         answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
+        if answer is None and urllib.parse.urldefrag(step)[0] == here:
+            # only the #fragment differs: goto just scrolls and asks nothing (answer None) – the address is loaded
+            # anew, now with the cookies the redirect set (a cookie gate that sends back to itself)
+            answer = p.reload(wait_until="domcontentloaded", timeout=45000)
 
 
 def _main_frame_navigation(req):

@@ -187,11 +187,19 @@ class DirectBrowser(Base):
                 self.url = url
                 bare = url.split("#")[0]
                 if bare in self.chain:                  # the routed answer: _awake records the checked next step
-                    with mock.patch("net.request", return_value=(302, [("Location", self.chain[bare])], b"")):
+                    with mock.patch("net.request", return_value=(302, [("Location", self.chain.pop(bare))], b"")):
                         self.browser.routes[0](Route(bare))
 
+            def reload(self, **kw):
+                self.reloads = getattr(self, "reloads", 0) + 1
+                self._arrive(self.url)
+                return FakePage.goto(self, self.url)
+
             def goto(self, url, **kw):
+                before = self.url.split("#")[0]
                 self._arrive(url)
+                if "#" in url and url.split("#")[0] == before:
+                    return None                         # Playwright: only the #fragment changed, nothing was asked
                 return super().goto(url, **kw)
 
             def wait_for_load_state(self, *a, **kw):
@@ -222,7 +230,23 @@ class DirectBrowser(Base):
             recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual(page.url, "https://site.example/b")                    # every page shown gets its wait
         page = Redirecting()
-        page.chain = {"https://www.example.org/dal": "https://loop.example/a", "https://loop.example/a": "https://loop.example/a"}
+        page.chain = {"https://www.example.org/dal": "https://www.example.org/dal#steps"}    # a cookie gate to itself
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            r = recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertEqual((page.url, page.reloads), ("https://www.example.org/dal#steps", 1))   # loaded anew, not scrolled
+        self.assertEqual(r["recipe"]["title"], "Linsen-Dal")
+        page = Redirecting()
+        page.chain = {"https://www.example.org/dal": "https://www.example.org/dal"}     # to itself: goto asks again
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, mock.patch("net.fetch", return_value=(jpeg(), "image/jpeg", "")):
+            recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertFalse(hasattr(page, "reloads"))                              # no second request on top
+        page = Redirecting()
+        page.chain = {"https://www.example.org/dal": "https://loop.example/0"}
+        page.chain.update({"https://loop.example/%d" % i: "https://loop.example/%d" % (i + 1) for i in range(recipe_import.REDIRECTS + 1)})
         patch, browser, _c = fake_playwright(page)
         page.browser = browser
         with patch, self.assertRaisesRegex(RuntimeError, "zu oft"):
