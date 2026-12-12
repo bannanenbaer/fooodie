@@ -338,6 +338,7 @@ class Handler(BaseHTTPRequestHandler):
         self._served = True
         self._unread = False
         self._expect = False
+        self._late = False
         # one deadline for request line and headers: the timeout above is per read, and a client that sends one byte
         # in time for each would hold this thread for ever (F19)
         self._headers_watch = threading.Timer(HEADER_TIME, self._cut)
@@ -349,6 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             self._headers_watch.cancel()
 
     def _cut(self):
+        self._late = True                            # set first: the parser may still hand on what it read so far
         try:
             self.connection.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -358,6 +360,10 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
         ok = super().parse_request()
         self._headers_watch.cancel()                # the headers are in: the body has its own limits
+        if getattr(self, "_late", False):
+            # cut at the deadline: the end of the stream looked like the end of the headers – nothing of it is run
+            self.close_connection = True
+            return False
         if not ok:
             return False
         lengths = {v.strip() for v in self.headers.get_all("Content-Length") or []}

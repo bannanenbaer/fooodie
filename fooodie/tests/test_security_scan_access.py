@@ -5,6 +5,7 @@
 """Security scan of 2026-12-12, server and access: no lockout of cards through HA's shared address (F18), a deadline
 for request headers and a connection limit (F19), view-only people neither fill the list nor take from the pantry
 (F21, F29), and large uploads only for keys of people who may plan (F25)."""
+import io
 import socket
 import time
 import unittest
@@ -85,6 +86,19 @@ class Connections(Base):
         handler = self.server.Handler.__new__(self.server.Handler)
         handler.connection = mock.Mock(shutdown=mock.Mock(side_effect=OSError("already closed")))
         handler._cut()                                                 # the client hung up first: nothing to cut
+
+    def test_a_request_cut_at_the_deadline_is_not_run(self):
+        """On Linux the cut ends the stream, and the parser takes that end for the end of the headers: a request with
+        a key and a Content-Length but no empty line would run with an empty body. Cut at the deadline: nothing runs."""
+        def parsed(late):
+            handler = self.server.Handler.__new__(self.server.Handler)
+            handler.rfile = io.BytesIO(b"Host: 127.0.0.1\r\nContent-Length: 2\r\n")   # then the end of the stream
+            handler.raw_requestline = b"POST /api/shopping/fill HTTP/1.1\r\n"
+            handler.connection, handler.timeout, handler._headers_watch = mock.Mock(), 5, mock.Mock()
+            handler.request_version, handler.close_connection, handler._late = "HTTP/0.9", False, late
+            return handler.parse_request(), handler.close_connection
+        self.assertEqual(parsed(late=False), (True, False))                    # the parser does accept it
+        self.assertEqual(parsed(late=True), (False, True))                     # but not once the deadline cut it
 
     def test_connections_beyond_the_limit_are_closed_at_once(self):
         srv = self.server.Server((LOCAL, 0), self.server.Handler)
