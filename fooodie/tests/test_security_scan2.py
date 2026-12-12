@@ -36,7 +36,7 @@ class NetGuard(unittest.TestCase):
 
     def test_this_machines_own_addresses_are_internal(self):
         net._own.clear()
-        self.addCleanup(net._own.clear)
+        self.addCleanup(lambda: net._own.clear())   # the current set: a lookup replaces it
         with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14", "172.30.33.5"])):
             self.assertTrue(net._ip_internal("93.184.215.14"))
             self.assertTrue(net._ip_internal("::ffff:93.184.215.14"))
@@ -63,7 +63,8 @@ class NetGuard(unittest.TestCase):
             self.assertTrue(net._ip_internal("2a00:1450:4001::77"))     # this machine's global IPv6 address too
         net._own.clear()
         with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), \
-                mock.patch("socket.socket", side_effect=OSError("no network")):
+                mock.patch("socket.socket", side_effect=OSError("no network")), \
+                mock.patch.object(net, "IF_INET6", os.path.join(tempfile.gettempdir(), "no-such-if_inet6")):
             self.assertTrue(net._ip_internal("93.184.215.14"))          # nothing known about itself: refuse
         with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])):
             self.assertTrue(net._ip_internal("93.184.215.14"))          # asked again after the failure
@@ -72,7 +73,7 @@ class NetGuard(unittest.TestCase):
 
     def test_every_ipv6_address_of_the_interfaces_is_own(self):
         net._own.clear()
-        self.addCleanup(net._own.clear)
+        self.addCleanup(lambda: net._own.clear())   # the current set: a lookup replaces it
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
         listing = os.path.join(folder, "if_inet6")
@@ -87,6 +88,31 @@ class NetGuard(unittest.TestCase):
             self.assertTrue(net._ip_internal("2002:808:808::a"))        # own 6to4 address: checked before unwrapping
             self.assertFalse(net._ip_internal("2002:808:808::1"))       # someone else behind 8.8.8.8
             self.assertFalse(net._ip_internal("8.8.4.4"))
+
+    def test_own_addresses_are_looked_up_again_after_a_while(self):
+        net._own.clear()
+        self.addCleanup(lambda: net._own.clear())   # the current set: a lookup replaces it
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])), \
+                mock.patch.object(net, "IF_INET6", os.path.join(tempfile.gettempdir(), "no-such-if_inet6")):
+            self.assertFalse(net._ip_internal("93.184.215.20"))
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.20"])), \
+                mock.patch.object(net, "IF_INET6", os.path.join(tempfile.gettempdir(), "no-such-if_inet6")):
+            self.assertFalse(net._ip_internal("93.184.215.20"))         # still the earlier lookup
+            with mock.patch("time.monotonic", return_value=time.monotonic() + net.OWN_S):
+                self.assertTrue(net._ip_internal("93.184.215.20"))      # the address it got later counts now
+                self.assertTrue(net._ip_internal("93.184.215.14"))      # and the one found before still does
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), \
+                mock.patch("socket.socket", side_effect=OSError("no network")), \
+                mock.patch.object(net, "IF_INET6", os.path.join(tempfile.gettempdir(), "no-such-if_inet6")), \
+                mock.patch("time.monotonic", return_value=time.monotonic() + 3 * net.OWN_S):
+            self.assertTrue(net._ip_internal("93.184.215.20"))          # a failed lookup keeps the earlier result
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")) as asked, \
+                mock.patch("socket.socket", side_effect=OSError("no network")), \
+                mock.patch.object(net, "IF_INET6", os.path.join(tempfile.gettempdir(), "no-such-if_inet6")):
+            net._own_at = time.monotonic() - net.OWN_S
+            net._ip_internal("8.8.8.8")
+            net._ip_internal("8.8.4.4")
+        self.assertEqual(asked.call_count, 1)                           # a failed lookup waits its turn too
 
     def test_not_resolvable_counts_as_internal(self):
         with mock.patch("socket.getaddrinfo", side_effect=OSError("nx")):

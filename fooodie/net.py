@@ -35,15 +35,20 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")          # a NAT64 gateway forward
 _REFUSED = (ipaddress.ip_network("fec0::/10"),          # site-local: obsolete, but still routed inside some networks
             ipaddress.ip_network("::/96"))              # IPv4-compatible: a tunnel to the IPv4 address inside
 _own: set = set()
+_own_at = 0.0
+_own_lock = threading.Lock()       # two lookups at once: the second adds to the first, never stores over it
+OWN_S = 300                        # looked up again after this long: an address the machine got later counts too
 IF_INET6 = "/proc/net/if_inet6"
 
 
 def _own_addresses():
     """The addresses of this machine itself (a public one too, IPv4 and IPv6): a page must not reach the app through
     them. From the machine's name, every IPv6 address of its interfaces (Linux), and the address each family leaves by
-    (a UDP connect sends nothing). Kept once found; if nothing is found, it is asked again next time and every address
-    counts as internal meanwhile."""
-    if not _own:
+    (a UDP connect sends nothing). Looked up again every OWN_S seconds, and what is new is added (an address the
+    machine got later); nothing known is dropped. If nothing is found at all, it is asked again next time and every
+    address counts as internal meanwhile."""
+    global _own, _own_at
+    if not _own or time.monotonic() - _own_at >= OWN_S:
         found = set()
         try:
             found.update(socket.gethostbyname_ex(socket.gethostname())[2])
@@ -61,11 +66,18 @@ def _own_addresses():
                 found.update(":".join(x[0][i:i + 4] for i in range(0, 32, 4)) for x in (z.split() for z in f) if x)
         except OSError:
             pass
+        fresh = set()
         for a in found:
             try:
-                _own.add(str(ipaddress.ip_address(str(a).split("%")[0])))
+                fresh.add(str(ipaddress.ip_address(str(a).split("%")[0])))
             except ValueError:                          # a line of the interface list that is no address
                 pass
+        # added, never replaced: a lookup that finds only part (the name fails, the probe works) must not drop an
+        # address the machine still has. A new set: a check running meanwhile keeps a whole one. The time is set
+        # after every lookup, also one that found nothing, so the next one waits OWN_S (with nothing known at all,
+        # `not _own` still asks at once)
+        with _own_lock:
+            _own, _own_at = _own | fresh, time.monotonic()
     return _own
 
 
