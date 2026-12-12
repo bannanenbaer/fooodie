@@ -19,6 +19,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import traceback
@@ -394,8 +395,8 @@ def files_save(files):
         if not raw or len(raw) > MAX_FILE:
             raise plan.Error(_('File empty or too large (max. 20 MB).'))
         raws.append(raw)
-    folder = os.path.join(UPLOADS, "%d_%d" % (time.time(), threading.get_ident()))
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(UPLOADS, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="%d_" % time.time(), dir=UPLOADS)     # a folder of its own: cleanup takes only it
     paths = []
     try:
         for i, raw in enumerate(raws):

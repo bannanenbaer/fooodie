@@ -85,7 +85,11 @@ class Uploads(unittest.TestCase):
         with mock.patch("pathlib.Path.write_bytes", side_effect=[None, OSError("disk full")]), self.assertRaises(OSError):
             api.files_save([good, good])
         self.assertEqual(os.listdir(self.tmp), [])                             # a write that fails takes its folder along
-        self.assertEqual(len(api.files_save([good])), 1)
+        with mock.patch("time.time", return_value=1000.0):
+            [kept] = api.files_save([good])
+            with mock.patch("pathlib.Path.write_bytes", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                api.files_save([good])                                         # same second, same thread
+        self.assertTrue(os.path.isfile(kept))                                  # the earlier upload stays
 
 
 class Pictures(unittest.TestCase):
