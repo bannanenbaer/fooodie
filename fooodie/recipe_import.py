@@ -120,6 +120,8 @@ def _save(in_, name, **kw):
     import io
     target = write_folder()
     b = io.BytesIO()
+    in_ = in_.copy()
+    in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
     write_safely(os.path.join(target, name), b.getvalue())
     for d in (IMAGES, nas_images()):

@@ -6,6 +6,7 @@
 votes only for a person HA itself recorded, sentences valid for HA, automation built for all languages."""
 import datetime as dt
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -39,7 +40,16 @@ class Reason(unittest.TestCase):
         i18n.apply(None)
 
     def ask(self, **d):
-        return A.answer(d, lambda date: {"entries": 7})["answer"]
+        """The run that HA's trace shows carries what was said: the same intent and slots as the request."""
+        base = self.run.return_value
+        if isinstance(base, dict) and "intent" not in base:
+            self.run.return_value = dict(base, intent=d.get("intent", ""),
+                                         slots={k: d[k] for k in ("day", "dish", "ingredient") if k in d})
+        try:
+            return A.answer(d, lambda date: {"entries": 7})["answer"]
+        finally:
+            if self.run.return_value is not base and isinstance(base, dict) and "intent" not in base:
+                self.run.return_value = base
 
 
 class Days(Reason):
@@ -146,6 +156,73 @@ class Answer(Reason):
         self.assertTrue(a.startswith("New suggestion") or "anything else" in a, a)
 
 
+class Hardening(Reason):
+    """Security scan of 2026-12-12: F1, F3, F4/F16/F23/F30 and F33."""
+
+    def test_a_long_run_of_digits_in_a_step_is_read_at_once(self):
+        r = {"steps": ["1" * 20000, "Simmer for 10-15 min.", "Rest 5 Min."]}
+        start = time.monotonic()
+        self.assertEqual(A._step_sentence(r, 0), A._("Step %d of %d: %s") % (1, 3, r["steps"][0]))   # no timer offered
+        self.assertLess(time.monotonic() - start, 1)                       # was cubic: about 10^12 steps (F1)
+        self.assertEqual(A._MINUTES.search(r["steps"][1]).groups(), ("10", "15"))
+        self.assertEqual(A._MINUTES.search(r["steps"][2]).groups(), ("5", None))
+        self.assertIsNone(A._MINUTES.search("Bake 12345 min."))           # five digits are no minutes
+
+    def test_a_very_long_dish_is_cut_before_the_fuzzy_search(self):
+        start = time.monotonic()
+        self.assertIsNone(A.recipe_find("x" * 1_000_000))
+        self.assertLess(time.monotonic() - start, 1)                       # F3
+        self.assertEqual(A.recipe_find("Spinach lasagne" + " " * 300 + "x" * 5000)["id"], self.lasagne)
+
+    def test_a_long_dish_keeps_its_day(self):
+        title = "L" + "a" * 199                                            # a title as long as titles may be
+        rid = db.save_recipe({"title": title, "ingredients": ["1 egg"], "steps": ["Cook."]})
+        self.assertIn("planned", self.ask(intent="plan_days", dish=title + " the day after tomorrow", language="en"))
+        self.assertTrue(db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", day_in(2), rid))
+
+    def test_a_run_counts_only_for_what_was_said_in_it(self):
+        self.run.return_value = {"user_id": None, "intent": "meal", "slots": {"day": "today"}}
+        self.assertIn("Today there is", A.answer({"intent": "meal", "day": "today", "language": "en", "run": "c"},
+                                                 lambda date: {})["answer"])
+        for d in ({"intent": "swap", "day": "today"},                           # another intent on the same run
+                  {"intent": "meal", "day": "tomorrow"},                        # another day
+                  {"intent": "meal", "day": "today", "dish": "curry"}):         # a slot that was never said
+            with self.subTest(d):
+                self.assertEqual(A.who_speaks(dict(d, run="c")), ("no", None))
+        self.run.return_value = None                                            # started by hand: no run at all
+        self.assertEqual(A.who_speaks({"intent": "meal", "run": "c"}), ("no", None))
+
+    def test_a_read_only_speaker_drives_only_their_own_cooking_page(self):
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 0})
+        self.run.return_value = {"user_id": "g1"}
+        with mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}]), \
+                mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Guest", "FOOODIE_ONLY_LISTED_USERS": "true"}), \
+                mock.patch.object(A, "_cooking_event") as fired:
+            self.assertIn("Nothing is being cooked", self.ask(intent="end", device="phone", language="en"))
+        self.assertIn("ui:" + P, A._cook)                                        # Alex's page stays open (F33)
+        fired.assert_not_called()
+
+    def test_a_read_only_speaker_leaves_another_persons_session_on_the_same_speaker(self):
+        A._cook["phone"] = {"recipe_id": self.lasagne, "step": 1, "ts": time.time(), "who": P}
+        A.ui_cooking(P, {"action": "open", "recipe_id": self.lasagne, "step": 1})
+        self.run.return_value = {"user_id": "g1"}
+        guest = mock.patch("ha_users.user", return_value=[{"id": "g1", "name": "Guest"}])
+        rights = mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Guest", "FOOODIE_ONLY_LISTED_USERS": "true"})
+        with guest, rights, mock.patch.object(A, "_cooking_event") as fired:
+            for intent in ("next", "end"):
+                self.assertIn("Nothing is being cooked", self.ask(intent=intent, device="phone", language="en"))
+            fired.assert_not_called()
+            A.ui_cooking("Guest", {"action": "open", "recipe_id": self.lasagne, "step": 0})
+            self.ask(intent="end", device="phone", language="en")                 # the guest's own page ends
+        self.assertEqual(A._cook["phone"]["step"], 1)                             # Alex's voice session is untouched
+        self.assertNotIn("ui:Guest", A._cook)
+        n = len(db.recipe(self.lasagne)["steps"])
+        A._cook["ui:Guest"] = {"recipe_id": self.lasagne, "step": n - 1, "ts": time.time(), "who": "Guest", "ui": True}
+        with guest, rights, mock.patch.object(A, "_cooking_event"):
+            self.ask(intent="next", device="phone", language="en")                 # past the last step: own page closes
+        self.assertIn("phone", A._cook)
+
+
 class Sentences(unittest.TestCase):
     def test_bundled_sentences_valid(self):
         for c, d in S.SENTENCES.items():
@@ -205,7 +282,7 @@ class Endpoint(unittest.TestCase):
         with self.assertRaises(plan.Error):
             h._api("POST", "/assist", {}, {"intent": "week"})
         h.client_address = (server.HA_CORE, 1234)
-        with mock.patch("ha_users.run", return_value={"user_id": None}):
+        with mock.patch("ha_users.run", return_value={"user_id": None, "intent": "week", "slots": {}}):
             self.assertIn("answer", h._api("POST", "/assist", {}, {"intent": "week", "language": "en"}))
         i18n.apply(None)
 

@@ -620,14 +620,33 @@ class _Printers(TypedDict):
 _FOUND: _Printers = {"ts": 0.0, "printers": []}
 _FIND_LOCK = threading.Lock()
 FIND_AGAIN = 60
+FIND_WAIT = 30
 
 
 def _find_printers():
-    with _FIND_LOCK:
+    # never wait for ever on a search that hangs: then the last result (F27)
+    if not _FIND_LOCK.acquire(timeout=FIND_WAIT):
+        return list(_FOUND["printers"])
+    try:
         if time.time() - _FOUND["ts"] > FIND_AGAIN:
             _FOUND["printers"] = printer.find(ha.host_addresses())
             _FOUND["ts"] = time.time()
         return list(_FOUND["printers"])
+    finally:
+        _FIND_LOCK.release()
+
+
+_RENDER = threading.BoundedSemaphore(2)
+
+
+def _rendered(make):
+    """A recipe sheet as PDF or pages – at most two at a time; more at once are turned away, not queued (F36)."""
+    if not _RENDER.acquire(blocking=False):
+        raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+    try:
+        return make()
+    finally:
+        _RENDER.release()
 
 
 def _printer_for(d):
@@ -675,9 +694,9 @@ def _recipe_document(rid, servings):
 
     def pdf():
         if "pdf" not in made:
-            made["pdf"] = recipe_print.pdf(s, i18n.language())
+            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()))
         return made["pdf"]
-    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi))
+    return s, printer.Document(pdf, lambda dpi: _rendered(lambda: recipe_print.pages(s, dpi)))
 
 
 def _pdf_name(title):

@@ -2330,7 +2330,8 @@ class AppleFooodieCard extends HTMLElement {
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
-        const m = steps[i].match(/(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
+        // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
+        const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
         if (m) {
           const min = Number(m[2] || m[1]) * (/^st/i.test(m[3]) ? 60 : 1);
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
