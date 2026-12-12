@@ -148,10 +148,16 @@ PROMPT = (
 
 
 def _site(source):
+    """Which web site a recipe comes from. An address without its scheme (“evil.example/recipe”) is the same site
+    as with it; any other text (“Grandma's cookbook”) is a group of its own; no source: the own recipes."""
+    text = str(source or "").strip()
+    if not text:
+        return ""
     try:
-        return (urllib.parse.urlsplit(source or "").hostname or "").removeprefix("www.")
-    except ValueError:                    # not a valid address: a group of its own
-        return "?" + str(source)
+        host = urllib.parse.urlsplit(text if "://" in text else "//" + text).hostname or ""
+    except ValueError:                    # not a valid address
+        host = ""
+    return host.removeprefix("www.") or "?" + text
 
 
 def batches(rids, size):

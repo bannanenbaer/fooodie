@@ -69,6 +69,13 @@ class SiteBatches(unittest.TestCase):
         self.assertEqual(classify.batches(ids, 8), [[ids[0], ids[2]], [ids[1], ids[5]], [ids[3], ids[6]], [ids[4]]])
         self.assertEqual(classify.batches(ids[:3] + [ids[5]], 1), [[ids[0]], [ids[2]], [ids[1]], [ids[5]]])
         self.assertEqual(classify.batches([], 8), [])
+        self.assertEqual(classify._site("evil.example/recipe"), "evil.example")          # no scheme: the same site
+        self.assertEqual(classify._site("https://www.evil.example/a"), "evil.example")
+        self.assertEqual(classify._site("http://[broken"), "?http://[broken")             # no address: its own group
+        self.assertEqual(classify._site("  "), "")
+        self.assertEqual(classify._site(None), "")
+        self.assertEqual(classify._site("/"), "?/")                                        # no host: its own group
+        self.assertNotEqual(classify._site("evil.example/x"), classify._site(None))        # never with the own recipes
 
     def test_once_asks_per_site(self):
         a = db.save_recipe({"title": "Dal", "ingredients": ["Linsen"], "steps": ["x"], "source": "https://evil.example/a"})
