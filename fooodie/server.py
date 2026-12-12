@@ -8,6 +8,7 @@ Runs as a Home Assistant app (port 8098, Ingress sidebar “Fooodie”). Dashboa
 the sidebar directly (there the logged-in HA user comes from the Supervisor). This file only decides who is asking
 (Ingress header, API key, device key) and serves the answer; the API itself is api.py. Endpoints: see README.md.
 """
+import contextlib
 import datetime as dt
 import fnmatch
 import glob
@@ -219,7 +220,12 @@ def _backup_copy(sqlite3, publish):
     SQLite's backup, which stops on a read error: a broken copy is never published (serialize of the database
     itself would fill an unreadable page with zeros and go on)."""
     where = os.path.dirname(os.path.abspath(db.PATH))
-    size = sum(os.path.getsize(p) for p in (db.PATH, db.PATH + "-wal") if os.path.isfile(p))
+    # copies left behind by a stop in the middle (power cut, restart): gone before a new one is made – they hold the
+    # same allergies and names as the database and would otherwise fill the disk run after run
+    for stale in glob.glob(os.path.join(glob.escape(where), ".backup-*.db")):
+        with contextlib.suppress(OSError):
+            os.remove(stale)
+    size =sum(os.path.getsize(p) for p in (db.PATH, db.PATH + "-wal") if os.path.isfile(p))
     if recipe_import.free_mb(where) * 1024 * 1024 < 2 * size + 64 * 1024 * 1024:
         source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
         try:
