@@ -904,7 +904,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
             moved = Moves()                        # the page's redirects: {address: checked next address} (_awake)
             ctx.route("**/*", lambda route: _awake(route, until, moved))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
-            ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
+            # SharedWorker: its requests are not routed through _awake (F9)
+            ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;"
+                                " delete window.SharedWorker;")
             if net.internal(url):
                 raise RuntimeError(_('Addresses in the local network are not imported.'))
             p = ctx.new_page()

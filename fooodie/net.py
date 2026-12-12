@@ -31,10 +31,33 @@ class Internal(ValueError):
     """Target is in the local network, is not http(s) or cannot be resolved."""
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")          # a NAT64 gateway forwards to the IPv4 address in the last 32 bits
+_REFUSED = (ipaddress.ip_network("fec0::/10"),          # site-local: obsolete, but still routed inside some networks
+            ipaddress.ip_network("::/96"))              # IPv4-compatible: a tunnel to the IPv4 address inside
+_own: set = set()
+
+
+def _own_addresses():
+    """The addresses of this machine itself (a public one too): a page must not reach the app through them.
+    Kept once found; a failed lookup is asked again next time (0.0.0.0 and :: count as internal anyway)."""
+    if not _own:
+        try:
+            _own.update(socket.gethostbyname_ex(socket.gethostname())[2])
+        except (OSError, UnicodeError):
+            return set()
+    return _own
+
+
 def _ip_internal(a):
     ip = ipaddress.ip_address(str(a).split("%")[0])
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    if ip.version == 6:
+        if any(ip in n for n in _REFUSED):
+            return True
+        inner = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in _NAT64 else None)
+        if inner is not None:                           # the IPv4 address the packet really goes to (F20)
+            ip = inner
+    if str(ip) in _own_addresses():
+        return True
     # only addresses reachable worldwide: no private network, loopback, link-local, CGNAT/Tailscale (100.64/10), reserved …
     return not ip.is_global or ip.is_multicast
 

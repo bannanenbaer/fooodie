@@ -98,8 +98,8 @@ class FakeBrowser:
     def route_web_socket(self, pattern, handler):
         pass
 
-    def add_init_script(self, _s):
-        pass
+    def add_init_script(self, s):
+        self.init = s
 
     def new_page(self):
         return self.page
@@ -160,6 +160,7 @@ class DirectBrowser(Base):
         self.assertEqual(len(r["step_images"]), 2)
         self.assertTrue(r["image"])
         self.assertEqual(len(browser.routes), 1)
+        self.assertIn("delete window.SharedWorker", browser.init)          # its requests are not routed (F9)
 
     def test_still_only_page_and_net_retry(self):
         r, _b, _c = self.load(FakePage(goto_errors=[PlaywrightError("net::ERR_NETWORK_CHANGED")]), still=True,

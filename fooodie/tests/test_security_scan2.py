@@ -22,6 +22,28 @@ class NetGuard(unittest.TestCase):
             with self.subTest(u):
                 self.assertTrue(net.internal(u), u)
 
+    def test_tunnels_into_the_home_network_are_internal(self):
+        for a in ("64:ff9b::a00:1", "64:ff9b::c0a8:101", "2002:c0a8:101::1", "fec0::1", "::a00:1", "::8.8.8.8"):
+            with self.subTest(a):
+                self.assertTrue(net._ip_internal(a), a)              # F20: NAT64, 6to4, site-local, IPv4-compatible
+        for a in ("64:ff9b::808:808", "2002:808:808::1", "8.8.8.8", "2a00:1450:4001::1"):
+            with self.subTest(a):
+                self.assertFalse(net._ip_internal(a), a)             # the public address inside stays public
+
+    def test_this_machines_own_addresses_are_internal(self):
+        net._own.clear()
+        self.addCleanup(net._own.clear)
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14", "172.30.33.5"])):
+            self.assertTrue(net._ip_internal("93.184.215.14"))
+            self.assertTrue(net._ip_internal("::ffff:93.184.215.14"))
+        self.assertFalse(net._ip_internal("8.8.4.4"))
+        net._own.clear()
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")):
+            self.assertFalse(net._ip_internal("8.8.4.4"))             # unknown own name: the other rules still hold
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])):
+            self.assertTrue(net._ip_internal("93.184.215.14"))          # asked again after the failure
+        self.assertTrue(net._ip_internal("::"))                        # unspecified: internal without the lookup
+
     def test_not_resolvable_counts_as_internal(self):
         with mock.patch("socket.getaddrinfo", side_effect=OSError("nx")):
             net._cache.clear()
