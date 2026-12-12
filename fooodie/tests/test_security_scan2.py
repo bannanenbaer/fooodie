@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Security scan 2: network guard (redirects, rebinding, CGNAT), identity when changing, limits for amounts, dates, lists."""
+import socket
 import time
 import unittest
 from unittest import mock
@@ -38,10 +39,32 @@ class NetGuard(unittest.TestCase):
             self.assertTrue(net._ip_internal("::ffff:93.184.215.14"))
         self.assertFalse(net._ip_internal("8.8.4.4"))
         net._own.clear()
-        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")):
-            self.assertFalse(net._ip_internal("8.8.4.4"))             # unknown own name: the other rules still hold
+
+        class Probe:
+            def __init__(self, family, kind):
+                self.family = family
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def connect(self, to):
+                pass
+
+            def getsockname(self):
+                return ("2a00:1450:4001::77%3", 0, 0, 0) if self.family == socket.AF_INET6 else ("172.30.33.5", 0)
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), mock.patch("socket.socket", Probe):
+            self.assertFalse(net._ip_internal("8.8.4.4"))             # unknown own name: the outgoing address counts
+            self.assertTrue(net._ip_internal("2a00:1450:4001::77"))     # this machine's global IPv6 address too
+        net._own.clear()
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), \
+                mock.patch("socket.socket", side_effect=OSError("no network")):
+            self.assertTrue(net._ip_internal("93.184.215.14"))          # nothing known about itself: refuse
         with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])):
             self.assertTrue(net._ip_internal("93.184.215.14"))          # asked again after the failure
+            self.assertFalse(net._ip_internal("8.8.4.4"))
         self.assertTrue(net._ip_internal("::"))                        # unspecified: internal without the lookup
 
     def test_not_resolvable_counts_as_internal(self):

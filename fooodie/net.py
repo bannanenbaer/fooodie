@@ -38,13 +38,23 @@ _own: set = set()
 
 
 def _own_addresses():
-    """The addresses of this machine itself (a public one too): a page must not reach the app through them.
-    Kept once found; a failed lookup is asked again next time (0.0.0.0 and :: count as internal anyway)."""
+    """The addresses of this machine itself (a public one too, IPv4 and IPv6): a page must not reach the app through
+    them. From the machine's name, and the address each family leaves by (a UDP connect sends nothing). Kept once
+    found; if nothing is found, it is asked again next time and every address counts as internal meanwhile."""
     if not _own:
+        found = set()
         try:
-            _own.update(socket.gethostbyname_ex(socket.gethostname())[2])
+            found.update(socket.gethostbyname_ex(socket.gethostname())[2])
         except (OSError, UnicodeError):
-            return set()
+            pass
+        for family, probe in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):   # documentation addresses
+            try:
+                with socket.socket(family, socket.SOCK_DGRAM) as s:
+                    s.connect((probe, 9))
+                    found.add(s.getsockname()[0])
+            except OSError:
+                pass
+        _own.update(str(ipaddress.ip_address(str(a).split("%")[0])) for a in found)
     return _own
 
 
@@ -56,8 +66,9 @@ def _ip_internal(a):
         inner = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in _NAT64 else None)
         if inner is not None:                           # the IPv4 address the packet really goes to (F20)
             ip = inner
-    if str(ip) in _own_addresses():
-        return True
+    own = _own_addresses()
+    if not own or str(ip) in own:
+        return True                                     # unknown own addresses: refuse rather than reach the app itself
     # only addresses reachable worldwide: no private network, loopback, link-local, CGNAT/Tailscale (100.64/10), reserved …
     return not ip.is_global or ip.is_multicast
 
