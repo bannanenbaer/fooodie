@@ -324,12 +324,16 @@ def cook(device, dish, day, code, person=None):
     return _("Let's cook %s. Say “next step”, “step back” or “repeat the step”.") % _speakable(r["title"]) + " " + _step_sentence(r, 0)
 
 
-def step(device, how, person=None):
+def step(device, how, person=None, only_own=False):
+    """only_own: a speaker who may only view drives nothing another person started – not their page, not their
+    voice session on the same speaker (F33)."""
     with _lock:
         now = time.time()
         voice = _cook.get(device)
         if voice and now - voice["ts"] > COOK_APPLIES:
             _cook.pop(device, None)
+            voice = None
+        if voice and only_own and voice.get("who") != person:
             voice = None
         ui = _cook.get(_ui_key(person)) if person else None
         if person is None:
@@ -343,7 +347,8 @@ def step(device, how, person=None):
         r = _as_shown(db.recipe(k["recipe_id"]))
         n = len(r.get("steps") or [])
         if how == "end":
-            _cook.pop(device, None)
+            if voice is not None:              # another person's session on this speaker stays (only_own)
+                _cook.pop(device, None)
             if k.get("ui"):
                 _cook.pop(_ui_key(k.get("who")), None)
             for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
@@ -353,7 +358,8 @@ def step(device, how, person=None):
         else:
             new = k["step"] + {"next": 1, "back": -1}.get(how, 0)
             if new >= n:
-                _cook.pop(device, None)
+                if voice is not None:
+                    _cook.pop(device, None)
                 if k.get("ui"):
                     _cook.pop(_ui_key(k.get("who")), None)
                 for key, _voice in _voice_sessions(r["id"], k.get("who") or person):
@@ -535,7 +541,7 @@ def answer(d, fill, speaker=None):
         elif a == "cook":
             s = cook(device, dish, day, code, own)
         elif a in ("next", "back", "retry", "end"):
-            s = step(device, a, own)
+            s = step(device, a, own, only_own=kind == "read")
         elif a == "shopping":
             s = shopping(day, code, fill)
         elif a == "pantry":
