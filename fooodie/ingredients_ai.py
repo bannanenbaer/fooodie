@@ -51,8 +51,9 @@ def _unknown(line):
 
 MAX_REQUESTS = 12        # one AI request per recipe (F40): at most this many per round
 _COUNT = (None, "Stück")
-# units the catalogue normalises to, in ml or g: a rewrite into another unit must keep the quantity (cups: 200–250 ml)
-_VOLUME = {"ml": 1, "TL": 5, "EL": 15, "Tasse": 240, "Cup": 240}
+# units the catalogue normalises to, in ml or g: a rewrite into another unit must keep the quantity – by the factors
+# the shopping list adds up with (a Tasse is 150 ml there, a Cup 240 ml: a rewrite between them changes the purchase)
+_VOLUME = {"ml": 1, **ingredients.UNIT_ML}
 _MASS = {"g": 1}
 
 
@@ -72,7 +73,7 @@ def _keeps_amount(raw, new):
         return False
     u, v = old.get("unit"), now.get("unit")
     if u in _COUNT or v in _COUNT:        # a count stays a count of the same number (“2 zxq” never becomes “9 kg”)
-        return u in _COUNT and v in _COUNT and abs(a - b) <= 0.02 * max(a, b)
+        return u in _COUNT and v in _COUNT and abs(a - b) <= 1e-9 * max(a, b)   # the same number, not “1.01”
     if u == v:
         return abs(a - b) <= 0.02 * max(a, b)
     for table, slack in ((_VOLUME, 1.3), (_MASS, 1.02)):

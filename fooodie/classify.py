@@ -147,12 +147,18 @@ PROMPT = (
 )
 
 
+# an address written without its scheme: a host name with a dot, maybe a port, then a path or nothing
+_BARE_ADDRESS = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:[/?#]|$)")
+
+
 def _site(source):
     """Which web site a recipe comes from. An address without its scheme (“evil.example/recipe”) is the same site
     as with it; any other text (“Grandma's cookbook”) is a group of its own; no source: the own recipes."""
     text = str(source or "").strip()
     if not text:
         return ""
+    if "://" not in text and not _BARE_ADDRESS.match(text):
+        return "?" + text                 # “Grandma: first” is no address (urlsplit would make “grandma” of it)
     try:
         host = urllib.parse.urlsplit(text if "://" in text else "//" + text).hostname or ""
     except ValueError:                    # not a valid address

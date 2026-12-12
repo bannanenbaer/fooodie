@@ -76,6 +76,9 @@ class SiteBatches(unittest.TestCase):
         self.assertEqual(classify._site(None), "")
         self.assertEqual(classify._site("/"), "?/")                                        # no host: its own group
         self.assertNotEqual(classify._site("evil.example/x"), classify._site(None))        # never with the own recipes
+        self.assertEqual(classify._site("Grandma: first"), "?Grandma: first")             # a label, no address
+        self.assertNotEqual(classify._site("Grandma: first"), classify._site("Grandma: second"))
+        self.assertEqual(classify._site("evil.example:8080/x"), "evil.example")
 
     def test_once_asks_per_site(self):
         a = db.save_recipe({"title": "Dal", "ingredients": ["Linsen"], "steps": ["x"], "source": "https://evil.example/a"})
@@ -172,7 +175,7 @@ class IngredientLines(unittest.TestCase):
                 self.assertEqual(ingredients_ai._cache[(raw, "en|r1")], raw)
 
     def test_translations_and_conversions_stay(self):
-        cases = {"2 cebollas": "2 onions", "1 taza de harina": "240 ml flour", "una pizca de sal": "1 pinch salt",
+        cases = {"2 cebollas": "2 onions", "1 taza de harina": "150 ml flour", "una pizca de sal": "1 pinch salt",
                  "3 gousses d'ail": "3 cloves garlic", "2 oignons": "2 pieces onion"}
         self._prepare({"r1": list(cases)}, cases)
         for raw, new in cases.items():
@@ -197,6 +200,11 @@ class IngredientLines(unittest.TestCase):
         self.assertFalse(k("2 zxq", "9 kg onions"))                      # an unknown count stays a count
         self.assertFalse(k("2 Dosen Tomaten", "2 Bund tomatoes"))        # units the code cannot compare
         self.assertFalse(k("2 cebollas", "2 g onions"))
+        self.assertFalse(k("1 cebolla", "1.01 onions"))                 # a count stays exactly the same number
+        self.assertFalse(k("50 zxq", "51 zxq"))
+        self.assertTrue(k("2 zxq", "2 zxq onions"))
+        self.assertFalse(k("1 Tasse Mehl", "1 cup flour"))               # 150 ml vs 240 ml in the shopping list
+        self.assertTrue(k("1 Tasse Milch", "150 ml milk"))               # the factor the shopping list adds up with
 
 
 if __name__ == "__main__":
