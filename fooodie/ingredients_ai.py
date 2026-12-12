@@ -7,7 +7,6 @@ language the app calculates in (German for German, otherwise English), e.g. “2
 “1 cucharada de aceite” -> “1 tbsp oil”. Remembered in the database, so each line costs one AI call at most.
 """
 import json
-import re
 import time
 
 import ai
@@ -18,7 +17,7 @@ from i18n import _
 MAX_PRO_ROUND = 80
 KEEP_DAYS = 30            # a rewritten line is asked again after 30 days (F24: nothing stays wrong for ever)
 _cache: dict[tuple[str, str], str] = {}
-_SUSPICIOUS = re.compile(r'[{}"\[\]<>`]|:\s*\S|ignore|instruction|anweisung|prompt', re.I)
+_SUSPICIOUS = ai.SUSPICIOUS
 
 
 def _plain(line):
@@ -50,18 +49,65 @@ def _unknown(line):
         parts and all(not x.get("known") for x in parts) and len(str(line)) > 2)
 
 
+MAX_REQUESTS = 12        # one AI request per recipe (F40): at most this many per round
+_COUNT = (None, "Stück")
+
+
+def _keeps_amount(raw, new):
+    """F40: a rewrite may translate and convert units, but not change how much of a counted thing is bought.
+    Same unit (or a plain count): the same amount. A counted thing stays counted (“2 cebollas” never becomes “2 g”).
+    No amount at all: at most one (“una pizca” -> “1 pinch”)."""
+    old = next((x for x in ingredients.split(raw) if x.get("amount") is not None or x.get("known")), None)
+    now = next((x for x in ingredients.split(new) if x.get("amount") is not None or x.get("known")), None)
+    if not now:
+        return True                       # the catalogue understands nothing of the rewrite: no amount to compare
+    old = old or {}
+    a, b = old.get("amount"), now.get("amount")
+    if a is None:
+        return b is None or b <= 1
+    if b is None:
+        return False
+    counted = old.get("known") and old.get("unit") in _COUNT
+    if counted and now.get("unit") not in _COUNT:
+        return False
+    same = old.get("unit") == now.get("unit") or (old.get("unit") in _COUNT and now.get("unit") in _COUNT)
+    if same or counted:
+        return abs(a - b) <= 0.02 * max(a, b)
+    return True                           # a real unit conversion (cup -> ml …)
+
+
+def _key(target, scope):
+    """Where a rewrite is remembered: per recipe (F40), so a rewrite learned with one recipe's lines in the prompt is
+    never used for another recipe that has the same line. Lines people type themselves share the plain language key."""
+    return "%s|%s" % (target, scope) if scope else target
+
+
 def prepare(lines):
-    """Let the AI rewrite unknown lines once (collected in one request)."""
+    """Let the AI rewrite unknown lines once. lines: a list (one group) or {scope: list} – one AI request per scope,
+    i.e. per recipe (F40: lines of different recipes never share a prompt, nor a remembered answer)."""
     target = _target()
-    lines = [str(z).strip()[:200] for z in lines if str(z).strip() and not ingredients.is_heading(z)]
     since = time.time() - KEEP_DAYS * 86400
-    remembered = {r["raw"]: r["new"] for r in db.rows("SELECT raw, new FROM ingredient_line_cache WHERE language=? AND ts >= ?", target, since)}
-    for k in [k for k in _cache if k[1] == target and k[0] not in remembered]:
+    rows = db.rows("SELECT raw, language, new FROM ingredient_line_cache WHERE (language=? OR language LIKE ?) AND ts >= ?",
+                   target, target + "|%", since)
+    remembered = {(r["raw"], r["language"]): r["new"] for r in rows}
+    for k in [k for k in _cache if (k[1] == target or k[1].startswith(target + "|")) and k not in remembered]:
         del _cache[k]                     # expired
-    _cache.update({(k, target): v for k, v in remembered.items()})
-    pending = sorted({str(z)[:200] for z in list(lines)[:2000] if z not in remembered and _plain(z) and _unknown(z)})[:MAX_PRO_ROUND]
-    if not pending:
-        return 0
+    _cache.update(remembered)
+    groups = lines.items() if isinstance(lines, dict) else [("", lines)]
+    batches: list[tuple[str, list[str]]] = []
+    asked = 0
+    for scope, group in groups:
+        key = _key(target, scope)
+        group = [str(z).strip()[:200] for z in list(group or [])[:2000] if str(z).strip() and not ingredients.is_heading(z)]
+        mine = sorted({z for z in group if (z, key) not in remembered and _plain(z) and _unknown(z)})[:MAX_PRO_ROUND - asked]
+        if mine and len(batches) < MAX_REQUESTS:
+            batches.append((key, mine))
+            asked += len(mine)
+    return sum(_ask(target, key, pending) for key, pending in batches)
+
+
+def _ask(target, key, pending):
+    """One AI request for the lines of one recipe -> number of lines remembered (under key, see _key)."""
     import ingredients_world
     language = {"de": "German", "en": "English", **ingredients_world.NAMES}.get(target, "English")
     units = {"de": "g, kg, ml, l, EL, TL, Stück, Dose, Packung, Bund, Zehe, Prise",
@@ -86,12 +132,11 @@ def prepare(lines):
         if not isinstance(answer, dict):
             break
         new = answer.get(str(i + 1))
-        if not (isinstance(new, str) and 0 < len(new.strip()) <= 200 and _plain(new.strip())):
-            new = raw                      # the AI does not know it either: leave it, do not ask again
-        if True:
-            db.run("INSERT OR REPLACE INTO ingredient_line_cache (raw, language, new, ts) VALUES (?,?,?,?)", raw, target, new.strip(), time.time())
-            _cache[(raw, target)] = new.strip()
-            n += 1
+        if not (isinstance(new, str) and 0 < len(new.strip()) <= 200 and _plain(new.strip()) and _keeps_amount(raw, new.strip())):
+            new = raw                      # the AI does not know it either (or changed the amount): leave it, do not ask again
+        db.run("INSERT OR REPLACE INTO ingredient_line_cache (raw, language, new, ts) VALUES (?,?,?,?)", raw, key, new.strip(), time.time())
+        _cache[(raw, key)] = new.strip()
+        n += 1
     print(_("Ingredient lines via AI (%s): %d of %d") % (source, n, len(pending)), flush=True)
     count = db.one("SELECT COUNT(*) n FROM ingredient_line_cache")["n"]
     if count > 20000:                 # keep only the newest
@@ -101,9 +146,9 @@ def prepare(lines):
     return n
 
 
-def split(line):
-    """Like ingredients.split, but with the line rewritten by the AI (if there is one)."""
-    new = _cache.get((str(line).strip()[:200], _target()))
+def split(line, scope=""):
+    """Like ingredients.split, but with the line rewritten by the AI for this recipe (scope, see prepare), if there is one."""
+    new = _cache.get((str(line).strip()[:200], _key(_target(), scope)))
     if not new:
         return ingredients.split(line)
     res = ingredients.split(new)

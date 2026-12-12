@@ -6,6 +6,7 @@
 import json
 import os
 import pathlib
+import re
 import threading
 import time
 import urllib.request
@@ -122,6 +123,17 @@ def claude_json(prompt, images=None):
 # Free access: ask sparingly – gap between requests, daily limit, an hour's pause after “too many requests”.
 def _ha_ai():
     return _env("AI_HA_ENTITY")
+SUSPICIOUS = re.compile(r'[{}"\[\]<>`]|:\s*\S|ignore|instruction|anweisung|prompt', re.I)
+
+
+def page_text(text, size):
+    """Text of an imported web page for a prompt that covers several recipes (F24, F32): only if it looks like a title
+    or an ingredient. Text with JSON, quotes or words that address the AI is left out, so one recipe cannot steer the
+    answer for the others."""
+    text = str(text or "")[:size]
+    return "" if SUSPICIOUS.search(text) else text
+
+
 GEMINI_GAP = 8            # seconds between two requests
 GEMINI_PRO_DAY = 120          # at most this many requests per day (from this app)
 
