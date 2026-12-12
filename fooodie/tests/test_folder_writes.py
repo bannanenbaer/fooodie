@@ -1,0 +1,242 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Writes on the share happen relative to a folder opened once (Linux: dir_fd), so a folder name swapped for a link
+meanwhile cannot redirect them. Windows has no dir_fd: a small stand-in records what the code asks of the system."""
+import datetime as dt
+import errno
+import os
+import shutil
+import sqlite3
+import stat
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import db as db
+import recipe_import
+import server
+
+O_DIRECTORY, O_NOFOLLOW = 0x1000000, 0x2000000
+
+
+class FolderSystem:
+    """os.open/replace/remove/close/listdir with dir_fd, on top of plain paths. links: paths that count as links."""
+    def __init__(self):
+        self.folders, self.links, self.calls, self.next = {}, set(), [], 10_000
+        self.real = {n: getattr(os, n) for n in ("open", "replace", "remove", "close", "listdir", "stat")}
+
+    def _at(self, name, dir_fd):
+        return os.path.join(self.folders[dir_fd], name) if dir_fd is not None else name
+
+    def open(self, name, flags, mode=0o777, *, dir_fd=None):
+        self.calls.append(("open", name, dir_fd))
+        p = self._at(name, dir_fd)
+        if flags & O_NOFOLLOW and p in self.links:
+            raise OSError(errno.ELOOP, "a link")
+        if flags & O_DIRECTORY:
+            if not os.path.isdir(p):
+                raise NotADirectoryError(p)
+            self.next += 1
+            self.folders[self.next] = p
+            return self.next
+        return self.real["open"](p, flags & ~(O_DIRECTORY | O_NOFOLLOW), mode)
+
+    def replace(self, a, b, *, src_dir_fd=None, dst_dir_fd=None):
+        self.calls.append(("replace", a, b, src_dir_fd, dst_dir_fd))
+        self.real["replace"](self._at(a, src_dir_fd), self._at(b, dst_dir_fd))
+
+    def remove(self, p, *, dir_fd=None):
+        self.calls.append(("remove", p, dir_fd))
+        self.real["remove"](self._at(p, dir_fd))
+
+    def close(self, fd):
+        if self.folders.pop(fd, None) is None:
+            self.real["close"](fd)
+
+    def stat(self, p, *, dir_fd=None, follow_symlinks=True):
+        path = self._at(p, dir_fd)
+        if not follow_symlinks and path in self.links:
+            return os.stat_result((stat.S_IFLNK | 0o777,) + (0,) * 9)
+        return self.real["stat"](path, follow_symlinks=follow_symlinks)
+
+    def listdir(self, p):
+        return self.real["listdir"](self.folders[p] if isinstance(p, int) else p)
+
+    def patches(self):
+        return [mock.patch.object(recipe_import, "DIR_FD", True), mock.patch("os.O_DIRECTORY", O_DIRECTORY, create=True),
+                mock.patch("os.O_NOFOLLOW", O_NOFOLLOW, create=True)] + \
+               [mock.patch("os." + n, getattr(self, n)) for n in ("open", "replace", "remove", "close", "listdir", "stat")]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.fs = FolderSystem()
+        for p in self.fs.patches():
+            p.start()
+            self.addCleanup(p.stop)
+
+
+class Platform(unittest.TestCase):
+    def test_linux_writes_relative_to_the_folder(self):
+        """Not mocked: on Linux (the app, CI) the folder way is chosen; elsewhere the path way."""
+        self.assertEqual(recipe_import.DIR_FD, sys.platform.startswith("linux"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.geteuid() != 0, "Linux, not root (root ignores 0300)")
+    def test_a_folder_one_may_write_into_but_not_list(self):
+        """Not mocked: a picture folder with mode 0300 (write and enter, no read) keeps working (O_PATH)."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        folder = os.path.join(tmp, "pictures")
+        os.mkdir(folder, 0o300)
+        self.addCleanup(os.chmod, folder, 0o700)
+        recipe_import.write_safely(os.path.join(folder, "1.jpg"), b"x")
+        os.chmod(folder, 0o700)
+        self.assertEqual(os.listdir(folder), ["1.jpg"])
+
+
+class WriteSafely(Base):
+    def test_written_relative_to_the_folder_opened_once(self):
+        target = os.path.join(self.tmp, "a.jpg")
+        recipe_import.write_safely(target, b"data")
+        with open(target, "rb") as f:
+            self.assertEqual(f.read(), b"data")
+        opened = [c for c in self.fs.calls if c[0] == "open"]
+        self.assertEqual(opened[0], ("open", self.tmp, None))                   # the folder, once
+        self.assertTrue(all(c[2] is not None for c in opened[1:]))               # the file: inside it
+        [rep] = [c for c in self.fs.calls if c[0] == "replace"]
+        self.assertEqual((rep[2], rep[3] is not None, rep[3] == rep[4]), ("a.jpg", True, True))
+        self.assertEqual(self.fs.folders, {})                                    # the folder is closed again
+
+    def test_a_failed_rename_removes_the_temporary_file_in_the_folder(self):
+        target = os.path.join(self.tmp, "b.jpg")
+        with mock.patch.object(self.fs, "real", dict(self.fs.real, replace=mock.Mock(side_effect=OSError("disk")))):
+            self.assertRaisesRegex(OSError, "disk", recipe_import.write_safely, target, b"data")
+        self.assertEqual(os.listdir(self.tmp), [])
+        self.assertTrue(any(c[0] == "remove" and c[2] is not None for c in self.fs.calls))
+        with mock.patch.object(self.fs, "real", dict(self.fs.real, replace=mock.Mock(side_effect=OSError("disk")),
+                                                     remove=mock.Mock(side_effect=OSError("gone")))):
+            self.assertRaisesRegex(OSError, "disk", recipe_import.write_safely, target, b"data")
+        self.assertEqual(self.fs.folders, {})
+
+    def test_a_child_folder_that_is_a_link_is_not_opened(self):
+        os.makedirs(os.path.join(self.tmp, "backup"))
+        self.fs.links.add(os.path.join(self.tmp, "backup"))
+        self.assertRaises(OSError, recipe_import.open_folder, self.tmp, "backup")
+        self.assertEqual(self.fs.folders, {})                                    # the parent is closed again
+        fd = recipe_import.open_folder(self.tmp, readable=True)                 # the folder itself, to list it
+        self.assertEqual(self.fs.folders, {fd: os.path.join(self.tmp, ".")})
+        os.close(fd)
+
+
+class Backup(Base):
+    def setUp(self):
+        super().setUp()
+        self.nas = os.path.join(self.tmp, "nas")
+        self.backup = os.path.join(self.nas, "backup")
+        os.makedirs(self.backup)
+        dbfile = os.path.join(self.tmp, "f.db")
+        db.reconnect(dbfile)
+        self.addCleanup(db.reconnect, ":memory:")
+        self.today = "fooodie-%s.db" % dt.date.today().isoformat()
+        room = mock.patch.object(recipe_import, "free_mb", return_value=10 ** 9)   # the local-file way, whatever the disk
+        room.start()
+        self.addCleanup(room.stop)
+
+    def test_backup_inside_the_opened_folder_and_only_the_last_seven(self):
+        for i in range(8):
+            with open(os.path.join(self.backup, "fooodie-2020-01-0%d.db" % (i + 1)), "wb"):
+                pass
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        names = sorted(os.listdir(self.backup))
+        self.assertEqual(len(names), 7)
+        self.assertEqual(names[-1], self.today)
+        with open(os.path.join(self.backup, self.today), "rb") as f:
+            self.assertTrue(f.read().startswith(b"SQLite format 3"))
+        pruned = [c for c in self.fs.calls if c[0] == "remove" and os.path.basename(c[1]).startswith("fooodie-")]
+        self.assertTrue(pruned and all(c[2] is not None and c[1] == os.path.basename(c[1]) for c in pruned))  # in the folder
+        self.assertEqual(self.fs.folders, {})
+        with mock.patch.object(recipe_import, "write_safely") as wrote:
+            server._backup(self.nas, self.backup, sqlite3)
+        wrote.assert_not_called()                                               # today's copy exists: not twice
+
+    def test_a_link_at_todays_name_does_not_count_as_todays_backup(self):
+        today = os.path.join(self.backup, self.today)
+        with open(today, "wb"):
+            pass
+        self.fs.links.add(today)                                                # e.g. a dangling link planted on the share
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        with open(today, "rb") as f:
+            self.assertTrue(f.read().startswith(b"SQLite format 3"))         # replaced by a real backup
+        self.assertEqual(len(os.listdir(self.backup)), 1)
+
+    def test_the_copy_goes_through_a_local_file_that_is_always_removed(self):
+        class Source:
+            def backup(self, copy):
+                raise sqlite3.OperationalError("disk I/O error")
+
+            def close(self):
+                pass
+        broken = mock.Mock(connect=lambda p: Source() if p == db.PATH else sqlite3.connect(p))
+        with self.assertRaises(sqlite3.OperationalError):
+            server._backup(self.nas, self.backup, broken)
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
+        self.assertEqual(os.listdir(self.backup), [])
+        def connect(p):
+            self.assertNotEqual(p, ":memory:")                                  # no copy in memory
+            return sqlite3.connect(p)
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, mock.Mock(connect=connect))
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
+        self.assertEqual(os.listdir(self.backup), [self.today])
+
+    def test_short_of_local_space_a_read_error_publishes_nothing(self):
+        class Source:
+            def backup(self, copy):
+                raise sqlite3.DatabaseError("disk I/O error")
+
+            def serialize(self):
+                raise AssertionError("serialize would fill an unreadable page with zeros")
+
+            def close(self):
+                pass
+        broken = mock.Mock(connect=lambda p: Source() if p == db.PATH else sqlite3.connect(p))
+        with mock.patch.object(recipe_import, "free_mb", return_value=0), \
+                mock.patch.object(recipe_import, "write_safely") as wrote, self.assertRaises(sqlite3.DatabaseError):
+            server._backup(self.nas, self.backup, broken)
+        wrote.assert_not_called()
+
+    def test_short_of_local_space_the_copy_is_made_once_in_memory(self):
+        with mock.patch.object(recipe_import, "free_mb", return_value=0), mock.patch("builtins.print"), \
+                mock.patch("tempfile.mkstemp", side_effect=AssertionError("no local file")), \
+                mock.patch.object(recipe_import, "write_safely", wraps=recipe_import.write_safely) as wrote:
+            server._backup(self.nas, self.backup, sqlite3)
+        self.assertTrue(wrote.call_args[0][1].startswith(b"SQLite format 3"))    # bytes, one copy in memory
+        with open(os.path.join(self.backup, self.today), "rb") as f:
+            self.assertTrue(f.read().startswith(b"SQLite format 3"))
+
+    def test_a_backup_folder_that_is_a_link_gets_no_backup(self):
+        self.fs.links.add(self.backup)
+        with mock.patch.object(recipe_import, "write_safely") as wrote:
+            server._backup(self.nas, self.backup, sqlite3)
+        wrote.assert_not_called()
+
+    def test_the_path_way_keeps_the_last_seven_too(self):
+        """Where the system cannot open folders (Windows): the path check, then old backups are removed by path."""
+        for i in range(8):
+            with open(os.path.join(self.backup, "fooodie-2020-01-0%d.db" % (i + 1)), "wb"):
+                pass
+        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        self.assertEqual(len(os.listdir(self.backup)), 7)
+        self.assertTrue(all(c[2] is None for c in self.fs.calls if c[0] == "remove"))          # by path, no folder
+
+
+if __name__ == "__main__":
+    unittest.main()

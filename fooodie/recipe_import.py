@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -45,11 +46,14 @@ def nas_images():
     return d
 
 
-def regular_file(path):
-    """True only for a real file – never a link planted on the share (it could point at /data)."""
+def regular_file(path, folder=None):
+    """True only for a real file – never a link planted on the share (it could point at /data), dangling or not.
+    folder: a folder from open_folder to look the file name of path up in."""
     import stat
     try:
-        return stat.S_ISREG(os.lstat(path).st_mode)
+        if folder is None:
+            return stat.S_ISREG(os.lstat(path).st_mode)
+        return stat.S_ISREG(os.stat(os.path.basename(path), dir_fd=folder, follow_symlinks=False).st_mode)
     except OSError:
         return False
 
@@ -66,24 +70,62 @@ def read_regular(path, limit=60 * 1024 * 1024):
         return f.read(limit + 1)[:limit]
 
 
-def write_safely(path, data):
-    """Write bytes without following a link at the target name: new file next to it, then rename over it."""
-    tmp = "%s.%d.%s.tmp" % (path, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
+# Linux: yes. os.replace and os.remove take dir_fd too, but CPython registers them as os.rename and os.unlink
+DIR_FD = {os.open, os.rename, os.unlink} <= os.supports_dir_fd and hasattr(os, "O_DIRECTORY")
+
+
+def open_folder(path, child=None, readable=False):
+    """A folder opened once (Linux): what is written relative to it stays in it, even if a name on the way to it is
+    swapped for a link later. child: a folder directly in path, opened without following a link (OSError if it is one).
+    readable: its list of names is needed too – otherwise O_PATH, so a folder one may write into but not list (0300)
+    works as before. None where the system cannot do this (Windows: tests)."""
+    if not DIR_FD:
+        return None
+    handle = getattr(os, "O_PATH", os.O_RDONLY)          # Linux: no read permission needed to write inside
+    fd = os.open(path, handle | os.O_DIRECTORY)
+    if child is None and not readable:
+        return fd
     try:
-        os.remove(tmp) if os.path.lexists(tmp) else None
-    except OSError:
-        pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
+        return os.open(child or ".", (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def write_safely(path, data, mode=0o644, folder=None):
+    """Write bytes without following a link at the target name: new file next to it, then rename over it. The folder is
+    looked up once (open_folder) – both steps happen in it, even if its name is swapped for a link meanwhile.
+    data: bytes, or an open binary file that is copied in pieces (a large file never sits in memory whole).
+    folder: a folder from open_folder to write the file name of path into."""
+    own = folder is None and DIR_FD
+    if own:
+        folder = open_folder(os.path.dirname(path) or ".")
+    name = path if folder is None else os.path.basename(path)
+    at = {} if folder is None else {"dir_fd": folder}
+    tmp = "%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4))     # own name per call: two threads, one picture
     try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)          # replaces a planted link itself, never its target
-    except BaseException:
+        if folder is None:
+            try:
+                os.remove(tmp) if os.path.lexists(tmp) else None
+            except OSError:
+                pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0),
+                     mode, **at)
         try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "wb") as f:
+                if isinstance(data, (bytes, bytearray, memoryview)):
+                    f.write(data)
+                else:
+                    shutil.copyfileobj(data, f)
+            os.replace(tmp, name, **({} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}))
+        except BaseException:          # the replace above replaces a planted link itself, never its target
+            try:
+                os.remove(tmp, **at)
+            except OSError:
+                pass
+            raise
+    finally:
+        if own:
+            os.close(folder)
 
 
 def free_mb(path):

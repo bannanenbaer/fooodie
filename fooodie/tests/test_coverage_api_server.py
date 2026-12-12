@@ -7,6 +7,7 @@ upload paths, notifications, caches, import worker corners, filters, admin route
 Home Assistant, the AI, printers and the network are mocked – nothing leaves the machine."""
 import json
 import os
+import pathlib
 import queue
 import shutil
 import socketserver
@@ -497,20 +498,50 @@ class ServerJobs(Base):
         self.assertEqual(os.path.getsize(today), 0)                             # today's backup is not made twice
         pr.assert_not_called()
 
-    def test_nas_care_backup_when_chmod_fails(self):
+    def test_nas_care_backup_is_written_safely_and_only_into_its_own_folder(self):
         import datetime as dt
+        import recipe_import
         nas = os.path.join(self.tmp, "nas")
         os.makedirs(nas)
         dbfile = os.path.join(self.tmp, "f.db")
         db.reconnect(dbfile)
         self.addCleanup(db.reconnect, ":memory:")
         self.recipe()
+        today = os.path.join(nas, "backup", "fooodie-%s.db" % dt.date.today().isoformat())
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=False), \
-                mock.patch("os.chmod", side_effect=OSError()), mock.patch("builtins.print"), \
-                mock.patch("time.sleep", side_effect=sleeps(0)):
+                mock.patch("builtins.print"), mock.patch("time.sleep", side_effect=sleeps(0)), \
+                mock.patch.object(recipe_import, "free_mb", return_value=10 ** 9), \
+                mock.patch.object(recipe_import, "write_safely", wraps=recipe_import.write_safely) as wrote:
             with self.assertRaises(Stop):
                 server.nas_care()
-        self.assertTrue(os.path.exists(os.path.join(nas, "backup", "fooodie-%s.db" % dt.date.today().isoformat())))
+        self.assertEqual(wrote.call_args[0][0], today)                       # never through a link at that name (F37)
+        self.assertFalse(isinstance(wrote.call_args[0][1], bytes))            # streamed from a local file, not in memory
+        self.assertTrue(pathlib.Path(today).read_bytes().startswith(b"SQLite format 3"))
+        self.assertEqual(wrote.call_args[0][2], 0o600)                       # holds the allergies (encrypted) and names
+        self.assertTrue(os.path.exists(today))
+        os.remove(today)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch("recipe_import.nas_needed", return_value=False), \
+                mock.patch("builtins.print"), mock.patch("time.sleep", side_effect=sleeps(0)), \
+                mock.patch("os.path.islink", side_effect=lambda p: p.endswith("backup")), \
+                mock.patch.object(recipe_import, "DIR_FD", False):        # the path check (Windows); Linux: test_folder_writes
+            with self.assertRaises(Stop):
+                server.nas_care()
+        self.assertFalse(os.path.exists(today))                               # a linked backup folder: no backup
+        self.assertTrue(server._backup_folder_ok(nas, os.path.join(nas, "backup")))
+        self.assertFalse(server._backup_folder_ok(nas, os.path.join(self.tmp, "elsewhere")))      # not a folder
+        os.makedirs(os.path.join(self.tmp, "elsewhere"))
+        self.assertFalse(server._backup_folder_ok(nas, os.path.join(self.tmp, "elsewhere")))      # not in the NAS folder
+
+    def test_stored_pictures_are_read_without_following_a_link(self):
+        import recipe_import
+        rid = self.recipe(image=1, step_images=[1])
+        with mock.patch.object(recipe_import, "read_regular", side_effect=OSError("a link")):
+            self.assertEqual(api.route(api.Caller(None, None, A), "GET", "/image64/%d" % rid, {}, {}), {"image": None})
+            self.assertEqual(api._picture("x"), None)
+        with mock.patch.object(recipe_import, "read_regular", return_value=b"jpg") as rr:
+            self.assertEqual(api.route(api.Caller(None, None, A), "GET", "/image64/%d" % rid, {}, {}),
+                             {"image": "data:image/jpeg;base64,anBn"})
+        self.assertTrue(rr.call_args[0][0].endswith("%d_small.jpg" % rid))
 
     def run_main(self, available, chmod_error):
         started = []
