@@ -4785,7 +4785,9 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .v-row.low { border-color: rgba(255,69,58,.55); }
 .banner.soon { background-color: rgba(255,159,10,.14); border-color: rgba(255,159,10,.45); }
 .chip.red { background-color: rgba(255,69,58,.3); border-color: rgba(255,69,58,.55); }
-.cook { position:fixed; inset:0; z-index:30; display:flex; flex-direction:column; gap:14px; padding:18px clamp(14px, 4vw, 48px) 22px;
+/* the iPhone status bar and home bar lie over the page (HA app): keep the header and the buttons clear of them */
+.cook { position:fixed; inset:0; z-index:30; display:flex; flex-direction:column; gap:14px; box-sizing:border-box;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) clamp(14px, 4vw, 48px) calc(22px + env(safe-area-inset-bottom, 0px));
   background: var(--ha-card-background, var(--card-background-color, rgba(28,28,30,.85)));
   -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%); color: var(--ef-text); font-family: var(--ef-font); }
 .c-head { display:flex; align-items:center; gap:10px; } .c-title { flex:1; font-size:18px; font-weight:700; }
@@ -4815,7 +4817,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 @media (max-width: 700px) { .c-middle { flex-direction:column; } .c-ingr { flex:none; max-height:35vh; } }
 /* phone in portrait: wrap the header (title on its own line), ingredients/picture smaller, so that the step text stays visible */
 @media (max-width: 600px) and (orientation: portrait) {
-  .cook { gap:10px; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .cook { gap:10px; padding:calc(12px + env(safe-area-inset-top, 0px)) 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .c-head { flex-wrap:wrap; gap:8px; } .c-title { flex:1 1 calc(100% - 52px); order:-2; font-size:19px; line-height:1.2; }
   .c-head .closed { order:-1; } .c-head .button { padding:8px 12px; font-size:14px; } .c-head .p-number { min-width:84px; }
   .c-middle { gap:12px; } .c-ingr { max-height:24vh; font-size:15px; line-height:1.5; padding:10px 10px 10px 28px; }
@@ -4825,7 +4827,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 }
 /* phone in landscape (turned or via the “Landscape” button): compact header in one line, ingredients left, step right (scrolls on its own) */
 @media (orientation: landscape) and (max-height: 520px) {
-  .cook { gap:8px; padding:8px max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .cook { gap:8px; padding:calc(8px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .c-head { flex-wrap:nowrap; gap:8px; } .c-title { order:0; flex:1 1 auto; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .c-head .closed { order:0; } .c-head .button { padding:6px 10px; font-size:13px; } .c-head .p-number { min-width:76px; font-size:14px; }
   .c-middle { flex-direction:row; gap:14px; overflow:hidden; }
