@@ -94,6 +94,9 @@ def check_admin(who):
         raise Error(_('Admin actions only work in the Fooodie sidebar (or with an API key) – there it is certain who you are.'))
 
 
+SIDES_MAX = 5           # side dishes per day
+
+
 def days_limit(days, default=7):
     try:
         n = int(days if days not in (None, "") else default)
@@ -262,6 +265,8 @@ def poll_create(who, start, days, only=None):
     n = db.one("SELECT COUNT(*) n FROM suggestions WHERE date BETWEEN ? AND ?", iso(s), iso(e))["n"]
     if not n:
         raise Error(_('Nothing is planned in this period yet – add dishes first.'))
+    # a new poll replaces the author's open ones (test polls apart): every GET /poll recomputes each open poll (F26)
+    db.run("DELETE FROM polls WHERE author=? AND end_date>=? AND only IS ?", who, iso(today()), only)
     aid = db.run("INSERT INTO polls (author, start, end_date, ts, only) VALUES (?,?,?,?,?)", who, iso(s), iso(e), time.time(), only)
     return {"id": aid, "start": iso(s), "end_date": iso(e), "dishes": n}
 
@@ -297,6 +302,11 @@ def withdraw(vid, who):
     v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
     if not v or v["author"] != who:
         raise Error(_('Only your own suggestions can be withdrawn.'))
+    if not is_admin(who):          # as in move(): what an admin fixed, and what is past, stays (F24)
+        if v.get("fixed"):
+            raise Error(_('The day was fixed by the admin – please ask an admin.'))
+        if v["date"] < iso(today()):
+            raise Error(_("Past days can no longer be changed."))
     if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
         raise Error(_("Others are already in favour – please don't withdraw it any more."))
     db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
@@ -338,7 +348,6 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     check_who(who)
     if kind not in COURSES:
         raise Error(_("Course must be starter, side or dessert."))
-    date_near(date)
     text = str(text or "").strip()[:80] or None
     if recipe_id:
         if not db.one("SELECT 1 FROM recipes WHERE id=?", int(recipe_id)):
@@ -346,6 +355,9 @@ def course_add(date, kind, who, recipe_id=None, text=None):
         text = None
     elif not text:
         raise Error(_("Please choose a recipe or type something."))
+    date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
+    if kind == "side" and db.one("SELECT COUNT(*) n FROM courses WHERE date=? AND kind='side'", date)["n"] >= SIDES_MAX:
+        raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
     if kind != "side" and db.one("SELECT 1 FROM courses WHERE date=? AND kind=?", date, kind):
         db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced
     gid = db.run("INSERT INTO courses (date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?)",
@@ -641,8 +653,10 @@ def ai_day(who, date, reason=None, fixed=False, do_search=None):
         raise Error(_('The day was fixed by the admin – please ask an admin.'))
     with _fallback_lock:
         info = ai_plan(who, date, 1, do_search=do_search, replace={date}, reason=reason)
-    if info.get("days") and not fixed:
-        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", date)     # admin without “Fix right away”: now there is a vote
+    # admin without “Fix right away”: now there is a vote. Only an admin un-fixes: an admin may have fixed the day
+    # while the AI was thinking (F34)
+    if info.get("days") and not fixed and is_admin(who):
+        db.run("UPDATE suggestions SET fixed=NULL WHERE date=?", date)
     t = info["days"][0] if info.get("days") else None
     if t:
         if fixed:

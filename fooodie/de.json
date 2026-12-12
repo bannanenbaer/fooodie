@@ -515,5 +515,9 @@
  "Ingredients": "Zutaten",
  "Method": "Zubereitung",
  "Network printer for recipes and the shopping list (IP address, optional – “Find printer” in the setup)": "Netzwerkdrucker für Rezepte und Einkaufsliste (IP-Adresse, optional – „Drucker suchen“ in der Einrichtung)",
- "For this: ": "Dafür: "
+ "For this: ": "Dafür: ",
+ "Past days can no longer be changed.": "Vergangene Tage lassen sich nicht mehr ändern.",
+ "At most %d side dishes per day.": "Höchstens %d Beilagen pro Tag.",
+ "At most %d notes per recipe.": "Höchstens %d Notizen pro Rezept.",
+ "Invalid date.": "Ungültiges Datum."
 }
