@@ -582,6 +582,12 @@ def _plain_body(abbr, content, limit=20 * 1024 * 1024):
             out = d.decompress(content, limit + 1)
         except zlib.error:
             raise ValueError("broken compression") from None
+    while len(out) <= limit and not d.unconsumed_tail and d.unused_data and "gzip" in kind:
+        rest, d = d.unused_data, zlib.decompressobj(31)          # a gzip answer of several members: all of them
+        try:
+            out += d.decompress(rest, limit + 1 - len(out))
+        except zlib.error:
+            raise ValueError("broken compression") from None
     if len(out) > limit or d.unconsumed_tail:
         raise ValueError("response too large")
     return out
@@ -728,8 +734,8 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
     """Load with Chromium (for pages that only show their recipe via JavaScript). No disguise:
     pages with bot protection (e.g. REWE, EDEKA) block it – then “Paste recipe text” remains."""
     from playwright.sync_api import Error as PlaywrightError, sync_playwright
-    until = time.monotonic() + IMPORT_TIME          # the page's pictures under one end, as in page_load_plain
     with BROWSER, sync_playwright() as pw:
+        until = time.monotonic() + IMPORT_TIME      # from now on, not while waiting for the browser: page and pictures
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
         kw = {"args": ["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],

@@ -13,6 +13,7 @@ import base64
 import glob
 import io
 import os
+import re
 import subprocess
 import tempfile
 import typing
@@ -227,6 +228,16 @@ def _xobject_pixels(page, name):
         return None
 
 
+_INLINE = re.compile(rb"(?<![A-Za-z0-9])BI(?=\s)")
+
+
+def _inline_pictures(page):
+    """How many pictures the page's own content holds (BI operators), counted in its bytes without building them."""
+    get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
+    contents = get() if get else None
+    return len(_INLINE.findall(contents.get_data())) if contents is not None else 0
+
+
 def _pdf_images_pure(path, folder, Image, best_only=False):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
     path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
@@ -239,6 +250,10 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
         page_best, page_area = None, 0
         names = None
         with runtime.keep_going():          # broken image data: next page
+            # pypdf builds every picture inside the page's own content (BI … EI) as soon as the names are asked for:
+            # a page with more than 20 of them is skipped before that work
+            if _inline_pictures(page) > 20:
+                continue
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)
             images = page.images

@@ -48,6 +48,14 @@ class Deadlines(unittest.TestCase):
             net.request("https://a.example/", until=time.monotonic() - 1)      # the name lookup used up the time
         c.assert_not_called()
 
+    def test_a_gzip_answer_of_several_members_is_unpacked_whole(self):
+        import gzip
+        two = gzip.compress(b"<html>") + gzip.compress(b"<body>recipe</body></html>")
+        self.assertEqual(recipe_import._plain_body([("Content-Encoding", "gzip")], two), b"<html><body>recipe</body></html>")
+        big = gzip.compress(b"x") + gzip.compress(b"0" * 1000)
+        self.assertRaises(ValueError, recipe_import._plain_body, [("Content-Encoding", "gzip")], big, limit=500)
+        self.assertRaises(ValueError, recipe_import._plain_body, [("Content-Encoding", "gzip")], gzip.compress(b"x") + b"junk!")
+
     def test_the_import_hands_its_end_to_every_fetch(self):
         page = ('<script type="application/ld+json">{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", '
                 '"recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [{"@type": "HowToStep", '
@@ -107,6 +115,9 @@ class Pictures(unittest.TestCase):
 
             def __getitem__(self, k):
                 return {"/XObject": {"/Im1": {"/Width": 10000, "/Height": 5000}}}
+
+            def get_contents(self):
+                return None
         self.assertEqual(read._xobject_pixels(Page(), "/Im1"), 50_000_000)
         self.assertIsNone(read._xobject_pixels(Page(), "/Fm1/Im2"))           # not stated: never decoded
         form = {"/Resources": {"/XObject": {"/Fm1": {"/Resources": {"/XObject": {"/Im2": {"/Width": 7000, "/Height": 7000}}}}}}}
@@ -117,6 +128,23 @@ class Pictures(unittest.TestCase):
         reader = mock.Mock(pages=[Page()])
         with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
+
+    def test_a_page_with_many_inline_pictures_is_skipped_before_pypdf_builds_them(self):
+        class Names:
+            def keys(self):
+                raise AssertionError("pypdf would build every inline picture now")
+
+        class Page:
+            images = Names()
+
+            def __init__(self, n):
+                self.n = n
+
+            def get_contents(self):
+                return mock.Mock(get_data=mock.Mock(return_value=b"q BI /W 1 /H 1 ID x EI Q\n" * self.n + b"/BIG Do"))
+        self.assertEqual(read._inline_pictures(Page(3)), 3)                    # “/BIG” is no picture
+        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+            self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[Page(21)]), tempfile.gettempdir(), None), [])
 
     def test_a_picture_inside_the_page_content_is_still_read(self):
         from PIL import Image
