@@ -423,8 +423,12 @@ class Keys(unittest.TestCase):
             return True                                                    # this address is at its limit
         with mock.patch.object(keys, "_throttled", side_effect=upgraded_meanwhile):
             self.assertEqual(keys.lookup("fe_oldkey123", "x")["who"], "Anna")          # no false 429
+        with mock.patch.object(keys, "_throttled", return_value=True):
+            self.assertIsNone(keys.lookup("fe_unknown", "x"))              # no old key left: no slow hash, no 429 (F18)
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('t2', ?, 'Ben', 'full', 1.0)",
+               keys._old_hash("fe_oldkey456"))
         with mock.patch.object(keys, "_throttled", return_value=True), self.assertRaises(keys.Throttled):
-            keys.lookup("fe_unknown", "x")                                 # an unknown key: 429 as before
+            keys.lookup("fe_unknown", "x")                                 # with old keys: 429 as before
 
     def test_folders_made_for_the_pepper_block_new_keys_until_synced(self):
         class Fcntl:

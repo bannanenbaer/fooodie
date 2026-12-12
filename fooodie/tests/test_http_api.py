@@ -1444,6 +1444,10 @@ class Triage092(Base):
         self.addCleanup(keys._fails.clear)
         for i in range(keys.MAX_FAILS):
             self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong%040d" % i})[0], 401)
+        # without keys from before 0.9.2 there is no slow hash to guard: still 401 (key gone), never locked out (F18)
+        self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong_again" + "z" * 30})[0], 401)
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created) VALUES ('old', ?, ?, 'full', 1.0)",
+               keys._old_hash("fe_oldkey123"), A)
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": "fe_wrong_again" + "z" * 30})[0], 429)
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)      # a known key still works
 

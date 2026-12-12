@@ -66,6 +66,7 @@ _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
+FILL_WAIT = 5
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -85,11 +86,14 @@ class Caller:
     read: a read-only API key. from_ha: Home Assistant itself (voice assistant automation).
     admin: True/False when Home Assistant says whether sidebar_id is an administrator, None if unknown (then the app's
     admin list decides). variant: "app" or "integration" (for the UI: what is not available).
+    api_key: safe_who comes from a full or shopping API key (an automation), not from a person in the sidebar or on a
+    confirmed device.
     """
 
-    def __init__(self, sidebar_who=None, sidebar_id=None, safe_who=None, read=False, from_ha=False, admin=None):
+    def __init__(self, sidebar_who=None, sidebar_id=None, safe_who=None, read=False, from_ha=False, admin=None, api_key=False):
         self.sidebar_who, self.sidebar_id = sidebar_who, sidebar_id
         self.safe_who = safe_who or sidebar_who
+        self.read, self.from_ha, self.admin, self.api_key = read, from_ha, admin, api_key
         self.read, self.from_ha, self.admin = read, from_ha, admin
         self.voice_changed = False      # a checked voice run changed something (assist_answer)
 
@@ -1145,6 +1149,10 @@ def route(c, method, p, q, d, own=None):
         if p != "/assist":
             raise plan.Error(_("Only with an API key (header X-Api-Key) or from a confirmed device."))
         d["who"] = who = ""            # only sent along: does not count
+    elif method == "POST" and p in SYSTEM and p != "/assist" and not c.api_key:
+        # a person (sidebar or confirmed device) fills the list or takes from the pantry like any other change: only
+        # who may plan, not who may only view (F21, F29). Automations keep their API key.
+        plan.check_who(safe)
     if own:
         res = own(c, method, p, q, d)
         if res is not None:
@@ -1603,7 +1611,11 @@ def route(c, method, p, q, d, own=None):
         # seconds gets the answer of the first instead of filling again
         sig = json.dumps([bool(d.get("only_sort")), d.get("days"), d.get("start"), d.get("classify"), tw, bool(d.get("new"))],
                          sort_keys=True, default=str)
-        with _FILL_LOCK:
+        # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
+        # Assistant's shared threads (F29)
+        if not _FILL_LOCK.acquire(timeout=FILL_WAIT):
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+        try:
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
@@ -1611,6 +1623,8 @@ def route(c, method, p, q, d, own=None):
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
+        finally:
+            _FILL_LOCK.release()
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}
