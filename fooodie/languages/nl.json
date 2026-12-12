@@ -405,6 +405,8 @@
 "May fix dishes without a vote and clear days": "Mag gerechten zonder stemming vastleggen en dagen leegmaken",
 "May only view": "Mag alleen kijken",
 "May plan and vote": "Mag plannen en stemmen",
+"%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.": "%s kan niet tegelijk plannen en alleen kijken – haal hem weg bij “Mag plannen en stemmen” of bij “Mag alleen kijken”.",
+"Settings: %s listed both in voters and in read_only – they keep the voter rights until they are removed from one of the two lists": "Instellingen: %s staat zowel bij voters als bij read_only – houdt het recht om te plannen tot hij uit een van beide lijsten is gehaald",
 "Meal plan": "Maaltijdplan",
 "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-adres voor afbeeldingen (optioneel) – de Mealie-integratie in HA wordt gebruikt",
 "Mealie address must start with http:// or https://.": "Mealie-adres moet met http:// of https:// beginnen.",

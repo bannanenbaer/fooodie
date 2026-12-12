@@ -499,6 +499,19 @@ SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may 
 _PREPOSITIONS = {"on", "am", "for", "für", "el", "le", "il", "op", "voor", "per", "pour", "para", "the"}
 
 
+def _day_from_dish(dish, code):
+    """“lasagne on Friday” -> (“Friday”, “lasagne”); without a day word at the end -> ("", dish)."""
+    words = dish.split()
+    for n in range(min(3, len(words) - 1), 0, -1):
+        end_date = " ".join(words[-n:])
+        if date_off(end_date, code) is not None:
+            rest = words[:-n]
+            if len(rest) > 1 and rest[-1].lower() in _PREPOSITIONS:
+                rest = rest[:-1]
+            return end_date, " ".join(rest)
+    return "", dish
+
+
 def answer(d, fill, speaker=None):
     """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}
     speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself."""
@@ -509,18 +522,6 @@ def answer(d, fill, speaker=None):
     # spoken slots are short: capped like recipe titles (200), so no request makes the fuzzy search slow (F3)
     # (the dish gets room for a day at its end first, “… on Friday”, and is cut to SLOT_MAX once that is taken off)
     day, dish = str(d.get("day") or "").strip()[:SLOT_MAX], str(d.get("dish") or "").strip()[:SLOT_MAX + 60]
-    if dish and not day:                         # “I vote for lasagne on Friday” -> dish + day
-        words = dish.split()
-        for n in range(min(3, len(words) - 1), 0, -1):
-            end_date = " ".join(words[-n:])
-            if date_off(end_date, code) is not None:
-                day = end_date
-                rest = words[:-n]
-                if len(rest) > 1 and rest[-1].lower() in _PREPOSITIONS:
-                    rest = rest[:-1]
-                dish = " ".join(rest)
-                break
-    dish = dish[:SLOT_MAX]
     device = str(d.get("device") or "-")[:80]
     try:
         if a not in S.INTENTS:
@@ -528,6 +529,10 @@ def answer(d, fill, speaker=None):
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
+        # the sentence is taken apart only after the voice run is checked (F202): an unverified request parses nothing
+        if dish and not day:                     # “I vote for lasagne on Friday” -> dish + day
+            day, dish = _day_from_dish(dish, code)
+        dish = dish[:SLOT_MAX]
         if kind == "read" and a in CHANGE:
             raise Error(_("You can only look things up in Fooodie, not change them."))
         person = name if kind == "person" else None
