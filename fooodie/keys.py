@@ -460,9 +460,13 @@ def lookup(key, address=""):
     f = fast_hash(key)
     row = db.one("SELECT * FROM api_keys WHERE fast=?", f)
     if row is None:
-        if _throttled(address):
+        # the limit only guards the slow old hash: without keys from before 0.9.2 an unknown key costs one lookup and
+        # gets "key gone" – a limit there would let anyone at HA's shared address lock every card out of
+        # re-confirming (F18)
+        legacy = db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2)
+        if legacy and _throttled(address):
             return _upgraded_or_throttled(f)    # upgraded by another request meanwhile: no slow hash, no 429
-        if db.one("SELECT 1 FROM api_keys WHERE fast IS NULL AND length(hash) = ?", LENGTH * 2):
+        if legacy:
             deadline = time.monotonic() + 10    # waits at most 10 s in all for its slots, then 429 (the old hash
             #                                     itself takes a fraction of a second and is not started after that)
             if not _slow.acquire(timeout=10):
