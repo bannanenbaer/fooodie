@@ -59,8 +59,8 @@ def _keeps_amount(raw, new):
     No amount at all: at most one (“una pizca” -> “1 pinch”)."""
     old = next((x for x in ingredients.split(raw) if x.get("amount") is not None or x.get("known")), None)
     now = next((x for x in ingredients.split(new) if x.get("amount") is not None or x.get("known")), None)
-    if not now:
-        return True                       # the catalogue understands nothing of the rewrite: no amount to compare
+    if not now:                           # the catalogue understands nothing of the rewrite: fine unless an amount got lost
+        return not (old and old.get("amount") is not None)
     old = old or {}
     a, b = old.get("amount"), now.get("amount")
     if a is None:

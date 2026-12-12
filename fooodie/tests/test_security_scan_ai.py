@@ -177,6 +177,7 @@ class IngredientLines(unittest.TestCase):
         self.assertTrue(k("zxq qq", "something"))                  # nothing understood in the rewrite: nothing to compare
         self.assertTrue(k("zxq qq", "1 pinch salt"))
         self.assertFalse(k("zxq qq", "9 kg salt"))                 # a line without amount gains at most one
+        self.assertFalse(k("200 g Mehl", "zxq qq"))                # the amount must not get lost
         self.assertTrue(k("200 g Mehl", "200 g flour"))
         self.assertFalse(k("200 g Mehl", "900 g flour"))
         self.assertFalse(k("200 g Mehl", "flour"))

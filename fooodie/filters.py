@@ -211,7 +211,7 @@ def ai_assign(f, rids):
     for rid in rids:
         r = db.recipe(rid)
         if r:
-            ingr = [ai.page_text(z, 40) for z in (r["ingredients"] or [])[:15] if not z.lstrip().startswith("##")]
+            ingr = [ai.page_text(z, 40) for z in (r["ingredients"] or [])[:40] if not z.lstrip().startswith("##")]
             items.append({"id": rid, "title": ai.page_text(r["title"], 120), "minutes": r.get("minutes") or None,
                           "ingredients": [z for z in ingr if z]})
     answer, _x = ai.question_json(PROMPT % (f["name"], f["description"] or f["name"], json.dumps(items, ensure_ascii=False)))
