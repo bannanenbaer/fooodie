@@ -152,8 +152,10 @@ def _answer(c, method, path, q, d, own):
         if res is None:
             return 404, {"error": _('Does not exist: %s') % path}
         if method == "POST" and _round["active"] and not path.endswith("/round") \
-                and (c.safe_who or (c.from_ha and path in ("/assist", "/api/assist"))):
-            round_send()      # votes, suggestions, plans of a known person: the TV reloads (F201: not for anyone unverified)
+                and (c.safe_who or (c.from_ha and path in ("/assist", "/api/assist") and settings.value("voice_assistant") == "on")):
+            # votes, suggestions, plans of a known person: the TV reloads (F201: not for anyone unverified, not for the
+            # switched-off voice assistant, which changes nothing)
+            round_send()
         return 200, res
     except plan.Unavailable as e:
         return 503, {"error": str(e)}

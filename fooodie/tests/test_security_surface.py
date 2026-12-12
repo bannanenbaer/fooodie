@@ -39,7 +39,10 @@ class RoundRefresh(unittest.TestCase):
     def test_known_people_and_voice_runs_send(self):
         self.assertTrue(self.post(api.Caller(None, None, "Alex")))
         self.assertTrue(self.post(api.Caller("Alex", "u1")))
-        self.assertTrue(self.post(api.Caller(from_ha=True), "/api/assist"))   # checked by its voice run
+        with mock.patch.dict(settings.current, {"voice_assistant": "on"}):
+            self.assertTrue(self.post(api.Caller(from_ha=True), "/api/assist"))   # checked by its voice run
+        with mock.patch.dict(settings.current, {"voice_assistant": "off"}):
+            self.assertFalse(self.post(api.Caller(from_ha=True), "/api/assist"))  # switched off: it changes nothing
 
 
 class VoiceParsedLate(unittest.TestCase):
