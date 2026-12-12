@@ -273,7 +273,8 @@ class Net(unittest.TestCase):
             c = net._FixedHTTPS("a.example", "93.184.216.34", port=443, timeout=5)
             with mock.patch.object(c, "_context") as ctx:
                 c.connect()
-        ctx.wrap_socket.assert_called_once_with(cc.return_value, server_hostname="a.example")
+        ctx.wrap_socket.assert_called_once_with(cc.return_value, server_hostname="a.example", do_handshake_on_connect=False)
+        ctx.wrap_socket.return_value.do_handshake.assert_called_once_with()          # the handshake, started by us
 
     def test_same_host_redirects_only(self):
         h = net._OnlySameHost()

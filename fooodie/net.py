@@ -105,6 +105,14 @@ class _FixedHTTP(http.client.HTTPConnection):
 
     def connect(self):
         self.sock = _open(self._ip, self.port, self.timeout, self._end)
+        _in_time(self._end)
+
+
+def _in_time(end):
+    """A connection that only came about after the deadline is not used: the request's watchdog has already run
+    while there was no socket to cut, so nothing would end a slow answer any more."""
+    if end is not None and time.monotonic() >= end:
+        raise TimeoutError("request took too long")
 
 
 class _FixedHTTPS(http.client.HTTPSConnection):
@@ -118,9 +126,9 @@ class _FixedHTTPS(http.client.HTTPSConnection):
         # starts: the request's watchdog (_cut) can break off a handshake that stalls past the deadline
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host,  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
                                               do_handshake_on_connect=False)
-        if self._end is not None and time.monotonic() >= self._end:
-            raise TimeoutError("request took too long")
+        _in_time(self._end)
         self.sock.do_handshake()
+        _in_time(self._end)
 
 
 def _cut(c):

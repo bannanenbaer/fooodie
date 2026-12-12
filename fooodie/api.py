@@ -397,6 +397,15 @@ UPLOADS = os.path.join(os.path.dirname(runtime.get("FOOODIE_DB", "/data/fooodie.
 MAX_FILE = 20 * 1024 * 1024
 
 
+def _decoded(d):
+    """One uploaded file's bytes, or b"" if it is empty, broken or larger than MAX_FILE."""
+    try:
+        raw = base64.b64decode(str(d.get("data") or "").split(",")[-1]) if isinstance(d, dict) else b""
+    except ValueError:
+        return b""
+    return raw if len(raw) <= MAX_FILE else b""
+
+
 def files_save(files):
     """[{name, data(base64)}] -> paths under /data/uploads (photos/PDFs for the import)."""
     if not isinstance(files, list) or not files:
@@ -405,22 +414,18 @@ def files_save(files):
         raise plan.Error(_("Many uploaded files are already waiting for import – please try again a bit later."))
     if len(files) > 8:
         raise plan.Error(_('At most 8 photos/PDFs at once.'))
-    # every file is checked and decoded before anything is written, and a write that fails takes its folder along:
-    # files of a rejected upload no longer stay behind for good and fill the 300 MB that blocks all imports (F10)
-    raws = []
+    # every file is checked before anything is written, and a write that fails takes its folder along: files of a
+    # rejected upload no longer stay behind for good and fill the 300 MB that blocks all imports (F10). Only one
+    # decoded file is held at a time (decoding twice costs a little time, keeping eight would cost memory)
     for d in files:
-        try:
-            raw = base64.b64decode(str(d.get("data") or "").split(",")[-1]) if isinstance(d, dict) else b""
-        except ValueError:
-            raw = b""
-        if not raw or len(raw) > MAX_FILE:
+        if not _decoded(d):
             raise plan.Error(_('File empty or too large (max. 20 MB).'))
-        raws.append(raw)
     os.makedirs(UPLOADS, exist_ok=True)
     folder = tempfile.mkdtemp(prefix="%d_" % time.time(), dir=UPLOADS)     # a folder of its own: cleanup takes only it
     paths = []
     try:
-        for i, raw in enumerate(raws):
+        for i, d in enumerate(files):
+            raw = _decoded(d)
             ending = ".pdf" if raw[:5] == b"%PDF-" else ".jpg"
             path = os.path.join(folder, "%02d%s" % (i, ending))
             pathlib.Path(path).write_bytes(raw)

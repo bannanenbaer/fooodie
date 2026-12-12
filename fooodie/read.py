@@ -177,6 +177,11 @@ def jpeg_b64(path, size=1600):
         in_.close()
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
+    if in_.mode in ("1", "P"):
+        # Pillow shrinks these modes with nearest neighbour: thin strokes of a scanned page would vanish. Converted
+        # first (at most FULL_DECODE_PIXELS – JPEG never has these modes), the shrink averages them into gray
+        src, in_ = in_, in_.convert("L" if in_.mode == "1" else "RGB")
+        src.close()
     in_.thumbnail((size, size))                  # shrink first, then turn and convert the small picture: no full copies
     in_ = ImageOps.exif_transpose(in_).convert("RGB")
     b = io.BytesIO()
@@ -247,6 +252,30 @@ def _inline_pictures(page, stop=None):
     return count
 
 
+_INLINE_ID = re.compile(rb"(?<![^" + _DELIM + rb"])ID[\0\t\n\f\r ]")
+_INLINE_W = re.compile(rb"/(?:W|Width)[\0\t\n\f\r ]+(\d{1,9})(?![\d.])")
+_INLINE_H = re.compile(rb"/(?:H|Height)[\0\t\n\f\r ]+(\d{1,9})(?![\d.])")
+
+
+def _inline_pixels(page, stop=20):
+    """The pixels the page's own pictures state (/W × /H between BI and ID), added up over the first stop + 1 BI –
+    pypdf builds them at full size as soon as the names are asked for. A BI without a readable size counts as
+    unlimited (also one in a comment: the same caution as when counting)."""
+    get = getattr(page, "get_contents", None)
+    contents = get() if get else None
+    data, total = contents.get_data() if contents is not None else b"", 0
+    for n, m in enumerate(_INLINE.finditer(data)):
+        if n > stop:
+            break
+        i = _INLINE_ID.search(data, m.end(), m.end() + 4096)       # the picture's dictionary: short, before ID
+        head = data[m.end():i.start()] if i else b""
+        w, h = _INLINE_W.search(head), _INLINE_H.search(head)
+        if not (w and h):
+            return float("inf")
+        total += int(w.group(1)) * int(h.group(1))
+    return total
+
+
 def _pdf_images_pure(path, folder, Image, best_only=False):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
     path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
@@ -259,9 +288,9 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
         page_best, page_area = None, 0
         names = None
         with runtime.keep_going():          # broken image data: next page
-            # pypdf builds every picture inside the page's own content (BI … EI) as soon as the names are asked for:
-            # a page with more than 20 of them is skipped before that work
-            if _inline_pictures(page, 20) > 20:
+            # pypdf builds every picture inside the page's own content (BI … EI) at full size as soon as the names are
+            # asked for: a page with more than 20 of them, or with more pixels than one large picture, is skipped first
+            if _inline_pictures(page, 20) > 20 or _inline_pixels(page, 20) > 40_000_000:
                 continue
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)

@@ -73,6 +73,17 @@ class Deadlines(unittest.TestCase):
             net.request("https://a.example/")
         self.assertEqual(c.call_args[0][1], ["2001:db8::1", "93.184.215.14"])   # every checked address goes along
 
+    def test_a_connection_that_came_about_after_the_deadline_is_not_used(self):
+        late = net._FixedHTTP("a.example", ["93.184.215.14"], end=time.monotonic() - 1, port=80, timeout=5)
+        with mock.patch.object(net, "_open", return_value=mock.Mock()), self.assertRaises(TimeoutError):
+            late.connect()
+        tls = net._FixedHTTPS("a.example", ["93.184.215.14"], end=time.monotonic() + 5, port=443, timeout=5)
+        with mock.patch.object(net, "_open", return_value="raw"), mock.patch.object(tls, "_context") as ctx, \
+                mock.patch("time.monotonic", side_effect=[0, 10 ** 9]), self.assertRaises(TimeoutError):
+            tls._end = 5
+            tls.connect()                                                     # the handshake ended after the deadline
+        ctx.wrap_socket.return_value.do_handshake.assert_called_once_with()
+
     def test_the_watchdog_can_break_off_a_stalled_tls_handshake(self):
         c = net._FixedHTTPS("a.example", ["93.184.215.14"], end=time.monotonic() + 5, port=443, timeout=5)
         tls = mock.Mock()
@@ -172,8 +183,11 @@ class Uploads(unittest.TestCase):
 
 class Pictures(unittest.TestCase):
     def test_a_pdf_picture_too_large_by_its_dictionary_is_not_decoded(self):
+        opened = []
+
         class Images(dict):
             def __getitem__(self, k):
+                opened.append(k)
                 raise AssertionError("decoded")
 
         class Page:
@@ -199,6 +213,45 @@ class Pictures(unittest.TestCase):
                     mock.patch("sys.stderr"):
                 self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[Page(), Page()]), tempfile.gettempdir(), None), [])
             self.assertEqual(sized.call_count, 2)                                   # the next page was still looked at
+        self.assertEqual(opened, [])                                           # no picture was ever opened (caught or not)
+
+    def test_a_page_whose_own_pictures_state_too_many_pixels_is_skipped_before_pypdf_builds_them(self):
+        def page(data):
+            p = mock.Mock(get_contents=mock.Mock(return_value=mock.Mock(get_data=mock.Mock(return_value=data))))
+            p.images = mock.Mock()
+            return p
+        self.assertEqual(read._inline_pixels(page(b"q BI /W 10 /H 20 /BPC 8 ID x EI Q BI /Height 5 /Width 4 ID y EI")), 220)
+        self.assertEqual(read._inline_pixels(page(b"BI /W 10 ID x EI")), float("inf"))         # no height: unlimited
+        self.assertEqual(read._inline_pixels(page(b"BI /W 10 /H 10")), float("inf"))           # no ID: no dictionary
+        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 ID x EI " * 30), 20), 21)      # stops after stop + 1
+        self.assertEqual(read._inline_pixels(mock.Mock(get_contents=mock.Mock(return_value=None))), 0)
+        big = page(b"BI /W 8000 /H 8000 /BPC 8 /CS /G ID x EI")                                # 64 MP in one picture
+        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+            self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[big]), tempfile.gettempdir(), None), [])
+        big.images.keys.assert_not_called()
+
+    def test_a_one_bit_scan_keeps_its_thin_lines_when_shrunk(self):
+        from PIL import Image
+        path = os.path.join(tempfile.mkdtemp(), "scan.png")
+        self.addCleanup(shutil.rmtree, os.path.dirname(path), True)
+        im = Image.new("1", (3200, 1600), 1)
+        for x in range(3200):
+            im.putpixel((x, 800), 0)                                          # one black row, one pixel high
+        im.save(path)
+        with Image.open(io.BytesIO(base64.b64decode(read.jpeg_b64(path)))) as out:
+            self.assertLess(out.convert("L").getextrema()[0], 230)            # still visible as a gray line
+
+    def test_a_picture_too_large_for_the_model_is_skipped_not_the_whole_import(self):
+        with mock.patch.object(read, "jpeg_b64", side_effect=[ValueError("image too large"), "b64"]), \
+                mock.patch.object(recipe_import.ai, "question_json", return_value=({"recipe_found": False}, "x")) as q, \
+                mock.patch.object(recipe_import, "report"), self.assertRaises(RuntimeError):
+            recipe_import.off_images_with_ai(["big.png", "small.jpg"])
+        self.assertEqual(q.call_args[1]["images"], ["b64"])                   # the other picture was still read
+        with mock.patch.object(read, "jpeg_b64", side_effect=OSError("unreadable")), \
+                mock.patch.object(recipe_import.ai, "question_json") as q, mock.patch.object(recipe_import, "report"), \
+                self.assertRaises(RuntimeError):
+            recipe_import.off_images_with_ai(["broken.png"])
+        q.assert_not_called()                                                 # nothing left to ask about
 
     def test_a_page_with_many_inline_pictures_is_skipped_before_pypdf_builds_them(self):
         class Page:

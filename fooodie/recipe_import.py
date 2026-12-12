@@ -1166,7 +1166,15 @@ def off_images_with_ai(image_paths):
     """Second try: the image model reads the photo itself (if text recognition delivers too little)."""
     import read
     report(70, _('Image model is reading the photo …'))
-    res, source = ai.question_json(IMAGE_PROMPT, images=[read.jpeg_b64(p) for p in image_paths[:4]])
+    pictures = []
+    for p in image_paths[:4]:
+        try:
+            pictures.append(read.jpeg_b64(p))
+        except (ValueError, OSError):        # too large for the model (or unreadable): the other pictures are read
+            continue
+    if not pictures:
+        raise RuntimeError(_('No recipe recognised in the picture.'))
+    res, source = ai.question_json(IMAGE_PROMPT, images=pictures)
     if not res.get("recipe_found"):
         raise RuntimeError(_('No recipe recognised in the picture.'))
     r = {"title": plain_text(res.get("title")), "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
