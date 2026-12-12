@@ -18,6 +18,7 @@ import ipaddress
 import re
 import socket
 import struct
+import threading
 import time
 import urllib.request
 
@@ -199,7 +200,36 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None              # a printer never redirects – a "printer" that does wants to send us elsewhere
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_watched = threading.local()
+
+
+class _WatchedConnection(http.client.HTTPConnection):
+    """Hands its socket to _ipp's watchdog as soon as it is connected. urllib lets go of the connection's socket once
+    the headers are in, but the answer goes on reading from it – so the watchdog keeps the socket itself."""
+    def connect(self):
+        super().connect()
+        holder = getattr(_watched, "holder", None)
+        if holder is not None:
+            holder["sock"] = self.sock
+            if holder.get("cut"):               # the deadline passed while connecting
+                _cut(holder)
+
+
+class _Watched(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_WatchedConnection, req)
+
+
+def _cut(holder):
+    """Deadline reached: break off the connection – also a read that is waiting right now, headers or body."""
+    holder["cut"] = True
+    try:
+        holder["sock"].shutdown(socket.SHUT_RDWR)
+    except (KeyError, OSError):
+        pass
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect, _Watched)
 MAX_ANSWER = 256 * 1024
 
 
@@ -207,16 +237,32 @@ def _ipp(host, port, path, data, timeout=20):
     url = "http://%s:%d%s" % (host if ":" not in host else "[%s]" % host, port, path)
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
-    with _OPENER.open(req, timeout=timeout) as r:  # home-network printer
-        buf = b""
-        while len(buf) <= MAX_ANSWER:          # a fake printer must not stream gigabytes or trickle forever
-            if time.monotonic() > deadline:
-                raise Error("printer answer too slow or too long")
-            part = r.read(16384)
-            if not part:
-                return _ipp_parse(buf)
-            buf += part
-        raise Error("printer answer too slow or too long")
+    # one deadline for the whole answer: a printer that drips one byte at a time is cut off (F27)
+    holder: dict = {}
+    _watched.holder = holder
+    watch = threading.Timer(timeout * 2, _cut, (holder,))
+    watch.daemon = True
+    watch.start()
+    try:
+        with _OPENER.open(req, timeout=timeout) as r:  # home-network printer
+            buf = b""
+            while len(buf) <= MAX_ANSWER:          # a fake printer must not stream gigabytes or trickle forever
+                if time.monotonic() > deadline:
+                    raise Error("printer answer too slow or too long")
+                part = r.read1(16384)              # returns after one receive, not only once 16 KB are there
+                if not part:
+                    if holder.get("cut"):          # the watchdog's cut ends a read with nothing on Linux: no answer
+                        raise Error("printer answer too slow or too long")
+                    return _ipp_parse(buf)
+                buf += part
+            raise Error("printer answer too slow or too long")
+    except (OSError, http.client.HTTPException) as e:
+        if holder.get("cut"):
+            raise Error("printer answer too slow or too long") from e
+        raise
+    finally:
+        watch.cancel()
+        _watched.holder = None
 
 
 def _ipp_paths(path):
@@ -249,7 +295,14 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4):
     return None
 
 
+UEL = b"\x1b%-12345X"            # PJL "universal exit language": what follows runs as printer commands
+
+
 def _send_raw(host, port, data, timeout=20):
+    # on port 9100 the printer reads the document as a byte stream: a UEL inside (e.g. in a picture's comment)
+    # would end the document and run what follows as PJL/PostScript (F8)
+    if UEL in data:
+        raise Error("document contains printer commands", "format")
     with socket.create_connection((host, port), timeout=timeout) as s:
         s.sendall(data)
 
@@ -351,15 +404,22 @@ def urf_raster(images, dpi=300, color=False, duplex=False):
     return bytes(out)
 
 
+DPI_MIN, DPI_MAX = 72, 600
+
+
 def _dpi(values, keep=(300, 150, 600, 200, 360)):
-    """'300x300' / 'RS300-600' -> the resolution to use (300 if offered)."""
+    """'300x300' / 'RS300-600' -> the resolution to use (300 if offered). Only 72 to 600 dpi: a page drawn at what a
+    "printer" claims (50000 dpi) would need a terabyte (F5)."""
     offered = []
     for v in values:
-        offered += [int(x) for x in re.findall(r"\d+", v.split("x")[0] if "x" in v else v)]
+        offered += [int(x) for x in re.findall(r"\d+", v.split("x")[0] if "x" in v else v)[:4]]
     for d in keep:
         if d in offered:
             return d
-    return min(offered) if offered else 300
+    usable = [d for d in offered if DPI_MIN <= d <= DPI_MAX]
+    if offered and not usable:
+        raise Error("resolution offered: %s" % ", ".join(str(d) for d in offered[:6]), "format")
+    return min(usable) if usable else 300
 
 
 def choose_format(info, has_ps=False):

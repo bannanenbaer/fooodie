@@ -64,6 +64,7 @@ REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", 
 _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
+COMMENTS_MAX = 200     # notes per recipe
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
@@ -335,7 +336,8 @@ def round_start(who, start=None, days=None):
     cast = runtime.get("FOOODIE_TV_CAST")
     if not cast:
         raise plan.Error(_('No TV set up (app setting tv_cast).'))
-    _round.update(active=True, start=start, days=int(days or runtime.get("FOOODIE_DAYS", "7")), date=None, recipe_id=None, who=who)
+    _round.update(active=True, start=_round_date(start), days=plan.days_limit(days or runtime.get("FOOODIE_DAYS", "7")),
+                  date=None, recipe_id=None, who=who)
     round_send()
     uom = runtime.get("FOOODIE_TV_ON")
     if uom:
@@ -349,19 +351,38 @@ def round_start(who, start=None, days=None):
     return dict(_round)
 
 
+def _round_date(x):
+    """A date of the planning round: an ISO date near today, or None. Nothing else reaches HA and every card (F17)."""
+    if x in (None, ""):
+        return None
+    try:
+        return plan.iso(plan.date_near(x))
+    except (TypeError, ValueError):
+        raise plan.Error(_("Invalid date.")) from None
+
+
 def round_focus(d):
     if not _round["active"]:
         return dict(_round)
-    for k in ("date", "recipe_id", "start", "days"):
+    new = {}
+    for k in ("date", "start"):
         if k in d:
-            _round[k] = d[k]
+            new[k] = _round_date(d[k])
+    if "recipe_id" in d:
+        try:
+            new["recipe_id"] = int(d["recipe_id"]) if d["recipe_id"] not in (None, "") else None
+        except (TypeError, ValueError, OverflowError):
+            raise plan.Error(_('Recipe does not exist.')) from None
+    if "days" in d:
+        new["days"] = plan.days_limit(d["days"])
+    _round.update(new)                    # all checked first: nothing half taken over
     round_send()
     return dict(_round)
 
 
 def round_end(who):
     plan.check_who(who)
-    _round.update(active=False, date=None, recipe_id=None)
+    _round.update(active=False, date=None, recipe_id=None, start=None, days=None)
     round_send()
     cast = runtime.get("FOOODIE_TV_CAST")
     if cast and ha.available():
@@ -599,14 +620,33 @@ class _Printers(TypedDict):
 _FOUND: _Printers = {"ts": 0.0, "printers": []}
 _FIND_LOCK = threading.Lock()
 FIND_AGAIN = 60
+FIND_WAIT = 30
 
 
 def _find_printers():
-    with _FIND_LOCK:
+    # never wait for ever on a search that hangs: then the last result (F27)
+    if not _FIND_LOCK.acquire(timeout=FIND_WAIT):
+        return list(_FOUND["printers"])
+    try:
         if time.time() - _FOUND["ts"] > FIND_AGAIN:
             _FOUND["printers"] = printer.find(ha.host_addresses())
             _FOUND["ts"] = time.time()
         return list(_FOUND["printers"])
+    finally:
+        _FIND_LOCK.release()
+
+
+_RENDER = threading.BoundedSemaphore(2)
+
+
+def _rendered(make):
+    """A recipe sheet as PDF or pages – at most two at a time; more at once are turned away, not queued (F36)."""
+    if not _RENDER.acquire(blocking=False):
+        raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
+    try:
+        return make()
+    finally:
+        _RENDER.release()
 
 
 def _printer_for(d):
@@ -643,9 +683,9 @@ def _recipe_document(rid, servings):
 
     def pdf():
         if "pdf" not in made:
-            made["pdf"] = recipe_print.pdf(s, i18n.language())
+            made["pdf"] = _rendered(lambda: recipe_print.pdf(s, i18n.language()))
         return made["pdf"]
-    return s, printer.Document(pdf, lambda dpi: recipe_print.pages(s, dpi))
+    return s, printer.Document(pdf, lambda dpi: _rendered(lambda: recipe_print.pages(s, dpi)))
 
 
 def _pdf_name(title):
@@ -1306,13 +1346,17 @@ def route(c, method, p, q, d, own=None):
             if not text:
                 raise plan.Error(_('The note is empty.'))
             step = d.get("step")
-            ai_id = db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)",
-                        rid, who, text[:2000], int(step) if step is not None else None, time.time())
+            step = int(step) if step is not None else None
+            with db.transaction():                  # count and insert as one: two notes at once cannot pass the limit
+                if db.one("SELECT COUNT(*) n FROM comments WHERE recipe_id=?", rid)["n"] >= COMMENTS_MAX:
+                    raise plan.Error(_("At most %d notes per recipe.") % COMMENTS_MAX)     # every view loads them all (F35)
+                ai_id = db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)",
+                               rid, who, text[:2000], step, time.time())
             return {"id": ai_id}
         if act == "comment_away" and method == "POST":
             plan.check_who(who)
             k = db.one("SELECT * FROM comments WHERE id=? AND recipe_id=?", int(d.get("id") or 0), rid)
-            if not k or k["who"] != who:
+            if not k or (k["who"] != who and not plan.is_admin(who)):       # admins clean up any note (F35)
                 raise plan.Error(_('Only your own notes can be deleted.'))
             db.run("DELETE FROM comments WHERE id=?", k["id"])
             return {"ok": True}

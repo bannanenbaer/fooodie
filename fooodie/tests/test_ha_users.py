@@ -235,10 +235,17 @@ class CallEvents(Base):
 
 
 class VoiceRuns(Base):
-    TRACES = {"list": [{"run_id": "r1", "timestamp": {"start": "2026-12-01"}}, {"run_id": "r2", "timestamp": {"start": "2026-12-02"}}],
+    TRACES = {"list": [{"run_id": "r1", "timestamp": {"start": "2026-12-01"}}, {"run_id": "r2", "timestamp": {"start": "2026-12-02"}},
+                       {"run_id": "r3", "timestamp": {"start": "2026-11-30"}}, {"run_id": "r4", "timestamp": {"start": "2026-11-29"}}],
               "runs": {"r2": {"context": {"id": "ctx-2"}, "trace": {"action/0": [], "trigger/0": [
-                  {"changed_variables": {"trigger": {"user_input": {"context": {"user_id": "u1"}}}}}]}},
-                       "r1": {"context": {"id": "ctx-1"}, "trace": {}}}}
+                  {"changed_variables": {"trigger": {"platform": "conversation", "id": "meal", "slots": {"day": "heute"},
+                                                     "user_input": {"context": {"user_id": "u1"}}}}}]}},
+                       "r1": {"context": {"id": "ctx-1"}, "trace": {}},
+                       "r3": {"context": {"id": "ctx-3"}, "trace": {"trigger/0": [         # automation.trigger by hand
+                           {"changed_variables": {"trigger": {"platform": None}}}]}},
+                       "r4": {"context": {"id": "ctx-4"}, "trace": {"trigger/0": [         # a satellite: nobody logged in
+                           {"changed_variables": {"trigger": {"platform": "conversation", "id": "week",
+                                                              "user_input": {"context": {}}}}}]}}}}
 
     def test_run_is_found_with_its_speaker(self):
         ha_users._used_runs.clear()
@@ -248,9 +255,11 @@ class VoiceRuns(Base):
             self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # started days ago: too old (F8)
         h = self.ha(ha_script(traces=self.TRACES), greeting=[frame({"type": "auth_required"})])
         with mock.patch.object(ha_users, "URL", h.url), mock.patch.object(ha_users, "_run_fresh", return_value=True):
-            self.assertEqual(ha_users.run("auto1", "ctx-2"), {"user_id": "u1"})
+            self.assertEqual(ha_users.run("auto1", "ctx-2"), {"user_id": "u1", "intent": "meal", "slots": {"day": "heute"}})
             self.assertIsNone(ha_users.run("auto1", "ctx-2"))          # a run counts only once (F8)
-            self.assertEqual(ha_users.run("auto1", "ctx-1"), {"user_id": None})
+            self.assertIsNone(ha_users.run("auto1", "ctx-1"))          # no trigger step: nothing was said
+            self.assertIsNone(ha_users.run("auto1", "ctx-3"))          # started by hand: nobody spoke (F4, F23)
+            self.assertEqual(ha_users.run("auto1", "ctx-4"), {"user_id": None, "intent": "week", "slots": {}})
             self.assertIsNone(ha_users.run("auto1", "ctx-unknown"))
         ha_users._used_runs.clear()
         self.assertIsNone(ha_users.run("auto1", ""))
