@@ -260,7 +260,7 @@ class Answer:
     def __exit__(self, *a):
         return False
 
-    def read(self, n):
+    def read1(self, n):
         return self.parts.pop(0) if self.parts else b""
 
 
@@ -293,6 +293,88 @@ class Ipp(unittest.TestCase):
              mock.patch.object(printer.time, "monotonic", side_effect=[0, 1, 100]), self.assertRaises(printer.Error):
             printer._ipp("192.168.1.20", 631, "/", b"", timeout=10)
 
+    def test_a_printer_that_drips_its_headers_is_cut_off(self):
+        import socket
+        import threading
+        import time
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        self.addCleanup(server.close)
+
+        def drip():
+            c, _ = server.accept()
+            with c:
+                try:
+                    c.recv(65536)
+                    for b in b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\n":
+                        c.sendall(bytes([b]))         # each byte in time for the per-read timeout, never finished
+                        time.sleep(0.05)
+                except OSError:
+                    pass
+        threading.Thread(target=drip, daemon=True).start()
+        start = time.monotonic()
+        with self.assertRaisesRegex(printer.Error, "too slow"):
+            printer._ipp("127.0.0.1", server.getsockname()[1], "/", b"x", timeout=0.3)
+        self.assertLess(time.monotonic() - start, 2)                  # F27: one deadline, the headers included
+
+    def test_other_connection_errors_stay_what_they_are(self):
+        with mock.patch.object(printer._OPENER, "open", side_effect=ConnectionRefusedError()), \
+                self.assertRaises(ConnectionRefusedError):
+            printer._ipp("192.168.1.20", 631, "/", b"")
+        holder = {"sock": mock.Mock(shutdown=mock.Mock(side_effect=OSError()))}
+        printer._cut(holder)                                           # already closed: nothing to break off
+        self.assertTrue(holder["cut"])
+        printer._cut({})                                               # not connected yet: nothing to break off
+
+    def server(self, answer):
+        """A local "printer" that sends answer byte by byte, each in time for the per-read timeout, never finished."""
+        import socket
+        import threading
+        import time
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        self.addCleanup(server.close)
+
+        def drip():
+            c, _ = server.accept()
+            with c:
+                try:
+                    c.recv(65536)
+                    for b in answer:
+                        c.sendall(bytes([b]))
+                        time.sleep(0.05)
+                except OSError:
+                    pass
+        threading.Thread(target=drip, daemon=True).start()
+        return server.getsockname()[1]
+
+    def test_a_printer_that_drips_its_body_is_cut_off(self):
+        import time
+        port = self.server(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + b"0" * 200)   # a chunk size that never ends
+        start = time.monotonic()
+        with self.assertRaisesRegex(printer.Error, "too slow"):
+            printer._ipp("127.0.0.1", port, "/", b"x", timeout=1)
+        self.assertLess(time.monotonic() - start, 4)                  # cut at 2 s, not when the printer stops
+
+    def test_a_deadline_passed_while_connecting_cuts_at_once(self):
+        port = self.server(b"HTTP/1.1 200 OK\r\n")
+        printer._watched.holder = {"cut": True}
+        self.addCleanup(setattr, printer._watched, "holder", None)
+        c = printer._WatchedConnection("127.0.0.1", port, timeout=1)
+        c.connect()
+        try:
+            got = c.sock.recv(10)                                      # already shut: nothing more (Linux) …
+        except OSError:
+            got = b""                                                  # … or an error (Windows)
+        self.assertEqual(got, b"")
+        c.close()
+        printer._watched.holder = None
+        c = printer._WatchedConnection("127.0.0.1", port, timeout=1)   # outside _ipp: no watchdog
+        c.connect()
+        c.close()
+
     def test_info_tries_next_path_after_error_status(self):
         seen = []
 
@@ -303,6 +385,20 @@ class Ipp(unittest.TestCase):
             info = printer.ipp_info("192.168.1.20")
         self.assertEqual(seen, ["/ipp/print", "/ipp"])
         self.assertEqual((info["name"], info["path"], info["sheet_back"]), ("Drucker", "/ipp", "normal"))
+
+    def test_a_document_with_printer_commands_is_not_sent_raw(self):
+        with mock.patch.object(printer.socket, "create_connection") as cc, self.assertRaises(printer.Error) as e:
+            printer._send_raw("192.168.1.20", 9100, b"%PDF-1.4 ... \xff\xfe\x1b%-12345X@PJL SET PASSWORD=1\r\n")
+        cc.assert_not_called()                                         # F8: nothing reaches the printer
+        self.assertEqual(e.exception.kind, "format")
+
+    def test_resolution_is_limited(self):
+        self.assertEqual(printer._dpi(["50000x50000", "300x300"]), 300)
+        self.assertEqual(printer._dpi(["1200x1200", "400x400"]), 400)
+        with self.assertRaises(printer.Error):
+            printer._dpi(["50000x50000"])                               # F5: no terapixel page
+        with self.assertRaises(ValueError):
+            recipe_print._Pages(50000)
 
     def test_send_raw(self):
         conn = mock.MagicMock()
