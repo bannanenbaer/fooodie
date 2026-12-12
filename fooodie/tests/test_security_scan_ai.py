@@ -182,6 +182,17 @@ class IngredientLines(unittest.TestCase):
             with self.subTest(raw):
                 self.assertEqual(ingredients_ai._cache[(raw, "en|r1")], new)
 
+    def test_a_reused_recipe_id_does_not_take_over_old_rewrites(self):
+        with mock.patch("time.time", return_value=1000.0):
+            old = db.save_recipe({"title": "Old", "ingredients": ["2 cebollas"], "steps": ["x"]})
+        first = ingredients_ai.recipe_scope(old)
+        db.run("DELETE FROM recipes WHERE id=?", old)
+        with mock.patch("time.time", return_value=2000.0):
+            new = db.save_recipe({"title": "New", "ingredients": ["2 cebollas"], "steps": ["x"]})
+        self.assertEqual(new, old)                                       # SQLite gives the id again …
+        self.assertNotEqual(ingredients_ai.recipe_scope(new), first)     # … but not the scope of its rewrites
+        self.assertEqual(ingredients_ai.recipe_scope(999), "r999.0")     # gone: still a scope of its own
+
     def test_amount_check(self):
         k = ingredients_ai._keeps_amount
         self.assertTrue(k("zxq qq", "something"))                  # nothing understood in the rewrite: nothing to compare

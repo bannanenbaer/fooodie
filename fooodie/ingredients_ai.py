@@ -80,6 +80,13 @@ def _keeps_amount(raw, new):
     return max(x[1], y[1]) <= slack * min(x[1], y[1])
 
 
+def recipe_scope(rid):
+    """The scope a recipe's rewrites are remembered under: its id and when it was created – SQLite may give the id of a
+    deleted recipe to a new one, which must not take over the old recipe's rewrites."""
+    row = db.one("SELECT created FROM recipes WHERE id=?", rid)
+    return "r%d.%d" % (rid, int(((row and row["created"]) or 0) * 1000))
+
+
 def _key(target, scope):
     """Where a rewrite is remembered: per recipe (F40), so a rewrite learned with one recipe's lines in the prompt is
     never used for another recipe that has the same line. Lines people type themselves share the plain language key."""
