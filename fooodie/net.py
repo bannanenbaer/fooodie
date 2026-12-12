@@ -35,12 +35,14 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")          # a NAT64 gateway forward
 _REFUSED = (ipaddress.ip_network("fec0::/10"),          # site-local: obsolete, but still routed inside some networks
             ipaddress.ip_network("::/96"))              # IPv4-compatible: a tunnel to the IPv4 address inside
 _own: set = set()
+IF_INET6 = "/proc/net/if_inet6"
 
 
 def _own_addresses():
     """The addresses of this machine itself (a public one too, IPv4 and IPv6): a page must not reach the app through
-    them. From the machine's name, and the address each family leaves by (a UDP connect sends nothing). Kept once
-    found; if nothing is found, it is asked again next time and every address counts as internal meanwhile."""
+    them. From the machine's name, every IPv6 address of its interfaces (Linux), and the address each family leaves by
+    (a UDP connect sends nothing). Kept once found; if nothing is found, it is asked again next time and every address
+    counts as internal meanwhile."""
     if not _own:
         found = set()
         try:
@@ -54,21 +56,32 @@ def _own_addresses():
                     found.add(s.getsockname()[0])
             except OSError:
                 pass
-        _own.update(str(ipaddress.ip_address(str(a).split("%")[0])) for a in found)
+        try:
+            with open(IF_INET6, encoding="ascii", errors="replace") as f:                 # 32 hex digits, then index, prefix, scope, flags, name
+                found.update(":".join(x[0][i:i + 4] for i in range(0, 32, 4)) for x in (z.split() for z in f) if x)
+        except OSError:
+            pass
+        for a in found:
+            try:
+                _own.add(str(ipaddress.ip_address(str(a).split("%")[0])))
+            except ValueError:                          # a line of the interface list that is no address
+                pass
     return _own
 
 
 def _ip_internal(a):
     ip = ipaddress.ip_address(str(a).split("%")[0])
+    own = _own_addresses()
+    if not own or str(ip) in own:
+        return True                                     # unknown own addresses: refuse rather than reach the machine itself
     if ip.version == 6:
         if any(ip in n for n in _REFUSED):
             return True
         inner = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in _NAT64 else None)
         if inner is not None:                           # the IPv4 address the packet really goes to (F20)
             ip = inner
-    own = _own_addresses()
-    if not own or str(ip) in own:
-        return True                                     # unknown own addresses: refuse rather than reach the app itself
+    if str(ip) in own:
+        return True                                     # an own IPv4 address inside a tunnel address
     # only addresses reachable worldwide: no private network, loopback, link-local, CGNAT/Tailscale (100.64/10), reserved …
     return not ip.is_global or ip.is_multicast
 

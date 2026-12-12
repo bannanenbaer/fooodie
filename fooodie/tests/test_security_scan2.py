@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Security scan 2: network guard (redirects, rebinding, CGNAT), identity when changing, limits for amounts, dates, lists."""
+import os
+import shutil
 import socket
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -66,6 +69,24 @@ class NetGuard(unittest.TestCase):
             self.assertTrue(net._ip_internal("93.184.215.14"))          # asked again after the failure
             self.assertFalse(net._ip_internal("8.8.4.4"))
         self.assertTrue(net._ip_internal("::"))                        # unspecified: internal without the lookup
+
+    def test_every_ipv6_address_of_the_interfaces_is_own(self):
+        net._own.clear()
+        self.addCleanup(net._own.clear)
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        listing = os.path.join(folder, "if_inet6")
+        with open(listing, "w", encoding="ascii") as f:
+            f.write("2a001450400100000000000000000099 02 40 00 00 eth0\n"
+                    "2002080808080000000000000000000a 03 40 00 00 tun6to4\n"
+                    "\n"
+                    "zz 04 40 00 00 broken\n")
+        with mock.patch.object(net, "IF_INET6", listing), \
+                mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["172.30.33.5"])):
+            self.assertTrue(net._ip_internal("2a00:1450:4001::99"))     # a second global address, not the outgoing one
+            self.assertTrue(net._ip_internal("2002:808:808::a"))        # own 6to4 address: checked before unwrapping
+            self.assertFalse(net._ip_internal("2002:808:808::1"))       # someone else behind 8.8.8.8
+            self.assertFalse(net._ip_internal("8.8.4.4"))
 
     def test_not_resolvable_counts_as_internal(self):
         with mock.patch("socket.getaddrinfo", side_effect=OSError("nx")):
