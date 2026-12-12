@@ -10,6 +10,7 @@
 - Import: Fragen-und-Antworten-Abschnitte werden auch in französischen, spanischen, italienischen und niederländischen Rezepten weggelassen, ebenso mit Überschriften wie „FAQ zum Rezept“.
 - Dashboard-Karte: Die Begrüßung, die nach Allergien fragt, erscheint auch, wenn du nur Abneigungen eingetragen hast, und verdeckt nie das Wisch-Voting, den Kochmodus oder ein anderes offenes Fenster. Hat ein `rest_command` den Schlüssel-Header verloren (z. B. nach Rückkehr zu einem älteren YAML), versucht es die Karte wie früher mit dem Schlüssel, statt einen Fehler zu zeigen.
 - Kochmodus auf dem iPhone: Titel, Schließen-Knopf und die Knöpfe unten liegen in der Home-Assistant-App nicht mehr unter der Statusleiste oder dem Home-Balken.
+- Sicherheit, Import: Weiterleitungen einer Rezeptseite verfolgt Fooodie jetzt selbst und prüft jeden Schritt – bisher folgte der Browser ab dem zweiten Schritt allein, so konnte eine Seite den Import ins Heimnetz umlenken. Kurzlinks funktionieren weiter.
 - Sicherheit: Ein Geräteschlüssel, der 90 Tage nicht benutzt wurde, wird auf jedem Weg abgelehnt, nicht nur von der Karte. Ein Gerät, das sich neu bestätigt, behält seinen alten Schlüssel, bis der neue gespeichert ist.
 - Home-Assistant-Integration: pro Person ein großer Upload gleichzeitig, bis er fertig verarbeitet ist.
 - Für Entwickler: Release-Dateien werden vor den Image-SBOMs angehängt, die Image-Prüfung bricht bei Registry-Fehlern ab, statt zu raten, ein manueller Signierlauf muss vom Release-Tag aus starten; CONTRIBUTING und SECURITY präzisiert.

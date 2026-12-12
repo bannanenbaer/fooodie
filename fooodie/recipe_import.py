@@ -670,9 +670,26 @@ def _gunzip(content, limit):
     return b"".join(out)
 
 
-def _awake(route, until=None):
-    """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
-    otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
+REDIRECTS = 5
+
+
+def _main_frame_navigation(req):
+    from playwright.sync_api import Error as PlaywrightError
+    try:
+        return req.is_navigation_request() and req.frame.parent_frame is None
+    except PlaywrightError:              # a request without a frame (service worker): no page of its own
+        return False
+
+
+def _awake(route, until=None, moved=None):
+    """Every request of the page in the import browser: public targets only, fetched from the checked address (no DNS
+    rebinding). A redirect is never handed to Chromium – it followed every further step on its own, so neither the
+    next address nor a later redirect (into the home network, say) came back here to be checked:
+    - the page itself (main frame): its redirect is answered with an empty page carrying that step's cookies, and the
+      checked next address goes into moved {address: next address}; the import opens it itself (_open_page), so the
+      browser really is on the final address, with its own cookie rules;
+    - everything else (pictures, data, frames): followed here, every step checked, at most REDIRECTS; cookies go
+      neither to another site nor over plain http."""
     from playwright.sync_api import Error as PlaywrightError
     req = route.request
     u = req.url
@@ -687,16 +704,31 @@ def _awake(route, until=None):
             return route.abort()
         # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
         header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
-        left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
-        if left <= 0:
-            return route.abort()
-        status, abbr, content = net.request(u, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
-                                            until=until)
-        target = next((b for a, b in abbr if a.lower() == "location"), None)
-        answer = {"status": status, "body": _plain_body(abbr, content), "headers": _browser_headers(abbr)}
-        if target and net.internal(urllib.parse.urljoin(u, target)):
-            return route.abort()
-        return route.fulfill(**answer)
+        page = _main_frame_navigation(req)
+        hop = u
+        for _ in range(REDIRECTS + 1):
+            left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
+            if left <= 0:
+                return route.abort()
+            status, abbr, content = net.request(hop, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
+                                                until=until)
+            target = next((b for a, b in abbr if a.lower() == "location"), None)
+            if not (300 <= status < 400 and target):
+                break
+            step = urllib.parse.urljoin(hop, target)
+            if urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+                return route.abort()
+            if page and moved is not None:
+                moved[u] = step
+                kept = {k: v for k, v in _browser_headers(abbr).items() if k == "set-cookie"}
+                return route.fulfill(status=200, body=b"", headers={**kept, "content-type": "text/html"})
+            was, now = urllib.parse.urlsplit(hop), urllib.parse.urlsplit(step)
+            if now.netloc.lower() != was.netloc.lower() or (was.scheme, now.scheme) == ("https", "http"):
+                header = {k: v for k, v in header.items() if k.lower() != "cookie"}    # not to another site, not in clear
+            hop = step
+        else:
+            return route.abort()             # too many redirects
+        return route.fulfill(status=status, body=_plain_body(abbr, content), headers=_browser_headers(abbr))
     except (OSError, ValueError, http.client.HTTPException, PlaywrightError):      # when in doubt, do not load
         try:
             route.abort()
@@ -832,7 +864,8 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                                 service_workers="block")      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
-            ctx.route("**/*", lambda route: _awake(route, until))
+            moved: dict[str, str] = {}             # the page redirects: {address: checked next address} (_awake)
+            ctx.route("**/*", lambda route: _awake(route, until, moved))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):
@@ -847,6 +880,12 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     raise
                 time.sleep(3)
                 answer = p.goto(url, wait_until="domcontentloaded", timeout=45000)
+            for _hop in range(REDIRECTS):          # the page redirected: the next, checked address is opened here
+                if p.url not in moved:
+                    break
+                answer = p.goto(moved.pop(p.url), wait_until="domcontentloaded", timeout=45000)
+            if p.url in moved:
+                raise RuntimeError(_('The page redirects too often – check the link.'))
             try:
                 p.wait_for_load_state("networkidle", timeout=12000)
             except PlaywrightError:          # some pages keep loading forever

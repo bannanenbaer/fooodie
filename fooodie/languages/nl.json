@@ -591,6 +591,7 @@
 "Own image server: %s": "Eigen afbeeldingsserver: %s",
 "Own server": "Eigen server",
 "Page not found (HTTP %d) – check the link.": "Pagina niet gevonden (HTTP %d) – controleer de link.",
+"The page redirects too often – check the link.": "De pagina verwijst te vaak door – controleer de link.",
 "Pantry": "Voorraad",
 "Pantry not reachable.": "Voorraad niet bereikbaar.",
 "Past days cannot be moved.": "Dagen in het verleden kun je niet verplaatsen.",
