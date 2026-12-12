@@ -59,6 +59,9 @@ class Limits(Base):
         plan.poll_create(B, day_in(0), 3)
         self.assertEqual(db.one("SELECT COUNT(*) n FROM polls WHERE author=? AND only IS NULL", A)["n"], 1)   # F26
         self.assertEqual(db.one("SELECT COUNT(*) n FROM polls")["n"], 3)
+        with mock.patch("plan.time.time", side_effect=RuntimeError("disk")), self.assertRaises(RuntimeError):
+            plan.poll_create(A, day_in(0), 3)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM polls WHERE author=? AND only IS NULL", A)["n"], 1)   # old one kept
 
     def test_notes_per_recipe_are_limited_and_admins_clean_up(self):
         c = api.Caller(B, "u2")

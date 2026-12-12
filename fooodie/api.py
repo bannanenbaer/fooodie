@@ -1328,11 +1328,13 @@ def route(c, method, p, q, d, own=None):
             text = (d.get("text") or "").strip()
             if not text:
                 raise plan.Error(_('The note is empty.'))
-            if db.one("SELECT COUNT(*) n FROM comments WHERE recipe_id=?", rid)["n"] >= COMMENTS_MAX:
-                raise plan.Error(_("At most %d notes per recipe.") % COMMENTS_MAX)     # every view loads them all (F35)
             step = d.get("step")
-            ai_id = db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)",
-                        rid, who, text[:2000], int(step) if step is not None else None, time.time())
+            step = int(step) if step is not None else None
+            with db.transaction():                  # count and insert as one: two notes at once cannot pass the limit
+                if db.one("SELECT COUNT(*) n FROM comments WHERE recipe_id=?", rid)["n"] >= COMMENTS_MAX:
+                    raise plan.Error(_("At most %d notes per recipe.") % COMMENTS_MAX)     # every view loads them all (F35)
+                ai_id = db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)",
+                               rid, who, text[:2000], step, time.time())
             return {"id": ai_id}
         if act == "comment_away" and method == "POST":
             plan.check_who(who)

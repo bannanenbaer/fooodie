@@ -266,8 +266,10 @@ def poll_create(who, start, days, only=None):
     if not n:
         raise Error(_('Nothing is planned in this period yet – add dishes first.'))
     # a new poll replaces the author's open ones (test polls apart): every GET /poll recomputes each open poll (F26)
-    db.run("DELETE FROM polls WHERE author=? AND end_date>=? AND only IS ?", who, iso(today()), only)
-    aid = db.run("INSERT INTO polls (author, start, end_date, ts, only) VALUES (?,?,?,?,?)", who, iso(s), iso(e), time.time(), only)
+    with db.transaction():          # replaced as one: a failed insert keeps the old poll, two at once leave one
+        db.run("DELETE FROM polls WHERE author=? AND end_date>=? AND only IS ?", who, iso(today()), only)
+        aid = db.run("INSERT INTO polls (author, start, end_date, ts, only) VALUES (?,?,?,?,?)",
+                     who, iso(s), iso(e), time.time(), only)
     return {"id": aid, "start": iso(s), "end_date": iso(e), "dishes": n}
 
 
@@ -356,12 +358,13 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     elif not text:
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
-    if kind == "side" and db.one("SELECT COUNT(*) n FROM courses WHERE date=? AND kind='side'", date)["n"] >= SIDES_MAX:
-        raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
-    if kind != "side" and db.one("SELECT 1 FROM courses WHERE date=? AND kind=?", date, kind):
-        db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced
-    gid = db.run("INSERT INTO courses (date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?)",
-                date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
+    with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
+        if kind == "side" and db.one("SELECT COUNT(*) n FROM courses WHERE date=? AND kind='side'", date)["n"] >= SIDES_MAX:
+            raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
+        if kind != "side":
+            db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced
+        gid = db.run("INSERT INTO courses (date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?)",
+                     date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
     return {"id": gid, "courses": courses(date)}
 
 
