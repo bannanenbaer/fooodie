@@ -18,6 +18,7 @@ import threading
 import time
 import types
 import unittest
+import urllib.parse
 from unittest import mock
 
 import recipe_import
@@ -192,6 +193,13 @@ class DirectBrowser(Base):
                         routed.request.frame.page = self        # the import page itself
                         self.browser.routes[0](routed)
 
+            def evaluate(self, js, arg=None):
+                if js.startswith("([t, b])"):           # the browser resolves the Location (checked in Chrome)
+                    t, b = arg
+                    joined = urllib.parse.urljoin(b, t)
+                    return joined + "#" if t.endswith("#") and not joined.endswith("#") else joined
+                return super().evaluate(js, arg)
+
             def reload(self, **kw):
                 self.reloads = getattr(self, "reloads", 0) + 1
                 self._arrive(self.url)
@@ -260,6 +268,14 @@ class DirectBrowser(Base):
         page.browser = browser
         with patch, self.assertRaisesRegex(RuntimeError, "zu oft"):
             recipe_import.page_load_direct("https://www.example.org/dal")
+        page = Redirecting()
+        page.chain = {"https://www.example.org/dal": "https://site.example/x"}
+        page.evaluate = lambda js, arg=None: "http://192.168.178.10:8123/"     # the browser resolves it otherwise
+        patch, browser, _c = fake_playwright(page)
+        page.browser = browser
+        with patch, self.assertRaisesRegex(RuntimeError, "eigenen Netz"):
+            recipe_import.page_load_direct("https://www.example.org/dal")
+        self.assertEqual(page.url, "https://www.example.org/dal")               # never opened
 
     def test_without_root_uses_the_sandbox(self):
         with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=1000):
@@ -303,13 +319,13 @@ class NetworkGuard(Base):
     def test_redirects_are_never_handed_to_the_browser(self):
         """Chromium followed a redirect handed to it on its own: the next step never came back to the check."""
         moved = {"https://site.example/r": "https://old.example/"}            # an older answer for the same address
-        with mock.patch("net.request", return_value=(301, [("Location", "/dal/"), ("Set-Cookie", "seen=1"),
+        with mock.patch("net.request", return_value=(301, [("Location", " /dal/\t"), ("Set-Cookie", "seen=1"),
                                                            ("Content-Length", "0")], b"")):
             r = Route("https://site.example/r")
             recipe_import._awake(r, None, moved)                                # the page itself
         self.assertEqual(r.did, [("fulfill", {"status": 200, "body": b"",
                                               "headers": {"set-cookie": "seen=1", "content-type": "text/html"}})])
-        self.assertEqual(moved, {"https://site.example/r": "https://site.example/dal/"})   # the import opens it next
+        self.assertEqual(moved, {"https://site.example/r": "/dal/"})            # the import resolves and opens it next
         with mock.patch("net.request", return_value=(200, [], b"<p>now a page</p>")):
             recipe_import._awake(Route("https://site.example/r"), None, moved)
         self.assertEqual(moved, {})                                             # no stale next step stays behind

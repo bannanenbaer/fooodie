@@ -678,13 +678,18 @@ def _settle(p, moved, answer, hops):
     REDIRECTS steps per import (hops: [steps so far], shared by every call). -> the answer of the page now shown."""
     while True:
         here, fragment = urllib.parse.urldefrag(p.url)               # the browser keeps a #fragment, the request not
-        step = moved.pop(here, None)
-        if step is None:
+        target = moved.pop(here, None)
+        if target is None:
             return answer
         hops[0] += 1
         if hops[0] > REDIRECTS:
             raise RuntimeError(_('The page redirects too often – check the link.'))
-        if "#" not in step and fragment:
+        # resolved by the browser itself, in the empty page of the redirect: its rules, not urljoin's (an empty ?
+        # or #, spaces around the value) – then checked again before anything is asked from it
+        step = p.evaluate("([t, b]) => new URL(t, b).href", [target, here])
+        if urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
+            raise RuntimeError(_('Addresses in the local network are not imported.'))
+        if "#" not in target and fragment:
             step += "#" + fragment               # a target without a fragment keeps the old one (RFC 9110 10.2.2)
         answer = p.goto(step, wait_until="domcontentloaded", timeout=45000)
         if answer is None and urllib.parse.urldefrag(step)[0] == here:
@@ -694,7 +699,7 @@ def _settle(p, moved, answer, hops):
 
 
 class Moves(dict):
-    """The import page's redirects: {address: checked next address} (_awake records, _settle opens). page: the import
+    """The import page's redirects: {address: its Location} (_awake records, _settle resolves, checks and opens). page: the import
     page – another page of the browser (a popup) never puts a step here; its redirects are not loaded."""
     page: typing.Any = None
 
@@ -743,12 +748,11 @@ def _awake(route, until=None, moved=None):
                                             until=until)
         target = next((b for a, b in abbr if a.lower() == "location"), None)
         if 300 <= status < 400 and target:
-            step = urllib.parse.urljoin(u, target)
-            if target.endswith("#") and not step.endswith("#"):
-                step += "#"                      # an explicit empty fragment drops the old one (urljoin loses it)
+            target = target.strip(" \t")        # HTTP allows spaces and tabs around the value
+            step = urllib.parse.urljoin(u, target)              # a first check; _settle checks what the browser resolves
             if not page or urllib.parse.urlsplit(step).scheme not in ("http", "https") or net.internal(step):
                 return route.abort()
-            moved[u] = step
+            moved[u] = target
             kept = {k: v for k, v in _browser_headers(abbr).items() if k == "set-cookie"}
             return route.fulfill(status=200, body=b"", headers={**kept, "content-type": "text/html"})
         return route.fulfill(status=status, body=_plain_body(abbr, content), headers=_browser_headers(abbr))
