@@ -962,7 +962,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     try:
                         p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # pictures that only load when scrolling
                         p.wait_for_timeout(1200)
-                        dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base))
+                        # the page may have gone on meanwhile (a redirect gets the empty page of _awake): pictures are
+                        # read only from the recipe page that was read above (a #fragment of its own may change)
+                        dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base)) if _split(p.url)[0] == _split(final)[0] else None
                     except PlaywrightError:
                         dom = None
                 urls = step_image_urls(base, ld_pairs, dom, image_url)
