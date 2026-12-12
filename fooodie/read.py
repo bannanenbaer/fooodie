@@ -228,14 +228,55 @@ def _xobject_pixels(page, name):
         return None
 
 
-_INLINE = re.compile(rb"(?<![A-Za-z0-9])BI(?=\s)")
+# PDF content streams: what separates one token from the next
+_DELIM = rb"\0\t\n\f\r ()<>\[\]{}/%"
+_NEXT = re.compile(rb"[%(<]|(?<![^" + _DELIM + rb"])BI(?=[" + _DELIM + rb"]|\Z)")
+_ID = re.compile(rb"(?<![^" + _DELIM + rb"])ID[\0\t\n\f\r ]")
+# where pypdf ends the picture data: an EI after whitespace, or any EI followed by whitespace and Q or EMC
+_EI = re.compile(rb"[\0\t\n\f\r ]EI(?=[" + _DELIM + rb"]|\Z)|EI[\0\t\n\f\r ]+(?:Q|EMC)(?=[" + _DELIM + rb"]|\Z)")
+_EOL = re.compile(rb"[\r\n]")
+_IN_STRING = re.compile(rb"[\\()]")
 
 
-def _inline_pictures(page):
-    """How many pictures the page's own content holds (BI operators), counted in its bytes without building them."""
+def _string_end(data, pos):
+    """Where a (literal string) that opened before pos ends: brackets inside nest, a backslash escapes the next byte."""
+    depth = 1
+    while depth:
+        m = _IN_STRING.search(data, pos)
+        if not m:
+            return len(data)
+        pos = m.end() + (1 if m.group() == b"\\" else 0)
+        depth += {b"(": 1, b")": -1}.get(m.group(), 0)
+    return pos
+
+
+def _inline_pictures(page, stop=None):
+    """How many pictures the page's own content holds (BI operators), counted in its bytes without building them.
+    Comments, strings and the picture data itself are skipped, so a “BI” there counts for nothing. With stop:
+    counting ends once there are more than stop (the caller only needs to know that)."""
     get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
     contents = get() if get else None
-    return len(_INLINE.findall(contents.get_data())) if contents is not None else 0
+    if contents is None:
+        return 0
+    data, count, pos = contents.get_data(), 0, 0
+    while stop is None or count <= stop:
+        m = _NEXT.search(data, pos)
+        if not m:
+            break
+        kind = data[m.start():m.start() + 1]
+        if kind == b"%":                                 # a comment, up to the end of its line
+            e = _EOL.search(data, m.end())
+            pos = e.end() if e else len(data)
+        elif kind == b"(":
+            pos = _string_end(data, m.end())
+        elif kind == b"<":                               # << a dictionary >> or a <hex string>
+            pos = m.end() + 1 if data[m.end():m.end() + 1] == b"<" else (data.find(b">", m.end()) + 1 or len(data))
+        else:                                            # BI … ID picture data EI: the data is skipped whole
+            count += 1
+            i = _ID.search(data, m.end())
+            e = _EI.search(data, i.end()) if i else None
+            pos = e.end() if e else len(data)
+    return count
 
 
 def _pdf_images_pure(path, folder, Image, best_only=False):
@@ -252,7 +293,7 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
         with runtime.keep_going():          # broken image data: next page
             # pypdf builds every picture inside the page's own content (BI … EI) as soon as the names are asked for:
             # a page with more than 20 of them is skipped before that work
-            if _inline_pictures(page) > 20:
+            if _inline_pictures(page, 20) > 20:
                 continue
             # only the first 20 names – list(page.images) would decode every image first (thousands of names
             # pointing to the same picture cost minutes and gigabytes inside Home Assistant)

@@ -56,6 +56,27 @@ class Deadlines(unittest.TestCase):
         self.assertRaises(ValueError, recipe_import._plain_body, [("Content-Encoding", "gzip")], big, limit=500)
         self.assertRaises(ValueError, recipe_import._plain_body, [("Content-Encoding", "gzip")], gzip.compress(b"x") + b"junk!")
 
+    def test_gzip_zero_padding_is_allowed_and_many_members_are_not(self):
+        import gzip
+        g = [("Content-Encoding", "gzip")]
+        padded = gzip.compress(b"<html>") + b"\0\0" + gzip.compress(b"</html>") + b"\0" * 3
+        self.assertEqual(recipe_import._plain_body(g, padded), b"<html></html>")              # as gzip.decompress does
+        self.assertRaises(ValueError, recipe_import._plain_body, g, b"\0\0" + gzip.compress(b"x"))     # padding first: broken
+        self.assertEqual(recipe_import._plain_body(g, b""), b"")
+        self.assertEqual(recipe_import._plain_body(g, gzip.compress(b"<html>" * 50)[:-8]), b"<html>" * 50)    # trailer cut off
+        empty = gzip.compress(b"")
+        self.assertEqual(recipe_import._plain_body(g, empty * recipe_import.GZIP_MEMBERS), b"")
+        import zlib
+        self.assertRaises(ValueError, recipe_import._plain_body, [("Content-Encoding", "deflate")],
+                          zlib.compress(b"0" * 300_000), limit=1000)                         # deflate: limited too
+        many = empty * 50_000                                       # small, but thousands of members: refused at once
+        started = time.monotonic()
+        self.assertRaises(ValueError, recipe_import._plain_body, g, many)
+        self.assertLess(time.monotonic() - started, 1)
+        big = gzip.compress(os.urandom(200_000))                    # spans several pieces of input
+        self.assertEqual(len(recipe_import._plain_body(g, big)), 200_000)
+        self.assertRaises(ValueError, recipe_import._plain_body, g, gzip.compress(b"0" * 300_000), limit=1000)
+
     def test_the_import_hands_its_end_to_every_fetch(self):
         page = ('<script type="application/ld+json">{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", '
                 '"recipeIngredient": ["200 g Linsen", "1 Zwiebel"], "recipeInstructions": [{"@type": "HowToStep", '
@@ -130,21 +151,33 @@ class Pictures(unittest.TestCase):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
 
     def test_a_page_with_many_inline_pictures_is_skipped_before_pypdf_builds_them(self):
-        class Names:
-            def keys(self):
-                raise AssertionError("pypdf would build every inline picture now")
-
         class Page:
-            images = Names()
-
             def __init__(self, n):
                 self.n = n
+                self.images = mock.Mock()
 
             def get_contents(self):
                 return mock.Mock(get_data=mock.Mock(return_value=b"q BI /W 1 /H 1 ID x EI Q\n" * self.n + b"/BIG Do"))
         self.assertEqual(read._inline_pictures(Page(3)), 3)                    # “/BIG” is no picture
+        self.assertEqual(read._inline_pictures(Page(500), 20), 21)            # counting stops once the answer is clear
+        many = Page(21)
         with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
-            self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[Page(21)]), tempfile.gettempdir(), None), [])
+            self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[many]), tempfile.gettempdir(), None), [])
+        many.images.keys.assert_not_called()                                   # pypdf never built the pictures
+
+    def test_bi_in_comments_strings_and_picture_data_counts_for_nothing(self):
+        def page(data):
+            return mock.Mock(get_contents=mock.Mock(return_value=mock.Mock(get_data=mock.Mock(return_value=data))))
+        self.assertEqual(read._inline_pictures(page(b"% BI \n" * 21 + b"%BI")), 0)                    # comments
+        self.assertEqual(read._inline_pictures(page(b"(a BI (nested BI) \\) BI ) Tj <42 49> Tj (BI")), 0)   # strings
+        self.assertEqual(read._inline_pictures(page(b"<< /BI 1 >> BI /W 1 ID \x00 BI EI x EI Q BI")), 2)   # data skipped
+        # pypdf also ends the data at “EI Q” / “EI EMC” without whitespace before EI: the count must not skip past it
+        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID xEI Q " + b"BI /W 1 ID y EI " * 21)), 22)
+        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID xEI\nEMC BI /W 1 ID y EI")), 2)
+        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID x")), 1)                             # no EI: the rest is data
+        self.assertEqual(read._inline_pictures(page(b"BI /W 1")), 1)                                  # no ID either
+        self.assertEqual(read._inline_pictures(page(b"<41")), 0)                                      # an open hex string
+        self.assertEqual(read._inline_pictures(mock.Mock(get_contents=mock.Mock(return_value=None))), 0)
 
     def test_a_picture_inside_the_page_content_is_still_read(self):
         from PIL import Image

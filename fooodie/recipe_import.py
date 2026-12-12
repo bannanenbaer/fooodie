@@ -571,26 +571,59 @@ def _plain_body(abbr, content, limit=20 * 1024 * 1024):
         return content
     if kind not in ("gzip", "x-gzip", "deflate"):
         raise ValueError("unknown content encoding")
-    d = zlib.decompressobj(31 if "gzip" in kind else 15)
+    if "gzip" in kind:
+        return _gunzip(content, limit)
+    d = zlib.decompressobj(15)
     try:
         out = d.decompress(content, limit + 1)
     except zlib.error:
-        if kind != "deflate":
-            raise ValueError("broken compression") from None
         d = zlib.decompressobj(-15)                  # deflate without its zlib header, as some servers send it
         try:
             out = d.decompress(content, limit + 1)
         except zlib.error:
             raise ValueError("broken compression") from None
-    while len(out) <= limit and not d.unconsumed_tail and d.unused_data and "gzip" in kind:
-        rest, d = d.unused_data, zlib.decompressobj(31)          # a gzip answer of several members: all of them
-        try:
-            out += d.decompress(rest, limit + 1 - len(out))
-        except zlib.error:
-            raise ValueError("broken compression") from None
     if len(out) > limit or d.unconsumed_tail:
         raise ValueError("response too large")
     return out
+
+
+GZIP_MEMBERS = 64          # real servers send one member; thousands of empty ones would only cost work
+GZIP_CHUNK = 64 * 1024
+_DATA = re.compile(rb"[^\0]")
+
+
+def _gunzip(content, limit):
+    """A gzip answer of one or more members, zero padding between and after them allowed (as gzip.decompress does).
+    The input is fed in pieces, so a member's leftover is never more than one piece: the work grows with the size of
+    the answer, not with the number of members squared. At most `limit` bytes out and GZIP_MEMBERS members, otherwise
+    ValueError; a last member cut short keeps what it gave (as before)."""
+    import zlib
+    view, pos, out, size, members = memoryview(content), 0, [], 0, 0
+    while pos < len(view):
+        if members:
+            m = _DATA.search(content, pos)               # zero padding after a member
+            if not m:
+                break
+            pos = m.start()
+        members += 1
+        if members > GZIP_MEMBERS:
+            raise ValueError("too many gzip members")
+        d = zlib.decompressobj(31)
+        while not d.eof and pos < len(view):
+            data: bytes | memoryview = view[pos:pos + GZIP_CHUNK]
+            pos += len(data)
+            while data:
+                try:
+                    part = d.decompress(data, limit + 1 - size)
+                except zlib.error:
+                    raise ValueError("broken compression") from None
+                out.append(part)
+                size += len(part)
+                if size > limit:
+                    raise ValueError("response too large")
+                data = d.unconsumed_tail
+        pos -= len(d.unused_data)                         # the next member starts here
+    return b"".join(out)
 
 
 def _awake(route, until=None):
