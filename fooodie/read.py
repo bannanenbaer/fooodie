@@ -230,52 +230,20 @@ def _xobject_pixels(page, name):
 
 # PDF content streams: what separates one token from the next
 _DELIM = rb"\0\t\n\f\r ()<>\[\]{}/%"
-_NEXT = re.compile(rb"[%(<]|(?<![^" + _DELIM + rb"])BI(?=[" + _DELIM + rb"]|\Z)")
-_ID = re.compile(rb"(?<![^" + _DELIM + rb"])ID[\0\t\n\f\r ]")
-# where pypdf ends the picture data: an EI after whitespace, or any EI followed by whitespace and Q or EMC
-_EI = re.compile(rb"[\0\t\n\f\r ]EI(?=[" + _DELIM + rb"]|\Z)|EI[\0\t\n\f\r ]+(?:Q|EMC)(?=[" + _DELIM + rb"]|\Z)")
-_EOL = re.compile(rb"[\r\n]")
-_IN_STRING = re.compile(rb"[\\()]")
-
-
-def _string_end(data, pos):
-    """Where a (literal string) that opened before pos ends: brackets inside nest, a backslash escapes the next byte."""
-    depth = 1
-    while depth:
-        m = _IN_STRING.search(data, pos)
-        if not m:
-            return len(data)
-        pos = m.end() + (1 if m.group() == b"\\" else 0)
-        depth += {b"(": 1, b")": -1}.get(m.group(), 0)
-    return pos
+_INLINE = re.compile(rb"(?<![^" + _DELIM + rb"])BI(?=[" + _DELIM + rb"]|\Z)")
 
 
 def _inline_pictures(page, stop=None):
-    """How many pictures the page's own content holds (BI operators), counted in its bytes without building them.
-    Comments, strings and the picture data itself are skipped, so a “BI” there counts for nothing. With stop:
-    counting ends once there are more than stop (the caller only needs to know that)."""
+    """How many pictures the page's own content may hold: every BI operator, counted in its bytes without building
+    them. On purpose also a “BI” in a comment, a string or picture data – a scanner that skips those can be led to
+    skip real pictures, so it never counts fewer than pypdf builds. With stop: counting ends once there are more."""
     get = getattr(page, "get_contents", None)           # pypdf: the page's content stream, or None without content
     contents = get() if get else None
-    if contents is None:
-        return 0
-    data, count, pos = contents.get_data(), 0, 0
-    while stop is None or count <= stop:
-        m = _NEXT.search(data, pos)
-        if not m:
+    count = 0
+    for _ in _INLINE.finditer(contents.get_data() if contents is not None else b""):
+        count += 1
+        if stop is not None and count > stop:
             break
-        kind = data[m.start():m.start() + 1]
-        if kind == b"%":                                 # a comment, up to the end of its line
-            e = _EOL.search(data, m.end())
-            pos = e.end() if e else len(data)
-        elif kind == b"(":
-            pos = _string_end(data, m.end())
-        elif kind == b"<":                               # << a dictionary >> or a <hex string>
-            pos = m.end() + 1 if data[m.end():m.end() + 1] == b"<" else (data.find(b">", m.end()) + 1 or len(data))
-        else:                                            # BI … ID picture data EI: the data is skipped whole
-            count += 1
-            i = _ID.search(data, m.end())
-            e = _EI.search(data, i.end()) if i else None
-            pos = e.end() if e else len(data)
     return count
 
 

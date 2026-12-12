@@ -165,19 +165,16 @@ class Pictures(unittest.TestCase):
             self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[many]), tempfile.gettempdir(), None), [])
         many.images.keys.assert_not_called()                                   # pypdf never built the pictures
 
-    def test_bi_in_comments_strings_and_picture_data_counts_for_nothing(self):
+    def test_every_bi_operator_counts_so_the_count_cannot_be_led_astray(self):
         def page(data):
             return mock.Mock(get_contents=mock.Mock(return_value=mock.Mock(get_data=mock.Mock(return_value=data))))
-        self.assertEqual(read._inline_pictures(page(b"% BI \n" * 21 + b"%BI")), 0)                    # comments
-        self.assertEqual(read._inline_pictures(page(b"(a BI (nested BI) \\) BI ) Tj <42 49> Tj (BI")), 0)   # strings
-        self.assertEqual(read._inline_pictures(page(b"<< /BI 1 >> BI /W 1 ID \x00 BI EI x EI Q BI")), 2)   # data skipped
-        # pypdf also ends the data at “EI Q” / “EI EMC” without whitespace before EI: the count must not skip past it
-        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID xEI Q " + b"BI /W 1 ID y EI " * 21)), 22)
-        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID xEI\nEMC BI /W 1 ID y EI")), 2)
-        self.assertEqual(read._inline_pictures(page(b"BI /W 1 ID x")), 1)                             # no EI: the rest is data
-        self.assertEqual(read._inline_pictures(page(b"BI /W 1")), 1)                                  # no ID either
-        self.assertEqual(read._inline_pictures(page(b"<41")), 0)                                      # an open hex string
+        # a fake end of picture data followed by a comment once hid the real pictures from a careful scanner
+        tricky = b"BI /W 1 /H 1 /BPC 8 /CS /G ID \xff EI \xff\x01% x EI Q " + b"BI /W 1 ID x EI Q " * 21
+        self.assertEqual(read._inline_pictures(page(tricky), 20), 21)
+        self.assertEqual(read._inline_pictures(page(b"% BI\n(BI)<</BI 1>>[BI]")), 4)     # comment, string, name, array: all counted
+        self.assertEqual(read._inline_pictures(page(b"/BIG BIX xBI")), 0)                    # part of a word: no operator
         self.assertEqual(read._inline_pictures(mock.Mock(get_contents=mock.Mock(return_value=None))), 0)
+        self.assertEqual(read._inline_pictures(object()), 0)                                   # no content stream at all
 
     def test_a_picture_inside_the_page_content_is_still_read(self):
         from PIL import Image
