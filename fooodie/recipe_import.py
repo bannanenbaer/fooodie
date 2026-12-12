@@ -66,7 +66,8 @@ def read_regular(path, limit=60 * 1024 * 1024):
         return f.read(limit + 1)[:limit]
 
 
-DIR_FD = {os.open, os.replace, os.remove} <= os.supports_dir_fd and hasattr(os, "O_DIRECTORY")     # Linux: yes
+# Linux: yes. os.replace and os.remove take dir_fd too, but CPython registers them as os.rename and os.unlink
+DIR_FD = {os.open, os.rename, os.unlink} <= os.supports_dir_fd and hasattr(os, "O_DIRECTORY")
 
 
 def open_folder(path, child=None):

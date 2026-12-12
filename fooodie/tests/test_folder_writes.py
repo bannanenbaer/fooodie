@@ -9,6 +9,7 @@ import errno
 import os
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -71,6 +72,12 @@ class Base(unittest.TestCase):
         for p in self.fs.patches():
             p.start()
             self.addCleanup(p.stop)
+
+
+class Platform(unittest.TestCase):
+    def test_linux_writes_relative_to_the_folder(self):
+        """Not mocked: on Linux (the app, CI) the folder way is chosen; elsewhere the path way."""
+        self.assertEqual(recipe_import.DIR_FD, sys.platform.startswith("linux"))
 
 
 class WriteSafely(Base):
