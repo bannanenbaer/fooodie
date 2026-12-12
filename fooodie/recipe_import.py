@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -45,11 +46,14 @@ def nas_images():
     return d
 
 
-def regular_file(path):
-    """True only for a real file – never a link planted on the share (it could point at /data)."""
+def regular_file(path, folder=None):
+    """True only for a real file – never a link planted on the share (it could point at /data), dangling or not.
+    folder: a folder from open_folder to look the file name of path up in."""
     import stat
     try:
-        return stat.S_ISREG(os.lstat(path).st_mode)
+        if folder is None:
+            return stat.S_ISREG(os.lstat(path).st_mode)
+        return stat.S_ISREG(os.stat(os.path.basename(path), dir_fd=folder, follow_symlinks=False).st_mode)
     except OSError:
         return False
 
@@ -90,6 +94,7 @@ def open_folder(path, child=None, readable=False):
 def write_safely(path, data, mode=0o644, folder=None):
     """Write bytes without following a link at the target name: new file next to it, then rename over it. The folder is
     looked up once (open_folder) – both steps happen in it, even if its name is swapped for a link meanwhile.
+    data: bytes, or an open binary file that is copied in pieces (a large file never sits in memory whole).
     folder: a folder from open_folder to write the file name of path into."""
     own = folder is None and DIR_FD
     if own:
@@ -107,7 +112,10 @@ def write_safely(path, data, mode=0o644, folder=None):
                      mode, **at)
         try:
             with os.fdopen(fd, "wb") as f:
-                f.write(data)
+                if isinstance(data, (bytes, bytearray, memoryview)):
+                    f.write(data)
+                else:
+                    shutil.copyfileobj(data, f)
             os.replace(tmp, name, **({} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}))
         except BaseException:          # the replace above replaces a planted link itself, never its target
             try:

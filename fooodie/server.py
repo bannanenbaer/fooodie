@@ -13,6 +13,7 @@ import fnmatch
 import glob
 import hashlib
 import secrets
+import tempfile
 import json
 import os
 
@@ -211,6 +212,35 @@ def _backup_folder_ok(nas, folder):
     return os.path.dirname(real) == base
 
 
+def _backup_copy(sqlite3, publish):
+    """A consistent copy of the database, handed to publish (bytes or an open file). With room on the local disk it is
+    made in a file next to the database and streamed from there (the memory holds only a piece); when the disk is
+    short of space – exactly when pictures move to the NAS – it is made once in memory instead."""
+    where = os.path.dirname(os.path.abspath(db.PATH))
+    size = sum(os.path.getsize(p) for p in (db.PATH, db.PATH + "-wal") if os.path.isfile(p))
+    if recipe_import.free_mb(where) * 1024 * 1024 < 2 * size + 64 * 1024 * 1024:
+        source = sqlite3.connect(db.PATH)
+        try:
+            data = source.serialize()
+        finally:
+            source.close()
+        publish(data)
+        return
+    fd, local = tempfile.mkstemp(prefix=".backup-", suffix=".db", dir=where)
+    os.close(fd)
+    try:
+        source, copy = sqlite3.connect(db.PATH), sqlite3.connect(local)
+        try:
+            source.backup(copy)
+        finally:
+            copy.close()
+            source.close()
+        with open(local, "rb") as data:
+            publish(data)
+    finally:
+        os.remove(local)
+
+
 def _backup(nas, backup_dir, sqlite3):
     """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is opened once,
     without following a link, directly in the NAS folder: the copy and the cleanup stay in it, even if someone swaps
@@ -224,17 +254,12 @@ def _backup(nas, backup_dir, sqlite3):
         if folder is None and not _backup_folder_ok(nas, backup_dir):
             return
         names = os.listdir(backup_dir if folder is None else folder)
-        if name in names:
-            return
-        # the copy is made in memory, then put on the share by write_safely: a link that someone
-        # planted at a name on the share is replaced, never followed (F37)
-        source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
-        source.backup(copy)
-        data = copy.serialize()
-        copy.close()
-        source.close()
-        recipe_import.write_safely(os.path.join(backup_dir, name), data, 0o600, folder)   # holds the allergies and names
-        for old in sorted(n for n in names + [name] if fnmatch.fnmatch(n, "fooodie-*.db"))[:-7]:
+        target = os.path.join(backup_dir, name)
+        if name in names and recipe_import.regular_file(target, folder):
+            return                       # today's copy exists – a link at its name (even a dangling one) does not count
+        # put on the share by write_safely: a link that someone planted at a name there is replaced, never followed (F37)
+        _backup_copy(sqlite3, lambda data: recipe_import.write_safely(target, data, 0o600, folder))   # allergies, names
+        for old in sorted(n for n in set(names) | {name} if fnmatch.fnmatch(n, "fooodie-*.db"))[:-7]:
             if folder is None:
                 os.remove(os.path.join(backup_dir, old))
             else:

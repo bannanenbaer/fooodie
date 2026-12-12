@@ -7,6 +7,7 @@ upload paths, notifications, caches, import worker corners, filters, admin route
 Home Assistant, the AI, printers and the network are mocked – nothing leaves the machine."""
 import json
 import os
+import pathlib
 import queue
 import shutil
 import socketserver
@@ -513,7 +514,8 @@ class ServerJobs(Base):
             with self.assertRaises(Stop):
                 server.nas_care()
         self.assertEqual(wrote.call_args[0][0], today)                       # never through a link at that name (F37)
-        self.assertTrue(wrote.call_args[0][1].startswith(b"SQLite format 3"))
+        self.assertFalse(isinstance(wrote.call_args[0][1], bytes))            # streamed from a local file, not in memory
+        self.assertTrue(pathlib.Path(today).read_bytes().startswith(b"SQLite format 3"))
         self.assertEqual(wrote.call_args[0][2], 0o600)                       # holds the allergies (encrypted) and names
         self.assertTrue(os.path.exists(today))
         os.remove(today)

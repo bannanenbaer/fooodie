@@ -9,6 +9,7 @@ import errno
 import os
 import shutil
 import sqlite3
+import stat
 import sys
 import tempfile
 import unittest
@@ -25,7 +26,7 @@ class FolderSystem:
     """os.open/replace/remove/close/listdir with dir_fd, on top of plain paths. links: paths that count as links."""
     def __init__(self):
         self.folders, self.links, self.calls, self.next = {}, set(), [], 10_000
-        self.real = {n: getattr(os, n) for n in ("open", "replace", "remove", "close", "listdir")}
+        self.real = {n: getattr(os, n) for n in ("open", "replace", "remove", "close", "listdir", "stat")}
 
     def _at(self, name, dir_fd):
         return os.path.join(self.folders[dir_fd], name) if dir_fd is not None else name
@@ -55,13 +56,19 @@ class FolderSystem:
         if self.folders.pop(fd, None) is None:
             self.real["close"](fd)
 
+    def stat(self, p, *, dir_fd=None, follow_symlinks=True):
+        path = self._at(p, dir_fd)
+        if not follow_symlinks and path in self.links:
+            return os.stat_result((stat.S_IFLNK | 0o777,) + (0,) * 9)
+        return self.real["stat"](path, follow_symlinks=follow_symlinks)
+
     def listdir(self, p):
         return self.real["listdir"](self.folders[p] if isinstance(p, int) else p)
 
     def patches(self):
         return [mock.patch.object(recipe_import, "DIR_FD", True), mock.patch("os.O_DIRECTORY", O_DIRECTORY, create=True),
                 mock.patch("os.O_NOFOLLOW", O_NOFOLLOW, create=True)] + \
-               [mock.patch("os." + n, getattr(self, n)) for n in ("open", "replace", "remove", "close", "listdir")]
+               [mock.patch("os." + n, getattr(self, n)) for n in ("open", "replace", "remove", "close", "listdir", "stat")]
 
 
 class Base(unittest.TestCase):
@@ -148,11 +155,52 @@ class Backup(Base):
         self.assertEqual(names[-1], self.today)
         with open(os.path.join(self.backup, self.today), "rb") as f:
             self.assertTrue(f.read().startswith(b"SQLite format 3"))
-        self.assertTrue(all(c[2] is not None for c in self.fs.calls if c[0] == "remove"))   # removed inside the folder
+        pruned = [c for c in self.fs.calls if c[0] == "remove" and os.path.basename(c[1]).startswith("fooodie-")]
+        self.assertTrue(pruned and all(c[2] is not None and c[1] == os.path.basename(c[1]) for c in pruned))  # in the folder
         self.assertEqual(self.fs.folders, {})
         with mock.patch.object(recipe_import, "write_safely") as wrote:
             server._backup(self.nas, self.backup, sqlite3)
         wrote.assert_not_called()                                               # today's copy exists: not twice
+
+    def test_a_link_at_todays_name_does_not_count_as_todays_backup(self):
+        today = os.path.join(self.backup, self.today)
+        with open(today, "wb"):
+            pass
+        self.fs.links.add(today)                                                # e.g. a dangling link planted on the share
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        with open(today, "rb") as f:
+            self.assertTrue(f.read().startswith(b"SQLite format 3"))         # replaced by a real backup
+        self.assertEqual(len(os.listdir(self.backup)), 1)
+
+    def test_the_copy_goes_through_a_local_file_that_is_always_removed(self):
+        class Source:
+            def backup(self, copy):
+                raise sqlite3.OperationalError("disk I/O error")
+
+            def close(self):
+                pass
+        broken = mock.Mock(connect=lambda p: Source() if p == db.PATH else sqlite3.connect(p))
+        with self.assertRaises(sqlite3.OperationalError):
+            server._backup(self.nas, self.backup, broken)
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
+        self.assertEqual(os.listdir(self.backup), [])
+        def connect(p):
+            self.assertNotEqual(p, ":memory:")                                  # no copy in memory
+            return sqlite3.connect(p)
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, mock.Mock(connect=connect))
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
+        self.assertEqual(os.listdir(self.backup), [self.today])
+
+    def test_short_of_local_space_the_copy_is_made_once_in_memory(self):
+        with mock.patch.object(recipe_import, "free_mb", return_value=0), mock.patch("builtins.print"), \
+                mock.patch("tempfile.mkstemp", side_effect=AssertionError("no local file")), \
+                mock.patch.object(recipe_import, "write_safely", wraps=recipe_import.write_safely) as wrote:
+            server._backup(self.nas, self.backup, sqlite3)
+        self.assertTrue(wrote.call_args[0][1].startswith(b"SQLite format 3"))    # bytes, one copy in memory
+        with open(os.path.join(self.backup, self.today), "rb") as f:
+            self.assertTrue(f.read().startswith(b"SQLite format 3"))
 
     def test_a_backup_folder_that_is_a_link_gets_no_backup(self):
         self.fs.links.add(self.backup)
