@@ -493,6 +493,12 @@ def who_speaks(d):
 
 
 PLANNING = ("plan_days", "swap", "vote_for", "vote_against", "must")     # changes the TV planning view shows
+
+
+def _planning_state():
+    """What the TV planning view shows of the plan: the suggestions and the votes (without their times)."""
+    return (frozenset((r["id"], r["date"], r["recipe_id"]) for r in db.rows("SELECT id, date, recipe_id FROM suggestions")),
+            frozenset((r["suggestion_id"], r["who"], r["value"]) for r in db.rows("SELECT suggestion_id, who, value FROM votes")))
 CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may carry – a recipe title is at most 200
 
@@ -540,6 +546,7 @@ def answer(d, fill, speaker=None, changed=None):
             raise Error(_("You can only look things up in Fooodie, not change them."))
         person = name if kind == "person" else None
         own = name if kind in ("person", "read") else None        # cooking pages: only one's own, never another's (F33)
+        before = _planning_state() if changed is not None and a in PLANNING else None
         if a == "meal":
             s = server(day, code)
         elif a == "week":
@@ -560,8 +567,8 @@ def answer(d, fill, speaker=None, changed=None):
             s = swap(person, day, code)
         else:
             s = ballot(person, dish, day, {"vote_for": "yes", "vote_against": "no"}.get(a, a), code)
-        if changed is not None and a in PLANNING:
-            changed.append(a)            # a vote or a plan went through (the shopping list is not part of that view)
+        if before is not None and _planning_state() != before:
+            changed.append(a)            # suggestions or votes really changed (planning a suggested dish again does not)
     except (Error, plan.Error) as e:
         s = str(e)
     return {"answer": s}

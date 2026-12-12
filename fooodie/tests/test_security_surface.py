@@ -61,10 +61,18 @@ class RoundRefresh(unittest.TestCase):
         with mock.patch.object(assist, "who_speaks", return_value=("no", None)):
             assist.answer({"intent": "swap", "language": "en"}, None, changed=changed)
         self.assertEqual(changed, [])                                           # refused: nothing changed
+        rid = db.save_recipe({"title": "Dal", "ingredients": ["Linsen"], "steps": ["Kochen."]})
+        day = assist.plan.iso(assist.plan.today())
+
+        def swapped(*a):
+            assist.plan.suggest(day, rid, assist.HOUSEHOLD, source="voice", ballot=False)
+            return "Swapped."
         with mock.patch.object(assist, "who_speaks", return_value=("person", "Alex")), \
-                mock.patch.object(assist, "swap", return_value="Swapped."):
+                mock.patch.object(assist, "swap", side_effect=swapped):
             assist.answer({"intent": "swap", "language": "en"}, None, changed=changed)
-        self.assertEqual(changed, ["swap"])
+            self.assertEqual(changed, ["swap"])                                 # a new suggestion: changed
+            assist.answer({"intent": "swap", "language": "en"}, None, changed=changed)
+        self.assertEqual(changed, ["swap"])                                     # the same one again: nothing new
         with mock.patch.object(assist, "who_speaks", return_value=("person", "Alex")), \
                 mock.patch.object(assist, "shopping", return_value="On the list."):
             assist.answer({"intent": "shopping", "language": "en"}, None, changed=changed)
