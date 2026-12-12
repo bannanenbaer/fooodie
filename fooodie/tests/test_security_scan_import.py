@@ -222,6 +222,7 @@ class Pictures(unittest.TestCase):
             return p
         self.assertEqual(read._inline_pixels(page(b"q BI /W 10 /H 20 /BPC 8 ID x EI Q BI /Height 5 /Width 4 ID y EI")), 220)
         self.assertEqual(read._inline_pixels(page(b"BI /W 10 ID x EI")), float("inf"))         # no height: unlimited
+        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 /Width 5000 /H 5000 ID x EI")), float("inf"))   # twice
         self.assertEqual(read._inline_pixels(page(b"BI /W 10 /H 10")), float("inf"))           # no ID: no dictionary
         self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 ID x EI " * 30), 20), 21)      # stops after stop + 1
         self.assertEqual(read._inline_pixels(mock.Mock(get_contents=mock.Mock(return_value=None))), 0)

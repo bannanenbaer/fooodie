@@ -269,10 +269,10 @@ def _inline_pixels(page, stop=20):
             break
         i = _INLINE_ID.search(data, m.end(), m.end() + 4096)       # the picture's dictionary: short, before ID
         head = data[m.end():i.start()] if i else b""
-        w, h = _INLINE_W.search(head), _INLINE_H.search(head)
-        if not (w and h):
+        w, h = _INLINE_W.findall(head), _INLINE_H.findall(head)
+        if len(w) != 1 or len(h) != 1:              # missing, or stated twice (pypdf would take the last): unknown
             return float("inf")
-        total += int(w.group(1)) * int(h.group(1))
+        total += int(w[0]) * int(h[0])
     return total
 
 
