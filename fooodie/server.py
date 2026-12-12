@@ -50,6 +50,7 @@ migrate.files()          # data of 0.7.0 and earlier (German file names) – bef
 _options_load()
 migrate.nas(os.environ.get("FOOODIE_NAS"))
 import re
+import socket
 import sqlite3
 import threading
 import time
@@ -308,6 +309,8 @@ def nas_care():
 
 
 KEEP_ALIVE = 15                   # seconds an idle kept-alive connection may wait for its next request
+HEADER_TIME = 45                  # request line and headers in all, the wait on a kept connection included (F19)
+MAX_CONNECTIONS = 200             # open connections at once; more are closed right away (F19)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -335,11 +338,33 @@ class Handler(BaseHTTPRequestHandler):
         self._served = True
         self._unread = False
         self._expect = False
-        super().handle_one_request()
+        self._late = False
+        # one deadline for request line and headers: the timeout above is per read, and a client that sends one byte
+        # in time for each would hold this thread for ever (F19)
+        self._headers_watch = threading.Timer(HEADER_TIME, self._cut)
+        self._headers_watch.daemon = True
+        self._headers_watch.start()
+        try:
+            super().handle_one_request()
+        finally:
+            self._headers_watch.cancel()
+
+    def _cut(self):
+        self._late = True                            # set first: the parser may still hand on what it read so far
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
     def parse_request(self):
         self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
-        if not super().parse_request():
+        ok = super().parse_request()
+        self._headers_watch.cancel()                # the headers are in: the body has its own limits
+        if getattr(self, "_late", False):
+            # cut at the deadline: the end of the stream looked like the end of the headers – nothing of it is run
+            self.close_connection = True
+            return False
+        if not ok:
             return False
         lengths = {v.strip() for v in self.headers.get_all("Content-Length") or []}
         if len(lengths) > 1:                          # where does the body end? No answer to that (RFC 9112 6.3)
@@ -494,8 +519,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("Invalid length.")}, 400)
             n = int(raw_length)
             sidebar = self.headers.get("X-Remote-User-Display-Name") if ip == SUPERVISOR else None
-            # large uploads only for someone who may change things: a write key or a sidebar user who may plan (F2)
-            writer = bool(k) or bool(sidebar and plan.access(sidebar) == "full")
+            # large uploads only for someone who may change things: a key or a sidebar user whose person may plan
+            # (F2) – a device key of someone who may only view is no writer (F25)
+            writer = plan.access((k.get("who") or "") if k else sidebar) == "full" if (k or sidebar) else False
             limit = 4 * 1024 * 1024
             if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
                 limit = MAX_REQUEST if writer else 25 * 1024 * 1024 if ip == HA_CORE else limit
@@ -538,6 +564,7 @@ class Handler(BaseHTTPRequestHandler):
         self._ingress_id = None
         self._safe_who = None
         self._read = False
+        self._api_key = k is not None and k["permission"] in ("full", "shopping")
         if ip == SUPERVISOR and self.headers.get("X-Remote-User-Display-Name"):
             self._ingress_who = self.headers.get("X-Remote-User-Display-Name")
             self._ingress_id = self.headers.get("X-Remote-User-Id")
@@ -583,7 +610,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _caller(self):
         return api.Caller(getattr(self, "_ingress_who", None), getattr(self, "_ingress_id", None), getattr(self, "_safe_who", None),
-                          read=getattr(self, "_read", False), from_ha=self._ip() in (HA_CORE, "127.0.0.1"))
+                          read=getattr(self, "_read", False), from_ha=self._ip() in (HA_CORE, "127.0.0.1"),
+                          api_key=getattr(self, "_api_key", False))
 
     def _ip(self):
         return getattr(self, "client_address", ("",))[0]
@@ -684,6 +712,27 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    def __init__(self, *a, **kw):
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*a, **kw)
+
+    def process_request(self, request, client_address):
+        """One thread per connection, but not without limit: beyond MAX_CONNECTIONS a connection is closed at once."""
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()       # no thread started: its slot is free again
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
     def handle_error(self, request, client_address):
         """A client that hung up (closed page, rest_command timeout) is no error worth a traceback in the log."""
         import sys
