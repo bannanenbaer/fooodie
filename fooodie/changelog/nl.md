@@ -9,6 +9,7 @@
 - Printer: de gekozen printer blijft bewaard na een herstart van de app. Een adres met `ipps://` wordt nu met een duidelijke melding geweigerd in plaats van onversleuteld te printen – gebruik `ipp://` of alleen het adres.
 - Importeren: vraag-en-antwoordsecties worden ook weggelaten in Franse, Spaanse, Italiaanse en Nederlandse recepten, en bij koppen zoals „Veelgestelde vragen over het recept”.
 - Dashboardkaart: de begroeting die naar allergieën vraagt verschijnt ook als je alleen dingen hebt ingevuld die je niet lust, en bedekt nooit het swipe-stemmen, de kookmodus of een ander open venster. Als een `rest_command` de sleutelheader kwijt is (bijv. na terugkeer naar een oudere YAML), probeert de kaart het zoals vroeger opnieuw met de sleutel in plaats van een fout te tonen.
+- Kookmodus op iPhone: de titel, de sluitknop en de knoppen onderaan liggen in de Home Assistant-app niet meer onder de statusbalk of de thuisbalk.
 - Beveiliging: een apparaatsleutel die 90 dagen niet is gebruikt, wordt via elke weg geweigerd, niet alleen door de kaart. Een apparaat dat zich opnieuw bevestigt, houdt zijn oude sleutel tot de nieuwe is opgeslagen.
 - Home Assistant-integratie: één grote upload tegelijk per persoon, tot die volledig verwerkt is.
 - Voor ontwikkelaars: releasebestanden worden vóór de SBOM's van de images toegevoegd, de imagecontrole stopt bij registerfouten in plaats van te gokken, een handmatige ondertekening moet vanaf de release-tag starten; CONTRIBUTING en SECURITY verduidelijkt.

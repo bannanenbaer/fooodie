@@ -9,6 +9,7 @@
 - Printer: the chosen printer is kept after a restart of the app. An address with `ipps://` is now refused with a clear message instead of being printed to unencrypted – use `ipp://` or just the address.
 - Import: questions-and-answers sections are also left out in French, Spanish, Italian and Dutch recipes, and with headings like “FAQ about the recipe”.
 - Dashboard card: the welcome that asks for allergies also appears if you only entered things you don't like, and never covers the swipe vote, cooking mode or another open window. If a `rest_command` lost the key header (e.g. after going back to an older YAML), the card tries again with the key as before instead of showing an error.
+- Cooking mode on iPhone: the title, the close button and the buttons at the bottom no longer lie under the status bar or the home bar in the Home Assistant app.
 - Security: a device key unused for 90 days is refused on every way it can be sent, not only by the card. A device that confirms again keeps its old key until the new one is stored.
 - Home Assistant integration: one large upload per person at a time, until it is fully processed.
 - For developers: release assets are attached before the image SBOMs, the image check fails on registry errors instead of guessing, a manual signing run has to start from the release tag; CONTRIBUTING and SECURITY clarified.

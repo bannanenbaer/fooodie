@@ -9,6 +9,7 @@
 - Impresora: la impresora elegida se conserva tras reiniciar la app. Una dirección con `ipps://` ahora se rechaza con un mensaje claro en vez de imprimir sin cifrar; usa `ipp://` o solo la dirección.
 - Importación: las secciones de preguntas y respuestas también se omiten en recetas en francés, español, italiano y neerlandés, y con títulos como «Preguntas frecuentes sobre la receta».
 - Tarjeta del panel: la bienvenida que pregunta por alergias también aparece si solo has indicado cosas que no te gustan, y nunca tapa la votación deslizando, el modo cocina u otra ventana abierta. Si un `rest_command` perdió la cabecera de la clave (p. ej. al volver a un YAML antiguo), la tarjeta lo intenta de nuevo con la clave como antes en vez de mostrar un error.
+- Modo cocina en iPhone: el título, el botón de cerrar y los botones de abajo ya no quedan bajo la barra de estado ni la barra de inicio en la app de Home Assistant.
 - Seguridad: una clave de dispositivo sin usar durante 90 días se rechaza por cualquier vía, no solo desde la tarjeta. Un dispositivo que se confirma de nuevo conserva su clave antigua hasta que la nueva está guardada.
 - Integración de Home Assistant: una subida grande por persona a la vez, hasta que se ha procesado del todo.
 - Para desarrolladores: los archivos de la versión se adjuntan antes de los SBOM de las imágenes, la comprobación de la imagen se detiene ante errores del registro en vez de suponer, una firma manual debe iniciarse desde la etiqueta de la versión; CONTRIBUTING y SECURITY aclarados.
