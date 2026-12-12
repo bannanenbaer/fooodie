@@ -327,8 +327,9 @@ class Ipp(unittest.TestCase):
         self.assertTrue(holder["cut"])
         printer._cut({})                                               # not connected yet: nothing to break off
 
-    def server(self, answer):
-        """A local "printer" that sends answer byte by byte, each in time for the per-read timeout, never finished."""
+    def server(self, answer, head=b""):
+        """A local "printer" that sends head at once, then answer byte by byte, each in time for the per-read timeout,
+        never finished."""
         import socket
         import threading
         import time
@@ -342,6 +343,7 @@ class Ipp(unittest.TestCase):
             with c:
                 try:
                     c.recv(65536)
+                    c.sendall(head)
                     for b in answer:
                         c.sendall(bytes([b]))
                         time.sleep(0.05)
@@ -352,11 +354,28 @@ class Ipp(unittest.TestCase):
 
     def test_a_printer_that_drips_its_body_is_cut_off(self):
         import time
-        port = self.server(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + b"0" * 200)   # a chunk size that never ends
+        # headers at once, then a chunk size that never ends: the cut comes while the body is read
+        port = self.server(b"0" * 200, head=b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
         start = time.monotonic()
         with self.assertRaisesRegex(printer.Error, "too slow"):
             printer._ipp("127.0.0.1", port, "/", b"x", timeout=1)
         self.assertLess(time.monotonic() - start, 4)                  # cut at 2 s, not when the printer stops
+
+    def test_an_empty_read_after_the_cut_is_no_answer(self):
+        """Linux: a cut socket ends read1 with nothing. A success header before the stall must not count as success."""
+        class Answer:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read1(self, n):
+                printer._watched.holder["cut"] = True
+                return b""
+        with mock.patch.object(printer._OPENER, "open", return_value=Answer()), \
+                self.assertRaisesRegex(printer.Error, "too slow"):
+            printer._ipp("127.0.0.1", 9, "/", b"x", timeout=1)
 
     def test_a_read_broken_by_the_watchdog_is_too_slow_other_errors_stay(self):
         """How a cut socket ends a read differs: an error (Windows) or an empty read (Linux). Both mean “too slow”."""

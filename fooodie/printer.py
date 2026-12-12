@@ -251,6 +251,8 @@ def _ipp(host, port, path, data, timeout=20):
                     raise Error("printer answer too slow or too long")
                 part = r.read1(16384)              # returns after one receive, not only once 16 KB are there
                 if not part:
+                    if holder.get("cut"):          # the watchdog's cut ends a read with nothing on Linux: no answer
+                        raise Error("printer answer too slow or too long")
                     return _ipp_parse(buf)
                 buf += part
             raise Error("printer answer too slow or too long")
