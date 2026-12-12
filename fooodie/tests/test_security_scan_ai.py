@@ -175,7 +175,7 @@ class IngredientLines(unittest.TestCase):
                 self.assertEqual(ingredients_ai._cache[(raw, "en|r1")], raw)
 
     def test_translations_and_conversions_stay(self):
-        cases = {"2 cebollas": "2 onions", "1 taza de harina": "150 ml flour", "una pizca de sal": "1 pinch salt",
+        cases = {"2 cebollas": "2 onions", "1 taza de harina": "100 g flour", "una pizca de sal": "1 pinch salt",
                  "3 gousses d'ail": "3 cloves garlic", "2 oignons": "2 pieces onion"}
         self._prepare({"r1": list(cases)}, cases)
         for raw, new in cases.items():
@@ -191,7 +191,8 @@ class IngredientLines(unittest.TestCase):
         self.assertTrue(k("200 g Mehl", "200 g flour"))
         self.assertFalse(k("200 g Mehl", "900 g flour"))
         self.assertFalse(k("200 g Mehl", "flour"))
-        self.assertTrue(k("1 cup flour", "240 ml flour"))
+        self.assertFalse(k("1 cup flour", "240 ml flour"))               # flour by the cup is grams in the shopping list
+        self.assertTrue(k("1 cup milk", "240 ml milk"))
         self.assertTrue(k("1 cup flour", "125 g flour"))                # volume -> weight within a factor of 2
         self.assertTrue(k("2 tbsp oil", "30 ml oil"))
         self.assertTrue(k("1 lb beef", "450 g beef"))

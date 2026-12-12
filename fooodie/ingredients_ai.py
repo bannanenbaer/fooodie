@@ -51,10 +51,6 @@ def _unknown(line):
 
 MAX_REQUESTS = 12        # one AI request per recipe (F40): at most this many per round
 _COUNT = (None, "Stück")
-# units the catalogue normalises to, in ml or g: a rewrite into another unit must keep the quantity – by the factors
-# the shopping list adds up with (a Tasse is 150 ml there, a Cup 240 ml: a rewrite between them changes the purchase)
-_VOLUME = {"ml": 1, **ingredients.UNIT_ML}
-_MASS = {"g": 1}
 
 
 def _keeps_amount(raw, new):
@@ -74,16 +70,14 @@ def _keeps_amount(raw, new):
     u, v = old.get("unit"), now.get("unit")
     if u in _COUNT or v in _COUNT:        # a count stays a count of the same number (“2 zxq” never becomes “9 kg”)
         return u in _COUNT and v in _COUNT and abs(a - b) <= 1e-9 * max(a, b)   # the same number, not “1.01”
-    if u == v:
-        return abs(a - b) <= 0.02 * max(a, b)
-    for table, slack in ((_VOLUME, 1.3), (_MASS, 1.02)):
-        if u in table and v in table:     # cup -> ml, tbsp -> ml …: the same quantity, give or take cup sizes
-            x, y = a * table[u], b * table[v]
-            return max(x, y) <= slack * min(x, y)
-    if (u in _VOLUME and v in _MASS) or (u in _MASS and v in _VOLUME):
-        x, y = a * {**_VOLUME, **_MASS}[u], b * {**_VOLUME, **_MASS}[v]
-        return max(x, y) <= 2 * min(x, y)   # volume <-> weight: depends on the food, but never several times as much
-    return False                          # units the code cannot compare: the line stays as it is
+    # anything else is compared as the shopping list adds it up (ingredients.in_base): the same dimension (flour by a
+    # cup is grams there, so “240 ml flour” would be a separate sum) and the same quantity – exactly for the same unit,
+    # give or take cup sizes for a converted one. What the code cannot compare keeps the line as it is
+    x, y = ingredients.in_base(old), ingredients.in_base(now)
+    if x[0] is None or x[0] != y[0] or not (x[1] and y[1]):
+        return False
+    slack = 1.02 if u == v else 1.3
+    return max(x[1], y[1]) <= slack * min(x[1], y[1])
 
 
 def _key(target, scope):
