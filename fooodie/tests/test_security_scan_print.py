@@ -48,23 +48,24 @@ class PrinterSearch(unittest.TestCase):
 
 class RenderLimit(unittest.TestCase):
     def test_a_third_sheet_at_once_is_turned_away(self):
-        started, go = threading.Barrier(3), threading.Event()
+        started, go = threading.Barrier(3, timeout=10), threading.Event()
 
         def slow():
             started.wait()
             go.wait(5)
             return b"%PDF"
         threads = [threading.Thread(target=api._rendered, args=(slow,)) for _ in range(2)]
-        for t in threads:
-            t.start()
-        started.wait()                                     # both renders are running
         try:
+            for t in threads:
+                t.start()
+            started.wait()                                 # both renders are running (a failing render breaks the wait)
             with self.assertRaises(plan.Unavailable):
                 api._rendered(lambda: b"%PDF")
         finally:
             go.set()
+            started.abort()
             for t in threads:
-                t.join()
+                t.join(10)
         self.assertEqual(api._rendered(lambda: b"ok"), b"ok")             # free again afterwards
 
 
