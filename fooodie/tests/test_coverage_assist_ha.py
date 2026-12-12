@@ -343,7 +343,7 @@ class VoiceRuns(unittest.TestCase):
                      "result": {"context": {"id": "ctx-1"}, "trace": {"trigger/0": [], "action/0": [{}]}}}]
         ws = _ScriptedWs(reply)
         with mock.patch.object(ha_users, "_WS", return_value=ws):
-            self.assertEqual(ha_users.run("automation.fooodie", "ctx-1"), {"user_id": None})
+            self.assertIsNone(ha_users.run("automation.fooodie", "ctx-1"))     # a trigger step with nothing in it
         self.assertTrue(ws.closed)
         self.assertIn("ctx-1", ha_users._used_runs)
 

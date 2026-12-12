@@ -1276,5 +1276,9 @@
 "🥜 My allergies & preferences": "🥜 Mijn allergieën en voorkeuren",
 "🥦 Vegetarian": "🥦 Vegetarisch",
 "🧊 Remember to thaw": "🧊 Denk aan ontdooien",
-"🧭 Run the setup again": "🧭 Instellen opnieuw doorlopen"
+"🧭 Run the setup again": "🧭 Instellen opnieuw doorlopen",
+"Past days can no longer be changed.": "Dagen in het verleden kun je niet meer wijzigen.",
+"At most %d side dishes per day.": "Maximaal %d bijgerechten per dag.",
+"At most %d notes per recipe.": "Maximaal %d notities per recept.",
+"Invalid date.": "Ongeldige datum."
 }

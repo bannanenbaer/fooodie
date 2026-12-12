@@ -297,6 +297,8 @@ class _Pages:
 
     def __init__(self, dpi):
         from PIL import Image
+        if not 0 < dpi <= 600:              # A4 at 600 dpi is 35 MP; more is never a real printer (F5)
+            raise ValueError("dpi %r" % dpi)
         self._image = Image
         self.dpi = dpi
         self.size = (round(A4_PT[0] * dpi / 72), round(A4_PT[1] * dpi / 72))
