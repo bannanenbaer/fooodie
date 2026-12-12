@@ -176,6 +176,27 @@ class Backup(Base):
             self.assertTrue(f.read().startswith(b"SQLite format 3"))         # replaced by a real backup
         self.assertEqual(len(os.listdir(self.backup)), 1)
 
+    def test_copies_left_by_an_earlier_stop_are_removed_first(self):
+        for n in (".backup-abc.db", ".backup-def.db"):
+            with open(os.path.join(self.tmp, n), "wb") as f:
+                f.write(b"old copy")
+        with mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
+        self.assertEqual(os.listdir(self.backup), [self.today])
+        with open(os.path.join(self.tmp, ".backup-locked.db"), "wb"):
+            pass
+        os.remove(os.path.join(self.backup, self.today))
+        real_remove = os.remove
+
+        def remove(p, **kw):
+            if p.endswith(".backup-locked.db"):
+                raise PermissionError(p)
+            return real_remove(p, **kw)
+        with mock.patch("builtins.print"), mock.patch("os.remove", side_effect=remove):
+            server._backup(self.nas, self.backup, sqlite3)              # one that cannot be removed: the backup goes on
+        self.assertEqual(os.listdir(self.backup), [self.today])
+
     def test_the_copy_goes_through_a_local_file_that_is_always_removed(self):
         class Source:
             def backup(self, copy):
