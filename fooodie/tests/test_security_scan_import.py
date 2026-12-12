@@ -75,17 +75,23 @@ class Deadlines(unittest.TestCase):
 
     def test_the_watchdog_can_break_off_a_stalled_tls_handshake(self):
         c = net._FixedHTTPS("a.example", ["93.184.215.14"], end=time.monotonic() + 5, port=443, timeout=5)
-        raw, seen = mock.Mock(), []
+        tls = mock.Mock()
 
-        def wrap(sock, server_hostname):
-            seen.append(c.sock)                     # what the watchdog would shut while the handshake runs
+        def handshake():
+            self.assertIs(c.sock, tls)              # the watchdog sees the TLS socket while the handshake runs
             net._cut(c)
             raise ssl.SSLError("handshake broken off")
-        with mock.patch.object(net, "_open", return_value=raw), mock.patch.object(c, "_context") as ctx:
-            ctx.wrap_socket.side_effect = wrap
+        tls.do_handshake.side_effect = handshake
+        with mock.patch.object(net, "_open", return_value="raw"), mock.patch.object(c, "_context") as ctx:
+            ctx.wrap_socket.return_value = tls
             self.assertRaises(ssl.SSLError, c.connect)
-        self.assertEqual(seen, [raw])
-        raw.shutdown.assert_called_once()
+        self.assertEqual(ctx.wrap_socket.call_args[1], {"server_hostname": "a.example", "do_handshake_on_connect": False})
+        tls.shutdown.assert_called_once()
+        late = net._FixedHTTPS("a.example", ["93.184.215.14"], end=time.monotonic() - 1, port=443, timeout=5)
+        with mock.patch.object(net, "_open", return_value="raw"), mock.patch.object(late, "_context") as ctx, \
+                self.assertRaises(TimeoutError):
+            late.connect()                          # no handshake once the time is up
+        ctx.wrap_socket.return_value.do_handshake.assert_not_called()
 
     def test_a_gzip_answer_of_several_members_is_unpacked_whole(self):
         import gzip
