@@ -232,7 +232,7 @@ class NetworkGuard(Base):
                                                                                   ("Content-Encoding", "identity")], b"abc")) as req:
                 r = Route(url)
                 recipe_import._awake(r)
-            self.assertEqual(r.did[0][1]["headers"], {"X-A": "b"})
+            self.assertEqual(r.did[0][1]["headers"], {"x-a": "b"})
             self.assertEqual(r.did[0][1]["body"], b"abc")
             self.assertNotIn("X-Secret", req.call_args[0][1])
             self.assertEqual(req.call_args[0][1]["Cookie"], "session=1")        # the page's session goes along
@@ -255,12 +255,13 @@ class NetworkGuard(Base):
                  ("deflate", raw.compress(page) + raw.flush())]                  # the last without its zlib header
         for kind, body in cases:
             with self.subTest(kind), mock.patch("net.request", return_value=(200, [
-                    ("Set-Cookie", "session=a"), ("Set-Cookie", "pref=b"), ("Vary", "x"), ("Vary", "y"),
+                    ("Set-Cookie", "session=a"), ("set-cookie", "pref=b"), ("Vary", "x"), ("VARY", "y"),
                     ("Content-Encoding", kind)], body)):
                 r = Route("https://cdn.example/x")
                 recipe_import._awake(r)
             self.assertEqual(r.did[0][1]["body"], page)
-            self.assertEqual(r.did[0][1]["headers"], {"Set-Cookie": "session=a\npref=b", "Vary": "x, y"})
+            # names differing only in case are one field (Playwright lowercases them: the later would win)
+            self.assertEqual(r.did[0][1]["headers"], {"set-cookie": "session=a\npref=b", "vary": "x, y"})
         for kind, body in (("br", b"x"), ("gzip", b"not gzip"), ("deflate", b"not deflate"),
                            ("gzip", gzip.compress(b"0" * (21 * 1024 * 1024)))):          # unknown, broken, a bomb
             with self.subTest(kind), mock.patch("net.request", return_value=(200, [("Content-Encoding", kind)], body)):

@@ -558,7 +558,7 @@ def _browser_headers(abbr):
         k = a.lower()
         if k in ("transfer-encoding", "content-length", "content-encoding"):
             continue
-        out[a] = out[a] + ("\n" if k == "set-cookie" else ", ") + b if a in out else b
+        out[k] = out[k] + ("\n" if k == "set-cookie" else ", ") + b if k in out else b   # Set-Cookie and set-cookie are one
     return out
 
 

@@ -149,6 +149,11 @@ class Pictures(unittest.TestCase):
         reader = mock.Mock(pages=[Page()])
         with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
+            # a stated size that cannot be read (pypdf: PdfReadError) skips that picture only, not the whole PDF
+            with mock.patch.object(read, "_xobject_pixels", side_effect=[RuntimeError("broken /Width"), None]) as sized, \
+                    mock.patch("sys.stderr"):
+                self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[Page(), Page()]), tempfile.gettempdir(), None), [])
+            self.assertEqual(sized.call_count, 2)                                   # the next page was still looked at
 
     def test_a_page_with_many_inline_pictures_is_skipped_before_pypdf_builds_them(self):
         class Page:

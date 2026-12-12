@@ -271,13 +271,13 @@ def _pdf_images_pure(path, folder, Image, best_only=False):
             continue
         for i, k in enumerate(names):
             saved = False
-            stated = _xobject_pixels(page, k)
-            # a picture inside the page's own content (pypdf names it "~0~") has no /XObject entry: its data is
-            # already part of the page and is checked after opening, as before
-            inline = str(k).startswith("~")
-            if (stated is None and not inline) or (stated or 0) > 40_000_000:
-                continue                     # no stated size, or too large: never decoded
-            with runtime.keep_going():
+            with runtime.keep_going():           # a broken picture (even its stated size) skips only this picture
+                stated = _xobject_pixels(page, k)
+                # a picture inside the page's own content (pypdf names it "~0~") has no /XObject entry: its data is
+                # already part of the page and is checked after opening, as before
+                inline = str(k).startswith("~")
+                if (stated is None and not inline) or (stated or 0) > 40_000_000:
+                    continue                     # no stated size, or too large: never decoded
                 img = images[k]
                 with Image.open(io.BytesIO(img.data)) as in_:
                     w, h = in_.size
