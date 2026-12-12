@@ -100,14 +100,14 @@ def _about_ha(text):
 def _pollinations(text):
     url = ("https://image.pollinations.ai/prompt/%s?width=1200&height=900&nologo=true&seed=%d"
            % (urllib.parse.quote(text, safe=""), random.randint(1, 10 ** 6)))
-    req = urllib.request.Request(url, headers={"User-Agent": "Fooodie (Home Assistant App)"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as x:
-            if not (x.headers.get("Content-Type") or "").startswith("image/"):
-                raise Error(_("The image service returned no image"))
-            return x.read(15 * 1024 * 1024)
-    except urllib.error.URLError as x:
+    import net
+    try:      # through the network guard: a redirect never leads into the local network (F22)
+        data, kind, _end = net.fetch(url, {"User-Agent": "Fooodie (Home Assistant App)"}, timeout=120, max_bytes=15 * 1024 * 1024)
+    except (urllib.error.URLError, OSError, ValueError) as x:
         raise Error(_("The free image service is not reachable right now (%s)") % getattr(x, "reason", x)) from x
+    if not kind.startswith("image/"):
+        raise Error(_("The image service returned no image"))
+    return data
 
 
 def _about_providers(text):
