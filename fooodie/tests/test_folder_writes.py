@@ -193,6 +193,22 @@ class Backup(Base):
         self.assertEqual([n for n in os.listdir(self.tmp) if n.startswith(".backup-")], [])
         self.assertEqual(os.listdir(self.backup), [self.today])
 
+    def test_short_of_local_space_a_read_error_publishes_nothing(self):
+        class Source:
+            def backup(self, copy):
+                raise sqlite3.DatabaseError("disk I/O error")
+
+            def serialize(self):
+                raise AssertionError("serialize would fill an unreadable page with zeros")
+
+            def close(self):
+                pass
+        broken = mock.Mock(connect=lambda p: Source() if p == db.PATH else sqlite3.connect(p))
+        with mock.patch.object(recipe_import, "free_mb", return_value=0), \
+                mock.patch.object(recipe_import, "write_safely") as wrote, self.assertRaises(sqlite3.DatabaseError):
+            server._backup(self.nas, self.backup, broken)
+        wrote.assert_not_called()
+
     def test_short_of_local_space_the_copy_is_made_once_in_memory(self):
         with mock.patch.object(recipe_import, "free_mb", return_value=0), mock.patch("builtins.print"), \
                 mock.patch("tempfile.mkstemp", side_effect=AssertionError("no local file")), \

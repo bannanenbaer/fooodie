@@ -215,14 +215,18 @@ def _backup_folder_ok(nas, folder):
 def _backup_copy(sqlite3, publish):
     """A consistent copy of the database, handed to publish (bytes or an open file). With room on the local disk it is
     made in a file next to the database and streamed from there (the memory holds only a piece); when the disk is
-    short of space – exactly when pictures move to the NAS – it is made once in memory instead."""
+    short of space – exactly when pictures move to the NAS – it is made in memory, as before. Both ways copy with
+    SQLite's backup, which stops on a read error: a broken copy is never published (serialize of the database
+    itself would fill an unreadable page with zeros and go on)."""
     where = os.path.dirname(os.path.abspath(db.PATH))
     size = sum(os.path.getsize(p) for p in (db.PATH, db.PATH + "-wal") if os.path.isfile(p))
     if recipe_import.free_mb(where) * 1024 * 1024 < 2 * size + 64 * 1024 * 1024:
-        source = sqlite3.connect(db.PATH)
+        source, copy = sqlite3.connect(db.PATH), sqlite3.connect(":memory:")
         try:
-            data = source.serialize()
+            source.backup(copy)
+            data = copy.serialize()
         finally:
+            copy.close()
             source.close()
         publish(data)
         return
