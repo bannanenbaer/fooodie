@@ -94,7 +94,6 @@ class Caller:
         self.sidebar_who, self.sidebar_id = sidebar_who, sidebar_id
         self.safe_who = safe_who or sidebar_who
         self.read, self.from_ha, self.admin, self.api_key = read, from_ha, admin, api_key
-        self.read, self.from_ha, self.admin = read, from_ha, admin
         self.voice_changed = False      # a checked voice run changed something (assist_answer)
 
 
