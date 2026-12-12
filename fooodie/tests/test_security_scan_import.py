@@ -215,23 +215,20 @@ class Pictures(unittest.TestCase):
             self.assertEqual(sized.call_count, 2)                                   # the next page was still looked at
         self.assertEqual(opened, [])                                           # no picture was ever opened (caught or not)
 
-    def test_a_page_whose_own_pictures_state_too_many_pixels_is_skipped_before_pypdf_builds_them(self):
+    def test_a_page_with_pictures_inside_its_own_content_gives_none(self):
+        """Their stated size can be hidden from anything short of a full PDF parser (/#57 for /W, a name /ID before
+        the real ID, /W +8000, comments): pypdf would build them before any check, so such a page is skipped."""
         def page(data):
             p = mock.Mock(get_contents=mock.Mock(return_value=mock.Mock(get_data=mock.Mock(return_value=data))))
             p.images = mock.Mock()
             return p
-        self.assertEqual(read._inline_pixels(page(b"q BI /W 10 /H 20 /BPC 8 ID x EI Q BI /Height 5 /Width 4 ID y EI")), 220)
-        self.assertEqual(read._inline_pixels(page(b"BI /W 10 ID x EI")), float("inf"))         # no height: unlimited
-        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 /Width 5000 /H 5000 ID x EI")), float("inf"))   # twice
-        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 /#57 9000 ID x EI")), float("inf"))           # escaped name
-        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 /X%c\n ID x EI")), float("inf"))             # a comment
-        self.assertEqual(read._inline_pixels(page(b"BI /W 10 /H 10")), float("inf"))           # no ID: no dictionary
-        self.assertEqual(read._inline_pixels(page(b"BI /W 1 /H 1 ID x EI " * 30), 20), 21)      # stops after stop + 1
-        self.assertEqual(read._inline_pixels(mock.Mock(get_contents=mock.Mock(return_value=None))), 0)
-        big = page(b"BI /W 8000 /H 8000 /BPC 8 /CS /G ID x EI")                                # 64 MP in one picture
-        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
-            self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[big]), tempfile.gettempdir(), None), [])
-        big.images.keys.assert_not_called()
+        for data in (b"BI /W 1 /H 1 /CS /ID /W 8000 /H 8000 /CS /G /BPC 8 ID x EI", b"BI /W 1 /H 1 /#57 9000 ID x EI",
+                     b"q BI /W 10 /H 20 ID x EI Q"):
+            with self.subTest(data[:24]), mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+                p = page(data)
+                self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[p]), tempfile.gettempdir(), None), [])
+                p.images.keys.assert_not_called()
+        self.assertEqual(read._inline_pictures(page(b"q 1 0 0 1 0 0 cm /Im1 Do Q"), 0), 0)   # XObject pictures only: read
 
     def test_a_one_bit_scan_keeps_its_thin_lines_when_shrunk(self):
         from PIL import Image
