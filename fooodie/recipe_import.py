@@ -70,17 +70,19 @@ def read_regular(path, limit=60 * 1024 * 1024):
 DIR_FD = {os.open, os.rename, os.unlink} <= os.supports_dir_fd and hasattr(os, "O_DIRECTORY")
 
 
-def open_folder(path, child=None):
+def open_folder(path, child=None, readable=False):
     """A folder opened once (Linux): what is written relative to it stays in it, even if a name on the way to it is
     swapped for a link later. child: a folder directly in path, opened without following a link (OSError if it is one).
-    None where the system cannot do this (Windows: tests)."""
+    readable: its list of names is needed too – otherwise O_PATH, so a folder one may write into but not list (0300)
+    works as before. None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    if child is None:
+    handle = getattr(os, "O_PATH", os.O_RDONLY)          # Linux: no read permission needed to write inside
+    fd = os.open(path, handle | os.O_DIRECTORY)
+    if child is None and not readable:
         return fd
     try:
-        return os.open(child, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        return os.open(child or ".", (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
     finally:
         os.close(fd)
 

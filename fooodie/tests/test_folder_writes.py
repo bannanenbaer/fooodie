@@ -79,6 +79,18 @@ class Platform(unittest.TestCase):
         """Not mocked: on Linux (the app, CI) the folder way is chosen; elsewhere the path way."""
         self.assertEqual(recipe_import.DIR_FD, sys.platform.startswith("linux"))
 
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.geteuid() != 0, "Linux, not root (root ignores 0300)")
+    def test_a_folder_one_may_write_into_but_not_list(self):
+        """Not mocked: a picture folder with mode 0300 (write and enter, no read) keeps working (O_PATH)."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        folder = os.path.join(tmp, "pictures")
+        os.mkdir(folder, 0o300)
+        self.addCleanup(os.chmod, folder, 0o700)
+        recipe_import.write_safely(os.path.join(folder, "1.jpg"), b"x")
+        os.chmod(folder, 0o700)
+        self.assertEqual(os.listdir(folder), ["1.jpg"])
+
 
 class WriteSafely(Base):
     def test_written_relative_to_the_folder_opened_once(self):
@@ -109,6 +121,9 @@ class WriteSafely(Base):
         self.fs.links.add(os.path.join(self.tmp, "backup"))
         self.assertRaises(OSError, recipe_import.open_folder, self.tmp, "backup")
         self.assertEqual(self.fs.folders, {})                                    # the parent is closed again
+        fd = recipe_import.open_folder(self.tmp, readable=True)                 # the folder itself, to list it
+        self.assertEqual(self.fs.folders, {fd: os.path.join(self.tmp, ".")})
+        os.close(fd)
 
 
 class Backup(Base):

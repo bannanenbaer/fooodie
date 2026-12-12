@@ -217,7 +217,7 @@ def _backup(nas, backup_dir, sqlite3):
     the folder for a link meanwhile (F37). Where the system cannot open folders (Windows: tests) its path is checked."""
     name = "fooodie-%s.db" % dt.date.today().isoformat()
     try:
-        folder = recipe_import.open_folder(nas, "backup")
+        folder = recipe_import.open_folder(nas, "backup", readable=True)
     except OSError:                  # the backup folder is a link (or gone): no backup
         return
     try:
