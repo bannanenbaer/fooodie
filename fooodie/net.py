@@ -82,22 +82,38 @@ def internal(url):
         return True
 
 
+TRY_ADDRESSES = 4               # a name with IPv6 and IPv4: one family may be unreachable here – the next is tried
+
+
+def _open(ips, port, timeout, end=None):
+    """A connection to the first checked address that answers (at most TRY_ADDRESSES, none after end)."""
+    error: OSError = OSError("no address")
+    for ip in ([ips] if isinstance(ips, str) else list(ips))[:TRY_ADDRESSES]:
+        if end is not None and time.monotonic() >= end:
+            raise TimeoutError("request took too long")
+        try:
+            return socket.create_connection((ip, port), timeout if end is None else max(0.5, min(timeout, end - time.monotonic())))
+        except OSError as e:
+            error = e
+    raise error
+
+
 class _FixedHTTP(http.client.HTTPConnection):
-    def __init__(self, host, ip, **kw):
+    def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, **kw)
-        self._ip = ip
+        self._ip, self._end = ip, end
 
     def connect(self):
-        self.sock = socket.create_connection((self._ip, self.port), self.timeout)
+        self.sock = _open(self._ip, self.port, self.timeout, self._end)
 
 
 class _FixedHTTPS(http.client.HTTPSConnection):
-    def __init__(self, host, ip, **kw):
+    def __init__(self, host, ip, end=None, **kw):
         super().__init__(host, context=ssl.create_default_context(), **kw)
-        self._ip = ip
+        self._ip, self._end = ip, end
 
     def connect(self):
-        raw = socket.create_connection((self._ip, self.port), self.timeout)
+        raw = _open(self._ip, self.port, self.timeout, self._end)
         # certificate for the name, not the address
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]  # private stdlib attribute, missing in typeshed
 
@@ -122,12 +138,12 @@ def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GE
     end = time.monotonic() + (deadline or max(60, 3 * (timeout or 20)))
     if until is not None:
         end = min(end, until)
-    ip = resolve(u.hostname)[0]
+    ips = resolve(u.hostname)                     # every address is checked; tried in order until one answers
     total = end - time.monotonic()
     if total <= 0:
         raise TimeoutError("request took too long")
     kind = _FixedHTTPS if u.scheme == "https" else _FixedHTTP
-    c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=min(timeout or 20, max(0.5, total)))
+    c = kind(u.hostname, ips, end=end, port=u.port or (443 if u.scheme == "https" else 80), timeout=min(timeout or 20, max(0.5, total)))
     watch = threading.Timer(total, _cut, (c,))
     watch.daemon = True
     watch.start()

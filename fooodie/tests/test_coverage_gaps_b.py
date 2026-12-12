@@ -278,7 +278,7 @@ class NetDeadline(unittest.TestCase):
         class Conn:
             closed = False
 
-            def __init__(self, host, ip, port=None, timeout=None):
+            def __init__(self, host, ip, end=None, port=None, timeout=None):
                 pass
 
             def request(self, method, path, body=None, headers=None):

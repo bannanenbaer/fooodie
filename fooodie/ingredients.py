@@ -383,7 +383,8 @@ def lines_join(items):
         t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)[:LINE_MAX]).strip())     # as saved: 300 (F38)
         m = _OPEN_END.match(out[-1]) if out and not cut else None
         cut = len(str(z)) > LINE_MAX
-        if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not t.endswith(":")
+        heading = str(z).rstrip().endswith(":")       # a heading stays a heading, even if the cut took its colon
+        if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not heading
                 and not catalog_hits(m.group(1).split()[-1])):
             out[-1] += " " + t
         else:

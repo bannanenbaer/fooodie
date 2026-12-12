@@ -239,7 +239,7 @@ class Net(unittest.TestCase):
         answers = []
 
         class Conn:
-            def __init__(self, host, ip, port=None, timeout=None):
+            def __init__(self, host, ip, end=None, port=None, timeout=None):
                 self.host, self.ip = host, ip
 
             def request(self, method, path, body=None, headers=None):

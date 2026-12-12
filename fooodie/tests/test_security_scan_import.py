@@ -48,6 +48,30 @@ class Deadlines(unittest.TestCase):
             net.request("https://a.example/", until=time.monotonic() - 1)      # the name lookup used up the time
         c.assert_not_called()
 
+    def test_the_next_checked_address_is_tried_when_one_does_not_answer(self):
+        """A name with IPv6 and IPv4 on a system without IPv6: the IPv4 address is tried next (as the browser did)."""
+        tried = []
+
+        def connect(address, timeout):
+            tried.append(address[0])
+            if address[0].startswith("2001:"):
+                raise OSError("network unreachable")
+            return "sock"
+        with mock.patch("socket.create_connection", side_effect=connect):
+            self.assertEqual(net._open(["2001:db8::1", "93.184.215.14"], 443, 5), "sock")
+            self.assertEqual(tried, ["2001:db8::1", "93.184.215.14"])
+            self.assertEqual(net._open("93.184.215.14", 443, 5, time.monotonic() + 5), "sock")      # one address
+            tried.clear()
+            self.assertRaises(OSError, net._open, ["2001:db8::%d" % i for i in range(9)], 443, 5)
+            self.assertEqual(len(tried), net.TRY_ADDRESSES)                     # not every address of a long list
+            self.assertRaises(TimeoutError, net._open, ["2001:db8::1", "93.184.215.14"], 443, 5, time.monotonic() - 1)
+        with mock.patch.object(net, "resolve", return_value=["2001:db8::1", "93.184.215.14"]), \
+                mock.patch.object(net, "_FixedHTTPS") as c, mock.patch.object(net.threading, "Timer"):
+            c.return_value.getresponse.return_value.read1.return_value = b""
+            c.return_value.getresponse.return_value.status = 200
+            net.request("https://a.example/")
+        self.assertEqual(c.call_args[0][1], ["2001:db8::1", "93.184.215.14"])   # every checked address goes along
+
     def test_a_gzip_answer_of_several_members_is_unpacked_whole(self):
         import gzip
         two = gzip.compress(b"<html>") + gzip.compress(b"<body>recipe</body></html>")
@@ -215,6 +239,8 @@ class Ingredients(unittest.TestCase):
         self.assertTrue(all(len(z) <= ingredients.LINE_MAX for z in out))     # a cut line is joined to nothing
         self.assertEqual(ingredients.lines_join(["1 " + "a" * 297 + "eb", "frische Tomaten"])[1], "frische Tomaten")
         self.assertEqual(ingredients.lines_join(["3 EL rote", "vegane Thai-Curry -Paste"]), ["3 EL rote vegane Thai-Curry-Paste"])
+        heading = "für die Soße (" + "a" * 290 + "):"                                # its colon lies past the cut
+        self.assertEqual(len(ingredients.lines_join(["3 EL rote", heading, "200 ml Sahne"])), 3)   # a heading joins nothing
         with mock.patch.object(ingredients, "_catalog_hits", return_value=None) as hits:
             ingredients.catalog_hits("b" * 10_000)
         self.assertEqual(len(hits.call_args[0][0]), 400)
