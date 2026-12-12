@@ -145,6 +145,16 @@ class Backup(Base):
             server._backup(self.nas, self.backup, sqlite3)
         wrote.assert_not_called()
 
+    def test_the_path_way_keeps_the_last_seven_too(self):
+        """Where the system cannot open folders (Windows): the path check, then old backups are removed by path."""
+        for i in range(8):
+            with open(os.path.join(self.backup, "fooodie-2020-01-0%d.db" % (i + 1)), "wb"):
+                pass
+        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("builtins.print"):
+            server._backup(self.nas, self.backup, sqlite3)
+        self.assertEqual(len(os.listdir(self.backup)), 7)
+        self.assertTrue(all(c[2] is None for c in self.fs.calls if c[0] == "remove"))          # by path, no folder
+
 
 if __name__ == "__main__":
     unittest.main()
