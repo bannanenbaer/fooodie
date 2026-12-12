@@ -111,18 +111,23 @@ def _cut(c):
         pass
 
 
-def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None, deadline=None):
+def request(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, method="GET", data=None, deadline=None, until=None):
     """A single request without redirect, bound firmly to the checked address. -> (status, headers, bytes)
     timeout applies to every single read; deadline (default 3 × timeout, at least 60 s) to the whole request –
-    a server that drips one byte every few seconds must not hold an import worker for ever."""
+    a server that drips one byte every few seconds must not hold an import worker for ever. until: an absolute end
+    (time.monotonic()) that the name lookup counts against too – what is left after it bounds connection and answer."""
     u = urllib.parse.urlsplit(str(url))
     if u.scheme not in ("http", "https") or not u.hostname:
         raise Internal(url)
+    end = time.monotonic() + (deadline or max(60, 3 * (timeout or 20)))
+    if until is not None:
+        end = min(end, until)
     ip = resolve(u.hostname)[0]
+    total = end - time.monotonic()
+    if total <= 0:
+        raise TimeoutError("request took too long")
     kind = _FixedHTTPS if u.scheme == "https" else _FixedHTTP
-    c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=timeout)
-    total = deadline or max(60, 3 * (timeout or 20))
-    end = time.monotonic() + total
+    c = kind(u.hostname, ip, port=u.port or (443 if u.scheme == "https" else 80), timeout=min(timeout or 20, max(0.5, total)))
     watch = threading.Timer(total, _cut, (c,))
     watch.daemon = True
     watch.start()
@@ -165,7 +170,7 @@ def fetch(url, header=None, timeout=20, max_bytes=10 * 1024 * 1024, redirects=5,
         if left <= 0:
             raise TimeoutError("request took too long")
         # the connection too: never longer than the time left (the watchdog cannot cut a socket not yet open)
-        status, abbr, content = request(url, header, min(timeout or 20, max(1.0, left)), max_bytes, deadline=left)
+        status, abbr, content = request(url, header, min(timeout or 20, max(1.0, left)), max_bytes, until=end)
         k = {a.lower(): b for a, b in abbr}
         if status in (301, 302, 303, 307, 308):
             if not k.get("location"):

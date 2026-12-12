@@ -550,7 +550,44 @@ def step_images_by_page(url, steps, main_image_present=False):
 _BROWSER_INFO: list[int] = []
 
 
-def _awake(route):
+def _browser_headers(abbr):
+    """Answer headers for route.fulfill: repeated Set-Cookie fields stay apart (Playwright takes them one per line),
+    other repeated fields are joined; length and transfer encoding are set anew."""
+    out: dict[str, str] = {}
+    for a, b in abbr:
+        k = a.lower()
+        if k in ("transfer-encoding", "content-length", "content-encoding"):
+            continue
+        out[a] = out[a] + ("\n" if k == "set-cookie" else ", ") + b if a in out else b
+    return out
+
+
+def _plain_body(abbr, content, limit=20 * 1024 * 1024):
+    """The body as the browser must get it: a server that compressed it although we asked for none (gzip, deflate) is
+    unpacked here – at most `limit` bytes, a bomb stays one. Another encoding: ValueError (not loaded)."""
+    import zlib
+    kind = next((b.strip().lower() for a, b in abbr if a.lower() == "content-encoding"), "identity")
+    if kind in ("", "identity"):
+        return content
+    if kind not in ("gzip", "x-gzip", "deflate"):
+        raise ValueError("unknown content encoding")
+    d = zlib.decompressobj(31 if "gzip" in kind else 15)
+    try:
+        out = d.decompress(content, limit + 1)
+    except zlib.error:
+        if kind != "deflate":
+            raise ValueError("broken compression") from None
+        d = zlib.decompressobj(-15)                  # deflate without its zlib header, as some servers send it
+        try:
+            out = d.decompress(content, limit + 1)
+        except zlib.error:
+            raise ValueError("broken compression") from None
+    if len(out) > limit or d.unconsumed_tail:
+        raise ValueError("response too large")
+    return out
+
+
+def _awake(route, until=None):
     """Every request of the page in the import browser: public targets only. The app checks redirects itself (Chromium would
     otherwise follow them unchecked) and fetches simple http requests itself from the checked address (no DNS rebinding)."""
     from playwright.sync_api import Error as PlaywrightError
@@ -567,10 +604,13 @@ def _awake(route):
             return route.abort()
         # all_headers(): with the cookies the browser would send for this address (request.headers leaves them out)
         header = {k: v for k, v in req.all_headers().items() if k.lower() in ("accept", "accept-language", "referer", "cookie", "user-agent")}
-        status, abbr, content = net.request(u, header, timeout=30, max_bytes=20 * 1024 * 1024)
+        left = (until - time.monotonic()) if until is not None else 90.0     # never past the end of the import
+        if left <= 0:
+            return route.abort()
+        status, abbr, content = net.request(u, header, timeout=min(30.0, max(1.0, left)), max_bytes=20 * 1024 * 1024,
+                                            until=until)
         target = next((b for a, b in abbr if a.lower() == "location"), None)
-        answer = {"status": status, "body": content,
-                  "headers": {a: b for a, b in abbr if a.lower() not in ("content-encoding", "transfer-encoding", "content-length")}}
+        answer = {"status": status, "body": _plain_body(abbr, content), "headers": _browser_headers(abbr)}
         if target and net.internal(urllib.parse.urljoin(u, target)):
             return route.abort()
         return route.fulfill(**answer)
@@ -709,7 +749,7 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                                 service_workers="block")      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
-            ctx.route("**/*", _awake)
+            ctx.route("**/*", lambda route: _awake(route, until))
             ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.close())      # never WebSockets (they bypassed the check)
             ctx.add_init_script("delete window.WebTransport; delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;")
             if net.internal(url):

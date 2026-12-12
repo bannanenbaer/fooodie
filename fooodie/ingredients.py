@@ -378,9 +378,11 @@ def lines_join(items):
     inflected adjective that is no ingredient, and the next line starts in lower case and holds a capitalized noun
     (German: “salt to taste” after “grains of paradise” stays apart). Saved recipes are not touched."""
     out: list[str] = []
+    cut = False                    # the line before was cut to LINE_MAX: its end is no real end, nothing joins it
     for z in items or []:
         t = _BROKEN_HYPHEN.sub("-", re.sub(r"\s+", " ", str(z)[:LINE_MAX]).strip())     # as saved: 300 (F38)
-        m = _OPEN_END.match(out[-1]) if out else None
+        m = _OPEN_END.match(out[-1]) if out and not cut else None
+        cut = len(str(z)) > LINE_MAX
         if (m and re.match(r"[a-zäöüß]", t) and re.search(r"\s[A-ZÄÖÜ][a-zäöüß]", " " + t) and not t.endswith(":")
                 and not catalog_hits(m.group(1).split()[-1])):
             out[-1] += " " + t

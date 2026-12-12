@@ -211,6 +211,12 @@ def _pdf_text_pure(path):
 def _xobject_pixels(page, name):
     """Width × height that an embedded picture's own dictionary states, read without decoding it; None if unknown.
     name: "/Im1", or a picture inside a form: ("/Fm1", "/Im1") or "/Fm1/Im1" – followed through each form's resources."""
+    if not isinstance(name, (tuple, list)):
+        try:                       # the exact name first: “/Photo#2FMain” is one name “/Photo/Main”, not a form path
+            x = page["/Resources"]["/XObject"][name]
+            return int(x["/Width"]) * int(x["/Height"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
     parts = list(name) if isinstance(name, (tuple, list)) else ["/" + p for p in str(name).split("/") if p]
     try:
         x = page

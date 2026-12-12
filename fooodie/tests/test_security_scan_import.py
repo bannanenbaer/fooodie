@@ -26,14 +26,14 @@ class Deadlines(unittest.TestCase):
     def test_one_deadline_for_all_redirect_hops(self):
         hops = []
 
-        def request(url, header, timeout, max_bytes, deadline=None):
-            hops.append(deadline)
+        def request(url, header, timeout, max_bytes, until=None):
+            hops.append(until)
             return (302, [("Location", url + "x")], b"")
         with mock.patch.object(net, "request", side_effect=request), self.assertRaises(net.urllib.error.HTTPError):
             net.fetch("https://a.example/", timeout=20)
         self.assertEqual(len(hops), 6)
-        self.assertTrue(all(a >= b for a, b in zip(hops, hops[1:], strict=False)))     # time left shrinks, never resets
-        self.assertLessEqual(hops[0], 60)
+        self.assertEqual(len(set(hops)), 1)                                     # one end for all hops, never reset
+        self.assertLessEqual(hops[0] - time.monotonic(), 60)
 
     def test_nothing_is_fetched_after_the_end_of_the_import(self):
         with mock.patch.object(net, "request") as req, self.assertRaises(TimeoutError):
@@ -41,8 +41,12 @@ class Deadlines(unittest.TestCase):
         req.assert_not_called()
         with mock.patch.object(net, "request", return_value=(200, [], b"ok")) as req:
             net.fetch("https://a.example/", timeout=20, until=time.monotonic() + 5)
-        self.assertLessEqual(req.call_args[1]["deadline"], 5)
+        self.assertLessEqual(req.call_args[1]["until"] - time.monotonic(), 5)
         self.assertLessEqual(req.call_args[0][2], 5)                          # the connection too, not 20 s
+        with mock.patch.object(net, "resolve", return_value=["93.184.215.14"]), mock.patch.object(net, "_FixedHTTPS") as c, \
+                self.assertRaises(TimeoutError):
+            net.request("https://a.example/", until=time.monotonic() - 1)      # the name lookup used up the time
+        c.assert_not_called()
 
     def test_the_import_hands_its_end_to_every_fetch(self):
         page = ('<script type="application/ld+json">{"@type": "Recipe", "name": "Dal", "image": "https://a.example/p.jpg", '
@@ -108,6 +112,8 @@ class Pictures(unittest.TestCase):
         form = {"/Resources": {"/XObject": {"/Fm1": {"/Resources": {"/XObject": {"/Im2": {"/Width": 7000, "/Height": 7000}}}}}}}
         self.assertEqual(read._xobject_pixels(form, ("/Fm1", "/Im2")), 49_000_000)       # a picture inside a form
         self.assertEqual(read._xobject_pixels(form, "/Fm1/Im2"), 49_000_000)
+        slash = {"/Resources": {"/XObject": {"/Photo/Main": {"/Width": 800, "/Height": 600}}}}
+        self.assertEqual(read._xobject_pixels(slash, "/Photo/Main"), 480_000)           # one name with a slash (/Photo#2FMain)
         reader = mock.Mock(pages=[Page()])
         with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
@@ -143,7 +149,9 @@ class Ingredients(unittest.TestCase):
         lines = ["1 " + "a" * 199_990 + "e", "x Ab"] * 5
         out = ingredients.lines_join(lines)
         self.assertLess(time.monotonic() - start, 5)                          # F38: was minutes
-        self.assertTrue(all(len(z) <= 2 * ingredients.LINE_MAX + 1 for z in out))
+        self.assertTrue(all(len(z) <= ingredients.LINE_MAX for z in out))     # a cut line is joined to nothing
+        self.assertEqual(ingredients.lines_join(["1 " + "a" * 297 + "eb", "frische Tomaten"])[1], "frische Tomaten")
+        self.assertEqual(ingredients.lines_join(["3 EL rote", "vegane Thai-Curry -Paste"]), ["3 EL rote vegane Thai-Curry-Paste"])
         with mock.patch.object(ingredients, "_catalog_hits", return_value=None) as hits:
             ingredients.catalog_hits("b" * 10_000)
         self.assertEqual(len(hits.call_args[0][0]), 400)
