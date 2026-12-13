@@ -197,7 +197,7 @@ class NetGuard(unittest.TestCase):
         self.addCleanup(reset_own)
         running = mock.Mock(quick=threading.Event())                   # a lookup whose quick part is not done yet
         with mock.patch.object(net, "_own_job", running), mock.patch.object(net, "_own_job_at", time.monotonic()), \
-                mock.patch.object(net, "OWN_WAIT", 0.05), mock.patch("threading.Thread") as started:
+                mock.patch.object(net, "OWN_WAIT", 0.05), mock.patch.object(net, "_Lookup") as started:
             self.assertTrue(net._ip_internal("8.8.8.8"))                # nothing known yet: internal
         started.assert_not_called()                                     # no second lookup started for it
 
