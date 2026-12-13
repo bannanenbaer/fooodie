@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.2.11 – piccole correzioni della scheda
+- Scheda della dashboard: se l'Ingress di Home Assistant non raggiunge l'app per un momento (502/503/504, ad es. durante un riavvio), la scheda attende 2 s e ripete una lettura una volta invece di mostrare un errore; le modifiche non vengono mai ripetute.
+- Chiavi API: il testo di aiuto indica l'indirizzo interno `http://<hostname>:8098/api/…` per le chiamate da Home Assistant, dato che la porta diretta è disattivata per impostazione predefinita; «ultimo uso» mostra un «mai» tradotto.
+
 ## 0.9.2.10 – segnalazioni delle revisioni corrette, crittografia più forte
 - **Scheda della dashboard solo con l'app:** il nuovo `fooodie-loader.js`, salvato una volta in `/config/www/` e aggiunto come risorsa, carica la scheda dall'app installata tramite l'Ingress – senza integrazione, senza porta diretta, senza chiave, e corrisponde sempre alla versione dell'app (vedi il README).
 - **Scheda della dashboard senza chiavi del dispositivo:** la scheda ora parla con Fooodie tramite l'Ingress di Home Assistant, come l'utente connesso – come la barra laterale. Nessuna conferma del dispositivo, nessuna nuova chiave, le immagini si caricano direttamente. Dove l'Ingress non è disponibile (opzione della scheda `ingress: false`), la scheda usa i suoi comandi REST come prima.

@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.11 – pequeñas correcciones de la tarjeta
+- Tarjeta del panel: si el Ingress de Home Assistant no llega un momento a la app (502/503/504, p. ej. mientras se reinicia), la tarjeta espera 2 s y repite una consulta una vez en lugar de mostrar un error; los cambios nunca se repiten.
+- Claves API: el texto de ayuda indica la dirección interna `http://<hostname>:8098/api/…` para llamadas desde Home Assistant, ya que el puerto directo está desactivado por defecto; «último uso» muestra un «nunca» traducido.
+
 ## 0.9.2.10 – avisos de las revisiones corregidos, cifrado más fuerte
 - **Tarjeta del panel solo con la app:** el nuevo `fooodie-loader.js`, guardado una vez en `/config/www/` y añadido como recurso del panel, carga la tarjeta desde la app instalada a través de Ingress: sin integración, sin puerto directo, sin clave, y siempre coincide con la versión de la app (ver el README).
 - **Tarjeta del panel sin claves de dispositivo:** la tarjeta habla ahora con Fooodie a través del Ingress de Home Assistant, como el usuario conectado – igual que la barra lateral. Sin confirmación del dispositivo, sin claves nuevas, las imágenes cargan directamente. Donde Ingress no está disponible (opción de tarjeta `ingress: false`), la tarjeta usa sus comandos REST como antes.

@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.11 – petites corrections de la carte
+- Carte du tableau de bord : si l'Ingress de Home Assistant n'atteint pas l'app un instant (502/503/504, p. ex. pendant un redémarrage), la carte attend 2 s et repose une lecture une fois au lieu d'afficher une erreur ; les modifications ne sont jamais répétées.
+- Clés API : le texte d'aide indique l'adresse interne `http://<hostname>:8098/api/…` pour les appels depuis Home Assistant, le port direct étant désactivé par défaut ; « dernière utilisation » affiche un « jamais » traduit.
+
 ## 0.9.2.10 – remarques des revues corrigées, chiffrement renforcé
 - **Carte du tableau de bord avec l'app seule :** le nouveau `fooodie-loader.js`, enregistré une fois dans `/config/www/` et ajouté comme ressource, charge la carte depuis l'app installée via l'Ingress – sans intégration, sans port direct, sans clé, et elle correspond toujours à la version de l'app (voir le README).
 - **Carte du tableau de bord sans clés d'appareil :** la carte parle maintenant à Fooodie via l'Ingress de Home Assistant, en tant qu'utilisateur connecté – comme la barre latérale. Pas de confirmation de l'appareil, pas de nouvelles clés, les images se chargent directement. Là où l'Ingress n'est pas disponible (option de carte `ingress: false`), la carte utilise ses commandes REST comme avant.

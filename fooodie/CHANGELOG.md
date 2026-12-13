@@ -2,6 +2,10 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.2.11 – small card fixes
+- Dashboard card: if Home Assistant's Ingress briefly cannot reach the app (502/503/504, e.g. while it restarts), the card waits 2 s and asks a read once more instead of showing an error; writes are never repeated.
+- API keys: the help text names the internal address `http://<hostname>:8098/api/…` for calls from Home Assistant, since the direct port is off by default; “last used” shows a translated “never”.
+
 ## 0.9.2.10 – review findings fixed, stronger encryption
 - **Dashboard card with the app alone:** the new `fooodie-loader.js`, saved once in `/config/www/` and added as a dashboard resource, loads the card from the installed app through Ingress – no integration, no direct port, no key, and it always matches the app's version (see the README).
 - **Dashboard card without device keys:** the card now talks to Fooodie through Home Assistant's Ingress of the app, as the logged-in Home Assistant user – like the sidebar. No device confirmation, no new device keys, pictures load directly. Where Ingress is not available (card option `ingress: false`), the card falls back to its REST commands as before.

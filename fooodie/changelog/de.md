@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.2.11 – kleine Korrekturen an der Karte
+- Dashboard-Karte: Erreicht Home Assistants Ingress die App kurz nicht (502/503/504, z. B. während sie neu startet), wartet die Karte 2 s und fragt eine Abfrage noch einmal, statt einen Fehler zu zeigen; Änderungen werden nie wiederholt.
+- API-Schlüssel: Der Hilfetext nennt die interne Adresse `http://<hostname>:8098/api/…` für Aufrufe aus Home Assistant, da der direkte Port standardmäßig aus ist; „zuletzt benutzt“ zeigt ein übersetztes „nie“.
+
 ## 0.9.2.10 – Hinweise aus den Reviews behoben, stärkere Verschlüsselung
 - **Dashboard-Karte nur mit der App:** Der neue `fooodie-loader.js`, einmal in `/config/www/` gespeichert und als Dashboard-Ressource eingetragen, lädt die Karte über Ingress aus der installierten App – ohne Integration, ohne direkten Port, ohne Schlüssel, und sie passt immer zur App-Version (siehe README).
 - **Dashboard-Karte ohne Geräteschlüssel:** Die Karte spricht jetzt über den Ingress von Home Assistant mit Fooodie, als angemeldeter Home-Assistant-Benutzer – wie die Seitenleiste. Keine Gerätebestätigung, keine neuen Geräteschlüssel, Bilder laden direkt. Wo Ingress nicht geht (Kartenoption `ingress: false`), nutzt die Karte wie bisher ihre REST-Befehle.

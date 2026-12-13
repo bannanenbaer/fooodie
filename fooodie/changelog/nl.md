@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.2.11 – kleine correcties aan de kaart
+- Dashboardkaart: als de Ingress van Home Assistant de app even niet bereikt (502/503/504, bijv. tijdens een herstart), wacht de kaart 2 s en vraagt een opvraging nog één keer in plaats van een fout te tonen; wijzigingen worden nooit herhaald.
+- API-sleutels: de helptekst noemt het interne adres `http://<hostname>:8098/api/…` voor aanroepen vanuit Home Assistant, omdat de directe poort standaard uit staat; „laatst gebruikt” toont een vertaald „nooit”.
+
 ## 0.9.2.10 – opmerkingen uit de reviews opgelost, sterkere versleuteling
 - **Dashboardkaart met alleen de app:** de nieuwe `fooodie-loader.js`, eenmaal opgeslagen in `/config/www/` en toegevoegd als dashboardbron, laadt de kaart via Ingress uit de geïnstalleerde app – zonder integratie, zonder directe poort, zonder sleutel, en hij past altijd bij de app-versie (zie de README).
 - **Dashboardkaart zonder apparaatsleutels:** de kaart praat nu via de Ingress van Home Assistant met Fooodie, als de aangemelde gebruiker – net als de zijbalk. Geen apparaatbevestiging, geen nieuwe apparaatsleutels, afbeeldingen laden direct. Waar Ingress niet beschikbaar is (kaartoptie `ingress: false`), gebruikt de kaart zoals voorheen haar REST-opdrachten.
