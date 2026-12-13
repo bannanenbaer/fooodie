@@ -649,6 +649,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown
     ("200 g Mehl", 2, None, "400 g Mehl"),
     ("Shape into 50 g balls, je 30 g, add 50 g flour", 2, [], "Shape into 50 g balls, je 30 g, add 100 g flour"),
     ("Toast 2 slices of bread, cut into 2 slices", 2, ["2 slices of bread"], "Toast 4 slices of bread, cut into 2 slices"),
+    ("Aus Schritt 1 Hähnchen, 200 g Hähnchenbrust", 2, ["500 g Hähnchenbrust"], "Aus Schritt 1 Hähnchen, 400 g Hähnchenbrust"),
     ("Mehl Type 405 Mehl, type 00 flour, 200 grams flour", 2, ["500 g Mehl", "500 g flour"],
      "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),           # 1,000: a thousand or one? left as is
 ]
