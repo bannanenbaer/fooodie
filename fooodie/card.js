@@ -2176,6 +2176,7 @@ class AppleFooodieCard extends HTMLElement {
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
     const CUT = /^(?:stück|scheibe|streifen|teil|hälfte|viertel|kugel|piece|chunk|slice|cube|strip|half|quarter|ball)/;   // “in 4 Stücke schneiden”
+    const PIECE = /^(?:stücke?n?|scheiben?|streifen|teile?n?|kugeln?|portionen?|balls?|pieces?|slices|chunks?|cubes?|strips?|portions?)$/;   // “50 g balls”, not “sliced”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
     for (const z of ingredients || []) {
@@ -2194,7 +2195,7 @@ class AppleFooodieCard extends HTMLElement {
       const lead = whole.slice(0, at + before.length), after = (whole.slice(at + all.length).match(/^\s+(\p{L}+)/u) || [])[1];
       if (CUT.test(low) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben schneiden”
       // the size of one piece: “zu 50 g Kugeln formen”, “je 50 g”, “50 g balls” – not an amount of the recipe
-      if (/(?:^|[^\p{L}])(?:je|à|each|per)\s*$/iu.test(lead) || (after && CUT.test(after.toLowerCase()))) return all;
+      if (/(?:^|[^\p{L}])(?:je|à|each|per)\s*$/iu.test(lead) || (after && PIECE.test(after.toLowerCase()))) return all;
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;
       // “3 large eggs”: a size word counts when the next word is in the list (“4 große Stücke” stays)
