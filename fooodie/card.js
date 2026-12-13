@@ -354,7 +354,7 @@ const FOOODIE_DE = {
 "stays as planned": "bleibt wie geplant",
 "still free": "noch frei",
 "swap with: {0}": "tauschen mit: {0}",
-"to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.": "an http://<home-assistant>:<port>/api/… – „voll“ handelt als die gewählte Person (planen, abstimmen), „nur lesen“ darf nur abfragen.",
+"to http://<hostname>:8098/api/… from Home Assistant (e.g. a rest_command; the hostname, like a1b2c3d4-fooodie, is on the app's Info page). Other computers need the direct port switched on (see the documentation). “full” acts as the chosen person (plan, vote), “read only” may only query.": "an http://<hostname>:8098/api/… aus Home Assistant (z. B. ein rest_command; den Hostnamen, etwa a1b2c3d4-fooodie, zeigt die Info-Seite der App). Andere Computer brauchen den eingeschalteten direkten Port (siehe Dokumentation). „voll“ handelt als die gewählte Person (planen, abstimmen), „nur lesen“ darf nur abfragen.",
 "today": "heute",
 "tomorrow": "morgen",
 "waiting for ": "wartet auf ",
@@ -4695,7 +4695,7 @@ AppleFooodieCard.prototype._filterTags = function (r) {
 AppleFooodieCard.prototype._f_key = async function () {
   const f = this._window(T("API keys"));
   f.append(this._el("div", "small", T("For shortcuts, scripts or other programs. Send the key in the header: “X-Api-Key: …” ")
-    + T("to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.")
+    + T("to http://<hostname>:8098/api/… from Home Assistant (e.g. a rest_command; the hostname, like a1b2c3d4-fooodie, is on the app's Info page). Other computers need the direct port switched on (see the documentation). “full” acts as the chosen person (plan, vote), “read only” may only query.")
     + " " + T("“Shopping only” may just fill the shopping list and scan barcodes – the right one for automations. Never put a key into an address or the data.")));
   const items = this._el("div", "list"); f.append(items);
   const fresh = this._el("div", "key-new");
