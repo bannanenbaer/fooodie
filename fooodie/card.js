@@ -350,6 +350,7 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "from step {0}": "aus Schritt {0}",
+"view only": "nur ansehen",
 "set by hand": "von Hand gesetzt",
 "so far: {0}": "bisher: {0}",
 "stays as planned": "bleibt wie geplant",
@@ -1491,7 +1492,7 @@ class AppleFooodieCard extends HTMLElement {
       g3.append(this._wk("help", "", () => this._show("admin"), null, T("Help")));
       if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => this._show("settings"), null, T("Settings")));
       strip.append(bar);
-    } else strip.append(this._el("span", "read-only", "nur ansehen"));
+    } else strip.append(this._el("span", "read-only", T("view only")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -3944,7 +3945,8 @@ AppleFooodieCard.prototype._f_news = async function () {
   const f = this._window(n && n.version ? T("New in Fooodie {0}", n.version) : T("📰 What's new"));
   if (!n || !n.version) { f.append(this._el("div", "small", T("Nothing to show."))); return; }
   this._mem("news_seen", n.version);
-  if (n.title) f.append(this._el("h4", null, n.title));
+  // the changelog writes “0.9.2.11 – small card fixes”: as a heading of its own the text starts with a capital letter
+  if (n.title) f.append(this._el("h4", null, n.title.charAt(0).toLocaleUpperCase(fooodieLocale()) + n.title.slice(1)));
   const list = document.createElement("ul"); list.className = "news";
   for (const item of n.items || []) list.append(fooodieInline(document.createElement("li"), item));
   f.append(list);
@@ -5634,6 +5636,16 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 .avatars i.photo { background-size:cover !important; background-position:center !important; }
 @media (max-width: 760px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk, .wk.round { padding:0; width:38px; height:38px; justify-content:center; } }
 @media (max-width: 520px) { .tool .wk, .tool .wk.round { width:36px; height:36px; } }
+/* a narrow card on a wide screen (e.g. one dashboard column): the bar follows the card's own width, as on a phone */
+.card { container-type:inline-size; }
+@container (max-width: 640px) { .wk span:not(.ik):not(.gsel-label) { display:none; } .wk, .wk.round { padding:0; width:38px; height:38px; justify-content:center; } }
+@container (max-width: 520px) {
+  .head { align-self:stretch; } .head > .bar, .head > .head-left { width:100%; }
+  .tool { display:flex; flex-wrap:nowrap; width:100%; max-width:100%; min-width:0; box-sizing:border-box; justify-content:space-evenly; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .tool .wk, .tool .wk.round { flex:0 0 36px; width:36px; height:36px; padding:0; justify-content:center; }
+  .wk-group { flex:0 0 auto; gap:2px; justify-content:center; min-width:0; }
+  .wk-group + .wk-group { margin-left:4px; padding-left:4px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
