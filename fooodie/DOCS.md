@@ -63,5 +63,7 @@ Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 st
 get a new device key on their own.
 
 ## Dashboard card
-The same component works as a dashboard card (`type: custom:fooodie-card`). On a dashboard it needs two REST commands
-in Home Assistant that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant)).
+The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's
+Ingress, as the logged-in user – no device key. Where Ingress is not available it uses two REST commands in Home Assistant
+that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant));
+the voice assistant always needs `fooodie_post`.
