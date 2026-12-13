@@ -42,6 +42,7 @@ get AI-written sentences). Ask for example “What's for dinner today?”, “Wh
 When a recipe's cooking mode is open, “next step”, “step back”, “repeat the step” and “stop cooking” also update that visible page.
 It needs `rest_command.fooodie_post` (see “Dashboard card” below). Voice satellites count as the household: they may suggest,
 swap and fill the shopping list but never vote; voting works where Home Assistant knows the person (Assist in the app).
+This also holds with “Only listed users” on: that setting is about people, a satellite keeps the household's rights.
 
 ## Recipes in another language
 In the recipe editor, “🌐 Translate into my language” lets the AI translate title, ingredients and steps. You see the result in the

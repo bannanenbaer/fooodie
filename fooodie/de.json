@@ -166,6 +166,8 @@
  "Many uploaded files are already waiting for import – please try again a bit later.": "Es warten schon viele hochgeladene Dateien auf den Import – bitte etwas später noch einmal.",
  "May only view": "Nur ansehen dürfen",
  "May plan and vote": "Planen und abstimmen dürfen",
+ "%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.": "%s kann nicht zugleich planen und nur ansehen – bitte aus „Planen und abstimmen dürfen“ oder aus „Nur ansehen dürfen“ entfernen.",
+ "Settings: %s listed both in voters and in read_only – they keep the voter rights until they are removed from one of the two lists": "Einstellungen: %s steht sowohl bei voters als auch bei read_only – behält die Rechte zum Planen, bis der Eintrag aus einer der beiden Listen entfernt ist",
  "Mealie address must start with http:// or https://.": "Die Mealie-Adresse muss mit http:// oder https:// beginnen.",
  "Mealie could not be read: %s": "Mealie ließ sich nicht lesen: %s",
  "Meat": "Fleisch",
