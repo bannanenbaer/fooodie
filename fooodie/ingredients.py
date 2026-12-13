@@ -1153,6 +1153,7 @@ def _components_of(text, starts):
             kind, key = made
             if (key == kind and last and last.end() < m.start() and not text[last.end():m.start()].strip()
                     and len(last.group()) > 2 and last.group().lower() not in _NO_NAME and last.group().lower()[:5] in starts
+                    and not _UNIT_RE.fullmatch(last.group())                  # “1 Dose Sauce”: a can, no “can sauce”
                     and not _made_in(last.group().lower())):
                 key, w = f"{last.group().lower()} {kind}", f"{last.group()} {w}"
             found.append((kind, re.sub(r"[-\s]", "", key), w[:1].upper() + w[1:]))   # “Soja-Sauce” is the “Sojasauce”

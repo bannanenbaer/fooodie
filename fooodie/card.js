@@ -2188,7 +2188,7 @@ class AppleFooodieCard extends HTMLElement {
     const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to)\\s*${num})?)(\\s*)(${unit}(?!\\p{L})|\\p{L}+)`, "gu");
     const isUnit = new RegExp(`^${unit}$`, "u");
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
-    return String(text).replace(re, (all, before, amount, space, word, at, whole) => {
+    const once = String(text).replace(re, (all, before, amount, space, word, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”: a thousand or one? left as it is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
       const low = word.toLowerCase();
@@ -2203,6 +2203,9 @@ class AppleFooodieCard extends HTMLElement {
       const next = SIZE.test(low) && (whole.slice(at + all.length).match(/^\s+(\p{L}+)/u) || [])[1];
       return isUnit.test(word) || isName(low) || (next && isName(next.toLowerCase())) ? before + this._scale(amount + space + word, f) : all;
     });
+    // “100g/3.5oz”: the second amount after a unit and a slash (no fraction: “1/2” has no unit before the slash)
+    return once.replace(new RegExp(`(\\p{L}\\/)(${num})(\\s*)(${unit})(?!\\p{L})`, "gu"), (all, slash, amount, space, u) =>
+      (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount) ? all : slash + this._scale(amount + space + u, f)));
   }
   _portionsChoice(r, atChange) {
     this._servings = this._servings || this._remembered("servings", {});
