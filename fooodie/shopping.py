@@ -68,17 +68,20 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     start_d = dt.date.fromisoformat(start) if start else plan.today()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
-            lines_all = list(present or [])
+            lines_all = {"": list(present or [])}       # one group per recipe (F40)
             for i in range(int(days)):
                 d = (start_d + dt.timedelta(days=i)).isoformat()
                 if days_choice is not None and d not in days_choice:
                     continue
                 for g in plan.courses(d):
                     large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-                    lines_all += large["ingredients"] if large else [g["text"]]
+                    if large:
+                        lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
+                    else:
+                        lines_all[""].append(g["text"])
                 rid = plan.winner_recipe(d)
                 if rid:
-                    lines_all += (db.recipe(rid) or {}).get("ingredients") or []
+                    lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
         except (RuntimeError, sqlite3.Error) as e:
@@ -102,7 +105,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
             for z in lines:
-                for x in ingredients_ai.split(z):
+                for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
                     if ingredients.staple(x["name"], pantry):
                         left_out.append(x["display"])
@@ -122,7 +125,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
         for z in r["ingredients"]:
-            for x in ingredients_ai.split(z):
+            for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
                 if ingredients.staple(x["name"], pantry):
                     left_out.append(x["display"])
