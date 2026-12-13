@@ -320,6 +320,10 @@ class Handler(BaseHTTPRequestHandler):
     # carries its length; a request whose body was not read closes its connection – its bytes are no next request
     protocol_version = "HTTP/1.1"
 
+    def version_string(self):
+        """The Server header of every answer (refusals too): the app's name only, not the Python version behind it."""
+        return self.server_version
+
     def handle_expect_100(self):
         """“Expect: 100-continue”: the invitation waits for Fooodie's own checks (host, key, size, upload gate) – sent
         right before the body is read (_continue); a refused request gets its final answer instead (RFC 9110 10.1.1)."""

@@ -181,6 +181,17 @@ class Access(Base):
     def test_unknown_host_is_refused(self):
         self.assertEqual(self.call("/api/status", headers={"Host": "evil.example"})[0], 403)
 
+    def test_server_header_names_no_python_version(self):
+        for headers in ({}, {"Host": "evil.example"}):           # an answer and a refusal
+            req = urllib.request.Request(self.url + "/api/status", headers=headers)
+            try:
+                with urllib.request.urlopen(req) as r:
+                    server = r.headers["Server"]
+            except urllib.error.HTTPError as e:
+                server = e.headers["Server"]
+                e.close()
+            self.assertEqual(server, "fooodie/1")
+
     def test_page_card_and_status(self):
         code, page = self.call("/")
         self.assertEqual(code, 200)
@@ -841,10 +852,15 @@ class Settings(Base):
         self.assertEqual(self.ingress(A, "/api/learning")[0], 200)
 
     def test_assist(self):
+        import settings
         self.assertEqual(self.ingress(A, "/api/assist/state")[0], 200)
-        with mock.patch("assist.answer", return_value={"speech": "ok"}):
-            self.assertEqual(self.call("/api/assist", {"text": "was gibt es"})[1], {"speech": "ok"})
-            self.assertEqual(self.from_ha("/api/assist", {"text": "x"})[1], {"speech": "ok"})
+        with mock.patch("assist.answer", return_value={"speech": "ok"}) as answer:
+            with mock.patch.dict(settings.current, {"voice_assistant": "off"}):       # the default: nothing of it runs
+                self.assertIn("answer", self.from_ha("/api/assist", {"text": "x"})[1])
+                answer.assert_not_called()
+            with mock.patch.dict(settings.current, {"voice_assistant": "on"}):
+                self.assertEqual(self.call("/api/assist", {"text": "was gibt es"})[1], {"speech": "ok"})
+                self.assertEqual(self.from_ha("/api/assist", {"text": "x"})[1], {"speech": "ok"})
         with mock.patch("assist.setup", return_value={"ok": True}):
             self.assertEqual(self.ingress(A, "/api/assist/setup", {})[1], {"ok": True})
         import assist
@@ -1019,10 +1035,16 @@ class Imports(Base):
         self.assertTrue(t.startswith("@@FILES@@") and t.endswith('.pdf"]'))
         self.assertEqual(self.as_device(A, "/api/import", {"files": files * 5})[0], 400)
         self.assertEqual(self.as_device(A, "/api/import", {"files": [{"data": ""}]})[0], 400)
-        v = self.call("/api/import")[1]
+        self.assertEqual(self.call("/api/import")[0], 400)                 # the list of imports: admins only
+        self.assertEqual(self.as_device(B, "/api/import")[0], 400)
+        v = self.as_device(A, "/api/import")[1]
         self.assertEqual(len(v["imports"]), 3)
         self.assertIn(job, v["running"])
-        self.assertEqual(self.call("/api/import/%d" % job)[1]["status"], "waiting")
+        self.assertEqual(self.as_device(A, "/api/import/%d" % job)[1]["status"], "waiting")       # one's own job
+        self.assertEqual(self.call("/api/import/%d" % job)[1], {"status": "unknown"})              # nobody's
+        self.assertEqual(self.as_device(B, "/api/import/%d" % job)[1], {"status": "unknown"})      # someone else's
+        other = self.as_device(B, "/api/import", {"url": "https://www.example.org/b"})[1]["job"]
+        self.assertEqual(self.as_device(A, "/api/import/%d" % other)[1]["status"], "waiting")     # an admin's look
         self.assertEqual(self.call("/api/import/999")[1], {"status": "unknown"})
 
     def test_uploads_full(self):
@@ -1209,6 +1231,12 @@ class Shopping(Base):
 
 
 class Scanner(Base):
+    def setUp(self):
+        super().setUp()
+        on = mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"})     # scanning is part of the pantry
+        on.start()
+        self.addCleanup(on.stop)
+
     def test_barcode_and_names(self):
         self.assertEqual(self.from_ha("/api/shopping/barcode", {"code": "4006381333931"})[0], 400)   # no key (F21)
         k = new_key(A, "shopping")          # the README key: “shopping only”
@@ -1237,7 +1265,21 @@ class Scanner(Base):
         self.assertIn("Brot", new.call_args[0][1](["4006", "Brot"])["items"])
 
     def test_stock(self):
-        self.assertIn("unknown", self.call("/api/stock")[1])
+        self.assertIn("unknown", self.call("/api/stock")[1])          # also with the pantry off: the card asks it once
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "false"}), mock.patch("pantry.product") as product, \
+                mock.patch("pantry.recipes_for") as rf, mock.patch("pantry.check_in") as check_in:     # off (the default)
+            self.assertEqual(self.call("/api/product/40063813")[0], 404)
+            self.assertEqual(self.call("/api/recipes_with/milch")[0], 404)
+            self.assertEqual(self.call("/api/products/unknown")[0], 404)                # naming packages: pantry too
+            for path in ("/api/stock", "/api/stock/out", "/api/min", "/api/cooked", "/api/shopping/barcode", "/api/products/unknown"):
+                with mock.patch("scanner.detect") as detect:
+                    self.assertEqual(self.as_device(A, path, {"ean": "1", "code": "4006381333931"})[0], 404)
+                detect.assert_not_called()                             # no Open Food Facts look-up either
+        for m in (product, rf, check_in):
+            m.assert_not_called()
+        on = mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"})
+        on.start()
+        self.addCleanup(on.stop)
         with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}):
             self.assertIsNone(self.as_device(A, "/api/stock", {"ean": "1"})[1]["struck"])
         with mock.patch("pantry.check_in", return_value={"ingredient": "milch"}), mock.patch("ha.available", return_value=True), \

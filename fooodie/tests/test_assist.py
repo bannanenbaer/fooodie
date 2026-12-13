@@ -282,8 +282,12 @@ class Endpoint(unittest.TestCase):
         with self.assertRaises(plan.Error):
             h._api("POST", "/assist", {}, {"intent": "week"})
         h.client_address = (server.HA_CORE, 1234)
-        with mock.patch("ha_users.run", return_value={"user_id": None, "intent": "week", "slots": {}}):
-            self.assertIn("answer", h._api("POST", "/assist", {}, {"intent": "week", "language": "en"}))
+        with mock.patch("ha_users.run", return_value={"user_id": None, "intent": "week", "slots": {}}) as run:
+            with mock.patch.dict(server.settings.current, {"voice_assistant": "off"}):    # switched off: no look-up in HA
+                self.assertIn("answer", h._api("POST", "/assist", {}, {"intent": "week", "language": "en", "run": "r1"}))
+            run.assert_not_called()
+            with mock.patch.dict(server.settings.current, {"voice_assistant": "on"}):
+                self.assertIn("answer", h._api("POST", "/assist", {}, {"intent": "week", "language": "en"}))
         i18n.apply(None)
 
 

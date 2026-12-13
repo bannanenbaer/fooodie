@@ -9,6 +9,7 @@ them right away (without a restart).
 """
 import json
 import os
+import threading
 import urllib.request
 from typing import Any
 from i18n import _
@@ -86,11 +87,25 @@ def _set_env(key, value):
         runtime.put(e, value)
 
 
+def _names(x):
+    return {str(n).strip() for n in x if str(n).strip()} if isinstance(x, list) else set()
+
+
+def in_both(voters, read_only):
+    """People listed both in voters and in read_only: plan.access() gives them the voter rights, so “May only view”
+    would have no effect for them – such a combination is refused when it is saved."""
+    return sorted(_names(voters) & _names(read_only))
+
+
 def load():
     """At start: read the settings of the app (own file; the first time taken over from the HA app configuration)."""
     import options
     current.clear()
     current.update(options.read(OPTIONS))
+    both = in_both(current.get("voters"), current.get("read_only"))
+    if both:
+        print(_("Settings: %s listed both in voters and in read_only – they keep the voter rights until they are removed "
+                "from one of the two lists") % ", ".join(both), flush=True)
 
 
 def export():
@@ -256,19 +271,41 @@ def _check(k, v):
     return str(v or "").strip()
 
 
+_apply_lock = threading.Lock()
+
+
 def apply(new):
-    """Admin change: check, apply right away and store in the app's settings file."""
+    """Admin change: check, apply right away and store in the app's settings file. One change at a time: two admins
+    saving at once could each pass the check against the other's old lists (Kim in “May plan” here, in “May only view”
+    there) and both be stored."""
     checked = {k: _check(k, v) for k, v in (new or {}).items()}
     if "voters" in checked and not checked["voters"]:
         raise ValueError(_('At least one person must be allowed to plan.'))
     if "admins" in checked and not checked["admins"]:
         raise ValueError(_('At least one admin must remain.'))
-    import options
-    saved = options.save(checked)
-    current.update(checked)
-    for k, v in checked.items():
-        _set_env(k, v)
+    with _apply_lock:
+        if "voters" in checked or "read_only" in checked:
+            pair = {k: checked[k] if k in checked else _in_force(k) for k in ("voters", "read_only")}
+            both = in_both(pair["voters"], pair["read_only"])
+            if both:
+                raise ValueError(_('%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.')
+                                 % ", ".join(both))
+            # both lists are stored together, as checked: a save that failed earlier (the file not writable) left the
+            # other list in memory only – merged into the old file it could store a name in both
+            checked = {**checked, **pair}
+        import options
+        saved = options.save(checked)
+        current.update(checked)
+        for k, v in checked.items():
+            _set_env(k, v)
     return {"ok": True, "saved": saved, "values": form()["values"]}
+
+
+def _in_force(key):
+    """A people list as the app uses it right now: its environment variable (set from the stored settings or, without
+    a stored value, from the app's configuration) – not the empty default of a setting never stored."""
+    env = next(x[6] for x in LIST if x[0] == key)
+    return [w.strip() for w in str(runtime.get(env, "") or "").split(",") if w.strip()]
 
 
 def _supervisor_save(checked):

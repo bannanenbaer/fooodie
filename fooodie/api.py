@@ -94,6 +94,7 @@ class Caller:
         self.sidebar_who, self.sidebar_id = sidebar_who, sidebar_id
         self.safe_who = safe_who or sidebar_who
         self.read, self.from_ha, self.admin, self.api_key = read, from_ha, admin, api_key
+        self.voice_changed = False      # a checked voice run changed something (assist_answer)
 
 
 def may_configure(c):
@@ -101,8 +102,8 @@ def may_configure(c):
     if not c.sidebar_who:
         return False
     a = c.admin if c.admin is not None else ha_users.is_ha_admin(c.sidebar_id, c.sidebar_who)
-    if a is None:
-        return c.sidebar_who in plan.admins() or not plan.admins()
+    if a is None:                 # HA cannot say right now: only the app's admins – nobody while that list is empty (F302)
+        return c.sidebar_who in plan.admins()
     return a
 
 
@@ -154,8 +155,12 @@ def _answer(c, method, path, q, d, own):
         res = route(c, method, path.replace("/api", "", 1) if path.startswith("/api") else path, q, d or {}, own)
         if res is None:
             return 404, {"error": _('Does not exist: %s') % path}
-        if method == "POST" and _round["active"] and not path.endswith("/round"):
-            round_send()      # votes, suggestions, plans: the TV reloads
+        voice = path in ("/assist", "/api/assist")
+        if method == "POST" and _round["active"] and not path.endswith("/round") \
+                and (getattr(c, "voice_changed", False) if voice else c.safe_who):
+            # votes, suggestions, plans of a known person: the TV reloads (F201: not for anyone unverified; a voice
+            # request only when its checked run changed something – never a refusal or a switched-off assistant)
+            round_send()
         return 200, res
     except plan.Unavailable as e:
         return 503, {"error": str(e)}
@@ -1096,9 +1101,14 @@ PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day
                "/poll", "/course", "/course/away"}
 
 
-def assist_answer(d, speaker=None):
-    """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it)."""
-    return assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker)
+def assist_answer(d, speaker=None, c=None):
+    """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it).
+    c: the caller – marked voice_changed when a checked run changed something (only then the TV view reloads, F201)."""
+    changed: list[str] = []
+    res = assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker, changed)
+    if c is not None and changed:
+        c.voice_changed = True
+    return res
 
 
 def _recipe_shown(r):
@@ -1150,7 +1160,12 @@ def route(c, method, p, q, d, own=None):
         # HA voice assistant (automation “Fooodie – voice assistant” via rest_command.fooodie_post): only from HA itself
         if not c.from_ha:
             raise plan.Error(_("Only for the Home Assistant voice assistant."))
-        return assist_answer(d)
+        if settings.value("voice_assistant") != "on":
+            # switched off (the default): no run of its automation can be real – answered at once, before anything of
+            # it is looked up in Home Assistant (its body is already read), as a request that is no real run is answered
+            i18n.apply_local(d.get("language"))      # the sentence's language, never a look-up of Home Assistant's
+            return {"answer": _("Fooodie only answers its voice assistant – and only people who may use Fooodie.")}
+        return assist_answer(d, c=c)
     if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
         return assist.ui_cooking(safe, d)
     if p == "/assist/setup" and method == "POST":
@@ -1510,6 +1525,7 @@ def route(c, method, p, q, d, own=None):
         return {"job": import_trigger(d.get("url"), who, text=d.get("text"), files=d.get("files"))}
     if p == "/import" and method == "GET":
         # overview of the last imports (also running ones) – for troubleshooting without a job number
+        plan.check_admin(c.safe_who or "")          # a diagnostic, like /db: admins only (sidebar or API key)
         items = db.rows("SELECT id, url, who, status, recipe_id, error, ts, auto FROM imports ORDER BY id DESC LIMIT 20")
         for j in items:
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
@@ -1517,6 +1533,8 @@ def route(c, method, p, q, d, own=None):
     m = re.match(r"^/import/(\d+)$", p)
     if m:
         j = db.one("SELECT * FROM imports WHERE id=?", int(m.group(1)))
+        if j and not (c.safe_who and j["who"] == c.safe_who) and not plan.is_admin(c.safe_who or ""):
+            j = None                                # someone else's import (job numbers count up): as if there were none
         if j:
             j.pop("text", None)
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
@@ -1641,6 +1659,13 @@ def route(c, method, p, q, d, own=None):
                 return round_end(who)
             return round_focus(d)
         return dict(_round)
+    # ---- pantry (scanning included: the setting reads “stock, scanning, minimum stock”)
+    # Switched off (setting “pantry”, the default): its routes do not exist – before anything is looked up (Open Food
+    # Facts) or parsed, as in the voice assistant (pantry_question). GET /stock stays: the card asks it once before it
+    # knows the setting.
+    if runtime.get("FOOODIE_PANTRY") != "true" and (p.startswith(("/product/", "/recipes_with/")) or p == "/products/unknown"
+                                                     or (method == "POST" and p in ("/stock", "/stock/out", "/min", "/cooked", "/shopping/barcode"))):
+        return None
     # ---- barcode scanner on the wall tablet
     if p == "/shopping/barcode" and method == "POST":
         return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
@@ -1649,7 +1674,6 @@ def route(c, method, p, q, d, own=None):
             plan.check_who(who)
             return barcode_name(d.get("ean"), d.get("name"))
         return {"unknown": scanner.unknown()}
-    # ---- pantry
     m = re.match(r"^/product/(\d+)$", p)
     if m:
         return pantry.product(m.group(1))
