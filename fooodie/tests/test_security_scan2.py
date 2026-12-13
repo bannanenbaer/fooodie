@@ -55,7 +55,8 @@ class NetGuard(unittest.TestCase):
     def test_this_machines_own_addresses_are_internal(self):
         reset_own()
         self.addCleanup(reset_own)
-        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14", "172.30.33.5"])):
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14", "172.30.33.5"])), \
+                no_lists():                                             # without the lists the name completes the lookup
             self.assertTrue(net._ip_internal("93.184.215.14"))
             self.assertTrue(net._ip_internal("::ffff:93.184.215.14"))
         self.assertFalse(net._ip_internal("8.8.4.4"))
@@ -76,7 +77,8 @@ class NetGuard(unittest.TestCase):
 
             def getsockname(self):
                 return ("2a00:1450:4001::77%3", 0, 0, 0) if self.family == socket.AF_INET6 else ("172.30.33.5", 0)
-        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), mock.patch("socket.socket", Probe):
+        with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), mock.patch("socket.socket", Probe), \
+                no_lists():
             self.assertFalse(net._ip_internal("8.8.4.4"))             # unknown own name: the outgoing address counts
             self.assertTrue(net._ip_internal("2a00:1450:4001::77"))     # this machine's global IPv6 address too
         reset_own()
@@ -84,7 +86,7 @@ class NetGuard(unittest.TestCase):
                 mock.patch("socket.socket", side_effect=OSError("no network")), \
                 no_lists():
             self.assertTrue(net._ip_internal("93.184.215.14"))          # nothing known about itself: refuse
-        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])):
+        with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])), no_lists():
             self.assertTrue(net._ip_internal("93.184.215.14"))          # asked again after the failure
             self.assertFalse(net._ip_internal("8.8.4.4"))
         self.assertTrue(net._ip_internal("::"))                        # unspecified: internal without the lookup
@@ -142,8 +144,11 @@ class NetGuard(unittest.TestCase):
         self.addCleanup(free.set)
         names = []
 
+        asked = threading.Event()
+
         def hangs(name):
             names.append(name)
+            asked.set()                                                 # the lookup really began
             free.wait(5)
             return ("app", [], ["93.184.215.14"])
         folder = tempfile.mkdtemp()
@@ -167,11 +172,13 @@ class NetGuard(unittest.TestCase):
             self.assertLessEqual(net._own_at, before_answer)            # … the list counts as of the lookup's start
             free.clear()
             names.clear()
+            asked.clear()
             net._own, net._own_at = set(), 0.0
             interfaces("93.184.215.30")
             with mock.patch.multiple(net, FIB_TRIE=trie, IF_INET6=six):   # Linux: both interface lists answer at once
                 self.assertTrue(net._ip_internal("93.184.215.30"))
                 self.assertFalse(net._ip_internal("8.8.8.8"))
+                self.assertTrue(asked.wait(5))                          # (it runs after the quick part)
                 self.assertEqual(len(names), 1)                         # the hanging name lookup is not asked twice
                 free.set()
                 net._own_naming.join(5)
