@@ -567,6 +567,12 @@ function legacyCardConfig(c) {
 })();
 
 // the Ingress session of this page, shared by every Fooodie card on it (see _ingressBase)
+// a websocket call that Home Assistant leaves unanswered must not hold the card for ever: rejected after ms
+function _withDeadline(promise, ms = 15000) {
+  let timer;
+  return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer")), ms); })])
+    .finally(() => clearTimeout(timer));
+}
 function _ingressState() {
   return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
 }
@@ -739,14 +745,15 @@ class AppleFooodieCard extends HTMLElement {
         return await this._fetchApi(ingress, path, data);
       } catch (e) {
         if (e.status !== 401 || again) throw e;
-        _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one
-        if (await this._ingressBase(true)) return this._api(path, data, true);
-        throw e;
+        _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one –
+        await this._ingressBase(true);               // or, if that fails, the REST command once (with a device key if any)
+        return this._api(path, data, "ingress");     // "ingress": no second Ingress try, the REST repairs stay possible
       }
     }
     // The device key goes as the rest_command variable “key” into the header X-Fooodie-Key (README YAML). Once Fooodie
     // reports that it arrives there (key_header), it no longer goes into the address or the payload – per rest_command:
     // GET may already use the new YAML while POST still has the old one.
+    const restAgain = again === "ingress" ? false : again;     // the Ingress try does not count as a REST repeat
     const service = post ? (this._c.post || "fooodie_post") : (this._c.get || "fooodie_get");
     const inHeader = this._keyHeader(service);
     const url = post || inHeader ? path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE : this._withKey(path + (path.includes("?") ? "&" : "?") + "lang=" + FOOODIE_LANGUAGE);
@@ -763,7 +770,7 @@ class AppleFooodieCard extends HTMLElement {
     // next status or device answer turns it back on when the header does arrive. A refusal of a key that did arrive
     // (no access) keeps the key in the header.
     const failed = content && typeof content === "object" ? content.failed : undefined;
-    if (inHeader && !again && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
+    if (inHeader && !restAgain && [a.status, failed].some((c) => c === 401 || c === 403) && content && content.key_header === false
         && !content.key_gone) {
       this._keyHeader(service, false);
       return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
@@ -771,7 +778,7 @@ class AppleFooodieCard extends HTMLElement {
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
     // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
     // One confirmation at a time – several requests of one load must not create several keys.
-    if (content && typeof content === "object" && content.key_gone && again !== true && !/^device(?:[?/]|$)/.test(path)) {
+    if (content && typeof content === "object" && content.key_gone && restAgain !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
         try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
         this._deviceRuns = false;
@@ -819,13 +826,13 @@ class AppleFooodieCard extends HTMLElement {
           const panel = Object.values(this._h.panels || {}).find((x) => x && x.component_name === "app"
             && /(?:^|_)fooodie$/.test(String((x.config && x.config.addon) || "")));
           if (!panel) throw new Error("no Fooodie app panel");
-          if (!st.base) st.base = (await this._h.callWS({ type: "supervisor/ingress/info", slug: panel.config.addon })).ingress_url;
+          if (!st.base) st.base = (await _withDeadline(this._h.callWS({ type: "supervisor/ingress/info", slug: panel.config.addon }))).ingress_url;
           if (st.session) {
-            try { await this._h.callWS({ type: "supervisor/ingress/validate_session", session: st.session }); }
+            try { await _withDeadline(this._h.callWS({ type: "supervisor/ingress/validate_session", session: st.session })); }
             catch (e) { st.session = null; }
           }
           if (!st.session) {
-            st.session = (await this._h.callWS({ type: "supervisor/ingress/session", slug: panel.config.addon })).session;
+            st.session = (await _withDeadline(this._h.callWS({ type: "supervisor/ingress/session", slug: panel.config.addon }))).session;
             document.cookie = `ingress_session=${st.session};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`;
           }
           if (!/^\/api\/hassio_ingress\/[^/]+\/$/.test(String(st.base || ""))) throw new Error("no Ingress address");
