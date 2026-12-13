@@ -679,7 +679,9 @@ class Handler(BaseHTTPRequestHandler):
             if device:                 # the same device asks again (key lost or deleted): its new key replaces the old one
                 run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=? AND id<>?", person, device, new)
             expire_device_keys()       # the clean-up belongs to it: a failure anywhere changes nothing at all
-            # at most 20 per person: the ones used longest ago go first (not the oldest – an old key may be in daily use)
+            # at most 20 per person: the ones used longest ago go first (not the oldest – an old key may be in daily use).
+            # Ranked by the recorded use, which is written at most once an hour (LAST_USED_STEP): within that hour a key
+            # in use may rank behind one used a little earlier – accepted, it only matters past 20 keys of one person
             for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? "
                                "ORDER BY COALESCE(last_used, created, 0) DESC, id DESC", person)[20:]:
                 run("DELETE FROM api_keys WHERE id=?", old["id"])
