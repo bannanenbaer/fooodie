@@ -63,8 +63,6 @@
 ", offloaded {0} MB": ", {0} MB verplaatst",
 ", on the NAS {0} MB": ", op de NAS {0} MB",
 "- %s (%.1f★, %d ratings)": "- %s (%.1f★, %d beoordelingen)",
-"- id %d: %s | %s min | %d steps | ingredients: %s": "- id %d: %s | %s min | %d stappen | ingrediënten: %s",
-"- id %d: %s | %s min | ingredients: %s": "- id %d: %s | %s min | ingrediënten: %s",
 "0 of {0} done": "0 van {0} klaar",
 "1 day left": "Nog 1 dag",
 "1× taken out of the pantry": "1× uit de voorraad gehaald",
