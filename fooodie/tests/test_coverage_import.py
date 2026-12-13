@@ -198,7 +198,7 @@ class FakePage:
         return "Rezept " * 50
 
     def eval_on_selector_all(self, selector, _js):
-        return self.blocks if "ld+json" in selector else self.og
+        return [self.url, self.blocks] if "ld+json" in selector else self.og
 
     def evaluate(self, js, arg=None):
         if js.startswith("window.scrollTo"):
