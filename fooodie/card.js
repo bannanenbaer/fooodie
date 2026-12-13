@@ -348,6 +348,7 @@ const FOOODIE_DE = {
 "pcs": "Stück",
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
+"never": "nie",
 "set by hand": "von Hand gesetzt",
 "so far: {0}": "bisher: {0}",
 "stays as planned": "bleibt wie geplant",
@@ -4705,7 +4706,7 @@ AppleFooodieCard.prototype._f_key = async function () {
     for (const k of r.key) {
       const z = this._el("div", "line");
       const tx = this._el("div", "text");
-      const when = (t) => (t ? new Date(t * 1000).toLocaleDateString(fooodieLocale()) : "never");
+      const when = (t) => (t ? new Date(t * 1000).toLocaleDateString(fooodieLocale()) : T("never"));
       tx.append(this._el("div", "v-name", k.name), this._el("div", "meta",
         T`${k.permission === "full" ? T`full, as ${this._before(k.who)}` : k.permission === "shopping" ? T`shopping only, as ${this._before(k.who)}`
           : k.permission === "person" ? T`device of ${this._before(k.who)}` : T("read only")} · created ${when(k.created)} · last used ${when(k.last_used)}`));
