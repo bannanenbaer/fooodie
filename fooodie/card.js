@@ -745,7 +745,11 @@ class AppleFooodieCard extends HTMLElement {
       try {
         return await this._fetchApi(ingress, path, data);
       } catch (e) {
-        if (e.status !== 401 || again) throw e;
+        // 502/503/504: the proxy did not reach the app (it restarts, or the route is stale) – a read is asked once more
+        // after a short pause, on a checked route; a write is never repeated, its outcome is unknown
+        const gateway = !post && [502, 503, 504].includes(e.status);
+        if ((e.status !== 401 && !gateway) || again) throw e;
+        if (gateway) await new Promise((ok) => setTimeout(ok, 2000));
         _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one –
         await this._ingressBase(true);               // or, if that fails, the REST command once
         return this._api(path, data, "ingress");     // "ingress": no second Ingress try, the REST repairs stay possible
