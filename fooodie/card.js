@@ -2166,20 +2166,22 @@ class AppleFooodieCard extends HTMLElement {
     const names = new Set();
     // words of the list by their beginning (“Zwiebeln” – “Zwiebel”), short ones whole (“Ei”, “egg”); a size or time
     // in the list (“1 cm Ingwer”) is no name
-    const key = (w) => (w.length > 3 ? w.replace(/(?:ern|er|en|s|n)$/, "") : w).slice(0, 5);   // Eier, Eiern – Ei; eggs – egg
+    // a word as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion): two keys each
+    const keys = (w) => [w.slice(0, 5), (w.length > 3 ? w.replace(/(?:ern|er|en|s|n)$/, "") : w).slice(0, 5)];
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days"]);
     const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
-    const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
-    for (const z of ingredients) for (const w of String(z).toLowerCase().match(/\p{L}{2,}/gu) || []) if (!skip(w)) names.add(key(w));
+    const CUT = /^(?:stück|würfel|scheibe|streifen|teil|hälfte|viertel|piece|chunk|slice|cube|strip|half|quarter)/;   // “in 4 Stücke schneiden”
+    const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
+    for (const z of ingredients) for (const w of String(z).toLowerCase().match(/\p{L}{2,}/gu) || []) if (!skip(w)) keys(w).forEach((k) => names.add(k));
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|cups?|tbsp|tsp|oz|lbs?)";
     const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to)\\s*${num})?)(\\s*)(${unit}(?!\\p{L})|\\p{L}+)`, "gu");
     const isUnit = new RegExp(`^${unit}$`, "u");
-    const isName = (w) => !skip(w) && names.has(key(w));
+    const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
     return String(text).replace(re, (all, before, amount, space, word, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”: a thousand or one? left as it is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”

@@ -220,6 +220,8 @@ class MadeInAnEarlierStep(unittest.TestCase):
         self.assertEqual(Z.step_components(z, s), [[], []])
         self.assertEqual(Z.step_components(None, None), [])
         self.assertEqual(Z.step_components(["200 ml Soße"], ["Die Soßen erwärmen.", "Die Soßen servieren."]), [[], []])
+        self.assertEqual(Z.step_components([], ["Joghurtmarinade anrühren.", "Joghurtmarinaden verteilen."]),
+                         [[], [{"name": "Joghurtmarinade", "step": 0}]])
         self.assertEqual(Z.step_components(["200 g Joghurt (für die Marinade)", "1 EL Öl für die Sauce"],
                                            ["Marinade anrühren.", "In der Marinade wenden."]), [[], [{"name": "Marinade", "step": 0}]])
         self.assertEqual(Z.step_components([], ["Make the dough.", "Roll the dough, then the doughs."]),

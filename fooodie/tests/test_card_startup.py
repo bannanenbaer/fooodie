@@ -641,6 +641,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown
     ("0.125 l Milch, 1.000 g Mehl", 2, [], "¼ l Milch, 2000 g Mehl"),
     ("Add 1,000 g flour, 1,5 l water", 2, [], "Add 1,000 g flour, 3 l water"),
     ("0,125 l Milch, beat 3 large eggs", 2, ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
+    ("Add 1 onion. Ingwer in 4 große Stücke, dann 4 Stücke", 2, ["2 onions", "1 Stück Ingwer"], "Add 2 onion. Ingwer in 4 große Stücke, dann 4 Stücke"),
     ("Mehl Type 405 Mehl, type 00 flour, 200 grams flour", 2, ["500 g Mehl", "500 g flour"],
      "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),           # 1,000: a thousand or one? left as is
 ]

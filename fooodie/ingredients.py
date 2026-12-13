@@ -1127,10 +1127,10 @@ def _made_in(word):
     """The component a word of a step names and its own key: (“marinade”, “marinade”) for “Marinade”/“Marinaden”,
     (“marinade”, “joghurtmarinade”) for a compound – “Tomatensauce” and “Käsesauce” are two sauces. None if none."""
     for m in _MADE:
-        if word in (m, m + "s", m + "n", m + "en"):
-            return m, m
-        if word.endswith(m):
-            return m, word
+        for end in ("", "s", "n", "en"):                 # “Joghurtmarinaden” is the “Joghurtmarinade”
+            if word.endswith(m + end):
+                base = word[:len(word) - len(end)]
+                return m, base
     return None
 
 
