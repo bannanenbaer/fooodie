@@ -27,8 +27,6 @@
  "**Failed:**": "**Fehlgeschlagen:**",
  ", %d errors": ", %d Fehler",
  "- %s (%.1f★, %d ratings)": "- %s (%.1f★, %d Bewertungen)",
- "- id %d: %s | %s min | %d steps | ingredients: %s": "- id %d: %s | %s Min. | %d Schritte | Zutaten: %s",
- "- id %d: %s | %s min | ingredients: %s": "- id %d: %s | %s Min. | Zutaten: %s",
  "1× taken out of the pantry": "1× aus dem Vorrat ausgetragen",
  "3 times a week": "3× pro Woche",
  "A day fixed by an admin can only be moved by an admin.": "Ein vom Admin festgelegter Tag lässt sich nur von einem Admin verschieben.",

@@ -63,8 +63,6 @@
 ", offloaded {0} MB": ", déplacé {0} Mo",
 ", on the NAS {0} MB": ", sur le NAS {0} Mo",
 "- %s (%.1f★, %d ratings)": "- %s (%.1f★, %d avis)",
-"- id %d: %s | %s min | %d steps | ingredients: %s": "- id %d : %s | %s min | %d étapes | ingrédients : %s",
-"- id %d: %s | %s min | ingredients: %s": "- id %d : %s | %s min | ingrédients : %s",
 "0 of {0} done": "0 sur {0} fait",
 "1 day left": "Il reste 1 jour",
 "1× taken out of the pantry": "1× retiré du garde-manger",
