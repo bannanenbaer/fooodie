@@ -201,39 +201,6 @@ class Users(Base):
             self.assertIsNone(ha_users.is_ha_admin("u1"))
 
 
-class CallEvents(Base):
-    NONCE = "fn_" + "Q" * 32
-
-    def setUp(self):
-        super().setUp()
-        ha_users._calls.clear()
-        self.addCleanup(ha_users._calls.clear)
-
-    def test_card_calls_are_remembered_from_the_event_stream(self):
-        card = {"type": "event", "event": {"context": {"id": "c", "user_id": "u1", "parent_id": None},
-                                           "data": {"domain": "rest_command", "service": "fooodie_post",
-                                                    "service_data": {"path": "device", "data": {"nonce": self.NONCE}}}}}
-        other = {"type": "event", "event": {"context": {"user_id": "u2"}, "data": {"domain": "light", "service": "turn_on"}}}
-
-        def reply(m):
-            if m.get("type") == "auth":
-                return [frame({"type": "auth_ok"})]
-            if m.get("type") == "subscribe_events":
-                return [frame({"id": m["id"], "type": "result", "success": True}), frame(other), frame(card), frame(b"", opcode=8)]
-            return []
-        h = self.ha(reply, greeting=[frame({"type": "auth_required"})])
-        self.assertRaises(ConnectionError, ha_users._watch_once, h.url)       # ends when HA closes the stream
-        self.assertIn({"id": 1, "type": "subscribe_events", "event_type": "call_service"}, h.received)
-        self.assertEqual(list(ha_users._calls), [self.NONCE])
-        with mock.patch.object(ha_users, "user", return_value=USERS):
-            self.assertEqual(ha_users.caller(self.NONCE, wait=0), "Alex Example")
-
-    def test_refused_stream(self):
-        h = self.ha(lambda m: [frame({"type": "auth_invalid"})] if m.get("type") == "auth" else [],
-                    greeting=[frame({"type": "auth_required"})])
-        self.assertRaises(PermissionError, ha_users._watch_once, h.url)
-
-
 class VoiceRuns(Base):
     TRACES = {"list": [{"run_id": "r1", "timestamp": {"start": "2026-12-01"}}, {"run_id": "r2", "timestamp": {"start": "2026-12-02"}},
                        {"run_id": "r3", "timestamp": {"start": "2026-11-30"}}, {"run_id": "r4", "timestamp": {"start": "2026-11-29"}}],

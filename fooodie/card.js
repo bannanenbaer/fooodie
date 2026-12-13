@@ -746,11 +746,12 @@ class AppleFooodieCard extends HTMLElement {
       } catch (e) {
         if (e.status !== 401 || again) throw e;
         _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one –
-        await this._ingressBase(true);               // or, if that fails, the REST command once (with a device key if any)
+        await this._ingressBase(true);               // or, if that fails, the REST command once
         return this._api(path, data, "ingress");     // "ingress": no second Ingress try, the REST repairs stay possible
       }
     }
-    // The device key goes as the rest_command variable “key” into the header X-Fooodie-Key (README YAML). Once Fooodie
+    // A device key of an earlier version (removed by _deviceConfirm before the first request) went as the rest_command
+    // variable “key” into the header X-Fooodie-Key (README YAML of 0.9.2 to 0.9.2.8). Once Fooodie
     // reports that it arrives there (key_header), it no longer goes into the address or the payload – per rest_command:
     // GET may already use the new YAML while POST still has the old one.
     const restAgain = again === "ingress" ? false : again;     // the Ingress try does not count as a REST repeat
@@ -776,12 +777,10 @@ class AppleFooodieCard extends HTMLElement {
       return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
     }
     if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
-    // the device key expired (90 days unused) or was deleted: confirm again without a message, then this request once more.
-    // One confirmation at a time – several requests of one load must not create several keys.
+    // the device key expired or was deleted: forget it without a message, then this request once more (without it)
     if (content && typeof content === "object" && content.key_gone && restAgain !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
         try { localStorage.removeItem("fooodie_person:" + this._who); } catch (e) { /* no storage */ }
-        this._deviceRuns = false;
         this._reconfirm = this._deviceConfirm().finally(() => { this._reconfirm = null; });
       }
       if (this._reconfirm) await this._reconfirm;
@@ -814,7 +813,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // The Ingress address of the Fooodie app with a session of the logged-in HA user (cookie ingress_session, as Home
   // Assistant's own app panel sets it), checked every 4 minutes. null when it cannot be had (then the card uses its
-  // rest_command and device key, as before) – tried again after a minute. One state for all cards of the page.
+  // rest_command, as before) – tried again after a minute. One state for all cards of the page.
   async _ingressBase(renew = false) {
     if (this._int || this._c.direct || this._c.ingress === false || !this._h || !this._h.callWS) return null;
     const st = _ingressState();
@@ -855,28 +854,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { /* no storage */ }
     return !!v;
   }
-  _deviceId() {             // a random id of this browser: one device keeps one key, a new confirmation replaces it
-    try {
-      let id = localStorage.getItem("fooodie_device");
-      if (!id) {
-        const b = new Uint8Array(12); crypto.getRandomValues(b);
-        id = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-        localStorage.setItem("fooodie_device", id);
-      }
-      return id;
-    } catch (e) { return undefined; }
-  }
-  _deviceLabel() {          // “Device: iPad (Safari)” in the key list – or the name from the card setting device_name
-    if (this._c.device_name) return String(this._c.device_name).slice(0, 40);
-    const ua = navigator.userAgent || "";
-    const os = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(ua) ? "iPhone"
-      : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
-    const app = /Home ?Assistant/i.test(ua) ? "App" : /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox"
-      : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
-    return os && app ? `${os} (${app})` : os || app || "";
-  }
-  // Dashboard cards: this device belongs to this person (the sidebar gets the key, where HA says for sure who you are)
-  _withKey(path) {          // reading via rest_command (GET): send the device key (for "registered only")
+  _withKey(path) {          // reading via rest_command (GET): an older device key, if one is still stored
     const k = this._personKey();
     return k ? `${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(k)}` : path;
   }
@@ -891,37 +869,22 @@ class AppleFooodieCard extends HTMLElement {
       }
     } catch (e) { /* no storage */ }
   }
+  // Device keys are retired: cards reach Fooodie through Ingress (the Supervisor says who is logged in), without Ingress
+  // through a rest_command with an API key. Keys of earlier versions are removed from this browser, so none is sent.
   async _deviceConfirm() {
-    if (this._who && !this._keysCleaned) { this._keysCleaned = true; this._forgetOtherKeys(); }
-    if (!this._who || this._deviceRuns || this._int) return;      // the integration knows the HA user of every request
-    if (await this._ingressBase()) return;        // through Ingress the Supervisor tells Fooodie who it is: no key needed
-    this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
+    if (!this._who || this._keysCleaned) return;
+    this._keysCleaned = true;
+    this._forgetOtherKeys();
     try {
-      const old = this._personKey() || "";
-      const data = { old: this._keyHeader(this._c.post || "fooodie_post") ? "" : old, device: this._deviceId(), label: this._deviceLabel() };
-      if (!this._c.direct) {
-        // Dashboard card: a one-time random value goes along with the service call; Home Assistant records who made the call,
-        // and Fooodie reads that from Home Assistant itself. The HA login token never leaves the browser.
-        const b = new Uint8Array(24); crypto.getRandomValues(b);
-        data.nonce = "fn_" + btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      }
-      const r = await this._api("device", data);
-      if (r && r.key && (!r.who || r.who === this._who)) {
-        localStorage.setItem("fooodie_person:" + this._who, r.key);
-        if (r.key !== old && !this._c.direct) { this._rz = null; this._dataState = null; this._ts = 0; this._load(); }    // now with recipes & changing
-      }
-    } catch (e) {                       // not confirmed (storage busy: 503): tried again on a later load, at most 3 times
-      this._deviceTries = (this._deviceTries || 0) + 1;
-      if (this._deviceTries < 3) this._deviceRuns = false;
-    }
+      localStorage.removeItem("fooodie_person:" + this._who);
+      localStorage.removeItem("fooodie_device");
+    } catch (e) { /* no storage */ }
   }
   async _load() {
     if (!this._h || this._loading) return;
     this._loading = true; this._ts = Date.now();
     try {
-      // Confirm a dashboard card before its first data request. With "listed users only", /plan
-      // is denied until this one-time HA-authenticated confirmation has completed.
-      await this._deviceConfirm();
+      await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
       let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
         this._status && this._status.pantry === false ? null : this._api("stock").catch(() => null)]);   // pantry off: not asked
       if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
@@ -938,7 +901,6 @@ class AppleFooodieCard extends HTMLElement {
         return;
       }
       this._welcomeCheck().then(() => this._newsCheck());
-      this._deviceConfirm();
       this._swipeCheck();
       return;
     } catch (e) { this._error = String(e.message || e); this._dataState = null; }

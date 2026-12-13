@@ -163,24 +163,22 @@ class KeyHeader(unittest.TestCase):
         self.assertEqual((r["out"], r["error"], r["confirms"]), ({"ok": 1}, None, 1))
         self.assertEqual(len(r["paths"]), 3)                             # header, fallback, once more after confirming
 
-    def test_a_failed_device_confirmation_is_tried_again_a_few_times(self):
-        """A 503 while confirming (pepper or storage busy) does not leave the card without a key until a reload."""
+    def test_device_keys_of_earlier_versions_are_removed_without_a_request(self):
+        """Device keys are retired: the card asks for none and drops the ones it stored, its own included."""
         r = run(r"""
+localStorage.setItem("fooodie_person:Anna", "fp_mine"); localStorage.setItem("fooodie_person:Ben", "fp_other");
+localStorage.setItem("fooodie_device", "d1"); localStorage.setItem("fooodie_key_header:fooodie_get", "1");
 let calls = 0;
-const c = card({ _h: { user: { name: "Anna" } }, _c: { direct: "http://app" }, _deviceId: () => "d1", _deviceLabel: () => "Phone",
-  _personKey: () => "", _keyHeader: () => false, _forgetOtherKeys() {},
-  _api: async () => { calls++; if (calls === 2) return { key: "fp_new", who: "Anna" }; throw new Error("503"); } });
-await c._deviceConfirm(); await c._deviceConfirm(); const second = localStorage.getItem("fooodie_person:Anna");
-await c._deviceConfirm();                                         // confirmed: once per session
-const d = card({ _h: { user: { name: "Ben" } }, _c: { direct: "http://app" }, _deviceId: () => "d1", _deviceLabel: () => "Phone",
-  _personKey: () => "", _keyHeader: () => false, _forgetOtherKeys() {}, _api: async () => { calls++; throw new Error("503"); } });
-const before = calls;
-for (let i = 0; i < 5; i++) await d._deviceConfirm();
-console.log(JSON.stringify({ calls, second, failing: calls - before }));
+const c = card({ _h: { user: { name: "Anna" } }, _c: {}, _api: async () => { calls++; }, _ingressBase: async () => { calls++; } });
+await c._deviceConfirm(); await c._deviceConfirm();
+const nobody = card({ _h: { user: {} }, _c: {} });
+localStorage.setItem("fooodie_person:Ben", "fp_other");
+await nobody._deviceConfirm();                                    // no HA user known yet: nothing to do
+console.log(JSON.stringify({ calls, left: Object.keys(store).sort(), key: c._personKey() || null }));
 """)
-        self.assertEqual(r["second"], "fp_new")                          # the second try got the key
-        self.assertEqual(r["failing"], 3)                                # then given up for this session
-        self.assertEqual(r["calls"], 5)
+        self.assertEqual(r["calls"], 0)
+        self.assertEqual(r["left"], ["fooodie_key_header:fooodie_get", "fooodie_person:Ben"])
+        self.assertIsNone(r["key"])
 
     def test_unreadable_entries_can_be_removed(self):
         """A lost key: the sidebar lists such entries without text, each with Remove – the way out the log names."""

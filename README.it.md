@@ -84,8 +84,8 @@ corretto in un editor integrato.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (niente app) | ✅ |
 | Piano dei pasti, votazione, piano dell'IA, modalità cucina, lista della spesa, dispensa, promemoria, assistente vocale, traduzioni | ✅ | ✅ |
-| Pannello laterale e scheda della dashboard | ✅ (scheda della dashboard tramite `rest_command`) | ✅ (integrata, niente da configurare) |
-| Chi è chi | utente Ingress; dispositivi della dashboard confermati una volta (chiave del dispositivo) | l'accesso a Home Assistant di ogni richiesta |
+| Pannello laterale e scheda della dashboard | ✅ (scheda della dashboard tramite l'Ingress di Home Assistant; `rest_command` come alternativa) | ✅ (integrata, niente da configurare) |
+| Chi è chi | l'accesso a Home Assistant tramite Ingress (barra laterale e schede della dashboard); una chiave API nel `rest_command` nell'alternativa | l'accesso a Home Assistant di ogni richiesta |
 | Importazione da pagine web | browser di importazione (Chromium) – anche pagine che costruiscono la ricetta con JavaScript | la pagina così come arriva (dati di ricetta schema.org); altrimenti il segnalibro o «Incolla testo» |
 | Foto e PDF | riconoscimento del testo (Tesseract, poppler) più IA | solo IA (il testo dei PDF viene letto senza IA) |
 | Immagini su un archivio di rete (NAS), backup del database sul NAS | ✅ | – (immagini in `/config/fooodie`, parte del backup di HA) |
@@ -123,7 +123,10 @@ l'app o una ricetta, le frasi vocali per le lingue tradotte dall'IA e la compren
 altre lingue.
 
 ### Scheda della dashboard e assistente vocale
-La scheda della dashboard (`type: custom:fooodie-card`) e l'assistente vocale parlano con Fooodie tramite due comandi REST.
+La scheda della dashboard (`type: custom:fooodie-card`) parla con Fooodie tramite l'Ingress di Home Assistant dell'app,
+come l'utente di Home Assistant connesso – senza chiave del dispositivo, niente da configurare (la scheda trova da sola
+il pannello dell'app Fooodie; per gli utenti che non sono amministratori non deve essere nascosto con «Solo
+amministratori»). L'assistente vocale, e le schede dove l'Ingress non è disponibile, usano due comandi REST.
 Aggiungili a `configuration.yaml` (o a un pacchetto) e riavvia Home Assistant una volta. Il nome host è indicato in
 **Impostazioni → App → Fooodie** («Nome host», ad es. `a1b2c3d4-fooodie`):
 
@@ -132,21 +135,23 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+    #headers:                                 # solo per schede senza Ingress – vedi sotto
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-Le righe `headers` (nuove in 0.9.2) portano la chiave del dispositivo della scheda in un'intestazione. Appena Fooodie la vede
-lì, la scheda non la mette più nell'indirizzo né nei dati. Senza di esse tutto funziona ancora; la chiave viaggia solo per la vecchia strada.
+Le righe `headers` commentate (togli il `#`) servono solo per le schede che non possono usare l'Ingress (opzione della scheda `ingress: false`, o
+pannello di Fooodie nascosto per l'utente): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
+lettura»** e mettila in `secrets.yaml` come `fooodie_read_key`, poi ricarica i comandi REST (Strumenti per sviluppatori → YAML) o riavvia Home Assistant. Queste schede mostrano allora il piano e le ricette;
+votare e pianificare passano dalla barra laterale o da una scheda che usa l'Ingress. Una scheda con l'opzione `direct`
+parla da sola con la porta diretta dell'app e lì riceve solo ciò che riceve la rete di casa. Non mostra più il piano: togli `direct` (o il vecchio `direkt`) – la scheda usa allora l'Ingress, o con `ingress: false` i comandi REST con la chiave sopra. Le righe `X-Fooodie-Key`
+delle configurazioni più vecchie portavano chiavi del dispositivo e si possono togliere.
 
 Fino alla versione 0.7.0 queste variabili si chiamavano `pfad` e `daten`. La scheda e l'assistente vocale inviano entrambi
 i nomi, quindi una configurazione più vecchia continua a funzionare – ma passa a `path` e `data` quando la modifichi.
@@ -157,8 +162,8 @@ Poi attiva **Impostazioni → Lingua → Assistente vocale**. Fooodie crea da so
 **Le tue automazioni** (riempire la lista della spesa, scansionare un codice a barre) richiedono una chiave API dalla 0.9.2:
 l'indirizzo di HA da solo non prova nulla, altre app della rete dell'host lo condividono. Crea in ⚙ Impostazioni → Chiavi API una
 chiave con il permesso **«Solo spesa»** (può riempire la lista della spesa e scansionare codici a barre, nient'altro), mettila in
-`secrets.yaml` come `fooodie_api_key` e dai alle tue automazioni un comando REST proprio (non `fooodie_post`, che le schede usano
-con la loro chiave del dispositivo):
+`secrets.yaml` come `fooodie_api_key` e dai alle tue automazioni un comando REST proprio (non `fooodie_post`, che le schede
+e l'assistente vocale usano senza chiave):
 
 ```yaml
 rest_command:
@@ -174,15 +179,13 @@ rest_command:
 
 La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`) né in `data`.
 
-### Chiavi dei dispositivi delle schede della dashboard
-Ogni browser o app che mostra una scheda Fooodie riceve **una** chiave dopo la conferma, visibile in ⚙ Impostazioni → Chiavi API
-come «Dispositivo: iPad (App)» (o con il nome dell'opzione della scheda `device_name`). Se lo stesso dispositivo si conferma di
-nuovo, la sua chiave viene sostituita invece di aggiungerne un'altra. Le chiavi dei dispositivi inutilizzate scadono da sole dopo 90 giorni.
-
-Pulizia a mano: una chiave del dispositivo «mai» usata o non usata da settimane appartiene a un browser che non esiste più
-(memoria cancellata, vecchio tablet). Eliminala: non si rompe nulla, un dispositivo che esiste ancora si conferma di nuovo alla
-prossima apertura della scheda (la persona deve aver effettuato l'accesso a Home Assistant come sempre). Elimina chiavi di tipo
-«Solo spesa», «Completa» o «Sola lettura» solo se sai che nessuna automazione le usa più.
+### Chiavi del dispositivo (eliminate)
+Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo
+(«Dispositivo: iPad (App)» in ⚙ Impostazioni → Chiavi API). Dalla 0.9.2.9 le schede parlano con Fooodie tramite
+l'Ingress, come l'utente di Home Assistant connesso, quindi le chiavi del dispositivo non servono più: non ne vengono
+emesse di nuove, l'app elimina all'avvio tutte quelle esistenti e la scheda cancella la chiave salvata nel browser. Le
+schede che non possono usare l'Ingress hanno invece bisogno di una chiave API nel `rest_command` (vedi sopra). Elimina
+chiavi di tipo «Solo spesa», «Completa» o «Sola lettura» solo se sai che nessuna automazione né scheda le usa più.
 
 ## Installazione con HACS (integrazione)
 Per **Home Assistant Container o Core** (lì non ci sono app) – o se preferisci un'integrazione – Fooodie è disponibile anche
@@ -251,17 +254,15 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   Assistant per l'utente connesso). Se Home Assistant non può dirlo, vale l'elenco `admins` dell'app.
 - Le azioni di amministrazione (fissare un giorno, svuotare un giorno, approvare per tutti, eliminare) richiedono una persona
   verificata: la barra laterale (Ingress) o una chiave API.
-- Le schede della dashboard confermano il proprio dispositivo senza inviare alcun accesso: la scheda chiama
-  `rest_command.fooodie_post` con un valore casuale monouso (192 bit, valido un minuto, usato una sola volta); Home Assistant
-  registra quale persona connessa ha fatto quella chiamata di servizio, e Fooodie lo legge dall'evento di Home Assistant
-  tramite la sua connessione al Supervisor. Le chiamate da automazioni o script non contano mai. Se l'evento non arriva, la
-  scheda semplicemente non viene confermata – non c'è alternativa.
+- Le schede della dashboard non inviano né un accesso né una chiave propria: tramite l'Ingress il Supervisor dice a
+  Fooodie quale utente di Home Assistant è connesso, come nella barra laterale. Senza Ingress leggono con la chiave API
+  del loro `rest_command`.
 - L'assistente vocale risponde solo a richieste provenienti da un'esecuzione reale della propria automazione (Fooodie
   verifica l'esecuzione in Home Assistant) e usa i diritti della persona che ha parlato; i satelliti vocali contano come la
   famiglia e non votano mai.
-- Home Assistant registra le chiamate di servizio (`call_service`) nel suo database. I token di accesso non vi compaiono mai
-  (non vengono più inviati), ma la chiave del dispositivo che una scheda invia con ogni richiesta sì. Per tenerla fuori dal
-  database e dai backup, aggiungi questa esclusione Recorder:
+- Home Assistant registra le chiamate di servizio (`call_service`) nel suo database. I token di accesso e le chiavi non
+  vi compaiono mai (le schede non ne inviano; la chiave API di un `rest_command` resta in `secrets.yaml`), ma i dati
+  delle chiamate sì. Per tenerli fuori dal database e dai backup, aggiungi questa esclusione Recorder:
 
   ```yaml
   recorder:
@@ -273,12 +274,12 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
 - La barra laterale usa Home Assistant Ingress; l'utente HA connesso viene preso dal Supervisor.
 - La porta diretta è disattivata per impostazione predefinita. Se la attivi, scrivere richiede una chiave API (creata nelle
   impostazioni dell'app).
-- Leggere i dati della famiglia dalla porta diretta richiede una chiave API o un dispositivo confermato.
-- Riempire la lista della spesa e scansionare codici a barre richiedono una chiave API o un dispositivo confermato, anche da
-  Home Assistant stesso.
-- Troppe chiavi sconosciute da un indirizzo ricevono 429 per dieci minuti; le chiavi dei dispositivi inutilizzate per 90 giorni
-  vengono rimosse.
-- Le chiavi API e dei dispositivi sono salvate solo come hash con un pepe comune all'app (`key_pepper` in `/data`;
+- Leggere i dati della famiglia dalla porta diretta richiede una chiave API.
+- Riempire la lista della spesa e scansionare codici a barre richiedono una chiave API o una persona nota (barra
+  laterale, scheda tramite Ingress), anche da Home Assistant stesso.
+- Troppe chiavi sconosciute da un indirizzo ricevono 429 per dieci minuti. Le chiavi del dispositivo delle versioni
+  precedenti vengono rimosse all'avvio dell'app.
+- Le chiavi API sono salvate solo come hash con un pepe comune all'app (`key_pepper` in `/data`;
   nell'integrazione nella cartella `fooodie` della directory di configurazione di Home Assistant, di solito
   `/config/fooodie`). Ogni richiesta è verificata con un HMAC-SHA256 della chiave e del pepe; inoltre ogni chiave ha un hash
   Argon2id (64 MiB, sale casuale per chiave), o PBKDF2-SHA256 con 600 000 iterazioni dove il sistema non offre Argon2id.
@@ -286,7 +287,7 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   consente. Eccezione: un file del pepe danneggiato (meno di 32 byte) viene sostituito e conservato come
   `key_pepper.short`; le chiavi create con esso vanno ricreate. Se l'app segnala che il pepe non è stato salvato, ripara
   prima quella memoria e riavvia, poi ricrea le chiavi. Dalla 0.8.0 le chiavi API create con la 0.7.0 non sono valide e
-  vanno ricreate; le schede della dashboard rinnovano da sole la chiave del dispositivo.
+  vanno ricreate.
 - Allergie e preferenze sono cifrate con AES-256-GCM, leggibile da ogni sistema, e legate alla persona; la chiave resta
   nella `/data` dell'app (nell'integrazione nella cartella `fooodie` della directory di configurazione di Home Assistant).
   Le versioni di prova di 0.9.2.9 le salvavano con AES-256-GCM-SIV; queste voci vengono convertite alla prima lettura delle

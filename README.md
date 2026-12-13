@@ -83,7 +83,7 @@ corrected afterwards in a built-in editor.
 | Home Assistant Container / Core | – (no apps) | ✅ |
 | Meal plan, voting, AI plan, cooking mode, shopping list, pantry, reminders, voice assistant, translations | ✅ | ✅ |
 | Sidebar panel and dashboard card | ✅ (dashboard card through Home Assistant's Ingress; `rest_command` as fallback) | ✅ (built in, nothing to configure) |
-| Who is who | the Home Assistant login through Ingress (sidebar and dashboard cards); a device key only on the fallback | the Home Assistant login of every request |
+| Who is who | the Home Assistant login through Ingress (sidebar and dashboard cards); an API key in the `rest_command` on the fallback | the Home Assistant login of every request |
 | Import from web pages | Import browser (Chromium) – also pages that build their recipe with JavaScript | Page as delivered (schema.org recipe data); otherwise the bookmarklet or “Paste text” |
 | Photos and PDFs | Text recognition (Tesseract, poppler) plus AI | AI only (PDF text is read without AI) |
 | Pictures on a network storage (NAS), database backup to the NAS | ✅ | – (pictures in `/config/fooodie`, part of the HA backup) |
@@ -130,21 +130,22 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+    #headers:                                 # only for cards without Ingress – see below
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-The `headers` lines (new in 0.9.2) carry the device key of the card in a header. As soon as Fooodie sees it there, the card
-stops putting it into the address and the payload. Without them everything still works, the key just travels the old way.
+The commented-out `headers` lines (remove the `#`) are only needed for cards that cannot use Ingress (card option `ingress: false`, or the Fooodie panel
+hidden for the user): create a key with the right **“Read only”** under ⚙ Settings → API keys and put it into `secrets.yaml`
+as `fooodie_read_key`, then reload the REST commands (Developer tools → YAML → REST commands) or restart Home Assistant. Such cards then show the plan and the recipes; voting and planning go through the sidebar or a card
+that uses Ingress. A card with the option `direct` talks to the app's direct port itself and gets only what the home network
+gets there. It shows no plan any more: remove `direct` (or the older `direkt`) – the card then uses Ingress, or with `ingress: false` the REST commands with the key above. The `X-Fooodie-Key` lines of older configurations carried device keys and can be removed.
 
 Up to version 0.7.0 these variables were called `pfad` and `daten`. The card and the voice assistant send both names, so an
 older configuration keeps working – but please switch to `path` and `data` when you touch it.
@@ -156,7 +157,7 @@ Then switch on **Settings → Language → Voice assistant**. Fooodie creates th
 proof, other apps in the host network share it. Create a key with the right **“Shopping only”** under ⚙ Settings → API keys
 (it can fill the shopping list and scan barcodes, nothing else), put it into
 `secrets.yaml` as `fooodie_api_key` and give your automations a REST command of their own (not `fooodie_post`, which the
-cards use with their device key):
+cards and the voice assistant use without a key):
 
 ```yaml
 rest_command:
@@ -172,15 +173,12 @@ rest_command:
 
 The key belongs only in the `X-Api-Key` header – never in the address (`?key=…`) or in `data`.
 
-### Device keys of the dashboard cards
-Only cards that cannot use Ingress (see above) confirm their device. Each such browser or app gets **one** key after its confirmation, listed under ⚙ Settings → API keys
-as “Device: iPad (App)” (or the name from the card option `device_name`). Confirming the same device again replaces its key
-instead of adding one. Unused device keys expire after 90 days by themselves.
-
-To clean up by hand: a device key that was “never” used or not for weeks belongs to a browser that is gone (cleared storage,
-old tablet). Delete it there – nothing breaks: a device that still exists simply confirms itself again the next time
-the card opens (the user must be logged in to Home Assistant as before). Delete keys of the type “Shopping only”, “Full” or
-“Read only” only if you know no automation uses them any more.
+### Device keys (retired)
+Up to 0.9.2.8 dashboard cards confirmed their device and got a device key (“Device: iPad (App)” under ⚙ Settings →
+API keys). Since 0.9.2.9 the cards talk to Fooodie through Ingress, as the logged-in Home Assistant user, so device keys are
+no longer needed: no new ones are issued, the app removes all existing ones when it starts, and the card deletes its stored
+key from the browser. Cards that cannot use Ingress need an API key in the `rest_command` instead (see above). Delete keys
+of the type “Shopping only”, “Full” or “Read only” only if you know no automation or card uses them any more.
 
 ## Installation via HACS (integration)
 For **Home Assistant Container or Core** (no apps there) – or if you prefer an integration – Fooodie is also available as
@@ -245,14 +243,13 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - Only **Home Assistant administrators** can open and change Fooodie's settings (checked with Home Assistant for the
   logged-in user). If Home Assistant cannot tell, the app's own `admins` list applies.
 - Admin actions (fix a day, clear a day, approve for everyone, delete) need a verified person: the sidebar (Ingress) or an API key.
-- Dashboard cards confirm their device without sending any login: the card calls `rest_command.fooodie_post` with a
-  one-time random value (192 bit, valid for one minute, used once); Home Assistant records which logged-in person made that
-  service call, and Fooodie reads it from Home Assistant's own event over its Supervisor connection. Calls from automations
-  or scripts never count. If the event does not arrive, the card is simply not confirmed – there is no fallback.
+- Dashboard cards send no login and no key of their own: through Ingress the Supervisor tells Fooodie which Home Assistant
+  user is logged in, as in the sidebar. Without Ingress they read with the API key of their `rest_command`.
 - The voice assistant only answers requests from a real run of its own automation (Fooodie looks the run up in Home
   Assistant) and uses the rights of the person who spoke; voice satellites count as the household and never vote.
-- Home Assistant records service calls (`call_service`) in its database. Login tokens never appear there (they are not
-  sent anymore), but the device key a card sends with each request does. To keep it out of the database and backups, use this Recorder exclusion:
+- Home Assistant records service calls (`call_service`) in its database. Login tokens and keys never appear there (cards
+  send none; the API key of a `rest_command` stays in `secrets.yaml`), but the data of the calls does. To keep it out of the
+  database and backups, use this Recorder exclusion:
 
   ```yaml
   recorder:
@@ -263,18 +260,19 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
 - The recipe import browser cannot reach local-network addresses and gets no credentials.
 - The sidebar uses Home Assistant Ingress; the logged-in HA user is taken from the Supervisor.
 - The direct port is disabled by default. If you enable it, writing requires an API key (created in the app settings), and
-  reading family data requires an API key or a confirmed device.
-- Filling the shopping list and scanning barcodes need an API key or a confirmed device, also from Home Assistant itself.
-- Too many unknown keys from one address are answered with 429 for ten minutes; device keys unused for 90 days are removed.
-- API and device keys are stored only as hashes with an app-wide pepper (`key_pepper` in `/data`; in the integration in
+  reading family data requires an API key.
+- Filling the shopping list and scanning barcodes need an API key or a known person (sidebar, card through Ingress), also
+  from Home Assistant itself.
+- Too many unknown keys from one address are answered with 429 for ten minutes. Device keys of earlier versions are
+  removed when the app starts.
+- API keys are stored only as hashes with an app-wide pepper (`key_pepper` in `/data`; in the integration in
   the `fooodie` folder of the Home Assistant configuration directory, usually `/config/fooodie`). A request is checked
   with an HMAC-SHA256 of the key and the pepper; in addition each key has an Argon2id hash (64 MiB, random salt per key),
   or PBKDF2-SHA256 with 600 000 iterations where the system has no Argon2id. PBKDF2 hashes of older versions (200 000
   iterations) stay valid and are replaced as soon as a use can upgrade them. Exception: a damaged pepper file (shorter
   than 32 bytes) is replaced and kept as `key_pepper.short`; keys made with it have to be created again. If the app
   reports that the pepper could not be stored, first fix that storage and restart, then create the keys again. Since
-  0.8.0 API keys created with 0.7.0 are invalid and have to be created again; dashboard cards renew their device key on
-  their own.
+  0.8.0 API keys created with 0.7.0 are invalid and have to be created again.
 - Allergies and preferences are encrypted with AES-256-GCM, which every system can read, bound to the person; the key
   stays in the app's `/data` (in the integration in the `fooodie` folder of the Home Assistant configuration directory).
   Test versions of 0.9.2.9 stored them with AES-256-GCM-SIV; such entries are converted the first time preferences are
