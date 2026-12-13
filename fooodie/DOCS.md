@@ -52,6 +52,11 @@ editor first – nothing is saved until you press Save.
 Only Home Assistant administrators see ⚙. The settings are grouped: People, Planning (incl. activities), Voting, Reminders,
 Shopping, AI, Import (bookmarklet, Mealie), Language, Storage & security, Tools. Changes are saved immediately.
 
+## Network
+Fooodie fetches recipe pages, pictures and the free picture service itself, directly from the address it has checked
+(public addresses only, never the home network or the machine itself). An HTTP proxy in the app's environment
+(`HTTPS_PROXY`) is not used for these requests – the check needs the real destination.
+
 ## API keys
 Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
 0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries. Dashboard cards

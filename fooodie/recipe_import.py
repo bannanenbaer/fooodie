@@ -940,15 +940,18 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                 raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % status)
             if not still:
                 report(40, _('Reading recipe …'))
-            blocks = p.eval_on_selector_all('script[type="application/ld+json"]',
-                                             "e => e.slice(0, 50).map(x => (x.textContent || '').slice(0, 2000000))")
+            # the recipe data and the address of the page it came from, read in one go: a page that goes on meanwhile
+            # cannot lend its address (and later its step pictures) to the data of the page before
+            final, blocks = p.eval_on_selector_all('script[type="application/ld+json"]',
+                                                   "e => [location.href, e.slice(0, 50).map(x => (x.textContent || '').slice(0, 2000000))]")
             og = p.eval_on_selector_all('meta[property="og:image"]', "e => e.map(x => x.content)")
-            final = p.url
             r = off_jsonld(blocks)
             try:
                 page = _small(p.evaluate(_as_json(HTML_RECIPE_JS)))
             except PlaywrightError:
                 page = None
+            if _split(p.url)[0] != _split(final)[0]:
+                page = None                      # the page went on meanwhile: its text is not this recipe's
             if only_page:
                 return {"page": page or {}}
             image_url = (r or {}).get("image_url") or (og[0] if og else None)
@@ -962,7 +965,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
                     try:
                         p.evaluate("window.scrollTo(0, document.body.scrollHeight)")   # pictures that only load when scrolling
                         p.wait_for_timeout(1200)
-                        dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base))
+                        # the page may have gone on meanwhile (a redirect gets the empty page of _awake): pictures are
+                        # read only from the recipe page that was read above (a #fragment of its own may change)
+                        dom = _small(p.evaluate(_as_json(STEP_IMAGE_JS, True), base)) if _split(p.url)[0] == _split(final)[0] else None
                     except PlaywrightError:
                         dom = None
                 urls = step_image_urls(base, ld_pairs, dom, image_url)

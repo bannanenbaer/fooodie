@@ -70,7 +70,7 @@ class FakePage:
         return self.text
 
     def eval_on_selector_all(self, selector, _js):
-        return self.blocks if "ld+json" in selector else ["https://img.example/og.jpg"]
+        return [self.url, self.blocks] if "ld+json" in selector else ["https://img.example/og.jpg"]
 
     def evaluate(self, js, arg=None):
         if js.startswith("window.scrollTo"):
@@ -161,6 +161,40 @@ class DirectBrowser(Base):
         self.assertTrue(r["image"])
         self.assertEqual(len(browser.routes), 1)
         self.assertIn("delete window.SharedWorker", browser.init)          # its requests are not routed (F9)
+
+    def test_the_page_text_only_from_the_page_whose_data_was_read(self):
+        class GoesOn(FakePage):
+            def eval_on_selector_all(self, selector, js):
+                res = super().eval_on_selector_all(selector, js)
+                if "og:image" in selector:
+                    self.url = "https://www.example.org/elsewhere"   # navigates right after the recipe data was read
+                return res
+        r, _b, _c = self.load(GoesOn(), only_page=True)
+        self.assertEqual(r, {"page": {}})                       # not the other page's text
+
+    def test_step_pictures_only_from_the_page_that_was_read(self):
+        class Moving(FakePage):
+            asked = []
+
+            def wait_for_timeout(self, _ms):
+                self.url = "https://www.example.org/elsewhere"     # the page went on while it was scrolled
+
+            def evaluate(self, js, arg=None):
+                if arg is not None:
+                    self.asked.append(js)
+                return super().evaluate(js, arg)
+        page = Moving()
+        self.load(page)
+        self.assertEqual(page.asked, [])                       # no pictures read from the other page
+
+        class Scrolled(Moving):
+            asked = []
+
+            def wait_for_timeout(self, _ms):
+                self.url = "https://www.example.org/dal#step-2"     # only its own fragment changed
+        page = Scrolled()
+        self.load(page)
+        self.assertEqual(len(page.asked), 1)                   # the same page: its pictures are read
 
     def test_still_only_page_and_net_retry(self):
         r, _b, _c = self.load(FakePage(goto_errors=[PlaywrightError("net::ERR_NETWORK_CHANGED")]), still=True,
