@@ -57,6 +57,18 @@ Fooodie fetches recipe pages, pictures and the free picture service itself, dire
 (public addresses only, never the home network or the machine itself). An HTTP proxy in the app's environment
 (`HTTPS_PROXY`) is not used for these requests – the check needs the real destination.
 
+### Direct port 8098 (off by default)
+Everything works through Home Assistant: the sidebar and the dashboard card use Ingress (you are logged in to Home
+Assistant), and `rest_command`s reach the app at its internal address `http://<hostname>:8098` – copy the full hostname
+from the app's Info page (for example `a1b2c3d4-fooodie`). None of them needs the port in your home network.
+
+Enable it only for programs without Home Assistant access that send an API key in the `X-Api-Key` header (for example
+scripts on another computer): app page → **Configuration** → **Network** → enter a host port for `8098/tcp` → save and
+restart the app. To close it again, clear the field, save and restart the app. Without an API key the port only serves
+the page, pictures and texts; family data and the family's names need an API key (⚙ Settings → Tools → API keys).
+The port speaks plain HTTP: the key crosses the home network unencrypted. Use it only in a network you trust, give
+the program the smallest right it needs (“Read only” where it only reads) and delete the key when it is no longer used.
+
 ## API keys
 Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
 0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries.

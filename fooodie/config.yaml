@@ -27,7 +27,8 @@ hassio_api: true
 # Optional: network shares from HA (Settings → System → Storage → Network storage, usage "Share") under /share/<name>
 map:
   - share:rw
-# Direct port for images on a dashboard over http and for API keys – off by default
+# Direct port in the home network – off by default: sidebar and cards use Ingress, rest_commands the internal address.
+# Users without Home Assistant access can enable it (Configuration → Network); without an API key it serves no family data.
 ports:
   8098/tcp: null
 ports_description:
