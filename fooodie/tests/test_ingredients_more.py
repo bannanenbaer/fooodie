@@ -220,6 +220,8 @@ class MadeInAnEarlierStep(unittest.TestCase):
         self.assertEqual(Z.step_components(z, s), [[], []])
         self.assertEqual(Z.step_components(None, None), [])
         self.assertEqual(Z.step_components(["200 ml Soße"], ["Die Soßen erwärmen.", "Die Soßen servieren."]), [[], []])
+        self.assertEqual(Z.step_components(["200 ml Tomatensauce"], ["Tomatensauce erhitzen.", "Die Sauce dazu.", "Mit der Sauce."]),
+                         [[], [], []])
         self.assertEqual(Z.step_components([], ["Joghurtmarinade anrühren.", "Joghurtmarinaden verteilen."]),
                          [[], [{"name": "Joghurtmarinade", "step": 0}]])
         self.assertEqual(Z.step_components(["200 g Joghurt (für die Marinade)", "1 EL Öl für die Sauce"],
@@ -236,9 +238,23 @@ class MadeInAnEarlierStep(unittest.TestCase):
         s = ["Die Sauce anrühren.", "Käsesauce dazu.", "Mit Sauce servieren."]          # two sauces by then: which one?
         self.assertEqual(Z.step_components([], s), [[], [], []])
         self.assertEqual(Z.step_components([], ["Sauce anrühren.", "Sauce dazu."]), [[], [{"name": "Sauce", "step": 0}]])
+        s = ["Make tomato sauce.", "Make cheese sauce.", "Add cheese sauce, then the sauce."]      # “the sauce”: of two
+        self.assertEqual(Z.step_components(["400 g tomatoes", "100 g cheese"], s), [[], [], [{"name": "Cheese sauce", "step": 1}]])
         s = ["Tomaten-Sauce kochen.", "Käse-Sauce anrühren.", "Käse-Sauce dazu."]
         self.assertEqual(Z.step_components([], s), [[], [], [{"name": "Käse-Sauce", "step": 1}]])
 
     def test_a_heading_of_the_list_is_no_purchase(self):
         self.assertEqual(Z.step_components(["## Für die Marinade", "2 EL Öl"], ["Marinade anrühren.", "In der Marinade wenden."]),
                          [[], [{"name": "Marinade", "step": 0}]])
+
+
+    def test_linking_words_bought_sauces_noodles_and_mixtures(self):
+        s = ["Die Marinade anrühren.", "Fleisch und Marinade mischen.", "Hähnchen, Marinade dazu."]
+        self.assertEqual(Z.step_components(["Salz und Pfeffer"], s), [[], [{"name": "Marinade", "step": 0}], [{"name": "Marinade", "step": 0}]])
+        s = ["Make the cheese sauce.", "Pour the cheese sauce over, add soy sauce."]
+        self.assertEqual(Z.step_components(["1 cup soy sauce", "100 g cheese"], s), [[], [{"name": "Cheese sauce", "step": 0}]])
+        self.assertEqual(Z.step_components(["2 EL Sojasauce"], ["Für die Sauce aufkochen.", "Mit der Sauce servieren."]),
+                         [[], [{"name": "Sauce", "step": 0}]])
+        self.assertEqual(Z.step_components([], ["Faire la pâte brisée.", "Cuire les pâtes."]), [[], []])
+        s = ["Make the mixture.", "Make a new mixture.", "Fold the mixture in."]
+        self.assertEqual(Z.step_components([], s), [[], [{"name": "Mixture", "step": 0}], [{"name": "Mixture", "step": 1}]])

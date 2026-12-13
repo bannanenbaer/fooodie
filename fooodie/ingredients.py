@@ -1115,12 +1115,20 @@ def step_mapping(ingredients_list, steps, title=""):
 
 
 # what a recipe makes in one step and uses in a later one (“die Marinade beiseitestellen” … “in der Marinade wenden”):
-# nouns only – “dip”, “rub”, “glaze” or “crumble” are verbs in English steps too
+# nouns only – “dip”, “rub”, “glaze” or “crumble” are verbs in English steps too; no “pâte” (“pâtes” are noodles)
 _MADE = ("marinade", "soße", "sosse", "sauce", "dressing", "teig", "füllung", "glasur", "creme", "mischung", "paste",
          "streusel", "topping", "sirup", "panade", "guss", "vinaigrette", "dough", "batter", "filling", "mixture",
-         "syrup", "pâte", "farce", "glaçage", "mélange", "appareil", "marinata", "salsa", "impasto", "ripieno", "glassa",
+         "syrup", "farce", "glaçage", "mélange", "appareil", "marinata", "salsa", "impasto", "ripieno", "glassa",
          "composto", "pastella", "marinada", "masa", "relleno", "glaseado", "mezcla", "aliño", "saus", "deeg", "vulling",
          "glazuur", "mengsel", "beslag")
+# a mixture is made again and again (“die Eier-Mischung”, later “die Mischung”): the last one is meant, not the first
+_MIXES = {"mischung", "mixture", "mélange", "mezcla", "mengsel", "composto"}
+# words in front that are no part of a name (“Fleisch und Marinade”, “in der Sauce”)
+_NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "den", "dem", "des", "ein", "eine",
+            "einer", "einem", "in", "im", "am", "auf", "aus", "and", "or", "with", "of", "for", "the", "a", "an",
+            "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
+            "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
+_JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
 def _made_in(word):
@@ -1129,47 +1137,64 @@ def _made_in(word):
     for m in _MADE:
         for end in ("", "s", "n", "en"):                 # “Joghurtmarinaden” is the “Joghurtmarinade”
             if word.endswith(m + end):
-                base = word[:len(word) - len(end)]
-                return m, base
+                return m, word[:len(word) - len(end)]
     return None
 
 
-_JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
+def _components_of(text, starts):
+    """The components a text names: [(kind, key, name)]. A plain word gets the word of the list in front of it, with
+    nothing but a space between (“tomato sauce”, “cheese sauce”): two words, one name, as a compound is one word."""
+    text = str(text)[:5000]
+    found, last = [], None
+    for m in _JOINED_WORD.finditer(text):
+        w = m.group()
+        made = _made_in(w.lower())
+        if made:
+            kind, key = made
+            if (key == kind and last and last.end() < m.start() and not text[last.end():m.start()].strip()
+                    and len(last.group()) > 2 and last.group().lower() not in _NO_NAME and last.group().lower()[:5] in starts
+                    and not _made_in(last.group().lower())):
+                key, w = f"{last.group().lower()} {kind}", f"{last.group()} {w}"
+            found.append((kind, key, w[:1].upper() + w[1:]))
+        last = m
+    return found
 
 
 def step_components(ingredients_list, steps):
     """For every shown step the components made in an earlier step that it uses again: [[{"name", "step"}]], step =
-    index of the first step naming it (where it is made), name = the word as written there (“Joghurtmarinade”).
-    A word that also stands in the ingredient list is bought, not made (“Sojasauce”, “Pesto aus dem Glas”); headings
-    of the list (“## Für die Marinade”) name a part of the recipe, not a purchase. A plain word (“die Sauce”) points to
-    the one component of its kind made so far – with two (“Tomatensauce”, “Käsesauce”) it is left out."""
-    # the names of the list only: “200 g Joghurt (für die Marinade)” or “… für die Sauce” buys no marinade or sauce
+    index of the step naming it before (where it is made; for a mixture the last such step), name = the word as written
+    there (“Joghurtmarinade”). A component of the ingredient list is bought, not made (“Sojasauce”, “soy sauce”,
+    “200 ml Soße”); headings (“## Für die Marinade”) and notes (“… für die Sauce”) of the list name no purchase.
+    A plain word (“die Sauce”) points to the one component of its kind named so far – with two (“Tomatensauce”,
+    “Käsesauce”), or after a bought one was named in a step (“Tomatensauce erhitzen”), it is left out."""
     names = [re.split(r"\b(?:für|for|pour|per|para|voor)\b", re.sub(r"\([^)]*\)", " ", str(z)[:500]), maxsplit=1)[0]
              for z in ingredients_list or [] if not is_heading(z)]
-    listed = {w.lower() for z in names for w in _JOINED_WORD.findall(z)}
-    bought = {f[1] for f in map(_made_in, listed) if f}             # “200 ml Soße” – the step's “Soßen” is that one
+    starts = {w.lower()[:5] for z in names for w in _JOINED_WORD.findall(z)}
+    bought_found = [c for z in names for c in _components_of(z, starts)]
+    bought = {key for _kind, key, _name in bought_found}
+    used_bought: set[str] = set()                   # kinds of which a bought one was named in a step
     first: dict[str, tuple[int, str]] = {}
     kinds: dict[str, list[str]] = {}
     out: list[list[dict]] = []
     for j, text in enumerate(steps or []):
         here, seen = [], set()
-        for w in _JOINED_WORD.findall(str(text)[:5000]):
-            low = w.lower()
-            found = _made_in(low)
-            if not found or found[1] in bought:
+        for kind, key, name in _components_of(text, starts):
+            if key in bought:
+                used_bought.add(kind)
                 continue
-            kind, key = found
-            if key == kind and kinds.get(kind):          # “die Sauce”: the one sauce so far, or none of two
-                if len(kinds[kind]) > 1:
-                    continue
+            if key == kind and (kind in used_bought or len(kinds.get(kind, ())) > 1):   # “die Sauce”: which one?
+                continue
+            if key == kind and kind in kinds:            # “die Sauce”: the one sauce so far
                 key = kinds[kind][0]
             if key in seen:
                 continue
             seen.add(key)
             if key not in first:
-                first[key] = (j, w[:1].upper() + w[1:])
+                first[key] = (j, name)
                 kinds.setdefault(kind, []).append(key)
-            else:                                   # added in an earlier step: seen keeps this one apart
-                here.append({"name": first[key][1], "step": first[key][0]})
+                continue
+            here.append({"name": first[key][1], "step": first[key][0]})
+            if kind in _MIXES:
+                first[key] = (j, first[key][1])           # the next “Mischung” is this one
         out.append(here)
     return out

@@ -2175,9 +2175,13 @@ class AppleFooodieCard extends HTMLElement {
     const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
-    const CUT = /^(?:stück|würfel|scheibe|streifen|teil|hälfte|viertel|piece|chunk|slice|cube|strip|half|quarter)/;   // “in 4 Stücke schneiden”
+    const CUT = /^(?:stück|scheibe|streifen|teil|hälfte|viertel|kugel|piece|chunk|slice|cube|strip|half|quarter|ball)/;   // “in 4 Stücke schneiden”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
-    for (const z of ingredients) for (const w of String(z).toLowerCase().match(/\p{L}{2,}/gu) || []) if (!skip(w)) keys(w).forEach((k) => names.add(k));
+    // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
+    for (const z of ingredients || []) {
+      const name = String(z).toLowerCase().replace(/\([^)]*\)/g, " ").split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor)(?![\p{L}])/u)[0];
+      for (const w of name.match(/\p{L}{2,}/gu) || []) if (!skip(w)) keys(w).forEach((k) => names.add(k));
+    }
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|cups?|tbsp|tsp|oz|lbs?)";
     const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to)\\s*${num})?)(\\s*)(${unit}(?!\\p{L})|\\p{L}+)`, "gu");
@@ -2187,6 +2191,7 @@ class AppleFooodieCard extends HTMLElement {
       if (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”: a thousand or one? left as it is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
       const low = word.toLowerCase();
+      if (CUT.test(low) && /\b(?:in|into|en)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “in 12 Scheiben schneiden”
       // “3 large eggs”: a size word counts when the next word is in the list (“4 große Stücke” stays)
       const next = SIZE.test(low) && (whole.slice(at + all.length).match(/^\s+(\p{L}+)/u) || [])[1];
       return isUnit.test(word) || isName(low) || (next && isName(next.toLowerCase())) ? before + this._scale(amount + space + word, f) : all;
@@ -2411,7 +2416,7 @@ class AppleFooodieCard extends HTMLElement {
       // ingredients: for this step (or all, with the current step highlighted)
       const box = this._el("div", "c-ingr");
       const here = i < n ? mapping[i] || [] : [];
-      const made = i < n && !allIngredients ? (components[i] || []).filter((c) => c && c.step >= 0 && c.step < i) : [];
+      const made = i < n && !allIngredients ? (components[i] || []).filter((c) => c && Number.isInteger(c.step) && c.step >= 0 && c.step < i) : [];
       if (allIngredients || i >= n) {
         box.append(this._el("div", "c-ingr-head", T("All ingredients")));
         const ul = this._el("ul");

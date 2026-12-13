@@ -642,6 +642,11 @@ SCALED = [   # step text, factor, ingredient list -> as shown
     ("Add 1,000 g flour, 1,5 l water", 2, [], "Add 1,000 g flour, 3 l water"),
     ("0,125 l Milch, beat 3 large eggs", 2, ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
     ("Add 1 onion. Ingwer in 4 große Stücke, dann 4 Stücke", 2, ["2 onions", "1 Stück Ingwer"], "Add 2 onion. Ingwer in 4 große Stücke, dann 4 Stücke"),
+    ("Teig in 12 Scheiben schneiden, 2 Scheiben Brot zugeben", 2, [], "Teig in 12 Scheiben schneiden, 4 Scheiben Brot zugeben"),
+    ("In 2 Formen auf 2 Blechen, zu 12 Kugeln formen, 1 Würfel Hefe", 2,
+     ["Butter für die Form", "Fett (für das Blech)", "1 Kugel Mozzarella", "1 Würfel Hefe"],
+     "In 2 Formen auf 2 Blechen, zu 12 Kugeln formen, 2 Würfel Hefe"),
+    ("200 g Mehl", 2, None, "400 g Mehl"),
     ("Mehl Type 405 Mehl, type 00 flour, 200 grams flour", 2, ["500 g Mehl", "500 g flour"],
      "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),           # 1,000: a thousand or one? left as is
 ]
@@ -667,3 +672,21 @@ console.log(JSON.stringify(made.filter((x) => x.t === "h4").map((x) => x.text)))
 class News(unittest.TestCase):
     def test_the_heading_of_the_news_starts_with_a_capital_letter(self):
         self.assertEqual(run(NEWS), ["Kleine Korrekturen"])
+
+
+
+RECIPE_STEPS = r"""
+const c = card({});
+console.log(JSON.stringify([
+  c._recipeSteps({ view_steps: ["a", "b"], view_origin: [0, 0], view_components: [[], [{ name: "Teig", step: 0 }]] }).components,
+  c._recipeSteps({ view_steps: ["a", "b"], view_origin: [0, 0], view_components: [[]] }).components,     // length differs
+  c._recipeSteps({ view_steps: ["a"], view_origin: [0] }).components,                                    // older Fooodie
+  c._recipeSteps({ steps: ["x", "y"] }).components,
+]));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingComponents(unittest.TestCase):
+    def test_components_come_with_the_steps_and_never_break_them(self):
+        self.assertEqual(run(RECIPE_STEPS), [[[], [{"name": "Teig", "step": 0}]], [[], []], [[]], [[], []]])
