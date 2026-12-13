@@ -179,7 +179,7 @@ The key belongs only in the `X-Api-Key` header – never in the address (`?key=�
 
 ### Device keys (retired)
 Up to 0.9.2.8 dashboard cards confirmed their device and got a device key (“Device: iPad (App)” under ⚙ Settings →
-API keys). Since 0.9.2.9 the cards talk to Fooodie through Ingress, as the logged-in Home Assistant user, so device keys are
+API keys). Since 0.9.2.10 the cards talk to Fooodie through Ingress, as the logged-in Home Assistant user, so device keys are
 no longer needed: no new ones are issued, the app removes all existing ones when it starts, and the card deletes its stored
 key from the browser. Cards that cannot use Ingress need an API key in the `rest_command` instead (see above). Delete keys
 of the type “Shopping only”, “Full” or “Read only” only if you know no automation or card uses them any more.

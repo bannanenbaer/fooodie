@@ -185,7 +185,7 @@ La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`)
 
 ### Claves de dispositivo (retiradas)
 Hasta 0.9.2.8 las tarjetas del panel confirmaban su dispositivo y recibían una clave de dispositivo («Dispositivo: iPad
-(App)» en ⚙ Ajustes → Claves API). Desde 0.9.2.9 las tarjetas hablan con Fooodie a través de Ingress, como el usuario de
+(App)» en ⚙ Ajustes → Claves API). Desde 0.9.2.10 las tarjetas hablan con Fooodie a través de Ingress, como el usuario de
 Home Assistant con sesión iniciada, así que las claves de dispositivo ya no hacen falta: no se emiten nuevas, la app
 borra todas las existentes al arrancar y la tarjeta borra la clave guardada en el navegador. Las tarjetas que no pueden
 usar Ingress necesitan en su lugar una clave API en el `rest_command` (ver arriba). Borra claves de tipo «Solo compra»,

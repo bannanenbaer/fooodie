@@ -187,7 +187,7 @@ De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=�
 
 ### Apparaatsleutels (afgeschaft)
 Tot 0.9.2.8 bevestigden dashboardkaarten hun apparaat en kregen ze een apparaatsleutel („Apparaat: iPad (App)” onder ⚙
-Instellingen → API-sleutels). Sinds 0.9.2.9 praten de kaarten via Ingress met Fooodie, als de aangemelde Home
+Instellingen → API-sleutels). Sinds 0.9.2.10 praten de kaarten via Ingress met Fooodie, als de aangemelde Home
 Assistant-gebruiker, dus apparaatsleutels zijn niet meer nodig: er worden geen nieuwe uitgegeven, de app verwijdert bij
 het starten alle bestaande en de kaart wist de opgeslagen sleutel in de browser. Kaarten die Ingress niet kunnen
 gebruiken, hebben in plaats daarvan een API-sleutel in de `rest_command` nodig (zie hierboven). Verwijder sleutels van

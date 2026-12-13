@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.9 – Hinweise aus den Reviews behoben, stärkere Verschlüsselung
+## 0.9.2.10 – Hinweise aus den Reviews behoben, stärkere Verschlüsselung
 - **Dashboard-Karte nur mit der App:** Der neue `fooodie-loader.js`, einmal in `/config/www/` gespeichert und als Dashboard-Ressource eingetragen, lädt die Karte über Ingress aus der installierten App – ohne Integration, ohne direkten Port, ohne Schlüssel, und sie passt immer zur App-Version (siehe README).
 - **Dashboard-Karte ohne Geräteschlüssel:** Die Karte spricht jetzt über den Ingress von Home Assistant mit Fooodie, als angemeldeter Home-Assistant-Benutzer – wie die Seitenleiste. Keine Gerätebestätigung, keine neuen Geräteschlüssel, Bilder laden direkt. Wo Ingress nicht geht (Kartenoption `ingress: false`), nutzt die Karte wie bisher ihre REST-Befehle.
 - **Geräteschlüssel abgeschafft:** Dashboard-Karten bestätigen ihr Gerät nicht mehr. Die App gibt keine Geräteschlüssel mehr aus und löscht beim Start alle vorhandenen; die Karte löscht ihren gespeicherten Schlüssel. Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false` oder eine geladene Karte, die ihre Ingress-Sitzung nicht erneuern kann), brauchen einen API-Schlüssel in ihrem `rest_command`, z. B. einen Schlüssel „Nur lesen“ in `fooodie_get` (siehe README); die `X-Fooodie-Key`-Zeilen können weg. Sicherheit: Die Adresse von Home Assistant Core allein beweist nichts mehr – andere Apps im Host-Netz teilen sie. Ohne API-Schlüssel liest eine Anfrage von dort nur, was das Heimnetz liest (Seite, Bilder, Texte), und der Status für Aufrufer ohne Schlüssel lässt die Namen der Familie weg.

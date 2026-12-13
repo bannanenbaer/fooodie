@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
-## 0.9.2.9 – opmerkingen uit de reviews opgelost, sterkere versleuteling
+## 0.9.2.10 – opmerkingen uit de reviews opgelost, sterkere versleuteling
 - **Dashboardkaart met alleen de app:** de nieuwe `fooodie-loader.js`, eenmaal opgeslagen in `/config/www/` en toegevoegd als dashboardbron, laadt de kaart via Ingress uit de geïnstalleerde app – zonder integratie, zonder directe poort, zonder sleutel, en hij past altijd bij de app-versie (zie de README).
 - **Dashboardkaart zonder apparaatsleutels:** de kaart praat nu via de Ingress van Home Assistant met Fooodie, als de aangemelde gebruiker – net als de zijbalk. Geen apparaatbevestiging, geen nieuwe apparaatsleutels, afbeeldingen laden direct. Waar Ingress niet beschikbaar is (kaartoptie `ingress: false`), gebruikt de kaart zoals voorheen haar REST-opdrachten.
 - **Apparaatsleutels afgeschaft:** dashboardkaarten bevestigen hun apparaat niet meer. De app geeft geen apparaatsleutels meer uit en verwijdert bij het starten alle bestaande; de kaart wist de sleutel die ze had opgeslagen. Kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`, of een geladen kaart die haar Ingress-sessie niet kan vernieuwen) hebben een API-sleutel in hun `rest_command` nodig, bijv. een sleutel „Alleen lezen” in `fooodie_get` (zie de README); de regels `X-Fooodie-Key` kunnen weg. Beveiliging: het adres van Home Assistant Core alleen bewijst niets meer – andere apps in het hostnetwerk delen het. Zonder API-sleutel leest een verzoek van daar alleen wat het thuisnetwerk leest (pagina, afbeeldingen, teksten), en de status voor aanroepers zonder sleutel laat de namen van de familie weg.
