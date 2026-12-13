@@ -148,7 +148,7 @@ Die auskommentierten `headers`-Zeilen (das `#` entfernen) braucht es nur für Ka
 Fooodie-Panel für den Benutzer ausgeblendet): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
 **„Nur lesen“** an und trage ihn in `secrets.yaml` als `fooodie_read_key` ein; danach die REST-Befehle neu laden (Entwicklerwerkzeuge → YAML → REST-Befehle) oder Home Assistant neu starten. Solche Karten zeigen dann Plan und Rezepte;
 Abstimmen und Planen gehen über die Seitenleiste oder eine Karte mit Ingress. Eine Karte mit der Option `direct` spricht
-selbst mit dem direkten Port der App und bekommt dort nur, was das Heimnetz bekommt. Die `X-Fooodie-Key`-Zeilen älterer
+selbst mit dem direkten Port der App und bekommt dort nur, was das Heimnetz bekommt. Sie zeigt keinen Plan mehr: `direct` entfernen – dann nutzt die Karte Ingress, oder mit `ingress: false` die REST-Befehle mit dem Schlüssel oben. Die `X-Fooodie-Key`-Zeilen älterer
 Konfigurationen trugen Geräteschlüssel und können weg.
 
 Bis Version 0.7.0 hießen diese Variablen `pfad` und `daten`. Karte und Sprachassistent schicken beide Namen, eine ältere

@@ -145,7 +145,7 @@ The commented-out `headers` lines (remove the `#`) are only needed for cards tha
 hidden for the user): create a key with the right **“Read only”** under ⚙ Settings → API keys and put it into `secrets.yaml`
 as `fooodie_read_key`, then reload the REST commands (Developer tools → YAML → REST commands) or restart Home Assistant. Such cards then show the plan and the recipes; voting and planning go through the sidebar or a card
 that uses Ingress. A card with the option `direct` talks to the app's direct port itself and gets only what the home network
-gets there. The `X-Fooodie-Key` lines of older configurations carried device keys and can be removed.
+gets there. It shows no plan any more: remove `direct` – the card then uses Ingress, or with `ingress: false` the REST commands with the key above. The `X-Fooodie-Key` lines of older configurations carried device keys and can be removed.
 
 Up to version 0.7.0 these variables were called `pfad` and `daten`. The card and the voice assistant send both names, so an
 older configuration keeps working – but please switch to `path` and `data` when you touch it.

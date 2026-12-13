@@ -150,7 +150,7 @@ Le righe `headers` commentate (togli il `#`) servono solo per le schede che non 
 pannello di Fooodie nascosto per l'utente): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
 lettura»** e mettila in `secrets.yaml` come `fooodie_read_key`, poi ricarica i comandi REST (Strumenti per sviluppatori → YAML) o riavvia Home Assistant. Queste schede mostrano allora il piano e le ricette;
 votare e pianificare passano dalla barra laterale o da una scheda che usa l'Ingress. Una scheda con l'opzione `direct`
-parla da sola con la porta diretta dell'app e lì riceve solo ciò che riceve la rete di casa. Le righe `X-Fooodie-Key`
+parla da sola con la porta diretta dell'app e lì riceve solo ciò che riceve la rete di casa. Non mostra più il piano: togli `direct` – la scheda usa allora l'Ingress, o con `ingress: false` i comandi REST con la chiave sopra. Le righe `X-Fooodie-Key`
 delle configurazioni più vecchie portavano chiavi del dispositivo e si possono togliere.
 
 Fino alla versione 0.7.0 queste variabili si chiamavano `pfad` e `daten`. La scheda e l'assistente vocale inviano entrambi
