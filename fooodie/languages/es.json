@@ -510,7 +510,7 @@
 "Not cooked for a while": "No cocinado desde hace tiempo",
 "Not eaten for over 4 weeks (or never)": "No comido desde hace más de 4 semanas (o nunca)",
 "Not enough different recipes for full variety": "No hay suficientes recetas distintas para la máxima variedad",
-"Not in the integration: the import browser for sites that build their recipe with JavaScript (use the bookmarklet), text recognition without AI (photos and PDFs need an AI), moving pictures to a network storage (they stay in /config/fooodie), and the direct port with API keys (scripts use a Home Assistant access token on /api/fooodie/…).": "No incluido en la integración: el navegador de importación para páginas que montan la receta con JavaScript (usa el marcador), el reconocimiento de texto sin IA (las fotos y los PDF necesitan una IA), mover las imágenes a un almacenamiento en red (se quedan en /config/fooodie) y el puerto directo con claves API (los scripts usan un token de acceso de Home Assistant en /api/fooodie/…).",
+"A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), read photos and PDFs without an AI, and keep pictures on a network drive.": "Algunas cosas solo las puede hacer la app de Fooodie: abrir webs de recetas que montan la receta solo en el navegador (usa el marcador o pega el texto), leer fotos y PDF sin una IA y guardar las imágenes en una unidad de red.",
 "Not started yet – tap": "Todavía no ha empezado – toca",
 "Not switched over yet: first turn on “Fooodie fills the shopping list”.": "Todavía no está activado: primero activa «Fooodie llena la lista de la compra».",
 "Not the same side dish twice in a row": "Nunca la misma guarnición dos veces seguidas",

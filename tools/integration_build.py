@@ -92,7 +92,24 @@ def build(target=INTEGRATION):
     os.makedirs(www, exist_ok=True)
     for f in WWW:
         shutil.copyfile(os.path.join(APP, f), os.path.join(www, f))
+    # The app's panel.html asks for card.js?v=<fixed>. Home Assistant serves static files with Last-Modified and no
+    # Cache-Control, so a browser keeps an old card.js under that unchanged address for a long time – it showed the
+    # card of an older release. The address gets the version of this release, so every update loads the new card.
+    panel = os.path.join(www, "panel.html")
+    with open(panel, encoding="utf-8") as f:
+        page, n = CARD_SRC.subn('src="card.js?v=%s"' % integration_version(), f.read())
+    if n != 1:
+        raise SystemExit("panel.html: expected exactly one <script src=\"card.js?v=…\">, found %d" % n)
+    _write(panel, page)
     return target
+
+
+CARD_SRC = re.compile(r'src="card\.js\?v=[^"]*"')
+
+
+def integration_version():
+    with open(os.path.join(INTEGRATION, "manifest.json"), encoding="utf-8") as f:
+        return json.load(f)["version"]
 
 
 def app_version():

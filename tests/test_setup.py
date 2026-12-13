@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sqlite3
 import threading
@@ -45,6 +46,17 @@ async def test_config_flow_warns_about_the_app(hass: HomeAssistant) -> None:
         r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert r["errors"] == {"base": "app_running"}
     assert r["description_placeholders"]["app"] == "6f55c9f0_fooodie"
+
+
+def test_panel_loads_the_card_of_this_release() -> None:
+    """The bundled panel.html asks for card.js with this release's version – a fixed one kept an old card in the browser."""
+    folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), "custom_components", "fooodie")
+    with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as f:
+        version = json.load(f)["version"]
+    with open(os.path.join(folder, "www", "panel.html"), encoding="utf-8") as f:
+        page = f.read()
+    assert page.count("card.js?v=") == 1
+    assert 'src="card.js?v=%s"' % version in page
 
 
 async def test_setup_registers_panel_card_and_view_then_unloads(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

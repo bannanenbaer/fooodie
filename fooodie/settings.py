@@ -67,7 +67,7 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
      ["off", "on"], None),
     ("ai_images", "choice", "auto", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations",
                                                                                     "off"], "AI_IMAGES"),
-    ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://192.168.1.20:7860', None, "IMAGE_SERVER"),
+    ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://imageserver.local:7860', None, "IMAGE_SERVER"),
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
 current: dict[str, Any] = {}
