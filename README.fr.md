@@ -124,8 +124,15 @@ traduire l'app ou une recette, les phrases vocales pour les langues traduites pa
 liste de courses dans d'autres langues.
 
 ### Carte du tableau de bord et assistant vocal
+**Charger la carte (app seule, une fois) :** l'intégration apporte la carte elle-même ; avec l'app, enregistre
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) sous `/config/www/fooodie-loader.js` (si `/config/www` n'existe pas encore, crée-le et redémarre Home Assistant une fois) et ajoute `/local/fooodie-loader.js` dans **Paramètres →
+Tableaux de bord → ⋮ → Ressources** comme *module JavaScript*. Le chargeur ouvre une session Ingress pour l'utilisateur
+connecté et charge la carte depuis l'app installée : elle correspond toujours à la version de l'app et n'a jamais besoin
+de mise à jour. Il faut que l'entrée Fooodie de la barre latérale soit visible pour l'utilisateur (pas « Administrateurs
+uniquement »).
+
 La carte du tableau de bord (`type: custom:fooodie-card`) parle à Fooodie via l'Ingress de Home Assistant de l'app, en
-tant qu'utilisateur Home Assistant connecté – sans clé d'appareil, rien à configurer (la carte trouve elle-même le
+tant qu'utilisateur Home Assistant connecté – sans clé d'appareil, rien d'autre à configurer (la carte trouve elle-même le
 panneau de l'app Fooodie ; pour les utilisateurs qui ne sont pas administrateurs, il ne doit pas être masqué par «
 Administrateurs uniquement »). L'assistant vocal, et les cartes où l'Ingress n'est pas disponible, utilisent deux
 commandes REST.
@@ -148,8 +155,7 @@ rest_command:
     timeout: 60
 ```
 
-Les lignes `headers` en commentaire (enlève le `#`) ne servent qu'aux cartes qui ne peuvent pas utiliser l'Ingress (option de carte `ingress: false`,
-ou panneau Fooodie masqué pour l'utilisateur) : crée sous ⚙ Réglages → Clés API une clé avec le droit **« Lecture seule
+Les lignes `headers` en commentaire (enlève le `#`) ne servent qu'aux cartes qui ne peuvent pas utiliser l'Ingress (option de carte `ingress: false`) : crée sous ⚙ Réglages → Clés API une clé avec le droit **« Lecture seule
 »** et mets-la dans `secrets.yaml` sous `fooodie_read_key`, puis recharge les commandes REST (Outils de développement → YAML) ou redémarre Home Assistant. Ces cartes affichent alors le plan et les recettes ; voter
 et planifier passent par la barre latérale ou par une carte qui utilise l'Ingress. Une carte avec l'option `direct`
 parle elle-même au port direct de l'app et n'y reçoit que ce que reçoit le réseau domestique. Elle n'affiche plus le plan : retire `direct` (ou l'ancien `direkt`) – la carte utilise alors l'Ingress, ou avec `ingress: false` les commandes REST avec la clé ci-dessus. Les lignes `X-Fooodie-Key`

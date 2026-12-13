@@ -118,8 +118,13 @@ Without AI everything works except reading recipes from text/photos, the AI plan
 app or a recipe, voice sentences for AI-translated languages and understanding shopping-list lines in other languages.
 
 ### Dashboard card and voice assistant
+**Loading the card (app only, once):** the integration brings the card itself; with the app, save
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) as `/config/www/fooodie-loader.js` (if `/config/www` does not exist yet, create it and restart Home Assistant once) and add `/local/fooodie-loader.js` under **Settings →
+Dashboards → ⋮ → Resources** as a *JavaScript module*. The loader opens an Ingress session for the logged-in user and
+loads the card from the installed app – it always matches the app's version and never needs an update. It needs the Fooodie sidebar entry visible to the user (not “Administrators only”).
+
 The dashboard card (`type: custom:fooodie-card`) talks to Fooodie through Home Assistant's Ingress of the app, as the
-logged-in Home Assistant user – no device key, nothing to set up (the card finds the Fooodie app panel itself; it must not
+logged-in Home Assistant user – no device key, nothing else to set up (the card finds the Fooodie app panel itself; it must not
 be hidden by an “Administrators only” setting for users who are no admins). The voice assistant, and cards where Ingress is
 not available, use two REST commands. Add them to
 `configuration.yaml` (or a package) and restart Home Assistant once. The host name is shown under **Settings → Apps → Fooodie**
@@ -141,8 +146,7 @@ rest_command:
     timeout: 60
 ```
 
-The commented-out `headers` lines (remove the `#`) are only needed for cards that cannot use Ingress (card option `ingress: false`, or the Fooodie panel
-hidden for the user): create a key with the right **“Read only”** under ⚙ Settings → API keys and put it into `secrets.yaml`
+The commented-out `headers` lines (remove the `#`) are only needed for cards that cannot use Ingress (card option `ingress: false`): create a key with the right **“Read only”** under ⚙ Settings → API keys and put it into `secrets.yaml`
 as `fooodie_read_key`, then reload the REST commands (Developer tools → YAML → REST commands) or restart Home Assistant. Such cards then show the plan and the recipes; voting and planning go through the sidebar or a card
 that uses Ingress. A card with the option `direct` talks to the app's direct port itself and gets only what the home network
 gets there. It shows no plan any more: remove `direct` (or the older `direkt`) – the card then uses Ingress, or with `ingress: false` the REST commands with the key above. The `X-Fooodie-Key` lines of older configurations carried device keys and can be removed.

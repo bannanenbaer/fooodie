@@ -63,8 +63,10 @@ Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 st
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's
-Ingress, as the logged-in user – no device key. Where Ingress is not available (card option `ingress: false`, or the
-Fooodie panel hidden for the user) it uses two REST commands in Home Assistant that forward to the app
+Ingress, as the logged-in user – no device key. To make the card available with the app (the integration brings it itself), save
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) as `/config/www/fooodie-loader.js` (create `/config/www` first if it is missing, then restart Home Assistant once) once and add `/local/fooodie-loader.js` as a
+dashboard resource (Settings → Dashboards → ⋮ → Resources, *JavaScript module*): it loads the card from the app through
+Ingress and never needs an update. The Fooodie sidebar entry must be visible to the user (not “Administrators only”). Where Ingress is not available (card option `ingress: false`) it uses two REST commands in Home Assistant that forward to the app
 (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant)):
 such a card needs an API key in `fooodie_get` (e.g. a “Read only” key) and then shows the plan; voting and planning go
 through the sidebar. The voice assistant always needs `fooodie_post`.

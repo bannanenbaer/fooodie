@@ -822,16 +822,24 @@ class AppleFooodieCard extends HTMLElement {
     if (!st.pending) {
       const run = (async () => {
         try {
-          const panel = Object.values(this._h.panels || {}).find((x) => x && x.component_name === "app"
-            && /(?:^|_)fooodie$/.test(String((x.config && x.config.addon) || "")));
+          // the app's panel: "app" with config.addon since Home Assistant 2026.2, before that "custom" with config.ingress
+          const slugOf = (x) => String((x && x.config && (x.config.addon || x.config.ingress)) || "");
+          const panel = Object.values(this._h.panels || {}).find((x) => x && ["app", "custom"].includes(x.component_name)
+            && /(?:^|_)fooodie$/.test(slugOf(x)));
           if (!panel) throw new Error("no Fooodie app panel");
-          if (!st.base) st.base = (await _withDeadline(this._h.callWS({ type: "supervisor/ingress/info", slug: panel.config.addon }))).ingress_url;
+          const slug = slugOf(panel);
+          if (!st.base) st.base = (await this._supervisor({ type: "supervisor/ingress/info", slug },
+            { type: "supervisor/api", endpoint: `/addons/${slug}/info`, method: "get" })).ingress_url;
           if (st.session) {
-            try { await _withDeadline(this._h.callWS({ type: "supervisor/ingress/validate_session", session: st.session })); }
+            try {
+              await this._supervisor({ type: "supervisor/ingress/validate_session", session: st.session },
+                { type: "supervisor/api", endpoint: "/ingress/validate_session", method: "post", data: { session: st.session } });
+            }
             catch (e) { st.session = null; }
           }
           if (!st.session) {
-            st.session = (await _withDeadline(this._h.callWS({ type: "supervisor/ingress/session", slug: panel.config.addon }))).session;
+            st.session = (await this._supervisor({ type: "supervisor/ingress/session", slug },
+              { type: "supervisor/api", endpoint: "/ingress/session", method: "post" })).session;
             document.cookie = `ingress_session=${st.session};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`;
           }
           if (!/^\/api\/hassio_ingress\/[^/]+\/$/.test(String(st.base || ""))) throw new Error("no Ingress address");
@@ -845,6 +853,14 @@ class AppleFooodieCard extends HTMLElement {
     }
     await st.pending;
     return st.base || null;
+  }
+  // supervisor/ingress/* came with Home Assistant 2026.11; before that supervisor/api did the same (for every user)
+  async _supervisor(current, older) {
+    try {
+      return await _withDeadline(this._h.callWS(current));
+    } catch (e) {
+      return _withDeadline(this._h.callWS(older));
+    }
   }
   _keyHeader(service, v) {  // does this rest_command's YAML put the key into the header? (remembered per browser)
     const name = "fooodie_key_header:" + service;

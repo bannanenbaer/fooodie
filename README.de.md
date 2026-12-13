@@ -121,8 +121,15 @@ Ohne KI funktioniert alles außer: Rezepte aus Text/Fotos lesen, der KI-Planvors
 übersetzen, Sprachsätze für KI-übersetzte Sprachen und das Verstehen von Einkaufslisten-Zeilen in anderen Sprachen.
 
 ### Dashboard-Karte und Sprachassistent
+**Karte einbinden (nur App, einmalig):** Die Integration bringt die Karte selbst mit; bei der App
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) als `/config/www/fooodie-loader.js` (gibt es `/config/www` noch nicht, den Ordner anlegen und Home Assistant einmal neu starten) speichern und `/local/fooodie-loader.js` unter
+**Einstellungen → Dashboards → ⋮ → Ressourcen** als *JavaScript-Modul* eintragen. Der Lader öffnet eine Ingress-Sitzung
+für den angemeldeten Benutzer und lädt die Karte aus der installierten App – sie passt immer zur App-Version, die Datei
+braucht nie ein Update. Voraussetzung: Der Fooodie-Eintrag in der Seitenleiste ist für den Benutzer sichtbar (nicht „Nur
+Administratoren“).
+
 Die Dashboard-Karte (`type: custom:fooodie-card`) spricht über den Ingress von Home Assistant mit der App, als angemeldeter
-Home-Assistant-Benutzer – ohne Geräteschlüssel, ohne Einrichtung (die Karte findet das Fooodie-Panel selbst; für Benutzer ohne
+Home-Assistant-Benutzer – ohne Geräteschlüssel, ohne weitere Einrichtung (die Karte findet das Fooodie-Panel selbst; für Benutzer ohne
 Admin-Rechte darf es nicht auf „Nur Administratoren“ stehen). Der Sprachassistent und Karten, bei denen Ingress nicht geht,
 sprechen über zwei REST-Befehle mit Fooodie. Trage
 sie in die `configuration.yaml` (oder ein Paket) ein und starte Home Assistant einmal neu. Den Hostnamen findest du unter
@@ -144,8 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Die auskommentierten `headers`-Zeilen (das `#` entfernen) braucht es nur für Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false` oder das
-Fooodie-Panel für den Benutzer ausgeblendet): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
+Die auskommentierten `headers`-Zeilen (das `#` entfernen) braucht es nur für Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false`): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
 **„Nur lesen“** an und trage ihn in `secrets.yaml` als `fooodie_read_key` ein; danach die REST-Befehle neu laden (Entwicklerwerkzeuge → YAML → REST-Befehle) oder Home Assistant neu starten. Solche Karten zeigen dann Plan und Rezepte;
 Abstimmen und Planen gehen über die Seitenleiste oder eine Karte mit Ingress. Eine Karte mit der Option `direct` spricht
 selbst mit dem direkten Port der App und bekommt dort nur, was das Heimnetz bekommt. Sie zeigt keinen Plan mehr: `direct` (oder das ältere `direkt`) entfernen – dann nutzt die Karte Ingress, oder mit `ingress: false` die REST-Befehle mit dem Schlüssel oben. Die `X-Fooodie-Key`-Zeilen älterer

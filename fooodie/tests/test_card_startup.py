@@ -545,3 +545,42 @@ c._image(5, el, true, 2); await new Promise((ok) => setTimeout(ok, 0));
 console.log(JSON.stringify({ asked, src: el.src }));
 """)
         self.assertEqual(r, {"asked": ["image64/5"], "src": "x"})
+
+
+INGRESS = r"""
+const cfg = %s;
+const calls = [];
+globalThis.document = { cookie: "" }; globalThis.location = { protocol: "http:" };
+const h = { panels: cfg.custom ? { a: { component_name: "custom", config: { ingress: "6f55c9f0_fooodie" } } }
+  : { a: { component_name: "app", config: { addon: "6f55c9f0_fooodie" } } }, callWS: async (m) => {
+  calls.push(m.type === "supervisor/api" ? m.endpoint : m.type);
+  if (m.type.startsWith("supervisor/ingress/") && cfg.older) throw new Error("Unknown command.");
+  if (m.type === "supervisor/api" && cfg.denied) throw new Error("Unauthorized");
+  if (m.type === "supervisor/ingress/info" || (m.endpoint || "").endsWith("/info")) return { ingress_url: "/api/hassio_ingress/abc/" };
+  if (m.type === "supervisor/ingress/session" || m.endpoint === "/ingress/session") return { session: "s" + calls.length };
+  return null;                                               // validate_session: valid
+} };
+const c = card({ _h: h, _c: {} });
+const first = await c._ingressBase();
+window.__fooodieIngress.checked = 0;                         // four minutes later: checked again
+const again = await c._ingressBase();
+console.log(JSON.stringify({ first, again, calls, session: window.__fooodieIngress.session }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class IngressBeforeHA202611(unittest.TestCase):
+    def test_current_home_assistant_uses_the_ingress_commands(self):
+        r = run(INGRESS % json.dumps({}))
+        self.assertEqual(r["first"], "/api/hassio_ingress/abc/")
+        self.assertEqual(r["calls"], ["supervisor/ingress/info", "supervisor/ingress/session", "supervisor/ingress/validate_session"])
+
+    def test_older_home_assistant_falls_back_to_supervisor_api(self):
+        r = run(INGRESS % json.dumps({"older": True, "custom": True}))
+        self.assertEqual((r["first"], r["again"]), ("/api/hassio_ingress/abc/", "/api/hassio_ingress/abc/"))
+        self.assertEqual(r["calls"], ["supervisor/ingress/info", "/addons/6f55c9f0_fooodie/info", "supervisor/ingress/session",
+                                      "/ingress/session", "supervisor/ingress/validate_session", "/ingress/validate_session"])
+
+    def test_both_ways_refused_the_card_uses_the_rest_commands(self):
+        r = run(INGRESS % json.dumps({"older": True, "denied": True}))
+        self.assertEqual((r["first"], r["again"]), (None, None))
