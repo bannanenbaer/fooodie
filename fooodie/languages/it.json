@@ -1074,7 +1074,7 @@
 "tage_wahl must be a list of days.": "tage_wahl deve essere un elenco di giorni.",
 "teaspoons": "cucchiaini",
 "the day after tomorrow": "dopodomani",
-"to http://<home-assistant>:<port>/api/… – “full” acts as the chosen person (plan, vote), “read only” may only query.": "a http://<home-assistant>:<porta>/api/… – «completa» agisce come la persona scelta (pianificare, votare), «sola lettura» può solo consultare.",
+"to http://<hostname>:8098/api/… from Home Assistant (e.g. a rest_command; the hostname, like a1b2c3d4-fooodie, is on the app's Info page). Other computers need the direct port switched on (see the documentation). “full” acts as the chosen person (plan, vote), “read only” may only query.": "a http://<hostname>:8098/api/… da Home Assistant (ad es. un rest_command; il nome host, come a1b2c3d4-fooodie, è nella pagina Info dell'app). Gli altri computer richiedono la porta diretta attivata (vedi la documentazione). «completa» agisce come la persona scelta (pianificare, votare), «sola lettura» può solo consultare.",
 "today": "oggi",
 "tomorrow": "domani",
 "twice a week": "due volte a settimana",
