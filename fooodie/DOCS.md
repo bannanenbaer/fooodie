@@ -59,11 +59,15 @@ Fooodie fetches recipe pages, pictures and the free picture service itself, dire
 
 ## API keys
 Since 0.8.0 keys are stored with a stronger hash. API keys created with 0.7.0 stop working and are marked “invalid since
-0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries. Dashboard cards
-get a new device key on their own.
+0.8.0, please create again”: create new ones under ⚙ Settings → Tools → API keys and delete the old entries.
 
 ## Dashboard card
 The same component works as a dashboard card (`type: custom:fooodie-card`). It talks to the app through Home Assistant's
-Ingress, as the logged-in user – no device key. Where Ingress is not available it uses two REST commands in Home Assistant
-that forward to the app (`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant));
-the voice assistant always needs `fooodie_post`.
+Ingress, as the logged-in user – no device key. Where Ingress is not available (card option `ingress: false`, or the
+Fooodie panel hidden for the user) it uses two REST commands in Home Assistant that forward to the app
+(`rest_command.fooodie_get` / `fooodie_post`, see the [README on GitHub](https://github.com/bannanenbaer/fooodie#dashboard-card-and-voice-assistant)):
+such a card needs an API key in `fooodie_get` (e.g. a “Read only” key) and then shows the plan; voting and planning go
+through the sidebar. The voice assistant always needs `fooodie_post`.
+
+Device keys are retired: dashboard cards no longer confirm their device, the app removes all device keys of earlier
+versions when it starts, and the card deletes its stored key from the browser.

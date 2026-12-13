@@ -256,8 +256,6 @@ class Access(Base):
         device = new_key(B)
         lagging = time.time() - self.server.DEVICE_DAYS * 86400 - self.server.LAST_USED_STEP / 2
         db.run("UPDATE api_keys SET last_used=? WHERE who=?", lagging, B)   # used within the days, written an hour before
-        self.server.expire_device_keys()
-        self.assertIsNotNone(db.one("SELECT 1 FROM api_keys WHERE who=?", B))  # not removed
         self.assertFalse(self.server.device_expired(db.one("SELECT * FROM api_keys WHERE who=?", B)))
         self.assertEqual(self.from_ha("/api/status", headers={"X-Fooodie-Key": device})[0], 200)
 
@@ -414,55 +412,26 @@ class KeepAlive(Base):
 
 
 class Device(Base):
-    def test_sidebar_confirms_device(self):
-        code, v = self.ingress(A, "/api/device", {})
-        self.assertEqual((code, v["who"]), (200, A))
-        code, v2 = self.ingress(A, "/api/device", {"old": v["key"]})
-        self.assertEqual(v2["key"], v["key"])               # still valid: same key
-        code, v3 = self.ingress(A, "/api/device", {"old": "fp_unknown"})
-        self.assertNotEqual(v3["key"], v["key"])
+    """Device keys are retired: /device issues none and stores nothing. Keys of earlier versions that are still
+    presented keep their checks (expiry, renewal) – there are none after the start clean-up."""
 
-    def test_card_with_nonce(self):
+    def test_sidebar_gets_no_device_key(self):
+        code, v = self.ingress(A, "/api/device", {"old": "fp_unknown", "device": "abc123", "label": "iPad"})
+        self.assertEqual((code, v["key"], v["who"]), (200, None, A))
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)
+
+    def test_card_gets_no_device_key_and_no_error(self):
         nonce = "fn_" + "Z" * 32
-        with mock.patch("ha_users.caller", return_value=B) as c:
-            code, v = self.from_ha("/api/device", {"nonce": nonce})
-        c.assert_called_once_with(nonce)
-        self.assertEqual((code, v["who"]), (200, B))
-        with mock.patch("ha_users.caller", return_value=B) as c:          # a nonce straight from the home network: ignored
-            self.assertEqual(self.call("/api/device", {"nonce": nonce})[0], 400)
-        c.assert_not_called()
-        # cards through rest_command get 200 with “failed”: Home Assistant logs the whole payload of every answer >= 400
-        with mock.patch("ha_users.caller", return_value=None):
-            code, v = self.from_ha("/api/device", {"nonce": nonce})
-        self.assertEqual((code, v["failed"]), (200, 400))
+        code, v = self.from_ha("/api/device", {"nonce": nonce, "old": "", "device": "abc123"})     # an older card
+        self.assertEqual((code, v["key"], v["who"]), (200, None, None))
+        self.assertNotIn(nonce, json.dumps(v))
         code, v = self.from_ha("/api/device", {"ha_token": "a.b.c"})                 # login tokens are not used anymore
-        self.assertEqual((code, v["failed"]), (200, 400))
-        self.assertEqual(self.call("/api/device", {})[0], 400)
-
-    def confirm(self, who, **data):
-        with mock.patch("ha_users.caller", return_value=who):
-            return self.from_ha("/api/device", dict({"nonce": "fn_" + "Q" * 32}, **data), headers=data.pop("headers", None))
-
-    def test_one_device_one_key_with_its_name(self):
-        code, v = self.confirm(B, device="abc123", label="iPad (App)")
-        self.assertEqual(code, 200)
-        rows = db.rows("SELECT name, device FROM api_keys WHERE who=?", B)
-        self.assertEqual([r["name"] for r in rows], ["Gerät: iPad (App)"])
-        self.assertTrue(rows[0]["device"] and "abc123" not in rows[0]["device"])     # only a hash of the id is stored
-        # same device, key lost (browser storage cleared): the new key replaces the old one, no orphan stays
-        code, v2 = self.confirm(B, device="abc123", label="iPad (App)")
-        self.assertNotEqual(v2["key"], v["key"])
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
-        # same device with a valid key: it keeps it; a new name is taken over; odd characters are dropped
-        code, v3 = self.confirm(B, device="abc123", label="Küche <b>", old=v2["key"])
-        self.assertEqual(v3["key"], v2["key"])
-        self.assertEqual(db.one("SELECT name FROM api_keys WHERE who=?", B)["name"], "Gerät: Küche b")
-        # another device of the same person: a second key
-        self.confirm(B, device="zzz999", label="Handy")
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 2)
+        self.assertEqual((code, v["key"]), (200, None))
+        self.assertEqual(self.call("/api/device", {"nonce": nonce})[1]["key"], None)  # the home network: the same
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)
 
     def test_expired_key_deletes_only_its_own_row(self):
-        code, v = self.confirm(B, device="tab91", label="Tablet")
+        v = {"key": new_key(B)}                                 # a device key of an earlier version
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
         real = keys.lookup
@@ -478,7 +447,7 @@ class Device(Base):
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE fast='new'")["n"], 1)      # … the new one stays
 
     def test_only_the_checked_key_is_renewed(self):
-        code, v = self.confirm(B, device="tab93", label="Tablet")
+        v = {"key": new_key(B)}                                 # a device key of an earlier version
         an_hour_ago = time.time() - 3600                                        # used lately: not expired
         db.run("UPDATE api_keys SET last_used=? WHERE who=?", an_hour_ago, B)
         real = keys.lookup
@@ -493,7 +462,7 @@ class Device(Base):
         self.assertEqual(db.one("SELECT last_used FROM api_keys WHERE fast='new'")["last_used"], an_hour_ago)  # not renewed
 
     def test_key_that_expires_before_its_renewal_is_not_renewed(self):
-        code, v = self.confirm(B, device="tab94", label="Tablet")
+        v = {"key": new_key(B)}                                 # a device key of an earlier version
         real, long_ago = keys.lookup, time.time() - (self.server.DEVICE_DAYS + 1) * 86400
 
         def expired_meanwhile(key, address=""):
@@ -505,19 +474,8 @@ class Device(Base):
         self.assertTrue(s["key_gone"])
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
-    def test_clean_up_returns_how_many_device_keys_went(self):
-        self.confirm(B, device="tab95", label="Tablet")
-        self.confirm(B, device="tab96", label="Handy")
-        self.confirm(B, device="tab97", label="Laptop")
-        long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
-        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name LIKE '%Laptop'", time.time(), time.time(), B)
-        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=? AND name NOT LIKE '%Laptop'", long_ago, long_ago, B)
-        self.assertEqual(self.server.expire_device_keys(), 2)                   # a count, not the last row id
-        self.assertEqual(self.server.expire_device_keys(), 0)
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
-
     def test_expired_key_used_meanwhile_stays(self):
-        code, v = self.confirm(B, device="tab92", label="Tablet")
+        v = {"key": new_key(B)}                                 # a device key of an earlier version
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
         real = keys.lookup
@@ -550,10 +508,9 @@ class Device(Base):
         self.assertTrue(s["key_gone"])                                   # expired all the same
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 0)
 
-    def test_expired_device_key_confirms_again_quietly(self):
-        """A device key unused for 90 days: the card gets a quiet hint (key_gone), confirms again – one key, no error."""
-        code, v = self.confirm(B, device="tab90", label="Tablet")
-        key = v["key"]
+    def test_expired_device_key_is_forgotten_quietly(self):
+        """A device key unused for 90 days: the card gets a quiet hint (key_gone) and forgets it – no error."""
+        key = new_key(B)                                         # a device key of an earlier version
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
         code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
@@ -565,43 +522,10 @@ class Device(Base):
         self.assertTrue(bad["key_header"])          # the key did arrive in the header: the card keeps sending it there
         code, bad = self.from_ha("/api/remember?key=" + key, {"name": "x", "value": 1})
         self.assertEqual((code, bad["key_header"]), (200, False))       # old YAML: only then may the card fall back
-        code, v2 = self.confirm(B, device="tab90", label="Tablet")       # what the card does on key_gone
-        self.assertNotEqual(v2["key"], key)
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
-        code, s2 = self.from_ha("/api/status", headers={"X-Fooodie-Key": v2["key"]})
-        self.assertNotIn("key_gone", s2)
-        # the card still sends the expired key when it confirms: a new key replaces it, still one key per device
-        db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
-        code, v3 = self.confirm(B, device="tab90", label="Tablet", old=v2["key"])
-        self.assertNotEqual(v3["key"], v2["key"])
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
-
-    def test_failed_new_key_leaves_the_device_its_old_one(self):
-        """Insert or delete fails (disk error): the device keeps exactly its old key, no second key is left behind."""
-        key = self.confirm(B, device="tab92", label="Tablet")[1]["key"]
-        for when in ("INSERT", "DELETE"):
-            db.run("CREATE TEMP TRIGGER fail BEFORE %s ON api_keys BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END" % when)
-            try:
-                with mock.patch("traceback.print_exc"):
-                    self.assertEqual(self.confirm(B, device="tab92", label="Tablet")[1]["failed"], 503)   # try again
-            finally:
-                db.run("DROP TRIGGER fail")
-            code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
-            self.assertEqual((code, s.get("key_gone")), (200, None))
-            self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
-
-    def test_failed_clean_up_changes_nothing(self):
-        import sqlite3
-        key = self.confirm(B, device="tab97", label="Tablet")[1]["key"]
-        with mock.patch.object(self.server, "expire_device_keys", side_effect=sqlite3.OperationalError("disk I/O error")):
-            self.assertEqual(self.confirm(B, device="tab97", label="Tablet")[1]["failed"], 503)   # try again
-        code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
-        self.assertEqual((code, s.get("key_gone")), (200, None))                # the old key still works
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 1)
 
     def test_expired_device_key_is_no_api_key_either(self):
         """Sent as X-Api-Key or Bearer, an expired device key is refused and deleted – never renewed by that use."""
-        key = self.confirm(B, device="tab91", label="Tablet")[1]["key"]
+        key = new_key(B)                                         # a device key of an earlier version
         self.assertEqual(self.as_key(key, "/api/plan")[0], 200)                                     # valid: works as before
         long_ago = time.time() - (self.server.DEVICE_DAYS + 1) * 86400
         db.run("UPDATE api_keys SET last_used=?, created=? WHERE who=?", long_ago, long_ago, B)
@@ -662,45 +586,34 @@ class Device(Base):
         self.assertEqual((code, plain["servings"], "view_steps" in plain), (200, 3, False))   # saved: no error, plain recipe
         self.assertTrue(plain["view_incomplete"])                               # marked: the card reads it again later
 
-    def test_the_key_used_longest_ago_goes_first_at_twenty(self):
-        for _i in range(20):
-            self.ingress(B, "/api/device", {})
-        ids = [r["id"] for r in db.rows("SELECT id FROM api_keys WHERE who=? ORDER BY created, id", B)]
-        db.run("UPDATE api_keys SET last_used=? WHERE id=?", time.time(), ids[0])          # the oldest one, in daily use
-        self.ingress(B, "/api/device", {})                                                  # the 21st
-        left = {r["id"] for r in db.rows("SELECT id FROM api_keys WHERE who=?", B)}
-        self.assertEqual(len(left), 20)
-        self.assertIn(ids[0], left)                                                         # kept: used just now
-        self.assertNotIn(ids[1], left)                                                      # gone: used longest ago
-
     def test_key_in_the_header_not_in_address_or_payload(self):
-        code, v = self.confirm(B, device="hdr1")
-        key = v["key"]
-        self.assertFalse(v["key_header"])                    # old YAML: no header yet
-        # the card sends the key only in the header X-Fooodie-Key – it counts like the key in the payload
+        key = new_key(B)
+        # a key in the header X-Fooodie-Key counts like the key in the payload
         code, s = self.from_ha("/api/status", headers={"X-Fooodie-Key": key})
         self.assertEqual(code, 200)
         self.assertTrue(s["key_header"])
-        code, v2 = self.confirm(B, device="hdr1", headers={"X-Fooodie-Key": key})
-        self.assertEqual((v2["key"], v2["key_header"]), (key, True))
-        # an invalid key in the header: 200 with “failed” for the card, and the answer repeats no key or nonce
-        with mock.patch("ha_users.caller", return_value=None):
-            code, bad = self.from_ha("/api/device", {"nonce": "fn_" + "W" * 32}, headers={"X-Fooodie-Key": "fp_wrong"})
-        self.assertEqual((code, bad["failed"]), (200, 400))
+        code, v = self.from_ha("/api/device", {}, headers={"X-Fooodie-Key": key})
+        self.assertEqual((v["key"], v["key_header"]), (None, True))          # no key issued, none repeated
+        # an invalid key in the header: the answer repeats no key or nonce
+        code, bad = self.from_ha("/api/device", {"nonce": "fn_" + "W" * 32}, headers={"X-Fooodie-Key": "fp_wrong"})
+        self.assertEqual((code, bad["key"], bad["key_gone"]), (200, None, True))
         self.assertNotIn("fp_wrong", json.dumps(bad))
         self.assertNotIn("W" * 32, json.dumps(bad))
 
-    def test_errors_stay_real_for_others(self):
-        # not a card (no key, nonce or card header): real status codes, e.g. for automations and the home network
-        self.assertEqual(self.from_ha("/api/device", {})[0], 400)
-        self.assertEqual(self.call("/api/device", {"nonce": "fn_" + "Z" * 32})[0], 400)
+    def test_errors_stay_quiet_only_for_cards(self):
+        # an older card sends a nonce, a login token or an old key along: HA would log that payload, so 200 with “failed”
+        for sent in ({"nonce": "fn_" + "Z" * 32}, {"ha_token": "a.b.c"}, {"old": "fp_x"}, {"key": "fp_x"}):
+            with self.subTest(sent=sent):
+                code, v = self.from_ha("/api/remember", dict(sent, name="view", value="list"))
+                self.assertEqual((code, v["failed"]), (200, 400))
+        # not a card (nothing of that, no card header): real status codes, e.g. for automations and the home network
+        self.assertEqual(self.from_ha("/api/remember", {"name": "view", "value": "list"})[0], 400)
+        self.assertEqual(self.call("/api/remember", {"nonce": "fn_" + "Z" * 32, "name": "view"})[0], 400)
 
-    def test_no_access_and_old_keys_pruned(self):
+    def test_no_access(self):
         with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}):
             self.assertEqual(self.ingress(OUTSIDER, "/api/device", {})[0], 403)
-        for _i in range(22):
-            self.ingress(B, "/api/device", {})
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys WHERE who=?", B)["n"], 20)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)
 
 
 class Keys(Base):
@@ -1328,11 +1241,29 @@ class Triage092(Base):
     def test_f25_no_family_data_without_identity(self):
         self.assertEqual(self.lan("/api/plan")[0], 401)
         self.assertEqual(self.lan("/api/poll")[0], 401)
-        self.assertEqual(self.lan("/api/status")[0], 200)
+        code, s = self.lan("/api/status")
+        self.assertEqual((code, s["voters"], s["round"]["who"], s["days"]), (200, [], None, 7))     # no names, the rest stays
+        self.assertEqual(self.lan("/api")[1]["voters"], [])
+        self.assertEqual(self.from_ha("/api/status")[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/card.js")[0], 200)
         k = new_key(A)
+        self.assertEqual(self.lan("/api/status?key=" + k)[1]["voters"], NAMES.split(","))
         self.assertEqual(self.lan("/api/plan?key=" + k)[0], 200)                 # confirmed device
         self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": k})[0], 200)
+
+    def test_f14_the_ha_core_address_alone_proves_nothing(self):
+        """Other apps in the host network reach the app from HA Core's address: without a key they get what the home
+        network gets, and the host check; a card's device key or an API key in the rest_command reads as before."""
+        k, read = new_key(A), new_key("", "read")
+        with mock.patch.object(self.server, "HA_CORE", LOCAL):
+            self.assertEqual(self.lan("/api/plan")[0], 401)
+            self.assertEqual(self.lan("/api/import")[0], 401)
+            self.assertEqual(self.lan("/api/status")[1]["voters"], [])                       # F15
+            self.assertEqual(self.lan("/api/plan", headers={"X-Fooodie-Key": k})[0], 200)   # a confirmed card
+            self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": read})[0], 200)    # a read-only key
+            self.assertEqual(self.lan("/api/status", headers={"X-Api-Key": read})[1]["voters"], NAMES.split(","))
+            self.assertEqual(self.lan("/api/plan", headers={"X-Api-Key": read, "Host": "evil.example"})[0], 403)
+            self.assertEqual(self.lan("/card.js")[0], 200)
 
     def test_f22_blank_bearer_is_no_key(self):
         s, r = self.lan("/api/vote", {"suggestion_id": 1}, headers={"Authorization": "Bearer "})
@@ -1396,7 +1327,6 @@ class Triage092(Base):
     def test_new_keys_wait_while_the_pepper_is_not_safely_stored(self):
         with mock.patch.object(keys, "key_hash", side_effect=OSError("key pepper not safely on disk yet")):
             self.assertEqual(self.ingress(A, "/api/key", {"name": "Shortcut", "permission": "full"})[0], 503)
-            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab95"})[0], 503)    # try again later
         self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)                 # no broken key
 
     def test_a_key_the_database_cannot_store_gives_503(self):
@@ -1411,14 +1341,12 @@ class Triage092(Base):
         self.assertEqual(s, 503)
         self.assertNotIn("key", r)                                           # never a key that was not stored
 
-    def test_device_confirmation_with_unreadable_storage_gives_503(self):
-        import sqlite3
-        for error in (OSError(5, "I/O error"), sqlite3.OperationalError("database is locked")):
-            with self.subTest(error=error), mock.patch.object(keys, "lookup", side_effect=error):
-                self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96", "old": "fp_x"})[0], 503)
-        with mock.patch.object(keys, "fast_hash", side_effect=OSError(5, "I/O error")):
-            self.assertEqual(self.ingress(A, "/api/device", {"device": "tab96"})[0], 503)
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)       # nothing changed
+    def test_device_confirmation_needs_no_storage(self):
+        with mock.patch.object(keys, "lookup", side_effect=OSError(5, "I/O error")), \
+                mock.patch.object(keys, "fast_hash", side_effect=OSError(5, "I/O error")):
+            code, v = self.ingress(A, "/api/device", {"device": "tab96", "old": "fp_x"})
+        self.assertEqual((code, v["key"], v["who"]), (200, None, A))       # no key issued: nothing to read or write
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM api_keys")["n"], 0)
 
     def test_a_locked_database_during_the_key_check_gives_503(self):
         import sqlite3
