@@ -649,6 +649,7 @@ class Device(Base):
         with mock.patch.object(api, "_recipe_shown", side_effect=sqlite3.OperationalError("locked")):
             code, plain = self.as_device(B, "/api/recipe/%d/edit" % rid, {"servings": 3})
         self.assertEqual((code, plain["servings"], "view_steps" in plain), (200, 3, False))   # saved: no error, plain recipe
+        self.assertTrue(plain["view_incomplete"])                               # marked: the card reads it again later
 
     def test_the_key_used_longest_ago_goes_first_at_twenty(self):
         for _i in range(20):

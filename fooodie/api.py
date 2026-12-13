@@ -1439,7 +1439,8 @@ def route(c, method, p, q, d, own=None):
             try:
                 return _recipe_shown(saved)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save
-                return saved
+                # marked: without its notes and the rest of the view – the card must not keep it as the full recipe
+                return dict(saved, view_incomplete=True)
         if act == "image" and method == "POST":
             # set a picture afterwards: uploaded file (base64) or picture link. “image” becomes the version number,
             # so that browsers load the new picture instead of the old one from their cache.

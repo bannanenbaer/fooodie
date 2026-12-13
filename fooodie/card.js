@@ -3229,7 +3229,9 @@ class AppleFooodieCard extends HTMLElement {
         source: source.value.trim(), ingredients: ingredientsRead(), steps: lines(sch) };
       const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data));
       if (!fresh) return;
-      this._rcache[fresh.id] = fresh; this._rz = null; this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
+      // a view without its notes (they could not be read just now): shown, but read again when opened next time
+      if (fresh.view_incomplete) delete this._rcache[fresh.id]; else this._rcache[fresh.id] = fresh;
+      this._rz = null; this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
     }, "button blue"), this._button(T("Cancel"), () => done(r), "button"));
     target.append(z);
