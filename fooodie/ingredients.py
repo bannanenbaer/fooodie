@@ -1112,3 +1112,64 @@ def step_mapping(ingredients_list, steps, title=""):
             idx |= set(holders)
         res.append(sorted(idx))
     return res
+
+
+# what a recipe makes in one step and uses in a later one (“die Marinade beiseitestellen” … “in der Marinade wenden”):
+# nouns only – “dip”, “rub”, “glaze” or “crumble” are verbs in English steps too
+_MADE = ("marinade", "soße", "sosse", "sauce", "dressing", "teig", "füllung", "glasur", "creme", "mischung", "paste",
+         "streusel", "topping", "sirup", "panade", "guss", "vinaigrette", "dough", "batter", "filling", "mixture",
+         "syrup", "pâte", "farce", "glaçage", "mélange", "appareil", "marinata", "salsa", "impasto", "ripieno", "glassa",
+         "composto", "pastella", "marinada", "masa", "relleno", "glaseado", "mezcla", "aliño", "saus", "deeg", "vulling",
+         "glazuur", "mengsel", "beslag")
+
+
+def _made_in(word):
+    """The component a word of a step names and its own key: (“marinade”, “marinade”) for “Marinade”/“Marinaden”,
+    (“marinade”, “joghurtmarinade”) for a compound – “Tomatensauce” and “Käsesauce” are two sauces. None if none."""
+    for m in _MADE:
+        if word in (m, m + "s", m + "n", m + "en"):
+            return m, m
+        if word.endswith(m):
+            return m, word
+    return None
+
+
+_JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
+
+
+def step_components(ingredients_list, steps):
+    """For every shown step the components made in an earlier step that it uses again: [[{"name", "step"}]], step =
+    index of the first step naming it (where it is made), name = the word as written there (“Joghurtmarinade”).
+    A word that also stands in the ingredient list is bought, not made (“Sojasauce”, “Pesto aus dem Glas”); headings
+    of the list (“## Für die Marinade”) name a part of the recipe, not a purchase. A plain word (“die Sauce”) points to
+    the one component of its kind made so far – with two (“Tomatensauce”, “Käsesauce”) it is left out."""
+    # the names of the list only: “200 g Joghurt (für die Marinade)” or “… für die Sauce” buys no marinade or sauce
+    names = [re.split(r"\b(?:für|for|pour|per|para|voor)\b", re.sub(r"\([^)]*\)", " ", str(z)[:500]), maxsplit=1)[0]
+             for z in ingredients_list or [] if not is_heading(z)]
+    listed = {w.lower() for z in names for w in _JOINED_WORD.findall(z)}
+    bought = {f[1] for f in map(_made_in, listed) if f}             # “200 ml Soße” – the step's “Soßen” is that one
+    first: dict[str, tuple[int, str]] = {}
+    kinds: dict[str, list[str]] = {}
+    out: list[list[dict]] = []
+    for j, text in enumerate(steps or []):
+        here, seen = [], set()
+        for w in _JOINED_WORD.findall(str(text)[:5000]):
+            low = w.lower()
+            found = _made_in(low)
+            if not found or found[1] in bought:
+                continue
+            kind, key = found
+            if key == kind and kinds.get(kind):          # “die Sauce”: the one sauce so far, or none of two
+                if len(kinds[kind]) > 1:
+                    continue
+                key = kinds[kind][0]
+            if key in seen:
+                continue
+            seen.add(key)
+            if key not in first:
+                first[key] = (j, w[:1].upper() + w[1:])
+                kinds.setdefault(kind, []).append(key)
+            else:                                   # added in an earlier step: seen keeps this one apart
+                here.append({"name": first[key][1], "step": first[key][0]})
+        out.append(here)
+    return out

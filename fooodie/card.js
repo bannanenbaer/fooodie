@@ -349,6 +349,7 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"from step {0}": "aus Schritt {0}",
 "set by hand": "von Hand gesetzt",
 "so far: {0}": "bisher: {0}",
 "stays as planned": "bleibt wie geplant",
@@ -1087,10 +1088,11 @@ class AppleFooodieCard extends HTMLElement {
   _recipeSteps(r) {
     const vs = r.view_steps;
     if (Array.isArray(vs) && vs.length && Array.isArray(r.view_origin) && r.view_origin.length === vs.length) {
-      return { steps: vs, origin: r.view_origin, mapping: r.view_ingredients || vs.map(() => []) };
+      return { steps: vs, origin: r.view_origin, mapping: r.view_ingredients || vs.map(() => []),
+        components: Array.isArray(r.view_components) && r.view_components.length === vs.length ? r.view_components : vs.map(() => []) };
     }
     const steps = r.steps || [];
-    return { steps, origin: steps.map((_, i) => i), mapping: r.step_ingredients || steps.map(() => []) };
+    return { steps, origin: steps.map((_, i) => i), mapping: r.step_ingredients || steps.map(() => []), components: steps.map(() => []) };
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
@@ -2133,11 +2135,11 @@ class AppleFooodieCard extends HTMLElement {
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
     // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
-    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis)\\s*" + number + ")?", "i"));
+    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis|to)\\s*" + number + ")?", "i"));
     if (!m) return line;
     const value = (t) => {
       t = t.trim();
-      if (/^\d{1,3}\.\d{3}$/.test(t)) t = t.replace(".", "");      // “1.000 g” = a thousand
+      if (/^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");      // “1.000 g” = a thousand, “0.125 l” is not
       t = t.replace(",", ".");
       const mm = t.match(/^(\d+)\s*([½⅓⅔¼¾⅛])$/); if (mm) return Number(mm[1]) + BR[mm[2]];
       const gb = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/); if (gb) return Number(gb[1]) + Number(gb[2]) / Number(gb[3]);
@@ -2156,6 +2158,36 @@ class AppleFooodieCard extends HTMLElement {
     let fresh = m[1] + fmt(value(m[2]) * f);
     if (m[3]) fresh += "–" + fmt(value(m[3]) * f);
     return fresh + line.slice(m[0].length);
+  }
+  // amounts inside a step text (“200 g Mehl”, “2 EL Öl”, “3 Eier”) follow the servings: a number with a unit, or with a
+  // word of the ingredient list – times, temperatures and sizes (“20 Minuten”, “180 °C”, “3 cm”) stay as they are
+  _scaleText(text, f, ingredients = []) {
+    if (!f || Math.abs(f - 1) < 1e-9) return text;
+    const names = new Set();
+    // words of the list by their beginning (“Zwiebeln” – “Zwiebel”), short ones whole (“Ei”, “egg”); a size or time
+    // in the list (“1 cm Ingwer”) is no name
+    const key = (w) => (w.length > 3 ? w.replace(/(?:ern|er|en|s|n)$/, "") : w).slice(0, 5);   // Eier, Eiern – Ei; eggs – egg
+    const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
+      "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
+      "inch", "inches", "minutes", "hour", "hours", "seconds", "days"]);
+    const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
+    const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
+      "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
+    const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
+    for (const z of ingredients) for (const w of String(z).toLowerCase().match(/\p{L}{2,}/gu) || []) if (!skip(w)) names.add(key(w));
+    const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
+    const unit = "(?:kg|g|mg|ml|cl|dl|l|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|cups?|tbsp|tsp|oz|lbs?)";
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to)\\s*${num})?)(\\s*)(${unit}(?!\\p{L})|\\p{L}+)`, "gu");
+    const isUnit = new RegExp(`^${unit}$`, "u");
+    const isName = (w) => !skip(w) && names.has(key(w));
+    return String(text).replace(re, (all, before, amount, space, word, at, whole) => {
+      if (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”: a thousand or one? left as it is
+      if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
+      const low = word.toLowerCase();
+      // “3 large eggs”: a size word counts when the next word is in the list (“4 große Stücke” stays)
+      const next = SIZE.test(low) && (whole.slice(at + all.length).match(/^\s+(\p{L}+)/u) || [])[1];
+      return isUnit.test(word) || isName(low) || (next && isName(next.toLowerCase())) ? before + this._scale(amount + space + word, f) : all;
+    });
   }
   _portionsChoice(r, atChange) {
     this._servings = this._servings || this._remembered("servings", {});
@@ -2308,7 +2340,7 @@ class AppleFooodieCard extends HTMLElement {
     document.addEventListener("keydown", keyBtn);
     const shown = this._recipeSteps(r);
     const steps = shown.steps, n = steps.length, origin = shown.origin;
-    const mapping = shown.mapping;
+    const mapping = shown.mapping, components = shown.components;
     const firstPart = (j) => j === 0 || origin[j] !== origin[j - 1];       // the step picture only on the first part
     const go_to = (d) => { const j = i + d; if (j >= 0 && j <= n) { i = j; draw(); syncCooking("step", i); } };
     // kitchen timers keep running while you page through the steps: they sit in the bottom bar, one per step,
@@ -2376,6 +2408,7 @@ class AppleFooodieCard extends HTMLElement {
       // ingredients: for this step (or all, with the current step highlighted)
       const box = this._el("div", "c-ingr");
       const here = i < n ? mapping[i] || [] : [];
+      const made = i < n && !allIngredients ? (components[i] || []).filter((c) => c && c.step >= 0 && c.step < i) : [];
       if (allIngredients || i >= n) {
         box.append(this._el("div", "c-ingr-head", T("All ingredients")));
         const ul = this._el("ul");
@@ -2386,9 +2419,19 @@ class AppleFooodieCard extends HTMLElement {
         if (here.length) {
           const ul = this._el("ul"); for (const j of here) ul.append(this._el("li", null, this._scale(r.ingredients[j], factor))); box.append(ul);
         }
+        // made in an earlier step (“Marinade from step 2”): a tap goes back to that step
+        if (made.length) {
+          const ul = this._el("ul", "c-made-list");
+          for (const c of made) {
+            const li = this._el("li");
+            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step", i); }, "c-made"));
+            ul.append(li);
+          }
+          box.append(ul);
+        }
       }
       // a step without ingredients: no empty box – the text gets the whole width
-      const withBox = allIngredients || i >= n || here.length > 0;
+      const withBox = allIngredients || i >= n || here.length > 0 || made.length > 0;
       if (withBox) middle.append(box);
       middle.classList.toggle("no-ingr", !withBox);
       const sheet = this._el("div", "c-sheet");
@@ -2397,7 +2440,7 @@ class AppleFooodieCard extends HTMLElement {
         // only real step pictures – the recipe photo (finished dish) does not belong to a step, it comes at the end
         const sb = firstPart(i) && this._remembered("cook_images", true) && this._stepImage(r, origin[i], false);
         if (sb) sheet.append(sb);
-        sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), steps[i]));
+        sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), this._scaleText(steps[i], factor, r.ingredients || [])));
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
         const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
@@ -4942,6 +4985,9 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 li.i-group { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:.85; }
 li.i-group:first-child { margin-top:0; }
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
+.c-made-list { margin-top:8px; }
+.c-made { all:unset; cursor:pointer; color: var(--ef-accent); text-decoration: underline dotted; text-underline-offset:3px; }
+.c-made:focus-visible { outline:2px solid var(--ef-accent); outline-offset:2px; border-radius:4px; }
 .c-sheet .notes { margin-top:6px; }
 .bm-link { cursor:grab; }
 .bm-code { font-family: ui-monospace, Consolas, monospace; font-size:11px; }

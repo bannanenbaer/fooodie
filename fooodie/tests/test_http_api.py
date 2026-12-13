@@ -566,6 +566,7 @@ class Device(Base):
         code, r2 = self.as_device(B, "/api/recipe/%d" % rid2)
         self.assertEqual((r2["view_steps"], r2["view_origin"]), (["Linsen waschen.", "Kochen."], [0, 1]))
         self.assertEqual(r2["view_ingredients"], r2["step_ingredients"])
+        self.assertEqual(r2["view_components"], [[], []])
 
     def test_trivia_is_shown_below_the_steps_and_the_dish_name_maps_nothing(self):
         rid = self.recipe("Chicken Tikka Masala mit Basmati-Reis", ("300 g Basmatireis", "1 TL Garam Masala Gewürz"),

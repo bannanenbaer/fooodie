@@ -203,3 +203,40 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertIn('<p class="info">Info: Chicken Tikka Masala', recipe_print.html(sheet))
         self.assertEqual(len(recipe_print.pages(sheet, 30)), 1)                  # drawn sheet: the info below the steps
         self.assertNotIn('class="info"', recipe_print.html(recipe_print.sheet(dict(r, steps=["Kochen."]))))
+
+
+class MadeInAnEarlierStep(unittest.TestCase):
+    def test_a_marinade_made_earlier_is_named_where_it_is_used_again(self):
+        z = ["500 g Hähnchen", "150 g Joghurt", "2 EL Sojasauce", "1 TL Paprika"]
+        s = ["Joghurt, Sojasauce und Paprika zur Joghurtmarinade verrühren und beiseitestellen.", "Hähnchen schneiden.",
+             "Hähnchen in der Marinade wenden, mit Sojasauce würzen. Die Marinade 30 Minuten ziehen lassen.",
+             "Die restlichen Marinaden aufkochen."]
+        self.assertEqual(Z.step_components(z, s), [[], [], [{"name": "Joghurtmarinade", "step": 0}],
+                                                   [{"name": "Joghurtmarinade", "step": 0}]])
+
+    def test_bought_ones_and_verbs_are_not_made(self):
+        z = ["1 Glas Pesto", "200 g Nudeln"]
+        s = ["Nudeln kochen, Pesto unterrühren.", "Mit Pesto servieren, dip and rub."]
+        self.assertEqual(Z.step_components(z, s), [[], []])
+        self.assertEqual(Z.step_components(None, None), [])
+        self.assertEqual(Z.step_components(["200 ml Soße"], ["Die Soßen erwärmen.", "Die Soßen servieren."]), [[], []])
+        self.assertEqual(Z.step_components(["200 g Joghurt (für die Marinade)", "1 EL Öl für die Sauce"],
+                                           ["Marinade anrühren.", "In der Marinade wenden."]), [[], [{"name": "Marinade", "step": 0}]])
+        self.assertEqual(Z.step_components([], ["Make the dough.", "Roll the dough, then the doughs."]),
+                         [[], [{"name": "Dough", "step": 0}]])
+
+    def test_two_sauces_stay_apart_and_a_plain_word_needs_one_kind(self):
+        s = ["Tomatensauce kochen.", "Käsesauce anrühren.", "Käsesauce über die Nudeln, dann die Sauce.", "Tomatensauce dazu."]
+        self.assertEqual(Z.step_components([], s), [[], [], [{"name": "Käsesauce", "step": 1}],
+                                                    [{"name": "Tomatensauce", "step": 0}]])
+        s = ["Käsesauce anrühren.", "Die Sauce und die Käsesauce verteilen."]                # one kind: the plain word is it
+        self.assertEqual(Z.step_components([], s), [[], [{"name": "Käsesauce", "step": 0}]])
+        s = ["Die Sauce anrühren.", "Käsesauce dazu.", "Mit Sauce servieren."]          # two sauces by then: which one?
+        self.assertEqual(Z.step_components([], s), [[], [], []])
+        self.assertEqual(Z.step_components([], ["Sauce anrühren.", "Sauce dazu."]), [[], [{"name": "Sauce", "step": 0}]])
+        s = ["Tomaten-Sauce kochen.", "Käse-Sauce anrühren.", "Käse-Sauce dazu."]
+        self.assertEqual(Z.step_components([], s), [[], [], [{"name": "Käse-Sauce", "step": 1}]])
+
+    def test_a_heading_of_the_list_is_no_purchase(self):
+        self.assertEqual(Z.step_components(["## Für die Marinade", "2 EL Öl"], ["Marinade anrühren.", "In der Marinade wenden."]),
+                         [[], [{"name": "Marinade", "step": 0}]])

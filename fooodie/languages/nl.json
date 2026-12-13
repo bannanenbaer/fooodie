@@ -1054,6 +1054,7 @@
 "preselected": "voorgeselecteerd",
 "read only": "alleen lezen",
 "never": "nooit",
+"from step {0}": "uit stap {0}",
 "recipe": "recept",
 "run out": "op",
 "running": "bezig",

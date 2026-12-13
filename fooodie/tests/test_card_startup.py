@@ -615,3 +615,39 @@ class IngressGateway(unittest.TestCase):
         self.assertEqual(r[2], {"answer": "e502", "seen": ["POST"], "pauses": 0, "renewals": 0})          # a write: never again
         self.assertEqual(r[3], {"answer": "e500", "seen": ["GET"], "pauses": 0, "renewals": 0})           # Fooodie's own error
         self.assertEqual(r[4], {"answer": {"fine": True}, "seen": ["POST", "POST"], "pauses": 0, "renewals": 1})  # 401 as before
+
+
+SCALE_TEXT = r"""
+const c = card({});
+console.log(JSON.stringify(%s.map(([text, f, ing]) => c._scaleText(text, f, ing))));
+"""
+ING = ["500 g Mehl", "3 Eier", "2 EL Öl"]
+SCALED = [   # step text, factor, ingredient list -> as shown
+    ("200 g Mehl und 2 EL Öl verrühren, 20 Minuten bei 180 °C backen.", 2, ING,
+     "400 g Mehl und 4 EL Öl verrühren, 20 Minuten bei 180 °C backen."),
+    ("3 Eier, 3 cm Stücke, Stufe 2, 1,5 l Wasser, 2-3 Zehen", 2, ING, "6 Eier, 3 cm Stücke, Stufe 2, 3 l Wasser, 4–6 Zehen"),
+    ("200 g Mehl", 1, ING, "200 g Mehl"),
+    ("200 g Mehl", 0.5, [], "100 g Mehl"),
+    ("1 Ei, 3 cm Ingwer, 2 eggs", 2, ["1 Ei", "1 cm Ingwer", "2 eggs"], "2 Ei, 3 cm Ingwer, 4 eggs"),
+    ("Beat 1 egg, 1 Ei, mit 2 Eiern", 2, ["2 eggs", "3 Eier"], "Beat 2 egg, 2 Ei, mit 4 Eiern"),
+    ("20 Minuten köcheln", 2, ["200 g Reis (Kochzeit 10 Minuten)"], "20 Minuten köcheln"),
+    ("Cocer 20 minutos", 2, ["200 g arroz (cocción 10 minutos)"], "Cocer 20 minutos"),
+    ("In 4 große Stücke, 3 Kartoffeln", 2, ["2 große Kartoffeln"], "In 4 große Stücke, 6 Kartoffeln"),
+    ("Gas mark 4 and 2 Minuten anbraten, 1 egg", 2, ["salt and pepper", "2 Minutensteaks", "1 egg"],
+     "Gas mark 4 and 2 Minuten anbraten, 2 egg"),
+    ("1 to 2 cups flour; 500 g 2:1 Gelierzucker; 1⁄2 cup", 2, ["500 g Gelierzucker 2:1"],
+     "2–4 cups flour; 1000 g 2:1 Gelierzucker; 1⁄2 cup"),
+    ("Add 1 tablespoon oil, 2 teaspoons salt", 2, [], "Add 2 tablespoon oil, 4 teaspoons salt"),
+    ("0.125 l Milch, 1.000 g Mehl", 2, [], "¼ l Milch, 2000 g Mehl"),
+    ("Add 1,000 g flour, 1,5 l water", 2, [], "Add 1,000 g flour, 3 l water"),
+    ("0,125 l Milch, beat 3 large eggs", 2, ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
+    ("Mehl Type 405 Mehl, type 00 flour, 200 grams flour", 2, ["500 g Mehl", "500 g flour"],
+     "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),           # 1,000: a thousand or one? left as is
+]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingText(unittest.TestCase):
+    def test_amounts_in_a_step_follow_the_servings_times_and_sizes_do_not(self):
+        got = run(SCALE_TEXT % json.dumps([[t, f, z] for t, f, z, _ in SCALED], ensure_ascii=False))
+        self.assertEqual(got, [want for *_, want in SCALED])
