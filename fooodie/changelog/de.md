@@ -2,7 +2,7 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
-## 0.9.2.11 – kleine Korrekturen an der Karte
+## 0.9.2.11 – Kleine Korrekturen an der Karte
 - Dashboard-Karte: Erreicht Home Assistants Ingress die App kurz nicht (502/503/504, z. B. während sie neu startet), wartet die Karte 2 s und fragt eine Abfrage noch einmal, statt einen Fehler zu zeigen; Änderungen werden nie wiederholt.
 - API-Schlüssel: Der Hilfetext nennt die interne Adresse `http://<hostname>:8098/api/…` für Aufrufe aus Home Assistant, da der direkte Port standardmäßig aus ist; „zuletzt benutzt“ zeigt ein übersetztes „nie“.
 

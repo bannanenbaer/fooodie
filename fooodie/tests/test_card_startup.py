@@ -615,3 +615,20 @@ class IngressGateway(unittest.TestCase):
         self.assertEqual(r[2], {"answer": "e502", "seen": ["POST"], "pauses": 0, "renewals": 0})          # a write: never again
         self.assertEqual(r[3], {"answer": "e500", "seen": ["GET"], "pauses": 0, "renewals": 0})           # Fooodie's own error
         self.assertEqual(r[4], {"answer": {"fine": True}, "seen": ["POST", "POST"], "pauses": 0, "renewals": 1})  # 401 as before
+
+
+NEWS = r"""
+const made = [];
+globalThis.document = { createElement: (t) => ({ tag: t, children: [], append(...x) { this.children.push(...x); }, set className(v) {} }),
+  createTextNode: (t) => t };
+const c = card({ _api: async () => ({ version: "0.9.2.11", title: "kleine Korrekturen", items: [] }), _mem: () => {},
+  _window: () => ({ append: (...x) => made.push(...x) }), _el: (t, k, text) => ({ t, k, text, append() {} }), _button: () => ({}) });
+await c._f_news();
+console.log(JSON.stringify(made.filter((x) => x.t === "h4").map((x) => x.text)));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class News(unittest.TestCase):
+    def test_the_heading_of_the_news_starts_with_a_capital_letter(self):
+        self.assertEqual(run(NEWS), ["Kleine Korrekturen"])
