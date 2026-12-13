@@ -151,7 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Die auskommentierten `headers`-Zeilen (das `#` entfernen) braucht es nur für Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false`): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
+Die auskommentierten `headers`-Zeilen (das `#` entfernen) braucht es nur für Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false` oder eine geladene Karte, die ihre Ingress-Sitzung nicht erneuern kann): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
 **„Nur lesen“** an und trage ihn in `secrets.yaml` als `fooodie_read_key` ein; danach die REST-Befehle neu laden (Entwicklerwerkzeuge → YAML → REST-Befehle) oder Home Assistant neu starten. Solche Karten zeigen dann Plan und Rezepte;
 Abstimmen und Planen gehen über die Seitenleiste oder eine Karte mit Ingress. Eine Karte mit der Option `direct` spricht
 selbst mit dem direkten Port der App und bekommt dort nur, was das Heimnetz bekommt. Sie zeigt keinen Plan mehr: `direct` (oder das ältere `direkt`) entfernen – dann nutzt die Karte Ingress, oder mit `ingress: false` die REST-Befehle mit dem Schlüssel oben. Die `X-Fooodie-Key`-Zeilen älterer

@@ -151,7 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Le righe `headers` commentate (togli il `#`) servono solo per le schede che non possono usare l'Ingress (opzione della scheda `ingress: false`): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
+Le righe `headers` commentate (togli il `#`) servono solo per le schede che non possono usare l'Ingress (opzione della scheda `ingress: false`, o una scheda già caricata che non può rinnovare la sua sessione Ingress): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
 lettura»** e mettila in `secrets.yaml` come `fooodie_read_key`, poi ricarica i comandi REST (Strumenti per sviluppatori → YAML) o riavvia Home Assistant. Queste schede mostrano allora il piano e le ricette;
 votare e pianificare passano dalla barra laterale o da una scheda che usa l'Ingress. Una scheda con l'opzione `direct`
 parla da sola con la porta diretta dell'app e lì riceve solo ciò che riceve la rete di casa. Non mostra più il piano: togli `direct` (o il vecchio `direkt`) – la scheda usa allora l'Ingress, o con `ingress: false` i comandi REST con la chiave sopra. Le righe `X-Fooodie-Key`

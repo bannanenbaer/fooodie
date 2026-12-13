@@ -151,7 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas que no pueden usar Ingress (opción de tarjeta `ingress: false`): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
+Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas que no pueden usar Ingress (opción de tarjeta `ingress: false`, o una tarjeta ya cargada que no puede renovar su sesión Ingress): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
 ponla en `secrets.yaml` como `fooodie_read_key`; después recarga los comandos REST (Herramientas para desarrolladores → YAML) o reinicia Home Assistant. Esas tarjetas muestran entonces el plan y las recetas; votar y
 planificar se hacen desde la barra lateral o desde una tarjeta que use Ingress. Una tarjeta con la opción `direct` habla
 ella misma con el puerto directo de la app y allí solo recibe lo que recibe la red doméstica. Ya no muestra el plan: quita `direct` (o el antiguo `direkt`) – la tarjeta usa entonces Ingress, o con `ingress: false` los comandos REST con la clave de arriba. Las líneas `X-Fooodie-Key`

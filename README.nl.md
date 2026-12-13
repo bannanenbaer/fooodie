@@ -153,7 +153,7 @@ rest_command:
     timeout: 60
 ```
 
-De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voor kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
+De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voor kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`, of een geladen kaart die haar Ingress-sessie niet kan vernieuwen): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
 **„Alleen lezen”** en zet hem in `secrets.yaml` als `fooodie_read_key` en laad daarna de REST-commando's opnieuw (Ontwikkelhulpmiddelen → YAML) of herstart Home Assistant. Zulke kaarten tonen dan het plan en de recepten;
 stemmen en plannen gaan via de zijbalk of een kaart die Ingress gebruikt. Een kaart met de optie `direct` praat zelf met
 de directe poort van de app en krijgt daar alleen wat het thuisnetwerk krijgt. Hij toont geen plan meer: haal `direct` (of het oudere `direkt`) weg – de kaart gebruikt dan Ingress, of met `ingress: false` de REST-commando's met de sleutel hierboven. De regels `X-Fooodie-Key` van oudere
