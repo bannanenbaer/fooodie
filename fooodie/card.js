@@ -2199,7 +2199,10 @@ class AppleFooodieCard extends HTMLElement {
       if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;   // “50 g each”, “50 g pro Stück”
       // the size of a pot or pan: “in a 2 l saucepan”, “2-l-Topf”, “1,5 l große Schüssel” – one or two words on
       const vessel = (whole.slice(at + all.length).match(/^[\s-]*(\p{L}+)(?:\s+(\p{L}+))?/u) || []).slice(1).filter(Boolean);
-      if (vessel.some((w) => /(?:topf|töpfe|pfanne|form|schüssel|bräter|kasserolle|blech|saucepan|pot|pan|dish|bowl|tin|casserole|skillet|jar|glas)$/i.test(w))) return all;
+      if (vessel.some((w) => /(?:topf|töpfe|pfanne|form|schüssel|bräter|kasserolle|blech|glas)$/i.test(w)        // German: also compounds
+        || /^(?:saucepan|pot|pan|dish|bowl|tin|casserole|skillet|jar|tray)$/i.test(w))) return all;               // “Marzipan” is no pan
+      // what one package holds: “2 cans of 400 g”, “2 Dosen à 400 g”, “1 Packung (500 g)” – the count already changes
+      if (/(?:^|[^\p{L}])(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)\s*(?:of|à|a|zu|\()?\s*$/iu.test(lead)) return all;
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;
       // “3 large eggs”: a size word counts when the next word is in the list (“4 große Stücke” stays)

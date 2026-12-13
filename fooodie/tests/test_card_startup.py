@@ -652,6 +652,8 @@ SCALED = [   # step text, factor, ingredient list -> as shown
     ("Add 100g/3.5oz flour, 1/2 cup", 2, [], "Add 200g/7oz flour, 1 cup"),
     ("Shape 50g/2oz balls, add 1 L water", 2, ["1 L water"], "Shape 50g/2oz balls, add 2 L water"),
     ("Heat 200 g flour in a 2 l saucepan, 2 l water, 1,5 l große Schüssel", 2, [], "Heat 400 g flour in a 2 l saucepan, 4 l water, 1,5 l große Schüssel"),
+    ("200 g Marzipan, add 2 cans of 400 g tomatoes, 1 Dose à 400 g", 2, ["2 cans tomatoes", "200 g Marzipan"],
+     "400 g Marzipan, add 4 cans of 400 g tomatoes, 2 Dose à 400 g"),
     ("Balls of 50 g each. 40 g pro Stück. Add 2 cups each of flour", 2, [], "Balls of 50 g each. 40 g pro Stück. Add 4 cups each of flour"),
     ("Toast 2 slices of bread, cut into 2 slices", 2, ["2 slices of bread"], "Toast 4 slices of bread, cut into 2 slices"),
     ("Aus Schritt 1 Hähnchen, 200 g Hähnchenbrust", 2, ["500 g Hähnchenbrust"], "Aus Schritt 1 Hähnchen, 400 g Hähnchenbrust"),
