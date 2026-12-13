@@ -1662,7 +1662,7 @@ def route(c, method, p, q, d, own=None):
     # Switched off (setting “pantry”, the default): its routes do not exist – before anything is looked up (Open Food
     # Facts) or parsed, as in the voice assistant (pantry_question). GET /stock stays: the card asks it once before it
     # knows the setting.
-    if runtime.get("FOOODIE_PANTRY") != "true" and (p.startswith(("/product/", "/recipes_with/"))
+    if runtime.get("FOOODIE_PANTRY") != "true" and (p.startswith(("/product/", "/recipes_with/")) or p == "/products/unknown"
                                                      or (method == "POST" and p in ("/stock", "/stock/out", "/min", "/cooked", "/shopping/barcode"))):
         return None
     # ---- barcode scanner on the wall tablet

@@ -1269,7 +1269,8 @@ class Scanner(Base):
                 mock.patch("pantry.recipes_for") as rf, mock.patch("pantry.check_in") as check_in:     # off (the default)
             self.assertEqual(self.call("/api/product/40063813")[0], 404)
             self.assertEqual(self.call("/api/recipes_with/milch")[0], 404)
-            for path in ("/api/stock", "/api/stock/out", "/api/min", "/api/cooked", "/api/shopping/barcode"):
+            self.assertEqual(self.call("/api/products/unknown")[0], 404)                # naming packages: pantry too
+            for path in ("/api/stock", "/api/stock/out", "/api/min", "/api/cooked", "/api/shopping/barcode", "/api/products/unknown"):
                 with mock.patch("scanner.detect") as detect:
                     self.assertEqual(self.as_device(A, path, {"ean": "1", "code": "4006381333931"})[0], 404)
                 detect.assert_not_called()                             # no Open Food Facts look-up either

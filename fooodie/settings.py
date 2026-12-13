@@ -285,16 +285,27 @@ def apply(new):
         raise ValueError(_('At least one admin must remain.'))
     with _apply_lock:
         if "voters" in checked or "read_only" in checked:
-            both = in_both(checked.get("voters", value("voters")), checked.get("read_only", value("read_only")))
+            pair = {k: checked[k] if k in checked else _in_force(k) for k in ("voters", "read_only")}
+            both = in_both(pair["voters"], pair["read_only"])
             if both:
                 raise ValueError(_('%s cannot both plan and only view – remove them from “May plan and vote” or from “May only view”.')
                                  % ", ".join(both))
+            # both lists are stored together, as checked: a save that failed earlier (the file not writable) left the
+            # other list in memory only – merged into the old file it could store a name in both
+            checked = {**checked, **pair}
         import options
         saved = options.save(checked)
         current.update(checked)
         for k, v in checked.items():
             _set_env(k, v)
     return {"ok": True, "saved": saved, "values": form()["values"]}
+
+
+def _in_force(key):
+    """A people list as the app uses it right now: its environment variable (set from the stored settings or, without
+    a stored value, from the app's configuration) – not the empty default of a setting never stored."""
+    env = next(x[6] for x in LIST if x[0] == key)
+    return [w.strip() for w in str(runtime.get(env, "") or "").split(",") if w.strip()]
 
 
 def _supervisor_save(checked):

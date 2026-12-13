@@ -124,6 +124,7 @@ class VotersAndReadOnly(unittest.TestCase):
         self.addCleanup(env.stop)
         self.addCleanup(settings.current.clear)
         settings.current.update(voters=["Alex", "Kim"], read_only=[], admins=["Alex"])
+        os.environ.update(FOOODIE_VOTERS="Alex,Kim", FOOODIE_READ_ONLY="")    # what the app uses: set from them
 
     def test_both_lists_refused(self):
         self.assertEqual(settings.in_both(["Alex", " Kim ", ""], ["Kim", "Guest"]), ["Kim"])
@@ -133,6 +134,16 @@ class VotersAndReadOnly(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Kim"):
             settings.apply({"voters": ["Alex", "Kim"], "read_only": ["Kim"]})
         self.assertFalse(settings.apply({"read_only": ["Guest"]})["saved"])     # apart: fine
+        with mock.patch("options.save", return_value=True) as stored:
+            settings.apply({"read_only": ["Guest"]})
+        self.assertEqual(stored.call_args[0][0], {"read_only": ["Guest"], "voters": ["Alex", "Kim"]})   # stored together
+        settings.current.pop("voters")                    # configured outside the stored settings (the app's options)
+        os.environ["FOOODIE_VOTERS"] = "Alex,Kim"
+        with mock.patch("options.save", return_value=True) as stored:
+            settings.apply({"read_only": ["Guest"]})
+        self.assertEqual(stored.call_args[0][0]["voters"], ["Alex", "Kim"])   # the voters in force, never an empty list
+        with self.assertRaisesRegex(ValueError, "Kim"):
+            settings.apply({"read_only": ["Kim"]})                           # and checked against them
         # two saves at once: the second checks against what the first stored, not against the lists before it
         settings.apply({"voters": ["Alex"], "read_only": ["Guest"]})
         entered, release, errors = threading.Event(), threading.Event(), []
