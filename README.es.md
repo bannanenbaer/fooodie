@@ -122,8 +122,14 @@ Sin IA funciona todo excepto: leer recetas de texto/fotos, la propuesta del plan
 o una receta, las frases de voz para los idiomas traducidos por IA y entender líneas de la lista de la compra en otros idiomas.
 
 ### Tarjeta del panel y asistente de voz
+**Cargar la tarjeta (solo la app, una vez):** la integración trae la tarjeta ella misma; con la app, guarda
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) como `/config/www/fooodie-loader.js` (si `/config/www` aún no existe, créala y reinicia Home Assistant una vez) y añade `/local/fooodie-loader.js` en **Ajustes →
+Paneles → ⋮ → Recursos** como *módulo JavaScript*. El cargador abre una sesión Ingress para el usuario conectado y carga
+la tarjeta desde la app instalada: siempre coincide con la versión de la app y nunca necesita actualizarse. Requiere que la entrada de Fooodie en la barra lateral sea visible para el usuario (no «Solo
+administradores»).
+
 La tarjeta del panel (`type: custom:fooodie-card`) habla con Fooodie a través del Ingress de Home Assistant de la app,
-como el usuario de Home Assistant con sesión iniciada – sin clave de dispositivo, sin nada que configurar (la tarjeta
+como el usuario de Home Assistant con sesión iniciada – sin clave de dispositivo, sin nada más que configurar (la tarjeta
 encuentra sola el panel de la app Fooodie; para usuarios que no son administradores no debe estar oculto con «Solo
 administradores»). El asistente de voz, y las tarjetas donde Ingress no está disponible, usan dos comandos REST.
 Añádelos a `configuration.yaml` (o a un paquete) y reinicia Home Assistant una vez. El nombre del host aparece en
@@ -145,8 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas que no pueden usar Ingress (opción de tarjeta `ingress: false`, o el
-panel de Fooodie oculto para el usuario): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
+Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas que no pueden usar Ingress (opción de tarjeta `ingress: false`, o una tarjeta ya cargada que no puede renovar su sesión Ingress): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
 ponla en `secrets.yaml` como `fooodie_read_key`; después recarga los comandos REST (Herramientas para desarrolladores → YAML) o reinicia Home Assistant. Esas tarjetas muestran entonces el plan y las recetas; votar y
 planificar se hacen desde la barra lateral o desde una tarjeta que use Ingress. Una tarjeta con la opción `direct` habla
 ella misma con el puerto directo de la app y allí solo recibe lo que recibe la red doméstica. Ya no muestra el plan: quita `direct` (o el antiguo `direkt`) – la tarjeta usa entonces Ingress, o con `ingress: false` los comandos REST con la clave de arriba. Las líneas `X-Fooodie-Key`

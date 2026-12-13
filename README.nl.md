@@ -124,8 +124,14 @@ een recept vertalen, spraakzinnen voor door AI vertaalde talen en het begrijpen 
 talen.
 
 ### Dashboardkaart en spraakassistent
+**De kaart laden (alleen app, eenmalig):** de integratie brengt de kaart zelf mee; sla bij de app
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) op als `/config/www/fooodie-loader.js` (bestaat `/config/www` nog niet, maak de map aan en herstart Home Assistant één keer) en voeg `/local/fooodie-loader.js` toe onder
+**Instellingen → Dashboards → ⋮ → Bronnen** als *JavaScript-module*. De lader opent een Ingress-sessie voor de
+aangemelde gebruiker en laadt de kaart uit de geïnstalleerde app – die past altijd bij de app-versie en hoeft nooit te
+worden bijgewerkt. Voorwaarde: het Fooodie-item in de zijbalk is zichtbaar voor de gebruiker (niet „Alleen beheerders”).
+
 De dashboardkaart (`type: custom:fooodie-card`) praat met Fooodie via de Ingress van Home Assistant van de app, als de
-aangemelde Home Assistant-gebruiker – zonder apparaatsleutel, niets in te stellen (de kaart vindt het paneel van de
+aangemelde Home Assistant-gebruiker – zonder apparaatsleutel, verder niets in te stellen (de kaart vindt het paneel van de
 Fooodie-app zelf; voor gebruikers die geen beheerder zijn, mag het niet verborgen zijn met „Alleen beheerders”). De
 spraakassistent, en kaarten waar Ingress niet beschikbaar is, gebruiken twee REST-commando's. Voeg ze
 toe aan `configuration.yaml` (of een pakket) en herstart Home Assistant één keer. De hostnaam staat onder
@@ -147,8 +153,7 @@ rest_command:
     timeout: 60
 ```
 
-De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voor kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`, of
-het Fooodie-paneel verborgen voor de gebruiker): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
+De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voor kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`, of een geladen kaart die haar Ingress-sessie niet kan vernieuwen): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
 **„Alleen lezen”** en zet hem in `secrets.yaml` als `fooodie_read_key` en laad daarna de REST-commando's opnieuw (Ontwikkelhulpmiddelen → YAML) of herstart Home Assistant. Zulke kaarten tonen dan het plan en de recepten;
 stemmen en plannen gaan via de zijbalk of een kaart die Ingress gebruikt. Een kaart met de optie `direct` praat zelf met
 de directe poort van de app en krijgt daar alleen wat het thuisnetwerk krijgt. Hij toont geen plan meer: haal `direct` (of het oudere `direkt`) weg – de kaart gebruikt dan Ingress, of met `ingress: false` de REST-commando's met de sleutel hierboven. De regels `X-Fooodie-Key` van oudere

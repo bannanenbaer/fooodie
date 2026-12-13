@@ -123,8 +123,13 @@ l'app o una ricetta, le frasi vocali per le lingue tradotte dall'IA e la compren
 altre lingue.
 
 ### Scheda della dashboard e assistente vocale
+**Caricare la scheda (solo app, una volta):** l'integrazione porta la scheda da sé; con l'app, salva
+[`fooodie-loader.js`](https://raw.githubusercontent.com/bannanenbaer/fooodie/main/fooodie/fooodie-loader.js) come `/config/www/fooodie-loader.js` (se `/config/www` non esiste ancora, creala e riavvia Home Assistant una volta) e aggiungi `/local/fooodie-loader.js` in **Impostazioni →
+Plance → ⋮ → Risorse** come *modulo JavaScript*. Il caricatore apre una sessione Ingress per l'utente connesso e carica la
+scheda dall'app installata: corrisponde sempre alla versione dell'app e non ha mai bisogno di aggiornamenti. Richiede che la voce di Fooodie nella barra laterale sia visibile per l'utente (non «Solo amministratori»).
+
 La scheda della dashboard (`type: custom:fooodie-card`) parla con Fooodie tramite l'Ingress di Home Assistant dell'app,
-come l'utente di Home Assistant connesso – senza chiave del dispositivo, niente da configurare (la scheda trova da sola
+come l'utente di Home Assistant connesso – senza chiave del dispositivo, nient'altro da configurare (la scheda trova da sola
 il pannello dell'app Fooodie; per gli utenti che non sono amministratori non deve essere nascosto con «Solo
 amministratori»). L'assistente vocale, e le schede dove l'Ingress non è disponibile, usano due comandi REST.
 Aggiungili a `configuration.yaml` (o a un pacchetto) e riavvia Home Assistant una volta. Il nome host è indicato in
@@ -146,8 +151,7 @@ rest_command:
     timeout: 60
 ```
 
-Le righe `headers` commentate (togli il `#`) servono solo per le schede che non possono usare l'Ingress (opzione della scheda `ingress: false`, o
-pannello di Fooodie nascosto per l'utente): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
+Le righe `headers` commentate (togli il `#`) servono solo per le schede che non possono usare l'Ingress (opzione della scheda `ingress: false`, o una scheda già caricata che non può rinnovare la sua sessione Ingress): crea in ⚙ Impostazioni → Chiavi API una chiave con il permesso **«Sola
 lettura»** e mettila in `secrets.yaml` come `fooodie_read_key`, poi ricarica i comandi REST (Strumenti per sviluppatori → YAML) o riavvia Home Assistant. Queste schede mostrano allora il piano e le ricette;
 votare e pianificare passano dalla barra laterale o da una scheda che usa l'Ingress. Una scheda con l'opzione `direct`
 parla da sola con la porta diretta dell'app e lì riceve solo ciò che riceve la rete di casa. Non mostra più il piano: togli `direct` (o il vecchio `direkt`) – la scheda usa allora l'Ingress, o con `ingress: false` i comandi REST con la chiave sopra. Le righe `X-Fooodie-Key`
