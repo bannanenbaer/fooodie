@@ -152,7 +152,7 @@ Les lignes `headers` en commentaire (enlève le `#`) ne servent qu'aux cartes qu
 ou panneau Fooodie masqué pour l'utilisateur) : crée sous ⚙ Réglages → Clés API une clé avec le droit **« Lecture seule
 »** et mets-la dans `secrets.yaml` sous `fooodie_read_key`, puis recharge les commandes REST (Outils de développement → YAML) ou redémarre Home Assistant. Ces cartes affichent alors le plan et les recettes ; voter
 et planifier passent par la barre latérale ou par une carte qui utilise l'Ingress. Une carte avec l'option `direct`
-parle elle-même au port direct de l'app et n'y reçoit que ce que reçoit le réseau domestique. Elle n'affiche plus le plan : retire `direct` – la carte utilise alors l'Ingress, ou avec `ingress: false` les commandes REST avec la clé ci-dessus. Les lignes `X-Fooodie-Key`
+parle elle-même au port direct de l'app et n'y reçoit que ce que reçoit le réseau domestique. Elle n'affiche plus le plan : retire `direct` (ou l'ancien `direkt`) – la carte utilise alors l'Ingress, ou avec `ingress: false` les commandes REST avec la clé ci-dessus. Les lignes `X-Fooodie-Key`
 des anciennes configurations transportaient des clés d'appareil et peuvent être retirées.
 
 Jusqu'à la version 0.7.0, ces variables s'appelaient `pfad` et `daten`. La carte et l'assistant vocal envoient les deux

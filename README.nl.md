@@ -151,7 +151,7 @@ De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voo
 het Fooodie-paneel verborgen voor de gebruiker): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
 **„Alleen lezen”** en zet hem in `secrets.yaml` als `fooodie_read_key` en laad daarna de REST-commando's opnieuw (Ontwikkelhulpmiddelen → YAML) of herstart Home Assistant. Zulke kaarten tonen dan het plan en de recepten;
 stemmen en plannen gaan via de zijbalk of een kaart die Ingress gebruikt. Een kaart met de optie `direct` praat zelf met
-de directe poort van de app en krijgt daar alleen wat het thuisnetwerk krijgt. Hij toont geen plan meer: haal `direct` weg – de kaart gebruikt dan Ingress, of met `ingress: false` de REST-commando's met de sleutel hierboven. De regels `X-Fooodie-Key` van oudere
+de directe poort van de app en krijgt daar alleen wat het thuisnetwerk krijgt. Hij toont geen plan meer: haal `direct` (of het oudere `direkt`) weg – de kaart gebruikt dan Ingress, of met `ingress: false` de REST-commando's met de sleutel hierboven. De regels `X-Fooodie-Key` van oudere
 configuraties droegen apparaatsleutels en kunnen weg.
 
 Tot versie 0.7.0 heetten deze variabelen `pfad` en `daten`. De kaart en de spraakassistent sturen beide namen mee, dus een

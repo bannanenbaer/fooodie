@@ -149,7 +149,7 @@ Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas q
 panel de Fooodie oculto para el usuario): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
 ponla en `secrets.yaml` como `fooodie_read_key`; después recarga los comandos REST (Herramientas para desarrolladores → YAML) o reinicia Home Assistant. Esas tarjetas muestran entonces el plan y las recetas; votar y
 planificar se hacen desde la barra lateral o desde una tarjeta que use Ingress. Una tarjeta con la opción `direct` habla
-ella misma con el puerto directo de la app y allí solo recibe lo que recibe la red doméstica. Ya no muestra el plan: quita `direct` – la tarjeta usa entonces Ingress, o con `ingress: false` los comandos REST con la clave de arriba. Las líneas `X-Fooodie-Key`
+ella misma con el puerto directo de la app y allí solo recibe lo que recibe la red doméstica. Ya no muestra el plan: quita `direct` (o el antiguo `direkt`) – la tarjeta usa entonces Ingress, o con `ingress: false` los comandos REST con la clave de arriba. Las líneas `X-Fooodie-Key`
 de configuraciones antiguas llevaban claves de dispositivo y se pueden quitar.
 
 Hasta la versión 0.7.0 estas variables se llamaban `pfad` y `daten`. La tarjeta y el asistente de voz envían ambos nombres,
