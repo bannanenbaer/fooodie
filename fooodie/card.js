@@ -994,7 +994,16 @@ class AppleFooodieCard extends HTMLElement {
     const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = picture version: new picture -> new address
     if (this._c.direct && !this._int) { el.src = `${this._c.direct}/image/${file}`; return; }
     const ingress = !this._int && this._c.ingress !== false && _ingressState().base;   // through Ingress: the session cookie goes along
-    if (ingress) { el.src = `${ingress}image/${file}`; return; }
+    if (ingress) {
+      const gaveUp = el.onerror;                 // the session cookie lapsed before the picture loaded: once through the
+      el.onerror = () => {                       // API, which renews the session; only then the caller's own error handling
+        el.onerror = gaveUp;
+        this._api(`image64/${id}`).then((r) => { if (r && r.image) el.src = r.image; else if (gaveUp) gaveUp(); })
+          .catch(() => { if (gaveUp) gaveUp(); });
+      };
+      el.src = `${ingress}image/${file}`;
+      return;
+    }
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }
