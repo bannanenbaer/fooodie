@@ -1230,6 +1230,12 @@ class Shopping(Base):
 
 
 class Scanner(Base):
+    def setUp(self):
+        super().setUp()
+        on = mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"})     # scanning is part of the pantry
+        on.start()
+        self.addCleanup(on.stop)
+
     def test_barcode_and_names(self):
         self.assertEqual(self.from_ha("/api/shopping/barcode", {"code": "4006381333931"})[0], 400)   # no key (F21)
         k = new_key(A, "shopping")          # the README key: “shopping only”
@@ -1263,8 +1269,10 @@ class Scanner(Base):
                 mock.patch("pantry.recipes_for") as rf, mock.patch("pantry.check_in") as check_in:     # off (the default)
             self.assertEqual(self.call("/api/product/40063813")[0], 404)
             self.assertEqual(self.call("/api/recipes_with/milch")[0], 404)
-            for path in ("/api/stock", "/api/stock/out", "/api/min", "/api/cooked"):
-                self.assertEqual(self.as_device(A, path, {"ean": "1"})[0], 404)
+            for path in ("/api/stock", "/api/stock/out", "/api/min", "/api/cooked", "/api/shopping/barcode"):
+                with mock.patch("scanner.detect") as detect:
+                    self.assertEqual(self.as_device(A, path, {"ean": "1", "code": "4006381333931"})[0], 404)
+                detect.assert_not_called()                             # no Open Food Facts look-up either
         for m in (product, rf, check_in):
             m.assert_not_called()
         on = mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"})

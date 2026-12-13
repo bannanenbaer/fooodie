@@ -86,6 +86,14 @@ def apply(s):
         _local.language = s[:2] if s and _translated(s[:2]) else None
 
 
+def apply_local(s):
+    """Like apply, but an unknown or missing language is English, never the app option – that may ask Home Assistant
+    for its language, which an answer meant to ask nothing (the switched-off voice assistant) must not."""
+    apply(s)
+    if _local.language is None:
+        _local.language = "en"
+
+
 def _(text):
     s = language()
     if s == "de":

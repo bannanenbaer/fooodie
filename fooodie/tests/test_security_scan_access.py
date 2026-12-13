@@ -6,6 +6,7 @@
 for request headers and a connection limit (F19), view-only people neither fill the list nor take from the pantry
 (F21, F29), and large uploads only for keys of people who may plan (F25)."""
 import io
+import os
 import socket
 import time
 import unittest
@@ -27,7 +28,8 @@ class ViewOnlyPeople(Base):
                 self.assertEqual(code, 400, res)                      # the same with a device key
 
     def test_planners_and_automations_still_scan(self):
-        with mock.patch("api.barcode_scan", return_value={"ok": True}) as scan:
+        with mock.patch("api.barcode_scan", return_value={"ok": True}) as scan, \
+                mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):       # scanning is part of the pantry
             self.assertEqual(self.ingress(A, "/api/shopping/barcode", {"code": "4006381333931"}, admin=False)[0], 200)
             self.assertEqual(self.as_key(new_key(A, "full"), "/api/shopping/barcode", {"code": "4006381333931"})[0], 200)
             self.assertEqual(self.as_key(new_key(OUTSIDER, "shopping"), "/api/shopping/barcode", {"code": "4006381333931"})[0],

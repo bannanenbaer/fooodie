@@ -84,6 +84,20 @@ class RoundRefresh(unittest.TestCase):
         self.assertIn("anything else", said["answer"])                          # the same answer as before
 
 
+class SwitchedOffAssistant(unittest.TestCase):
+    def test_answers_without_asking_home_assistant_for_its_language(self):
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        with mock.patch.dict(settings.current, {"voice_assistant": "off", "language": "auto"}), \
+                mock.patch.dict(os.environ, {"FOOODIE_LANGUAGE": "auto"}), \
+                mock.patch.object(i18n, "_ha_language", side_effect=AssertionError("asked Home Assistant")):
+            for language, word in ((None, "voice assistant"), ("de", "Sprachassistent"), ("xx", "voice assistant")):
+                with self.subTest(language):
+                    i18n.apply(None)
+                    a = api.route(api.Caller(from_ha=True), "POST", "/assist", {}, {"intent": "week", "language": language})
+                    self.assertIn(word, a["answer"])
+
+
 class VoiceParsedLate(unittest.TestCase):
     """F202: the sentence is taken apart only after the voice run is checked."""
     def test_unverified_request_parses_nothing(self):

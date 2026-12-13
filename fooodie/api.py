@@ -1163,6 +1163,7 @@ def route(c, method, p, q, d, own=None):
         if settings.value("voice_assistant") != "on":
             # switched off (the default): no run of its automation can be real – answered at once, before anything of
             # it is looked up in Home Assistant (its body is already read), as a request that is no real run is answered
+            i18n.apply_local(d.get("language"))      # the sentence's language, never a look-up of Home Assistant's
             return {"answer": _("Fooodie only answers its voice assistant – and only people who may use Fooodie.")}
         return assist_answer(d, c=c)
     if p == "/assist/cooking" and method == "POST":    # confirmed device: checked above for every POST
@@ -1657,6 +1658,13 @@ def route(c, method, p, q, d, own=None):
                 return round_end(who)
             return round_focus(d)
         return dict(_round)
+    # ---- pantry (scanning included: the setting reads “stock, scanning, minimum stock”)
+    # Switched off (setting “pantry”, the default): its routes do not exist – before anything is looked up (Open Food
+    # Facts) or parsed, as in the voice assistant (pantry_question). GET /stock stays: the card asks it once before it
+    # knows the setting.
+    if runtime.get("FOOODIE_PANTRY") != "true" and (p.startswith(("/product/", "/recipes_with/"))
+                                                     or (method == "POST" and p in ("/stock", "/stock/out", "/min", "/cooked", "/shopping/barcode"))):
+        return None
     # ---- barcode scanner on the wall tablet
     if p == "/shopping/barcode" and method == "POST":
         return barcode_scan(d.get("code") or d.get("value"), d.get("source") or d.get("scanner") or "")
@@ -1665,13 +1673,6 @@ def route(c, method, p, q, d, own=None):
             plan.check_who(who)
             return barcode_name(d.get("ean"), d.get("name"))
         return {"unknown": scanner.unknown()}
-    # ---- pantry
-    # Switched off (setting “pantry”, the default): its routes do not exist – before anything is looked up (Open Food
-    # Facts) or parsed, as in the voice assistant (pantry_question). GET /stock stays: the card asks it once before it
-    # knows the setting.
-    if runtime.get("FOOODIE_PANTRY") != "true" and (p.startswith(("/product/", "/recipes_with/"))
-                                                     or (method == "POST" and p in ("/stock", "/stock/out", "/min", "/cooked"))):
-        return None
     m = re.match(r"^/product/(\d+)$", p)
     if m:
         return pantry.product(m.group(1))
