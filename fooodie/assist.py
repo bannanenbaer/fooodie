@@ -437,8 +437,8 @@ def swap(person, day, code):
         raise Error(_("Which day should I swap?"))
     info = plan.ai_day(person or HOUSEHOLD, d.isoformat())
     new = (db.recipe(info["days"][0]["recipe_id"]) or {}).get("title") if info.get("days") else None
-    if not new:
-        return _("I couldn't find anything else that fits for %s right now.") % _day_text(d, True)
+    if not new:                          # nothing changed: answered as a hint (the TV view does not reload)
+        raise Error(_("I couldn't find anything else that fits for %s right now.") % _day_text(d, True))
     return _("New suggestion for %s: %s.") % (_day_text(d, True), _speakable(new))
 
 
@@ -492,6 +492,13 @@ def who_speaks(d):
     return ("person" if access == "full" else "read" if access == "read" else "no"), name
 
 
+PLANNING = ("plan_days", "swap", "vote_for", "vote_against", "must")     # changes the TV planning view shows
+
+
+def _planning_state():
+    """What the TV planning view shows of the plan: the suggestions and the votes (without their times)."""
+    return (frozenset((r["id"], r["date"], r["recipe_id"]) for r in db.rows("SELECT id, date, recipe_id FROM suggestions")),
+            frozenset((r["suggestion_id"], r["who"], r["value"]) for r in db.rows("SELECT suggestion_id, who, value FROM votes")))
 CHANGE = ("shopping", "plan_days", "swap", "vote_for", "vote_against", "must")
 SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may carry – a recipe title is at most 200
 
@@ -499,9 +506,24 @@ SLOT_MAX = 200                 # longest dish, day or ingredient a sentence may 
 _PREPOSITIONS = {"on", "am", "for", "für", "el", "le", "il", "op", "voor", "per", "pour", "para", "the"}
 
 
-def answer(d, fill, speaker=None):
+def _day_from_dish(dish, code):
+    """“lasagne on Friday” -> (“Friday”, “lasagne”); without a day word at the end -> ("", dish)."""
+    words = dish.split()
+    for n in range(min(3, len(words) - 1), 0, -1):
+        end_date = " ".join(words[-n:])
+        if date_off(end_date, code) is not None:
+            rest = words[:-n]
+            if len(rest) > 1 and rest[-1].lower() in _PREPOSITIONS:
+                rest = rest[:-1]
+            return end_date, " ".join(rest)
+    return "", dish
+
+
+def answer(d, fill, speaker=None, changed=None):
     """d = {intent, day, dish, ingredient, device, language, run} -> {"answer": sentence in the language of the conversation}
-    speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself."""
+    speaker: (kind, name) as who_speaks() gives it – the integration knows it from the conversation itself.
+    changed: a list that gets the intent when a checked speaker's change was carried out (the TV planning view reloads
+    only then, F201)."""
     code = str(d.get("language") or "").lower()[:2]
     if code:
         i18n.apply(code)
@@ -509,18 +531,6 @@ def answer(d, fill, speaker=None):
     # spoken slots are short: capped like recipe titles (200), so no request makes the fuzzy search slow (F3)
     # (the dish gets room for a day at its end first, “… on Friday”, and is cut to SLOT_MAX once that is taken off)
     day, dish = str(d.get("day") or "").strip()[:SLOT_MAX], str(d.get("dish") or "").strip()[:SLOT_MAX + 60]
-    if dish and not day:                         # “I vote for lasagne on Friday” -> dish + day
-        words = dish.split()
-        for n in range(min(3, len(words) - 1), 0, -1):
-            end_date = " ".join(words[-n:])
-            if date_off(end_date, code) is not None:
-                day = end_date
-                rest = words[:-n]
-                if len(rest) > 1 and rest[-1].lower() in _PREPOSITIONS:
-                    rest = rest[:-1]
-                dish = " ".join(rest)
-                break
-    dish = dish[:SLOT_MAX]
     device = str(d.get("device") or "-")[:80]
     try:
         if a not in S.INTENTS:
@@ -528,10 +538,15 @@ def answer(d, fill, speaker=None):
         kind, name = speaker or who_speaks(d)
         if kind == "no":
             raise Error(_("Fooodie only answers its voice assistant – and only people who may use Fooodie."))
+        # the sentence is taken apart only after the voice run is checked (F202): an unverified request parses nothing
+        if dish and not day:                     # “I vote for lasagne on Friday” -> dish + day
+            day, dish = _day_from_dish(dish, code)
+        dish = dish[:SLOT_MAX]
         if kind == "read" and a in CHANGE:
             raise Error(_("You can only look things up in Fooodie, not change them."))
         person = name if kind == "person" else None
         own = name if kind in ("person", "read") else None        # cooking pages: only one's own, never another's (F33)
+        before = _planning_state() if changed is not None and a in PLANNING else None
         if a == "meal":
             s = server(day, code)
         elif a == "week":
@@ -552,6 +567,8 @@ def answer(d, fill, speaker=None):
             s = swap(person, day, code)
         else:
             s = ballot(person, dish, day, {"vote_for": "yes", "vote_against": "no"}.get(a, a), code)
+        if before is not None and _planning_state() != before:
+            changed.append(a)            # suggestions or votes really changed (planning a suggested dish again does not)
     except (Error, plan.Error) as e:
         s = str(e)
     return {"answer": s}

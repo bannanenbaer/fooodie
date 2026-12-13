@@ -16,6 +16,10 @@ class ImportList(unittest.TestCase):
         h = server.Handler.__new__(server.Handler) if hasattr(server, "Handler") else None
         cls = [c for c in vars(server).values() if isinstance(c, type) and hasattr(c, "_api")][0]
         h = cls.__new__(cls)
+        import plan
+        with self.assertRaises(plan.Error):                     # a diagnostic: admins only
+            h._api("GET", "/import", {}, {})
+        h._safe_who = "Alex Example"
         r = h._api("GET", "/import", {}, {})
         self.assertEqual([j["url"] for j in r["imports"]], ["https://b", "https://a"])
         self.assertEqual(len(r["running"]), 1)
