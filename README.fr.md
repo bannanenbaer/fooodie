@@ -85,8 +85,8 @@ texte peut ensuite être corrigé dans un éditeur intégré.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (pas d'apps) | ✅ |
 | Planning des repas, vote, plan d'IA, mode cuisine, liste de courses, garde-manger, rappels, assistant vocal, traductions | ✅ | ✅ |
-| Panneau latéral et carte du tableau de bord | ✅ (carte du tableau de bord via `rest_command`) | ✅ (intégrée, rien à configurer) |
-| Qui est qui | utilisateur Ingress ; appareils du tableau de bord confirmés une fois (clé d'appareil) | la connexion Home Assistant de chaque requête |
+| Panneau latéral et carte du tableau de bord | ✅ (carte du tableau de bord via l'Ingress de Home Assistant ; `rest_command` en solution de repli) | ✅ (intégrée, rien à configurer) |
+| Qui est qui | la connexion Home Assistant via Ingress (barre latérale et cartes du tableau de bord) ; une clé API dans le `rest_command` en solution de repli | la connexion Home Assistant de chaque requête |
 | Import depuis des pages web | navigateur d'import (Chromium) – y compris les pages qui construisent leur recette en JavaScript | la page telle que livrée (données de recette schema.org) ; sinon le favori ou « Coller du texte » |
 | Photos et PDF | reconnaissance de texte (Tesseract, poppler) plus IA | IA uniquement (le texte des PDF est lu sans IA) |
 | Images sur un stockage réseau (NAS), sauvegarde de la base de données sur le NAS | ✅ | – (images dans `/config/fooodie`, incluses dans la sauvegarde de HA) |
@@ -124,7 +124,11 @@ traduire l'app ou une recette, les phrases vocales pour les langues traduites pa
 liste de courses dans d'autres langues.
 
 ### Carte du tableau de bord et assistant vocal
-La carte du tableau de bord (`type: custom:fooodie-card`) et l'assistant vocal parlent à Fooodie via deux commandes REST.
+La carte du tableau de bord (`type: custom:fooodie-card`) parle à Fooodie via l'Ingress de Home Assistant de l'app, en
+tant qu'utilisateur Home Assistant connecté – sans clé d'appareil, rien à configurer (la carte trouve elle-même le
+panneau de l'app Fooodie ; pour les utilisateurs qui ne sont pas administrateurs, il ne doit pas être masqué par «
+Administrateurs uniquement »). L'assistant vocal, et les cartes où l'Ingress n'est pas disponible, utilisent deux
+commandes REST.
 Ajoute-les à `configuration.yaml` (ou à un paquet) et redémarre Home Assistant une fois. Le nom d'hôte est affiché sous
 **Réglages → Apps → Fooodie** (« Nom d'hôte », par ex. `a1b2c3d4-fooodie`) :
 
@@ -133,21 +137,23 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+    #headers:                                 # seulement pour les cartes sans Ingress – voir plus bas
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-Les lignes `headers` (nouvelles en 0.9.2) transportent la clé d'appareil de la carte dans un en-tête. Dès que Fooodie l'y
-voit, la carte ne la met plus dans l'adresse ni dans les données. Sans elles tout fonctionne encore ; la clé passe simplement par l'ancien chemin.
+Les lignes `headers` en commentaire (enlève le `#`) ne servent qu'aux cartes qui ne peuvent pas utiliser l'Ingress (option de carte `ingress: false`,
+ou panneau Fooodie masqué pour l'utilisateur) : crée sous ⚙ Réglages → Clés API une clé avec le droit **« Lecture seule
+»** et mets-la dans `secrets.yaml` sous `fooodie_read_key`, puis recharge les commandes REST (Outils de développement → YAML) ou redémarre Home Assistant. Ces cartes affichent alors le plan et les recettes ; voter
+et planifier passent par la barre latérale ou par une carte qui utilise l'Ingress. Une carte avec l'option `direct`
+parle elle-même au port direct de l'app et n'y reçoit que ce que reçoit le réseau domestique. Les lignes `X-Fooodie-Key`
+des anciennes configurations transportaient des clés d'appareil et peuvent être retirées.
 
 Jusqu'à la version 0.7.0, ces variables s'appelaient `pfad` et `daten`. La carte et l'assistant vocal envoient les deux
 noms, une ancienne configuration continue donc de fonctionner – mais passe à `path` et `data` quand tu y touches.
@@ -159,7 +165,7 @@ Active ensuite **Réglages → Langue → Assistant vocal**. Fooodie crée lui-m
 l'adresse de HA seule ne prouve rien, d'autres apps du réseau de l'hôte la partagent. Créez sous ⚙ Réglages → Clés API une clé
 avec le droit **« Courses uniquement »** (elle peut remplir la liste de courses et scanner des codes-barres, rien d'autre),
 mettez-la dans `secrets.yaml` sous `fooodie_api_key` et donnez à vos automatisations leur propre commande REST (pas
-`fooodie_post`, que les cartes utilisent avec leur clé d'appareil) :
+`fooodie_post`, que les cartes et l'assistant vocal utilisent sans clé) :
 
 ```yaml
 rest_command:
@@ -175,15 +181,14 @@ rest_command:
 
 La clé va uniquement dans l'en-tête `X-Api-Key` – jamais dans l'adresse (`?key=…`) ni dans `data`.
 
-### Clés d'appareil des cartes du tableau de bord
-Chaque navigateur ou app qui affiche une carte Fooodie reçoit **une** clé après sa confirmation, visible sous ⚙ Réglages →
-Clés API comme « Appareil : iPad (App) » (ou avec le nom de l'option de carte `device_name`). Si le même appareil se confirme à
-nouveau, sa clé est remplacée au lieu d'en ajouter une. Les clés d'appareil inutilisées expirent d'elles-mêmes après 90 jours.
-
-Nettoyer à la main : une clé d'appareil « jamais » utilisée ou plus depuis des semaines appartient à un navigateur qui n'existe
-plus (stockage effacé, ancienne tablette). Supprimez-la – rien ne casse : un appareil qui existe encore se confirme simplement
-à nouveau à la prochaine ouverture de la carte (la personne doit être connectée à Home Assistant comme avant). Ne supprimez des
-clés de type « Courses uniquement », « Complète » ou « Lecture seule » que si vous savez qu'aucune automatisation ne les utilise.
+### Clés d'appareil (supprimées)
+Jusqu'à 0.9.2.8, les cartes du tableau de bord confirmaient leur appareil et recevaient une clé d'appareil (« Appareil :
+iPad (App) » sous ⚙ Réglages → Clés API). Depuis 0.9.2.9, les cartes parlent à Fooodie via l'Ingress, en tant
+qu'utilisateur Home Assistant connecté ; les clés d'appareil ne sont donc plus nécessaires : aucune nouvelle n'est
+émise, l'app supprime toutes celles qui existent au démarrage et la carte efface la clé enregistrée dans le navigateur.
+Les cartes qui ne peuvent pas utiliser l'Ingress ont besoin à la place d'une clé API dans le `rest_command` (voir plus
+haut). Ne supprimez des clés de type « Courses uniquement », « Complète » ou « Lecture seule » que si vous savez
+qu'aucune automatisation ni carte ne les utilise.
 
 ## Installation via HACS (intégration)
 Pour **Home Assistant Container ou Core** (pas d'apps là-bas) – ou si tu préfères une intégration – Fooodie existe aussi en
@@ -253,17 +258,16 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   Assistant pour l'utilisateur connecté). Si Home Assistant ne peut pas le dire, la liste `admins` de l'app s'applique.
 - Les actions d'administration (fixer un jour, vider un jour, valider pour tous, supprimer) exigent une personne vérifiée :
   la barre latérale (Ingress) ou une clé API.
-- Les cartes du tableau de bord confirment leur appareil sans envoyer de connexion : la carte appelle
-  `rest_command.fooodie_post` avec une valeur aléatoire à usage unique (192 bits, valable une minute, utilisée une fois) ;
-  Home Assistant enregistre quelle personne connectée a fait cet appel de service, et Fooodie le lit dans l'événement de Home
-  Assistant via sa connexion au Supervisor. Les appels venant d'automatisations ou de scripts ne comptent jamais. Si
-  l'événement n'arrive pas, la carte n'est simplement pas confirmée – il n'y a pas de solution de repli.
+- Les cartes du tableau de bord n'envoient ni connexion ni clé propre : via l'Ingress, le Supervisor indique à Fooodie
+  quel utilisateur Home Assistant est connecté, comme dans la barre latérale. Sans Ingress, elles lisent avec la clé API
+  de leur `rest_command`.
 - L'assistant vocal ne répond qu'aux demandes issues d'une vraie exécution de sa propre automatisation (Fooodie vérifie
   l'exécution dans Home Assistant) et utilise les droits de la personne qui a parlé ; les satellites vocaux comptent comme le
   foyer et ne votent jamais.
-- Home Assistant enregistre les appels de service (`call_service`) dans sa base de données. Les jetons de connexion n'y
-  apparaissent jamais (ils ne sont plus envoyés), mais la clé d'appareil qu'une carte envoie avec chaque requête, si. Pour la
-  garder hors de la base de données et des sauvegardes, ajoute cette exclusion Recorder :
+- Home Assistant enregistre les appels de service (`call_service`) dans sa base de données. Les jetons de connexion et
+  les clés n'y apparaissent jamais (les cartes n'en envoient pas ; la clé API d'un `rest_command` reste dans
+  `secrets.yaml`), mais les données des appels, si. Pour les garder hors de la base de données et des sauvegardes,
+  ajoute cette exclusion Recorder :
 
   ```yaml
   recorder:
@@ -274,12 +278,12 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
 - Le navigateur d'import des recettes ne peut pas atteindre les adresses du réseau local et ne reçoit aucun identifiant.
 - La barre latérale utilise Home Assistant Ingress ; l'utilisateur HA connecté est fourni par le Supervisor.
 - Le port direct est désactivé par défaut. Si tu l'actives, écrire nécessite une clé API (créée dans les réglages de l'app).
-- Lire les données de la famille via le port direct nécessite une clé API ou un appareil confirmé.
-- Remplir la liste de courses et scanner des codes-barres nécessitent une clé API ou un appareil confirmé, même depuis Home
-  Assistant lui-même.
-- Trop de clés inconnues depuis une adresse reçoivent une réponse 429 pendant dix minutes ; les clés d'appareil inutilisées
-  depuis 90 jours sont supprimées.
-- Les clés API et d'appareil sont stockées uniquement sous forme de hachages avec un poivre commun à l'app (`key_pepper`
+- Lire les données de la famille via le port direct nécessite une clé API.
+- Remplir la liste de courses et scanner des codes-barres nécessitent une clé API ou une personne connue (barre
+  latérale, carte via l'Ingress), même depuis Home Assistant lui-même.
+- Trop de clés inconnues depuis une adresse reçoivent une réponse 429 pendant dix minutes. Les clés d'appareil des
+  versions antérieures sont supprimées au démarrage de l'app.
+- Les clés API sont stockées uniquement sous forme de hachages avec un poivre commun à l'app (`key_pepper`
   dans `/data` ; dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home Assistant, en général
   `/config/fooodie`). Chaque requête est vérifiée par un HMAC-SHA256 de la clé et du poivre ; chaque clé a en plus un
   hachage Argon2id (64 Mio, sel aléatoire par clé), ou PBKDF2-SHA256 avec 600 000 itérations là où le système n'offre pas
@@ -287,8 +291,7 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   utilisation le permet. Exception : un fichier de poivre endommagé (moins de 32 octets) est remplacé et conservé sous
   `key_pepper.short` ; les clés créées avec lui doivent être recréées. Si l'app signale que le poivre n'a pas pu être
   enregistré, réparez d'abord ce stockage et redémarrez, puis recréez les clés. Depuis 0.8.0, les clés API créées avec
-  0.7.0 ne sont plus valides et doivent être recréées ; les cartes du tableau de bord renouvellent elles-mêmes leur clé
-  d'appareil.
+  0.7.0 ne sont plus valides et doivent être recréées.
 - Les allergies et préférences sont chiffrées avec AES-256-GCM, que tout système sait lire, et liées à la personne ; la clé
   reste dans le `/data` de l'app (dans l'intégration, dans le dossier `fooodie` du répertoire de configuration de Home
   Assistant). Les versions de test de 0.9.2.9 les enregistraient avec AES-256-GCM-SIV ; ces entrées sont converties à la

@@ -86,8 +86,8 @@ ingebouwde editor verbeteren.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (geen apps) | ✅ |
 | Maaltijdplan, stemmen, AI-plan, kookmodus, boodschappenlijst, voorraad, herinneringen, spraakassistent, vertalingen | ✅ | ✅ |
-| Zijbalkpaneel en dashboardkaart | ✅ (dashboardkaart via `rest_command`) | ✅ (ingebouwd, niets in te stellen) |
-| Wie is wie | Ingress-gebruiker; dashboardapparaten één keer bevestigd (apparaatsleutel) | de aanmelding bij Home Assistant van elk verzoek |
+| Zijbalkpaneel en dashboardkaart | ✅ (dashboardkaart via de Ingress van Home Assistant; `rest_command` als terugvaloptie) | ✅ (ingebouwd, niets in te stellen) |
+| Wie is wie | de aanmelding bij Home Assistant via Ingress (zijbalk en dashboardkaarten); een API-sleutel in de `rest_command` bij de terugvaloptie | de aanmelding bij Home Assistant van elk verzoek |
 | Importeren van webpagina's | importbrowser (Chromium) – ook pagina's die hun recept met JavaScript opbouwen | de pagina zoals geleverd (schema.org-receptgegevens); anders de bladwijzer of „Tekst plakken” |
 | Foto's en PDF's | tekstherkenning (Tesseract, poppler) plus AI | alleen AI (PDF-tekst wordt zonder AI gelezen) |
 | Afbeeldingen op een netwerkopslag (NAS), databaseback-up naar de NAS | ✅ | – (afbeeldingen in `/config/fooodie`, onderdeel van de HA-back-up) |
@@ -124,7 +124,10 @@ een recept vertalen, spraakzinnen voor door AI vertaalde talen en het begrijpen 
 talen.
 
 ### Dashboardkaart en spraakassistent
-De dashboardkaart (`type: custom:fooodie-card`) en de spraakassistent praten met Fooodie via twee REST-commando's. Voeg ze
+De dashboardkaart (`type: custom:fooodie-card`) praat met Fooodie via de Ingress van Home Assistant van de app, als de
+aangemelde Home Assistant-gebruiker – zonder apparaatsleutel, niets in te stellen (de kaart vindt het paneel van de
+Fooodie-app zelf; voor gebruikers die geen beheerder zijn, mag het niet verborgen zijn met „Alleen beheerders”). De
+spraakassistent, en kaarten waar Ingress niet beschikbaar is, gebruiken twee REST-commando's. Voeg ze
 toe aan `configuration.yaml` (of een pakket) en herstart Home Assistant één keer. De hostnaam staat onder
 **Instellingen → Apps → Fooodie** („Hostnaam”, bijv. `a1b2c3d4-fooodie`):
 
@@ -133,21 +136,23 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+    #headers:                                 # alleen voor kaarten zonder Ingress – zie hieronder
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-De regels `headers` (nieuw in 0.9.2) dragen de apparaatsleutel van de kaart in een header. Zodra Fooodie hem daar ziet,
-zet de kaart hem niet meer in het adres en de gegevens. Zonder deze regels werkt alles nog; de sleutel gaat dan gewoon de oude weg.
+De uitgecommentarieerde regels `headers` (haal de `#` weg) zijn alleen nodig voor kaarten die Ingress niet kunnen gebruiken (kaartoptie `ingress: false`, of
+het Fooodie-paneel verborgen voor de gebruiker): maak onder ⚙ Instellingen → API-sleutels een sleutel met het recht
+**„Alleen lezen”** en zet hem in `secrets.yaml` als `fooodie_read_key` en laad daarna de REST-commando's opnieuw (Ontwikkelhulpmiddelen → YAML) of herstart Home Assistant. Zulke kaarten tonen dan het plan en de recepten;
+stemmen en plannen gaan via de zijbalk of een kaart die Ingress gebruikt. Een kaart met de optie `direct` praat zelf met
+de directe poort van de app en krijgt daar alleen wat het thuisnetwerk krijgt. De regels `X-Fooodie-Key` van oudere
+configuraties droegen apparaatsleutels en kunnen weg.
 
 Tot versie 0.7.0 heetten deze variabelen `pfad` en `daten`. De kaart en de spraakassistent sturen beide namen mee, dus een
 oudere configuratie blijft werken – maar stap over op `path` en `data` als je er toch mee bezig bent.
@@ -158,8 +163,8 @@ aan (zinnen in al zijn talen); uitzetten verwijdert haar weer.
 **Je eigen automatiseringen** (boodschappenlijst vullen, barcode scannen) hebben sinds 0.9.2 een API-sleutel nodig: het
 HA-adres alleen bewijst niets, andere apps in het hostnetwerk delen het. Maak onder ⚙ Instellingen → API-sleutels een sleutel met
 het recht **„Alleen boodschappen”** (hij mag de boodschappenlijst vullen en barcodes scannen, verder niets), zet hem in
-`secrets.yaml` als `fooodie_api_key` en geef je automatiseringen een eigen REST-commando (niet `fooodie_post`, dat de kaarten met
-hun apparaatsleutel gebruiken):
+`secrets.yaml` als `fooodie_api_key` en geef je automatiseringen een eigen REST-commando (niet `fooodie_post`, dat de kaarten en
+de spraakassistent zonder sleutel gebruiken):
 
 ```yaml
 rest_command:
@@ -175,15 +180,14 @@ rest_command:
 
 De sleutel hoort alleen in de header `X-Api-Key` – nooit in het adres (`?key=…`) of in `data`.
 
-### Apparaatsleutels van de dashboardkaarten
-Elke browser of app die een Fooodie-kaart toont, krijgt na de bevestiging **één** sleutel, te zien onder ⚙ Instellingen →
-API-sleutels als „Apparaat: iPad (App)” (of met de naam uit de kaartoptie `device_name`). Bevestigt hetzelfde apparaat zich
-opnieuw, dan wordt zijn sleutel vervangen in plaats van er een bij te maken. Ongebruikte apparaatsleutels verlopen na 90 dagen vanzelf.
-
-Met de hand opruimen: een apparaatsleutel die „nooit” of al weken niet gebruikt is, hoort bij een browser die er niet meer is
-(opslag gewist, oude tablet). Verwijder hem – er gaat niets stuk: een apparaat dat nog bestaat, bevestigt zich de volgende keer
-dat de kaart opent gewoon opnieuw (de persoon moet zoals altijd in Home Assistant ingelogd zijn). Verwijder sleutels van het
-type „Alleen boodschappen”, „Volledig” of „Alleen lezen” alleen als je weet dat geen automatisering ze nog gebruikt.
+### Apparaatsleutels (afgeschaft)
+Tot 0.9.2.8 bevestigden dashboardkaarten hun apparaat en kregen ze een apparaatsleutel („Apparaat: iPad (App)” onder ⚙
+Instellingen → API-sleutels). Sinds 0.9.2.9 praten de kaarten via Ingress met Fooodie, als de aangemelde Home
+Assistant-gebruiker, dus apparaatsleutels zijn niet meer nodig: er worden geen nieuwe uitgegeven, de app verwijdert bij
+het starten alle bestaande en de kaart wist de opgeslagen sleutel in de browser. Kaarten die Ingress niet kunnen
+gebruiken, hebben in plaats daarvan een API-sleutel in de `rest_command` nodig (zie hierboven). Verwijder sleutels van
+het type „Alleen boodschappen”, „Volledig” of „Alleen lezen” alleen als je weet dat geen automatisering of kaart ze nog
+gebruikt.
 
 ## Installeren via HACS (integratie)
 Voor **Home Assistant Container of Core** (daar zijn geen apps) – of als je liever een integratie hebt – is Fooodie ook
@@ -252,15 +256,14 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   gecontroleerd voor de aangemelde gebruiker). Kan Home Assistant dat niet zeggen, dan geldt de eigen `admins`-lijst van de app.
 - Beheeracties (een dag vastleggen, een dag leegmaken, voor iedereen goedkeuren, verwijderen) hebben een gecontroleerde
   persoon nodig: de zijbalk (Ingress) of een API-sleutel.
-- Dashboardkaarten bevestigen hun apparaat zonder een aanmelding mee te sturen: de kaart roept `rest_command.fooodie_post`
-  aan met een eenmalige willekeurige waarde (192 bit, één minuut geldig, één keer bruikbaar); Home Assistant legt vast welke
-  aangemelde persoon die serviceaanroep deed, en Fooodie leest dat via zijn Supervisor-verbinding uit het event van Home
-  Assistant. Aanroepen uit automatiseringen of scripts tellen nooit. Komt het event niet aan, dan wordt de kaart gewoon niet
-  bevestigd – er is geen terugvaloptie.
+- Dashboardkaarten sturen geen aanmelding en geen eigen sleutel mee: via Ingress vertelt de Supervisor Fooodie welke
+  Home Assistant-gebruiker is aangemeld, net als in de zijbalk. Zonder Ingress lezen ze met de API-sleutel van hun
+  `rest_command`.
 - De spraakassistent beantwoordt alleen verzoeken uit een echte run van zijn eigen automatisering (Fooodie zoekt de run op
   in Home Assistant) en gebruikt de rechten van de persoon die sprak; spraaksatellieten tellen als het huishouden en stemmen nooit.
-- Home Assistant slaat serviceaanroepen (`call_service`) op in zijn database. Aanmeldtokens komen daar nooit in voor (ze
-  worden niet meer verstuurd), maar de apparaatsleutel die een kaart met elk verzoek meestuurt wel. Voeg deze Recorder-uitzondering toe:
+- Home Assistant slaat serviceaanroepen (`call_service`) op in zijn database. Aanmeldtokens en sleutels komen daar nooit
+  in voor (kaarten sturen er geen; de API-sleutel van een `rest_command` blijft in `secrets.yaml`), maar de gegevens van
+  de aanroepen wel. Voeg deze Recorder-uitzondering toe om ze uit de database en de back-ups te houden:
 
   ```yaml
   recorder:
@@ -272,11 +275,12 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
 - De zijbalk gebruikt Home Assistant Ingress; de aangemelde HA-gebruiker komt van de Supervisor.
 - De directe poort staat standaard uit. Zet je hem aan, dan is voor schrijven een API-sleutel nodig (aangemaakt in de
   instellingen van de app).
-- Familiegegevens lezen via de directe poort vereist een API-sleutel of een bevestigd apparaat.
-- De boodschappenlijst vullen en barcodes scannen vereisen een API-sleutel of een bevestigd apparaat, ook vanuit Home Assistant zelf.
-- Te veel onbekende sleutels vanaf één adres krijgen tien minuten lang 429; apparaatsleutels die 90 dagen niet gebruikt zijn,
-  worden verwijderd.
-- API- en apparaatsleutels worden alleen als hashes opgeslagen, met een app-brede pepper (`key_pepper` in `/data`; in de
+- Familiegegevens lezen via de directe poort vereist een API-sleutel.
+- De boodschappenlijst vullen en barcodes scannen vereisen een API-sleutel of een bekende persoon (zijbalk, kaart via
+  Ingress), ook vanuit Home Assistant zelf.
+- Te veel onbekende sleutels vanaf één adres krijgen tien minuten lang 429. Apparaatsleutels van eerdere versies worden
+  bij het starten van de app verwijderd.
+- API-sleutels worden alleen als hashes opgeslagen, met een app-brede pepper (`key_pepper` in `/data`; in de
   integratie in de map `fooodie` van de configuratiemap van Home Assistant, meestal `/config/fooodie`). Elk verzoek wordt
   gecontroleerd met een HMAC-SHA256 van sleutel en pepper; daarnaast heeft elke sleutel een Argon2id-hash (64 MiB,
   willekeurige salt per sleutel), of PBKDF2-SHA256 met 600 000 iteraties waar het systeem geen Argon2id biedt.
@@ -284,8 +288,7 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   Uitzondering: een beschadigd pepperbestand (korter dan 32 bytes) wordt vervangen en bewaard als `key_pepper.short`;
   sleutels die daarmee zijn gemaakt, moeten opnieuw worden aangemaakt. Meldt de app dat de pepper niet kon worden
   opgeslagen, herstel dan eerst die opslag en herstart, en maak daarna de sleutels opnieuw aan. Sinds 0.8.0 zijn met 0.7.0
-  aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt; dashboardkaarten vernieuwen hun
-  apparaatsleutel zelf.
+  aangemaakte API-sleutels ongeldig en moeten ze opnieuw worden aangemaakt.
 - Allergieën en voorkeuren zijn versleuteld met AES-256-GCM, dat elk systeem kan lezen, en gebonden aan de persoon; de
   sleutel blijft in de `/data` van de app (in de integratie in de map `fooodie` van de configuratiemap van Home Assistant).
   Testversies van 0.9.2.9 sloegen ze op met AES-256-GCM-SIV; zulke items worden omgezet zodra de voorkeuren voor het eerst

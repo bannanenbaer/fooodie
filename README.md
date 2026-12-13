@@ -130,8 +130,8 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Api-Key: !secret fooodie_read_key
+    #headers:                                 # only for cards without Ingress – see below
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
@@ -141,9 +141,9 @@ rest_command:
     timeout: 60
 ```
 
-The `headers` lines are only needed for cards that cannot use Ingress (card option `ingress: false`, or the Fooodie panel
+The commented-out `headers` lines (remove the `#`) are only needed for cards that cannot use Ingress (card option `ingress: false`, or the Fooodie panel
 hidden for the user): create a key with the right **“Read only”** under ⚙ Settings → API keys and put it into `secrets.yaml`
-as `fooodie_read_key`. Such cards then show the plan and the recipes; voting and planning go through the sidebar or a card
+as `fooodie_read_key`, then reload the REST commands (Developer tools → YAML → REST commands) or restart Home Assistant. Such cards then show the plan and the recipes; voting and planning go through the sidebar or a card
 that uses Ingress. A card with the option `direct` talks to the app's direct port itself and gets only what the home network
 gets there. The `X-Fooodie-Key` lines of older configurations carried device keys and can be removed.
 

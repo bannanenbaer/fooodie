@@ -85,8 +85,8 @@ en un editor integrado.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (sin apps) | ✅ |
 | Plan de comidas, votación, plan de IA, modo cocina, lista de la compra, despensa, recordatorios, asistente de voz, traducciones | ✅ | ✅ |
-| Panel lateral y tarjeta del panel | ✅ (tarjeta del panel mediante `rest_command`) | ✅ (integrada, nada que configurar) |
-| Quién es quién | usuario de Ingress; dispositivos del panel confirmados una vez (clave de dispositivo) | el inicio de sesión de Home Assistant de cada petición |
+| Panel lateral y tarjeta del panel | ✅ (tarjeta del panel mediante el Ingress de Home Assistant; `rest_command` como alternativa) | ✅ (integrada, nada que configurar) |
+| Quién es quién | el inicio de sesión de Home Assistant mediante Ingress (barra lateral y tarjetas del panel); una clave API en el `rest_command` en la alternativa | el inicio de sesión de Home Assistant de cada petición |
 | Importación desde páginas web | navegador de importación (Chromium), también páginas que montan la receta con JavaScript | la página tal como se entrega (datos de receta schema.org); si no, el marcador o «Pegar texto» |
 | Fotos y PDF | reconocimiento de texto (Tesseract, poppler) más IA | solo IA (el texto de los PDF se lee sin IA) |
 | Imágenes en un almacenamiento en red (NAS), copia de la base de datos en el NAS | ✅ | – (imágenes en `/config/fooodie`, parte de la copia de seguridad de HA) |
@@ -122,7 +122,10 @@ Sin IA funciona todo excepto: leer recetas de texto/fotos, la propuesta del plan
 o una receta, las frases de voz para los idiomas traducidos por IA y entender líneas de la lista de la compra en otros idiomas.
 
 ### Tarjeta del panel y asistente de voz
-La tarjeta del panel (`type: custom:fooodie-card`) y el asistente de voz hablan con Fooodie mediante dos comandos REST.
+La tarjeta del panel (`type: custom:fooodie-card`) habla con Fooodie a través del Ingress de Home Assistant de la app,
+como el usuario de Home Assistant con sesión iniciada – sin clave de dispositivo, sin nada que configurar (la tarjeta
+encuentra sola el panel de la app Fooodie; para usuarios que no son administradores no debe estar oculto con «Solo
+administradores»). El asistente de voz, y las tarjetas donde Ingress no está disponible, usan dos comandos REST.
 Añádelos a `configuration.yaml` (o a un paquete) y reinicia Home Assistant una vez. El nombre del host aparece en
 **Ajustes → Apps → Fooodie** («Nombre de host», p. ej. `a1b2c3d4-fooodie`):
 
@@ -131,21 +134,23 @@ rest_command:
   fooodie_get:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+    #headers:                                 # solo para tarjetas sin Ingress – ver abajo
+    #  X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-Las líneas `headers` (nuevas en 0.9.2) llevan la clave de dispositivo de la tarjeta en una cabecera. En cuanto Fooodie la ve
-ahí, la tarjeta deja de ponerla en la dirección y en los datos. Sin ellas todo sigue funcionando; la clave solo viaja por el camino antiguo.
+Las líneas `headers` comentadas (quita el `#`) solo hacen falta para tarjetas que no pueden usar Ingress (opción de tarjeta `ingress: false`, o el
+panel de Fooodie oculto para el usuario): crea en ⚙ Ajustes → Claves API una clave con el permiso **«Solo lectura»** y
+ponla en `secrets.yaml` como `fooodie_read_key`; después recarga los comandos REST (Herramientas para desarrolladores → YAML) o reinicia Home Assistant. Esas tarjetas muestran entonces el plan y las recetas; votar y
+planificar se hacen desde la barra lateral o desde una tarjeta que use Ingress. Una tarjeta con la opción `direct` habla
+ella misma con el puerto directo de la app y allí solo recibe lo que recibe la red doméstica. Las líneas `X-Fooodie-Key`
+de configuraciones antiguas llevaban claves de dispositivo y se pueden quitar.
 
 Hasta la versión 0.7.0 estas variables se llamaban `pfad` y `daten`. La tarjeta y el asistente de voz envían ambos nombres,
 así que una configuración antigua sigue funcionando, pero cámbiala a `path` y `data` cuando la toques.
@@ -157,7 +162,7 @@ assistant» (frases en todos sus idiomas); al desactivarlo la vuelve a quitar.
 la dirección de HA por sí sola no demuestra nada, otras apps de la red del host la comparten. Crea en ⚙ Ajustes → Claves API una
 clave con el permiso **«Solo compra»** (puede llenar la lista de la compra y escanear códigos de barras, nada más), ponla en
 `secrets.yaml` como `fooodie_api_key` y da a tus automatizaciones un comando REST propio (no `fooodie_post`, que las tarjetas
-usan con su clave de dispositivo):
+y el asistente de voz usan sin clave):
 
 ```yaml
 rest_command:
@@ -173,15 +178,13 @@ rest_command:
 
 La clave va solo en la cabecera `X-Api-Key`, nunca en la dirección (`?key=…`) ni en `data`.
 
-### Claves de dispositivo de las tarjetas del panel
-Cada navegador o app que muestra una tarjeta de Fooodie recibe **una** clave tras confirmarse, visible en ⚙ Ajustes → Claves API
-como «Dispositivo: iPad (App)» (o con el nombre de la opción de tarjeta `device_name`). Si el mismo dispositivo se confirma de
-nuevo, su clave se reemplaza en lugar de añadir otra. Las claves de dispositivo sin usar caducan solas a los 90 días.
-
-Limpieza a mano: una clave de dispositivo que «nunca» se usó o no se usa desde hace semanas pertenece a un navegador que ya no
-existe (almacenamiento borrado, tableta antigua). Bórrala allí, no se rompe nada: un dispositivo que sigue existiendo se
-confirma de nuevo la próxima vez que abre la tarjeta (la persona debe tener la sesión iniciada en Home Assistant, como siempre).
-Borra claves de tipo «Solo compra», «Completa» o «Solo lectura» solo si sabes que ninguna automatización las usa.
+### Claves de dispositivo (retiradas)
+Hasta 0.9.2.8 las tarjetas del panel confirmaban su dispositivo y recibían una clave de dispositivo («Dispositivo: iPad
+(App)» en ⚙ Ajustes → Claves API). Desde 0.9.2.9 las tarjetas hablan con Fooodie a través de Ingress, como el usuario de
+Home Assistant con sesión iniciada, así que las claves de dispositivo ya no hacen falta: no se emiten nuevas, la app
+borra todas las existentes al arrancar y la tarjeta borra la clave guardada en el navegador. Las tarjetas que no pueden
+usar Ingress necesitan en su lugar una clave API en el `rest_command` (ver arriba). Borra claves de tipo «Solo compra»,
+«Completa» o «Solo lectura» solo si sabes que ninguna automatización ni tarjeta las usa.
 
 ## Instalación con HACS (integración)
 Para **Home Assistant Container o Core** (allí no hay apps) – o si prefieres una integración – Fooodie también está disponible
@@ -249,16 +252,15 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   Assistant para el usuario con sesión iniciada). Si Home Assistant no lo puede decir, se aplica la lista `admins` de la app.
 - Las acciones de administración (fijar un día, vaciar un día, aprobar para todos, borrar) necesitan una persona verificada:
   la barra lateral (Ingress) o una clave API.
-- Las tarjetas del panel confirman su dispositivo sin enviar ningún inicio de sesión: la tarjeta llama a
-  `rest_command.fooodie_post` con un valor aleatorio de un solo uso (192 bits, válido un minuto, se usa una vez); Home
-  Assistant registra qué persona con sesión iniciada hizo esa llamada al servicio, y Fooodie lo lee del propio evento de
-  Home Assistant por su conexión con el Supervisor. Las llamadas desde automatizaciones o scripts nunca cuentan. Si el evento
-  no llega, la tarjeta simplemente no se confirma: no hay alternativa.
+- Las tarjetas del panel no envían ningún inicio de sesión ni clave propia: mediante Ingress el Supervisor le dice a
+  Fooodie qué usuario de Home Assistant tiene la sesión iniciada, como en la barra lateral. Sin Ingress leen con la
+  clave API de su `rest_command`.
 - El asistente de voz solo responde a peticiones de una ejecución real de su propia automatización (Fooodie consulta la
   ejecución en Home Assistant) y usa los derechos de la persona que habló; los satélites de voz cuentan como el hogar y nunca votan.
-- Home Assistant guarda las llamadas a servicios (`call_service`) en su base de datos. Los tokens de inicio de sesión nunca
-  aparecen ahí (ya no se envían), pero sí la clave de dispositivo que una tarjeta envía con cada petición. Para dejarla fuera
-  de la base de datos y de las copias de seguridad, añade esta exclusión del Recorder:
+- Home Assistant guarda las llamadas a servicios (`call_service`) en su base de datos. Los tokens de inicio de sesión y
+  las claves nunca aparecen ahí (las tarjetas no envían ninguno; la clave API de un `rest_command` se queda en
+  `secrets.yaml`), pero sí los datos de las llamadas. Para dejarlos fuera de la base de datos y de las copias de
+  seguridad, añade esta exclusión del Recorder:
 
   ```yaml
   recorder:
@@ -269,12 +271,12 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
 - El navegador de importación de recetas no puede llegar a direcciones de la red local y no recibe credenciales.
 - La barra lateral usa Home Assistant Ingress; el usuario de HA con sesión iniciada se toma del Supervisor.
 - El puerto directo está desactivado por defecto. Si lo activas, escribir requiere una clave API (creada en los ajustes de la app).
-- Leer los datos de la familia por el puerto directo requiere una clave API o un dispositivo confirmado.
-- Llenar la lista de la compra y escanear códigos de barras requieren una clave API o un dispositivo confirmado, también desde
-  el propio Home Assistant.
-- Demasiadas claves desconocidas desde una dirección se responden con 429 durante diez minutos; las claves de dispositivo sin
-  usar durante 90 días se eliminan.
-- Las claves API y de dispositivo se guardan solo como hashes con una pimienta común a toda la app (`key_pepper` en
+- Leer los datos de la familia por el puerto directo requiere una clave API.
+- Llenar la lista de la compra y escanear códigos de barras requieren una clave API o una persona conocida (barra
+  lateral, tarjeta mediante Ingress), también desde el propio Home Assistant.
+- Demasiadas claves desconocidas desde una dirección se responden con 429 durante diez minutos. Las claves de
+  dispositivo de versiones anteriores se eliminan al arrancar la app.
+- Las claves API se guardan solo como hashes con una pimienta común a toda la app (`key_pepper` en
   `/data`; en la integración, en la carpeta `fooodie` del directorio de configuración de Home Assistant, normalmente
   `/config/fooodie`). Cada petición se comprueba con un HMAC-SHA256 de la clave y la pimienta; además, cada clave tiene un
   hash Argon2id (64 MiB, sal aleatoria por clave), o PBKDF2-SHA256 con 600 000 iteraciones donde el sistema no ofrece
@@ -282,8 +284,7 @@ en el primer arranque de 0.8.0; se conserva una copia de la base de datos antigu
   un uso lo permite. Excepción: un archivo de pimienta dañado (menos de 32 bytes) se sustituye y se conserva como
   `key_pepper.short`; las claves creadas con él hay que volver a crearlas. Si la app indica que no pudo guardar la
   pimienta, repara primero ese almacenamiento y reinicia; después vuelve a crear las claves. Desde 0.8.0, las claves API
-  creadas con 0.7.0 no son válidas y hay que volver a crearlas; las tarjetas del panel renuevan su clave de dispositivo por
-  sí mismas.
+  creadas con 0.7.0 no son válidas y hay que volver a crearlas.
 - Las alergias y preferencias están cifradas con AES-256-GCM, que cualquier sistema puede leer, y ligadas a la persona; la
   clave se queda en el `/data` de la app (en la integración, en la carpeta `fooodie` del directorio de configuración de
   Home Assistant). Las versiones de prueba de 0.9.2.9 las guardaban con AES-256-GCM-SIV; esas entradas se convierten la primera
