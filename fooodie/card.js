@@ -2196,6 +2196,7 @@ class AppleFooodieCard extends HTMLElement {
       if (CUT.test(low) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben schneiden”
       // the size of one piece: “zu 50 g Kugeln formen”, “je 50 g”, “50 g balls” – not an amount of the recipe
       if (/(?:^|[^\p{L}])(?:je|à|each|per)\s*$/iu.test(lead) || (after && PIECE.test(after.toLowerCase()))) return all;
+      if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;   // “50 g each”, “50 g pro Stück”
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;
       // “3 large eggs”: a size word counts when the next word is in the list (“4 große Stücke” stays)
