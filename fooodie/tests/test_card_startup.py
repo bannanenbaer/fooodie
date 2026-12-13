@@ -584,3 +584,34 @@ class IngressBeforeHA202611(unittest.TestCase):
     def test_both_ways_refused_the_card_uses_the_rest_commands(self):
         r = run(INGRESS % json.dumps({"older": True, "denied": True}))
         self.assertEqual((r["first"], r["again"]), (None, None))
+
+
+GATEWAY = r"""
+const result = [];
+const plainTimeout = globalThis.setTimeout;
+for (const [statuses, post] of %s) {
+  const seen = []; const pauses = []; let renewals = 0;
+  globalThis.setTimeout = (fn, ms) => { if (ms === 2000) { pauses.push(ms); fn(); return 0; } return plainTimeout(fn, ms); };
+  globalThis.fetch = async (url, o) => {
+    const status = statuses[seen.length]; seen.push(o && o.method ? "POST" : "GET");
+    return { ok: status === 200, status, json: async () => (status === 200 ? { fine: true } : { error: "e" + status }) };
+  };
+  const c = card({ _h: {}, _c: {}, _ingressBase: async (renew) => { if (renew) renewals++; return "/api/hassio_ingress/abc/"; } });
+  let answer;
+  try { answer = await c._api("plan", post ? { x: 1 } : undefined); } catch (e) { answer = e.message; }
+  globalThis.setTimeout = plainTimeout;
+  result.push({ answer, seen, pauses: pauses.length, renewals });
+}
+console.log(JSON.stringify(result));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class IngressGateway(unittest.TestCase):
+    def test_a_read_is_asked_once_more_when_the_proxy_does_not_reach_the_app(self):
+        r = run(GATEWAY % json.dumps([[[502, 200], False], [[503, 504], False], [[502], True], [[500], False], [[401, 200], True]]))
+        self.assertEqual(r[0], {"answer": {"fine": True}, "seen": ["GET", "GET"], "pauses": 1, "renewals": 1})
+        self.assertEqual(r[1], {"answer": "e504", "seen": ["GET", "GET"], "pauses": 1, "renewals": 1})     # only once
+        self.assertEqual(r[2], {"answer": "e502", "seen": ["POST"], "pauses": 0, "renewals": 0})          # a write: never again
+        self.assertEqual(r[3], {"answer": "e500", "seen": ["GET"], "pauses": 0, "renewals": 0})           # Fooodie's own error
+        self.assertEqual(r[4], {"answer": {"fine": True}, "seen": ["POST", "POST"], "pauses": 0, "renewals": 1})  # 401 as before
