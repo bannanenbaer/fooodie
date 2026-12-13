@@ -21,8 +21,8 @@ The rules of the meal plan, the learning and the barcode scanner are in [how-it-
 | Part | Files | Job |
 | --- | --- | --- |
 | API | [`api.py`](../fooodie/api.py), [`runtime.py`](../fooodie/runtime.py) | The REST API without transport (`Caller` + `handle()`), import queue, job steps; where settings and background work go (app: environment and threads, integration: dict and worker pool). |
-| HTTP server (app) | [`server.py`](../fooodie/server.py) | Standard-library HTTP server: Ingress UI, dashboard card, access checks (Ingress header, API keys, device keys) around `api.handle()`. |
-| Data | [`db.py`](../fooodie/db.py), [`migrate.py`](../fooodie/migrate.py), [`options.py`](../fooodie/options.py), [`keys.py`](../fooodie/keys.py) | SQLite database, one-time migrations, settings file (root only), hashes of API and device keys (HMAC-SHA256 with a pepper, Argon2id). |
+| HTTP server (app) | [`server.py`](../fooodie/server.py) | Standard-library HTTP server: Ingress UI, dashboard card, access checks (Ingress header, API keys) around `api.handle()`. |
+| Data | [`db.py`](../fooodie/db.py), [`migrate.py`](../fooodie/migrate.py), [`options.py`](../fooodie/options.py), [`keys.py`](../fooodie/keys.py) | SQLite database, one-time migrations, settings file (root only), hashes of API keys (HMAC-SHA256 with a pepper, Argon2id). |
 | Planning | [`plan.py`](../fooodie/plan.py), [`learning.py`](../fooodie/learning.py), [`filters.py`](../fooodie/filters.py), [`activities.py`](../fooodie/activities.py), [`classify.py`](../fooodie/classify.py) | Meal plan, voting, AI plan with variety, learning from changes. |
 | Shopping and pantry | [`shopping.py`](../fooodie/shopping.py), [`ingredients*.py`](../fooodie), [`pantry.py`](../fooodie/pantry.py), [`scanner.py`](../fooodie/scanner.py) | Ingredient parsing in six languages, adding up, shop sections, barcode pantry. |
 | People | [`preferences.py`](../fooodie/preferences.py), [`ha_users.py`](../fooodie/ha_users.py), [`reminders.py`](../fooodie/reminders.py) | Ratings, allergies (encrypted with AES-256-GCM), who is an HA admin, phone reminders. |

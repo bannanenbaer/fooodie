@@ -4,9 +4,10 @@
 
 """Fooodie as a Home Assistant app: the HTTP transport around the shared API (api.py).
 
-Runs as a Home Assistant app (port 8098, Ingress sidebar “Fooodie”). Dashboard cards talk to it through rest_command,
-the sidebar directly (there the logged-in HA user comes from the Supervisor). This file only decides who is asking
-(Ingress header, API key, device key) and serves the answer; the API itself is api.py. Endpoints: see README.md.
+Runs as a Home Assistant app (port 8098, Ingress sidebar “Fooodie”). The sidebar and dashboard cards talk to it through
+Ingress (there the logged-in HA user comes from the Supervisor), cards without Ingress through rest_command with an API
+key. This file only decides who is asking (Ingress header, API key) and serves the answer; the API itself is api.py.
+Endpoints: see README.md.
 """
 import contextlib
 import datetime as dt
@@ -62,7 +63,6 @@ import api
 import classify
 import filters
 import ha
-import ha_users
 import i18n
 import net
 import pantry
@@ -129,8 +129,7 @@ def _allowed_origins():
     return res
 
 
-_DEVICE_LOCK = threading.Lock()
-DEVICE_DAYS = 90                 # a device key nobody used for 90 days is removed (F32) – the card simply confirms again
+DEVICE_DAYS = 90                 # a device key nobody used for 90 days is refused (F32); none is issued any more
 
 
 def device_expired(row):
@@ -181,10 +180,12 @@ def _in_use(row, key, person_only=False, renew=True):
     return now
 
 
-def expire_device_keys():
-    n = db.changed("DELETE FROM api_keys WHERE permission='person' AND COALESCE(last_used, created, 0) < ?",
-                   time.time() - DEVICE_DAYS * 86400 - LAST_USED_STEP)       # last_used lags up to LAST_USED_STEP
+def retire_device_keys():
+    """Once at start: every device key goes – dashboard cards reach Fooodie through Ingress now (no key needed)."""
+    n = db.changed("DELETE FROM api_keys WHERE permission='person'")
     keys.forget()
+    if n:
+        print("Device keys removed (dashboard cards use Ingress now): %d" % n, flush=True)
     return n
 
 
@@ -457,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
             # a refusal of a key that did arrive (no access) never moves the key into the address or the payload
             o, code = dict(o, failed=code, key_header=getattr(self, "_header_key", False)), 200
         if getattr(self, "_key_gone", False) and isinstance(o, dict):
-            o = dict(o, key_gone=True)      # the card's device key expired or was deleted: it confirms itself again
+            o = dict(o, key_gone=True)      # the card's device key expired or was deleted: the card forgets it
         b = json.dumps(o, ensure_ascii=False).encode()
         self._header(code, "application/json; charset=utf-8", len(b))
         self.wfile.write(b)
@@ -560,8 +561,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):     # every POST sends an object: anything else is refused before the key counts
                 return self._json({"error": _('Not valid JSON.')}, 400)
             data = migrate.legacy_fields(data)
+            # a card through rest_command – older cards still send a device key, nonce, login token or old key along:
+            # its errors stay quiet, so Home Assistant does not write that payload into its log
             if ip == HA_CORE and any(x in data for x in ("key", "nonce", "ha_token", "old")):
-                self._quiet = True              # a card (older cards send the key in the body)
+                self._quiet = True
             if k:
                 k = self._renewed(k, raw)
                 if k is None:
@@ -595,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
                 data["who"] = q["who"] = self._safe_who = d["who"]
         data.pop("key", None)
         # other apps, HA Core's address and the home network without any key: only the page, pictures and texts –
-        # no family data (F25, F14); dashboard cards read with their device key or an API key in the rest_command
+        # no family data (F25, F14); dashboard cards read through Ingress or with an API key in the rest_command
         if ip != SUPERVISOR and not k and not self._safe_who and not local_test and method == "GET" \
                 and not _PUBLIC_GET.match(migrate.legacy_path(u.path).rstrip("/")):
             return self._json({"error": _("Reading from the home network only with an API key or a confirmed device.")}, 401)
@@ -628,10 +631,12 @@ class Handler(BaseHTTPRequestHandler):
         return getattr(self, "client_address", ("",))[0]
 
     def _own(self, c, method, p, q, d):
-        """Routes only the app has (the integration knows the HA user of every request): device keys for dashboard
-        cards and API keys. -> answer, or None for everything else."""
+        """Routes only the app has (the integration knows the HA user of every request): the retired device confirmation
+        and API keys. -> answer, or None for everything else."""
         if p == "/device" and method == "POST":
-            return self._device(c, d)
+            # device keys are retired (cards use Ingress): no key is issued and nothing is stored – an older card
+            # simply keeps none
+            return {"key": None, "who": c.sidebar_who or None}
         if p.startswith("/key"):
             return self._keys(c, method, p, d)
         return None
@@ -639,61 +644,6 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, method, p, q, d):
         """Route one request (path without /api) for the person of this request."""
         return api.route(self._caller(), method, p, q, d, own=self._own)
-
-    def _device(self, c, d):
-        """_confirm_device – storage that cannot be read or written right now (pepper, locked database) is a 503: the
-        card tries again later, and nothing was changed."""
-        try:
-            return self._confirm_device(c, d)
-        except (OSError, sqlite3.Error) as e:
-            raise plan.Unavailable(_("Keys cannot be checked right now (storage not readable) – please try again in a moment.")) from e
-
-    def _confirm_device(self, c, d):
-        """Sidebar: HA says via Ingress who it is. Dashboard card: it sends a one-time nonce through rest_command;
-        Home Assistant itself records who made that service call (see ha_users.caller) – no login token is sent."""
-        d.pop("ha_token", None)                       # cards before 0.8.2 sent their login token: ignored, never used
-        nonce = d.pop("nonce", None)
-        person = c.sidebar_who or (ha_users.caller(nonce) if nonce and self._ip() == HA_CORE else None)
-        if not person:
-            raise plan.Error(_("This device could not be confirmed – open “Fooodie” once in the sidebar."))
-        if plan.access(person) == "none":
-            raise plan.Error(_("No access to Fooodie – please ask an admin."))
-        headers = getattr(self, "headers", None) or {}
-        old = str(headers.get("X-Fooodie-Key") or d.get("old") or "").strip()
-        device = keys.fast_hash("device:" + str(d.get("device") or "")[:64]) if d.get("device") else None
-        label = re.sub(r"[^\w .,()+/-]", "", str(d.get("label") or ""))[:40].strip() or _("Dashboard")
-        name = _("Device: %s") % label
-        try:
-            known = keys.lookup(old, self._ip()) if old else None
-        except keys.Throttled:
-            known = None
-        if known and known["permission"] == "person" and known["who"] == person:     # its age: checked below, as it is now
-            with db.transaction():     # only while it is still this key (not a new one with the same id)
-                now = db.one("SELECT * FROM api_keys WHERE id=? AND (fast=? OR (fast IS NULL AND hash=?))",
-                             known["id"], keys.fast_hash(old), known["hash"])   # this key, also if upgraded meanwhile
-                still = bool(now) and not device_expired(now)              # also not expired while it waited
-                if still:
-                    db.run("UPDATE api_keys SET name=?, device=COALESCE(?, device) WHERE id=?", name, device, known["id"])
-            if still:
-                return {"key": old, "who": person}         # still valid – one device keeps one key
-        raw = "fp_" + secrets.token_urlsafe(32)
-        hashed, fast = keys.key_hash(raw), keys.fast_hash(raw)     # OSError while the pepper is not safely stored
-        # insert + delete as one transaction: two confirmations of one device leave one key, and a failure at any point
-        # leaves the device exactly its old key – never the old and the new one side by side
-        with _DEVICE_LOCK, db.transaction() as run:
-            new = run("INSERT INTO api_keys (name, hash, who, permission, created, fast, device) VALUES (?,?,?,?,?,?,?)",
-                      name, hashed, person, "person", time.time(), fast, device)
-            if device:                 # the same device asks again (key lost or deleted): its new key replaces the old one
-                run("DELETE FROM api_keys WHERE permission='person' AND who=? AND device=? AND id<>?", person, device, new)
-            expire_device_keys()       # the clean-up belongs to it: a failure anywhere changes nothing at all
-            # at most 20 per person: the ones used longest ago go first (not the oldest – an old key may be in daily use).
-            # Ranked by the recorded use, which is written at most once an hour (LAST_USED_STEP): within that hour a key
-            # in use may rank behind one used a little earlier – accepted, it only matters past 20 keys of one person
-            for old in db.rows("SELECT id FROM api_keys WHERE permission='person' AND who=? "
-                               "ORDER BY COALESCE(last_used, created, 0) DESC, id DESC", person)[20:]:
-                run("DELETE FROM api_keys WHERE id=?", old["id"])
-        keys.forget()
-        return {"key": raw, "who": person}
 
     def _keys(self, c, method, p, d):
         """Managing API keys: admins only, and only from the sidebar (the HA user is known for sure there)."""
@@ -775,7 +725,7 @@ def main():
     for j in db.rows("SELECT id FROM imports WHERE status='waiting' ORDER BY id"):
         api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
-    expire_device_keys()
+    retire_device_keys()
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
@@ -783,7 +733,6 @@ def main():
     if ha.available():
         threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list), daemon=True).start()
     threading.Thread(target=api.import_worker, daemon=True).start()
-    ha_users.start_watching()          # device confirmation of dashboard cards (call_service events)
     if ha.available() and settings.value("voice_assistant") == "on":
         threading.Thread(target=_assist_refresh, daemon=True).start()
     classify.rules_catch_up()

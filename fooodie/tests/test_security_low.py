@@ -138,7 +138,7 @@ class Barcode(unittest.TestCase):
 
 
 class CardConfirmation(unittest.TestCase):
-    def test_dashboard_card_confirms_before_loading_restricted_plan(self):
+    def test_dashboard_card_drops_old_device_keys_before_loading(self):
         path = os.path.join(os.path.dirname(__file__), "..", "card.js")
         with open(path, encoding="utf-8") as f:
             source = f.read()

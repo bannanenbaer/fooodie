@@ -548,7 +548,7 @@ class ServerJobs(Base):
         with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=available), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
-                mock.patch("ai.own_lock_cleanup"), mock.patch("ha_users.start_watching"), mock.patch.object(api, "import_queue"), \
+                mock.patch("ai.own_lock_cleanup"), mock.patch.object(api, "import_queue"), \
                 mock.patch("os.name", "posix"), mock.patch("os.geteuid", return_value=0, create=True), \
                 mock.patch("os.path.isdir", return_value=True), \
                 mock.patch("os.chmod", side_effect=OSError() if chmod_error else None) as chmod, mock.patch("builtins.print"):
@@ -585,19 +585,6 @@ class HandlerDirect(Base):
             with mock.patch.dict(os.environ, {"FOOODIE_LOG": "1"}):
                 h.log_message("%s", "x")
             lm.assert_called_once_with("%s", "x")
-
-    def test_device_for_person_without_access(self):
-        with mock.patch("plan.access", return_value="none"), self.assertRaises(plan.Error):
-            self.handler()._device(api.Caller(sidebar_who=A), {})
-        self.assertIsNone(db.one("SELECT id FROM api_keys"))
-
-    def test_device_with_throttled_old_key_gets_a_new_one(self):
-        with mock.patch("keys.lookup", side_effect=keys.Throttled()):
-            res = self.handler()._device(api.Caller(sidebar_who=A), {"old": "fp_alt"})
-        self.assertEqual(res["who"], A)
-        self.assertNotEqual(res["key"], "fp_alt")
-        self.assertTrue(res["key"].startswith("fp_"))
-        self.assertEqual(db.one("SELECT who FROM api_keys WHERE permission='person'")["who"], A)
 
     def test_server_quiet_on_hung_up_clients(self):
         s = server.Server.__new__(server.Server)
@@ -638,7 +625,7 @@ class OverHttp(Base):
             return e.code, e.read()
 
     def test_post_without_body(self):
-        code, b = self.call("/device", raw=b"", method="POST")
+        code, b = self.call("/remember", raw=b"", method="POST")
         self.assertEqual(code, 400)
         self.assertIn("error", json.loads(b))
 

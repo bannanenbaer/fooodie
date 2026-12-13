@@ -2,97 +2,53 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Device confirmation of dashboard cards without any login token: the card sends a one-time nonce through rest_command,
-Home Assistant records who made that service call, Fooodie reads it from the call_service event."""
-import threading
+"""Device keys are retired: dashboard cards reach Fooodie through Ingress. /device issues no key and stores nothing,
+and every device key left from earlier versions is removed at start."""
+import secrets
 import time
 import unittest
 from unittest import mock
 
+import db
 import ha_users
-import plan
+import keys
 
 NONCE = "fn_" + "A1b2C3d4" * 4
-USERS = [{"id": "u1", "name": "Alex Example"}, {"id": "sys", "name": "Supervisor", "system_generated": True}]
 
 
-def event(nonce=NONCE, user_id="u1", domain="rest_command", key="data", service="fooodie_post", parent=None):
-    return {"event_type": "call_service", "context": {"id": "c1", "user_id": user_id, "parent_id": parent},
-            "data": {"domain": domain, "service": service, "service_data": {"path": "device", key: {"old": "", "nonce": nonce}}}}
+def key_count():
+    return db.one("SELECT COUNT(*) n FROM api_keys")["n"]
 
 
-class Caller(unittest.TestCase):
+class DeviceEndpoint(unittest.TestCase):
     def setUp(self):
-        ha_users._calls.clear()
-        p = mock.patch.object(ha_users, "user", return_value=USERS)
-        p.start()
-        self.addCleanup(p.stop)
+        import server
+        db.reconnect(":memory:")
+        self.server = server
+        self.h = server.Handler.__new__(server.Handler)
+        self.h._ingress_who, self.h._ingress_id, self.h._safe_who = None, None, None
 
-    def test_card_call_names_the_person(self):
-        self.assertTrue(ha_users.remember_call(event()))
-        self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
+    def test_sidebar_gets_no_key(self):
+        self.h.client_address = (self.server.SUPERVISOR, 1234)
+        self.h._ingress_who = self.h._safe_who = "Alex Example"
+        r = self.h._api("POST", "/device", {}, {"old": "fp_old", "device": "tablet", "label": "iPad"})
+        self.assertEqual(r, {"key": None, "who": "Alex Example"})
+        self.assertEqual(key_count(), 0)
 
-    def test_nonce_counts_once(self):
-        ha_users.remember_call(event())
-        self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
-        self.assertIsNone(ha_users.caller(NONCE, wait=0))
+    def test_card_through_home_assistant_gets_no_key_and_no_error(self):
+        self.h.client_address = (self.server.HA_CORE, 1234)
+        r = self.h._api("POST", "/device", {}, {"nonce": NONCE, "old": "", "ha_token": "a.b.c"})
+        self.assertEqual(r, {"key": None, "who": None})
+        self.assertEqual(key_count(), 0)
 
-    def test_old_variable_names(self):
-        self.assertTrue(ha_users.remember_call(event(key="daten")))
-        self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
+    def test_home_network_gets_no_key_either(self):
+        self.h.client_address = ("192.168.1.50", 1234)
+        self.assertEqual(self.h._api("POST", "/device", {}, {"nonce": NONCE}), {"key": None, "who": None})
+        self.assertEqual(key_count(), 0)
 
-    def test_service_data_that_is_no_dict(self):
-        e = event()
-        e["data"]["service_data"] = "device"
-        self.assertFalse(ha_users.remember_call(e))
-
-    def test_ignored_calls(self):
-        self.assertFalse(ha_users.remember_call(event(domain="light")))
-        self.assertFalse(ha_users.remember_call(event(service="fooodie_get")))            # only rest_command.fooodie_post
-        self.assertFalse(ha_users.remember_call(event(service="other_command")))
-        self.assertFalse(ha_users.remember_call(event(parent="automation-run")))         # automation/script context
-        self.assertFalse(ha_users.remember_call(event(user_id=None)))          # automation/speaker: no person
-        self.assertFalse(ha_users.remember_call(event(nonce="kurz")))
-        self.assertFalse(ha_users.remember_call({"data": {"domain": "rest_command", "service_data": "x"}}))
-        self.assertEqual(ha_users._calls, {})
-
-    def test_one_user_cannot_fill_the_table(self):
-        """F27: at most PER_USER open nonces per HA user, and only the device confirmation brings one."""
-        for i in range(30):
-            ha_users.remember_call(event(nonce="fn_flood%024d" % i, user_id="u-flood"))
-        self.assertEqual(len(ha_users._calls), ha_users.PER_USER)
-        self.assertTrue(ha_users.remember_call(event()))                     # everyone else still gets confirmed
-        self.assertEqual(ha_users.caller(NONCE, wait=0), "Alex Example")
-        other = event(nonce="fn_" + "Z9y8X7w6" * 4)
-        other["data"]["service_data"]["path"] = "vote?lang=de"
-        self.assertFalse(ha_users.remember_call(other))
-        ok = event(nonce="fn_" + "Q1w2E3r4" * 4)
-        ok["data"]["service_data"]["path"] = "device?lang=de"
-        self.assertTrue(ha_users.remember_call(ok))
-
-    def test_system_user_or_unknown_is_nobody(self):
-        ha_users.remember_call(event(user_id="sys"))
-        self.assertIsNone(ha_users.caller(NONCE, wait=0))
-        ha_users.remember_call(event(user_id="unknown"))
-        self.assertIsNone(ha_users.caller(NONCE, wait=0))
-
-    def test_without_event_nobody(self):
-        self.assertIsNone(ha_users.caller(NONCE, wait=0.1))
-        self.assertIsNone(ha_users.caller("not a nonce", wait=0))
-
-    def test_waits_for_the_event(self):
-        threading.Timer(0.2, lambda: ha_users.remember_call(event())).start()
-        self.assertEqual(ha_users.caller(NONCE, wait=2), "Alex Example")
-
-    def test_old_entries_expire(self):
-        ha_users._calls["fn_" + "x" * 30] = ("u1", time.time() - ha_users.KEEP - 1)
-        ha_users.remember_call(event())
-        self.assertNotIn("fn_" + "x" * 30, ha_users._calls)
-
-    def test_nonce_expires_after_a_minute(self):
-        ha_users.remember_call(event())
-        ha_users._calls[NONCE] = ("u1", time.time() - ha_users.KEEP - 1)
-        self.assertIsNone(ha_users.caller(NONCE, wait=0))
+    def test_nonce_watcher_is_gone(self):
+        for name in ("caller", "remember_call", "start_watching", "_watch_once", "_watch_loop", "_calls"):
+            self.assertFalse(hasattr(ha_users, name), name)
 
     def test_only_supervisor_websocket(self):
         for url in ("http://homeassistant:8123/api/websocket", "https://homeassistant:8123/api/websocket", "ws://example.org/"):
@@ -101,34 +57,40 @@ class Caller(unittest.TestCase):
                     ha_users._WS(url)
 
 
-class DeviceEndpoint(unittest.TestCase):
+class RetireDeviceKeys(unittest.TestCase):
     def setUp(self):
-        import db
         import server
         db.reconnect(":memory:")
         self.server = server
-        self.h = server.Handler.__new__(server.Handler)
-        self.h._ingress_who, self.h._safe_who = None, None
 
-    def test_card_through_home_assistant(self):
-        self.h.client_address = (self.server.HA_CORE, 1234)
-        with mock.patch.object(ha_users, "caller", return_value="Alex Example") as c:
-            r = self.h._api("POST", "/device", {}, {"nonce": NONCE, "old": ""})
-        c.assert_called_once_with(NONCE)
-        self.assertEqual(r["who"], "Alex Example")
-        self.assertTrue(r["key"].startswith("fp_"))
+    @staticmethod
+    def add(who, permission):
+        raw = "fp_" + secrets.token_urlsafe(16)
+        db.run("INSERT INTO api_keys (name, hash, who, permission, created, fast) VALUES (?,?,?,?,?,?)",
+               "Test", keys.key_hash(raw), who, permission, time.time(), keys.fast_hash(raw))
+        return raw
 
-    def test_nonce_from_the_home_network_does_not_count(self):
-        self.h.client_address = ("192.168.1.50", 1234)
-        with mock.patch.object(ha_users, "caller", return_value="Alex Example") as c:
-            with self.assertRaises(plan.Error):
-                self.h._api("POST", "/device", {}, {"nonce": NONCE})
-        c.assert_not_called()
+    def test_removes_every_device_key_and_keeps_the_others(self):
+        device = self.add("Alex", "person")
+        self.add("Sam", "person")
+        others = [self.add("Alex", "full"), self.add("", "read"), self.add("Alex", "shopping")]
+        with mock.patch("builtins.print") as said, mock.patch.object(keys, "forget") as forget:
+            self.assertEqual(self.server.retire_device_keys(), 2)
+        forget.assert_called_once_with()
+        said.assert_called_once()
+        self.assertIn("2", said.call_args[0][0])
+        self.assertEqual(sorted(r["permission"] for r in db.rows("SELECT permission FROM api_keys")),
+                         ["full", "read", "shopping"])
+        self.assertIsNone(keys.lookup(device))
+        for raw in others:
+            self.assertIsNotNone(keys.lookup(raw))
 
-    def test_login_token_is_ignored(self):
-        self.h.client_address = (self.server.HA_CORE, 1234)
-        with self.assertRaises(plan.Error):
-            self.h._api("POST", "/device", {}, {"ha_token": "aaa.bbb.ccc"})
+    def test_nothing_to_remove_says_nothing(self):
+        self.add("Alex", "full")
+        with mock.patch("builtins.print") as said:
+            self.assertEqual(self.server.retire_device_keys(), 0)
+        said.assert_not_called()
+        self.assertEqual(key_count(), 1)
 
 
 if __name__ == "__main__":

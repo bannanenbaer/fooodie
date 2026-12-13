@@ -25,10 +25,6 @@ import ingredients
 import keys
 
 
-class _Stop(Exception):
-    """Ends an endless loop in a test."""
-
-
 # ---------------------------------------------------------------- assist.py
 class AssistBase(unittest.TestCase):
     def setUp(self):
@@ -271,34 +267,6 @@ class WebSocketEdges(unittest.TestCase):
 
     def test_closing_twice_is_fine(self):
         self.assertIsNone(_ws(_Socket(close_error=True)).to())
-
-    def test_nonce_only_from_a_dict(self):
-        self.assertIsNone(ha_users._nonce_from("fn_" + "a" * 20))
-        self.assertIsNone(ha_users._nonce_from({"data": {"nonce": "zu kurz"}}))
-
-
-class Watching(unittest.TestCase):
-    def test_loop_reconnects_after_a_pause(self):
-        out = io.StringIO()
-        with mock.patch.object(ha_users, "_watch_once", side_effect=ConnectionError("HA restart")) as once, \
-                mock.patch("time.sleep", side_effect=[None, _Stop()]) as sleep, redirect_stdout(out):
-            with self.assertRaises(_Stop):
-                ha_users._watch_loop()
-        self.assertEqual(once.call_count, 2)
-        sleep.assert_called_with(10)
-        self.assertIn("HA restart", out.getvalue())
-
-    def test_started_only_once_and_only_in_ha(self):
-        with mock.patch.dict(ha_users._watch, {"running": False}), mock.patch("threading.Thread") as thread:
-            with mock.patch("ha.available", return_value=False):
-                ha_users.start_watching()
-            thread.assert_not_called()
-            with mock.patch("ha.available", return_value=True):
-                ha_users.start_watching()
-                ha_users.start_watching()
-            thread.assert_called_once_with(target=ha_users._watch_loop, daemon=True)
-            thread.return_value.start.assert_called_once_with()
-            self.assertTrue(ha_users._watch["running"])
 
 
 class _ScriptedWs:

@@ -84,7 +84,7 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
 | Home Assistant Container / Core | – (keine Apps) | ✅ |
 | Essensplan, Abstimmung, KI-Plan, Kochmodus, Einkaufsliste, Vorrat, Erinnerungen, Sprachassistent, Übersetzungen | ✅ | ✅ |
 | Seitenleiste und Dashboard-Karte | ✅ (Dashboard-Karte über den Ingress von Home Assistant; `rest_command` als Rückfall) | ✅ (eingebaut, nichts einzurichten) |
-| Wer ist wer | die Home-Assistant-Anmeldung über Ingress (Seitenleiste und Dashboard-Karten); ein Geräteschlüssel nur beim Rückfall | die Home-Assistant-Anmeldung jeder Anfrage |
+| Wer ist wer | die Home-Assistant-Anmeldung über Ingress (Seitenleiste und Dashboard-Karten); ein API-Schlüssel im `rest_command` beim Rückfall | die Home-Assistant-Anmeldung jeder Anfrage |
 | Import von Webseiten | Import-Browser (Chromium) – auch Seiten, die ihr Rezept mit JavaScript aufbauen | Seite wie ausgeliefert (schema.org-Rezeptdaten); sonst das Lesezeichen oder „Text einfügen“ |
 | Fotos und PDFs | Texterkennung (Tesseract, poppler) plus KI | nur KI (PDF-Text wird ohne KI gelesen) |
 | Bilder auf einem Netzwerkspeicher (NAS), Datenbanksicherung auf das NAS | ✅ | – (Bilder in `/config/fooodie`, Teil der HA-Sicherung) |
@@ -134,20 +134,22 @@ rest_command:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: get
     headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
+      X-Api-Key: !secret fooodie_read_key
     timeout: 20
   fooodie_post:
     url: "http://a1b2c3d4-fooodie:8098/api/{{ path }}"
     method: post
-    headers:
-      X-Fooodie-Key: "{{ key | default('') }}"
     content_type: "application/json; charset=utf-8"
     payload: "{{ (data | default({})) | to_json }}"
     timeout: 60
 ```
 
-Die `headers`-Zeilen (neu in 0.9.2) tragen den Geräteschlüssel der Karte in einem Header. Sobald Fooodie ihn dort sieht,
-schreibt die Karte ihn nicht mehr in Adresse und Daten. Ohne sie geht alles weiter, der Schlüssel reist dann nur auf dem alten Weg.
+Die `headers`-Zeilen braucht es nur für Karten, die Ingress nicht nutzen können (Kartenoption `ingress: false` oder das
+Fooodie-Panel für den Benutzer ausgeblendet): Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit dem Recht
+**„Nur lesen“** an und trage ihn in `secrets.yaml` als `fooodie_read_key` ein. Solche Karten zeigen dann Plan und Rezepte;
+Abstimmen und Planen gehen über die Seitenleiste oder eine Karte mit Ingress. Eine Karte mit der Option `direct` spricht
+selbst mit dem direkten Port der App und bekommt dort nur, was das Heimnetz bekommt. Die `X-Fooodie-Key`-Zeilen älterer
+Konfigurationen trugen Geräteschlüssel und können weg.
 
 Bis Version 0.7.0 hießen diese Variablen `pfad` und `daten`. Karte und Sprachassistent schicken beide Namen, eine ältere
 Konfiguration funktioniert also weiter – bitte stell sie aber auf `path` und `data` um, wenn du sie ohnehin anfasst.
@@ -159,7 +161,7 @@ selbst an (Sätze in all seinen Sprachen); ausschalten entfernt sie wieder.
 allein beweist nichts, andere Apps im Host-Netz teilen sie. Lege unter ⚙ Einstellungen → API-Schlüssel einen Schlüssel mit
 dem Recht **„Nur Einkauf“** an (er darf die Einkaufsliste füllen und Strichcodes scannen, sonst nichts), trage ihn in
 `secrets.yaml` als `fooodie_api_key` ein und gib deinen Automationen einen eigenen
-REST-Befehl (nicht `fooodie_post`, den die Karten mit ihrem Geräteschlüssel nutzen):
+REST-Befehl (nicht `fooodie_post`, den die Karten und der Sprachassistent ohne Schlüssel nutzen):
 
 ```yaml
 rest_command:
@@ -175,16 +177,13 @@ rest_command:
 
 Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
 
-### Geräteschlüssel der Dashboard-Karten
-Nur Karten, die Ingress nicht nutzen können (siehe oben), bestätigen ihr Gerät. Jeder solche Browser und jede solche App bekommt nach der Bestätigung **einen** Schlüssel, unter
-⚙ Einstellungen → API-Schlüssel zu sehen als „Gerät: iPad (App)“ (oder mit dem Namen aus der Kartenoption `device_name`).
-Bestätigt sich dasselbe Gerät erneut, ersetzt das seinen Schlüssel, statt einen weiteren anzulegen. Unbenutzte
-Geräteschlüssel verfallen nach 90 Tagen von selbst.
-
-Von Hand aufräumen: Ein Geräteschlüssel, der „nie“ oder seit Wochen nicht benutzt wurde, gehört zu einem Browser, den es so
-nicht mehr gibt (Speicher geleert, altes Tablet). Lösche ihn dort – dabei geht nichts kaputt: Ein Gerät, das es noch gibt,
-bestätigt sich beim nächsten Öffnen der Karte einfach neu (die Person muss wie bisher in Home Assistant angemeldet sein).
-Schlüssel der Art „Nur Einkauf“, „Voll“ oder „Nur lesen“ nur löschen, wenn du weißt, dass keine Automation sie mehr nutzt.
+### Geräteschlüssel (abgeschafft)
+Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter
+⚙ Einstellungen → API-Schlüssel). Seit 0.9.2.9 sprechen die Karten über Ingress mit Fooodie, als angemeldeter
+Home-Assistant-Benutzer – Geräteschlüssel braucht es nicht mehr: Es werden keine neuen ausgegeben, die App löscht beim Start
+alle vorhandenen, und die Karte löscht ihren gespeicherten Schlüssel im Browser. Karten, die Ingress nicht nutzen können,
+brauchen stattdessen einen API-Schlüssel im `rest_command` (siehe oben). Schlüssel der Art „Nur Einkauf“, „Voll“ oder
+„Nur lesen“ nur löschen, wenn du weißt, dass keine Automation und keine Karte sie mehr nutzt.
 
 ## Installation mit HACS (Integration)
 Für **Home Assistant Container oder Core** (dort gibt es keine Apps) – oder wenn du lieber eine Integration möchtest – gibt
@@ -253,17 +252,15 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   Benutzer bei Home Assistant geprüft). Kann Home Assistant das nicht sagen, gilt die eigene `admins`-Liste der App.
 - Admin-Aktionen (Tag festlegen, Tag leeren, für alle freigeben, löschen) brauchen eine geprüfte Person: die Seitenleiste
   (Ingress) oder einen API-Schlüssel.
-- Dashboard-Karten bestätigen ihr Gerät, ohne eine Anmeldung zu schicken: Die Karte ruft `rest_command.fooodie_post` mit einem
-  einmaligen Zufallswert auf (192 Bit, eine Minute gültig, nur einmal verwendbar); Home Assistant hält fest, welche angemeldete
-  Person diesen Dienstaufruf gemacht hat, und Fooodie liest das über seine Supervisor-Verbindung aus dem Ereignis von Home
-  Assistant. Aufrufe aus Automationen oder Skripten zählen nie. Kommt das Ereignis nicht an, wird die Karte einfach nicht
-  bestätigt – es gibt keinen Ausweichweg.
+- Dashboard-Karten schicken keine Anmeldung und keinen eigenen Schlüssel: Über Ingress sagt der Supervisor Fooodie, welcher
+  Home-Assistant-Benutzer angemeldet ist, wie in der Seitenleiste. Ohne Ingress lesen sie mit dem API-Schlüssel ihres
+  `rest_command`.
 - Der Sprachassistent beantwortet nur Anfragen aus einem echten Lauf seiner eigenen Automation (Fooodie schlägt den Lauf in
   Home Assistant nach) und nutzt die Rechte der Person, die gesprochen hat; Sprachsatelliten zählen als Haushalt und stimmen
   nie ab.
-- Home Assistant speichert Dienstaufrufe (`call_service`) in seiner Datenbank. Anmelde-Tokens tauchen dort nie auf (sie
-  werden nicht mehr geschickt), wohl aber der Geräteschlüssel, den eine Karte mit jeder Anfrage schickt. Um ihn aus Datenbank
-  und Sicherungen herauszuhalten:
+- Home Assistant speichert Dienstaufrufe (`call_service`) in seiner Datenbank. Anmelde-Tokens und Schlüssel tauchen dort nie
+  auf (Karten schicken keine; der API-Schlüssel eines `rest_command` bleibt in `secrets.yaml`), wohl aber die Daten der
+  Aufrufe. Um sie aus Datenbank und Sicherungen herauszuhalten:
 
   ```yaml
   recorder:
@@ -274,11 +271,12 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
 - Der Import-Browser für Rezepte erreicht keine Adressen im Heimnetz und bekommt keine Zugangsdaten.
 - Die Seitenleiste nutzt Home Assistant Ingress; der angemeldete HA-Benutzer kommt vom Supervisor.
 - Der direkte Port ist standardmäßig aus. Wenn du ihn einschaltest, braucht Schreiben einen API-Schlüssel (in den
-  App-Einstellungen angelegt) und Lesen der Familiendaten einen API-Schlüssel oder ein bestätigtes Gerät.
-- Einkaufsliste füllen und Barcodes scannen brauchen einen API-Schlüssel oder ein bestätigtes Gerät, auch aus Home Assistant.
-- Zu viele unbekannte Schlüssel von einer Adresse werden zehn Minuten lang mit 429 beantwortet; Geräteschlüssel, die 90 Tage
-  nicht benutzt wurden, werden gelöscht.
-- API- und Geräteschlüssel werden nur als Hashes mit einem app-weiten Pepper gespeichert (`key_pepper` in `/data`; in der
+  App-Einstellungen angelegt) und Lesen der Familiendaten einen API-Schlüssel.
+- Einkaufsliste füllen und Barcodes scannen brauchen einen API-Schlüssel oder eine bekannte Person (Seitenleiste, Karte über
+  Ingress), auch aus Home Assistant.
+- Zu viele unbekannte Schlüssel von einer Adresse werden zehn Minuten lang mit 429 beantwortet. Geräteschlüssel früherer
+  Versionen werden beim Start der App gelöscht.
+- API-Schlüssel werden nur als Hashes mit einem app-weiten Pepper gespeichert (`key_pepper` in `/data`; in der
   Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses, meist `/config/fooodie`). Eine Anfrage
   wird mit einem HMAC-SHA256 aus Schlüssel und Pepper geprüft; zusätzlich hat jeder Schlüssel einen Argon2id-Hash (64 MiB,
   eigenes Salz pro Schlüssel), oder PBKDF2-SHA256 mit 600 000 Durchläufen, wo das System kein Argon2id kann.
@@ -286,7 +284,7 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   kann. Ausnahme: Eine beschädigte Pepper-Datei (kürzer als 32 Bytes) wird ersetzt und als `key_pepper.short` aufbewahrt;
   damit erstellte Schlüssel müssen neu angelegt werden. Meldet die App, dass der Pepper nicht gespeichert werden konnte,
   erst diesen Speicher reparieren und neu starten, dann die Schlüssel neu anlegen. Seit 0.8.0 sind mit 0.7.0 angelegte
-  API-Schlüssel ungültig und müssen neu angelegt werden; Dashboard-Karten erneuern ihren Geräteschlüssel selbst.
+  API-Schlüssel ungültig und müssen neu angelegt werden.
 - Allergien und Vorlieben sind mit AES-256-GCM verschlüsselt, das jedes System lesen kann, und an die Person gebunden; der
   Schlüssel bleibt im `/data` der App (in der Integration im Ordner `fooodie` des Home-Assistant-Konfigurationsverzeichnisses).
   Testversionen von 0.9.2.9 haben sie mit AES-256-GCM-SIV gespeichert; solche Einträge werden beim ersten Lesen der Vorlieben auf
