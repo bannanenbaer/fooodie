@@ -185,7 +185,7 @@ La chiave va solo nell'intestazione `X-Api-Key`, mai nell'indirizzo (`?key=…`)
 
 ### Chiavi del dispositivo (eliminate)
 Fino alla 0.9.2.8 le schede della dashboard confermavano il proprio dispositivo e ricevevano una chiave del dispositivo
-(«Dispositivo: iPad (App)» in ⚙ Impostazioni → Chiavi API). Dalla 0.9.2.9 le schede parlano con Fooodie tramite
+(«Dispositivo: iPad (App)» in ⚙ Impostazioni → Chiavi API). Dalla 0.9.2.10 le schede parlano con Fooodie tramite
 l'Ingress, come l'utente di Home Assistant connesso, quindi le chiavi del dispositivo non servono più: non ne vengono
 emesse di nuove, l'app elimina all'avvio tutte quelle esistenti e la scheda cancella la chiave salvata nel browser. Le
 schede che non possono usare l'Ingress hanno invece bisogno di una chiave API nel `rest_command` (vedi sopra). Elimina

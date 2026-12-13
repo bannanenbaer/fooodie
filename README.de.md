@@ -185,7 +185,7 @@ Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?k
 
 ### Geräteschlüssel (abgeschafft)
 Bis 0.9.2.8 haben Dashboard-Karten ihr Gerät bestätigt und einen Geräteschlüssel bekommen („Gerät: iPad (App)“ unter
-⚙ Einstellungen → API-Schlüssel). Seit 0.9.2.9 sprechen die Karten über Ingress mit Fooodie, als angemeldeter
+⚙ Einstellungen → API-Schlüssel). Seit 0.9.2.10 sprechen die Karten über Ingress mit Fooodie, als angemeldeter
 Home-Assistant-Benutzer – Geräteschlüssel braucht es nicht mehr: Es werden keine neuen ausgegeben, die App löscht beim Start
 alle vorhandenen, und die Karte löscht ihren gespeicherten Schlüssel im Browser. Karten, die Ingress nicht nutzen können,
 brauchen stattdessen einen API-Schlüssel im `rest_command` (siehe oben). Schlüssel der Art „Nur Einkauf“, „Voll“ oder

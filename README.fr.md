@@ -189,7 +189,7 @@ La clé va uniquement dans l'en-tête `X-Api-Key` – jamais dans l'adresse (`?k
 
 ### Clés d'appareil (supprimées)
 Jusqu'à 0.9.2.8, les cartes du tableau de bord confirmaient leur appareil et recevaient une clé d'appareil (« Appareil :
-iPad (App) » sous ⚙ Réglages → Clés API). Depuis 0.9.2.9, les cartes parlent à Fooodie via l'Ingress, en tant
+iPad (App) » sous ⚙ Réglages → Clés API). Depuis 0.9.2.10, les cartes parlent à Fooodie via l'Ingress, en tant
 qu'utilisateur Home Assistant connecté ; les clés d'appareil ne sont donc plus nécessaires : aucune nouvelle n'est
 émise, l'app supprime toutes celles qui existent au démarrage et la carte efface la clé enregistrée dans le navigateur.
 Les cartes qui ne peuvent pas utiliser l'Ingress ont besoin à la place d'une clé API dans le `rest_command` (voir plus
