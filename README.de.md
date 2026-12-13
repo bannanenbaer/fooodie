@@ -83,8 +83,8 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (keine Apps) | ✅ |
 | Essensplan, Abstimmung, KI-Plan, Kochmodus, Einkaufsliste, Vorrat, Erinnerungen, Sprachassistent, Übersetzungen | ✅ | ✅ |
-| Seitenleiste und Dashboard-Karte | ✅ (Dashboard-Karte über `rest_command`) | ✅ (eingebaut, nichts einzurichten) |
-| Wer ist wer | Ingress-Benutzer; Dashboard-Geräte einmal bestätigt (Geräteschlüssel) | die Home-Assistant-Anmeldung jeder Anfrage |
+| Seitenleiste und Dashboard-Karte | ✅ (Dashboard-Karte über den Ingress von Home Assistant; `rest_command` als Rückfall) | ✅ (eingebaut, nichts einzurichten) |
+| Wer ist wer | die Home-Assistant-Anmeldung über Ingress (Seitenleiste und Dashboard-Karten); ein Geräteschlüssel nur beim Rückfall | die Home-Assistant-Anmeldung jeder Anfrage |
 | Import von Webseiten | Import-Browser (Chromium) – auch Seiten, die ihr Rezept mit JavaScript aufbauen | Seite wie ausgeliefert (schema.org-Rezeptdaten); sonst das Lesezeichen oder „Text einfügen“ |
 | Fotos und PDFs | Texterkennung (Tesseract, poppler) plus KI | nur KI (PDF-Text wird ohne KI gelesen) |
 | Bilder auf einem Netzwerkspeicher (NAS), Datenbanksicherung auf das NAS | ✅ | – (Bilder in `/config/fooodie`, Teil der HA-Sicherung) |
@@ -121,7 +121,10 @@ Ohne KI funktioniert alles außer: Rezepte aus Text/Fotos lesen, der KI-Planvors
 übersetzen, Sprachsätze für KI-übersetzte Sprachen und das Verstehen von Einkaufslisten-Zeilen in anderen Sprachen.
 
 ### Dashboard-Karte und Sprachassistent
-Die Dashboard-Karte (`type: custom:fooodie-card`) und der Sprachassistent sprechen über zwei REST-Befehle mit Fooodie. Trage
+Die Dashboard-Karte (`type: custom:fooodie-card`) spricht über den Ingress von Home Assistant mit der App, als angemeldeter
+Home-Assistant-Benutzer – ohne Geräteschlüssel, ohne Einrichtung (die Karte findet das Fooodie-Panel selbst; für Benutzer ohne
+Admin-Rechte darf es nicht auf „Nur Administratoren“ stehen). Der Sprachassistent und Karten, bei denen Ingress nicht geht,
+sprechen über zwei REST-Befehle mit Fooodie. Trage
 sie in die `configuration.yaml` (oder ein Paket) ein und starte Home Assistant einmal neu. Den Hostnamen findest du unter
 **Einstellungen → Apps → Fooodie** („Hostname“, z. B. `a1b2c3d4-fooodie`):
 
@@ -173,7 +176,7 @@ rest_command:
 Der Schlüssel gehört nur in den Header `X-Api-Key` – nie in die Adresse (`?key=…`) oder in `data`.
 
 ### Geräteschlüssel der Dashboard-Karten
-Jeder Browser und jede App, die eine Fooodie-Karte zeigt, bekommt nach der Bestätigung **einen** Schlüssel, unter
+Nur Karten, die Ingress nicht nutzen können (siehe oben), bestätigen ihr Gerät. Jeder solche Browser und jede solche App bekommt nach der Bestätigung **einen** Schlüssel, unter
 ⚙ Einstellungen → API-Schlüssel zu sehen als „Gerät: iPad (App)“ (oder mit dem Namen aus der Kartenoption `device_name`).
 Bestätigt sich dasselbe Gerät erneut, ersetzt das seinen Schlüssel, statt einen weiteren anzulegen. Unbenutzte
 Geräteschlüssel verfallen nach 90 Tagen von selbst.

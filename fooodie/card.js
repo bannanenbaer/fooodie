@@ -566,6 +566,11 @@ function legacyCardConfig(c) {
   } catch (e) { /* no storage (private mode) */ }
 })();
 
+// the Ingress session of this page, shared by every Fooodie card on it (see _ingressBase)
+function _ingressState() {
+  return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
+}
+
 class AppleFooodieCard extends HTMLElement {
   static getConfigForm() {
     return { schema: [
@@ -725,12 +730,19 @@ class AppleFooodieCard extends HTMLElement {
         throw new Error((b && b.error) || (e && e.error) || T`App not responding (${(e && e.status_code) || T("no response")})`);
       }
     }
-    if (this._c.direct) {
-      const r = await fetch(`${this._c.direct}/api/${path}`, post ? { method: "POST", headers: { "Content-Type": "application/json", "X-Language": FOOODIE_LANGUAGE },
-        body: JSON.stringify({ who: this._who, ...data }) } : { cache: "no-store", headers: { "X-Language": FOOODIE_LANGUAGE } });
-      let content = null; try { content = await r.json(); } catch (e) { /* empty */ }
-      if (!r.ok) throw new Error((content && content.error) || T`App not responding (${r.status})`);
-      return content;
+    if (this._c.direct) return this._fetchApi(`${this._c.direct}/`, path, data);
+    // Dashboard card of the app: through Home Assistant's Ingress of the Fooodie app – HA knows who is logged in and the
+    // Supervisor passes that on to Fooodie, so no device key is needed. Without it (no panel, older HA): the old way.
+    const ingress = await this._ingressBase();
+    if (ingress) {
+      try {
+        return await this._fetchApi(ingress, path, data);
+      } catch (e) {
+        if (e.status !== 401 || again) throw e;
+        _ingressState().session = null;              // the session lapsed (the Supervisor drops unused ones): a new one
+        if (await this._ingressBase(true)) return this._api(path, data, true);
+        throw e;
+      }
     }
     // The device key goes as the rest_command variable “key” into the header X-Fooodie-Key (README YAML). Once Fooodie
     // reports that it arrives there (key_header), it no longer goes into the address or the payload – per rest_command:
@@ -772,6 +784,61 @@ class AppleFooodieCard extends HTMLElement {
     if (content && typeof content === "object" && content.failed) throw new Error(content.error || T`App not responding (${content.failed})`);
     if (content && typeof content === "object" && "key_header" in content) this._keyHeader(service, !!content.key_header);
     return content;
+  }
+  async _fetchApi(base, path, data) {
+    const post = data !== undefined;
+    // a deadline for the whole request, body included: neither the browser nor the Ingress proxy ends one that stalls,
+    // and a load that never returns would stop every later refresh (writes and uploads get longer, never a second try)
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), post ? 180000 : 60000);
+    try {
+      const r = await fetch(`${base}api/${path}`, post ? { method: "POST", headers: { "Content-Type": "application/json", "X-Language": FOOODIE_LANGUAGE },
+        body: JSON.stringify({ who: this._who, ...data }), signal: stop.signal } : { cache: "no-store", headers: { "X-Language": FOOODIE_LANGUAGE }, signal: stop.signal });
+      let content = null;
+      try { content = await r.json(); } catch (e) { if (e && e.name === "AbortError") throw e; }    // an empty or non-JSON body: null
+      if (!r.ok) throw Object.assign(new Error((content && content.error) || T`App not responding (${r.status})`), { status: r.status });
+      return content;
+    } catch (e) {
+      if (e && e.name === "AbortError") throw new Error(T`App not responding (${T("no response")})`);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  // The Ingress address of the Fooodie app with a session of the logged-in HA user (cookie ingress_session, as Home
+  // Assistant's own app panel sets it), checked every 4 minutes. null when it cannot be had (then the card uses its
+  // rest_command and device key, as before) – tried again after a minute. One state for all cards of the page.
+  async _ingressBase(renew = false) {
+    if (this._int || this._c.direct || this._c.ingress === false || !this._h || !this._h.callWS) return null;
+    const st = _ingressState();
+    if (!renew && st.base && st.session && Date.now() - st.checked < 240000) return st.base;
+    if (!renew && !st.base && Date.now() - st.failed < 60000) return null;
+    if (!st.pending) {
+      const run = (async () => {
+        try {
+          const panel = Object.values(this._h.panels || {}).find((x) => x && x.component_name === "app"
+            && /(?:^|_)fooodie$/.test(String((x.config && x.config.addon) || "")));
+          if (!panel) throw new Error("no Fooodie app panel");
+          if (!st.base) st.base = (await this._h.callWS({ type: "supervisor/ingress/info", slug: panel.config.addon })).ingress_url;
+          if (st.session) {
+            try { await this._h.callWS({ type: "supervisor/ingress/validate_session", session: st.session }); }
+            catch (e) { st.session = null; }
+          }
+          if (!st.session) {
+            st.session = (await this._h.callWS({ type: "supervisor/ingress/session", slug: panel.config.addon })).session;
+            document.cookie = `ingress_session=${st.session};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`;
+          }
+          if (!/^\/api\/hassio_ingress\/[^/]+\/$/.test(String(st.base || ""))) throw new Error("no Ingress address");
+          st.checked = Date.now();
+        } catch (e) {
+          st.base = null; st.session = null; st.failed = Date.now();
+        }
+      })();
+      st.pending = run;                             // cleared only after it is stored: a quick failure must not stay pending
+      run.finally(() => { if (st.pending === run) st.pending = null; });
+    }
+    await st.pending;
+    return st.base || null;
   }
   _keyHeader(service, v) {  // does this rest_command's YAML put the key into the header? (remembered per browser)
     const name = "fooodie_key_header:" + service;
@@ -820,6 +887,7 @@ class AppleFooodieCard extends HTMLElement {
   async _deviceConfirm() {
     if (this._who && !this._keysCleaned) { this._keysCleaned = true; this._forgetOtherKeys(); }
     if (!this._who || this._deviceRuns || this._int) return;      // the integration knows the HA user of every request
+    if (await this._ingressBase()) return;        // through Ingress the Supervisor tells Fooodie who it is: no key needed
     this._deviceRuns = true;            // once per session: is the key still valid (deleted, replaced)? otherwise a new one
     try {
       const old = this._personKey() || "";
@@ -918,6 +986,8 @@ class AppleFooodieCard extends HTMLElement {
   _image(id, el, large, v = 1) {
     const file = `${id}${large ? "" : "_small"}.jpg?v=${v}`;     // v = picture version: new picture -> new address
     if (this._c.direct && !this._int) { el.src = `${this._c.direct}/image/${file}`; return; }
+    const ingress = !this._int && this._c.ingress !== false && _ingressState().base;   // through Ingress: the session cookie goes along
+    if (ingress) { el.src = `${ingress}image/${file}`; return; }
     if (location.protocol === "http:" && this._c.base) { el.src = `${this._c.base}/image/${file}`; return; }
     const key = `${id}:${v}`;
     if (this._images[key]) { el.src = this._images[key]; return; }

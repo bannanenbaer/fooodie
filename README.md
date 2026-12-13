@@ -82,8 +82,8 @@ corrected afterwards in a built-in editor.
 | Home Assistant OS / Supervised | ✅ | ✅ |
 | Home Assistant Container / Core | – (no apps) | ✅ |
 | Meal plan, voting, AI plan, cooking mode, shopping list, pantry, reminders, voice assistant, translations | ✅ | ✅ |
-| Sidebar panel and dashboard card | ✅ (dashboard card via `rest_command`) | ✅ (built in, nothing to configure) |
-| Who is who | Ingress user; dashboard devices confirmed once (device key) | the Home Assistant login of every request |
+| Sidebar panel and dashboard card | ✅ (dashboard card through Home Assistant's Ingress; `rest_command` as fallback) | ✅ (built in, nothing to configure) |
+| Who is who | the Home Assistant login through Ingress (sidebar and dashboard cards); a device key only on the fallback | the Home Assistant login of every request |
 | Import from web pages | Import browser (Chromium) – also pages that build their recipe with JavaScript | Page as delivered (schema.org recipe data); otherwise the bookmarklet or “Paste text” |
 | Photos and PDFs | Text recognition (Tesseract, poppler) plus AI | AI only (PDF text is read without AI) |
 | Pictures on a network storage (NAS), database backup to the NAS | ✅ | – (pictures in `/config/fooodie`, part of the HA backup) |
@@ -118,7 +118,10 @@ Without AI everything works except reading recipes from text/photos, the AI plan
 app or a recipe, voice sentences for AI-translated languages and understanding shopping-list lines in other languages.
 
 ### Dashboard card and voice assistant
-The dashboard card (`type: custom:fooodie-card`) and the voice assistant talk to Fooodie through two REST commands. Add them to
+The dashboard card (`type: custom:fooodie-card`) talks to Fooodie through Home Assistant's Ingress of the app, as the
+logged-in Home Assistant user – no device key, nothing to set up (the card finds the Fooodie app panel itself; it must not
+be hidden by an “Administrators only” setting for users who are no admins). The voice assistant, and cards where Ingress is
+not available, use two REST commands. Add them to
 `configuration.yaml` (or a package) and restart Home Assistant once. The host name is shown under **Settings → Apps → Fooodie**
 (“Hostname”, e.g. `a1b2c3d4-fooodie`):
 
@@ -170,7 +173,7 @@ rest_command:
 The key belongs only in the `X-Api-Key` header – never in the address (`?key=…`) or in `data`.
 
 ### Device keys of the dashboard cards
-Each browser or app that shows a Fooodie card gets **one** key after its confirmation, listed under ⚙ Settings → API keys
+Only cards that cannot use Ingress (see above) confirm their device. Each such browser or app gets **one** key after its confirmation, listed under ⚙ Settings → API keys
 as “Device: iPad (App)” (or the name from the card option `device_name`). Confirming the same device again replaces its key
 instead of adding one. Unused device keys expire after 90 days by themselves.
 
