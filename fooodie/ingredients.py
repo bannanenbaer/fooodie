@@ -674,6 +674,11 @@ def kind_by(name):
     return e.get("kind") if e else None
 
 
+# millilitres per kitchen unit: the shopping list adds them up with these, and an AI rewrite of a line must keep
+# the quantity by the same factors (ingredients_ai._keeps_amount)
+UNIT_ML = {"EL": 15, "TL": 5, "Tasse": 150, "Schuss": 20, "Cup": 240}
+
+
 def in_base(z):
     """(dimension, value): g, ml, stk:<word> or None (without an amount)."""
     e = entry(z["name"]) or {}
@@ -687,7 +692,7 @@ def in_base(z):
             return ("g", m * 0.5)
         if uom == "Msp":
             return ("g", m * 0.3)
-        ml = {"EL": 15, "TL": 5, "Tasse": 150, "Schuss": 20, "Cup": 240}[uom] * m
+        ml = UNIT_ML[uom] * m
         if e.get("tbsp"):
             return "g", ml / 15 * e["tbsp"]
         if uom == "Schuss" or re.search(_LIQUID, z["name"]):
