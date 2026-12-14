@@ -269,7 +269,7 @@ nell'app Picnic e ordina lì.
 **Collegamento proprio (script):** un admin sceglie lo script; Fooodie chiama esattamente quello script salvato (mai uno
 indicato dal browser) e gli passa le righe in `items`, ognuna con `text` (la riga), `what` (cosa cercare), `amount` (quanti)
 e `check` (quantità da controllare). Lo script decide cosa chiamare e dovrebbe finire in circa 30 secondi; se fallisce, tutte
-le sue righe mostrano ✗. Un esempio con un'azione segnaposto:
+le sue righe mostrano ✗ e vengono inviate di nuovo alla pressione successiva: ciò che lo script aveva già aggiunto può finire due volte nel carrello. Un esempio con un'azione segnaposto:
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),

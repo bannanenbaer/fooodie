@@ -273,7 +273,7 @@ winkelmandje in de Picnic-app en bestel daar.
 **Eigen koppeling (script):** een admin kiest het script; Fooodie roept precies dat opgeslagen script aan – nooit een script
 dat de browser noemt – en geeft de regels mee als `items`, elk met `text` (de regel), `what` (waarnaar gezocht wordt),
 `amount` (hoeveel) en `check` (hoeveelheid controleren). Het script bepaalt wat het aanroept en hoort binnen ongeveer
-30 seconden klaar te zijn; mislukt het, dan tonen al zijn regels ✗. Een voorbeeld met een voorbeeldactie:
+30 seconden klaar te zijn; mislukt het, dan tonen al zijn regels ✗ en gaan ze bij de volgende keer opnieuw – wat het script al had toegevoegd, kan dan twee keer in het winkelmandje staan. Een voorbeeld met een voorbeeldactie:
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),

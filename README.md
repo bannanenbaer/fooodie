@@ -257,7 +257,7 @@ puts the lines that are on it now into the Picnic cart. Check the cart in the Pi
 **Own connection (script):** an admin chooses the script; Fooodie calls exactly that stored script – never one named by the
 browser – and passes the lines as `items`, each with `text` (the line), `what` (what to search for), `amount` (how many) and
 `check` (amount to check). The script decides what to call and should finish within about 30 seconds; if it fails, all its
-lines show ✗. An example with a placeholder action:
+lines show ✗ and go again at the next press – what the script had already added may then be in the cart twice. An example with a placeholder action:
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),

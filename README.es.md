@@ -268,7 +268,7 @@ el botón de arriba pone en la cesta de Picnic las líneas que hay en ella. Revi
 **Conexión propia (script):** un admin elige el script; Fooodie llama exactamente a ese script guardado (nunca a uno que
 indique el navegador) y le pasa las líneas en `items`, cada una con `text` (la línea), `what` (qué buscar), `amount`
 (cuántos) y `check` (revisar la cantidad). El script decide qué llamar y debería terminar en unos 30 segundos; si falla,
-todas sus líneas muestran ✗. Un ejemplo con una acción de ejemplo:
+todas sus líneas muestran ✗ y se envían de nuevo en la siguiente pulsación: lo que el script ya había añadido puede quedar dos veces en la cesta. Un ejemplo con una acción de ejemplo:
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),

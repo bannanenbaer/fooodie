@@ -276,7 +276,7 @@ panier dans l'app Picnic et commande là-bas.
 **Connexion personnelle (script) :** un admin choisit le script ; Fooodie appelle exactement ce script enregistré (jamais un
 script indiqué par le navigateur) et lui passe les lignes dans `items`, chacune avec `text` (la ligne), `what` (ce qu'il faut
 chercher), `amount` (combien) et `check` (quantité à vérifier). Le script décide quoi appeler et devrait se terminer en
-30 secondes environ ; s'il échoue, toutes ses lignes affichent ✗. Un exemple avec une action fictive :
+30 secondes environ ; s'il échoue, toutes ses lignes affichent ✗ et repartent à la pression suivante – ce que le script avait déjà ajouté peut alors se retrouver deux fois dans le panier. Un exemple avec une action fictive :
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),

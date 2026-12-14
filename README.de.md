@@ -270,7 +270,7 @@ Den Warenkorb in der Picnic-App prüfen und dort bestellen.
 **Eigene Anbindung (Skript):** Ein Admin wählt das Skript; Fooodie ruft genau dieses gespeicherte Skript auf – nie eines,
 das der Browser nennt – und übergibt die Zeilen als `items`, jede mit `text` (die Zeile), `what` (wonach gesucht wird),
 `amount` (wie viele) und `check` (Menge prüfen). Was das Skript aufruft, entscheidet es selbst; es sollte in etwa
-30 Sekunden fertig sein. Schlägt es fehl, zeigen alle seine Zeilen ✗. Ein Beispiel mit einer Platzhalter-Aktion:
+30 Sekunden fertig sein. Schlägt es fehl, zeigen alle seine Zeilen ✗ und gehen beim nächsten Drücken noch einmal – was das Skript schon hinzugefügt hatte, liegt dann womöglich doppelt im Warenkorb. Ein Beispiel mit einer Platzhalter-Aktion:
 
 ```yaml
 # Fooodie calls this script with the variable `items` (see above),
