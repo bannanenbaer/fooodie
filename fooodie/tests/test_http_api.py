@@ -978,6 +978,8 @@ class Imports(Base):
             v = self.as_device(A, "/api/import/batch", {"urls": ["https://www.example.org/da"]})[1]
         self.assertEqual(v["imports"], 0)
         self.assertEqual(cs.call_args[0][:2], ("persistent_notification", "create"))
+        v = self.as_device(A, "/api/import/batch", {"urls": ["https://www.example.org/r"], "report": False, "review": True})[1]
+        self.assertFalse(db.one("SELECT auto FROM imports WHERE id=?", v["jobs"][0])["auto"])   # from the card: reviewed
 
 
 class Planning(Base):

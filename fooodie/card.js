@@ -48,7 +48,6 @@ const FOOODIE_DE = {
 "All ingredients": "Alle Zutaten",
 "All reviewed.": "Alles durchgesehen.",
 "All suggestions rejected": "Alle Vorschläge abgelehnt",
-"All {0} recipes imported": "Alle {0} Rezepte importiert",
 "Already put on the list once": "Schon einmal auf die Liste gesetzt",
 "Already switched on when adding dishes": "Beim Hinzufügen von Gerichten schon eingeschaltet",
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
@@ -349,6 +348,9 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"Recipe {0} of {1}": "Rezept {0} von {1}",
+"All recipes reviewed.": "Alle Rezepte durchgesehen.",
+"Write the note in the field first.": "Schreib die Notiz zuerst ins Feld.",
 "Paste a recipe link or a recipe text first – or choose a photo.": "Erst einen Rezept-Link oder Rezepttext einfügen – oder ein Foto wählen.",
 "AI plan: 1 day filled": "KI-Plan: 1 Tag gefüllt",
 "Create a script in Home Assistant ↗": "Skript in Home Assistant anlegen ↗",
@@ -2386,7 +2388,8 @@ class AppleFooodieCard extends HTMLElement {
       const field = this._el("textarea", "input"); field.rows = 2;
       field.placeholder = step == null ? T("Note on the recipe – e.g. “less salt next time”") : T("Note on this step …");
       const save = this._button(T("Save note"), async () => {
-        const text = field.value.trim(); if (!text) return;
+        const text = field.value.trim();
+        if (!text) { this._message(T("Write the note in the field first.")); field.focus(); return; }
         const x = await this._run(() => this._api(`recipe/${r.id}/comment`, { text, step: step ?? null }), false);
         if (x) { r.comments = [...(r.comments || []), { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 }]; this._message(T("Note saved")); afterSave(); }
       }, "button");
@@ -3281,18 +3284,22 @@ class AppleFooodieCard extends HTMLElement {
     this._bookmarkBox(f, false);
   }
 
-  // several links: import one after the other and take them over directly, progress per link
+  // several links: import one after the other (progress per link), then review them one by one like a single link –
+  // the next recipe comes after “Accept” or “Discard”; closed meanwhile, the rest wait under “Review”
   async _batchImport(left, off, go) {
     go.disabled = true;
-    const r = await this._run(() => this._api("import/batch", { urls: left, report: false }), false);
+    const r = await this._run(() => this._api("import/batch", { urls: left, report: false, review: true }), false);
     if (!r) { go.disabled = false; return; }
     this._importBar = this._meter();
-    off.replaceChildren(this._el("h4", null, T`${left.length} links`), this._importBar.el);
+    // a single link imported just before stays open for review: the new links come below it
+    const box = this._el("div");
+    if (off.querySelector(".row.bottom")) off.append(box); else off.replaceChildren(box);
+    box.append(this._el("h4", null, T`${left.length} links`), this._importBar.el);
     this._state(1, T`0 of ${r.jobs.length} done`);
-    const items = this._el("div", "list"); off.append(items);
+    const items = this._el("div", "list"); box.append(items);
     for (const n of r.already_there) items.append(this._el("div", "small", "↺ " + T`Already there: “${n}”`));
     for (const f of r.error) items.append(this._el("div", "small", `✗ ${f}`));
-    const lines = {};
+    const lines = {}, read = {};
     for (const j of r.jobs) { lines[j] = this._el("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
     if (!r.jobs.length) { go.disabled = false; return; }
     clearInterval(this._ipoll);
@@ -3302,7 +3309,7 @@ class AppleFooodieCard extends HTMLElement {
         let x; try { x = await this._api(`import/${j}`); } catch (e) { pending++; continue; }
         const z = lines[j];
         total += x.status === "done" || x.status === "error" ? 100 : (x.progress || 0);
-        if (x.status === "done") { ok++; z.textContent = `✓ ${(x.recipe && x.recipe.title) || x.url}`; z.className = "v-name"; }
+        if (x.status === "done") { ok++; read[j] = x.recipe; z.textContent = `✓ ${(x.recipe && x.recipe.title) || x.url}`; z.className = "v-name"; }
         else if (x.status === "error") z.textContent = `✗ ${x.url} – ${x.error || T("Error")}`;
         else { pending++; z.textContent = `${x.status === "running" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
       }
@@ -3310,10 +3317,17 @@ class AppleFooodieCard extends HTMLElement {
       this._state(Math.max(1, total / r.jobs.length), pending ? T`${done} of ${r.jobs.length} done` : T`${ok} of ${r.jobs.length} imported – tap`, !pending && ok < r.jobs.length);
       if (!pending) {
         clearInterval(this._ipoll); go.disabled = false; this._rz = null;
-        const all = ok === r.jobs.length && !r.error.length;
-        this._message(all ? T`All ${ok} recipes imported` : T`${ok} of ${r.jobs.length} recipes imported`);
-        if (all) this._importTo();   // leave it open on errors so that you see which link did not work
         this._ts = 0; this._load();
+        const queue = r.jobs.map((j) => read[j]).filter((x) => x && x.id);
+        if (!queue.length) { this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
+        const failed = r.jobs.length - queue.length + r.error.length;
+        const review = this._el("div"); box.append(review);
+        const next = (i) => {
+          if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
+          review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
+          if (!failed) this._importTo();          // errors: leave it open so that you see which link did not work
+        };
+        next(0);
       }
     }, 2500);
   }
@@ -3571,19 +3585,30 @@ class AppleFooodieCard extends HTMLElement {
     return w;
   }
 
-  _preview(target, r) {
+  // then: what comes after “Accept” or “Discard” (several links: the next recipe), otherwise the window closes;
+  // count: “Recipe 2 of 3” above the title
+  _preview(target, r, then = null, count = "") {
     target.replaceChildren(this._el("h3", null, r.title));
-    this._recipeView(target, r, (fresh) => this._preview(target, fresh));
+    if (count) target.prepend(this._el("div", "small", count));
+    const again = (fresh) => this._preview(target, fresh, then, count);
+    this._recipeView(target, r, again);
     const sp = fooodieRecipeLanguage(r);
     if (this._may && r.id && sp && sp !== FOOODIE_LANGUAGE) {
       // recipe imported from another language: offer a translation (only on request)
       const h = this._el("div", "hint", T("This recipe looks like it is in {0}.", fooodieLanguageName(sp)) + " ");
-      h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, (fresh) => this._preview(target, fresh), true), "button ai"));
-      target.firstChild.after(h);
+      h.append(this._button(T("🌐 Translate into my language"), () => this._recipeEditor(target, r, again, true), "button ai"));
+      target.querySelector("h3").after(h);
     }
     const z = this._el("div", "row bottom");
-    z.append(this._button(T("✓ Accept"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) { this._rz = null; this._to(); this._message(T("Recipe saved")); } }, "button blue"),
-      this._button(T("Discard"), async () => { if (await this._run(() => this._api(`recipe/${r.id}/discard`, {}))) this._to(); }, "button"));
+    z.append(this._button(T("✓ Accept"), async () => {
+      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) return;
+      this._rz = null; this._message(T("Recipe saved"));
+      if (then) then(); else this._to();
+    }, "button blue"),
+    this._button(T("Discard"), async () => {
+      if (!await this._run(() => this._api(`recipe/${r.id}/discard`, {}))) return;
+      if (then) then(); else this._to();
+    }, "button"));
     target.append(z);
   }
 
@@ -4083,7 +4108,10 @@ AppleFooodieCard.prototype._f_preferences = async function () {
   const choice = this._segment([["allergy", T("Allergy")], ["dislike", T("I don't like")]], kind, (w) => { kind = w; });
   const extra = this._button(T("Add"), async () => {
     const r = await this._run(() => this._api("preferences", { kind, value: value.value.trim() }), false);
-    if (r) { value.value = ""; this._prefs(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load(); }
+    if (r) {
+      this.shadowRoot.querySelectorAll(".toast.red").forEach((x) => x.remove());   // an earlier “at least 3 letters” is answered
+      value.value = ""; this._prefs(r); render_view(r.owned); this._ts = 0; this._dataState = null; this._load();
+    }
   }, "button blue");
   value.addEventListener("keydown", (e) => { if (e.key === "Enter") extra.click(); });
   fresh.append(value, choice, extra);

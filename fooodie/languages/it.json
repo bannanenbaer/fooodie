@@ -1,4 +1,8 @@
 {
+"No AI set up – choose one in the settings under “Planning & AI”.": "Nessuna IA configurata – scegline una nelle impostazioni, in «Pianificazione e IA».",
+"Recipe {0} of {1}": "Ricetta {0} di {1}",
+"All recipes reviewed.": "Tutte le ricette controllate.",
+"Write the note in the field first.": "Scrivi prima la nota nel campo.",
 "Paste a recipe link or a recipe text first – or choose a photo.": "Incolla prima un link o un testo di ricetta – oppure scegli una foto.",
 "AI plan: 1 day filled": "Piano IA: 1 giorno riempito",
 "Create a script in Home Assistant ↗": "Crea uno script in Home Assistant ↗",
@@ -163,7 +167,6 @@
 "All ingredients": "Tutti gli ingredienti",
 "All reviewed.": "Tutto controllato.",
 "All suggestions rejected": "Tutte le proposte rifiutate",
-"All {0} recipes imported": "Tutte le {0} ricette importate",
 "Allergies and preferences only in the Fooodie sidebar (that's where we know for sure who you are).": "Allergie e preferenze solo nella barra laterale di Fooodie (lì sappiamo con certezza chi sei).",
 "Allergy": "Allergia",
 "Alphabetical": "Alfabetico",

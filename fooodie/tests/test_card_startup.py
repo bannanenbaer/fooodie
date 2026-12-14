@@ -866,6 +866,33 @@ console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length
 """
 
 
+BATCH_REVIEW = r"""
+const shown = [], toasts = [];
+let closed = 0;
+const el = () => ({ append() {}, replaceChildren() {}, prepend() {}, querySelector() { return null; }, scrollIntoView() {}, className: "", textContent: "" });
+const jobs = { 1: { status: "done", recipe: { id: 11, title: "A" } }, 2: { status: "error", url: "u", error: "gone" },
+  3: { status: "done", recipe: { id: 13, title: "C" } } };
+const b = card({ _api: async (p) => (p === "import/batch" ? { jobs: [1, 2, 3], already_there: [], error: [] } : jobs[+p.split("/")[1]]),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }), _el: el, _state() {}, _load() {}, _message: (m) => toasts.push(m),
+  _importTo() { closed++; }, _preview: (t, r, then, count) => shown.push([r.title, count, then]) });
+await b._batchImport(["https://a", "https://b", "https://c"], el(), { disabled: false });
+await new Promise((ok) => setTimeout(ok, 2700));                       // one round of asking for the progress
+const first = shown.map((x) => [x[0], x[1]]);
+shown[0][2]();                                                           // “Accept” or “Discard” on the first
+const second = shown.map((x) => [x[0], x[1]]);
+shown[1][2]();
+console.log(JSON.stringify({ first, second, closed, count: shown.length }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class BatchReview(unittest.TestCase):
+    def test_several_links_are_reviewed_one_after_the_other(self):
+        r = run(BATCH_REVIEW)
+        self.assertEqual(r["first"], [["A", "Recipe 1 of 2"]])               # only the first, not all at once
+        self.assertEqual(r["second"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the next after a decision
+        self.assertEqual((r["count"], r["closed"]), (2, 0))                  # a link failed: the window stays open
+
 @unittest.skipUnless(NODE, "node not installed")
 class Feedback(unittest.TestCase):
     def test_nothing_new_is_a_message_and_a_save_is_confirmed_where_it_is_seen(self):
