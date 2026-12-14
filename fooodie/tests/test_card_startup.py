@@ -816,6 +816,6 @@ class RetailerCard(unittest.TestCase):
         self.assertEqual(r["buttons"][-3:], ["Send the rest", "Send all again", "Got it"])
         self.assertEqual(r["chips"], 1)                       # only “500 g Mehl”: not for what was not found or not sent
         self.assertEqual(r["again"], [False, True])           # “send all again” asks first, then starts over
-        self.assertEqual(r["msgs"], ["2 items in the cart at Picnic – please check the cart before ordering. "
+        self.assertEqual(r["msgs"], ["2 items sent to Picnic – please check before ordering. "
                                      "1 unclear – please check. 3 more items – press again to send them."])
         self.assertEqual(r["none"], 0)                                           # only people who may plan
