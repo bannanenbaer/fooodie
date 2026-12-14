@@ -230,7 +230,8 @@ def form():
             except ha.ERRORS:              # HA not reachable: no choices
                 f["classify"] = []
         if k == "retailer_todo":                 # a real to-do list only (todo.add_item), not the Einkaufsliste integration
-            f["classify"] = [x for x in f["classify"] or [] if str(x[0]).startswith("todo.")]
+            own = retailers.own_list()           # and not the shopping list itself: its lines would come back onto it
+            f["classify"] = [x for x in f["classify"] or [] if str(x[0]).startswith("todo.") and x[0] != own]
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
             f["domains"] = a
             try:

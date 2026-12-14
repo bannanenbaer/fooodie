@@ -227,8 +227,7 @@ In Germany, Fooodie can put the lines of your shopping list into an online retai
 on and ready, the **“Shopping list”** window shows a button **“🛒 Into the cart at: Picnic”** at the top (step 1). It sends
 the open lines that are on the Home Assistant shopping list right now. Afterwards Fooodie shows per line: ✓ in the cart
 (for a to-do list or a script: handed over), ✗ the retailer found nothing, ? no answer in time – maybe in the cart, please
-check, … not sent this time (the press ran out of its 2 minutes). More than 100 lines: the rest is counted below the result. For both, press “Send the rest”. Lines marked ✗ are tried again first. If a whole batch was not found, close the result, change those lines on the Home Assistant shopping list – correct the wording, or tick them off for now and add them back once the rest is sent (a ticked line is no longer open) – and open “Shopping list” again. Lines with a weight or volume get
-**“check the amount”** (not on a to-do list): the retailer picks the product and the pack size. **Always check the cart in
+check, … not sent this time (the press ran out of its 2 minutes). More than 100 lines: the rest is counted below the result. For both, press “Send the rest”. Lines marked ✗ are tried again first. If a whole batch was not found, close the result, change those lines on the Home Assistant shopping list – correct the wording, or tick them off for now and add them back once the rest is sent (a ticked line is no longer open) – and open “Shopping list” again. Lines with a weight, a volume or several pieces (“3 Eier”) go into the cart once and get **“check the amount”** (not on a to-do list): the retailer picks the product and the pack size. Only packs (“2 Dosen Tomaten”, “Toastbrot 3x”) are counted. **Always check the cart in
 the retailer's app before you order.**
 
 Fooodie remembers what it sent and does not send it twice: the button shows how many lines were already sent, lines not
