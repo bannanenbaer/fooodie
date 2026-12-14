@@ -177,6 +177,7 @@ def check_script(value):
 
 MAX_ITEMS = 100                              # one press; a longer list is sent in parts
 DEADLINE = 120                               # seconds for one press: what is left is reported, not sent
+LOCK_WAIT = 5                                # seconds a second press waits for a send that runs
 # units that are packages a retailer sells as such: their number is the number to put in the cart
 PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Stück", "Kopf",
             "Stange", "Schale", "Tafel", "Rolle", "Paket", "Kiste", "Würfel"}
@@ -247,7 +248,10 @@ def send(retailer_id, read_entries, again=False):
     if state["state"] != "ok":
         raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
     target, key = _target(r, values), marker(retailer_id, values)
-    with _send_lock:
+    # a second press waits a moment, not for the whole send: it holds one of Home Assistant's shared threads
+    if not _send_lock.acquire(timeout=LOCK_WAIT):
+        raise Error(_("The shopping list is being sent already – try again in a moment."))
+    try:
         try:
             entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
         except ha.ERRORS:
@@ -259,6 +263,8 @@ def send(retailer_id, read_entries, again=False):
         todo = [(k, v) for k, v in entries if k not in before]
         out = _send_lines(r, target, todo[:MAX_ITEMS], key)
         return {"retailer": name(r), "items": out, "left_out": len(entries) - len(todo), "more": max(0, len(todo) - MAX_ITEMS)}
+    finally:
+        _send_lock.release()
 
 
 def _value(key):

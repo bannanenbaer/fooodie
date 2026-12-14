@@ -728,8 +728,11 @@ def open_shopping_entries():
     if entity == ha.EINKAUFSLISTE:
         return [(str(i.get("id") or ha.external_label(i)), ha.external_label(i)) for i in ha.external_items() if ha.external_label(i)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    return [(str(e.get("uid") or e["summary"]), e["summary"])
-            for e in (r.get("service_response") or {}).get(entity, {}).get("items", []) if e.get("summary")]
+    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
+        # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
+        raise ValueError("shopping list: no items in the answer")
+    return [(str(e.get("uid") or e["summary"]), e["summary"]) for e in found["items"] if isinstance(e, dict) and e.get("summary")]
 
 
 def open_shopping_list():

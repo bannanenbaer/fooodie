@@ -302,6 +302,12 @@ class Send(unittest.TestCase):
         with self.assertRaises(retailers.Error):
             self.send("picnic", ["Salz"], country="AT")
 
+    def test_a_second_press_does_not_wait_for_the_whole_send(self):
+        retailers._send_lock.acquire()
+        self.addCleanup(retailers._send_lock.release)
+        with mock.patch.object(retailers, "LOCK_WAIT", 0.01), self.assertRaisesRegex(retailers.Error, "."):
+            self.send("picnic", ["Salz"])
+
     def test_timeouts_are_told_apart(self):
         import urllib.error
         self.assertTrue(retailers._timed_out(urllib.error.URLError(TimeoutError("timed out"))))
@@ -342,8 +348,8 @@ class SendRoute(Base):
         key = new_key(A, "full")
         self.assertEqual(self.as_key(key, "/api/retailers/send", {"retailer": "picnic"})[0], 400)   # an automation's key
         with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": B, "FOOODIE_VOTERS": A}):
-            self.assertNotEqual(self.ingress(B, "/api/retailers/send", {"retailer": "picnic"})[0], 200)   # only viewing
-        self.assertNotEqual(self.call("/api/retailers/send", {"retailer": "picnic"})[0], 200)            # nobody
+            self.assertEqual(self.ingress(B, "/api/retailers/send", {"retailer": "picnic"})[0], 400)   # only viewing
+        self.assertEqual(self.call("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # nobody
         self.assertEqual(self.from_ha("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # voice / HA itself
 
     def test_an_unreadable_list_is_told_plainly(self):
@@ -368,3 +374,13 @@ class Entries(Base):
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}), mock.patch.object(
                 ha, "external_items", return_value=[{"id": 7, "name": "Milch", "quantity": "1 l"}, {"name": ""}]):
             self.assertEqual(api.open_shopping_entries(), [("7", "1 l Milch")])
+
+    def test_an_answer_without_the_list_is_no_empty_list(self):
+        import api
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):
+            for answer in ({"service_response": {}}, [], {"service_response": {"todo.shopping_list": {"items": "x"}}}):
+                with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):
+                    api.open_shopping_entries()
+            fine = {"service_response": {"todo.shopping_list": {"items": [{"summary": "Salz", "uid": "u"}, "odd", {}]}}}
+            with mock.patch.object(ha, "call_service", return_value=fine):
+                self.assertEqual(api.open_shopping_entries(), [("u", "Salz")])
