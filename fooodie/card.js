@@ -4248,10 +4248,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       el.append(note);
     };
     el = this._el("div", "person-choice retailer-choice");
+    let asked = 0;
     el._refresh = async () => {
+      const mine = ++asked;                      // two saves in a row: only the answer to the last one counts
       const f = await this._api("settings").catch(() => null);
       const fresh = f && (f.fields || []).find((x) => x.key === "retailers");
-      if (fresh) { fd.retailers = fresh.retailers; draw(fresh.retailers); }
+      if (fresh && mine === asked) { fd.retailers = fresh.retailers; draw(fresh.retailers); }
     };
     draw(fd.retailers);
     z.classList.add("wide");
