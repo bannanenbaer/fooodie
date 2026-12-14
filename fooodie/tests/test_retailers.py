@@ -396,6 +396,10 @@ class SendRoute(Base):
         self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[1]["left_out"], 2)   # still known
 
 
+    def test_the_help_only_asks_whether(self):
+        with mock.patch.object(retailers, "status", side_effect=AssertionError("no HA calls")):
+            self.assertEqual(self.ingress(A, "/api/retailers?only=offered"), (200, {"offered": True, "retailers": []}))
+
 class Entries(Base):
     def test_entries_are_known_by_their_text(self):
         import api

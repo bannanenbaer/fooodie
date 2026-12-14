@@ -3967,7 +3967,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
   part(T("Shopping list"), T("Filled via “Shopping” (you choose what goes on it). Items you add yourself are sorted into sections after a minute."));
   // shopping at retailers: only where it is offered (for now Germany) – the notes the maintainer asked for, in short
   const shop = this._el("div"); f.append(shop);
-  this._api("retailers").then((r) => {
+  this._api("retailers?only=offered").then((r) => {
     if (!r || !r.offered) return;
     shop.append(this._el("h4", null, T("Shopping at retailers")), this._el("div", "small",
       T("“🛒 Into the cart at …” in the shopping list puts its lines into a retailer's cart through Home Assistant – only the cart: Fooodie never orders or pays. The retailer picks the products, so check the cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).") + " "
