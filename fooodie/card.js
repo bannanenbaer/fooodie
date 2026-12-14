@@ -2217,7 +2217,7 @@ class AppleFooodieCard extends HTMLElement {
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
-      if (/(?:^|[^\p{L}])(?:je|à|each|per|each\s+with|pro\s+person|per\s+person)\s*$/iu.test(lead)) return all;
+      if (/(?:^|[^\p{L}])(?:je|à|each|per|pro|for\s+every|each\s+with|(?:pro|per)\s+(?:person|serving|portion))\s*$/iu.test(lead)) return all;   // “pro 100 g”, “Pro Person 1 Ei”
       if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;

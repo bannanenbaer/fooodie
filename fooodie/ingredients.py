@@ -1129,10 +1129,10 @@ _NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "di
             "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
             "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
 _NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
-# words that describe a component rather than name another one: “fertige Sauce”, “scharfe Soße”, “hot sauce”
-_DESCRIBES = re.compile(r"(?:fertig|scharf|süß|suess|hell|dunkel|weiß|weiss|rot|grün|braun|frisch|kalt|warm|heiß|mild|cremig|dick|dünn|"
-                        r"selbstgemacht|hausgemacht)(?:e[nmrs]?)?$|(?:ready|hot|sweet|white|dark|light|spicy|homemade|thick|thin|creamy|mild|"
-                        r"fresh|red|green|brown)$")
+# words that only describe a state, not which component it is: “fertige Sauce”, “hausgemachte Soße”, “homemade sauce” –
+# colours and tastes stay part of the name (“white sauce” and “brown sauce” are two sauces)
+_DESCRIBES = re.compile(r"(?:fertig|selbstgemacht|hausgemacht|frisch|kalt|warm|heiß|heiss|cremig|dick|dünn)(?:e[nmrs]?)?$|"
+                        r"(?:ready|homemade|fresh|cold|warm|hot|creamy|thick|thin)$")
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
