@@ -1698,6 +1698,12 @@ def route(c, method, p, q, d, own=None):
     m = re.match(r"^/recipes_with/(.+)$", p)
     if m:
         return {"recipes": pantry.recipes_for(urllib.parse.unquote(m.group(1)).lower())}
+    if p == "/retailers":                       # shopping at retailers: which ones are on and ready (retailers.py)
+        import retailers
+        if not retailers.offered():
+            return {"offered": False, "retailers": []}
+        found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
+        return {"offered": True, "retailers": [r for r in found if r["enabled"]]}
     if p == "/shopping/descriptions":
         return shopping.for_remembered()       # for the print script: entry -> “for …”
     if p == "/shopping/preview" and method == "POST":

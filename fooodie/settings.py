@@ -56,6 +56,10 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("tv_switch_on", "entity", "", 'Planning', 'Switch the TV on with (entity, optional)', ["script", "switch", "remote", "media_player"],
      "FOOODIE_TV_ON"),
     ("pantry", "bool", False, 'Shopping', 'Show pantry (stock, scanning, minimum stock)', None, "FOOODIE_PANTRY"),
+    # shopping at retailers (retailers.py): only through Home Assistant, only into the cart; offered in Germany only
+    ("retailers", "retailers", [], 'Shopping', 'Put the shopping list into the cart at (through Home Assistant only)', None, None),
+    ("retailer_todo", "todo", "", 'Shopping', 'To-do list for “Shopping at retailers” (e.g. Bring!)', None, None),
+    ("retailer_script", "entity", "", 'Shopping', 'Own script for “Shopping at retailers” (gets the item list)', ["script"], None),
     ("home_network_write", "choice", "only_with_key", 'Storage & security', 'Changes from the home network (without HA)', ["all", "only_with_key"], None),
     ("nas_folder", "storage_place", "", "Storage & security",
      'Network storage (set up in HA: Settings → System → Storage → Add network storage, usage “Share”)', None, "FOOODIE_NAS"),
@@ -203,6 +207,7 @@ SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _
 
 def form():
     import ha
+    import retailers
 
     fields, values = [], {}
     for k, t, s, g, b, a, _env in LIST:
@@ -210,6 +215,12 @@ def form():
             continue
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
              "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
+        if k.startswith("retailer") and not retailers.offered():   # only where a retailer serves (for now Germany)
+            continue
+        if k == "retailers":                     # every retailer with its state (installed, signed in …)
+            found = retailers.status({x: value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
+            f["classify"] = [[r["id"], r["name"]] for r in found]
+            f["retailers"] = found
         if k == "shopping_list":
             f["info_url"] = ("https://my.home-assistant.io/redirect/hacs_repository/"
                              "?owner=misterm2310&repository=einkaufslisten-card&category=integration")
@@ -266,6 +277,12 @@ def _check(k, v):
         return "%02d:%02d" % (int(h), int(m))
     if field_type == "days":
         return [t for t in DAYS if t in (v or [])]
+    if field_type == "retailers":
+        import retailers
+        return retailers.check_choice(v)
+    if k == "retailer_script":                # a script only – Fooodie calls nothing else for a retailer
+        import retailers
+        return retailers.check_script(v)
     if field_type in ("items", "phones", "people"):
         return [str(x).strip() for x in (v or []) if str(x).strip()]
     return str(v or "").strip()

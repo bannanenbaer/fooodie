@@ -1,4 +1,11 @@
 {
+ "To-do list in Home Assistant": "To-do-Liste in Home Assistant",
+ "Own script": "Eigenes Skript",
+ "Unknown retailer: %s": "Unbekannter Händler: %s",
+ "Only a script (script.…) can be chosen.": "Hier kann nur ein Skript (script.…) gewählt werden.",
+ "Put the shopping list into the cart at (through Home Assistant only)": "Einkaufsliste in den Warenkorb legen bei (nur über Home Assistant)",
+ "To-do list for “Shopping at retailers” (e.g. Bring!)": "To-do-Liste für „Einkaufen bei Händlern“ (z. B. Bring!)",
+ "Own script for “Shopping at retailers” (gets the item list)": "Eigenes Skript für „Einkaufen bei Händlern“ (bekommt die Artikelliste)",
  "\n\nThe free days in the plan are now filled.": "\n\nDie freien Tage im Plan sind jetzt gefüllt.",
  " and ": " und ",
  " or ": " oder ",

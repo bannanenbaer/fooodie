@@ -45,7 +45,8 @@ class Bridge:
         return asyncio.run_coroutine_threadsafe(coro, self.hass.loop).result(timeout)
 
     def call(self, path: str, data: Any = None, timeout: float = 30) -> Any:
-        """The REST paths the core uses: /services[/domain/service[?return_response]], /states[/entity], /config."""
+        """The REST paths the core uses: /services[/domain/service[?return_response]], /states[/entity], /config,
+        /config/config_entries/entry?domain=…."""
         hass = self.hass
         p, _sep, query = path.partition("?")
         parts = [x for x in p.split("/") if x]
@@ -67,6 +68,13 @@ class Bridge:
             async def services() -> list[dict[str, Any]]:
                 return [{"domain": d, "services": {s: {} for s in v}} for d, v in hass.services.async_services().items()]
             return self._wait(services(), timeout)
+        if parts == ["config", "config_entries", "entry"]:   # an integration's entries (shopping at retailers)
+            domain = dict(x.partition("=")[::2] for x in query.split("&") if x).get("domain", "")
+
+            async def entries() -> list[dict[str, Any]]:
+                return [{"entry_id": e.entry_id, "domain": e.domain, "state": e.state.value}
+                        for e in hass.config_entries.async_entries(domain)]
+            return self._wait(entries(), timeout)
         if parts == ["config"]:
             async def config() -> dict[str, Any]:
                 return hass.config.as_dict()
