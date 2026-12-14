@@ -261,9 +261,9 @@ class Send(unittest.TestCase):
         self.assertEqual((r["items"][0]["state"], calls), ("sent", [("/services/todo/add_item",
                                                                     {"entity_id": "todo.bring", "item": "2 Dosen Tomaten"})]))
         r, calls = self.send("script", ["3 Eier", "500 g Mehl"])
-        self.assertEqual(calls, [("/services/script/turn_on", {"entity_id": "script.to_knuspr", "variables": {"items": [
+        self.assertEqual(calls, [("/services/script/to_knuspr", {"items": [                 # the stored script, run to its end
             {"what": "Eier", "amount": 3, "check": False, "text": "3 Eier"},
-            {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]}})])
+            {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]})])
         self.assertEqual({x["state"] for x in r["items"]}, {"sent"})
         r, _calls = self.send("script", ["Salz"], fail_script=True)
         self.assertEqual(r["items"][0]["state"], "not_found")

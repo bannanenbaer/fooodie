@@ -255,8 +255,8 @@ def _target(r, values):
     signed-in entry, the chosen to-do list, or the admin's stored script."""
     if r["kind"] == "todo":
         return "todo", "add_item", {"entity_id": values["retailer_todo"]}
-    if r["kind"] == "script":
-        return "script", "turn_on", {"entity_id": values["retailer_script"]}
+    if r["kind"] == "script":                    # called as itself: Home Assistant answers when the script has run
+        return "script", values["retailer_script"].split(".", 1)[1], {}
     try:
         action = next((a for a in r["actions"] if a in _services().get(r["domain"], ())), None)
         entry = next((i for i, s in _entries(r["domain"]) if s == "loaded"), None)
@@ -274,7 +274,7 @@ def _send_lines(r, target, lines, retailer_id):
         items = [dict(zip(("what", "amount", "check"), package(x), strict=True), text=x) for x in lines]
         if not items:
             return []
-        shown = _call(domain, action, {**fixed, "variables": {"items": items}}, "sent")
+        shown = _call(domain, action, {**fixed, "items": items}, "sent")
         for x in items:
             _remember(x["text"], retailer_id, shown)
         return [{**x, "state": shown} for x in items]
