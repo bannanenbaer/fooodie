@@ -1133,6 +1133,7 @@ _NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufs
 # colours and tastes stay part of the name (“white sauce” and “brown sauce” are two sauces)
 _DESCRIBES = re.compile(r"(?:fertig|selbstgemacht|hausgemacht|frisch|kalt|warm|heiß|heiss|cremig|dick|dünn)(?:e[nmrs]?)?$|"
                         r"(?:ready|homemade|fresh|cold|warm|hot|creamy|thick|thin)$")
+_COLOUR = re.compile(r"(?:weiß|weiss|braun|rot|grün|gelb|schwarz|hell|dunkel)(?:e[nmrs]?)?$|(?:white|brown|red|green|yellow|black|dark|light)$")
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
@@ -1159,7 +1160,8 @@ def _components_of(text, starts):
         if made:
             kind, key = made
             if (key == kind and last and last.end() < m.start() and not text[last.end():m.start()].strip()
-                    and len(last.group()) > 2 and last.group().lower() not in _NO_NAME and last.group().lower()[:5] in starts
+                    and len(last.group()) > 2 and last.group().lower() not in _NO_NAME
+                    and (last.group().lower()[:5] in starts or _COLOUR.match(last.group().lower()))   # “brown sauce”
                     and not _UNIT_RE.fullmatch(last.group())                  # “1 Dose Sauce”: a can, no “can sauce”
                     and not _DESCRIBES.match(last.group().lower())           # “fertige Sauce” is still a sauce
                     and not _made_in(last.group().lower())):

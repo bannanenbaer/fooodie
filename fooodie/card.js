@@ -2200,7 +2200,9 @@ class AppleFooodieCard extends HTMLElement {
         .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
       // the ingredient itself is the last word of each part (“1 red onion” – onion, “Salz und Pfeffer” – Salz, Pfeffer)
       for (const part of name.split(/(?:^|[^\p{L}])(?:und|and|oder|or|&)(?![\p{L}])/u)) {
-        const words = (part.match(/\p{L}{2,}(?:-\p{L}+)*/gu) || []).filter((w) => !skip(w) && !unitWord.test(w));
+        // a preparation after the name is no name: “200 g Parmesan gerieben”, “1 onion, chopped”
+        const words = (part.match(/\p{L}{2,}(?:-\p{L}+)*/gu) || []).filter((w) => !skip(w) && !unitWord.test(w)
+          && !/^(?:gerieben|gehackt|gewürfelt|geschnitten|geschält|gekocht|zerlassen|grated|chopped|diced|sliced|minced|melted|cooked|peeled)$/.test(w));
         if (words.length) keys(words[words.length - 1]).forEach((k) => names.add(k));
         words.slice(0, -1).forEach((w) => mods.add(w));          // “olive” of “olive oil”, “brown” of “brown sugar”
       }
