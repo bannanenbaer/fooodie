@@ -848,8 +848,21 @@ let again = 0, asked = 0;
 const off = card({ _h: {}, _c: {}, _api: async () => { asked++; throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
   _searchSoon() { again++; } });
 await off._load();
+let pressed = null, plans = 0, finish;
+const btn = (t, fn) => ({ fn, dataset: {}, append() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {} });
+const bar = card({ _button: btn, _icon() {}, _el() {} });
+const wk = bar._wk("spark", "AI plan", async () => { pressed = "ran"; });
+const running = wk.fn();
+await running;
+const slow = () => { plans++; return new Promise((ok) => { finish = ok; }); };
+bar._wk("spark", "AI plan", slow).fn();                                  // an AI plan that takes a while
+const redrawn = bar._wk("spark", "AI plan", slow);                       // the toolbar is drawn again meanwhile
+const whileRunning = [redrawn.dataset.busy, redrawn.fn()];               // busy, and a tap starts no second plan
+finish(); await new Promise((ok) => setTimeout(ok, 0));
+const afterwards = [redrawn.dataset.busy || null, plans];
 console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent,
-  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error }));
+  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error,
+  toolbar: [typeof (running && running.then), pressed], redrawn: [whileRunning, afterwards] }));
 """
 
 
@@ -866,3 +879,5 @@ class Feedback(unittest.TestCase):
                                          ["Printing …", True, True], ["printer gone", False, False]])
         self.assertEqual((r["again"], r["error"]), (1, "offline"))             # the server did not answer: the AI search is asked again soon
         self.assertGreater(r["asked"], 0)
+        self.assertEqual(r["toolbar"], ["function", "ran"])                    # a toolbar button hands its running action on: it shows the spinner
+        self.assertEqual(r["redrawn"], [["1", None], [None, 1]])               # drawn again while it runs: busy, no second plan; free afterwards
