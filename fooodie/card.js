@@ -951,7 +951,8 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { /* no storage */ }
   }
   async _load() {
-    if (!this._h || this._loading) return;
+    if (!this._h) return;
+    if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
@@ -962,7 +963,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
-      this._loading = false;
+      this._loading = false; this._loadSoon();
       if (!same) this._render();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       await this._trLoad();
@@ -975,10 +976,11 @@ class AppleFooodieCard extends HTMLElement {
       this._swipeCheck();
       return;
     } catch (e) { this._error = String(e.message || e); this._dataState = null; }
-    this._loading = false;
+    this._loading = false; this._loadSoon();
     this._render();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
   }
+  _loadSoon() { if (this._loadAgain) { this._loadAgain = false; this._ts = 0; setTimeout(() => this._load(), 0); } }
   // ---------- swipe vote: cards you have not said anything about yet
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
   async _trLoad(fresh) {
