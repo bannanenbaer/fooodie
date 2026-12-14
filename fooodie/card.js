@@ -3041,6 +3041,8 @@ class AppleFooodieCard extends HTMLElement {
     this.shadowRoot.querySelector(".back").replaceChildren();
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
   }
+  // the import window was closed (not just minimised): its late answers must not touch a newer import
+  _importGone(el) { return !el.isConnected && !(this._back && this._back.contains(el)); }
   _importTo() {
     clearInterval(this._ipoll); this._ipoll = null; this._back = null; this._miniBar = null; this._lastState = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
@@ -3266,6 +3268,7 @@ class AppleFooodieCard extends HTMLElement {
       this._state(files.length ? 3 : 2, files.length ? T("Uploading …") : T("Starting …"));
       const from = url.value.trim();
       let r = await this._run(() => this._api("import", { url: from, text: t, files, anyway }), false);
+      if (this._importGone(off)) return;       // closed meanwhile: a newer import keeps its progress (this one waits under “Review”)
       if (r && r.already_there) {
         const old = r.already_there; r = null;
         go.disabled = false; this._lastState = null; this._importBar = null;
@@ -3313,6 +3316,7 @@ class AppleFooodieCard extends HTMLElement {
   async _batchImport(left, off, go, open = null) {
     go.disabled = true;
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false, review: true }), false);
+    if (this._importGone(off)) return;         // closed meanwhile (see above)
     if (!r) { go.disabled = false; return; }
     this._importBar = this._meter();
     const box = this._el("div"); off.replaceChildren(box);
