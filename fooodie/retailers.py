@@ -201,7 +201,7 @@ PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche",
 _PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"                         # de
                "bottles?|bars?|nets?|packets?|crates?|trays?|punnets?|heads?|"                      # en
                "botellas?|tabletas?|mallas?|paquetes?|cajas?|bandejas?|"                            # es
-               "bouteilles?|tablettes?|filets?|paquets?|caisses?|barquettes?|"                      # fr
+               "bouteilles?|tablettes?|paquets?|caisses?|barquettes?|"  # fr (not “filets”: fillets of meat or fish)
                "bottiglie|bottiglia|tavolette|tavoletta|reti|rete|pacchi|pacco|casse|cassa|vaschette|vaschetta|cespi|cespo|"  # it
                "flessen|fles|repen|reep|netten|net|pakketten|pakket|kratten|krat|bakjes|bakje|kroppen|krop")  # nl
 # the amount in front in any form the parser reads (“2”, “2-3”, “1,5”, “1 ½”); the parser gives its value
