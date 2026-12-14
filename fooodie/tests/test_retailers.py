@@ -294,6 +294,9 @@ class Send(unittest.TestCase):
         with mock.patch.object(retailers, "_services", side_effect=[{"picnic": {"add_product"}}, {}]):
             with self.assertRaises(retailers.Error):
                 self.send("picnic", ["Salz"])                                  # the action went away meanwhile
+        with mock.patch.object(retailers, "_services", side_effect=[{"picnic": {"add_product"}}, OSError("down")]):
+            with self.assertRaises(retailers.Error):
+                self.send("picnic", ["Salz"])                                  # Home Assistant stopped answering
 
     def test_todo_list_and_script(self):
         r, calls = self.send("todo", ["2 Dosen Tomaten"])
