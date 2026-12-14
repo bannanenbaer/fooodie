@@ -3303,28 +3303,35 @@ class AppleFooodieCard extends HTMLElement {
     for (const j of r.jobs) { lines[j] = this._el("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
     if (!r.jobs.length) { go.disabled = false; return; }
     clearInterval(this._ipoll);
+    let asking = false, finished = false;
     this._ipoll = setInterval(async () => {
+      if (asking || finished) return;          // one round at a time: a slow round is not overtaken by the next one
+      asking = true;
       let pending = 0, ok = 0, total = 0;
-      for (const j of r.jobs) {
-        let x; try { x = await this._api(`import/${j}`); } catch (e) { pending++; continue; }
-        const z = lines[j];
-        total += x.status === "done" || x.status === "error" ? 100 : (x.progress || 0);
-        if (x.status === "done") { ok++; read[j] = x.recipe; z.textContent = `✓ ${(x.recipe && x.recipe.title) || x.url}`; z.className = "v-name"; }
-        else if (x.status === "error") z.textContent = `✗ ${x.url} – ${x.error || T("Error")}`;
-        else { pending++; z.textContent = `${x.status === "running" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
-      }
+      try {
+        for (const j of r.jobs) {
+          let x; try { x = await this._api(`import/${j}`); } catch (e) { pending++; continue; }   // asked again next round
+          const z = lines[j];
+          total += x.status === "done" || x.status === "error" ? 100 : (x.progress || 0);
+          if (x.status === "done") { ok++; read[j] = x.recipe; z.textContent = `✓ ${(x.recipe && x.recipe.title) || x.url}`; z.className = "v-name"; }
+          else if (x.status === "error") z.textContent = `✗ ${x.url} – ${x.error || T("Error")}`;
+          else { pending++; z.textContent = `${x.status === "running" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
+        }
+      } finally { asking = false; }
       const done = r.jobs.length - pending;
       this._state(Math.max(1, total / r.jobs.length), pending ? T`${done} of ${r.jobs.length} done` : T`${ok} of ${r.jobs.length} imported – tap`, !pending && ok < r.jobs.length);
       if (!pending) {
-        clearInterval(this._ipoll); go.disabled = false; this._rz = null;
+        finished = true; clearInterval(this._ipoll); this._rz = null;
         this._ts = 0; this._load();
         const queue = r.jobs.map((j) => read[j]).filter((x) => x && x.id);
-        if (!queue.length) { this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
+        if (!queue.length) { go.disabled = false; this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
+        // “Import” stays off until the last one is reviewed: a new import meanwhile would share the window and its timer
         const failed = r.jobs.length - queue.length + r.error.length;
         const review = this._el("div"); box.append(review);
         const next = (i) => {
           if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
           review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
+          go.disabled = false;
           if (!failed) this._importTo();          // errors: leave it open so that you see which link did not work
         };
         next(0);
