@@ -676,7 +676,7 @@ OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs
          "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
          "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic", "3 Tomaten",
          "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben",
-         "200 g Weizenmehl Type 405", "2 Hühnereier Größe M", "500 g azúcar", "200 ml Milch", "2 huevos", "2 oeufs", "2 uova", "2 eieren"]
+         "200 g Weizenmehl Type 405", "2 Hühnereier Größe M", "500 g azúcar", "200 ml Milch", "2 huevos", "2 oeufs", "2 uova", "2 eieren", "4 EL Olivenöl"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -694,6 +694,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Use 10 g salt per litre of water, 10 g Salz je Liter", None), ("Add 10 g salt", "Add 20 g salt"),
     ("Añadir 1 huevo por persona, 1 oeuf par personne, 1 uovo a persona, 1 ei per persoon", None), ("Añadir 1 huevo", "Añadir 2 huevo"),
     ("Add 2 Tbsp olive oil", "Add 4 Tbsp olive oil"),
+    ("2 EL Öl erhitzen, 1 EL Olivenöl, 100 g Mehl", "4 EL Öl erhitzen, 2 EL Olivenöl, 200 g Mehl"),
     ("Aggiungere 1 uovo, voeg 1 ei toe, add 100 g or 200 g flour", "Aggiungere 2 uovo, voeg 2 ei toe, add 100 g or 200 g flour"),
     ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
     ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
