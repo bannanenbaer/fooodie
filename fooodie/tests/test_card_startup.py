@@ -767,3 +767,40 @@ console.log(JSON.stringify([
 class CookingComponents(unittest.TestCase):
     def test_components_come_with_the_steps_and_never_break_them(self):
         self.assertEqual(run(RECIPE_STEPS), [[[], [{"name": "Teig", "step": 0}]], [[], []], [[]], [[], []]])
+
+
+RETAILER_UI = r"""
+const made = [];
+const el = (t, k, text) => ({ t, k, text, kids: [], append(...x) { this.kids.push(...x); made.push(...x); }, replaceChildren() { this.kids = []; } });
+const calls = [];
+const answers = { retailers: { offered: true, retailers: [{ id: "picnic", name: "Picnic", state: "ok", sent: ["3 Eier"] },
+  { id: "todo", name: "List", state: "not_set", sent: [] }] },
+  "retailers/send": { retailer: "Picnic", left_out: 1, more: 2, items: [
+    { text: "3 Eier", what: "Eier", amount: 3, check: false, state: "found" }, { text: "500 g Mehl", what: "Mehl", amount: 1, check: true, state: "found" },
+    { text: "Zeug", what: "Zeug", amount: 1, check: false, state: "not_found" }, { text: "Salz", what: "Salz", amount: 1, check: false, state: "unclear" }] } };
+const c = card({ _api: async (p, d) => { calls.push([p, d]); return answers[p]; }, _el: el, _run: async (fn) => fn(),
+  _button: (text, fn, k) => ({ t: "button", text, fn, k }), _window: (title) => { const w = el("window", null, title); made.push(w); return w; }, _to() {} });
+Object.defineProperty(c, "_may", { value: true });
+const box = el("div");
+await c._retailerBar(box);
+const buttons = box.kids.filter((x) => x.t === "button").map((x) => x.text);
+await box.kids[0].fn();
+const texts = made.map((x) => x.text).filter(Boolean);
+const viewer = card({ _api: async () => { throw new Error("no"); } });
+Object.defineProperty(viewer, "_may", { value: false });
+const none = el("div"); await viewer._retailerBar(none);
+console.log(JSON.stringify({ buttons, sent: calls.find((x) => x[0] === "retailers/send")[1], texts, none: none.kids.length }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class RetailerCard(unittest.TestCase):
+    def test_only_ready_retailers_get_a_button_and_the_result_says_what_to_check(self):
+        r = run(RETAILER_UI)
+        self.assertEqual(len(r["buttons"]), 1)                                   # the list without a list: no button
+        self.assertIn("Picnic", r["buttons"][0])
+        self.assertEqual(r["sent"], {"retailer": "picnic", "again": False})      # the card names the retailer only
+        joined = " | ".join(r["texts"])
+        for part in ("3 Eier", "500 g Mehl", "Zeug", "Salz"):
+            self.assertIn(part, joined)
+        self.assertEqual(r["none"], 0)                                           # only people who may plan

@@ -349,6 +349,19 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"🛒 Into the cart at: {0}": "🛒 In den Warenkorb bei: {0}",
+"{0} of the list already in the cart at {1}": "{0} von der Liste schon im Warenkorb bei {1}",
+"In the cart at {0}": "Im Warenkorb bei {0}",
+"The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.": "Der Händler wählt die Produkte selbst aus – bitte prüfe den Warenkorb in seiner App, bevor du bestellst. Fooodie füllt nur den Warenkorb, es bestellt und bezahlt nie.",
+"put into the cart": "in den Warenkorb gelegt",
+"not found": "nicht gefunden",
+"unclear – please check": "unklar – bitte prüfen",
+"not sent this time": "diesmal nicht gesendet",
+"check the amount": "Menge prüfen",
+"Nothing new on the shopping list for this cart.": "Nichts Neues auf der Einkaufsliste für diesen Warenkorb.",
+"{0} more items – press again to send them.": "Noch {0} weitere Artikel – zum Senden noch einmal drücken.",
+"{0} already in the cart at {1} – not sent again.": "{0} schon im Warenkorb bei {1} – nicht noch einmal gesendet.",
+"Send all again": "Alle noch einmal senden",
 "not running right now – Home Assistant tries again": "läuft gerade nicht – Home Assistant versucht es erneut",
 "switched off in Home Assistant": "in Home Assistant ausgeschaltet",
 "integration not installed": "Integration nicht installiert",
@@ -3750,6 +3763,8 @@ class AppleFooodieCard extends HTMLElement {
     const z0 = { start: this._start || undefined, days: this._days() };
     const st = this._shoppingState = o.back && this._shoppingState ? this._shoppingState : { daysOff: new Set(), ingredientOff: new Set() };
     f.append(this._el("div", "small", T("Step 1 of 2: Which dishes should go on the shopping list? Deselected ones come back next time.")));
+    const cart = this._el("div", "retailer-bar"); f.append(cart);
+    this._retailerBar(cart).catch(() => {});   // shopping at retailers: only when one is switched on and ready
     const items = this._el("div", "shop-choice"); f.append(items);
     items.append(this._el("div", "small", T("Loading dishes …")));
     const ans = await this._api("shopping", { present: [], ...z0, only_days: true });
@@ -3867,6 +3882,51 @@ class AppleFooodieCard extends HTMLElement {
     await pantryShow();
   }
 }
+// Shopping at retailers: one button per retailer that is switched on and ready (“In den Warenkorb bei: Picnic”) – only
+// for people who may plan; the server sends the shopping list from Home Assistant, the card only says which retailer
+AppleFooodieCard.prototype._retailerBar = async function (box) {
+  if (!this._may) return;
+  const r = await this._api("retailers");
+  const ready = (r && r.offered ? r.retailers : []).filter((x) => x.state === "ok");
+  box.replaceChildren();
+  for (const x of ready) {
+    const b = this._button(T`🛒 Into the cart at: ${x.name}`, () => this._retailerSend(x, false), "button blue");
+    box.append(b);
+    if ((x.sent || []).length) box.append(this._el("div", "small", T`${x.sent.length} of the list already in the cart at ${x.name}`));
+  }
+};
+
+AppleFooodieCard.prototype._retailerSend = async function (x, again) {
+  const r = await this._run(() => this._api("retailers/send", { retailer: x.id, again }), false);
+  if (!r) return;
+  const f = this._window(T`In the cart at ${r.retailer}`);
+  // the retailer picks the product: the cart needs a look before ordering – Fooodie never orders
+  f.append(this._el("div", "retailer-note", T("The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.")));
+  const count = (s) => r.items.filter((i) => i.state === s).length;
+  const sum = [[count("found") + count("sent"), T("put into the cart")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
+    [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
+  if (sum) f.append(this._el("div", "small", sum));
+  const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
+  const ul = this._el("ul", "retailer-result");
+  for (const i of r.items) {
+    const li = this._el("li", "r-" + i.state);
+    li.append(this._el("span", "r-mark", SHOWN[i.state] || ""), this._el("span", null, i.text));
+    if (i.state === "found" || i.state === "unclear") li.append(this._el("span", "small", ` → ${i.what} × ${i.amount}`));
+    if (i.check && i.state !== "not_found") li.append(this._el("span", "chip warn", T("check the amount")));
+    ul.append(li);
+  }
+  if (r.items.length) f.append(ul);
+  else f.append(this._el("div", "small", T("Nothing new on the shopping list for this cart.")));
+  if (r.more) f.append(this._el("div", "small", T`${r.more} more items – press again to send them.`));
+  const end = this._el("div", "row bottom");
+  if (r.left_out) {
+    f.append(this._el("div", "small", T`${r.left_out} already in the cart at ${r.retailer} – not sent again.`));
+    end.append(this._button(T("Send all again"), () => this._retailerSend(x, true), "button"));
+  }
+  end.append(this._button(T("Got it"), () => this._to(), "button blue"));
+  f.append(end);
+};
+
 AppleFooodieCard.prototype._f_admin = async function () {
   const f = this._window(T("Help"));
   // own language (per person) – moved here from the top bar in 0.9.2
@@ -5131,6 +5191,14 @@ li.i-group { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:
 li.i-group:first-child { margin-top:0; }
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
 .c-made-list { margin-top:8px; }
+.retailer-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+.retailer-bar:empty { display:none; }
+.retailer-note { padding:10px 12px; border-radius:12px; background: color-mix(in srgb, var(--ef-accent) 14%, transparent); margin-bottom:10px; }
+.retailer-result { list-style:none; padding:0; margin:8px 0; }
+.retailer-result li { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; padding:4px 0; }
+.retailer-result .r-mark { width:1.2em; text-align:center; font-weight:700; }
+.retailer-result .r-not_found { opacity:.7; } .retailer-result .r-unclear .r-mark { color:#FF9F0A; }
+.retailer-result .chip.warn { font-size:11px; padding:1px 7px; border-radius:999px; background: color-mix(in srgb, #FF9F0A 25%, transparent); }
 .person-choice .seg.install { color: var(--ef-accent); text-decoration:none; border:.5px solid var(--ef-accent); }
 .person-choice .seg.off { opacity:.45; }
 .c-made { all:unset; cursor:pointer; color: var(--ef-accent); text-decoration: underline dotted; text-underline-offset:3px; }
