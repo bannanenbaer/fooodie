@@ -2179,18 +2179,19 @@ class AppleFooodieCard extends HTMLElement {
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
     const CUT = /^(?:stück|scheibe|streifen|teil|hälfte|viertel|kugel|piece|chunk|slice|cube|strip|half|quarter|ball)/;   // “in 4 Stücke schneiden”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
+    const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
+    const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\/${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
+    const isUnit = new RegExp(`^${unit}$`, "u");
+    const unitWord = new RegExp(`^${unit}$`, "iu");                   // “2 cups flour”: “cups” is no name
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
     for (const z of ingredients || []) {
       // only the name: no note in brackets, nothing after a comma (“butter, at room temperature”) or a purpose
       // (“Öl zum Frittieren”, “salt to taste”, “Fett für das Blech”)
       const name = String(z).slice(0, 500).toLowerCase().replace(/\([^)]*\)/g, " ").split(/,(?!\d)/)[0]
         .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
-      for (const w of name.match(/\p{L}{2,}/gu) || []) if (!skip(w)) keys(w).forEach((k) => names.add(k));
+      for (const w of name.match(/\p{L}{2,}/gu) || []) if (!skip(w) && !unitWord.test(w)) keys(w).forEach((k) => names.add(k));
     }
-    const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
-    const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\/${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
-    const isUnit = new RegExp(`^${unit}$`, "u");
     const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)$/i;   // a package
     const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|\\()?\\s*$`, "iu");   // “2 Dosen à …”
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
