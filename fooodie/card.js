@@ -2223,7 +2223,7 @@ class AppleFooodieCard extends HTMLElement {
       if (/\d\s*\p{L}{0,12}\.?\s*(?:-|–|bis|to)\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
-      if (/(?:^|[^\p{L}])(?:je|à|each|per|pro|for\s+every|each\s+with|(?:pro|per)\s+(?:person|serving|portion))\s*$/iu.test(lead)) return all;   // “pro 100 g”, “Pro Person 1 Ei”
+      if (/(?:^|[^\p{L}])(?:je|à|each|per|pro|for\s+every|each\s+with|(?:pro|per|por|par)\s+(?:person|persona|personne|persoon|serving|portion|porción|portion|porzione))\s*$/iu.test(lead)) return all;   // “pro 100 g”, “Pro Person 1 Ei”
       if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;
@@ -2235,7 +2235,7 @@ class AppleFooodieCard extends HTMLElement {
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
       // a share or a concentration: “1 egg per person”, “100 g pasta per person”, “2 g salt per 100 g flour”,
       // “10 g salt per litre of water”, “je Liter”, “for each serving”, “at a time” – the amount is not the recipe's
-      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je)\s+[\p{L}\d]|at\s+a\s+time(?![\p{L}]))/iu.test(rest)) return all;
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|por|par|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je|à\s+la|a\s+persona|chaque|cada|ogni|elke?)\s+[\p{L}\d]|at\s+a\s+time(?![\p{L}]))/iu.test(rest)) return all;
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des|del|dei|della|dello|delle|degli|dal|dalla)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
