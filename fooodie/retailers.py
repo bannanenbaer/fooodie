@@ -61,8 +61,8 @@ def country():
             with runtime.keep_going():
                 if ha.available():
                     answer = ha.call("/config", timeout=10)
-                    found = str((answer if isinstance(answer, dict) else {}).get("country") or "").upper()
-                    ok = True
+                    if isinstance(answer, dict):         # an answer of another kind counts as none
+                        found, ok = str(answer.get("country") or "").upper(), True
             _country.update(ts=time.time(), value=found or (_country["value"] if not ok else ""), ok=ok)
         return _country["value"]
 
@@ -94,7 +94,9 @@ def _entries(domain):
 
 
 def _exists(entity_id):
-    return isinstance(ha.state(entity_id), dict)
+    """The chosen list or script is there and usable (not “unavailable” after its integration went away)."""
+    found = ha.state(entity_id)
+    return isinstance(found, dict) and found.get("state") not in ("unavailable", "unknown")
 
 
 def status(values):

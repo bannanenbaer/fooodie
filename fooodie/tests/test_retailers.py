@@ -16,7 +16,7 @@ from tests.test_http_api import A, B, Base, new_key
 
 SERVICES = [{"domain": "picnic", "services": {"add_product": {}}}, {"domain": "todo", "services": {"add_item": {}}},
             {"domain": "rewe", "services": {"show_offers": {}}}, "odd", {"domain": "x", "services": ["a"]}]
-STATES = {"todo.bring", "script.to_knuspr"}
+STATES = {"todo.bring", "script.to_knuspr", "todo.gone_away"}
 
 
 def fake_ha(country="DE", entries=None, services=SERVICES, fail=(), config=None):
@@ -30,7 +30,7 @@ def fake_ha(country="DE", entries=None, services=SERVICES, fail=(), config=None)
         if path == "/services":
             return services
         if path.startswith("/states/"):
-            return {"entity_id": path[8:]} if path[8:] in STATES else None
+            return {"entity_id": path[8:], "state": "unavailable" if "gone" in path else "3"} if path[8:] in STATES else None
         if path.startswith("/config/config_entries/entry?domain="):
             return (entries or {}).get(path.split("=")[1], [])
         raise AssertionError(path)
@@ -64,6 +64,7 @@ class Retailers(unittest.TestCase):
         fresh()
         with mock.patch.object(ha, "call", side_effect=fake_ha(config=["no", "dict"])):
             self.assertEqual(retailers.country(), "")
+        self.assertFalse(retailers._country["ok"])                   # an odd answer counts as none: asked again soon
 
     def test_a_failure_keeps_the_last_country_and_asks_again_soon(self):
         with mock.patch.object(ha, "call", side_effect=fake_ha()):
@@ -106,6 +107,7 @@ class Retailers(unittest.TestCase):
     def test_scripts_lists_regions_and_ha_down(self):
         found = self.states({"retailer_script": "script.to_knuspr", "retailer_todo": "todo.gone"})
         self.assertEqual((found["script"]["state"], found["todo"]["state"]), ("ok", "not_set"))
+        self.assertEqual(self.states({"retailer_todo": "todo.gone_away"})["todo"]["state"], "not_set")   # unavailable
         self.assertEqual({r["state"] for r in self.states({}, country="FR").values()}, {"region"})
         self.assertEqual({r["state"] for r in self.states({}, fail=("/services",)).values()}, {"unreachable"})
         self.assertEqual({r["state"] for r in self.states({}, services={"a": 1}).values()}, {"unreachable"})

@@ -4221,29 +4221,39 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     // shopping at retailers: on/off per retailer that is ready; one that is missing shows why (Picnic: a link to
     // Home Assistant's own “add integration”), the others are greyed out
     const on = new Set(w || []);
-    const WHY = { missing: T("integration not installed"), signed_out: T("installed, but not signed in"),
-      not_set: T("choose the list or script below"), unreachable: T("Home Assistant not reachable"),
-      starting: T("not running right now – Home Assistant tries again"), disabled: T("switched off in Home Assistant") };
-    el = this._el("div", "person-choice");
-    for (const r of fd.retailers || []) {
-      if (r.state === "region") continue;
-      if (r.state !== "ok" && r.install && !on.has(r.id)) {
-        const a = this._el("a", "seg install", `${r.name} – ${T("install ↗")}`);
-        a.href = r.install; a.target = "_top"; a.title = WHY.missing;
-        el.append(a); continue;
+    // the state changes once a list or script is chosen below: _settSaver asks this field to redraw from the server
+    const draw = (retailers) => {
+      el.replaceChildren();
+      const WHY = { missing: T("integration not installed"), signed_out: T("installed, but not signed in"),
+        not_set: T("choose the list or script below"), unreachable: T("Home Assistant not reachable"),
+        starting: T("not running right now – Home Assistant tries again"), disabled: T("switched off in Home Assistant") };
+      for (const r of retailers || []) {
+        if (r.state === "region") continue;
+        if (r.state !== "ok" && r.install && !on.has(r.id)) {
+          const a = this._el("a", "seg install", `${r.name} – ${T("install ↗")}`);
+          a.href = r.install; a.target = "_top"; a.title = WHY.missing;
+          el.append(a); continue;
+        }
+        const b = this._button((on.has(r.id) ? "✓ " : "") + r.name, () => {
+          on.has(r.id) ? on.delete(r.id) : on.add(r.id);
+          b.classList.toggle("on", on.has(r.id)); b.textContent = (on.has(r.id) ? "✓ " : "") + r.name;
+          mem(fd.key, (fd.retailers || []).map((x) => x.id).filter((x) => on.has(x)), true);
+        }, "seg" + (on.has(r.id) ? " on" : ""));
+        b.type = "button";
+        if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
+        el.append(b);
       }
-      const b = this._button((on.has(r.id) ? "✓ " : "") + r.name, () => {
-        on.has(r.id) ? on.delete(r.id) : on.add(r.id);
-        b.classList.toggle("on", on.has(r.id)); b.textContent = (on.has(r.id) ? "✓ " : "") + r.name;
-        mem(fd.key, (fd.retailers || []).map((x) => x.id).filter((x) => on.has(x)), true);
-      }, "seg" + (on.has(r.id) ? " on" : ""));
-      b.type = "button";
-      if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
-      el.append(b);
-    }
-    const note = this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app."));
-    note.addEventListener("click", (e) => e.preventDefault());       // the row is a label: a click here must not toggle a retailer
-    el.append(note);
+      const note = this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app."));
+      note.addEventListener("click", (e) => e.preventDefault());       // the row is a label: a click here must not toggle a retailer
+      el.append(note);
+    };
+    el = this._el("div", "person-choice retailer-choice");
+    el._refresh = async () => {
+      const f = await this._api("settings").catch(() => null);
+      const fresh = f && (f.fields || []).find((x) => x.key === "retailers");
+      if (fresh) { fd.retailers = fresh.retailers; draw(fresh.retailers); }
+    };
+    draw(fd.retailers);
     z.classList.add("wide");
   } else if (fd.field_type === "list") {
     el = this._el("textarea", "input sett-list"); el.value = (w || []).join("\n"); el.rows = Math.max(2, (w || []).length + 1);
@@ -4268,6 +4278,9 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (r) { Object.assign(values, r.values || {}); if (status) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
+    if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
+      this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
+    }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (status) status.textContent = "";
   };
