@@ -2170,7 +2170,11 @@ class AppleFooodieCard extends HTMLElement {
     const names = new Set(), mods = new Set();
     // words of the list, each as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion); a size
     // or time in the list (“1 cm Ingwer”) is no name
-    const keys = (w) => [w, w.length > 3 ? w.replace(/(?:ern|er|en|es|s|n)$/, "") : w];        // whole words: “saucepans” is no “sauce”
+    // whole words with or without their ending: “saucepans” is no “sauce”, “Tomate” is “Tomaten”
+    const keys = (w) => {
+      const bare = w.length > 3 ? w.replace(/(?:ern|er|en|es|s|n)$/, "") : w;
+      return [w, bare, bare.length > 3 ? bare.replace(/e$/, "") : bare];
+    };
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
@@ -2207,6 +2211,7 @@ class AppleFooodieCard extends HTMLElement {
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1]) ? 1 : -1;   // “g / 3.5 oz”: two units
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase();
       const lead = whole.slice(0, at + before.length);
+      if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
       if (/(?:^|[^\p{L}])(?:je|à|each|per|each\s+with|pro\s+person|per\s+person)\s*$/iu.test(lead)) return all;
