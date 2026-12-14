@@ -701,6 +701,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
     ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
     ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
+    ("Add 2 cans containing 400 g tomatoes", "Add 4 cans containing 400 g tomatoes"),
     ("2 oder 3 Eier, 2 or 3 eggs", "4 oder 6 Eier, 4 or 6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
     ("Allow 100 g pasta per person. Warm 2 saucepans.", None),

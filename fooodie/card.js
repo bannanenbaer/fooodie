@@ -2138,9 +2138,9 @@ class AppleFooodieCard extends HTMLElement {
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:(\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*)" + number + ")?", "i"));
     if (!m) return line;
-    // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands only
-    // with a small unit (g, mg, ml) – and “0.125 l” never
-    const small = /^\s*(?:g|gr\.?|mg|ml|gramm|grams?|milliliters?|millilitres?)(?![\p{L}])/iu.test(line.slice(m[0].length));
+    // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands except
+    // before a large unit (kg, l, EL, cup) – and “0.125 l” never; the server reads it the same way
+    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|cups?|esslöffel|teelöffel|tazas?|tasses?)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
@@ -2217,7 +2217,7 @@ class AppleFooodieCard extends HTMLElement {
       }
     }
     const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?|x|×)$/i;   // a package, “2 x 400 g”
-    const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|\\()?\\s*$`, "iu");   // “2 Dosen à …”
+    const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|containing|with|mit|je|\\()?\\s*$`, "iu");   // “2 Dosen à …”
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
@@ -2238,7 +2238,7 @@ class AppleFooodieCard extends HTMLElement {
       // an ingredient of the list right after the amount: the word itself (“3 Eier”), or the word after the unit,
       // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
-      if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
+      if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|containing|with|mit|je|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
       // a share or a concentration: “1 egg per person”, “100 g pasta per person”, “2 g salt per 100 g flour”,
       // “10 g salt per litre of water”, “je Liter”, “for each serving”, “at a time” – the amount is not the recipe's
       if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|por|par|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je|à\s+la|chaque|cada|ogni|elke?)\s+[\p{L}\d]|(?:at\s+a\s+time|a\s+persona|a\s+testa)(?![\p{L}]))/iu.test(rest)) return all;
