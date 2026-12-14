@@ -1535,12 +1535,12 @@ class AppleFooodieCard extends HTMLElement {
         g1.append(this._wk("send", T("Send for vote"), () => this._pollSend()));
       if (!g1.children.length) g1.remove();
       group_name().append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"),
-        this._wk("plus", T("Recipe"), () => this._show("import")), this._wk("basket", T("Shopping"), () => this._show("shopping"), "green"));
-      if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => this._show("review"), "orange"));
+        this._wk("plus", T("Recipe"), () => { this._show("import"); }), this._wk("basket", T("Shopping"), () => { this._show("shopping"); }, "green"));
+      if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
       // the language is chosen in Settings → System (no “EN/DE” chip in the bar any more – it pushed the gear out on phones)
       const g3 = group_name();
-      g3.append(this._wk("help", "", () => this._show("admin"), null, T("Help")));
-      if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => this._show("settings"), null, T("Settings")));
+      g3.append(this._wk("help", "", () => { this._show("admin"); }, null, T("Help")));
+      if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => { this._show("settings"); }, null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", T("view only")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
@@ -1599,6 +1599,8 @@ class AppleFooodieCard extends HTMLElement {
     return ticket === window.__fooodieLangTicket;
   }
   // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
+  // a toolbar button: an action that returns its promise (AI plan, send, scan) shows the spinner until it is done;
+  // one that opens a window returns nothing – the window shows its own loading, and closing it frees the button at once
   _wk(icon, text, fn, color, name) {
     let held = null, shown = false;
     const b = this._button("", () => { if (shown) { shown = false; return null; } return fn(); }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
