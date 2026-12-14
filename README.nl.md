@@ -239,8 +239,7 @@ In Duitsland kan Fooodie de regels van je boodschappenlijstje in het **winkelman
 winkel aanstaat en klaar is, toont het venster **„Boodschappenlijstje”** bovenaan (stap 1) de knop **„🛒 In het winkelmandje
 bij: Picnic”**. Die verstuurt de open regels die nu op het boodschappenlijstje in Home Assistant staan. Daarna toont Fooodie
 per regel: ✓ in het winkelmandje (bij een takenlijst of een script: doorgegeven), ✗ de winkel vond niets, ? geen antwoord op
-tijd – misschien in het winkelmandje, controleer het, … deze keer niet verstuurd (meer dan 100 regels of 2 minuten – druk op
-„Rest versturen”). Regels met een gewicht of volume krijgen **„hoeveelheid controleren”** (niet bij een takenlijst): de winkel
+tijd – misschien in het winkelmandje, controleer het, … deze keer niet verstuurd (de 2 minuten van het versturen waren om). Bij meer dan 100 regels wordt de rest onder het resultaat geteld. Druk in beide gevallen op „Rest versturen”. Regels met een gewicht of volume krijgen **„hoeveelheid controleren”** (niet bij een takenlijst): de winkel
 kiest het product en de verpakking. **Controleer het winkelmandje altijd in de app van de winkel voordat je bestelt.**
 
 Fooodie onthoudt wat het verstuurde en verstuurt niets dubbel: de knop toont hoeveel regels al verstuurd zijn, niet gevonden
@@ -253,8 +252,7 @@ eerst en verstuurt dan alles nog een keer.
 - **Wie mag versturen:** mensen die mogen plannen. Niet: API-sleutels van automatiseringen, mensen die alleen mogen kijken,
   de spraakassistent of anonieme aanroepen.
 - **Instellen** (admins): ⚙ Instellingen → Boodschappen → „Boodschappenlijst in het winkelmandje zetten bij”. Er kunnen
-  meerdere winkels aanstaan; elke winkel krijgt een eigen knop. Kies voor een takenlijst of een eigen script dat ook
-  daaronder: „Takenlijst voor „Boodschappen bij winkels” (bijv. Bring!)” of „Eigen script voor „Boodschappen bij winkels”
+  meerdere winkels aanstaan; elke winkel krijgt een eigen knop. Kies voor een takenlijst of een eigen script dat ook daaronder (een andere lijst dan het boodschappenlijstje zelf): „Takenlijst voor „Boodschappen bij winkels” (bijv. Bring!)” of „Eigen script voor „Boodschappen bij winkels”
   (krijgt de artikellijst)”. Alleen aangeboden als het land van Home Assistant Duitsland is.
 
 | Winkel | Hoe | Stand |

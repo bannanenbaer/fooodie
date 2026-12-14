@@ -162,7 +162,17 @@ def check_todo(value):
     v = str(value or "").strip()
     if v and not TODO.match(v):
         raise ValueError(_("Only a to-do list (todo.…) can be chosen."))
+    if v and v == _own_list():                   # its lines would come back onto it and go again at every press
+        raise ValueError(_own_list_message())
     return v
+
+
+def _own_list():
+    return (runtime.get("FOOODIE_LIST") or "").strip()
+
+
+def _own_list_message():
+    return _("The shopping list itself cannot be the destination – choose another list.")
 
 
 def check_script(value):
@@ -281,6 +291,8 @@ def _target(r, values):
     """What one press calls, found once: (domain, action, fixed data). Only the retailer's cart action with the
     signed-in entry, the chosen to-do list, or the admin's stored script."""
     if r["kind"] == "todo":
+        if values["retailer_todo"] == _own_list():   # the shopping list was chosen as the list later on
+            raise Error(_own_list_message())
         return "todo", "add_item", {"entity_id": values["retailer_todo"]}
     if r["kind"] == "script":                    # called as itself: Home Assistant answers when the script has run
         return "script", values["retailer_script"].split(".", 1)[1], {}

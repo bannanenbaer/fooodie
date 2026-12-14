@@ -236,8 +236,7 @@ In Deutschland kann Fooodie die Zeilen deiner Einkaufsliste in den **Warenkorb**
 Händler eingeschaltet und bereit ist, zeigt das Fenster **„Einkaufsliste“** oben (Schritt 1) den Knopf **„🛒 In den
 Warenkorb bei: Picnic“**. Er sendet die offenen Zeilen, die gerade auf der Einkaufsliste in Home Assistant stehen. Danach
 zeigt Fooodie je Zeile: ✓ im Warenkorb (bei einer To-do-Liste oder einem Skript: übergeben), ✗ der Händler hat nichts
-gefunden, ? keine Antwort rechtzeitig – vielleicht im Warenkorb, bitte prüfen, … diesmal nicht gesendet (mehr als 100 Zeilen
-oder 2 Minuten – „Rest senden“ drücken). Zeilen mit Gewicht oder Menge bekommen **„Menge prüfen“** (nicht bei einer
+gefunden, ? keine Antwort rechtzeitig – vielleicht im Warenkorb, bitte prüfen, … diesmal nicht gesendet (die 2 Minuten des Drückens waren um). Bei mehr als 100 Zeilen wird der Rest unter dem Ergebnis gezählt. In beiden Fällen „Rest senden“ drücken. Zeilen mit Gewicht oder Menge bekommen **„Menge prüfen“** (nicht bei einer
 To-do-Liste): Der Händler wählt Produkt und Packungsgröße. **Prüfe den Warenkorb immer in der App des Händlers, bevor du
 bestellst.**
 
@@ -250,8 +249,7 @@ einmal senden“ fragt erst nach und sendet dann alles noch einmal.
 - **Wer senden darf:** Personen, die planen dürfen. Nicht: API-Schlüssel von Automationen, Nur-Lesen-Personen, der
   Sprachassistent oder anonyme Aufrufe.
 - **Einrichten** (Admins): ⚙ Einstellungen → Einkauf → „Einkaufsliste in den Warenkorb legen bei“. Mehrere Händler können
-  eingeschaltet sein; jeder bekommt einen eigenen Knopf. Für eine To-do-Liste oder ein eigenes Skript wählst du es darunter
-  aus: „To-do-Liste für „Einkaufen bei Händlern“ (z. B. Bring!)“ bzw. „Eigenes Skript für „Einkaufen bei Händlern“ (bekommt
+  eingeschaltet sein; jeder bekommt einen eigenen Knopf. Für eine To-do-Liste oder ein eigenes Skript wählst du es darunter aus (eine andere Liste als die Einkaufsliste selbst): „To-do-Liste für „Einkaufen bei Händlern“ (z. B. Bring!)“ bzw. „Eigenes Skript für „Einkaufen bei Händlern“ (bekommt
   die Artikelliste)“. Nur angeboten, wenn Home Assistant auf Deutschland eingestellt ist.
 
 | Händler | Wie | Stand |

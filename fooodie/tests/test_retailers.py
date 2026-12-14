@@ -130,6 +130,8 @@ class Retailers(unittest.TestCase):
         self.assertEqual((retailers.check_todo("todo.bring"), retailers.check_todo("")), ("todo.bring", ""))
         with self.assertRaises(ValueError):
             retailers.check_todo("light.kitchen")
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}), self.assertRaises(ValueError):
+            retailers.check_todo("todo.shopping_list")                 # its own lines would come back onto it
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,
@@ -316,6 +318,8 @@ class Send(unittest.TestCase):
             {"what": "Eier", "amount": 3, "check": False, "text": "3 Eier"},
             {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]})])
         self.assertEqual({x["state"] for x in r["items"]}, {"sent"})
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.bring"}), self.assertRaises(retailers.Error):
+            self.send("todo", ["Salz"])                                 # the shopping list became the list later on
         r, _calls = self.send("script", ["Salz"], fail_script=True)
         self.assertEqual(r["items"][0]["state"], "not_found")
         self.assertEqual(self.send("script", [])[0]["items"], [])

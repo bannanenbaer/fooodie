@@ -241,8 +241,7 @@ En Allemagne, Fooodie peut mettre les lignes de ta liste de courses dans le **pa
 commerçant est activé et prêt, la fenêtre **« Liste de courses »** affiche en haut (étape 1) le bouton **« 🛒 Dans le panier
 chez : Picnic »**. Il envoie les lignes ouvertes qui sont en ce moment sur la liste de courses de Home Assistant. Ensuite,
 Fooodie indique pour chaque ligne : ✓ dans le panier (pour une liste de tâches ou un script : transmise), ✗ le commerçant n'a
-rien trouvé, ? pas de réponse à temps – peut-être dans le panier, à vérifier, … pas envoyée cette fois (plus de 100 lignes ou
-2 minutes – appuie sur « Envoyer le reste »). Les lignes avec un poids ou un volume portent **« vérifier la quantité »** (pas
+rien trouvé, ? pas de réponse à temps – peut-être dans le panier, à vérifier, … pas envoyée cette fois (les 2 minutes de l'envoi étaient écoulées). Au-delà de 100 lignes, le reste est compté sous le résultat. Dans les deux cas, appuie sur « Envoyer le reste ». Les lignes avec un poids ou un volume portent **« vérifier la quantité »** (pas
 sur une liste de tâches) : le commerçant choisit le produit et la taille du paquet. **Vérifie toujours le panier dans l'app du
 commerçant avant de commander.**
 
@@ -256,7 +255,7 @@ demande d'abord confirmation puis renvoie tout.
 - **Qui peut envoyer :** les personnes qui peuvent planifier. Pas les clés API des automatisations, les personnes en lecture
   seule, l'assistant vocal ni les appels anonymes.
 - **Configurer** (admins) : ⚙ Réglages → Courses → « Mettre la liste de courses dans le panier chez ». Plusieurs commerçants
-  peuvent être activés ; chacun a son bouton. Pour une liste de tâches ou un script personnel, choisis-le aussi en dessous :
+  peuvent être activés ; chacun a son bouton. Pour une liste de tâches ou un script personnel, choisis-le aussi en dessous (une autre liste que la liste de courses elle-même) :
   « Liste de tâches pour « Acheter chez les commerçants » (p. ex. Bring!) » ou « Script personnel pour « Acheter chez les
   commerçants » (reçoit la liste des articles) ». Proposé seulement si le pays de Home Assistant est l'Allemagne.
 

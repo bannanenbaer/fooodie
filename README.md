@@ -227,7 +227,7 @@ In Germany, Fooodie can put the lines of your shopping list into an online retai
 on and ready, the **“Shopping list”** window shows a button **“🛒 Into the cart at: Picnic”** at the top (step 1). It sends
 the open lines that are on the Home Assistant shopping list right now. Afterwards Fooodie shows per line: ✓ in the cart
 (for a to-do list or a script: handed over), ✗ the retailer found nothing, ? no answer in time – maybe in the cart, please
-check, … not sent this time (more than 100 lines or 2 minutes – press “Send the rest”). Lines with a weight or volume get
+check, … not sent this time (the press ran out of its 2 minutes). More than 100 lines: the rest is counted below the result. For both, press “Send the rest”. Lines with a weight or volume get
 **“check the amount”** (not on a to-do list): the retailer picks the product and the pack size. **Always check the cart in
 the retailer's app before you order.**
 
@@ -238,7 +238,7 @@ found are tried again at the next press, “?” lines count as sent. “Send al
   retailer integration's cart action, `todo.add_item` on a list you chose, or a script an admin chose.
 - **Who may send:** people who may plan. Not automations' API keys, read-only people, the voice assistant or anonymous calls.
 - **Set up** (admins): ⚙ Settings → Shopping → “Put the shopping list into the cart at”. Several retailers can be switched
-  on; each gets its own button. For a to-do list or your own script, also choose it below: “To-do list for “Shopping at
+  on; each gets its own button. For a to-do list or your own script, also choose it below (a list other than the shopping list itself): “To-do list for “Shopping at
   retailers” (e.g. Bring!)” or “Own script for “Shopping at retailers” (gets the item list)”. Only offered when Home
   Assistant's country is Germany.
 
