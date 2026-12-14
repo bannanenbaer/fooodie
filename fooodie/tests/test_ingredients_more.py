@@ -264,8 +264,8 @@ class MadeInAnEarlierStep(unittest.TestCase):
         self.assertEqual(Z.step_components(["2 EL Sojasauce"], ["Soja-Sauce erhitzen.", "Soja-Sauce dazu."]), [[], []])
         self.assertEqual(Z.step_components(["1 Dose Sauce"], ["Die Sauce erhitzen.", "Die Sauce zugeben."]), [[], []])
         self.assertEqual(Z.step_components(["1 Glas fertige Sauce"], ["Die Sauce erhitzen.", "Die Sauce zugeben."]), [[], []])
-        s = ["For the sauce, chop the onion.", "Make the sauce.", "Serve with the sauce."]          # a heading, then made
-        self.assertEqual(Z.step_components([], s), [[], [], [{"name": "Sauce", "step": 1}]])
+        s = ["For the marinade, mix oil and vinegar.", "Coat the chicken in the marinade."]   # “For the …,” starts making it
+        self.assertEqual(Z.step_components([], s), [[], [{"name": "Marinade", "step": 0}]])
         s = ["Make the sauce.", "Serve with the sauce."]
         self.assertEqual(Z.step_components(["2 tbsp olive oil, divided between the sauce and the pan"], s),
                          [[], [{"name": "Sauce", "step": 0}]])
