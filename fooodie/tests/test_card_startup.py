@@ -838,7 +838,18 @@ const failing = card({ _api: async () => { throw new Error("no"); }, _run: quiet
 const st2 = { textContent: "" };
 const mem2 = failing._settSaver({}, st2);
 mem2("days", 3, true); await mem2.now();
-console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent }));
+const printing = [];
+const toast = (m, e, ms) => { const t = { m, stays: ms === Infinity, gone: false, remove() { this.gone = true; } }; printing.push(t); return t; };
+for (const answer of [async () => ({ ok: true }), async () => { throw new Error("printer gone"); }]) {
+  const p = card({ _api: answer, _message: toast });
+  p._run = Card.prototype._run; await p._serverPrint("print", {});
+}
+let again = 0;
+const off = card({ _h: {}, _api: async () => { throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
+  _searchSoon() { again++; } });
+await off._load();
+console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent,
+  printing: printing.map((t) => [t.m, t.stays, t.gone]), again }));
 """
 
 
@@ -850,3 +861,7 @@ class Feedback(unittest.TestCase):
         self.assertEqual((r["saved"], r["typed"]), (1, 0))                     # a tap shows a message, typing does not …
         self.assertTrue(r["status"])                                           # … the line below the fields shows both
         self.assertEqual(r["failed"], "")                                      # a failed save leaves no “Saving …”
+        # “Printing …” has no clock of its own: it stays until the answer, then goes – printed or failed
+        self.assertEqual(r["printing"], [["Printing …", True, True], ["✓ Printed", False, False],
+                                         ["Printing …", True, True], ["printer gone", False, False]])
+        self.assertEqual(r["again"], 1)                                        # a failed look: the AI search is asked again soon

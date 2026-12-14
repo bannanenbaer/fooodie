@@ -974,6 +974,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { this._error = String(e.message || e); this._dataState = null; }
     this._loading = false;
     this._render();
+    this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
   }
   // ---------- swipe vote: cards you have not said anything about yet
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
@@ -1016,8 +1017,10 @@ class AppleFooodieCard extends HTMLElement {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
     const m = this._el("div", "toast" + (error ? " red" : ""), text);
     m.setAttribute("role", error ? "alert" : "status");
-    // long messages stay longer (about 60 ms a character, up to 12 s); a “… running” message until its answer replaces it
-    this.shadowRoot.append(m); setTimeout(() => m.remove(), ms || Math.min(12000, Math.max(error ? 6000 : 3500, String(text).length * 60)));
+    // long messages stay longer (about 60 ms a character, up to 12 s); ms Infinity: a “… running” message that stays
+    // until its caller removes it or the next message replaces it
+    this.shadowRoot.append(m);
+    if (ms !== Infinity) setTimeout(() => m.remove(), ms || Math.min(12000, Math.max(error ? 6000 : 3500, String(text).length * 60)));
     return m;
   }
 
@@ -3738,10 +3741,10 @@ class AppleFooodieCard extends HTMLElement {
   // printing on the server (recipe and shopping list): the printer of the settings, otherwise the one found in the
   // home network; several found: the person picks one (kept for next time). Never silent: printed or a reason.
   async _serverPrint(path, data) {
-    const busy = this._message(T("Printing …"), false, 60000);   // stays until the answer replaces it (finding a printer takes a while)
+    const busy = this._message(T("Printing …"), false, Infinity);   // stays until the answer (finding a printer takes a while)
     const r = await this._run(() => this._api(path, data), false);
+    busy.remove();                                        // only its own message, not one shown meanwhile (e.g. the error)
     if (!r) return;
-    busy.remove();                                        // only its own message, not one shown meanwhile
     if (r.ok) { this._message(r.printer ? T`✓ Printed on ${r.printer}` : T("✓ Printed")); return; }
     if (r.choose) { this._printerChoice(r.choose, (address) => this._serverPrint(path, { ...data, printer: address })); return; }
     if (r.no_printer) { this._noPrinter(); return; }
@@ -5388,8 +5391,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
 [data-busy] { opacity:.6; cursor:progress; }
-/* the spinner lies over the button and takes no room: round icon buttons and chips keep their size */
-[data-busy] { position:relative; }
+/* the spinner lies over the button and takes no room: round icon buttons and chips keep their size
+   (the button keeps its place for the spinner: see the end of the styles) */
 [data-busy]::after { content:""; position:absolute; top:50%; left:50%; width:.9em; height:.9em; margin:-.45em 0 0 -.45em;
   border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation: fooodie-spin .8s linear infinite; }
 @keyframes fooodie-spin { to { transform: rotate(360deg); } }
@@ -5939,6 +5942,9 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
 }
+/* last, so no button reset (all:unset) above puts it back to static: the spinner then sits on the pressed button,
+   not on its container. The round plus on a recipe tile is placed absolutely already and stays so. */
+[data-busy]:not(.c-plus) { position:relative; }
 `;
 
 if (!customElements.get("fooodie-card")) customElements.define("fooodie-card", AppleFooodieCard);
