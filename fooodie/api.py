@@ -1702,8 +1702,25 @@ def route(c, method, p, q, d, own=None):
         import retailers
         if not retailers.offered():
             return {"offered": False, "retailers": []}
-        found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
-        return {"offered": True, "retailers": [r for r in found if r["enabled"]]}
+        found = [r for r in retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
+                 if r["enabled"]]
+        try:
+            open_items = set(open_shopping_list()) if found else set()
+        except ha.ERRORS:
+            open_items = set()
+        for r in found:                         # “im Warenkorb bei …”: the open lines already sent there
+            r["sent"] = sorted(retailers.sent_items(r["id"]) & open_items)
+        return {"offered": True, "retailers": found}
+    if p == "/retailers/send" and method == "POST":
+        # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
+        # no voice satellite; the lines come from the shopping list in HA, never from the request
+        import retailers
+        if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
+            raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
+        try:
+            return retailers.send(str(d.get("retailer") or ""), open_shopping_list(), again=bool(d.get("again")))
+        except retailers.Error as e:
+            raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":
         return shopping.for_remembered()       # for the print script: entry -> “for …”
     if p == "/shopping/preview" and method == "POST":

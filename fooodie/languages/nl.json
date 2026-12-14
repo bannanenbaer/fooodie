@@ -1,4 +1,8 @@
 {
+"Shopping at retailers is not available here.": "Boodschappen bij winkels is hier niet beschikbaar.",
+"%s is switched off in the settings.": "%s staat uit in de instellingen.",
+"%s is not ready – see Settings → Shopping.": "%s is niet klaar – zie Instellingen → Boodschappen.",
+"Only a person who may plan can send the shopping list to a retailer.": "Alleen iemand die mag plannen kan de boodschappenlijst naar een winkel sturen.",
 "Only a to-do list (todo.…) can be chosen.": "Alleen een takenlijst (todo.…) kan worden gekozen.",
 "not running right now – Home Assistant tries again": "werkt nu niet – Home Assistant probeert het opnieuw",
 "switched off in Home Assistant": "uitgeschakeld in Home Assistant",

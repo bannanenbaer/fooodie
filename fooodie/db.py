@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS approvals (
 CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
 CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
+-- shopping at retailers: what went into which retailer's cart (sent once, not again unless asked)
+CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRIMARY KEY (item, retailer));
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
 );

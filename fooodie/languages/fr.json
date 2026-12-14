@@ -1,4 +1,8 @@
 {
+"Shopping at retailers is not available here.": "Les achats chez les commerçants ne sont pas disponibles ici.",
+"%s is switched off in the settings.": "%s est désactivé dans les réglages.",
+"%s is not ready – see Settings → Shopping.": "%s n'est pas prêt – voir Réglages → Courses.",
+"Only a person who may plan can send the shopping list to a retailer.": "Seule une personne autorisée à planifier peut envoyer la liste de courses à un commerçant.",
 "Only a to-do list (todo.…) can be chosen.": "Seule une liste de tâches (todo.…) peut être choisie.",
 "not running right now – Home Assistant tries again": "ne fonctionne pas pour l'instant – Home Assistant réessaie",
 "switched off in Home Assistant": "désactivée dans Home Assistant",

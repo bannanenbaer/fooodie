@@ -4,6 +4,7 @@
 
 """Shopping at retailers: the registry, the country, each retailer's state, the settings and the card's list.
 Home Assistant is mocked: its config, its services, the integrations' entries and the states."""
+import os
 import unittest
 from unittest import mock
 
@@ -11,7 +12,7 @@ import ha
 import retailers
 import settings
 from i18n import _
-from tests.test_http_api import A, Base
+from tests.test_http_api import A, B, Base, new_key
 
 SERVICES = [{"domain": "picnic", "services": {"add_product": {}}}, {"domain": "todo", "services": {"add_item": {}}},
             {"domain": "rewe", "services": {"show_offers": {}}}, "odd", {"domain": "x", "services": ["a"]}]
@@ -167,3 +168,138 @@ class RetailerList(Base):
         fresh()
         with mock.patch("ha.available", return_value=True), mock.patch.object(ha, "call", side_effect=fake_ha(country="AT")):
             self.assertEqual(self.ingress(A, "/api/retailers")[1], {"offered": False, "retailers": []})
+
+
+class Packages(unittest.TestCase):
+    def test_lines_become_packs(self):
+        got = {x: retailers.package(x) for x in ("3 Eier", "2 Dosen Tomaten", "Toastbrot 3x", "Salz", "500 g Mehl",
+                                                 "1,5 l Milch", "2 Zehen Knoblauch", "0.5 Bund Dill", "200 Eier", "")}
+        self.assertEqual(got["3 Eier"], ("Eier", 3, False))
+        self.assertEqual(got["2 Dosen Tomaten"], ("Tomaten", 2, False))
+        self.assertEqual(got["Toastbrot 3x"], ("Toastbrot", 3, False))
+        self.assertEqual(got["Salz"], ("Salz", 1, False))
+        self.assertEqual(got["500 g Mehl"], ("Mehl", 1, True))                 # the retailer picks the pack: check it
+        self.assertEqual(got["1,5 l Milch"], ("Milch", 1, True))
+        self.assertEqual(got["2 Zehen Knoblauch"], ("Knoblauch", 1, True))
+        self.assertEqual(got["0.5 Bund Dill"], ("Dill", 1, False))
+        self.assertEqual(got["200 Eier"][1], 99)                               # at most 99 of one thing
+        self.assertEqual(got[""], ("", 1, False))
+
+
+def cart_ha(missing=("Unbekanntes",), entries=None, fail_script=False, **kw):
+    """ha.call answering the retailer checks, plus the cart, list and script actions (seen in calls)."""
+    calls = []
+    base = fake_ha(entries=entries if entries is not None else {"picnic": [{"entry_id": "e1", "state": "loaded"}]},
+                   services=SERVICES + [{"domain": "script", "services": {"turn_on": {}}}], **kw)
+
+    def call(path, data=None, timeout=30):
+        if path.startswith("/services/"):
+            calls.append((path, data))
+            if (data or {}).get("product_name") in missing or (fail_script and "script" in path):
+                raise OSError("HTTP 500: no product")
+            return []
+        return base(path, data, timeout)
+    return call, calls
+
+
+class Send(unittest.TestCase):
+    def setUp(self):
+        import db
+        db.reconnect(":memory:")
+        fresh()
+        self.values = {"retailers": ["picnic", "todo", "script"], "retailer_todo": "todo.bring", "retailer_script": "script.to_knuspr"}
+        for p in (mock.patch.object(ha, "available", return_value=True),
+                  mock.patch.object(settings, "value", side_effect=lambda k: self.values[k])):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def send(self, retailer, items, again=False, **kw):
+        fresh()
+        call, calls = cart_ha(**kw)
+        with mock.patch.object(ha, "call", side_effect=call):
+            return retailers.send(retailer, items, again), calls
+
+    def test_picnic_gets_one_cart_action_per_line_and_lines_are_sent_once(self):
+        r, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Unbekanntes", "3 Eier", " "])
+        self.assertEqual([(x["text"], x["state"], x["check"]) for x in r["items"]],
+                         [("3 Eier", "found", False), ("500 g Mehl", "found", True), ("Unbekanntes", "not_found", False)])
+        self.assertEqual(calls[0], ("/services/picnic/add_product", {"product_name": "Eier", "amount": 3, "config_entry_id": "e1"}))
+        self.assertTrue(all(c[0] == "/services/picnic/add_product" for c in calls))   # nothing but the cart action
+        again, calls = self.send("picnic", ["3 Eier", "Butter"])
+        self.assertEqual(([x["text"] for x in again["items"]], again["left_out"]), (["Butter"], 1))   # “im Warenkorb” already
+        self.assertEqual(retailers.sent_items("picnic"), {"3 Eier", "500 g Mehl", "Butter"})
+        forced, calls = self.send("picnic", ["3 Eier"], again=True)
+        self.assertEqual(([x["text"] for x in forced["items"]], forced["left_out"]), (["3 Eier"], 0))
+
+    def test_no_signed_in_entry_sends_without_entry(self):
+        _r, calls = self.send("picnic", ["Salz"], fail=("/config/config_entries",))
+        self.assertEqual(calls, [("/services/picnic/add_product", {"product_name": "Salz", "amount": 1})])
+
+    def test_todo_list_and_script(self):
+        r, calls = self.send("todo", ["2 Dosen Tomaten"])
+        self.assertEqual((r["items"][0]["state"], calls), ("sent", [("/services/todo/add_item",
+                                                                    {"entity_id": "todo.bring", "item": "2 Dosen Tomaten"})]))
+        r, calls = self.send("script", ["3 Eier", "500 g Mehl"])
+        self.assertEqual(calls, [("/services/script/turn_on", {"entity_id": "script.to_knuspr", "variables": {"items": [
+            {"what": "Eier", "amount": 3, "check": False, "text": "3 Eier"},
+            {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]}})])
+        self.assertEqual({x["state"] for x in r["items"]}, {"sent"})
+        r, _calls = self.send("script", ["Salz"], fail_script=True)
+        self.assertEqual(r["items"][0]["state"], "not_found")
+        self.assertEqual(self.send("script", [])[0]["items"], [])
+
+    def test_refused_when_off_not_ready_unknown_or_abroad(self):
+        self.values["retailers"] = ["todo"]
+        with self.assertRaisesRegex(retailers.Error, "Picnic"):
+            self.send("picnic", ["Salz"])                                       # switched off
+        self.values["retailers"] = ["picnic"]
+        with self.assertRaises(retailers.Error):
+            self.send("picnic", ["Salz"], entries={"picnic": [{"entry_id": "e1", "state": "setup_error"}]})   # not signed in
+        with self.assertRaises(retailers.Error):
+            self.send("amazon", ["Salz"])
+        with self.assertRaises(retailers.Error):
+            self.send("picnic", ["Salz"], country="AT")
+
+
+class SendRoute(Base):
+    def setUp(self):
+        super().setUp()
+        fresh()
+        self.addCleanup(fresh)
+        self.values = {"retailers": ["picnic"], "retailer_todo": "", "retailer_script": ""}
+        call, self.calls = cart_ha()
+        lists = {"todo.shopping_list": {"items": [{"summary": "3 Eier"}, {"summary": "Salz"}]}}
+
+        self.list_down = False
+
+        def with_list(path, data=None, timeout=30):
+            if path.startswith("/services/todo/get_items"):
+                if self.list_down:
+                    raise OSError("list not readable")
+                return {"service_response": lists}
+            return call(path, data, timeout)
+        for p in (mock.patch("ha.available", return_value=True), mock.patch.object(ha, "call", side_effect=with_list),
+                  mock.patch.object(settings, "value", side_effect=lambda k: self.values[k]),
+                  mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_a_planner_sends_the_list_others_may_not(self):
+        code, r = self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
+        self.assertEqual((code, [x["text"] for x in r["items"]]), (200, ["3 Eier", "Salz"]))
+        code, r = self.ingress(A, "/api/retailers")
+        self.assertEqual(r["retailers"][0]["sent"], ["3 Eier", "Salz"])            # marked “im Warenkorb bei Picnic”
+        code, r = self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
+        self.assertEqual((r["items"], r["left_out"]), ([], 2))
+        self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "nope"})[0], 400)
+        key = new_key(A, "full")
+        self.assertEqual(self.as_key(key, "/api/retailers/send", {"retailer": "picnic"})[0], 400)   # an automation's key
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": B, "FOOODIE_VOTERS": A}):
+            self.assertNotEqual(self.ingress(B, "/api/retailers/send", {"retailer": "picnic"})[0], 200)   # only viewing
+        self.assertNotEqual(self.call("/api/retailers/send", {"retailer": "picnic"})[0], 200)            # nobody
+        self.assertEqual(self.from_ha("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # voice / HA itself
+
+    def test_the_sent_marks_survive_an_unreadable_list(self):
+        self.list_down = True
+        code, r = self.ingress(A, "/api/retailers")
+        self.assertEqual((code, r["retailers"][0]["sent"]), (200, []))
