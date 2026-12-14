@@ -285,7 +285,6 @@ sequence:
       for_each: "{{ items }}"
       sequence:
         - action: example_shop.add_to_cart      # the cart action of your shop's integration
-          continue_on_error: true
           data:
             product: "{{ repeat.item.what }}"
             quantity: "{{ repeat.item.amount }}"
