@@ -2174,7 +2174,7 @@ class AppleFooodieCard extends HTMLElement {
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
-      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "x", "percent", "prozent", "pourcent", "per", "cento", "procent"]);
+      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "percent", "prozent", "pourcent", "per", "cento", "procent"]);
     const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
@@ -2198,7 +2198,7 @@ class AppleFooodieCard extends HTMLElement {
         words.slice(0, -1).forEach((w) => mods.add(w));          // “olive” of “olive oil”, “brown” of “brown sugar”
       }
     }
-    const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)$/i;   // a package
+    const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?|x|×)$/i;   // a package, “2 x 400 g”
     const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|\\()?\\s*$`, "iu");   // “2 Dosen à …”
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
@@ -2237,7 +2237,8 @@ class AppleFooodieCard extends HTMLElement {
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
       const counted = isUnit.test(word) || PACK.test(low);
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
-      const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && isName(ahead[0]));
+      const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low)
+        && (isName(ahead[0]) || (OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;

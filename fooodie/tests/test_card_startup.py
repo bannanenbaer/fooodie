@@ -673,13 +673,14 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
 ]
 OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
          "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
-         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour"]
+         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
     ("1 egg per person, 1 egg at a time, top each with 1 egg", None), ("Die Pommes in 2 Portionen frittieren.", None),
     ("Add 2 ladles to the pan, let rest 2 h at room temperature", None), ("Add the 2 remaining eggs", None),
-    ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", None),
+    ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", "4 x 400 g tomatoes"),
+    ("Add 2 cloves of garlic", "Add 4 cloves of garlic"),
     ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
     ("Allow 100 g pasta per person. Warm 2 saucepans.", None),
