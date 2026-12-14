@@ -1,4 +1,6 @@
 {
+"Sent to {0}": "Enviado a {0}",
+"Send the whole list to {0} once more? Every line goes on it again – also what was just added.": "¿Enviar toda la lista otra vez a {0}? Cada línea vuelve a ella – también lo que se acaba de añadir.",
 "{0} items sent to {1} – please check before ordering.": "{0} artículos enviados a {1} – revísalo antes de pedir.",
 "handed over": "entregado",
 "{0} already sent to {1} before – not sent again.": "{0} ya enviados antes a {1} – no se vuelven a enviar.",
