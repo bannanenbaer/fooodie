@@ -2179,14 +2179,14 @@ class AppleFooodieCard extends HTMLElement {
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
       "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "percent", "prozent", "pourcent", "per", "cento", "procent"]);
-    const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
+    const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
     const CUT = /^(?:stück|scheibe|streifen|teil|hälfte|viertel|kugel|piece|chunk|slice|cube|strip|half|quarter|ball)/;   // “in 4 Stücke schneiden”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\s*\\/\\s*${num}\\s*${unit})?(?!\\p{L})|\\p{L}+|×)`, "gu");   // “100g/3.5oz”: one amount, two units
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "gu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "u");
     const unitWord = new RegExp(`^${unit}$`, "iu");                   // “2 cups flour”: “cups” is no name
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
@@ -2208,8 +2208,8 @@ class AppleFooodieCard extends HTMLElement {
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
-      const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1]) ? 1 : -1;   // “g / 3.5 oz”: two units
-      const word = cut > 0 ? two[1] : dual, low = word.toLowerCase();
+      const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
+      const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
       const lead = whole.slice(0, at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
@@ -2240,7 +2240,7 @@ class AppleFooodieCard extends HTMLElement {
       };
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
-      const counted = isUnit.test(word) || PACK.test(low);
+      const counted = isUnit.test(word.replace(/\.$/, "")) || PACK.test(low);
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
       const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low)
         && (isName(ahead[0]) || (OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”

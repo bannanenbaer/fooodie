@@ -1129,6 +1129,10 @@ _NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "di
             "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
             "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
 _NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
+# words that describe a component rather than name another one: “fertige Sauce”, “scharfe Soße”, “hot sauce”
+_DESCRIBES = re.compile(r"(?:fertig|scharf|süß|suess|hell|dunkel|weiß|weiss|rot|grün|braun|frisch|kalt|warm|heiß|mild|cremig|dick|dünn|"
+                        r"selbstgemacht|hausgemacht)(?:e[nmrs]?)?$|(?:ready|hot|sweet|white|dark|light|spicy|homemade|thick|thin|creamy|mild|"
+                        r"fresh|red|green|brown)$")
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
@@ -1157,6 +1161,7 @@ def _components_of(text, starts):
             if (key == kind and last and last.end() < m.start() and not text[last.end():m.start()].strip()
                     and len(last.group()) > 2 and last.group().lower() not in _NO_NAME and last.group().lower()[:5] in starts
                     and not _UNIT_RE.fullmatch(last.group())                  # “1 Dose Sauce”: a can, no “can sauce”
+                    and not _DESCRIBES.match(last.group().lower())           # “fertige Sauce” is still a sauce
                     and not _made_in(last.group().lower())):
                 key, w = f"{last.group().lower()} {kind}", f"{last.group()} {w}"
             found.append((kind, re.sub(r"[-\s]", "", key), w[:1].upper() + w[1:]))   # “Soja-Sauce” is the “Sojasauce”
