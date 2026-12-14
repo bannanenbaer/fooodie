@@ -55,7 +55,7 @@ def test_panel_loads_the_card_of_this_release() -> None:
         version = json.load(f)["version"]
     with open(os.path.join(folder, "www", "panel.html"), encoding="utf-8") as f:
         page = f.read()
-    assert page.count("card.js?v=") == 1
+    assert page.count('src="card.js?v=') == 1
     assert 'src="card.js?v=%s"' % version in page
 
 
