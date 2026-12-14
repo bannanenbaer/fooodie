@@ -786,10 +786,17 @@ await c._retailerBar(box);
 const buttons = box.kids.filter((x) => x.t === "button").map((x) => x.text);
 await box.kids[0].fn();
 const texts = made.map((x) => x.text).filter(Boolean);
+const buttonsAfter = made.filter((x) => x.t === "button").map((x) => x.text);
+const level = { firstChild: "shopping" };
+const msgs = [];
+const moved = card({ _api: async (p) => { level.firstChild = "recipe editor"; return answers[p]; }, _run: async (fn) => fn(), _message: (m) => msgs.push(m),
+  _window: () => { throw new Error("must not replace the newer dialog"); } });
+Object.defineProperty(moved, "shadowRoot", { value: { querySelector: () => level } });
+await moved._retailerSend({ id: "picnic" }, false);
 const viewer = card({ _api: async () => { throw new Error("no"); } });
 Object.defineProperty(viewer, "_may", { value: false });
 const none = el("div"); await viewer._retailerBar(none);
-console.log(JSON.stringify({ buttons, sent: calls.find((x) => x[0] === "retailers/send")[1], texts, none: none.kids.length }));
+console.log(JSON.stringify({ buttons, sent: calls.find((x) => x[0] === "retailers/send")[1], texts, none: none.kids.length, buttonsAfter, msgs }));
 """
 
 
@@ -804,3 +811,5 @@ class RetailerCard(unittest.TestCase):
         for part in ("3 Eier", "500 g Mehl", "Zeug", "Salz"):
             self.assertIn(part, joined)
         self.assertEqual(r["none"], 0)                                           # only people who may plan
+        self.assertEqual(len(r["buttonsAfter"]), 4)                              # send the rest, all again, got it
+        self.assertEqual(len(r["msgs"]), 1)                                      # a newer dialog stays, a short note instead

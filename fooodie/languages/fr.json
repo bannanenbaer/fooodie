@@ -1,4 +1,6 @@
 {
+"{0} items in the cart at {1} – please check the cart before ordering.": "{0} articles dans le panier chez {1} – vérifie le panier avant de commander.",
+"Send the rest": "Envoyer le reste",
 "🛒 Into the cart at: {0}": "🛒 Dans le panier chez : {0}",
 "{0} of the list already in the cart at {1}": "{0} de la liste déjà dans le panier chez {1}",
 "In the cart at {0}": "Dans le panier chez {0}",

@@ -349,6 +349,8 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"{0} items in the cart at {1} – please check the cart before ordering.": "{0} Artikel im Warenkorb bei {1} – bitte den Warenkorb vor dem Bestellen prüfen.",
+"Send the rest": "Rest senden",
 "🛒 Into the cart at: {0}": "🛒 In den Warenkorb bei: {0}",
 "{0} of the list already in the cart at {1}": "{0} von der Liste schon im Warenkorb bei {1}",
 "In the cart at {0}": "Im Warenkorb bei {0}",
@@ -3897,8 +3899,15 @@ AppleFooodieCard.prototype._retailerBar = async function (box) {
 };
 
 AppleFooodieCard.prototype._retailerSend = async function (x, again) {
+  const level = this.shadowRoot && this.shadowRoot.querySelector(".level");
+  const owner = level && level.firstChild;           // the dialog the press came from
   const r = await this._run(() => this._api("retailers/send", { retailer: x.id, again }), false);
   if (!r) return;
+  if (level && level.firstChild !== owner) {          // another dialog opened meanwhile: keep it, say it briefly
+    const done = r.items.filter((i) => i.state !== "not_found" && i.state !== "not_sent").length;
+    this._message(T`${done} items in the cart at ${r.retailer} – please check the cart before ordering.`);
+    return;
+  }
   const f = this._window(T`In the cart at ${r.retailer}`);
   // the retailer picks the product: the cart needs a look before ordering – Fooodie never orders
   f.append(this._el("div", "retailer-note", T("The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.")));
@@ -3919,6 +3928,7 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   else f.append(this._el("div", "small", T("Nothing new on the shopping list for this cart.")));
   if (r.more) f.append(this._el("div", "small", T`${r.more} more items – press again to send them.`));
   const end = this._el("div", "row bottom");
+  if (r.more) end.append(this._button(T("Send the rest"), () => this._retailerSend(x, false), "button blue"));
   if (r.left_out) {
     f.append(this._el("div", "small", T`${r.left_out} already in the cart at ${r.retailer} – not sent again.`));
     end.append(this._button(T("Send all again"), () => this._retailerSend(x, true), "button"));
