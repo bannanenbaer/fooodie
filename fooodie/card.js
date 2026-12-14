@@ -3201,10 +3201,10 @@ class AppleFooodieCard extends HTMLElement {
     url.addEventListener("keydown", (e) => { if (e.key === "Enter" && (!openEl || e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } });
     url.focus();
     const start = async (anyway = false) => {
+      if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go);
       const t = text.value.trim();
-      if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
       this._importBar = this._meter();
@@ -4377,24 +4377,24 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
-  let clock = null, loud = false, seq = 0;
+  let clock = null, loud = false;
   const send = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
     if (!Object.keys(fresh).length) return;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
-    const mine = ++seq;
+    const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
-    if (!r && status && seq === mine) status.textContent = "";              // the error is shown as a message
+    if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     if (r) { Object.assign(values, r.values || {}); if (status) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
-    if (r && status) setTimeout(() => { if (seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
+    if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;
