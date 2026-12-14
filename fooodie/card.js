@@ -2276,7 +2276,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!named) return all;
       const at2 = ahead.findIndex((x) => isName(x));                                 // “20 g chocolate balls”: the size of one ball
       if (counted && at2 >= 0 && CUT.test(ahead[at2 + 1] || "")
-        && /(?:^|[^\p{L}])(?:roll|shape|form|formen|rollen|forme|façonner|formar|formare|vormen|rollen|divide|teilen)[\p{L}]*\s+(?:\p{L}+\s+){0,5}$/iu.test(lead.slice(-80))) return all;   // a shaping verb before it
+        && /(?:^|[^\p{L}])(?:roll|shape|form|formen|rollen|forme|façonner|formar|formare|vormen|rollen|divide|teilen)[\p{L}]*\s+(?:(?!(?:and|und|then|dann|et|puis|y|luego|e|poi|en|dan)\s)\p{L}+\s+){0,5}$/iu.test(lead.slice(-80))) return all;   // a shaping verb before it
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
   }
