@@ -2140,7 +2140,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands except
     // before a large unit (kg, l, EL, cup) – and “0.125 l” never; the server reads it the same way
-    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazas?|tasses?|tazze|kopjes?)(?![\p{L}])/iu.test(line.slice(m[0].length));
+    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|tbs|tbsps|tsps|cucharadas?|cucharaditas?|cuillères?|cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
@@ -2153,7 +2153,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     const fmt = (x) => {
       if (x >= 20) return String(Math.round(x));
-      if (x > 0 && x < 0.2) return String(Math.round(x * 100) / 100 || 0.01).replace(".", ",");   // ½ of 0.1 g saffron: not “0”
+      if (x > 0 && x < 0.2) return String(Number(x.toPrecision(x < 0.01 ? 1 : 2))).replace(".", ",");   // ½ of 0.1 g saffron: not “0”
       const g = Math.round(x * 4) / 4, d = Math.round(x * 3);
       if (x < 3 && d % 3 && Math.abs(x - d / 3) < 0.02) return (Math.floor(d / 3) || "") + (d % 3 === 1 ? "⅓" : "⅔");
       if (Math.abs(x - g) > 0.06) return String(Math.round(x * 10) / 10).replace(".", ",");
@@ -2225,7 +2225,7 @@ class AppleFooodieCard extends HTMLElement {
       if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;
       // a range goes up: “2 to 1 flour to water” is a ratio, not a range
-      const ends = amount.split(/\s*(?:[-–‑‒−]|bis|to|oder|or|ou|o)\s*/i).map((x) => Number(x.replace(",", ".")));
+      const ends = amount.split(/\s*(?:[-–‑‒−]|bis|to)\s*/i).map((x) => Number(x.replace(",", ".")));   // a choice (“4 or 2”) may go down
       if (ends.length === 2 && ends.every(Number.isFinite) && ends[1] <= ends[0]) return all;   // “Type 405 Mehl”, “00 flour”
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
