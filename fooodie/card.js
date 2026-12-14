@@ -2193,7 +2193,7 @@ class AppleFooodieCard extends HTMLElement {
         .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
       // the ingredient itself is the last word of each part (“1 red onion” – onion, “Salz und Pfeffer” – Salz, Pfeffer)
       for (const part of name.split(/(?:^|[^\p{L}])(?:und|and|oder|or|&)(?![\p{L}])/u)) {
-        const words = (part.match(/\p{L}{2,}/gu) || []).filter((w) => !skip(w) && !unitWord.test(w));
+        const words = (part.match(/\p{L}{2,}(?:-\p{L}+)*/gu) || []).filter((w) => !skip(w) && !unitWord.test(w));
         if (words.length) keys(words[words.length - 1]).forEach((k) => names.add(k));
         words.slice(0, -1).forEach((w) => mods.add(w));          // “olive” of “olive oil”, “brown” of “brown sugar”
       }
@@ -2221,15 +2221,23 @@ class AppleFooodieCard extends HTMLElement {
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
       if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
-      const [, w1 = "", w2 = "", w3 = ""] = (rest.match(/^\s+(\p{L}+)(?:\s+(\p{L}+))?(?:\s+(\p{L}+))?/u) || []).map((x) => (x || "").toLowerCase());
+      const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des)$/;
       // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
       const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;
-      const after = (x, y) => isName(x) || ((SIZE.test(x) || OF.test(x) || PREP.test(x) || mods.has(x)) && (isName(y) || (OF.test(y) && isName(w3))));
+      // the next words up to the ingredient: at most three that describe it (“all-purpose”, “large”, “of”, “olive”)
+      const reach = (from) => {
+        for (const x of ahead.slice(from, from + 4)) {
+          if (isName(x)) return true;
+          if (!(SIZE.test(x) || OF.test(x) || PREP.test(x) || mods.has(x))) return false;
+        }
+        return false;
+      };
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
-      const named = isName(low) || (!isUnit.test(word) && !PACK.test(low) && !REST.test(low) && isName(w1))
-        || ((isUnit.test(word) || PACK.test(low)) && after(w1, w2));
+      const counted = isUnit.test(word) || PACK.test(low);
+      // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
+      const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && isName(ahead[0]));
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? "/" + this._scale(dual.slice(cut + 1), f) : "");
     }) + tail;

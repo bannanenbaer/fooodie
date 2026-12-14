@@ -672,7 +672,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
 ]
 OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
          "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
-         "2 tbsp olive oil", "50 g brown sugar", "chicken breast"]
+         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -683,6 +683,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
     ("Allow 100 g pasta per person. Warm 2 saucepans.", None),
     ("Roast 2 red peppers.", None), ("Slice 2 red onions.", "Slice 4 red onions."),
+    ("Add ½ the butter, ½ cup butter, 200 g all-purpose flour", "Add ½ the butter, 1 cup butter, 400 g all-purpose flour"),
     ("Add 30 percent cream, 2 tbsp olive oil, 50 g brown sugar, 200 g chicken breast",
      "Add 30 percent cream, 4 tbsp olive oil, 100 g brown sugar, 400 g chicken breast"),
 ]]
