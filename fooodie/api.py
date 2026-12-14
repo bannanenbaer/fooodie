@@ -740,13 +740,13 @@ def open_shopping_entries():
     if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
-    seen = {}                                   # the same line twice: “milch”, “milch#2” – each goes into the cart
+    seen = {}                    # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
     out = []
     for text in (t.strip() for t in lines):
         if text:
             key = " ".join(text.split()).casefold()
             seen[key] = seen.get(key, 0) + 1
-            out.append((key if seen[key] == 1 else f"{key}#{seen[key]}", text))
+            out.append((key if seen[key] == 1 else f"{key}\n{seen[key]}", text))
     return out
 
 
