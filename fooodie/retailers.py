@@ -218,15 +218,15 @@ def package(text):
     “3 Eier”, “500 g Mehl”, “1,5 l Milch” -> (“Eier”, 1, True): pieces, weights and volumes are no packs – the retailer
     picks the pack size, so one goes into the cart and the amount needs a look; “1 Gurke” -> (“Gurke”, 1, False)."""
     text = str(text or "").strip()
-    packed = _PACKED.match(text)
-    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
-        return packed.group(2).strip()[:120], max(1, min(int(packed.group(1)), 99)), False
     times = re.search(r"\s(\d{1,3})\s*[x×]$", text)            # “Toastbrot 3x”
     if times:
         text = text[:times.start()].strip()
     parts = ingredients.split(text)
     if len(parts) > 1:                                          # “Salz und Pfeffer”: one line, searched as it is
         return text[:120], 1, True
+    packed = None if times else _PACKED.match(text)
+    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
+        return packed.group(2).strip()[:120], max(1, min(int(packed.group(1)), 99)), False
     found = (parts or [{}])[0]
     count = int(times.group(1)) if times else found.get("amount")
     word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")

@@ -197,6 +197,7 @@ class Packages(unittest.TestCase):
                            ("2 flessen water", "water"), ("3 Tafeln Schokolade", "Schokolade")):
             self.assertEqual(retailers.package(line)[0], what)
             self.assertFalse(retailers.package(line)[2])          # packs the parser keeps no unit for: counted
+        self.assertEqual(retailers.package("2 Flaschen Wasser und Salz")[1:], (1, True))   # two in one line stays as it is
         self.assertEqual(got["2 Dosen Tomaten"], ("Tomaten", 2, False))
         self.assertEqual(got["Toastbrot 3x"], ("Toastbrot", 3, False))
         self.assertEqual(retailers.package("Salz und Pfeffer"), ("Salz und Pfeffer", 1, True))   # two in one line: as it is
