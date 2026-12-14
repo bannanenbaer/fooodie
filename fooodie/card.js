@@ -3633,16 +3633,19 @@ class AppleFooodieCard extends HTMLElement {
       target.querySelector("h3").after(h);
     }
     const z = this._el("div", "row bottom");
+    // afterwards the window moves on only if this preview is still the one shown (a new import may have replaced it)
+    const onward = () => { if (!z.isConnected) return; if (then) then(); else this._to(); };
     z.append(this._button(T("✓ Accept"), async () => {
-      const cached = this._rz; this._rz = null;               // the recipe list is read again with it (the refresh after accepting)
-      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) { this._rz = cached; return; }
-      this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // a list read meanwhile lacks it: not kept
+      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}), false)) return;
+      this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again, with it
+      this._ts = 0; this._load();
       this._message(T("Recipe saved"));
-      if (then) then(); else this._to();
+      onward();
     }, "button blue"),
     this._button(T("Discard"), async () => {
-      if (!await this._run(() => this._api(`recipe/${r.id}/discard`, {}))) return;
-      if (then) then(); else this._to();
+      if (!await this._run(() => this._api(`recipe/${r.id}/discard`, {}), false)) return;
+      this._ts = 0; this._load();
+      onward();
     }, "button"));
     target.append(z);
   }
