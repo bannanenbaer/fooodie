@@ -636,6 +636,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
     ("Beat 1 egg, 1 Ei, mit 2 Eiern", 2, ["2 eggs", "3 Eier"], "Beat 2 egg, 2 Ei, mit 4 Eiern"),
     ("20 Minuten köcheln", 2, ["200 g Reis (Kochzeit 10 Minuten)"], "20 Minuten köcheln"),
     ("Cocer 20 minutos", 2, ["200 g arroz (cocción 10 minutos)"], "Cocer 20 minutos"),
+    ("Roer 30 seconden de melk, 2 giorni di riposo", 2, ["200 ml melk", "riposo"], "Roer 30 seconden de melk, 2 giorni di riposo"),
     ("In 4 große Stücke, 3 Kartoffeln", 2, ["2 große Kartoffeln"], "In 4 große Stücke, 6 Kartoffeln"),
     ("Gas mark 4 and 2 Minuten anbraten, 1 egg", 2, ["salt and pepper", "2 Minutensteaks", "1 egg"],
      "Gas mark 4 and 2 Minuten anbraten, 2 egg"),

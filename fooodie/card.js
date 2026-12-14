@@ -2181,7 +2181,10 @@ class AppleFooodieCard extends HTMLElement {
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
-      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "percent", "prozent", "pourcent", "per", "cento", "procent"]);
+      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "percent", "prozent", "pourcent", "per", "cento", "procent",
+      // every time word of the six languages: “30 seconden de melk” is no milk
+      "seconde", "seconden", "minuten", "uur", "uren", "dag", "dagen", "segundo", "segundos", "minuto", "secondo", "giorno", "giorni",
+      "día", "días", "jour", "jours", "minute", "seconde", "semaine", "semaines", "woche", "wochen", "week", "weeks", "weken", "settimana", "semana"]);
     const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
