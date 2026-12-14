@@ -164,8 +164,13 @@ class NetGuard(unittest.TestCase):
                 mock.patch("socket.socket", side_effect=OSError("no network")), no_lists():
             started = time.monotonic()
             self.assertTrue(net._ip_internal("8.8.8.8"))                # no interface list, the name hangs: refused
+            hanging = net._own_naming
+            net._own_job_at -= 1                                        # its wait is over (not left to the timer's grain)
             self.assertTrue(net._ip_internal("8.8.4.4"))                # (a system without the lists: fail closed)
-            self.assertLess(time.monotonic() - started, 1.5)
+            self.assertIsNot(net._own_job, hanging)                     # a new lookup for the quick part …
+            self.assertLess(time.monotonic() - started, 1.5)            # both checks within their waits
+            self.assertIs(net._own_naming, hanging)                     # … without asking the hanging name again
+            net._own_job.join(5)
             before_answer = time.monotonic()
             free.set()
             net._own_naming.join(5)                                     # the name answers late …
