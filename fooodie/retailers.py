@@ -193,9 +193,19 @@ def check_script(value):
 MAX_ITEMS = 100                              # one press; a longer list is sent in parts
 DEADLINE = 120                               # seconds for one press: what is left is reported, not sent
 LOCK_WAIT = 5                                # seconds a second press waits for a send that runs
-# units that are packages a retailer sells as such: their number is the number to put in the cart
-PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Stück", "Kopf",
+# units that are packages a retailer sells as such: their number is the number to put in the cart. Not “Stück”: pieces
+# are not packs (Picnic's “Bananen” is a pack of 5 – “2 Bananen” as 2 would put 10 into the cart)
+PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Kopf",
             "Stange", "Schale", "Tafel", "Rolle", "Paket", "Kiste", "Würfel"}
+# packs the ingredient parser keeps no unit for (it reads them as part of the name): “2 Flaschen Wasser”, “2 heads lettuce”
+_PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"                         # de
+               "bottles?|bars?|nets?|packets?|crates?|trays?|punnets?|heads?|"                      # en
+               "botellas?|tabletas?|mallas?|paquetes?|cajas?|bandejas?|"                            # es
+               "bouteilles?|tablettes?|paquets?|caisses?|barquettes?|"  # fr (not “filets”: fillets of meat or fish)
+               "bottiglie|bottiglia|tavolette|tavoletta|reti|rete|pacchi|pacco|casse|cassa|vaschette|vaschetta|cespi|cespo|"  # it
+               "flessen|fles|repen|reep|netten|net|pakketten|pakket|kratten|krat|bakjes|bakje|kroppen|krop")  # nl
+# the amount in front in any form the parser reads (“2”, “2-3”, “1,5”, “1 ½”); the parser gives its value
+_PACKED = re.compile(r"^\d[\d.,/½¼¾ –-]{0,10}?\s*(?:" + _PACK_WORDS + r")\.? (?:(?:of|de|di|van) |d['’])?(\S.*)$", re.I)
 _send_lock = threading.Lock()
 
 
@@ -205,8 +215,9 @@ class Error(Exception):
 
 def package(text):
     """A shopping-list line -> (what to search for, how many to put in the cart, whether to check the amount).
-    “3 Eier” -> (“Eier”, 3, False); “2 Dosen Tomaten” -> (“Tomaten”, 2, False); “Toastbrot 3x” -> (“Toastbrot”, 3, False);
-    “500 g Mehl”, “1,5 l Milch” -> (“Mehl”, 1, True): the retailer picks the pack size, so the amount needs a look."""
+    “2 Dosen Tomaten” -> (“Tomaten”, 2, False) and “Toastbrot 3x” -> (“Toastbrot”, 3, False): packs, counted as such;
+    “3 Eier”, “500 g Mehl”, “1,5 l Milch” -> (“Eier”, 1, True): pieces, weights and volumes are no packs – the retailer
+    picks the pack size, so one goes into the cart and the amount needs a look; “1 Gurke” -> (“Gurke”, 1, False)."""
     text = str(text or "").strip()
     times = re.search(r"\s(\d{1,3})\s*[x×]$", text)            # “Toastbrot 3x”
     if times:
@@ -215,6 +226,10 @@ def package(text):
     if len(parts) > 1:                                          # “Salz und Pfeffer”: one line, searched as it is
         return text[:120], 1, True
     found = (parts or [{}])[0]
+    # bounded, one space each (regex run time, as in ingredients.py)
+    packed = None if times or not found.get("amount") else _PACKED.match(" ".join(text[:400].split()))
+    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
+        return packed.group(1).strip()[:120], max(1, min(math.ceil(found["amount"]), 99)), False
     count = int(times.group(1)) if times else found.get("amount")
     word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
     what = str(word or text).strip()[:120] or text[:120]
@@ -223,9 +238,9 @@ def package(text):
         return what, max(1, min(count, 99)), False
     if count is None:
         return what, 1, False
-    if unit is None or unit in PACKAGES:
+    if unit in PACKAGES:
         return what, max(1, min(math.ceil(count), 99)), False
-    return what, 1, True
+    return what, 1, not (unit in (None, "Stück") and count <= 1)       # one piece is one product
 
 
 def marker(retailer_id, values):
