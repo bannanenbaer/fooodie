@@ -349,10 +349,12 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"{0} items sent to {1} – please check before ordering.": "{0} Artikel an {1} gesendet – bitte vor dem Bestellen prüfen.",
+"handed over": "übergeben",
+"{0} already sent to {1} before – not sent again.": "{0} schon früher an {1} gesendet – nicht noch einmal gesendet.",
 "{0} of the list already sent to {1}": "{0} von der Liste schon an {1} gesendet",
 "{0} unclear – please check.": "{0} unklar – bitte prüfen.",
 "Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "Die ganze Liste noch einmal an {0} senden? Alles kommt erneut in den Warenkorb – auch das gerade Hinzugefügte.",
-"{0} items in the cart at {1} – please check the cart before ordering.": "{0} Artikel im Warenkorb bei {1} – bitte den Warenkorb vor dem Bestellen prüfen.",
 "Send the rest": "Rest senden",
 "🛒 Into the cart at: {0}": "🛒 In den Warenkorb bei: {0}",
 "In the cart at {0}": "Im Warenkorb bei {0}",
@@ -364,7 +366,6 @@ const FOOODIE_DE = {
 "check the amount": "Menge prüfen",
 "Nothing new on the shopping list for this cart.": "Nichts Neues auf der Einkaufsliste für diesen Warenkorb.",
 "{0} more items – press again to send them.": "Noch {0} weitere Artikel – zum Senden noch einmal drücken.",
-"{0} already in the cart at {1} – not sent again.": "{0} schon im Warenkorb bei {1} – nicht noch einmal gesendet.",
 "Send all again": "Alle noch einmal senden",
 "not running right now – Home Assistant tries again": "läuft gerade nicht – Home Assistant versucht es erneut",
 "switched off in Home Assistant": "in Home Assistant ausgeschaltet",
@@ -3908,14 +3909,15 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const count = (s) => r.items.filter((i) => i.state === s).length;
   const rest = r.more + count("not_sent");            // past the 100 or past the time: a normal press sends them
   if (level && level.firstChild !== owner) {          // another dialog opened meanwhile: keep it, say it briefly
-    this._message(T`${count("found") + count("sent")} items in the cart at ${r.retailer} – please check the cart before ordering.`
+    this._message(T`${count("found") + count("sent")} items sent to ${r.retailer} – please check before ordering.`
       + (count("unclear") ? " " + T`${count("unclear")} unclear – please check.` : "") + (rest ? " " + T`${rest} more items – press again to send them.` : ""));
     return;
   }
   const f = this._window(T`In the cart at ${r.retailer}`);
   // the retailer picks the product: the cart needs a look before ordering – Fooodie never orders
   f.append(this._el("div", "retailer-note", T("The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.")));
-  const sum = [[count("found") + count("sent"), T("put into the cart")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
+  // “found”: the retailer put it into the cart; “sent”: handed to the list or script – what happens there is theirs
+  const sum = [[count("found"), T("put into the cart")], [count("sent"), T("handed over")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
   const SHOWN = { found: "✓", sent: "✓", not_found: "✗", unclear: "?", not_sent: "…" };
@@ -3934,7 +3936,7 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const end = this._el("div", "row bottom");
   if (rest) end.append(this._button(T("Send the rest"), () => this._retailerSend(x, false), "button blue"));
   if (r.left_out) {
-    f.append(this._el("div", "small", T`${r.left_out} already in the cart at ${r.retailer} – not sent again.`));
+    f.append(this._el("div", "small", T`${r.left_out} already sent to ${r.retailer} before – not sent again.`));
     // starts over: everything on the list goes once more, also what this press just added
     end.append(this._button(T("Send all again"), () => {
       if (confirm(T`Send the whole list to ${r.retailer} once more? Everything goes into the cart again – also what was just added.`)) return this._retailerSend(x, true);
