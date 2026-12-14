@@ -674,7 +674,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
 OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
          "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
          "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic", "3 Tomaten",
-         "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben"]
+         "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben", "200 g Weizenmehl Type 405", "2 Hühnereier Größe M"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -688,7 +688,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Use 2 g salt per 100 g flour. Add a 400 g can of chopped tomatoes.", None),
     ("2 g Salz pro 100 g Mehl, 1 g salt for every 100 g flour", None),
     ("Pro Person 1 Ei, per serving 2 eggs", None),
-    ("100 g Parmesan einrühren", "200 g Parmesan einrühren"),
+    ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
     ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
     ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),

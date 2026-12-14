@@ -2197,7 +2197,7 @@ class AppleFooodieCard extends HTMLElement {
       // only the name: no note in brackets, nothing after a comma (“butter, at room temperature”) or a purpose
       // (“Öl zum Frittieren”, “salt to taste”, “Fett für das Blech”)
       const name = String(z).slice(0, 500).toLowerCase().replace(/\([^)]*\)/g, " ").split(/,(?!\d)/)[0]
-        .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
+        .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al|typ|type|tipo|größe|grösse|size|klasse)(?![\p{L}])/u)[0];
       // the ingredient itself is the last word of each part (“1 red onion” – onion, “Salz und Pfeffer” – Salz, Pfeffer)
       for (const part of name.split(/(?:^|[^\p{L}])(?:und|and|oder|or|&)(?![\p{L}])/u)) {
         // a preparation after the name is no name: “200 g Parmesan gerieben”, “1 onion, chopped”
