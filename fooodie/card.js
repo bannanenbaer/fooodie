@@ -2192,7 +2192,7 @@ class AppleFooodieCard extends HTMLElement {
     const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
-    const CUT = /^(?:stück|scheibe|streifen|teil|hälfte|viertel|kugel|piece|chunk|slice|cube|strip|half|quarter|ball)/;   // “in 4 Stücke schneiden”
+    const CUT = /^(?:stück(?:e|en)?|scheiben?|streifen|teil(?:e|en)?|hälften?|viertel|kugeln?|pieces?|chunks?|slices?|cubes?|strips?|half|halves|quarters?|balls?)$/;   // “in 4 Stücke schneiden”
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
@@ -2223,7 +2223,10 @@ class AppleFooodieCard extends HTMLElement {
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
-      if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
+      if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;
+      // a range goes up: “2 to 1 flour to water” is a ratio, not a range
+      const ends = amount.split(/\s*(?:[-–‑‒−]|bis|to|oder|or|ou|o)\s*/i).map((x) => Number(x.replace(",", ".")));
+      if (ends.length === 2 && ends.every(Number.isFinite) && ends[1] <= ends[0]) return all;   // “Type 405 Mehl”, “00 flour”
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
       if (cut > 0 && /(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(two[3])) return all;              // “1000 g / 2.205 lb”: ambiguous
@@ -2264,6 +2267,7 @@ class AppleFooodieCard extends HTMLElement {
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
       const counted = isUnit.test(word.replace(/\.$/, "")) || PACK.test(low);
+      if (/\.$/.test(dual) && /^\s+\p{Lu}/u.test(rest)) return all;               // “Use 2 g. Oil the pan.”: the sentence ended
       if (counted && !PACK.test(low) && PACK.test(ahead[0] || "")) return all;          // “a 400 g can of tomatoes”: the size of the can
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
       const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && low.length > 2

@@ -284,4 +284,6 @@ class ThousandsDot(unittest.TestCase):
         self.assertEqual(amounts, [(1250.0, "g"), (1000.0, "g"), (125.0, "ml")])
         self.assertEqual(Z.split("1.000 gramos harina")[0]["amount"], 1000.0)
         self.assertEqual(Z._number("1.250", not Z._LARGE_UNIT.match(" tablespoons olive oil")), 1.25)
+        self.assertTrue(all(Z._LARGE_UNIT.match(" " + u) for u in ["tbs", "tsps", "cucchiaio", "cucchiaino", "tazza"]))
+        self.assertEqual(Z.step_components(["100 ml white-sauce"], ["Warm the white sauce.", "Add the white sauce."]), [[], []])
         self.assertEqual((Z._number("1.000.000", False), Z._number("1.250", False), Z._number("1.250")), (1000000.0, 1.25, 1250.0))

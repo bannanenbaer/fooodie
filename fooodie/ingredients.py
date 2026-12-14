@@ -257,9 +257,9 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 
 # a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
-_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|tablespoons?|teaspoons?|cups?|"
+_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|tablespoons?|teaspoons?|cups?|"
                          r"lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
-                         r"cucchiaini|eetlepels?|theelepels?|tazas?|tasses?|tazze|kopjes?)(?![^\W\d_])", re.I)
+                         r"cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)(?![^\W\d_])", re.I)
 
 
 def _number(t, small=True):
@@ -1174,8 +1174,7 @@ def _components_of(text, starts):
                     and not _DESCRIBES.match(last.group().lower())           # “fertige Sauce” is still a sauce
                     and not _made_in(last.group().lower())):
                 front = last.group().lower()
-                if _COLOUR.match(front):                     # “weiße”, “weißen” Sauce: the same white sauce
-                    front = re.sub(r"e[nmrs]?$", "", front)
+                front = re.sub(r"^((?:weiß|weiss|braun|rot|grün|gelb|schwarz|hell|dunkel))e[nmrs]?$", r"\1", front)   # “weißen” = “weiße”
                 key, w = f"{front} {kind}", f"{last.group()} {w}"
             found.append((kind, re.sub(r"[-\s]", "", key), w[:1].upper() + w[1:]))   # “Soja-Sauce” is the “Sojasauce”
         last = m
