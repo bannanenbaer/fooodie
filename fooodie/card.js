@@ -351,6 +351,7 @@ const FOOODIE_DE = {
 "Recipe {0} of {1}": "Rezept {0} von {1}",
 "All recipes reviewed.": "Alle Rezepte durchgesehen.",
 "Write the note in the field first.": "Schreib die Notiz zuerst ins Feld.",
+"This recipe is open below – accept or discard it first.": "Dieses Rezept ist unten offen – erst übernehmen oder verwerfen.",
 "Paste a recipe link or a recipe text first – or choose a photo.": "Erst einen Rezept-Link oder Rezepttext einfügen – oder ein Foto wählen.",
 "AI plan: 1 day filled": "KI-Plan: 1 Tag gefüllt",
 "Create a script in Home Assistant ↗": "Skript in Home Assistant anlegen ↗",
@@ -3214,7 +3215,7 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [], reading = false, previewed = null;
+    let files = [], reading = false, previewed = null, previewedFrom = "";
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
@@ -3240,8 +3241,12 @@ class AppleFooodieCard extends HTMLElement {
       if (go.disabled) return;                                             // running or under review: Enter/Ctrl+Enter wait too
       if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
+      const shownNow = off.querySelector(".row.bottom") ? previewed : null;
+      if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && !text.value.trim() && !files.length) {
+        this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
+      }
       // a single link still open for review goes first in the queue of the new links
-      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, off.querySelector(".row.bottom") ? previewed : null);
+      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow);
       const t = text.value.trim();
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
@@ -3249,7 +3254,8 @@ class AppleFooodieCard extends HTMLElement {
       off.replaceChildren(this._importBar.el, this._el("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
         : T("With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.")));
       this._state(files.length ? 3 : 2, files.length ? T("Uploading …") : T("Starting …"));
-      let r = await this._run(() => this._api("import", { url: url.value.trim(), text: t, files, anyway }), false);
+      const from = url.value.trim();
+      let r = await this._run(() => this._api("import", { url: from, text: t, files, anyway }), false);
       if (r && r.already_there) {
         const old = r.already_there; r = null;
         go.disabled = false; this._lastState = null; this._importBar = null;
@@ -3275,7 +3281,8 @@ class AppleFooodieCard extends HTMLElement {
         } else if (j.status === "done") {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
-          previewed = j.recipe; this._preview(off, j.recipe);
+          go.disabled = false;                   // ready for review: more links may follow (this one is reviewed first)
+          previewed = j.recipe; previewedFrom = from; this._preview(off, j.recipe);
         } else this._state(j.progress || 0, j.step || T("Waiting …"));
       }, 2500);
     };
