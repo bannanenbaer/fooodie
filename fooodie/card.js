@@ -349,6 +349,7 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"Create a script in Home Assistant ↗": "Skript in Home Assistant anlegen ↗",
 "The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go to the chosen destination: through the integration to the retailer, to the service of the to-do list (e.g. Bring!) or to the admin's script. Brand names belong to their owners.": "Die Händler-Integrationen stammen von Drittanbietern, ohne Gewähr; inoffizielle können gegen die Nutzungsbedingungen des Händlers verstoßen – Nutzung auf eigenes Risiko. Die Zeilen deiner Liste gehen an das gewählte Ziel: über die Integration an den Händler, an den Dienst der To-do-Liste (z. B. Bring!) oder an das Skript des Admins. Markennamen gehören ihren Inhabern.",
 "“🛒 Into the cart at …” in the shopping list sends its lines through Home Assistant to the chosen destination: a retailer's cart, a to-do list or an admin's script. Fooodie never orders or pays. A retailer picks the products itself, so check its cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "„🛒 In den Warenkorb bei …“ in der Einkaufsliste sendet ihre Zeilen über Home Assistant an das gewählte Ziel: den Warenkorb eines Händlers, eine To-do-Liste oder ein Skript des Admins. Fooodie bestellt und bezahlt nie. Ein Händler wählt die Produkte selbst, also prüfe seinen Warenkorb in seiner App, bevor du bestellst. Einrichten unter ⚙ Einstellungen → Einkauf (Admins).",
 "Shopping at retailers": "Einkaufen bei Händlern",
@@ -4267,6 +4268,11 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     });
     free.addEventListener("input", () => mem(fd.key, free.value.trim()));
     el.append(sel, free);
+    if (fd.key === "retailer_script") {          // no fitting script yet: Home Assistant's script editor (example in the README)
+      const a = this._el("a", "small link", T("Create a script in Home Assistant ↗"));
+      a.href = "/config/script/edit/new"; a.target = "_top";
+      el.append(a);
+    }
   } else if (fd.field_type === "choice" && fd.key === "language") {
     // many languages: a list instead of a segment that is cut off on narrow screens (0.9.2)
     el = this._gselect("input select-field");
@@ -4335,7 +4341,10 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
           mem(fd.key, (fd.retailers || []).map((x) => x.id).filter((x) => on.has(x)), true);
         }, "seg" + (on.has(r.id) ? " on" : ""));
         b.type = "button";
-        if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
+        if (r.state !== "ok") {                  // a list or script still to choose below looks usable, it is: no grey
+          b.title = WHY[r.state] || "";
+          if (r.state !== "not_set") { b.classList.add("off"); if (!on.has(r.id)) b.disabled = true; }
+        }
         el.append(b);
       }
       const note = this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app."));
