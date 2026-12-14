@@ -891,7 +891,11 @@ const b2 = card({ _api: async (p) => (p === "import/batch" ? { jobs: [3], alread
 await b2._batchImport(["https://a", "https://c"], el(), { disabled: false }, { id: 11, title: "A" });   // “A” was open for review
 await new Promise((ok) => setTimeout(ok, 2700));
 kept[0][2]();
-console.log(JSON.stringify({ ...result, kept: kept.map((x) => [x[0], x[1]]) }));
+const alone = [];
+const b3 = card({ _api: async () => ({ jobs: [], already_there: ["A"], error: [] }), _run: async (fn) => fn(), _meter: () => ({ el: el() }),
+  _el: el, _state() {}, _load() {}, _message() {}, _importTo() {}, _preview: (t, r, then, count) => alone.push([r.title, count]) });
+await b3._batchImport(["https://a"], el(), { disabled: false }, { id: 11, title: "A" });             // nothing new: “A” is still reviewed
+console.log(JSON.stringify({ ...result, kept: kept.map((x) => [x[0], x[1]]), alone }));
 """
 
 
@@ -904,6 +908,7 @@ class BatchReview(unittest.TestCase):
         self.assertEqual((r["count"], r["closed"]), (2, 0))                  # a link failed: the window stays open
         self.assertEqual((r["during"], r["after"]), (True, False))           # “Import” is off until the last one is reviewed
         self.assertEqual(r["kept"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the preview still open goes first
+        self.assertEqual(r["alone"], [["A", "Recipe 1 of 1"]])               # no new link read: the open one stays reviewable
 
 @unittest.skipUnless(NODE, "node not installed")
 class Feedback(unittest.TestCase):

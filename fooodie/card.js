@@ -3273,8 +3273,12 @@ class AppleFooodieCard extends HTMLElement {
         return;
       }
       clearInterval(this._ipoll);
-      this._ipoll = setInterval(async () => {
-        let j; try { j = await this._api(`import/${r.job}`); } catch (e) { return; }
+      let asking = false;
+      const mine = this._ipoll = setInterval(async () => {
+        if (asking) return;                    // one request at a time
+        asking = true;
+        let j; try { j = await this._api(`import/${r.job}`); } catch (e) { return; } finally { asking = false; }
+        if (this._ipoll !== mine) return;      // a newer import took over meanwhile: this late answer changes nothing
         if (j.status === "error") {
           clearInterval(this._ipoll); go.disabled = false; this._state(100, T("Didn't work – tap"), true);
           off.replaceChildren(this._el("div", "hint", T("Didn't work: ") + j.error));
@@ -3309,11 +3313,25 @@ class AppleFooodieCard extends HTMLElement {
     for (const f of r.error) items.append(this._el("div", "small", `✗ ${f}`));
     const lines = {}, read = {};
     for (const j of r.jobs) { lines[j] = this._el("div", "small", T("⏳ waiting …")); items.append(lines[j]); }
-    if (!r.jobs.length) { go.disabled = false; return; }
+    // one by one; “Import” stays off until the last one is reviewed (a new import would share the window and its timer)
+    const reviewAll = (queue, failed) => {
+      const review = this._el("div"); box.append(review);
+      const next = (i) => {
+        if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
+        review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
+        go.disabled = false;
+        if (!failed) this._importTo();          // errors: leave it open so that you see which link did not work
+      };
+      next(0);
+    };
+    if (!r.jobs.length) {                      // nothing new to read: the preview still open is reviewed all the same
+      if (open && open.id) reviewAll([open], 1); else go.disabled = false;      // 1: stays open, the list says why
+      return;
+    }
     clearInterval(this._ipoll);
     let asking = false, finished = false;
-    this._ipoll = setInterval(async () => {
-      if (asking || finished) return;          // one round at a time: a slow round is not overtaken by the next one
+    const mine = this._ipoll = setInterval(async () => {
+      if (asking || finished || this._ipoll !== mine) return;          // one round at a time, and only while it is the current import
       asking = true;
       let pending = 0, ok = 0, total = 0;
       try {
@@ -3326,6 +3344,7 @@ class AppleFooodieCard extends HTMLElement {
           else { pending++; z.textContent = `${x.status === "running" ? T("⏳ reading") : T("⏳ waiting")} … ${x.url}`; }
         }
       } finally { asking = false; }
+      if (this._ipoll !== mine) return;
       const done = r.jobs.length - pending;
       this._state(Math.max(1, total / r.jobs.length), pending ? T`${done} of ${r.jobs.length} done` : T`${ok} of ${r.jobs.length} imported – tap`, !pending && ok < r.jobs.length);
       if (!pending) {
@@ -3333,16 +3352,7 @@ class AppleFooodieCard extends HTMLElement {
         this._ts = 0; this._load();
         const queue = [open, ...r.jobs.map((j) => read[j])].filter((x) => x && x.id);
         if (!queue.length) { go.disabled = false; this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
-        // “Import” stays off until the last one is reviewed: a new import meanwhile would share the window and its timer
-        const failed = r.jobs.length - ok + r.error.length;                 // only this batch's links (not a preview carried over)
-        const review = this._el("div"); box.append(review);
-        const next = (i) => {
-          if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
-          review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
-          go.disabled = false;
-          if (!failed) this._importTo();          // errors: leave it open so that you see which link did not work
-        };
-        next(0);
+        reviewAll(queue, r.jobs.length - ok + r.error.length);              // failures: only this batch's links
       }
     }, 2500);
   }
