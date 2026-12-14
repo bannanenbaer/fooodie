@@ -896,13 +896,16 @@ const alone = [];
 const b3 = card({ _api: async () => ({ jobs: [], already_there: ["A"], error: [] }), _run: async (fn) => fn(), _meter: () => ({ el: el() }),
   _el: el, _state() {}, _load() {}, _message() {}, _importTo() {}, _preview: (t, r, then, count) => alone.push([r.title, count]) });
 await b3._batchImport(["https://a"], el(), { disabled: false }, { id: 11, title: "A" });             // nothing new: “A” is still reviewed
-let again = 0;
-const busy = card({ _h: {}, _loading: true });
-await busy._load();                                                      // asked while a load runs: remembered …
-const remembered = busy._loadAgain === true;
-busy._load = async () => { again++; };
-busy._loadSoon(); busy._loadSoon();                                      // … and done once afterwards
-await new Promise((ok) => setTimeout(ok, 5));
+let release = null;
+const asked = [];
+const L = card({ _h: {}, _c: {}, _deviceConfirm: async () => {}, _days: () => 5, _render() {}, _searchSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, shadowRoot: { querySelector() { return null; } },
+  _api: (p) => { asked.push(p); return asked.length === 1 ? new Promise((ok) => { release = () => ok({ days: [] }); }) : Promise.resolve({ days: [] }); } });
+const firstLoad = L._load();                                               // a load whose plan takes a while …
+await L._load(); await L._load();                                        // … refreshes asked for meanwhile
+const remembered = L._loadAgain === true;
+release(); await firstLoad; await new Promise((ok) => setTimeout(ok, 20));
+const again = asked.filter((p) => p.startsWith("plan")).length - 1;      // one more load afterwards, not two
 console.log(JSON.stringify({ ...result, kept: kept.map((x) => [x[0], x[1]]), alone, reload: [remembered, again] }));
 """
 

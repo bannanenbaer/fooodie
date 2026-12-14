@@ -3251,6 +3251,7 @@ class AppleFooodieCard extends HTMLElement {
     url.focus();
     const start = async (anyway = false) => {
       if (go.disabled) return;                                             // running or under review: Enter/Ctrl+Enter wait too
+      if (off.querySelector(".row.bottom [data-busy]")) return;           // “Accept”/“Discard” of the preview still on its way
       if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       const shownNow = off.querySelector(".row.bottom") ? off.fooodieRecipe : null;
@@ -3315,11 +3316,15 @@ class AppleFooodieCard extends HTMLElement {
   // open: a single link's preview still open – it is reviewed first, then the new ones
   async _batchImport(left, off, go, open = null) {
     go.disabled = true;
+    const box = this._el("div"); off.replaceChildren(box);           // the open preview's buttons go now: it is decided in the queue
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false, review: true }), false);
     if (this._importGone(off)) return;         // closed meanwhile (see above)
-    if (!r) { go.disabled = false; return; }
+    if (!r) {                                  // not started: the open preview comes back to be decided
+      go.disabled = false;
+      if (open && open.id) this._preview(off, open);
+      return;
+    }
     this._importBar = this._meter();
-    const box = this._el("div"); off.replaceChildren(box);
     box.append(this._el("h4", null, T`${left.length} links`), this._importBar.el);
     this._state(1, T`0 of ${r.jobs.length} done`);
     const items = this._el("div", "list"); box.append(items);
