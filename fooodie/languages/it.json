@@ -1,4 +1,10 @@
 {
+"The shopping list is being sent already – try again in a moment.": "La lista della spesa è già in invio – riprova tra un momento.",
+"The shopping list in Home Assistant could not be read.": "Non è stato possibile leggere la lista della spesa in Home Assistant.",
+"Shopping at retailers is not available here.": "Acquistare nei negozi non è disponibile qui.",
+"%s is switched off in the settings.": "%s è disattivato nelle impostazioni.",
+"%s is not ready – see Settings → Shopping.": "%s non è pronto – vedi Impostazioni → Spesa.",
+"Only a person who may plan can send the shopping list to a retailer.": "Solo una persona che può pianificare può inviare la lista della spesa a un negozio.",
 "Only a to-do list (todo.…) can be chosen.": "Si può scegliere solo una lista di cose da fare (todo.…).",
 "not running right now – Home Assistant tries again": "al momento non funziona – Home Assistant riprova",
 "switched off in Home Assistant": "disattivata in Home Assistant",

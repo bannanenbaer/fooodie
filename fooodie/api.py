@@ -719,6 +719,37 @@ def _pdf_name(title):
     return name + ".pdf"
 
 
+def open_shopping_entries():
+    """The open lines of the shopping list with a key each: [(key, text)]. The key is the line's text (case and spaces
+    ignored), not the entry's id: filling or sorting the list writes its entries anew with new ids, and an unchanged
+    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new.
+    The same line twice counts twice (numbered)."""
+    entity = _items()
+    if not entity:
+        return []
+    if entity == ha.EINKAUFSLISTE:
+        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True)
+        r = (r.get("service_response") or r) if isinstance(r, dict) else None
+        lines = r.get("items") if isinstance(r, dict) else None
+        lines = [ha.external_label(i) for i in lines if isinstance(i, dict)] if isinstance(lines, list) else None
+    else:
+        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+        lines = found.get("items") if isinstance(found, dict) else None
+        lines = [str(e.get("summary") or "") for e in lines if isinstance(e, dict)] if isinstance(lines, list) else None
+    if lines is None:
+        # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
+        raise ValueError("shopping list: no items in the answer")
+    seen: dict[str, int] = {}                  # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
+    out = []
+    for text in (t.strip() for t in lines):
+        if text:
+            key = " ".join(text.split()).casefold()
+            seen[key] = seen.get(key, 0) + 1
+            out.append((key if seen[key] == 1 else f"{key}\n{seen[key]}", text))
+    return out
+
+
 def open_shopping_list():
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
@@ -1702,8 +1733,27 @@ def route(c, method, p, q, d, own=None):
         import retailers
         if not retailers.offered():
             return {"offered": False, "retailers": []}
-        found = retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
-        return {"offered": True, "retailers": [r for r in found if r["enabled"]]}
+        found = [r for r in retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
+                 if r["enabled"]]
+        try:
+            entries = open_shopping_entries() if found else []
+        except ha.ERRORS:
+            entries = []
+        values = {x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}
+        for r in found:                         # “im Warenkorb bei …”: the open lines already sent there
+            done = retailers.sent_items(retailers.marker(r["id"], values))
+            r["sent"] = [text for key, text in entries if key in done]          # one per entry: two “Milch” are two
+        return {"offered": True, "retailers": found}
+    if p == "/retailers/send" and method == "POST":
+        # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
+        # no voice satellite; the lines come from the shopping list in HA, never from the request
+        import retailers
+        if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
+            raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
+        try:                                     # the list is read inside the send's lock, the newest one
+            return retailers.send(str(d.get("retailer") or ""), open_shopping_entries, again=d.get("again") is True)
+        except retailers.Error as e:
+            raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":
         return shopping.for_remembered()       # for the print script: entry -> “for …”
     if p == "/shopping/preview" and method == "POST":

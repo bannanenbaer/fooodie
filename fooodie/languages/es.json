@@ -1,4 +1,10 @@
 {
+"The shopping list is being sent already – try again in a moment.": "La lista de la compra ya se está enviando – inténtalo de nuevo en un momento.",
+"The shopping list in Home Assistant could not be read.": "No se pudo leer la lista de la compra en Home Assistant.",
+"Shopping at retailers is not available here.": "Comprar en comercios no está disponible aquí.",
+"%s is switched off in the settings.": "%s está desactivado en los ajustes.",
+"%s is not ready – see Settings → Shopping.": "%s no está listo – ver Ajustes → Compra.",
+"Only a person who may plan can send the shopping list to a retailer.": "Solo una persona que puede planificar puede enviar la lista de la compra a un comercio.",
 "Only a to-do list (todo.…) can be chosen.": "Solo se puede elegir una lista de tareas (todo.…).",
 "not running right now – Home Assistant tries again": "no funciona ahora mismo – Home Assistant lo vuelve a intentar",
 "switched off in Home Assistant": "desactivada en Home Assistant",

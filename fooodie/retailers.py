@@ -16,11 +16,14 @@ rights only (no ordering or paying), entered by an admin only, stored like the o
 "secret", never sent to the card or the browser). As long as no retailer offers such a key there is no such kind and
 no field for it.
 """
+import math
 import re
 import threading
 import time
 from typing import Any
+import db
 import ha
+import ingredients
 import runtime
 from i18n import _
 
@@ -29,7 +32,7 @@ from i18n import _
 # install: how to get the integration – only for official HA integrations (Home Assistant's own “add integration”).
 RETAILERS: list[dict[str, Any]] = [
     {"id": "picnic", "name": "Picnic", "kind": "integration", "domain": "picnic", "actions": ("add_product",),
-     "countries": ("DE",), "install": "/_my_redirect/config_flow_start?domain=picnic"},
+     "countries": ("DE",), "install": "/_my_redirect/config_flow_start?domain=picnic", "needs_entry": True},
     # no HA integration for these in Germany yet: offered as soon as one with a cart action is installed
     {"id": "knuspr", "name": "Knuspr", "kind": "integration", "domain": "knuspr", "actions": ("add_to_cart", "add_product"),
      "countries": ("DE",)},
@@ -168,3 +171,169 @@ def check_script(value):
     if v and not SCRIPT.match(v):
         raise ValueError(_("Only a script (script.…) can be chosen."))
     return v
+
+
+# ---- putting the shopping list into the cart
+
+MAX_ITEMS = 100                              # one press; a longer list is sent in parts
+DEADLINE = 120                               # seconds for one press: what is left is reported, not sent
+LOCK_WAIT = 5                                # seconds a second press waits for a send that runs
+# units that are packages a retailer sells as such: their number is the number to put in the cart
+PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Stück", "Kopf",
+            "Stange", "Schale", "Tafel", "Rolle", "Paket", "Kiste", "Würfel"}
+_send_lock = threading.Lock()
+
+
+class Error(Exception):
+    """A send that cannot run (not offered, retailer off or not ready) – the message is for the person."""
+
+
+def package(text):
+    """A shopping-list line -> (what to search for, how many to put in the cart, whether to check the amount).
+    “3 Eier” -> (“Eier”, 3, False); “2 Dosen Tomaten” -> (“Tomaten”, 2, False); “Toastbrot 3x” -> (“Toastbrot”, 3, False);
+    “500 g Mehl”, “1,5 l Milch” -> (“Mehl”, 1, True): the retailer picks the pack size, so the amount needs a look."""
+    text = str(text or "").strip()
+    times = re.search(r"\s(\d{1,3})\s*[x×]$", text)            # “Toastbrot 3x”
+    if times:
+        text = text[:times.start()].strip()
+    parts = ingredients.split(text)
+    if len(parts) > 1:                                          # “Salz und Pfeffer”: one line, searched as it is
+        return text[:120], 1, True
+    found = (parts or [{}])[0]
+    count = int(times.group(1)) if times else found.get("amount")
+    word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
+    what = str(word or text).strip()[:120] or text[:120]
+    unit = found.get("unit")
+    if times:
+        return what, max(1, min(count, 99)), False
+    if count is None:
+        return what, 1, False
+    if unit is None or unit in PACKAGES:
+        return what, max(1, min(math.ceil(count), 99)), False
+    return what, 1, True
+
+
+def marker(retailer_id, values):
+    """Under which name the sent lines are remembered: the retailer – with its list or script, so a new destination
+    starts empty (a line in the old list is not in the new one)."""
+    if retailer_id == "todo":
+        return "todo:" + str(values.get("retailer_todo") or "")
+    if retailer_id == "script":
+        return "script:" + str(values.get("retailer_script") or "")
+    return retailer_id
+
+
+def sent_items(key):
+    """The keys of the shopping-list entries already put into this cart (see marker)."""
+    return {r["item"] for r in db.rows("SELECT item FROM retailer_sent WHERE retailer=?", key)}
+
+
+def _timed_out(e):
+    """Whether Home Assistant took too long – the item may still have landed in the cart."""
+    return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+
+
+def send(retailer_id, read_entries, again=False):
+    """Put the shopping list into the cart of this retailer – only through its Home Assistant action, only the cart.
+    read_entries() -> [(key, text)]: the open lines with their entry's id, read inside the lock (the newest list).
+    Entries sent before are left out unless again; an entry ticked off and added again has a new id and is new.
+    -> {retailer, items:[{text, what, amount, check, state}], left_out, more}; state: "found" (in the cart),
+    "not_found" (the retailer had no such product), "sent" (handed to the list or script, which decides),
+    "unclear" (Home Assistant took too long: check the cart), "not_sent" (the time for one press ran out).
+    One send at a time: a second press while one runs waits for it."""
+    values = {"retailers": _value("retailers"), "retailer_todo": _value("retailer_todo"), "retailer_script": _value("retailer_script")}
+    r = next((x for x in RETAILERS if x["id"] == retailer_id), None)
+    if r is None or not offered():
+        raise Error(_("Shopping at retailers is not available here."))
+    state = next(x for x in status(values) if x["id"] == retailer_id)
+    if not state["enabled"]:
+        raise Error(_("%s is switched off in the settings.") % name(r))
+    if state["state"] != "ok":
+        raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
+    target, key = _target(r, values), marker(retailer_id, values)
+    # a second press waits a moment, not for the whole send: it holds one of Home Assistant's shared threads
+    if not _send_lock.acquire(timeout=LOCK_WAIT):
+        raise Error(_("The shopping list is being sent already – try again in a moment."))
+    try:
+        try:
+            entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
+        except ha.ERRORS:
+            raise Error(_("The shopping list in Home Assistant could not be read.")) from None
+        if again:                                         # send everything once more: start over (in parts, as usual)
+            db.run("DELETE FROM retailer_sent WHERE retailer=?", key)
+        known = sent_items(key)
+        for gone in known - {k for k, _v in entries}:     # no longer on the list: forgotten
+            db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, key)
+        before = known
+        todo = [(k, v) for k, v in entries if k not in before]
+        out = _send_lines(r, target, todo[:MAX_ITEMS], key)
+        return {"retailer": name(r), "items": out, "left_out": len(entries) - len(todo), "more": max(0, len(todo) - MAX_ITEMS)}
+    finally:
+        _send_lock.release()
+
+
+def _value(key):
+    import settings
+    return settings.value(key)
+
+
+def _target(r, values):
+    """What one press calls, found once: (domain, action, fixed data). Only the retailer's cart action with the
+    signed-in entry, the chosen to-do list, or the admin's stored script."""
+    if r["kind"] == "todo":
+        return "todo", "add_item", {"entity_id": values["retailer_todo"]}
+    if r["kind"] == "script":                    # called as itself: Home Assistant answers when the script has run
+        return "script", values["retailer_script"].split(".", 1)[1], {}
+    try:
+        action = next((a for a in r["actions"] if a in _services().get(r["domain"], ())), None)
+    except ha.ERRORS:
+        action = None
+    try:
+        entry = next((i for i, s in _entries(r["domain"]) if s == "loaded"), None)
+    except ha.ERRORS:                             # unknown: fine for an integration that does not need it
+        entry = None
+    if not action or (r.get("needs_entry") and not entry):
+        raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
+    return r["domain"], action, {"config_entry_id": entry} if entry else {}
+
+
+def _send_lines(r, target, lines, key):
+    domain, action, fixed = target
+    end = time.monotonic() + DEADLINE
+    if r["kind"] == "script":                     # the script gets the whole list at once
+        items = [dict(zip(("what", "amount", "check"), package(text), strict=True), text=text) for _k, text in lines]
+        if not items:
+            return []
+        shown = _call(domain, action, {**fixed, "items": items}, "sent")
+        for k, _text in lines:
+            _remember(k, key, shown)
+        return [{**x, "state": shown} for x in items]
+    out = []
+    for k, text in lines:
+        what, amount, check = package(text)
+        item = {"text": text, "what": what, "amount": amount, "check": check}
+        if time.monotonic() > end:                   # the press took long enough: the rest next time
+            item["state"] = "not_sent"
+        elif r["kind"] == "todo":                      # the list (e.g. Bring!) takes the line as it is
+            item["state"] = _call(domain, action, {**fixed, "item": text}, "sent")
+        else:
+            item["state"] = _call(domain, action, {**fixed, "product_name": what, "amount": amount}, "found")
+        _remember(k, key, item["state"])
+        out.append(item)
+    return out
+
+
+def _call(domain, action, data, success):
+    try:
+        ha.call_service(domain, action, data)
+        return success
+    # too slow: maybe in the cart; refused: the retailer had nothing. Any exception: in Home Assistant the retailer's
+    # integration raises its own (Picnic: PicnicServiceException, a plain Exception) for a product it cannot find
+    except Exception as e:
+        return "unclear" if _timed_out(e) else "not_found"
+
+
+def _remember(entry, key, shown):
+    """In the cart (or maybe): not sent again by the next press."""
+    if shown in ("found", "sent", "unclear"):
+        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, time.time())

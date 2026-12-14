@@ -1,4 +1,10 @@
 {
+ "The shopping list is being sent already – try again in a moment.": "Die Einkaufsliste wird schon gesendet – bitte gleich noch einmal versuchen.",
+ "The shopping list in Home Assistant could not be read.": "Die Einkaufsliste in Home Assistant konnte nicht gelesen werden.",
+ "Shopping at retailers is not available here.": "Einkaufen bei Händlern ist hier nicht verfügbar.",
+ "%s is switched off in the settings.": "%s ist in den Einstellungen ausgeschaltet.",
+ "%s is not ready – see Settings → Shopping.": "%s ist nicht bereit – siehe Einstellungen → Einkauf.",
+ "Only a person who may plan can send the shopping list to a retailer.": "Nur eine Person, die planen darf, kann die Einkaufsliste an einen Händler schicken.",
  "Only a to-do list (todo.…) can be chosen.": "Hier kann nur eine To-do-Liste (todo.…) gewählt werden.",
  "To-do list in Home Assistant": "To-do-Liste in Home Assistant",
  "Own script": "Eigenes Skript",
