@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3 – Einkaufen bei Händlern, Kochmodus mit Zwischenschritten
+- **Einkaufen bei Händlern (Deutschland):** Das Fenster „Einkaufsliste“ kann die offenen Zeilen der Einkaufsliste in Home Assistant in den Warenkorb bei Picnic legen (offizielle Integration), an eine To-do-Liste wie Bring! geben oder an ein Skript, das ein Admin gewählt hat. Nur der Warenkorb – Fooodie bestellt und bezahlt nie. Je Zeile zeigt es gefunden / nicht gefunden / unklar, markiert Gewicht und Menge mit „Menge prüfen“ und sendet keine Zeile doppelt. Senden dürfen nur Personen, die planen dürfen; einrichten unter ⚙ Einstellungen → Einkauf. Knuspr, REWE und Flink erscheinen ausgegraut, bis es eine Integration mit Warenkorb-Aktion gibt. Im README stehen die Picnic-Anleitung, ein Beispiel-Skript und die Hinweise zu Drittanbieter-Integrationen und Datenschutz.
+- **Kochmodus:** Ein Schritt, der etwas aus einem früheren Schritt verwendet (Marinade, Soße, Teig …), zeigt „Marinade · aus Schritt 2“; ein Tipp springt zu diesem Schritt. Mengen in den Schritt-Texten folgen jetzt den Portionen („200 g Mehl“ wird bei doppelter Menge zu „400 g“) – nur wo auf die Menge eine Zutat aus der Liste folgt.
+- Dashboard-Karte: Die Leiste passt in eine schmale Dashboard-Spalte (kompakt nach der Breite der Karte); „nur ansehen“ ist übersetzt.
+- Integration (HACS): Der Einstellungsdialog zeigt die Karte des installierten Release statt einer alten aus dem Cache; der Hinweis ist klarer, lange Auswahlen werden nicht mehr abgeschnitten. Der eigene Code der Integration ist zu 100 % getestet.
+
 ## 0.9.2.11 – Kleine Korrekturen an der Karte
 - Dashboard-Karte: Erreicht Home Assistants Ingress die App kurz nicht (502/503/504, z. B. während sie neu startet), wartet die Karte 2 s und fragt eine Abfrage noch einmal, statt einen Fehler zu zeigen; Änderungen werden nie wiederholt.
 - API-Schlüssel: Der Hilfetext nennt die interne Adresse `http://<hostname>:8098/api/…` für Aufrufe aus Home Assistant, da der direkte Port standardmäßig aus ist; „zuletzt benutzt“ zeigt ein übersetztes „nie“.

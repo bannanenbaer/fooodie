@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.3 – boodschappen bij winkels, kookmodus met tussenstappen
+- **Boodschappen bij winkels (Duitsland):** het venster „Boodschappenlijstje” kan de open regels van het boodschappenlijstje in Home Assistant in het winkelmandje bij Picnic zetten (officiële integratie), doorgeven aan een takenlijst zoals Bring! of aan een script dat een admin koos. Alleen het winkelmandje – Fooodie bestelt en betaalt nooit. Per regel toont het gevonden / niet gevonden / onduidelijk, markeert gewichten en volumes met „hoeveelheid controleren” en verstuurt geen regel dubbel. Alleen mensen die mogen plannen kunnen versturen; instellen onder ⚙ Instellingen → Boodschappen. Knuspr, REWE en Flink staan grijs tot er een integratie met een winkelmandje-actie is. In de README staan de Picnic-handleiding, een voorbeeldscript en de opmerkingen over integraties van derden en privacy.
+- **Kookmodus:** een stap die iets uit een eerdere stap gebruikt (marinade, saus, deeg …) toont „Marinade · uit stap 2”; een tik springt naar die stap. Hoeveelheden in de stapteksten volgen nu de porties – alleen waar na de hoeveelheid een ingrediënt uit de lijst volgt.
+- Dashboardkaart: de balk past in een smalle dashboardkolom (compact naar de breedte van de kaart); „alleen bekijken” is vertaald.
+- Integratie (HACS): het instellingenvenster toont de kaart van de geïnstalleerde release, geen oude uit de cache; de melding is duidelijker en lange keuzes worden niet meer afgekapt. De eigen code van de integratie is voor 100 % getest.
+
 ## 0.9.2.11 – kleine correcties aan de kaart
 - Dashboardkaart: als de Ingress van Home Assistant de app even niet bereikt (502/503/504, bijv. tijdens een herstart), wacht de kaart 2 s en vraagt een opvraging nog één keer in plaats van een fout te tonen; wijzigingen worden nooit herhaald.
 - API-sleutels: de helptekst noemt het interne adres `http://<hostname>:8098/api/…` voor aanroepen vanuit Home Assistant, omdat de directe poort standaard uit staat; „laatst gebruikt” toont een vertaald „nooit”.
