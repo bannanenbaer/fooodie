@@ -673,7 +673,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
 ]
 OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
          "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
-         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic", "3 Tomaten", "200 g Frischkäse"]
+         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic", "3 Tomaten", "200 g Frischkäse", "Rindfleisch"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -683,6 +683,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Add 2 cloves of garlic", "Add 4 cloves of garlic"),
     ("Add 1 500 g pasta, 1 Tomate würfeln", "Add 1 500 g pasta, 2 Tomate würfeln"),
     ("200 g Frischkäse, add 2 tbsp. olive oil", "400 g Frischkäse, add 4 tbsp. olive oil"),
+    ("Use 50 g butter for each serving, 1.250 kg Rindfleisch", "Use 50 g butter for each serving, 1.250 kg Rindfleisch"),   # 1.250: ambiguous in a text
     ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
     ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),

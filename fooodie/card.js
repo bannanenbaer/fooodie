@@ -2138,9 +2138,12 @@ class AppleFooodieCard extends HTMLElement {
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*" + number + ")?", "i"));
     if (!m) return line;
+    // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands only
+    // with a small unit (g, mg, ml) – and “0.125 l” never
+    const small = /^\s*(?:g|mg|ml|gramm|milliliter)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
-      if (/^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");      // “1.000 g” = a thousand, “0.125 l” is not
+      if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
       t = t.replace(",", ".");
       const mm = t.match(/^(\d+)\s*([½⅓⅔¼¾⅛])$/); if (mm) return Number(mm[1]) + BR[mm[2]];
       const gb = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/); if (gb) return Number(gb[1]) + Number(gb[2]) / Number(gb[3]);
@@ -2224,7 +2227,7 @@ class AppleFooodieCard extends HTMLElement {
       // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
-      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”, “100 g pasta per person”
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
