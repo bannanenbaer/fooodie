@@ -719,6 +719,19 @@ def _pdf_name(title):
     return name + ".pdf"
 
 
+def open_shopping_entries():
+    """The open lines of the shopping list with a key each: [(key, text)]. The key is the entry's own id in Home
+    Assistant (uid) where it has one – a line ticked off and added again is a new entry with a new id."""
+    entity = _items()
+    if not entity:
+        return []
+    if entity == ha.EINKAUFSLISTE:
+        return [(str(i.get("id") or ha.external_label(i)), ha.external_label(i)) for i in ha.external_items() if ha.external_label(i)]
+    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+    return [(str(e.get("uid") or e["summary"]), e["summary"])
+            for e in (r.get("service_response") or {}).get(entity, {}).get("items", []) if e.get("summary")]
+
+
 def open_shopping_list():
     entity = _items()
     if not entity:                 # shopping list switched off (option shopping_list empty)
@@ -1705,11 +1718,13 @@ def route(c, method, p, q, d, own=None):
         found = [r for r in retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
                  if r["enabled"]]
         try:
-            open_items = set(open_shopping_list()) if found else set()
+            entries = open_shopping_entries() if found else []
         except ha.ERRORS:
-            open_items = set()
+            entries = []
+        values = {x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}
         for r in found:                         # “im Warenkorb bei …”: the open lines already sent there
-            r["sent"] = sorted(retailers.sent_items(r["id"]) & open_items)
+            done = retailers.sent_items(retailers.marker(r["id"], values))
+            r["sent"] = sorted({text for key, text in entries if key in done})
         return {"offered": True, "retailers": found}
     if p == "/retailers/send" and method == "POST":
         # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
@@ -1717,12 +1732,8 @@ def route(c, method, p, q, d, own=None):
         import retailers
         if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
             raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
-        try:
-            lines = open_shopping_list()
-        except ha.ERRORS:
-            raise plan.Error(_("The shopping list in Home Assistant could not be read.")) from None
-        try:
-            return retailers.send(str(d.get("retailer") or ""), lines, again=d.get("again") is True)
+        try:                                     # the list is read inside the send's lock, the newest one
+            return retailers.send(str(d.get("retailer") or ""), open_shopping_entries, again=d.get("again") is True)
         except retailers.Error as e:
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":

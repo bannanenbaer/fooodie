@@ -217,10 +217,12 @@ class Send(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def send(self, retailer, items, again=False, **kw):
+        """items: lines (their text is their key) or (key, text) pairs as the shopping list gives them."""
         fresh()
         call, calls = cart_ha(**kw)
+        entries = [x if isinstance(x, tuple) else (x, x) for x in items]
         with mock.patch.object(ha, "call", side_effect=call):
-            return retailers.send(retailer, items, again), calls
+            return retailers.send(retailer, lambda: entries, again), calls
 
     def test_picnic_gets_one_cart_action_per_line_and_lines_are_sent_once(self):
         r, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Unbekanntes", "3 Eier", " "])
@@ -236,6 +238,23 @@ class Send(unittest.TestCase):
         self.assertEqual(retailers.sent_items("picnic"), {"3 Eier"})                 # ticked off since: forgotten
         back, _calls = self.send("picnic", ["3 Eier", "500 g Mehl"])
         self.assertEqual([x["text"] for x in back["items"]], ["500 g Mehl"])        # back on the list next week: new
+
+    def test_an_entry_added_again_is_new_even_before_the_next_press(self):
+        self.send("picnic", [("uid-1", "Milch")])
+        r, _calls = self.send("picnic", [("uid-2", "Milch")])                      # ticked off and added again: new id
+        self.assertEqual([x["text"] for x in r["items"]], ["Milch"])
+        with mock.patch.object(ha, "call", side_effect=cart_ha()[0]):
+            with self.assertRaisesRegex(retailers.Error, "."):
+                retailers.send("picnic", mock.Mock(side_effect=OSError("down")))   # the list cannot be read
+
+    def test_a_new_list_or_script_starts_empty(self):
+        self.send("todo", ["Salz"])
+        self.values["retailer_todo"] = "todo.other"
+        self.values["retailer_script"] = "script.to_knuspr"
+        with mock.patch.object(retailers, "_exists", return_value=True):
+            r, _calls = self.send("todo", ["Salz"])
+        self.assertEqual([x["text"] for x in r["items"]], ["Salz"])                # not in the new list yet
+        self.assertEqual(retailers.marker("script", self.values), "script:script.to_knuspr")
 
     def test_slow_ha_and_the_time_for_one_press(self):
         r, _calls = self.send("picnic", ["Salz", "Pfeffer"], slow=("Salz",))
@@ -294,7 +313,7 @@ class SendRoute(Base):
         self.addCleanup(fresh)
         self.values = {"retailers": ["picnic"], "retailer_todo": "", "retailer_script": ""}
         call, self.calls = cart_ha()
-        lists = {"todo.shopping_list": {"items": [{"summary": "3 Eier"}, {"summary": "Salz"}]}}
+        lists = {"todo.shopping_list": {"items": [{"summary": "3 Eier", "uid": "a"}, {"summary": "Salz"}, {"summary": ""}]}}
 
         self.list_down = False
 
@@ -331,6 +350,9 @@ class SendRoute(Base):
         self.assertEqual((code, "list not readable" in str(r)), (400, False))
 
     def test_the_sent_marks_survive_an_unreadable_list(self):
+        self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
         self.list_down = True
         code, r = self.ingress(A, "/api/retailers")
         self.assertEqual((code, r["retailers"][0]["sent"]), (200, []))
+        self.list_down = False
+        self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[1]["left_out"], 2)   # still known

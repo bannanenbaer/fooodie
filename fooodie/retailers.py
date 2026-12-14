@@ -207,9 +207,19 @@ def package(text):
     return what, 1, True
 
 
-def sent_items(retailer_id):
-    """The lines already put into this retailer's cart."""
-    return {r["item"] for r in db.rows("SELECT item FROM retailer_sent WHERE retailer=?", retailer_id)}
+def marker(retailer_id, values):
+    """Under which name the sent lines are remembered: the retailer – with its list or script, so a new destination
+    starts empty (a line in the old list is not in the new one)."""
+    if retailer_id == "todo":
+        return "todo:" + str(values.get("retailer_todo") or "")
+    if retailer_id == "script":
+        return "script:" + str(values.get("retailer_script") or "")
+    return retailer_id
+
+
+def sent_items(key):
+    """The keys of the shopping-list entries already put into this cart (see marker)."""
+    return {r["item"] for r in db.rows("SELECT item FROM retailer_sent WHERE retailer=?", key)}
 
 
 def _timed_out(e):
@@ -217,13 +227,14 @@ def _timed_out(e):
     return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
 
 
-def send(retailer_id, items, again=False):
-    """Put these shopping-list lines into the cart of this retailer – only through its Home Assistant action, only
-    the cart. Lines sent before are left out unless again (only lines still on the list count: a line ticked off and
-    added again next week is new). -> {retailer, items:[{text, what, amount, check, state}], left_out, more};
-    state: "found" (in the cart), "not_found" (the retailer had no such product), "sent" (handed to the list or
-    script, which decides), "unclear" (Home Assistant took too long: check the cart), "not_sent" (the time for one
-    press ran out). One send at a time: a second press while one runs waits for it."""
+def send(retailer_id, read_entries, again=False):
+    """Put the shopping list into the cart of this retailer – only through its Home Assistant action, only the cart.
+    read_entries() -> [(key, text)]: the open lines with their entry's id, read inside the lock (the newest list).
+    Entries sent before are left out unless again; an entry ticked off and added again has a new id and is new.
+    -> {retailer, items:[{text, what, amount, check, state}], left_out, more}; state: "found" (in the cart),
+    "not_found" (the retailer had no such product), "sent" (handed to the list or script, which decides),
+    "unclear" (Home Assistant took too long: check the cart), "not_sent" (the time for one press ran out).
+    One send at a time: a second press while one runs waits for it."""
     values = {"retailers": _value("retailers"), "retailer_todo": _value("retailer_todo"), "retailer_script": _value("retailer_script")}
     r = next((x for x in RETAILERS if x["id"] == retailer_id), None)
     if r is None or not offered():
@@ -233,16 +244,19 @@ def send(retailer_id, items, again=False):
         raise Error(_("%s is switched off in the settings.") % name(r))
     if state["state"] != "ok":
         raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
-    target = _target(r, values)
-    lines = list(dict.fromkeys(str(x).strip() for x in items or [] if str(x).strip()))
+    target, key = _target(r, values), marker(retailer_id, values)
     with _send_lock:
-        known = sent_items(retailer_id)
-        for gone in known - set(lines):              # ticked off since: forgotten, may come back as new
-            db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, retailer_id)
-        before = set() if again else known & set(lines)
-        todo = [x for x in lines if x not in before]
-        out = _send_lines(r, target, todo[:MAX_ITEMS], retailer_id)
-        return {"retailer": name(r), "items": out, "left_out": len(before), "more": max(0, len(todo) - MAX_ITEMS)}
+        try:
+            entries = list(dict((str(k), str(v).strip()) for k, v in read_entries() if str(v).strip()).items())
+        except ha.ERRORS:
+            raise Error(_("The shopping list in Home Assistant could not be read.")) from None
+        known = sent_items(key)
+        for gone in known - {k for k, _v in entries}:     # no longer on the list: forgotten
+            db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, key)
+        before = set() if again else known
+        todo = [(k, v) for k, v in entries if k not in before]
+        out = _send_lines(r, target, todo[:MAX_ITEMS], key)
+        return {"retailer": name(r), "items": out, "left_out": len(entries) - len(todo), "more": max(0, len(todo) - MAX_ITEMS)}
 
 
 def _value(key):
@@ -267,19 +281,19 @@ def _target(r, values):
     return r["domain"], action, {"config_entry_id": entry} if entry else {}
 
 
-def _send_lines(r, target, lines, retailer_id):
+def _send_lines(r, target, lines, key):
     domain, action, fixed = target
     end = time.monotonic() + DEADLINE
     if r["kind"] == "script":                     # the script gets the whole list at once
-        items = [dict(zip(("what", "amount", "check"), package(x), strict=True), text=x) for x in lines]
+        items = [dict(zip(("what", "amount", "check"), package(text), strict=True), text=text) for _k, text in lines]
         if not items:
             return []
         shown = _call(domain, action, {**fixed, "items": items}, "sent")
-        for x in items:
-            _remember(x["text"], retailer_id, shown)
+        for k, _text in lines:
+            _remember(k, key, shown)
         return [{**x, "state": shown} for x in items]
     out = []
-    for text in lines:
+    for k, text in lines:
         what, amount, check = package(text)
         item = {"text": text, "what": what, "amount": amount, "check": check}
         if time.monotonic() > end:                   # the press took long enough: the rest next time
@@ -288,7 +302,7 @@ def _send_lines(r, target, lines, retailer_id):
             item["state"] = _call(domain, action, {**fixed, "item": text}, "sent")
         else:
             item["state"] = _call(domain, action, {**fixed, "product_name": what, "amount": amount}, "found")
-        _remember(text, retailer_id, item["state"])
+        _remember(k, key, item["state"])
         out.append(item)
     return out
 
@@ -301,7 +315,7 @@ def _call(domain, action, data, success):
         return "unclear" if _timed_out(e) else "not_found"
 
 
-def _remember(text, retailer_id, shown):
+def _remember(entry, key, shown):
     """In the cart (or maybe): not sent again by the next press."""
     if shown in ("found", "sent", "unclear"):
-        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", text, retailer_id, time.time())
+        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", entry, key, time.time())
