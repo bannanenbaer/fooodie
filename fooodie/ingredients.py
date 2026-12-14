@@ -1170,7 +1170,10 @@ def _components_of(text, starts):
                     and not _UNIT_RE.fullmatch(last.group())                  # “1 Dose Sauce”: a can, no “can sauce”
                     and not _DESCRIBES.match(last.group().lower())           # “fertige Sauce” is still a sauce
                     and not _made_in(last.group().lower())):
-                key, w = f"{last.group().lower()} {kind}", f"{last.group()} {w}"
+                front = last.group().lower()
+                if _COLOUR.match(front):                     # “weiße”, “weißen” Sauce: the same white sauce
+                    front = re.sub(r"e[nmrs]?$", "", front)
+                key, w = f"{front} {kind}", f"{last.group()} {w}"
             found.append((kind, re.sub(r"[-\s]", "", key), w[:1].upper() + w[1:]))   # “Soja-Sauce” is the “Sojasauce”
         last = m
     return found

@@ -693,6 +693,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("1 Ei je Person, 30 s Milch aufschäumen", None),
     ("Use 10 g salt per litre of water, 10 g Salz je Liter", None), ("Add 10 g salt", "Add 20 g salt"),
     ("Añadir 1 huevo por persona, 1 oeuf par personne, 1 uovo a persona, 1 ei per persoon", None), ("Añadir 1 huevo", "Añadir 2 huevo"),
+    ("Add 2 Tbsp olive oil", "Add 4 Tbsp olive oil"),
     ("Aggiungere 1 uovo, voeg 1 ei toe, add 100 g or 200 g flour", "Aggiungere 2 uovo, voeg 2 ei toe, add 100 g or 200 g flour"),
     ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
     ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
