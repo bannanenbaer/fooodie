@@ -2136,11 +2136,11 @@ class AppleFooodieCard extends HTMLElement {
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
     // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
-    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:(\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*)" + number + ")?", "i"));
+    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:(\\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\\s*)" + number + ")?", "i"));
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands except
     // before a large unit (kg, l, EL, cup) – and “0.125 l” never; the server reads it the same way
-    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|cups?|lbs?|oz|esslöffel|teelöffel|tazas?|tasses?)(?![\p{L}])/iu.test(line.slice(m[0].length));
+    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|tablespoons?|teaspoons?|cups?|lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazas?|tasses?|tazze|kopjes?)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
@@ -2162,7 +2162,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     let fresh = m[1] + fmt(value(m[2]) * f);
     // a range keeps its dash, a choice its word: “2–3 eggs” → “4–6”, “2 or 4 eggs” → “4 or 8”
-    if (m[4]) fresh += (/^\s*(?:-|–|bis|to)\s*$/i.test(m[3]) ? "–" : m[3]) + fmt(value(m[4]) * f);
+    if (m[4]) fresh += (/^\s*(?:[-–‑‒−]|bis|to)\s*$/i.test(m[3]) ? "–" : m[3]) + fmt(value(m[4]) * f);
     return fresh + line.slice(m[0].length);
   }
   // amounts inside a step text follow the servings – only where an ingredient of the list follows the amount directly
@@ -2196,11 +2196,12 @@ class AppleFooodieCard extends HTMLElement {
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|gramos?|grammes?|grammi|grammo|kilos?|litros?|litri|mililitros?|millilitres?|millilitri|cucharadas?|cucharaditas?|cuillères?|cucchiai|cucchiaini|eetlepels?|theelepels?|tazze|tazas?|tasses?|kopjes?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "giu");   // “100g/3.5oz”: one amount, two units
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:[-–‑‒−]|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "giu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "iu");                       // “Tbsp”, “EL”, “Ml”
     const unitWord = new RegExp(`^${unit}$`, "iu");                   // “2 cups flour”: “cups” is no name
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
     for (const z of ingredients || []) {
+      if (/^\s*#/.test(String(z))) continue;                     // “## Cake tins”: a heading, no ingredient
       // only the name: no note in brackets, nothing after a comma (“butter, at room temperature”) or a purpose
       // (“Öl zum Frittieren”, “salt to taste”, “Fett für das Blech”)
       const name = String(z).slice(0, 500).toLowerCase().replace(/\([^)]*\)/g, " ").split(/,(?!\d)/)[0]
@@ -2229,7 +2230,7 @@ class AppleFooodieCard extends HTMLElement {
       const lead = whole.slice(0, at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”
-      if (/\d\s*\p{L}{0,12}\.?\s*(?:[-–]|\s(?:bis|to|oder|or|ou|o))\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
+      if (/\d\s*\p{L}{0,12}\.?\s*(?:[-–‑‒−]|\s(?:bis|to|oder|or|ou|o))\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
       if (/(?:^|[^\p{L}])(?:je|à|each|per|pro|for\s+every|each\s+with|(?:pro|per|por|par)\s+(?:person|persona|personne|persoon|serving|portion|porción|portion|porzione))\s*$/iu.test(lead)) return all;   // “pro 100 g”, “Pro Person 1 Ei”
@@ -2506,7 +2507,7 @@ class AppleFooodieCard extends HTMLElement {
           const ul = this._el("ul", "c-made-list");
           for (const c of made) {
             const li = this._el("li");
-            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step", i); }, "c-made"));
+            li.append(this._button(`${c.name} · ${T`from step ${c.step + 1}`}`, () => { i = c.step; draw(); syncCooking("step", i); const h = k.querySelector(".c-number"); if (h) { h.tabIndex = -1; h.focus(); } }, "c-made"));
             ul.append(li);
           }
           box.append(ul);

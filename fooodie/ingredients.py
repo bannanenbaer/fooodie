@@ -257,8 +257,9 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
 
 
 # a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
-_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|cups?|lbs?|oz|esslöffel|teelöffel|tazas?|tasses?)"
-                         r"(?![^\W\d_])", re.I)
+_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|tablespoons?|teaspoons?|cups?|"
+                         r"lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
+                         r"cucchiaini|eetlepels?|theelepels?|tazas?|tasses?|tazze|kopjes?)(?![^\W\d_])", re.I)
 
 
 def _number(t, small=True):
