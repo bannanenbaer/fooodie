@@ -2136,7 +2136,7 @@ class AppleFooodieCard extends HTMLElement {
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
     // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
-    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*" + number + ")?", "i"));
+    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:(\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*)" + number + ")?", "i"));
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands only
     // with a small unit (g, mg, ml) – and “0.125 l” never
@@ -2160,7 +2160,8 @@ class AppleFooodieCard extends HTMLElement {
       return (whole ? String(whole) : "") + br || "0";
     };
     let fresh = m[1] + fmt(value(m[2]) * f);
-    if (m[3]) fresh += "–" + fmt(value(m[3]) * f);
+    // a range keeps its dash, a choice its word: “2–3 eggs” → “4–6”, “2 or 4 eggs” → “4 or 8”
+    if (m[4]) fresh += (/^\s*(?:-|–|bis|to)\s*$/i.test(m[3]) ? "–" : m[3]) + fmt(value(m[4]) * f);
     return fresh + line.slice(m[0].length);
   }
   // amounts inside a step text follow the servings – only where an ingredient of the list follows the amount directly
@@ -2194,7 +2195,7 @@ class AppleFooodieCard extends HTMLElement {
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "gu");   // “100g/3.5oz”: one amount, two units
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}\\.?(?:\\s*\\/\\s*${num}\\s*${unit}\\.?)?(?!\\p{L})|\\p{L}+|×)`, "giu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "iu");                       // “Tbsp”, “EL”, “Ml”
     const unitWord = new RegExp(`^${unit}$`, "iu");                   // “2 cups flour”: “cups” is no name
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
@@ -2242,7 +2243,8 @@ class AppleFooodieCard extends HTMLElement {
       // “10 g salt per litre of water”, “je Liter”, “for each serving”, “at a time” – the amount is not the recipe's
       if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|por|par|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je|à\s+la|chaque|cada|ogni|elke?)\s+[\p{L}\d]|(?:at\s+a\s+time|a\s+persona|a\s+testa)(?![\p{L}]))/iu.test(rest)) return all;
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
-      const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
+      // “d’huile”, “l’olio”: the elided article is no word of its own
+      const ahead = (rest.replace(/(\s)(?:d|l|dell|dall|all|nell|sull|qu)['’]/giu, "$1").match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des|del|dei|della|dello|delle|degli|dal|dalla)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
       // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
       const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;

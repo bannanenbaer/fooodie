@@ -1139,6 +1139,7 @@ _NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufs
 _DESCRIBES = re.compile(r"(?:fertig|selbstgemacht|hausgemacht|frisch|kalt|warm|heiß|heiss|cremig|dick|dünn)(?:e[nmrs]?)?$|"
                         r"(?:ready|homemade|fresh|cold|warm|hot|creamy|thick|thin)$")
 _COLOUR = re.compile(r"(?:weiß|weiss|braun|rot|grün|gelb|schwarz|hell|dunkel)(?:e[nmrs]?)?$|(?:white|brown|red|green|yellow|black|dark|light)$")
+_PURPOSE = re.compile(r"^\s*(?:für|for|pour|per|para|voor)\s+(?:\S+\s+)?([^\W\d_]+)\s*[,:]", re.I)
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
@@ -1186,17 +1187,20 @@ def step_components(ingredients_list, steps):
     “200 ml Soße”); headings (“## Für die Marinade”) and notes (“… für die Sauce”) of the list name no purchase.
     A plain word (“die Sauce”) points to the one component of its kind named so far – with two (“Tomatensauce”,
     “Käsesauce”), or after a bought one was named in a step (“Tomatensauce erhitzen”), it is left out."""
-    names = [re.split(r"\b(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)\b", re.sub(r"\([^)]*\)", " ", str(z)[:500]), maxsplit=1)[0]
+    names = [re.split(r"\b(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)\b",
+                      re.split(r",(?!\d)", re.sub(r"\([^)]*\)", " ", str(z)[:500]))[0], maxsplit=1)[0]
              for z in ingredients_list or [] if not is_heading(z)]
     starts = {w.lower()[:5] for z in names for w in _JOINED_WORD.findall(z)}
     bought_found = [c for z in names for c in _components_of(z, starts)]
     bought = {key for _kind, key, _name in bought_found}
     used_bought: set[str] = set()                   # kinds of which a bought one was named in a step
+    only_intro: set[str] = set()                    # first named in “For the sauce, …”: made in the next step naming it
     first: dict[str, tuple[int, str]] = {}
     kinds: dict[str, list[str]] = {}
     out: list[list[dict]] = []
     for j, text in enumerate(steps or []):
         here, seen = [], set()
+        intro = _PURPOSE.search(str(text)[:5000])            # “Für die Sauce, …”: a heading, the sauce is made later
         for kind, key, name in _components_of(text, starts):
             if key in bought:
                 used_bought.add(kind)
@@ -1211,6 +1215,12 @@ def step_components(ingredients_list, steps):
             if key not in first:
                 first[key] = (j, name)
                 kinds.setdefault(kind, []).append(key)
+                if intro and _made_in(intro.group(1).lower()) and _made_in(intro.group(1).lower())[0] == kind:
+                    only_intro.add(key)
+                continue
+            if key in only_intro:                       # named before only as a heading: this step makes it
+                only_intro.discard(key)
+                first[key] = (j, first[key][1])
                 continue
             here.append({"name": first[key][1], "step": first[key][0]})
             if kind in _MIXES:
