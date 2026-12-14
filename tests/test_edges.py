@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
 from custom_components.fooodie import views
 from custom_components.fooodie.const import DOMAIN, MAX_BODY, STEP_IMAGES_PER_ROUND
@@ -24,7 +24,7 @@ from custom_components.fooodie.runner import Fooodie
 async def test_bridge_fires_the_cooking_step_event(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     bridge = hass.data[DOMAIN].core.ha.bridge
     seen: list[dict] = []
-    hass.bus.async_listen("fooodie_cooking_step", lambda e: seen.append(dict(e.data)))
+    hass.bus.async_listen("fooodie_cooking_step", callback(lambda e: seen.append(dict(e.data))))
     r = await hass.async_add_executor_job(bridge.call, "/events/fooodie_cooking_step", {"step": 2})
     await hass.async_block_till_done()
     assert r == {"message": "Event fired"}
@@ -53,9 +53,8 @@ async def test_ai_rounds_only_do_what_was_triggered(hass: HomeAssistant, setup_f
     core = fooodie.core
     core.classify.wake.clear()
     core.filters.wake.clear()
-    with patch.object(fooodie, "job") as job, patch.object(core.classify.wake, "is_set", return_value=False), \
-            patch.object(core.filters.wake, "is_set", return_value=False):
-        fooodie._tick_ai()                       # nothing triggered: no round (fixed, a background job may trigger meanwhile)
+    with patch.object(fooodie, "job") as job:
+        fooodie._tick_ai()                       # nothing triggered: no round
     assert not job.called
     core.filters.wake.set()                      # only the filters were triggered
     with patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi:
@@ -78,16 +77,18 @@ async def test_a_picture_that_cannot_be_read_is_not_found(hass: HomeAssistant, s
     core = hass.data[DOMAIN].core
     c = await hass_client()
     with patch.object(core.api, "handle", return_value=(200, ("image", "/nowhere.jpg"))), \
-            patch.object(core.api.recipe_import, "read_regular", side_effect=OSError("gone")):
+            patch.object(core.api.recipe_import, "read_regular", side_effect=OSError("gone")) as read:
         r = await c.get("/api/fooodie/image/1.jpg")
     assert r.status == 404
+    assert await r.json() == {"error": "not found"}
+    read.assert_called_once_with("/nowhere.jpg")
 
 
 async def test_bodies_without_length_stalled_or_empty(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
     c = await hass_client()
 
     async def chunks():
-        for _n in range(MAX_BODY // (256 * 1024) + 2):
+        for _n in range(MAX_BODY // (256 * 1024) + 1):
             yield b"a" * (256 * 1024)
     # no Content-Length (chunked): the limit is checked while reading
     r = await c.post("/api/fooodie/rating", data=chunks(), headers={"Content-Type": "application/json"})
@@ -100,8 +101,11 @@ async def test_bodies_without_length_stalled_or_empty(hass: HomeAssistant, setup
         r = await c.post("/api/fooodie/rating", json={})
     assert r.status == 408
     # an empty body is an empty object, not invalid JSON
-    r = await c.post("/api/fooodie/remember")
-    assert (await r.json()).get("error") not in ("Not valid JSON.", "JSON object expected.")
+    core = hass.data[DOMAIN].core
+    with patch.object(core.api, "handle", return_value=(200, {"ok": True})) as handle:
+        r = await c.post("/api/fooodie/remember")
+    assert r.status == 200
+    assert handle.call_args.args[4] == {}            # the core gets an empty object
 
 
 async def test_a_cancelled_large_upload_frees_its_slot() -> None:
@@ -110,8 +114,11 @@ async def test_a_cancelled_large_upload_frees_its_slot() -> None:
     with contextlib.suppress(asyncio.CancelledError):
         await task
     views._LARGE.add("someone")
-    views._done(task, "someone")
-    assert "someone" not in views._LARGE
+    try:
+        views._done(task, "someone")
+        assert "someone" not in views._LARGE
+    finally:
+        views._LARGE.discard("someone")            # never left for the other tests
 
 
 async def test_step_pictures_stop_after_one_round_of_work(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
