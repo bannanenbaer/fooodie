@@ -1128,7 +1128,7 @@ _NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "di
             "einer", "einem", "in", "im", "am", "auf", "aus", "and", "or", "with", "of", "for", "the", "a", "an",
             "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
             "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
-_NOT_MADE = re.compile(r"steig(?:en|t|e|st)?$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
+_NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
