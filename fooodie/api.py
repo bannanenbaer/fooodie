@@ -1128,6 +1128,7 @@ def _recipe_shown(r):
     split = len(view) != len(r["steps"]) or bool(r["view_info"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"]), r["title"])
                              if split else r["step_ingredients"])
+    r["view_components"] = ingredients.step_components(r["ingredients"], r["view_steps"])   # “Marinade from step 2”
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     return r
 

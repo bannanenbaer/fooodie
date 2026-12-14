@@ -617,6 +617,123 @@ class IngressGateway(unittest.TestCase):
         self.assertEqual(r[4], {"answer": {"fine": True}, "seen": ["POST", "POST"], "pauses": 0, "renewals": 1})  # 401 as before
 
 
+SCALE_TEXT = r"""
+const c = card({});
+console.log(JSON.stringify(%s.map(([text, f, ing]) => c._scaleText(text, f, ing))));
+"""
+ING = ["500 g Mehl", "3 Eier", "2 EL Öl", "1,5 l Wasser", "2 Zehen Knoblauch"]
+EN = ["flour", "water", "oil", "salt", "mushrooms", "bread", "milk", "Milch", "tomatoes"]
+SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a listed ingredient change
+    ("200 g Mehl und 2 EL Öl verrühren, 20 Minuten bei 180 °C backen.", 2, ING,
+     "400 g Mehl und 4 EL Öl verrühren, 20 Minuten bei 180 °C backen."),
+    ("3 Eier, 3 cm Stücke, Stufe 2, 1,5 l Wasser, 2-3 Zehen Knoblauch", 2, ING,
+     "6 Eier, 3 cm Stücke, Stufe 2, 3 l Wasser, 4–6 Zehen Knoblauch"),
+    ("200 g Mehl", 1, ING, "200 g Mehl"),
+    ("200 g Mehl", 0.5, ING, "100 g Mehl"),
+    ("0.1 g Mehl", 0.5, ING, "0,05 g Mehl"),
+    ("0.1 g Mehl", 0.025, ING, "0,003 g Mehl"),
+    ("200 g Mehl, 2 EL Zucker", 2, [], "200 g Mehl, 2 EL Zucker"),                   # nothing listed: nothing changes
+    ("200 g Mehl", 2, None, "200 g Mehl"),
+    ("1 Ei, 3 cm Ingwer, 2 eggs", 2, ["1 Ei", "1 cm Ingwer", "2 eggs"], "2 Ei, 3 cm Ingwer, 4 eggs"),
+    ("Beat 1 egg, 1 Ei, mit 2 Eiern", 2, ["2 eggs", "3 Eier"], "Beat 2 egg, 2 Ei, mit 4 Eiern"),
+    ("20 Minuten köcheln", 2, ["200 g Reis (Kochzeit 10 Minuten)"], "20 Minuten köcheln"),
+    ("Cocer 20 minutos", 2, ["200 g arroz (cocción 10 minutos)"], "Cocer 20 minutos"),
+    ("Roer 30 seconden de melk, 2 giorni di riposo", 2, ["200 ml melk", "riposo"], "Roer 30 seconden de melk, 2 giorni di riposo"),
+    ("In 4 große Stücke, 3 Kartoffeln", 2, ["2 große Kartoffeln"], "In 4 große Stücke, 6 Kartoffeln"),
+    ("Gas mark 4 and 2 Minuten anbraten, 1 egg", 2, ["salt and pepper", "2 Minutensteaks", "1 egg"],
+     "Gas mark 4 and 2 Minuten anbraten, 2 egg"),
+    ("1 to 2 cups flour; 500 g 2:1 Gelierzucker; 1⁄2 cup flour", 2, EN + ["500 g Gelierzucker 2:1"],
+     "2–4 cups flour; 500 g 2:1 Gelierzucker; 1⁄2 cup flour"),   # a ratio between: left as is
+    ("Add 1 tablespoon oil, 2 teaspoons salt", 2, EN, "Add 2 tablespoon oil, 4 teaspoons salt"),
+    ("Add 1 cup sugar, 1 cup flour", 2, ["2 cups flour"], "Add 1 cup sugar, 2 cup flour"),
+    ("2 EL Öl " + "x" * 6000 + " 2 EL Öl", 2, ING, "4 EL Öl " + "x" * 6000 + " 2 EL Öl"),     # long: the end is kept as it is
+    ("0.125 l Milch, 1.000 g Mehl, 1.125 l Wasser", 2, ING + EN, "¼ l Milch, 1.000 g Mehl, 1.125 l Wasser"),   # 1.000: which?
+    ("Add 1,000 g flour, 1,5 l water", 2, EN, "Add 1,000 g flour, 3 l water"),           # 1,000: a thousand or one?
+    ("0,125 l Milch, beat 3 large eggs", 2, EN + ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
+    ("Add 1 onion. Ingwer in 4 große Stücke, dann 4 Stücke", 2, ["2 onions", "1 Stück Ingwer"],
+     "Add 2 onion. Ingwer in 4 große Stücke, dann 4 Stücke"),
+    ("Teig in 12 Scheiben schneiden, 2 Scheiben Brot zugeben", 2, ["4 Scheiben Brot"],
+     "Teig in 12 Scheiben schneiden, 4 Scheiben Brot zugeben"),
+    ("In 2 Formen auf 2 Blechen, zu 12 Kugeln formen, 1 Würfel Hefe", 2,
+     ["Butter für die Form", "Fett (für das Blech)", "1 Kugel Mozzarella", "1 Würfel Hefe"],
+     "In 2 Formen auf 2 Blechen, zu 12 Kugeln formen, 2 Würfel Hefe"),
+    ("Shape into 50 g balls, je 30 g flour, add 50 g flour", 2, EN, "Shape into 50 g balls, je 30 g flour, add 100 g flour"),
+    ("Add 200 g sliced mushrooms, 200 g cubes of tofu", 2, EN + ["tofu"], "Add 400 g sliced mushrooms, 400 g cubes of tofu"),
+    ("Add 100g/3.5oz flour, 1/2 cup water", 2, EN, "Add 200g/7oz flour, 1 cup water"),
+    ("Add 100 g / 3.5 oz flour", 2, EN, "Add 200 g / 7 oz flour"),
+    ("Shape 50g/2oz balls, add 1 L water", 2, ["1 L water"], "Shape 50g/2oz balls, add 2 L water"),
+    ("Heat 200 g flour in a 2 l saucepan with water, place 2 eggs in pan", 2, EN + ["2 eggs"],
+     "Heat 400 g flour in a 2 l saucepan with water, place 4 eggs in pan"),
+    ("200 g Marzipan, add 2 cans of 400 g tomatoes, 1 Dose à 400 g Tomaten", 2, EN + ["200 g Marzipan", "Tomaten"],
+     "400 g Marzipan, add 4 cans of 400 g tomatoes, 2 Dose à 400 g Tomaten"),
+    ("Balls of 50 g each flour. 40 g pro Stück Mehl. Add 2 cups each of flour", 2, EN + ING,
+     "Balls of 50 g each flour. 40 g pro Stück Mehl. Add 4 cups each of flour"),
+    ("Toast 2 slices of bread, cut into 2 slices", 2, ["2 slices of bread"], "Toast 4 slices of bread, cut into 2 slices"),
+    ("Aus Schritt 1 Hähnchen, 200 g Hähnchenbrust", 2, ["500 g Hähnchenbrust"], "Aus Schritt 1 Hähnchen, 400 g Hähnchenbrust"),
+    ("Mehl Type 405 Mehl, type 00 flour, 200 grams flour", 2, ["500 g Mehl", "500 g flour"],
+     "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),
+    ("Teig in 12 Würfel schneiden, 1 Würfel Hefe", 2, ["1 Würfel Hefe", "500 g Mehl"], "Teig in 12 Würfel schneiden, 2 Würfel Hefe"),
+]
+OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
+         "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln", "1 red onion", "200 ml cream",
+         "2 tbsp olive oil", "50 g brown sugar", "chicken breast", "500 g all-purpose flour", "2 cloves garlic", "3 Tomaten",
+         "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben",
+         "200 g Weizenmehl Type 405", "2 Hühnereier Größe M", "500 g azúcar", "200 ml Milch", "2 huevos", "2 oeufs", "2 uova",
+         "2 eieren", "4 EL Olivenöl", "100 g d’huile", "flour", "water", "harina", "aceite", "## Cake tins", "100 g Scheibenkäse",
+         "2 tbsp oil", "200 g chocolate", "chicken"]
+SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
+    ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
+    ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
+    ("1 egg per person, 1 egg at a time, top each with 1 egg", None), ("Die Pommes in 2 Portionen frittieren.", None),
+    ("Add 2 ladles to the pan, let rest 2 h at room temperature", None), ("Add the 2 remaining eggs", None),
+    ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", "4 x 400 g tomatoes"),
+    ("Add 2 cloves of garlic", "Add 4 cloves of garlic"),
+    ("Add 1 500 g pasta, 1 Tomate würfeln", "Add 1 500 g pasta, 2 Tomate würfeln"),
+    ("200 g Frischkäse, add 2 tbsp. olive oil", "400 g Frischkäse, add 4 tbsp. olive oil"),
+    ("Use 50 g butter for each serving, 1.250 kg Rindfleisch", None),         # per serving; 1.250: ambiguous in a text
+    ("Use 2 g salt per 100 g flour. Add a 400 g can of chopped tomatoes.", None),
+    ("2 g Salz pro 100 g Mehl, 1 g salt for every 100 g flour, 2 g salt for each 100 g flour", None),
+    ("Pro Person 1 Ei, per serving 2 eggs", None),
+    ("1 Ei je Person, 30 s Milch aufschäumen", None),
+    ("Use 10 g salt per litre of water, 10 g Salz je Liter", None), ("Add 10 g salt", "Add 20 g salt"),
+    ("Añadir 1 huevo por persona, 1 oeuf par personne, 1 uovo a persona, 1 ei per persoon", None), ("Añadir 1 huevo", "Añadir 2 huevo"),
+    ("Add 2 Tbsp olive oil", "Add 4 Tbsp olive oil"),
+    ("2 EL Öl erhitzen, 1 EL Olivenöl, 100 g Mehl", "4 EL Öl erhitzen, 2 EL Olivenöl, 200 g Mehl"),
+    ("Add 2 Tbsp. olive oil, 2 or 4 eggs, ajouter 100 g d’huile", "Add 4 Tbsp. olive oil, 4 or 8 eggs, ajouter 200 g d’huile"),
+    ("Aggiungere 1 uovo, voeg 1 ei toe, add 100 g or 200 g flour", "Aggiungere 2 uovo, voeg 2 ei toe, add 100 g or 200 g flour"),
+    ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
+    ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
+    ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
+    ("Add 2 cans containing 400 g tomatoes", "Add 4 cans containing 400 g tomatoes"),
+    ("Use a 2 : 1 flour to water ratio", None),
+    ("Add 1000 g / 2.205 lb flour", None),
+    ("Bring 2 pots of water to a boil", None),
+    ("Add 4 or 2 eggs", "Add 8 or 4 eggs"),
+    ("Roll into 20 g chocolate balls, melt 200 g chocolate", "Roll into 20 g chocolate balls, melt 400 g chocolate"),
+    ("Melt 200 g chocolate pieces", "Melt 400 g chocolate pieces"),
+    ("Roll the dough into 20 g chocolate balls", None),
+    ("Roll the dough and melt 200 g chocolate pieces", "Roll the dough and melt 400 g chocolate pieces"),
+    ("Add 1 lb 8 oz chicken, use 2 parts flour to 1 part water", None),
+    ("100 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan.",
+     "200 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan."),
+    ("Use 2 cake tins, beat 2‑3 eggs, 1.250 tablespoons olive oil", "Use 2 cake tins, beat 4–6 eggs, 1.250 tablespoons olive oil"),
+    ("Añadir 200 gramos de harina, 2 cucharadas de aceite", "Añadir 400 gramos de harina, 4 cucharadas de aceite"),
+    ("2 oder 3 Eier, 2 or 3 eggs", "4 oder 6 Eier, 4 or 6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
+    ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
+    ("Allow 100 g pasta per person. Warm 2 saucepans.", None),
+    ("Roast 2 red peppers.", None), ("Slice 2 red onions.", "Slice 4 red onions."),
+    ("Add ½ the butter, ½ cup butter, 200 g all-purpose flour", "Add ½ the butter, 1 cup butter, 400 g all-purpose flour"),
+    ("Add 30 percent cream, 2 tbsp olive oil, 50 g brown sugar, 200 g chicken breast",
+     "Add 30 percent cream, 4 tbsp olive oil, 100 g brown sugar, 400 g chicken breast"),
+]]
+SCALED = [(t, f, z, t if want is None else want) for t, f, z, want in SCALED]
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingText(unittest.TestCase):
+    def test_amounts_in_a_step_follow_the_servings_times_and_sizes_do_not(self):
+        got = run(SCALE_TEXT % json.dumps([[t, f, z] for t, f, z, _ in SCALED], ensure_ascii=False))
+        self.assertEqual(got, [want for *_, want in SCALED])
 NEWS = r"""
 const made = [];
 globalThis.document = { createElement: (t) => ({ tag: t, children: [], append(...x) { this.children.push(...x); }, set className(v) {} }),
@@ -632,3 +749,21 @@ console.log(JSON.stringify(made.filter((x) => x.t === "h4").map((x) => x.text)))
 class News(unittest.TestCase):
     def test_the_heading_of_the_news_starts_with_a_capital_letter(self):
         self.assertEqual(run(NEWS), ["Kleine Korrekturen"])
+
+
+
+RECIPE_STEPS = r"""
+const c = card({});
+console.log(JSON.stringify([
+  c._recipeSteps({ view_steps: ["a", "b"], view_origin: [0, 0], view_components: [[], [{ name: "Teig", step: 0 }]] }).components,
+  c._recipeSteps({ view_steps: ["a", "b"], view_origin: [0, 0], view_components: [[]] }).components,     // length differs
+  c._recipeSteps({ view_steps: ["a"], view_origin: [0] }).components,                                    // older Fooodie
+  c._recipeSteps({ steps: ["x", "y"] }).components,
+]));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class CookingComponents(unittest.TestCase):
+    def test_components_come_with_the_steps_and_never_break_them(self):
+        self.assertEqual(run(RECIPE_STEPS), [[[], [{"name": "Teig", "step": 0}]], [[], []], [[]], [[], []]])

@@ -1054,6 +1054,7 @@
 "preselected": "preseleccionado",
 "read only": "solo lectura",
 "never": "nunca",
+"from step {0}": "del paso {0}",
 "view only": "solo ver",
 "recipe": "receta",
 "run out": "se acabó",

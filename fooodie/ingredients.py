@@ -245,7 +245,7 @@ UNITS = [
 _UNIT_RE = re.compile(r"^(" + "|".join(e[0] for e in UNITS) + r")(?=\s|$|\.|,)", re.I)
 FRACTION = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125}
 _NUMBER = r"(?:\d+[.,]\d+|\d+\s*/\s*\d+|\d+\s+\d/\d|\d+\s*[½⅓⅔¼¾⅛]|\d+|[½⅓⅔¼¾⅛])"
-_AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:\s*(?:-|–|bis)\s*(" + _NUMBER + r"))?\s*")
+_AMOUNT_RE = re.compile(r"^(" + _NUMBER + r")(?:(?:\s*[-–‑‒−]\s*|\s+(?:bis|to|oder|or|ou|o)\s+)(" + _NUMBER + r"))?\s*", re.I)   # “1 to 2 kg”
 WITHOUT_AMOUNT = re.compile(r"\b(etwas|n\.\s?b\.|nach belieben|nach geschmack|zum (?:bestreuen|garnieren|braten|anbraten)|"
                         + _en.WITHOUT_AMOUNT + "|" + _world.WITHOUT_AMOUNT + r")\b", re.I)
 AWAY_EN = re.compile(r"\b(" + _en.AWAY + "|" + _world.AWAY + r")\b", re.I)
@@ -256,9 +256,17 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
                  r"festkochende?[rsn]?|mehligkochende?[rsn]?|bio)\b", re.I)
 
 
-def _number(t):
+# a large unit after a dotted amount makes the dot a decimal point: “1.250 kg”
+_LARGE_UNIT = re.compile(r"^\s*(?:kg|kilo\w*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tbsps|tbs|tsp|tsps|tablespoons?|teaspoons?|cups?|"
+                         r"lbs?|pounds?|oz|ounces?|esslöffel|teelöffel|cucharadas?|cucharaditas?|cuillères?|cucchiai|"
+                         r"cucchiai[oa]?|cucchiain[oi]|eetlepels?|theelepels?|tazas?|tasses?|tazz[ae]|kopjes?)(?![^\W\d_])", re.I)
+
+
+def _number(t, small=True):
+    """An amount as a number. A dot before three digits groups thousands (“1.000 g”, “1.000 gramos”, “1.000.000”) – with
+    one group not before a large unit (kg, l, EL, cup): “1.250 kg” is one and a quarter kilos, as the card shows it."""
     t = t.strip()
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t):       # “1.000 g” = a thousand (German thousands separator)
+    if re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3}){2,}", t) or (small and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t)):
         t = t.replace(".", "")
     t = t.replace(",", ".")
     m = re.match(r"^(\d+)\s*([½⅓⅔¼¾⅛])$", t)
@@ -532,7 +540,7 @@ def split(line):
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            amount = _number(m.group(2) or m.group(1))   # range "2-3": the upper number
+            amount = _number(m.group(2) or m.group(1), not _LARGE_UNIT.match(s[m.end():]))   # range "2-3": the upper
             if amount is not None:
                 amount *= factor_times
             if amount is not None and not 0 <= amount <= 1_000_000:
@@ -1112,3 +1120,103 @@ def step_mapping(ingredients_list, steps, title=""):
             idx |= set(holders)
         res.append(sorted(idx))
     return res
+
+
+# what a recipe makes in one step and uses in a later one (“die Marinade beiseitestellen” … “in der Marinade wenden”):
+# nouns only – “dip”, “rub”, “glaze” or “crumble” are verbs in English steps too; no “pâte” (“pâtes” are noodles)
+_MADE = ("marinade", "soße", "sosse", "sauce", "dressing", "teig", "füllung", "glasur", "creme", "mischung", "paste",
+         "streusel", "topping", "sirup", "panade", "guss", "vinaigrette", "dough", "batter", "filling", "mixture",
+         "syrup", "farce", "glaçage", "mélange", "appareil", "marinata", "salsa", "impasto", "ripieno", "glassa",
+         "composto", "pastella", "marinada", "masa", "relleno", "glaseado", "mezcla", "aliño", "saus", "deeg", "vulling",
+         "glazuur", "mengsel", "beslag")
+# a mixture is made again and again (“die Eier-Mischung”, later “die Mischung”): the last one is meant, not the first
+_MIXES = {"mischung", "mixture", "mélange", "mezcla", "mengsel", "composto"}
+# words in front that are no part of a name (“Fleisch und Marinade”, “in der Sauce”)
+_NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "den", "dem", "des", "ein", "eine",
+            "einer", "einem", "in", "im", "am", "auf", "aus", "and", "or", "with", "of", "for", "the", "a", "an",
+            "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
+            "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
+_NOT_MADE = re.compile(r"steig(?:en|t|st)$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
+# words that only describe a state, not which component it is: “fertige Sauce”, “hausgemachte Soße”, “homemade sauce” –
+# colours and tastes stay part of the name (“white sauce” and “brown sauce” are two sauces)
+_DESCRIBES = re.compile(r"(?:fertig|selbstgemacht|hausgemacht|frisch|kalt|warm|heiß|heiss|cremig|dick|dünn)(?:e[nmrs]?)?$|"
+                        r"(?:ready|homemade|fresh|cold|warm|hot|creamy|thick|thin)$")
+_COLOUR = re.compile(r"(?:weiß|weiss|braun|rot|grün|gelb|schwarz|hell|dunkel)(?:e[nmrs]?)?$|(?:white|brown|red|green|yellow|black|dark|light)$")
+_JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
+
+
+def _made_in(word):
+    """The component a word of a step names and its own key: (“marinade”, “marinade”) for “Marinade”/“Marinaden”,
+    (“marinade”, “joghurtmarinade”) for a compound – “Tomatensauce” and “Käsesauce” are two sauces. None if none."""
+    if _NOT_MADE.search(word):
+        return None
+    for m in _MADE:
+        for end in ("", "s", "n", "en"):                 # “Joghurtmarinaden” is the “Joghurtmarinade”
+            if word.endswith(m + end):
+                return m, word[:len(word) - len(end)]
+    return None
+
+
+def _components_of(text, starts):
+    """The components a text names: [(kind, key, name)]. A plain word gets the word of the list in front of it, with
+    nothing but a space between (“tomato sauce”, “cheese sauce”): two words, one name, as a compound is one word."""
+    text = str(text)[:5000]
+    found, last = [], None
+    for m in _JOINED_WORD.finditer(text):
+        w = m.group()
+        made = _made_in(w.lower())
+        if made:
+            kind, key = made
+            if (key == kind and last and last.end() < m.start() and not text[last.end():m.start()].strip()
+                    and len(last.group()) > 2 and last.group().lower() not in _NO_NAME
+                    and (last.group().lower()[:5] in starts or _COLOUR.match(last.group().lower()))   # “brown sauce”
+                    and not _UNIT_RE.fullmatch(last.group())                  # “1 Dose Sauce”: a can, no “can sauce”
+                    and not _DESCRIBES.match(last.group().lower())           # “fertige Sauce” is still a sauce
+                    and not _made_in(last.group().lower())):
+                front = last.group().lower()
+                front = re.sub(r"^((?:weiß|weiss|braun|rot|grün|gelb|schwarz|hell|dunkel))e[nmrs]?$", r"\1", front)   # “weißen” = “weiße”
+                key, w = f"{front} {kind}", f"{last.group()} {w}"
+            found.append((kind, re.sub(r"[-\s]", "", key), w[:1].upper() + w[1:]))   # “Soja-Sauce” is the “Sojasauce”
+        last = m
+    return found
+
+
+def step_components(ingredients_list, steps):
+    """For every shown step the components made in an earlier step that it uses again: [[{"name", "step"}]], step =
+    index of the step naming it before (where it is made; for a mixture the last such step), name = the word as written
+    there (“Joghurtmarinade”). A component of the ingredient list is bought, not made (“Sojasauce”, “soy sauce”,
+    “200 ml Soße”); headings (“## Für die Marinade”) and notes (“… für die Sauce”) of the list name no purchase.
+    A plain word (“die Sauce”) points to the one component of its kind named so far – with two (“Tomatensauce”,
+    “Käsesauce”), or after a bought one was named in a step (“Tomatensauce erhitzen”), it is left out."""
+    names = [re.split(r"\b(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)\b",
+                      re.split(r",(?!\d)", re.sub(r"\([^)]*\)", " ", str(z)[:500]))[0], maxsplit=1)[0]
+             for z in ingredients_list or [] if not is_heading(z)]
+    starts = {w.lower()[:5] for z in names for w in _JOINED_WORD.findall(z)}
+    bought_found = [c for z in names for c in _components_of(z, starts)]
+    bought = {key for _kind, key, _name in bought_found}
+    used_bought: set[str] = set()                   # kinds of which a bought one was named in a step
+    first: dict[str, tuple[int, str]] = {}
+    kinds: dict[str, list[str]] = {}
+    out: list[list[dict]] = []
+    for j, text in enumerate(steps or []):
+        here, seen = [], set()
+        for kind, key, name in _components_of(text, starts):
+            if key in bought:
+                used_bought.add(kind)
+                continue
+            if key == kind and (kind in used_bought or len(kinds.get(kind, ())) > 1):   # “die Sauce”: which one?
+                continue
+            if key == kind and kind in kinds:            # “die Sauce”: the one sauce so far
+                key = kinds[kind][0]
+            if key in seen:
+                continue
+            seen.add(key)
+            if key not in first:
+                first[key] = (j, name)
+                kinds.setdefault(kind, []).append(key)
+                continue
+            here.append({"name": first[key][1], "step": first[key][0]})
+            if kind in _MIXES:
+                first[key] = (j, first[key][1])           # the next “Mischung” is this one
+        out.append(here)
+    return out
