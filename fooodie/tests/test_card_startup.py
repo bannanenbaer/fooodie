@@ -844,12 +844,12 @@ for (const answer of [async () => ({ ok: true }), async () => { throw new Error(
   const p = card({ _api: answer, _message: toast });
   p._run = Card.prototype._run; await p._serverPrint("print", {});
 }
-let again = 0;
-const off = card({ _h: {}, _api: async () => { throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
+let again = 0, asked = 0;
+const off = card({ _h: {}, _c: {}, _api: async () => { asked++; throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
   _searchSoon() { again++; } });
 await off._load();
 console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent,
-  printing: printing.map((t) => [t.m, t.stays, t.gone]), again }));
+  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error }));
 """
 
 
@@ -864,4 +864,5 @@ class Feedback(unittest.TestCase):
         # “Printing …” has no clock of its own: it stays until the answer, then goes – printed or failed
         self.assertEqual(r["printing"], [["Printing …", True, True], ["✓ Printed", False, False],
                                          ["Printing …", True, True], ["printer gone", False, False]])
-        self.assertEqual(r["again"], 1)                                        # a failed look: the AI search is asked again soon
+        self.assertEqual((r["again"], r["error"]), (1, "offline"))             # the server did not answer: the AI search is asked again soon
+        self.assertGreater(r["asked"], 0)
