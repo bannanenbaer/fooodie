@@ -767,3 +767,55 @@ console.log(JSON.stringify([
 class CookingComponents(unittest.TestCase):
     def test_components_come_with_the_steps_and_never_break_them(self):
         self.assertEqual(run(RECIPE_STEPS), [[[], [{"name": "Teig", "step": 0}]], [[], []], [[]], [[], []]])
+
+
+RETAILER_UI = r"""
+globalThis.confirm = () => true;
+const made = [];
+const el = (t, k, text) => ({ t, k, text, kids: [], append(...x) { this.kids.push(...x); made.push(...x); }, replaceChildren() { this.kids = []; } });
+const calls = [];
+const result = { retailer: "Picnic", left_out: 1, more: 2, items: [
+  { text: "3 Eier", what: "Eier", amount: 3, check: false, state: "found" }, { text: "500 g Mehl", what: "Mehl", amount: 1, check: true, state: "found" },
+  { text: "Zeug", what: "Zeug", amount: 1, check: true, state: "not_found" }, { text: "Salz", what: "Salz", amount: 1, check: false, state: "unclear" },
+  { text: "1 l Milch", what: "Milch", amount: 1, check: true, state: "not_sent" }] };
+const answers = { retailers: { offered: true, retailers: [{ id: "picnic", name: "Picnic", state: "ok", sent: ["Butter", "Butter"] },
+  { id: "todo", name: "List", state: "not_set", sent: [] }] }, "retailers/send": result };
+const c = card({ _api: async (p, d) => { calls.push([p, d]); return answers[p]; }, _el: el, _run: async (fn) => fn(),
+  _button: (text, fn, k) => ({ t: "button", text, fn, k }), _window: (title) => { const w = el("window", null, title); made.push(w); return w; }, _to() {} });
+Object.defineProperty(c, "_may", { value: true });
+const box = el("div");
+await c._retailerBar(box);
+const bar = box.kids.map((x) => x.text);
+await box.kids[0].fn();
+const texts = made.filter((x) => x.t !== "button").map((x) => x.text).filter(Boolean);
+const buttons = made.filter((x) => x.t === "button").map((x) => x.text);
+const chips = made.filter((x) => x.k === "chip warn").length;
+await made.filter((x) => x.t === "button").find((x) => x.text === "Send all again").fn();
+const again = calls.filter((x) => x[0] === "retailers/send").map((x) => x[1].again);
+const level = { firstChild: "shopping" };
+const msgs = [];
+const moved = card({ _api: async (p) => { level.firstChild = "recipe editor"; return answers[p]; }, _run: async (fn) => fn(), _message: (m) => msgs.push(m),
+  _window: () => { throw new Error("must not replace the newer dialog"); } });
+Object.defineProperty(moved, "shadowRoot", { value: { querySelector: () => level } });
+await moved._retailerSend({ id: "picnic" }, false);
+const viewer = card({ _api: async () => { throw new Error("no"); } });
+Object.defineProperty(viewer, "_may", { value: false });
+const none = el("div"); await viewer._retailerBar(none);
+console.log(JSON.stringify({ bar, sent: calls.find((x) => x[0] === "retailers/send")[1], texts, buttons, chips, again, msgs, none: none.kids.length }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class RetailerCard(unittest.TestCase):
+    def test_only_ready_retailers_get_a_button_and_the_result_says_what_to_check(self):
+        r = run(RETAILER_UI)
+        self.assertEqual(r["bar"], ["🛒 Into the cart at: Picnic", "2 of the list already sent to Picnic"])   # a list not set: no button
+        self.assertEqual(r["sent"], {"retailer": "picnic", "again": False})      # the card names the retailer only
+        self.assertIn("2 put into the cart · 1 not found · 1 unclear – please check · 1 not sent this time", r["texts"])
+        self.assertIn("3 more items – press again to send them.", r["texts"])   # 2 past the 100 + 1 past the time
+        self.assertEqual(r["buttons"][-3:], ["Send the rest", "Send all again", "Got it"])
+        self.assertEqual(r["chips"], 1)                       # only “500 g Mehl”: not for what was not found or not sent
+        self.assertEqual(r["again"], [False, True])           # “send all again” asks first, then starts over
+        self.assertEqual(r["msgs"], ["2 items sent to Picnic – please check before ordering. "
+                                     "1 unclear – please check. 3 more items – press again to send them."])
+        self.assertEqual(r["none"], 0)                                           # only people who may plan
