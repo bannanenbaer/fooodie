@@ -349,10 +349,12 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"{0} of the list already sent to {1}": "{0} von der Liste schon an {1} gesendet",
+"{0} unclear – please check.": "{0} unklar – bitte prüfen.",
+"Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "Die ganze Liste noch einmal an {0} senden? Alles kommt erneut in den Warenkorb – auch das gerade Hinzugefügte.",
 "{0} items in the cart at {1} – please check the cart before ordering.": "{0} Artikel im Warenkorb bei {1} – bitte den Warenkorb vor dem Bestellen prüfen.",
 "Send the rest": "Rest senden",
 "🛒 Into the cart at: {0}": "🛒 In den Warenkorb bei: {0}",
-"{0} of the list already in the cart at {1}": "{0} von der Liste schon im Warenkorb bei {1}",
 "In the cart at {0}": "Im Warenkorb bei {0}",
 "The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.": "Der Händler wählt die Produkte selbst aus – bitte prüfe den Warenkorb in seiner App, bevor du bestellst. Fooodie füllt nur den Warenkorb, es bestellt und bezahlt nie.",
 "put into the cart": "in den Warenkorb gelegt",
@@ -3894,7 +3896,7 @@ AppleFooodieCard.prototype._retailerBar = async function (box) {
   for (const x of ready) {
     const b = this._button(T`🛒 Into the cart at: ${x.name}`, () => this._retailerSend(x, false), "button blue");
     box.append(b);
-    if ((x.sent || []).length) box.append(this._el("div", "small", T`${x.sent.length} of the list already in the cart at ${x.name}`));
+    if ((x.sent || []).length) box.append(this._el("div", "small", T`${x.sent.length} of the list already sent to ${x.name}`));
   }
 };
 
@@ -3903,15 +3905,16 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const owner = level && level.firstChild;           // the dialog the press came from
   const r = await this._run(() => this._api("retailers/send", { retailer: x.id, again }), false);
   if (!r) return;
+  const count = (s) => r.items.filter((i) => i.state === s).length;
+  const rest = r.more + count("not_sent");            // past the 100 or past the time: a normal press sends them
   if (level && level.firstChild !== owner) {          // another dialog opened meanwhile: keep it, say it briefly
-    const done = r.items.filter((i) => i.state !== "not_found" && i.state !== "not_sent").length;
-    this._message(T`${done} items in the cart at ${r.retailer} – please check the cart before ordering.`);
+    this._message(T`${count("found") + count("sent")} items in the cart at ${r.retailer} – please check the cart before ordering.`
+      + (count("unclear") ? " " + T`${count("unclear")} unclear – please check.` : "") + (rest ? " " + T`${rest} more items – press again to send them.` : ""));
     return;
   }
   const f = this._window(T`In the cart at ${r.retailer}`);
   // the retailer picks the product: the cart needs a look before ordering – Fooodie never orders
   f.append(this._el("div", "retailer-note", T("The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.")));
-  const count = (s) => r.items.filter((i) => i.state === s).length;
   const sum = [[count("found") + count("sent"), T("put into the cart")], [count("not_found"), T("not found")], [count("unclear"), T("unclear – please check")],
     [count("not_sent"), T("not sent this time")]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(" · ");
   if (sum) f.append(this._el("div", "small", sum));
@@ -3921,17 +3924,21 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
     const li = this._el("li", "r-" + i.state);
     li.append(this._el("span", "r-mark", SHOWN[i.state] || ""), this._el("span", null, i.text));
     if (i.state === "found" || i.state === "unclear") li.append(this._el("span", "small", ` → ${i.what} × ${i.amount}`));
-    if (i.check && i.state !== "not_found") li.append(this._el("span", "chip warn", T("check the amount")));
+    // only where a count went into a cart: not for what was not sent, nor for a line copied to a to-do list
+    if (i.check && (i.state === "found" || i.state === "unclear" || (i.state === "sent" && x.id === "script"))) li.append(this._el("span", "chip warn", T("check the amount")));
     ul.append(li);
   }
   if (r.items.length) f.append(ul);
   else f.append(this._el("div", "small", T("Nothing new on the shopping list for this cart.")));
-  if (r.more) f.append(this._el("div", "small", T`${r.more} more items – press again to send them.`));
+  if (rest) f.append(this._el("div", "small", T`${rest} more items – press again to send them.`));
   const end = this._el("div", "row bottom");
-  if (r.more) end.append(this._button(T("Send the rest"), () => this._retailerSend(x, false), "button blue"));
+  if (rest) end.append(this._button(T("Send the rest"), () => this._retailerSend(x, false), "button blue"));
   if (r.left_out) {
     f.append(this._el("div", "small", T`${r.left_out} already in the cart at ${r.retailer} – not sent again.`));
-    end.append(this._button(T("Send all again"), () => this._retailerSend(x, true), "button"));
+    // starts over: everything on the list goes once more, also what this press just added
+    end.append(this._button(T("Send all again"), () => {
+      if (confirm(T`Send the whole list to ${r.retailer} once more? Everything goes into the cart again – also what was just added.`)) return this._retailerSend(x, true);
+    }, "button"));
   }
   end.append(this._button(T("Got it"), () => this._to(), "button blue"));
   f.append(end);

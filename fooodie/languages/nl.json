@@ -1,8 +1,10 @@
 {
+"{0} of the list already sent to {1}": "{0} van de lijst al verstuurd naar {1}",
+"{0} unclear – please check.": "{0} onduidelijk – controleer.",
+"Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "De hele lijst nog een keer naar {0} versturen? Alles gaat opnieuw in het winkelmandje – ook wat net is toegevoegd.",
 "{0} items in the cart at {1} – please check the cart before ordering.": "{0} artikelen in het winkelmandje bij {1} – controleer het winkelmandje voor je bestelt.",
 "Send the rest": "Rest versturen",
 "🛒 Into the cart at: {0}": "🛒 In het winkelmandje bij: {0}",
-"{0} of the list already in the cart at {1}": "{0} van de lijst al in het winkelmandje bij {1}",
 "In the cart at {0}": "In het winkelmandje bij {0}",
 "The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.": "De winkel kiest de producten zelf – controleer het winkelmandje in de app voordat je bestelt. Fooodie vult alleen het winkelmandje, het bestelt en betaalt nooit.",
 "put into the cart": "in het winkelmandje gezet",

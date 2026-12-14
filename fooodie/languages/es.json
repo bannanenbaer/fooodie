@@ -1,8 +1,10 @@
 {
+"{0} of the list already sent to {1}": "{0} de la lista ya enviados a {1}",
+"{0} unclear – please check.": "{0} dudosos – revísalos.",
+"Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "¿Enviar toda la lista otra vez a {0}? Todo vuelve a la cesta – también lo que se acaba de añadir.",
 "{0} items in the cart at {1} – please check the cart before ordering.": "{0} artículos en la cesta de {1} – revisa la cesta antes de pedir.",
 "Send the rest": "Enviar el resto",
 "🛒 Into the cart at: {0}": "🛒 A la cesta de: {0}",
-"{0} of the list already in the cart at {1}": "{0} de la lista ya en la cesta de {1}",
 "In the cart at {0}": "En la cesta de {0}",
 "The retailer picks the products itself – please check the cart in its app before you order. Fooodie only fills the cart, it never orders or pays.": "El comercio elige los productos – revisa la cesta en su app antes de pedir. Fooodie solo llena la cesta, nunca pide ni paga.",
 "put into the cart": "puesto en la cesta",
