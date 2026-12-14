@@ -3928,9 +3928,10 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   for (const i of r.items) {
     const li = this._el("li", "r-" + i.state);
     li.append(this._el("span", "r-mark", SHOWN[i.state] || ""), this._el("span", null, i.text));
-    if (i.state === "found" || i.state === "unclear") li.append(this._el("span", "small", ` → ${i.what} × ${i.amount}`));
-    // only where a count went into a cart: not for what was not sent, nor for a line copied to a to-do list
-    if (i.check && (i.state === "found" || i.state === "unclear" || (i.state === "sent" && x.id === "script"))) li.append(this._el("span", "chip warn", T("check the amount")));
+    // only where a count went into a cart: not for what was not sent, nor for a line copied to a to-do list as it is
+    const counted = !list && (i.state === "found" || i.state === "unclear");
+    if (counted) li.append(this._el("span", "small", ` → ${i.what} × ${i.amount}`));
+    if (i.check && (counted || (i.state === "sent" && x.id === "script"))) li.append(this._el("span", "chip warn", T("check the amount")));
     ul.append(li);
   }
   if (r.items.length) f.append(ul);
