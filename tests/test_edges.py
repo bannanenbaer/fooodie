@@ -126,3 +126,11 @@ async def test_step_pictures_stop_after_one_round_of_work(hass: HomeAssistant, s
     with patch.object(fooodie.core.api, "step_images_once", return_value=5) as step:     # always more to do
         await hass.async_add_executor_job(fooodie._step_images_round)
     assert step.call_count == STEP_IMAGES_PER_ROUND             # one round at most, the rest on the next timer
+
+
+async def test_bridge_lists_an_integrations_entries(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """Shopping at retailers asks whether an integration is set up and signed in (its entries and their state)."""
+    bridge = hass.data[DOMAIN].core.ha.bridge
+    found = await hass.async_add_executor_job(bridge.call, "/config/config_entries/entry?domain=%s" % DOMAIN)
+    assert found == [{"entry_id": setup_fooodie.entry_id, "domain": DOMAIN, "state": "loaded"}]
+    assert await hass.async_add_executor_job(bridge.call, "/config/config_entries/entry?domain=picnic") == []

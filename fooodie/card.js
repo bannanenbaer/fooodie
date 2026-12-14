@@ -349,6 +349,14 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"not running right now – Home Assistant tries again": "läuft gerade nicht – Home Assistant versucht es erneut",
+"switched off in Home Assistant": "in Home Assistant ausgeschaltet",
+"integration not installed": "Integration nicht installiert",
+"installed, but not signed in": "installiert, aber nicht angemeldet",
+"choose the list or script below": "Liste oder Skript unten auswählen",
+"Home Assistant not reachable": "Home Assistant nicht erreichbar",
+"install ↗": "installieren ↗",
+"Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.": "Fooodie legt nur in den Warenkorb – bestellen und bezahlen bleibt bei dir, in der App des Händlers.",
 "from step {0}": "aus Schritt {0}",
 "view only": "nur ansehen",
 "set by hand": "von Hand gesetzt",
@@ -4209,6 +4217,46 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       b.type = "button"; el.append(b);
     }
     if (!names.length) el.append(this._el("span", "small", T("No people found in Home Assistant.")));
+  } else if (fd.field_type === "retailers") {
+    // shopping at retailers: on/off per retailer that is ready; one that is missing shows why (Picnic: a link to
+    // Home Assistant's own “add integration”), the others are greyed out
+    const on = new Set(w || []);
+    // the state changes once a list or script is chosen below: _settSaver asks this field to redraw from the server
+    const draw = (retailers) => {
+      el.replaceChildren();
+      const WHY = { missing: T("integration not installed"), signed_out: T("installed, but not signed in"),
+        not_set: T("choose the list or script below"), unreachable: T("Home Assistant not reachable"),
+        starting: T("not running right now – Home Assistant tries again"), disabled: T("switched off in Home Assistant") };
+      for (const r of retailers || []) {
+        if (r.state === "region") continue;
+        if (r.state !== "ok" && r.install && !on.has(r.id)) {
+          const a = this._el("a", "seg install", `${r.name} – ${T("install ↗")}`);
+          a.href = r.install; a.target = "_top"; a.title = WHY.missing;
+          el.append(a); continue;
+        }
+        const b = this._button((on.has(r.id) ? "✓ " : "") + r.name, () => {
+          on.has(r.id) ? on.delete(r.id) : on.add(r.id);
+          b.classList.toggle("on", on.has(r.id)); b.textContent = (on.has(r.id) ? "✓ " : "") + r.name;
+          mem(fd.key, (fd.retailers || []).map((x) => x.id).filter((x) => on.has(x)), true);
+        }, "seg" + (on.has(r.id) ? " on" : ""));
+        b.type = "button";
+        if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
+        el.append(b);
+      }
+      const note = this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app."));
+      note.addEventListener("click", (e) => e.preventDefault());       // the row is a label: a click here must not toggle a retailer
+      el.append(note);
+    };
+    el = this._el("div", "person-choice retailer-choice");
+    let asked = 0;
+    el._refresh = async () => {
+      const mine = ++asked;                      // two saves in a row: only the answer to the last one counts
+      const f = await this._api("settings").catch(() => null);
+      const fresh = f && (f.fields || []).find((x) => x.key === "retailers");
+      if (fresh && mine === asked) { fd.retailers = fresh.retailers; draw(fresh.retailers); }
+    };
+    draw(fd.retailers);
+    z.classList.add("wide");
   } else if (fd.field_type === "list") {
     el = this._el("textarea", "input sett-list"); el.value = (w || []).join("\n"); el.rows = Math.max(2, (w || []).length + 1);
     el.placeholder = T("one line per entry");
@@ -4232,6 +4280,9 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (r) { Object.assign(values, r.values || {}); if (status) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
+    if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
+      this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
+    }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (status) status.textContent = "";
   };
@@ -5080,6 +5131,8 @@ li.i-group { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:
 li.i-group:first-child { margin-top:0; }
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
 .c-made-list { margin-top:8px; }
+.person-choice .seg.install { color: var(--ef-accent); text-decoration:none; border:.5px solid var(--ef-accent); }
+.person-choice .seg.off { opacity:.45; }
 .c-made { all:unset; cursor:pointer; color: var(--ef-accent); text-decoration: underline dotted; text-underline-offset:3px; }
 .c-made:focus-visible { outline:2px solid var(--ef-accent); outline-offset:2px; border-radius:4px; }
 .c-sheet .notes { margin-top:6px; }
