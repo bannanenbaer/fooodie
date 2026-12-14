@@ -2967,10 +2967,11 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- levels (dialogs above the card)
   async _recipes(all) {
     if (!this._rz || all || Date.now() - this._rzTs > 60e3) {
-      const round = this._rzRound;             // a list read before a recipe was accepted is not kept (see “Accept”)
-      const list = (await this._api("recipes")).recipes;
-      if (round !== this._rzRound) return list;
-      this._rz = list; this._rzTs = Date.now();
+      for (;;) {                               // a list read while a recipe was accepted lacks it: read it again
+        const round = this._rzRound;
+        const list = (await this._api("recipes")).recipes;
+        if (round === this._rzRound) { this._rz = list; this._rzTs = Date.now(); break; }
+      }
     }
     return this._rz;
   }
