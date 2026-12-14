@@ -3215,7 +3215,7 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [], reading = false, previewed = null, previewedFrom = "";
+    let files = [], reading = false, previewedFrom = "";
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
@@ -3241,7 +3241,7 @@ class AppleFooodieCard extends HTMLElement {
       if (go.disabled) return;                                             // running or under review: Enter/Ctrl+Enter wait too
       if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
-      const shownNow = off.querySelector(".row.bottom") ? previewed : null;
+      const shownNow = off.querySelector(".row.bottom") ? off.fooodieRecipe : null;
       if (shownNow && left.length === 1 && [shownNow.source, previewedFrom].includes(left[0]) && !text.value.trim() && !files.length) {
         this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
       }
@@ -3286,7 +3286,7 @@ class AppleFooodieCard extends HTMLElement {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
           go.disabled = false;                   // ready for review: more links may follow (this one is reviewed first)
-          previewed = j.recipe; previewedFrom = from; this._preview(off, j.recipe);
+          previewedFrom = from; this._preview(off, j.recipe);
         } else this._state(j.progress || 0, j.step || T("Waiting …"));
       }, 2500);
     };
@@ -3614,6 +3614,7 @@ class AppleFooodieCard extends HTMLElement {
   // count: “Recipe 2 of 3” above the title
   _preview(target, r, then = null, count = "") {
     target.replaceChildren(this._el("h3", null, r.title));
+    target.fooodieRecipe = r;                  // the recipe as shown now (after an edit: the saved one)
     if (count) target.prepend(this._el("div", "small", count));
     const again = (fresh) => this._preview(target, fresh, then, count);
     this._recipeView(target, r, again);
