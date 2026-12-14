@@ -2184,7 +2184,7 @@ class AppleFooodieCard extends HTMLElement {
       "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "percent", "prozent", "pourcent", "per", "cento", "procent",
       // every time word of the six languages: “30 seconden de melk” is no milk
       "seconde", "seconden", "minuten", "uur", "uren", "dag", "dagen", "segundo", "segundos", "minuto", "secondo", "giorno", "giorni",
-      "día", "días", "jour", "jours", "minute", "seconde", "semaine", "semaines", "woche", "wochen", "week", "weeks", "weken", "settimana", "semana"]);
+      "día", "días", "jour", "jours", "minute", "seconde", "semaine", "semaines", "woche", "wochen", "week", "weeks", "weken", "settimana", "semana", "s"]);
     const SIZE = /^(?:groß|gross|klein|mittel|mittelgroß|frisch)(?:e[nmrs]?)?$|^(?:large|small|medium|big|fresh)$/;   // “4 große Stücke”, not “Frischkäse”
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
@@ -2233,7 +2233,7 @@ class AppleFooodieCard extends HTMLElement {
       // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
-      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)
         || /^(?:\s+\p{L}+){0,3}\s+(?:per|pro|je|for\s+every)\s+\d/iu.test(rest)) return all;   // “2 g salt per 100 g flour”   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
@@ -2253,7 +2253,7 @@ class AppleFooodieCard extends HTMLElement {
       const counted = isUnit.test(word.replace(/\.$/, "")) || PACK.test(low);
       if (counted && !PACK.test(low) && PACK.test(ahead[0] || "")) return all;          // “a 400 g can of tomatoes”: the size of the can
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
-      const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low)
+      const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && low.length > 2
         && (isName(ahead[0]) || (OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
