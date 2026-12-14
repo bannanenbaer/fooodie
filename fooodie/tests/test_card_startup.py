@@ -668,6 +668,17 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
      "Mehl Type 405 Mehl, type 00 flour, 400 grams flour"),
     ("Teig in 12 Würfel schneiden, 1 Würfel Hefe", 2, ["1 Würfel Hefe", "500 g Mehl"], "Teig in 12 Würfel schneiden, 2 Würfel Hefe"),
 ]
+OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs", "3 Eier", "Öl zum Frittieren",
+         "butter, at room temperature", "2 x 400 g tomatoes", "Hackfleisch", "100 g Mandeln"]
+SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
+    ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
+    ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
+    ("1 egg per person, 1 egg at a time, top each with 1 egg", None), ("Die Pommes in 2 Portionen frittieren.", None),
+    ("Add 2 ladles to the pan, let rest 2 h at room temperature", None), ("Add the 2 remaining eggs", None),
+    ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", None),
+    ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
+]]
+SCALED = [(t, f, z, t if want is None else want) for t, f, z, want in SCALED]
 
 
 @unittest.skipUnless(NODE, "node not installed")

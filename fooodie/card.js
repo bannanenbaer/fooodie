@@ -2136,7 +2136,7 @@ class AppleFooodieCard extends HTMLElement {
     const BR = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅛": 0.125 };
     // mixed fractions (“1 1/2”) before simple numbers; “ca.”/“etwa” in front stays
     const number = "(\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
-    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis|to)\\s*" + number + ")?", "i"));
+    const m = line.match(new RegExp("^(\\s*(?:ca\\.|circa|etwa|ungefähr|ggf\\.)?\\s*)" + number + "(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*" + number + ")?", "i"));
     if (!m) return line;
     const value = (t) => {
       t = t.trim();
@@ -2160,18 +2160,20 @@ class AppleFooodieCard extends HTMLElement {
     if (m[3]) fresh += "–" + fmt(value(m[3]) * f);
     return fresh + line.slice(m[0].length);
   }
-  // amounts inside a step text follow the servings – only where an ingredient of the list follows the amount within a
-  // few words of the same clause (“200 g Mehl”, “2 EL Öl”, “3 large eggs”, “2 eggs in pan”). Everything else stays as
-  // written (“20 Minuten”, “180 °C”, “a 2 l saucepan”, “50 g balls”, “gas mark 4”): the list beside it has the amounts
+  // amounts inside a step text follow the servings – only where an ingredient of the list follows the amount directly
+  // (“200 g Mehl”, “2 EL Öl”, “3 Eier”, “3 large eggs”, “2 slices of bread”). Everything else stays as written
+  // (“20 Minuten”, “180 degrees”, “a 2 l saucepan”, “mit 2 Gabeln”, “gas mark 4”): the list beside it has the amounts
   _scaleText(text, f, ingredients = []) {
     if (!f || Math.abs(f - 1) < 1e-9) return text;
+    text = String(text).slice(0, 5000);                        // a step, not a book: every amount looks around it
     const names = new Set();
     // words of the list, each as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion); a size
     // or time in the list (“1 cm Ingwer”) is no name
     const keys = (w) => [w.slice(0, 5), (w.length > 3 ? w.replace(/(?:ern|er|en|s|n)$/, "") : w).slice(0, 5)];
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
-      "inch", "inches", "minutes", "hour", "hours", "seconds", "days"]);
+      "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
+      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "x"]);
     const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
@@ -2179,12 +2181,15 @@ class AppleFooodieCard extends HTMLElement {
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
     for (const z of ingredients || []) {
-      const name = String(z).toLowerCase().replace(/\([^)]*\)/g, " ").split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor)(?![\p{L}])/u)[0];
+      // only the name: no note in brackets, nothing after a comma (“butter, at room temperature”) or a purpose
+      // (“Öl zum Frittieren”, “salt to taste”, “Fett für das Blech”)
+      const name = String(z).slice(0, 500).toLowerCase().replace(/\([^)]*\)/g, " ").split(/,(?!\d)/)[0]
+        .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
       for (const w of name.match(/\p{L}{2,}/gu) || []) if (!skip(w)) keys(w).forEach((k) => names.add(k));
     }
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to)\\s*${num})?)(\\s*)(${unit}(?:\\/${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\/${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "u");
     const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)$/i;   // a package
     const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|\\()?\\s*$`, "iu");   // “2 Dosen à …”
@@ -2197,25 +2202,24 @@ class AppleFooodieCard extends HTMLElement {
       const lead = whole.slice(0, at + before.length);
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
-      if (/(?:^|[^\p{L}])(?:je|à|each|per)\s*$/iu.test(lead)) return all;
+      if (/(?:^|[^\p{L}])(?:je|à|each|per|each\s+with|pro\s+person|per\s+person)\s*$/iu.test(lead)) return all;
       if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;
       // a number that names something: “aus Schritt 1”, “Stufe 2”, “gas mark 4”, “Nr. 3”
       if (/(?:^|[^\p{L}])(?:schritt|step|étape|paso|passo|stap|stufe|mark|level|nr\.?|no\.?|nummer|number|punkt|seite|page)\s*$/iu.test(lead)) return all;
       // what one package holds: “2 cans of 400 g”, “2 Dosen à 400 g”, “1 Packung (500 g)” – the count already changes
-      if (PACK_LEAD.test(lead)) return all;
-      // an ingredient of the list right after the amount: the word itself, or one of the next four words of the clause
-      // (no number, punctuation, “und”/“with” or time word between: “a 2 l saucepan with water” is no water)
+      if (PACK_LEAD.test(lead) || /\d\s*[x×]\s*$/i.test(lead)) return all;                  // also “2 x 400 g”
+      // an ingredient of the list right after the amount: the word itself (“3 Eier”), or the word after the unit,
+      // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
-      const clause = rest.split(/[.,;:!?()\d]/)[0];
+      if (/^\s*(?:(?:per|pro)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
-      const BREAK = new Set(["und", "oder", "mit", "and", "or", "with", "et", "ou", "avec", "y", "o", "con", "e", "met"]);
-      let named = isName(low);
-      for (const w of (clause.match(/\p{L}+/gu) || []).slice(0, 4)) {
-        const l = w.toLowerCase();
-        if (named || BREAK.has(l) || NOT.has(l)) break;
-        named = isName(l);
-      }
+      const [, w1 = "", w2 = "", w3 = ""] = (rest.match(/^\s+(\p{L}+)(?:\s+(\p{L}+))?(?:\s+(\p{L}+))?/u) || []).map((x) => (x || "").toLowerCase());
+      const OF = /^(?:of|de|di|d|van|du|des)$/;
+      // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
+      const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;
+      const after = (x, y) => isName(x) || ((SIZE.test(x) || OF.test(x) || PREP.test(x)) && (isName(y) || (OF.test(y) && isName(w3))));
+      const named = isName(low) || (SIZE.test(low) && isName(w1)) || ((isUnit.test(word) || PACK.test(low)) && after(w1, w2));
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? "/" + this._scale(dual.slice(cut + 1), f) : "");
     });

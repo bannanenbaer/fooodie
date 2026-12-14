@@ -1128,12 +1128,15 @@ _NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "di
             "einer", "einem", "in", "im", "am", "auf", "aus", "and", "or", "with", "of", "for", "the", "a", "an",
             "into", "to", "on", "de", "du", "la", "le", "les", "et", "ou", "avec", "dans", "con", "en", "el", "los",
             "las", "y", "il", "lo", "e", "nella", "van", "met", "het", "een", "op"}
+_NOT_MADE = re.compile(r"steig(?:en|t|e|st)?$|^(?:aus|ab|auf|zu)guss$")   # “aufsteigen” is no Teig, the “Ausguss” is the sink
 _JOINED_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")    # “Käse-Sauce” stays one word: another sauce than “Tomaten-Sauce”
 
 
 def _made_in(word):
     """The component a word of a step names and its own key: (“marinade”, “marinade”) for “Marinade”/“Marinaden”,
     (“marinade”, “joghurtmarinade”) for a compound – “Tomatensauce” and “Käsesauce” are two sauces. None if none."""
+    if _NOT_MADE.search(word):
+        return None
     for m in _MADE:
         for end in ("", "s", "n", "en"):                 # “Joghurtmarinaden” is the “Joghurtmarinade”
             if word.endswith(m + end):
