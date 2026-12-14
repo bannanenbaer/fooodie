@@ -2167,14 +2167,14 @@ class AppleFooodieCard extends HTMLElement {
     if (!f || Math.abs(f - 1) < 1e-9) return text;
     const tail = String(text).slice(5000);                    // a step, not a book: only the first 5000 characters are read
     text = String(text).slice(0, 5000);
-    const names = new Set();
+    const names = new Set(), mods = new Set();
     // words of the list, each as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion); a size
     // or time in the list (“1 cm Ingwer”) is no name
     const keys = (w) => [w, w.length > 3 ? w.replace(/(?:ern|er|en|es|s|n)$/, "") : w];        // whole words: “saucepans” is no “sauce”
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
-      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "x"]);
+      "mn", "degrees", "degree", "f", "c", "watt", "w", "mal", "times", "x", "percent", "prozent", "pourcent", "per", "cento", "procent"]);
     const SIZE = /^(?:groß|gross|klein|mittel|frisch|large|small|medium|big|fresh)/;     // “4 große Stücke” is no amount
     const LINK = new Set(["und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "ein", "eine", "and", "or", "with",
       "of", "for", "the", "an", "de", "du", "la", "le", "et", "ou", "avec", "con", "en", "van", "met", "het", "een"]);
@@ -2195,6 +2195,7 @@ class AppleFooodieCard extends HTMLElement {
       for (const part of name.split(/(?:^|[^\p{L}])(?:und|and|oder|or|&)(?![\p{L}])/u)) {
         const words = (part.match(/\p{L}{2,}/gu) || []).filter((w) => !skip(w) && !unitWord.test(w));
         if (words.length) keys(words[words.length - 1]).forEach((k) => names.add(k));
+        words.slice(0, -1).forEach((w) => mods.add(w));          // “olive” of “olive oil”, “brown” of “brown sugar”
       }
     }
     const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)$/i;   // a package
@@ -2224,7 +2225,7 @@ class AppleFooodieCard extends HTMLElement {
       const OF = /^(?:of|de|di|d|van|du|des)$/;
       // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
       const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;
-      const after = (x, y) => isName(x) || ((SIZE.test(x) || OF.test(x) || PREP.test(x)) && (isName(y) || (OF.test(y) && isName(w3))));
+      const after = (x, y) => isName(x) || ((SIZE.test(x) || OF.test(x) || PREP.test(x) || mods.has(x)) && (isName(y) || (OF.test(y) && isName(w3))));
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
       const named = isName(low) || (!isUnit.test(word) && !PACK.test(low) && !REST.test(low) && isName(w1))
