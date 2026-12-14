@@ -349,6 +349,8 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"Paste a recipe link or a recipe text first – or choose a photo.": "Erst einen Rezept-Link oder Rezepttext einfügen – oder ein Foto wählen.",
+"AI plan: 1 day filled": "KI-Plan: 1 Tag gefüllt",
 "Create a script in Home Assistant ↗": "Skript in Home Assistant anlegen ↗",
 "The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go to the chosen destination: through the integration to the retailer, to the service of the to-do list (e.g. Bring!) or to the admin's script. Brand names belong to their owners.": "Die Händler-Integrationen stammen von Drittanbietern, ohne Gewähr; inoffizielle können gegen die Nutzungsbedingungen des Händlers verstoßen – Nutzung auf eigenes Risiko. Die Zeilen deiner Liste gehen an das gewählte Ziel: über die Integration an den Händler, an den Dienst der To-do-Liste (z. B. Bring!) oder an das Skript des Admins. Markennamen gehören ihren Inhabern.",
 "“🛒 Into the cart at …” in the shopping list sends its lines through Home Assistant to the chosen destination: a retailer's cart, a to-do list or an admin's script. Fooodie never orders or pays. A retailer picks the products itself, so check its cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "„🛒 In den Warenkorb bei …“ in der Einkaufsliste sendet ihre Zeilen über Home Assistant an das gewählte Ziel: den Warenkorb eines Händlers, eine To-do-Liste oder ein Skript des Admins. Fooodie bestellt und bezahlt nie. Ein Händler wählt die Produkte selbst, also prüfe seinen Warenkorb in seiner App, bevor du bestellst. Einrichten unter ⚙ Einstellungen → Einkauf (Admins).",
@@ -666,13 +668,23 @@ class AppleFooodieCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: this.getCardSize(), min_rows: 3 }; }
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
+    this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._ro) this._ro.observe(this);
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
   }
+  _searchSoon() {
+    clearTimeout(this._searchClock);
+    if (!this.isConnected || !((this._plan && this._plan.days) || []).some((t) => t.searches)) return;
+    this._searchClock = setTimeout(() => {
+      if (!this.isConnected) return;
+      if (document.hidden) this._searchSoon();   // in the background: ask again once it is shown, not only in 2 minutes
+      else this._load();
+    }, 15e3);
+  }
   disconnectedCallback() {
-    clearInterval(this._clock); if (this._ro) this._ro.disconnect();
+    clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
     clearTimeout(this._goneTimer);
@@ -949,6 +961,7 @@ class AppleFooodieCard extends HTMLElement {
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
       this._loading = false;
       if (!same) this._render();
+      this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
@@ -961,6 +974,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { this._error = String(e.message || e); this._dataState = null; }
     this._loading = false;
     this._render();
+    this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
   }
   // ---------- swipe vote: cards you have not said anything about yet
   // translation into the Home Assistant language (made by the AI, see Settings → Language)
@@ -999,11 +1013,15 @@ class AppleFooodieCard extends HTMLElement {
     try { const r = await fn(); if (afterwards) { this._ts = 0; await this._load(); } return r; }
     catch (e) { this._message(String(e.message || e), true); return null; }
   }
-  _message(text, error) {
+  _message(text, error, ms) {
     this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());      // one message at a time, never a stack
     const m = this._el("div", "toast" + (error ? " red" : ""), text);
     m.setAttribute("role", error ? "alert" : "status");
-    this.shadowRoot.append(m); setTimeout(() => m.remove(), error ? 6000 : 3500);
+    // long messages stay longer (about 60 ms a character, up to 12 s); ms Infinity: a “… running” message that stays
+    // until its caller removes it or the next message replaces it
+    this.shadowRoot.append(m);
+    if (ms !== Infinity) setTimeout(() => m.remove(), ms || Math.min(12000, Math.max(error ? 6000 : 3500, String(text).length * 60)));
+    return m;
   }
 
   // ---------- pictures: sidebar and http dashboard directly from the app, otherwise (https) via HA as data: URL
@@ -2919,7 +2937,7 @@ class AppleFooodieCard extends HTMLElement {
 
   async _aiPlan() {
     const r = await this._run(() => this._api("plan/ai", { days: this._days(), start: this._start || undefined }));
-    if (r) this._message(T`AI plan: ${r.days.length} days filled` + ((r.hints || []).length ? " – " + r.hints.map((h) => h.text).join("; ") : ""));
+    if (r) this._message((r.days.length === 1 ? T("AI plan: 1 day filled") : T`AI plan: ${r.days.length} days filled`) + ((r.hints || []).length ? " – " + r.hints.map((h) => h.text).join("; ") : ""));
   }
 
   // ---------- levels (dialogs above the card)
@@ -3173,15 +3191,16 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [];
+    let files = [], reading = false;
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
-        dinfo.textContent = T("Preparing …");
+        dinfo.textContent = T("Preparing …"); reading = true;
         try { files = await Promise.all([...choice.files].slice(0, 8).map((d) => this._fileRead(d))); }
         catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
+        reading = false;
         dinfo.textContent = files.length ? T`${files.length} ${files.length === 1 ? T("file") : T("files")} selected – tap “Import”` : "";
       });
       fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
@@ -3195,10 +3214,11 @@ class AppleFooodieCard extends HTMLElement {
     url.addEventListener("keydown", (e) => { if (e.key === "Enter" && (!openEl || e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } });
     url.focus();
     const start = async (anyway = false) => {
+      if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go);
       const t = text.value.trim();
-      if (!url.value.trim() && !t && !files.length) return;
+      if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
       this._importBar = this._meter();
       off.replaceChildren(this._importBar.el, this._el("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
@@ -3721,9 +3741,10 @@ class AppleFooodieCard extends HTMLElement {
   // printing on the server (recipe and shopping list): the printer of the settings, otherwise the one found in the
   // home network; several found: the person picks one (kept for next time). Never silent: printed or a reason.
   async _serverPrint(path, data) {
-    this._message(T("Printing …"));
+    const busy = this._message(T("Printing …"), false, Infinity);   // stays until the answer (finding a printer takes a while)
     const r = await this._run(() => this._api(path, data), false);
-    if (!r) return;                                       // _run already showed the error
+    busy.remove();                                        // only its own message, not one shown meanwhile (e.g. the error)
+    if (!r) return;
     if (r.ok) { this._message(r.printer ? T`✓ Printed on ${r.printer}` : T("✓ Printed")); return; }
     if (r.choose) { this._printerChoice(r.choose, (address) => this._serverPrint(path, { ...data, printer: address })); return; }
     if (r.no_printer) { this._noPrinter(); return; }
@@ -3912,6 +3933,7 @@ AppleFooodieCard.prototype._retailerSend = async function (x, again) {
   const owner = level && level.firstChild;           // the dialog the press came from
   const r = await this._run(() => this._api("retailers/send", { retailer: x.id, again }), false);
   if (!r) return;
+  if (!r.items.length && !r.more && !r.left_out) { this._message(T("Nothing new on the shopping list for this cart.")); return; }
   const count = (s) => r.items.filter((i) => i.state === s).length;
   const rest = r.more + count("not_sent");            // past the 100 or past the time: a normal press sends them
   if (level && level.firstChild !== owner) {          // another dialog opened meanwhile: keep it, say it briefly
@@ -4376,21 +4398,26 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
-  let clock = null;
+  let clock = null, loud = false;
   const send = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
     if (!Object.keys(fresh).length) return;
+    // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
+    const shout = loud; loud = false;
+    const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
-    if (r) { Object.assign(values, r.values || {}); if (status) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
+    if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
+    if (r) { Object.assign(values, r.values || {}); if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
-    else if (status) status.textContent = "";
+    else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
+    if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
   };
-  const mem = (k, v, instant) => { pending[k] = v; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
+  const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;
   return mem;
 };
@@ -5364,6 +5391,12 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
 [data-busy] { opacity:.6; cursor:progress; }
+/* the spinner lies over the button and takes no room: round icon buttons and chips keep their size
+   (the button keeps its place for the spinner: see the end of the styles) */
+[data-busy]::after { content:""; position:absolute; top:50%; left:50%; width:.9em; height:.9em; margin:-.45em 0 0 -.45em;
+  border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation: fooodie-spin .8s linear infinite; }
+@keyframes fooodie-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-busy]::after { animation:none; border-right-color:currentColor; opacity:.5; } }
 .toast.red { background: rgba(160,30,30,.95); }
 .f-buttons { gap:8px; flex-wrap:nowrap; }
 .f-bar { display:flex; flex-direction:column; gap:6px; margin:4px 0 6px; }
@@ -5909,6 +5942,9 @@ select option { color: var(--ef-text); background: var(--card-background-color, 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
 }
+/* last, so no button reset (all:unset) above puts it back to static: the spinner then sits on the pressed button,
+   not on its container. The round plus on a recipe tile is placed absolutely already and stays so. */
+[data-busy]:not(.c-plus) { position:relative; }
 `;
 
 if (!customElements.get("fooodie-card")) customElements.define("fooodie-card", AppleFooodieCard);

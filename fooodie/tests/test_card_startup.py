@@ -819,3 +819,50 @@ class RetailerCard(unittest.TestCase):
         self.assertEqual(r["msgs"], ["2 items sent to Picnic – please check before ordering. "
                                      "1 unclear – please check. 3 more items – press again to send them."])
         self.assertEqual(r["none"], 0)                                           # only people who may plan
+
+
+FEEDBACK_UI = r"""
+const msgs = [], windows = [];
+const c = card({ _api: async (p) => ({ retailer: "Picnic", items: [], more: 0, left_out: 0 }), _run: async (fn) => fn(),
+  _message: (m, e, ms) => msgs.push([m, ms || null]), _window: (t) => { windows.push(t); throw new Error("no window for nothing new"); } });
+await c._retailerSend({ id: "picnic" }, false);
+const saved = [];
+const s = card({ _api: async () => ({ saved: true, values: {} }), _run: async (fn) => fn(), _message: (m) => saved.push(m) });
+const status = { textContent: "" };
+const mem = s._settSaver({}, status);
+mem("days", 5, true); await mem.now();
+const afterTap = saved.length;
+mem("printer_ip", "192.168.1.5"); await mem.now();                       // typing: the line below only, no message
+const quiet = async (fn) => { try { return await fn(); } catch (e) { return null; } };
+const failing = card({ _api: async () => { throw new Error("no"); }, _run: quiet, _message: () => {} });
+const st2 = { textContent: "" };
+const mem2 = failing._settSaver({}, st2);
+mem2("days", 3, true); await mem2.now();
+const printing = [];
+const toast = (m, e, ms) => { const t = { m, stays: ms === Infinity, gone: false, remove() { this.gone = true; } }; printing.push(t); return t; };
+for (const answer of [async () => ({ ok: true }), async () => { throw new Error("printer gone"); }]) {
+  const p = card({ _api: answer, _message: toast });
+  p._run = Card.prototype._run; await p._serverPrint("print", {});
+}
+let again = 0, asked = 0;
+const off = card({ _h: {}, _c: {}, _api: async () => { asked++; throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
+  _searchSoon() { again++; } });
+await off._load();
+console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent,
+  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Feedback(unittest.TestCase):
+    def test_nothing_new_is_a_message_and_a_save_is_confirmed_where_it_is_seen(self):
+        r = run(FEEDBACK_UI)
+        self.assertEqual((len(r["msgs"]), r["windows"]), (1, []))              # nothing new: a short message, no window
+        self.assertEqual((r["saved"], r["typed"]), (1, 0))                     # a tap shows a message, typing does not …
+        self.assertTrue(r["status"])                                           # … the line below the fields shows both
+        self.assertEqual(r["failed"], "")                                      # a failed save leaves no “Saving …”
+        # “Printing …” has no clock of its own: it stays until the answer, then goes – printed or failed
+        self.assertEqual(r["printing"], [["Printing …", True, True], ["✓ Printed", False, False],
+                                         ["Printing …", True, True], ["printer gone", False, False]])
+        self.assertEqual((r["again"], r["error"]), (1, "offline"))             # the server did not answer: the AI search is asked again soon
+        self.assertGreater(r["asked"], 0)

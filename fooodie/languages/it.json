@@ -1,4 +1,6 @@
 {
+"Paste a recipe link or a recipe text first – or choose a photo.": "Incolla prima un link o un testo di ricetta – oppure scegli una foto.",
+"AI plan: 1 day filled": "Piano IA: 1 giorno riempito",
 "Create a script in Home Assistant ↗": "Crea uno script in Home Assistant ↗",
 "“🛒 Into the cart at …” in the shopping list sends its lines through Home Assistant to the chosen destination: a retailer's cart, a to-do list or an admin's script. Fooodie never orders or pays. A retailer picks the products itself, so check its cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "«🛒 Nel carrello di …» nella lista della spesa invia le sue righe tramite Home Assistant alla destinazione scelta: il carrello di un negozio, una lista di cose da fare o uno script dell'admin. Fooodie non ordina né paga mai. Un negozio sceglie i prodotti da sé, quindi controlla il suo carrello nella sua app prima di ordinare. Si configura in ⚙ Impostazioni → Spesa (admin).",
 "The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go to the chosen destination: through the integration to the retailer, to the service of the to-do list (e.g. Bring!) or to the admin's script. Brand names belong to their owners.": "Le integrazioni dei negozi sono di terze parti, senza garanzia; quelle non ufficiali possono violare le condizioni d'uso del negozio – a tuo rischio. Le righe della tua lista vanno alla destinazione scelta: tramite l'integrazione al negozio, al servizio della lista di cose da fare (ad es. Bring!) o allo script dell'admin. I marchi appartengono ai rispettivi titolari.",
@@ -542,6 +544,7 @@
 "No printer found – type its IP address.": "Nessuna stampante trovata: inserisci il suo indirizzo IP.",
 "No printer set.": "Nessuna stampante impostata.",
 "No recipe found (too little text).": "Nessuna ricetta trovata (troppo poco testo).",
+"No recipe found: a pasted text is read by the AI and needs at least 150 characters.": "Nessuna ricetta trovata: un testo incollato viene letto dall'IA e servono almeno 150 caratteri.",
 "No recipe found in the PDF: %s": "Nessuna ricetta trovata nel PDF: %s",
 "No recipe of your own with it.": "Nessuna tua ricetta con questo.",
 "No recipe recognised in the picture.": "Nessuna ricetta riconosciuta nell'immagine.",
