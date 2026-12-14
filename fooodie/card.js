@@ -963,17 +963,19 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
-      this._loading = false; this._loadSoon();
+      this._loading = false;
       if (!same) this._render();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
         this._show("setup");
+        this._loadSoon();
         return;
       }
       this._welcomeCheck().then(() => this._newsCheck());
       this._swipeCheck();
+      this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
     } catch (e) { this._error = String(e.message || e); this._dataState = null; }
     this._loading = false; this._loadSoon();
@@ -2980,7 +2982,7 @@ class AppleFooodieCard extends HTMLElement {
   _to() {
     this._swipeOpen = false;
     this.shadowRoot.querySelector(".level").replaceChildren(); clearInterval(this._poll);
-    if (!this._back) clearInterval(this._ipoll);
+    if (!this._back) { clearInterval(this._ipoll); this._ipoll = null; }   // a late answer of a closed import then changes nothing
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
   }
   _window(title, o = {}) {
@@ -3040,7 +3042,7 @@ class AppleFooodieCard extends HTMLElement {
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
   }
   _importTo() {
-    clearInterval(this._ipoll); this._back = null; this._miniBar = null; this._lastState = null;
+    clearInterval(this._ipoll); this._ipoll = null; this._back = null; this._miniBar = null; this._lastState = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
     if (this.shadowRoot.querySelector(".level .import")) this._to();
   }
