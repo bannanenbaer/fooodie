@@ -667,10 +667,20 @@ class AppleFooodieCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: this.getCardSize(), min_rows: 3 }; }
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
+    this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._ro) this._ro.observe(this);
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
+  }
+  _searchSoon() {
+    clearTimeout(this._searchClock);
+    if (!this.isConnected || !((this._plan && this._plan.days) || []).some((t) => t.searches)) return;
+    this._searchClock = setTimeout(() => {
+      if (!this.isConnected) return;
+      if (document.hidden) this._searchSoon();   // in the background: ask again once it is shown, not only in 2 minutes
+      else this._load();
+    }, 15e3);
   }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
@@ -950,8 +960,7 @@ class AppleFooodieCard extends HTMLElement {
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
       this._loading = false;
       if (!same) this._render();
-      clearTimeout(this._searchClock);           // a day the AI searches a recipe for: look again soon, not in 2 minutes
-      if (this.isConnected && (p.days || []).some((t) => t.searches)) this._searchClock = setTimeout(() => { if (!document.hidden && this.isConnected) this._load(); }, 15e3);
+      this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
