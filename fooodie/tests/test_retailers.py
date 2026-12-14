@@ -130,8 +130,14 @@ class Retailers(unittest.TestCase):
         self.assertEqual((retailers.check_todo("todo.bring"), retailers.check_todo("")), ("todo.bring", ""))
         with self.assertRaises(ValueError):
             retailers.check_todo("light.kitchen")
-        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}), self.assertRaises(ValueError):
-            retailers.check_todo("todo.shopping_list")                 # its own lines would come back onto it
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.a"}), mock.patch.object(settings, "value", return_value="todo.a"), \
+                mock.patch("options.save", return_value=True), mock.patch.object(settings, "form", return_value={"values": {}}), \
+                mock.patch.object(settings, "_set_env"), mock.patch.dict(settings.current, clear=False):
+            with self.assertRaises(ValueError):
+                settings.apply({"retailer_todo": "todo.a"})                 # its own lines would come back onto it
+            with self.assertRaises(ValueError):
+                settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.b"})   # the same, in one save
+            self.assertTrue(settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.a"})["ok"])   # a swap is fine
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,

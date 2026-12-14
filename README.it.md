@@ -236,7 +236,7 @@ In Germania, Fooodie può mettere le righe della tua lista della spesa nel **car
 è attivato e pronto, la finestra **«Lista della spesa»** mostra in alto (passaggio 1) il pulsante **«🛒 Nel carrello di:
 Picnic»**. Invia le righe aperte che si trovano ora nella lista della spesa di Home Assistant. Poi Fooodie mostra per ogni
 riga: ✓ nel carrello (per una lista di cose da fare o uno script: consegnata), ✗ il negozio non ha trovato nulla, ? nessuna
-risposta in tempo – forse nel carrello, controlla, … non inviata questa volta (i 2 minuti dell'invio erano finiti). Con più di 100 righe, il resto viene contato sotto il risultato. In entrambi i casi premi «Invia il resto». Le righe con un peso o un volume hanno **«controlla la quantità»** (non su una lista di cose da fare): il negozio
+risposta in tempo – forse nel carrello, controlla, … non inviata questa volta (i 2 minuti dell'invio erano finiti). Con più di 100 righe, il resto viene contato sotto il risultato. In entrambi i casi premi «Invia il resto». Le righe con ✗ vengono ritentate per prime; se un intero blocco non è stato trovato, spunta o correggi quelle righe per arrivare al resto. Le righe con un peso o un volume hanno **«controlla la quantità»** (non su una lista di cose da fare): il negozio
 sceglie il prodotto e la confezione. **Controlla sempre il carrello nell'app del negozio prima di ordinare.**
 
 Fooodie ricorda cosa ha inviato e non invia nulla due volte: il pulsante mostra quante righe sono già state inviate, le righe

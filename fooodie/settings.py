@@ -305,6 +305,10 @@ def apply(new):
         raise ValueError(_('At least one person must be allowed to plan.'))
     if "admins" in checked and not checked["admins"]:
         raise ValueError(_('At least one admin must remain.'))
+    if "retailer_todo" in checked or "shopping_list" in checked:   # as both will be after this save, not as stored
+        import retailers
+        retailers.check_destination(checked["retailer_todo"] if "retailer_todo" in checked else value("retailer_todo"),
+                                    checked["shopping_list"] if "shopping_list" in checked else retailers.own_list())
     with _apply_lock:
         if "voters" in checked or "read_only" in checked:
             pair = {k: checked[k] if k in checked else _in_force(k) for k in ("voters", "read_only")}
