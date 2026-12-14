@@ -196,7 +196,10 @@ def package(text):
     times = re.search(r"\s(\d{1,3})\s*[x×]$", text)            # “Toastbrot 3x”
     if times:
         text = text[:times.start()].strip()
-    found = (ingredients.split(text) or [{}])[0]
+    parts = ingredients.split(text)
+    if len(parts) > 1:                                          # “Salz und Pfeffer”: one line, searched as it is
+        return text[:120], 1, True
+    found = (parts or [{}])[0]
     count = int(times.group(1)) if times else found.get("amount")
     word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
     what = str(word or text).strip()[:120] or text[:120]
@@ -324,7 +327,9 @@ def _call(domain, action, data, success):
     try:
         ha.call_service(domain, action, data)
         return success
-    except ha.ERRORS as e:                            # too slow: maybe in the cart; refused: the retailer had nothing
+    # too slow: maybe in the cart; refused: the retailer had nothing. Any exception: in Home Assistant the retailer's
+    # integration raises its own (Picnic: PicnicServiceException, a plain Exception) for a product it cannot find
+    except Exception as e:
         return "unclear" if _timed_out(e) else "not_found"
 
 

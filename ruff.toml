@@ -33,3 +33,6 @@ ignore = [
 "fooodie/server.py" = ["E402", "S104"]
 # runtime.keep_going() is the one place that catches every exception on purpose (logged with its traceback)
 "fooodie/runtime.py" = ["BLE001"]
+# retailers._call: a retailer integration's action raises its own exception types through the bridge (Picnic's no-match
+# error is a plain Exception); one line the retailer refuses is “not found”, the press goes on with the next lines
+"fooodie/retailers.py" = ["BLE001"]
