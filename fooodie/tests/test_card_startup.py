@@ -657,6 +657,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
     ("Shape into 50 g balls, je 30 g flour, add 50 g flour", 2, EN, "Shape into 50 g balls, je 30 g flour, add 100 g flour"),
     ("Add 200 g sliced mushrooms, 200 g cubes of tofu", 2, EN + ["tofu"], "Add 400 g sliced mushrooms, 400 g cubes of tofu"),
     ("Add 100g/3.5oz flour, 1/2 cup water", 2, EN, "Add 200g/7oz flour, 1 cup water"),
+    ("Add 100 g / 3.5 oz flour", 2, EN, "Add 200 g / 7 oz flour"),
     ("Shape 50g/2oz balls, add 1 L water", 2, ["1 L water"], "Shape 50g/2oz balls, add 2 L water"),
     ("Heat 200 g flour in a 2 l saucepan with water, place 2 eggs in pan", 2, EN + ["2 eggs"],
      "Heat 400 g flour in a 2 l saucepan with water, place 4 eggs in pan"),

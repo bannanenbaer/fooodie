@@ -2182,7 +2182,7 @@ class AppleFooodieCard extends HTMLElement {
     const skip = (w) => NOT.has(w) || LINK.has(w) || SIZE.test(w) || CUT.test(w);          // “4 and”, “2 Minuten” (“Minutensteak”!)
     const num = "(?:\\d+\\s+\\d+\\s*\\/\\s*\\d+|\\d+[.,]\\d+|\\d+\\s*\\/\\s*\\d+|\\d+\\s*[½⅓⅔¼¾⅛]|\\d+|[½⅓⅔¼¾⅛])";
     const unit = "(?:kg|g|mg|ml|cl|dl|l|L|Liter|Gramm|Kilo|grams?|liters?|litres?|EL|TL|Esslöffel|Teelöffel|Prisen?|Tassen?|Becher|Dosen?|tablespoons?|teaspoons?|Packung(?:en)?|Päckchen|Pck\\.|Messerspitzen?|Msp\\.|Spritzer|Handvoll|Bund|Stück|Scheiben?|Zehen?|Zweige?|Stiele?|slices?|pieces?|cups?|tbsp|tsp|oz|lbs?)";
-    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\/${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
+    const re = new RegExp(`(^|[^\\p{L}\\d.,/:⁄])(${num}(?![:⁄]\\d)(?:\\s*(?:-|–|bis|to|oder|or|o|ou)\\s*${num})?)(\\s*)(${unit}(?:\\s*\\/\\s*${num}\\s*${unit})?(?!\\p{L})|\\p{L}+)`, "gu");   // “100g/3.5oz”: one amount, two units
     const isUnit = new RegExp(`^${unit}$`, "u");
     const unitWord = new RegExp(`^${unit}$`, "iu");                   // “2 cups flour”: “cups” is no name
     // the names of the list only, as the server reads them: “Fett für das Blech” or “(für die Form)” name no Blech or Form
@@ -2204,8 +2204,8 @@ class AppleFooodieCard extends HTMLElement {
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
       if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
-      const cut = isUnit.test(dual.split("/")[0]) ? dual.indexOf("/") : -1;      // “g/3.5oz”: “g” and the second amount
-      const word = cut > 0 ? dual.slice(0, cut) : dual, low = word.toLowerCase();
+      const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1]) ? 1 : -1;   // “g / 3.5 oz”: two units
+      const word = cut > 0 ? two[1] : dual, low = word.toLowerCase();
       const lead = whole.slice(0, at + before.length);
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
@@ -2239,7 +2239,7 @@ class AppleFooodieCard extends HTMLElement {
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
       const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && isName(ahead[0]));
       if (!named) return all;
-      return before + this._scale(amount + space + word, f) + (cut > 0 ? "/" + this._scale(dual.slice(cut + 1), f) : "");
+      return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
   }
   _portionsChoice(r, atChange) {

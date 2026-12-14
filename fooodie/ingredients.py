@@ -1171,7 +1171,7 @@ def step_components(ingredients_list, steps):
     “200 ml Soße”); headings (“## Für die Marinade”) and notes (“… für die Sauce”) of the list name no purchase.
     A plain word (“die Sauce”) points to the one component of its kind named so far – with two (“Tomatensauce”,
     “Käsesauce”), or after a bought one was named in a step (“Tomatensauce erhitzen”), it is left out."""
-    names = [re.split(r"\b(?:für|for|pour|per|para|voor)\b", re.sub(r"\([^)]*\)", " ", str(z)[:500]), maxsplit=1)[0]
+    names = [re.split(r"\b(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)\b", re.sub(r"\([^)]*\)", " ", str(z)[:500]), maxsplit=1)[0]
              for z in ingredients_list or [] if not is_heading(z)]
     starts = {w.lower()[:5] for z in names for w in _JOINED_WORD.findall(z)}
     bought_found = [c for z in names for c in _components_of(z, starts)]

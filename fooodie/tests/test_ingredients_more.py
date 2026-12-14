@@ -256,6 +256,8 @@ class MadeInAnEarlierStep(unittest.TestCase):
         self.assertEqual(Z.step_components(["2 EL Sojasauce"], ["Für die Sauce aufkochen.", "Mit der Sauce servieren."]),
                          [[], [{"name": "Sauce", "step": 0}]])
         self.assertEqual(Z.step_components([], ["Faire la pâte brisée.", "Cuire les pâtes."]), [[], []])
+        self.assertEqual(Z.step_components(["Mehl zum Bestäuben des Teigs"], ["Zu einem Teig verkneten.", "Den Teig ruhen lassen."]),
+                         [[], [{"name": "Teig", "step": 0}]])
         s = ["Den Dampf aufsteigen lassen.", "Wenn der Teig zu steigen beginnt.", "Den Teig formen.", "Den Ausguss reinigen, Ausguss."]
         self.assertEqual(Z.step_components([], s), [[], [], [{"name": "Teig", "step": 1}], []])
         self.assertEqual(Z.step_components(["2 EL Sojasauce"], ["Soja-Sauce erhitzen.", "Soja-Sauce dazu."]), [[], []])
