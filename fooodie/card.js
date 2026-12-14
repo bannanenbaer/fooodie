@@ -2140,7 +2140,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands except
     // before a large unit (kg, l, EL, cup) – and “0.125 l” never; the server reads it the same way
-    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|cups?|esslöffel|teelöffel|tazas?|tasses?)(?![\p{L}])/iu.test(line.slice(m[0].length));
+    const small = !/^\s*(?:kg|kilo\p{L}*|l|lit(?:er|re|ro|ri|res|ers)?|dl|cl|el|tl|tbsp|tsp|cups?|lbs?|oz|esslöffel|teelöffel|tazas?|tasses?)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
@@ -2224,6 +2224,7 @@ class AppleFooodieCard extends HTMLElement {
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
+      if (cut > 0 && /(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(two[3])) return all;              // “1000 g / 2.205 lb”: ambiguous
       const lead = whole.slice(0, at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”
