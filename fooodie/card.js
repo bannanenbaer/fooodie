@@ -4241,7 +4241,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
       el.append(b);
     }
-    el.append(this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.")));
+    const note = this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app."));
+    note.addEventListener("click", (e) => e.preventDefault());       // the row is a label: a click here must not toggle a retailer
+    el.append(note);
     z.classList.add("wide");
   } else if (fd.field_type === "list") {
     el = this._el("textarea", "input sett-list"); el.value = (w || []).join("\n"); el.rows = Math.max(2, (w || []).length + 1);

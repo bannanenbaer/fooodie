@@ -130,16 +130,17 @@ ENTRY_STATES = {"loaded": "ok", "setup_error": "signed_out", "setup_retry": "sta
 
 
 def _integration_state(r, services):
-    if not any(a in services.get(r["domain"], ()) for a in r["actions"]):
-        return "missing"
+    """The integration's entries decide; its action only shows it runs (a switched-off entry registers no action)."""
+    has_action = any(a in services.get(r["domain"], ()) for a in r["actions"])
     try:
         entries = _entries(r["domain"])
-    except ha.ERRORS:                          # the entries could not be read: the action is there, try it
-        return "ok"
+    except ha.ERRORS:                          # the entries could not be read: the action decides
+        return "ok" if has_action else "missing"
     if not entries:
         return "missing"
     shown = [ENTRY_STATES.get(state, "starting") for _id, state in entries]
-    return next((x for x in ("ok", "starting", "signed_out", "disabled") if x in shown), "starting")
+    found = next((x for x in ("ok", "starting", "signed_out", "disabled") if x in shown), "starting")
+    return "starting" if found == "ok" and not has_action else found
 
 
 def check_choice(value):

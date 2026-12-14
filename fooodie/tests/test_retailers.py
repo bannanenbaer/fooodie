@@ -96,6 +96,11 @@ class Retailers(unittest.TestCase):
         self.assertEqual(self.states({}, entries=two)["picnic"]["state"], "ok")                       # one of them runs
         self.assertEqual(self.states({}, fail=("/config/config_entries",))["picnic"]["state"], "ok")   # entries unreadable
         self.assertEqual(self.states({}, entries={"picnic": {"message": "?"}})["picnic"]["state"], "ok")   # odd answer
+        off = self.states({}, services=[], entries={"picnic": [{"entry_id": "e1", "state": "not_loaded"}]})["picnic"]
+        self.assertEqual((off["state"], "install" in off), ("disabled", False))                       # switched off: no action
+        on = {"picnic": [{"entry_id": "e1", "state": "loaded"}]}
+        self.assertEqual(self.states({}, services=[], entries=on)["picnic"]["state"], "starting")     # loaded, action not yet
+        self.assertEqual(self.states({}, services=[], fail=("/config/config_entries",))["picnic"]["state"], "missing")
 
     def test_scripts_lists_regions_and_ha_down(self):
         found = self.states({"retailer_script": "script.to_knuspr", "retailer_todo": "todo.gone"})
