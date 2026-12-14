@@ -315,6 +315,14 @@ def apply(new):
             # both lists are stored together, as checked: a save that failed earlier (the file not writable) left the
             # other list in memory only – merged into the old file it could store a name in both
             checked = {**checked, **pair}
+        if "retailer_todo" in checked or "shopping_list" in checked:   # as both will be after this save (under the lock)
+            import retailers
+            pair = {"retailer_todo": checked["retailer_todo"] if "retailer_todo" in checked else value("retailer_todo"),
+                    "shopping_list": checked["shopping_list"] if "shopping_list" in checked else retailers.own_list()}
+            retailers.check_destination(pair["retailer_todo"], pair["shopping_list"])
+            # both are stored together, as checked: one held in memory only after a failed save must not meet the
+            # other's old value in the file
+            checked = {**checked, **pair}
         import options
         saved = options.save(checked)
         current.update(checked)

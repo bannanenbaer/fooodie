@@ -130,6 +130,17 @@ class Retailers(unittest.TestCase):
         self.assertEqual((retailers.check_todo("todo.bring"), retailers.check_todo("")), ("todo.bring", ""))
         with self.assertRaises(ValueError):
             retailers.check_todo("light.kitchen")
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.a"}), mock.patch.object(settings, "value", return_value="todo.a"), \
+                mock.patch("options.save", return_value=True), mock.patch.object(settings, "form", return_value={"values": {}}), \
+                mock.patch.object(settings, "_set_env"), mock.patch.dict(settings.current, clear=False):
+            with self.assertRaises(ValueError):
+                settings.apply({"retailer_todo": "todo.a"})                 # its own lines would come back onto it
+            with self.assertRaises(ValueError):
+                settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.b"})   # the same, in one save
+            with mock.patch("options.save", return_value=True) as save:
+                self.assertTrue(settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.a"})["ok"])   # a swap is fine
+                settings.apply({"shopping_list": "todo.c"})
+            self.assertEqual(save.call_args[0][0], {"shopping_list": "todo.c", "retailer_todo": "todo.a"})     # stored as a pair
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,
@@ -316,6 +327,8 @@ class Send(unittest.TestCase):
             {"what": "Eier", "amount": 3, "check": False, "text": "3 Eier"},
             {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]})])
         self.assertEqual({x["state"] for x in r["items"]}, {"sent"})
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.bring"}), self.assertRaises(retailers.Error):
+            self.send("todo", ["Salz"])                                 # the shopping list became the list later on
         r, _calls = self.send("script", ["Salz"], fail_script=True)
         self.assertEqual(r["items"][0]["state"], "not_found")
         self.assertEqual(self.send("script", [])[0]["items"], [])
@@ -395,6 +408,10 @@ class SendRoute(Base):
         self.list_down = False
         self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[1]["left_out"], 2)   # still known
 
+
+    def test_the_help_only_asks_whether(self):
+        with mock.patch.object(retailers, "status", side_effect=AssertionError("no HA calls")):
+            self.assertEqual(self.ingress(A, "/api/retailers?only=offered"), (200, {"offered": True, "retailers": []}))
 
 class Entries(Base):
     def test_entries_are_known_by_their_text(self):

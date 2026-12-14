@@ -66,6 +66,7 @@ en un editor integrado.
   alemán, español, francés, neerlandés e italiano («2 cebollas» + «1 cebolla», «1 lb ground beef» + «500 g de carne
   picada», «2 cucharadas», «3 gousses d'ail»); la IA reescribe una vez las líneas en un idioma distinto al de la lista y
   después también se suman.
+- **Comprar en comercios** (Alemania) – pone la lista de la compra en la cesta de Picnic, en una lista de tareas o en tu propio script: solo la cesta, nunca un pedido; ver [abajo](#comprar-en-comercios-alemania).
 - **Actividades** – días sin cocinar (sobras, comer fuera …) con su propia frecuencia y sus propios días de la semana.
 - **Imágenes con IA** – un clic pinta una foto para las recetas que no tienen (IA de imágenes en Home Assistant, un proveedor
   de IA como OpenAI o Gemini, tu propio servidor de imágenes – Automatic1111/Forge, Fooocus o compatible con OpenAI – o un
@@ -229,6 +230,72 @@ respuestas típicas de la API 5–15 ms. Aun así, las peticiones a la IA, las i
 memoria de la máquina donde corre Home Assistant; si Home Assistant va lento o ves en el registro «Detected blocking call» u
 otros errores de `custom_components.fooodie`, [abre una incidencia](https://github.com/bannanenbaer/fooodie/issues) con las
 líneas del registro (Ajustes → Sistema → Registros) y tu versión de Home Assistant.
+
+## Comprar en comercios (Alemania)
+En Alemania, Fooodie puede poner las líneas de tu lista de la compra en la **cesta** de un comercio online. En cuanto un
+comercio está activado y listo, la ventana **«Lista de la compra»** muestra arriba (paso 1) el botón **«🛒 A la cesta de:
+Picnic»**. Envía las líneas abiertas que hay ahora en la lista de la compra de Home Assistant. Después, Fooodie muestra por
+línea: ✓ en la cesta (con una lista de tareas o un script: entregada), ✗ el comercio no encontró nada, ? sin respuesta a
+tiempo – quizá en la cesta, revísalo, … no enviada esta vez (se acabaron los 2 minutos de la pulsación). Con más de 100 líneas, el resto se cuenta debajo del resultado. En ambos casos, pulsa «Enviar el resto». Las líneas con ✗ se vuelven a intentar primero. Si no se encontró un bloque entero, cierra el resultado, cambia esas líneas en la lista de la compra de Home Assistant – escríbelas de otra forma, o márcalas por ahora y vuelve a añadirlas cuando se haya enviado el resto (una línea marcada ya no está abierta) – y abre de nuevo «Lista de la compra». Las
+líneas con peso o volumen llevan **«revisa la cantidad»** (no en una lista de tareas): el comercio elige el producto y el
+envase. **Revisa siempre la cesta en la app del comercio antes de pedir.**
+
+Fooodie recuerda lo que envió y no envía nada dos veces: el botón muestra cuántas líneas ya se enviaron, las no encontradas
+se vuelven a intentar en la siguiente pulsación y las líneas «?» cuentan como enviadas. «Enviar todo otra vez» pregunta primero y luego empieza de nuevo (con más de 100 líneas, después «Enviar el resto» como siempre). Las líneas se reconocen por su texto: una línea marcada y añadida otra vez antes de la siguiente pulsación cuenta como ya enviada; para ella, usa «Enviar todo otra vez».
+
+- **Solo la cesta.** Fooodie nunca pide, paga ni reserva una franja de entrega. Solo llama a acciones de Home Assistant: la
+  acción de cesta de la integración del comercio, `todo.add_item` en una lista elegida o un script elegido por un admin.
+- **Quién puede enviar:** las personas que pueden planificar. No las claves API de automatizaciones, las personas de solo
+  lectura, el asistente de voz ni las llamadas anónimas.
+- **Configurar** (admins): ⚙ Ajustes → Compra → «Poner la lista de la compra en la cesta de». Se pueden activar varios
+  comercios; cada uno tiene su botón. Para una lista de tareas o un script propio, elígelo también debajo (una lista distinta de la propia lista de la compra): «Lista de tareas
+  para «Comprar en comercios» (p. ej. Bring!)» o «Script propio para «Comprar en comercios» (recibe la lista de artículos)».
+  Solo se ofrece si el país de Home Assistant es Alemania.
+
+| Comercio | Cómo | Estado |
+|---|---|---|
+| Picnic | integración oficial de Home Assistant [Picnic](https://www.home-assistant.io/integrations/picnic/) | disponible: mientras no esté instalada, los ajustes muestran el enlace «Picnic – instalar ↗» a la configuración de Home Assistant |
+| Knuspr, REWE, Flink | – | en gris: aún no hay integración oficial con acción de cesta; se ofrecen solos en cuanto se instala una integración con ese nombre y una acción de cesta |
+| Una lista de tareas (p. ej. Bring!) | `todo.add_item` | disponible: las líneas van a la lista tal cual |
+| Conexión propia | un script de Home Assistant | disponible: ver abajo |
+
+**Picnic en tres pasos:** 1. En los ajustes, pulsa «Picnic – instalar ↗» (o Home Assistant → Ajustes → Dispositivos y
+servicios → Añadir integración → Picnic) e inicia sesión **en Home Assistant**: Fooodie nunca ve tus datos de Picnic. 2. En
+Fooodie, activa Picnic en ⚙ Ajustes → Compra. 3. Cuando la lista de la compra esté llena, abre de nuevo «Lista de la compra»:
+el botón de arriba pone en la cesta de Picnic las líneas que hay en ella. Revisa la cesta en la app de Picnic y pide allí.
+
+**Conexión propia (script):** un admin elige el script; Fooodie llama exactamente a ese script guardado (nunca a uno que
+indique el navegador) y le pasa las líneas en `items`, cada una con `text` (la línea), `what` (qué buscar), `amount`
+(cuántos) y `check` (revisar la cantidad). El script decide qué llamar y debería terminar en unos 30 segundos; si falla,
+todas sus líneas muestran ✗ y se envían de nuevo en la siguiente pulsación: lo que el script ya había añadido puede quedar dos veces en la cesta. Un ejemplo con una acción de ejemplo:
+
+```yaml
+# Fooodie calls this script with the variable `items` (see above),
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie no guarda claves API ni datos de acceso de comercios. Más adelante podría añadirse un comercio con una clave API de
+cliente **oficial**: solo una clave oficial, solo con permisos de cesta, introducida por un admin, guardada como los demás
+secretos de Fooodie y nunca enviada al navegador. Mientras ningún comercio lo ofrezca, no existe ese campo.
+
+> **Ten en cuenta:** las integraciones de comercios son de terceros; Fooodie no garantiza que funcionen ni que sigan
+> funcionando. Las integraciones no oficiales (p. ej. integraciones personalizadas de HACS) usan interfaces que el comercio no
+> ha publicado y pueden incumplir sus condiciones de uso: úsalas bajo tu propia responsabilidad. **Privacidad:** las líneas de
+> tu lista de la compra pasan por la integración al comercio o, con una lista de tareas como Bring!, a ese servicio. Picnic,
+> Knuspr, REWE, Flink y Bring! son marcas de sus titulares; Fooodie no está afiliado a ellos ni cuenta con su respaldo.
 
 ## Cambio desde Mealie
 Ajustes (⚙ en la barra lateral) → **Importación** → **Cambiar desde Mealie** (también se ofrece en la configuración) →

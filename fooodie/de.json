@@ -1,4 +1,5 @@
 {
+ "The shopping list itself cannot be the destination – choose another list.": "Die Einkaufsliste selbst kann nicht das Ziel sein – bitte eine andere Liste wählen.",
  "The shopping list is being sent already – try again in a moment.": "Die Einkaufsliste wird schon gesendet – bitte gleich noch einmal versuchen.",
  "The shopping list in Home Assistant could not be read.": "Die Einkaufsliste in Home Assistant konnte nicht gelesen werden.",
  "Shopping at retailers is not available here.": "Einkaufen bei Händlern ist hier nicht verfügbar.",

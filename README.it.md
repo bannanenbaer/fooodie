@@ -65,6 +65,7 @@ corretto in un editor integrato.
   tedesco, spagnolo, francese, olandese e italiano («2 cipolle» + «1 cipolla», «1 lb ground beef» + «500 g di carne
   macinata», «2 cucharadas», «3 gousses d'ail»); le righe in una lingua diversa da quella della lista vengono riscritte una
   volta dall'IA e poi sommate anch'esse.
+- **Acquistare nei negozi** (Germania) – mette la lista della spesa nel carrello di Picnic, in una lista di cose da fare o nel tuo script: solo il carrello, mai un ordine; vedi [sotto](#acquistare-nei-negozi-germania).
 - **Attività** – giorni senza cucinare (avanzi, mangiare fuori …) con frequenza e giorni della settimana propri.
 - **Immagini con IA** – un clic dipinge una foto per le ricette che non ne hanno (IA per immagini in Home Assistant, un
   fornitore di IA come OpenAI o Gemini, il tuo server di immagini – Automatic1111/Forge, Fooocus o compatibile con OpenAI –
@@ -229,6 +230,72 @@ con i test (vedi la pull request che ha aggiunto l'integrazione): configurazione
 Assistant – se Home Assistant ti sembra lento, o vedi nel registro «Detected blocking call» o altri errori di
 `custom_components.fooodie`, [apri una segnalazione](https://github.com/bannanenbaer/fooodie/issues) con le righe del
 registro (Impostazioni → Sistema → Registri) e la tua versione di Home Assistant.
+
+## Acquistare nei negozi (Germania)
+In Germania, Fooodie può mettere le righe della tua lista della spesa nel **carrello** di un negozio online. Appena un negozio
+è attivato e pronto, la finestra **«Lista della spesa»** mostra in alto (passaggio 1) il pulsante **«🛒 Nel carrello di:
+Picnic»**. Invia le righe aperte che si trovano ora nella lista della spesa di Home Assistant. Poi Fooodie mostra per ogni
+riga: ✓ nel carrello (per una lista di cose da fare o uno script: consegnata), ✗ il negozio non ha trovato nulla, ? nessuna
+risposta in tempo – forse nel carrello, controlla, … non inviata questa volta (i 2 minuti dell'invio erano finiti). Con più di 100 righe, il resto viene contato sotto il risultato. In entrambi i casi premi «Invia il resto». Le righe con ✗ vengono ritentate per prime. Se un intero blocco non è stato trovato, chiudi il risultato, modifica quelle righe nella lista della spesa di Home Assistant – riformulale, oppure spuntale per ora e aggiungile di nuovo quando il resto è stato inviato (una riga spuntata non è più aperta) – e riapri «Lista della spesa». Le righe con un peso o un volume hanno **«controlla la quantità»** (non su una lista di cose da fare): il negozio
+sceglie il prodotto e la confezione. **Controlla sempre il carrello nell'app del negozio prima di ordinare.**
+
+Fooodie ricorda cosa ha inviato e non invia nulla due volte: il pulsante mostra quante righe sono già state inviate, le righe
+non trovate vengono ritentate alla pressione successiva e le righe «?» contano come inviate. «Invia tutto di nuovo» chiede prima conferma e poi ricomincia da capo (con più di 100 righe, poi «Invia il resto» come al solito). Le righe sono riconosciute dal testo: una riga spuntata e aggiunta di nuovo prima della pressione successiva conta come già inviata – per essa usa «Invia tutto di nuovo».
+
+- **Solo il carrello.** Fooodie non ordina, non paga e non prenota mai una fascia di consegna. Chiama solo azioni di Home
+  Assistant: l'azione carrello dell'integrazione del negozio, `todo.add_item` su una lista scelta o uno script scelto da un admin.
+- **Chi può inviare:** le persone che possono pianificare. Non le chiavi API delle automazioni, le persone in sola lettura,
+  l'assistente vocale né le chiamate anonime.
+- **Configurare** (admin): ⚙ Impostazioni → Spesa → «Mettere la lista della spesa nel carrello di». Si possono attivare più
+  negozi; ognuno ha il suo pulsante. Per una lista di cose da fare o uno script personale, sceglilo anche sotto (una lista diversa dalla lista della spesa stessa): «Lista di
+  cose da fare per «Acquistare nei negozi» (ad es. Bring!)» oppure «Script personale per «Acquistare nei negozi» (riceve
+  l'elenco degli articoli)». Offerto solo se il paese di Home Assistant è la Germania.
+
+| Negozio | Come | Stato |
+|---|---|---|
+| Picnic | integrazione ufficiale di Home Assistant [Picnic](https://www.home-assistant.io/integrations/picnic/) | disponibile: finché non è installata, le impostazioni mostrano il link «Picnic – installa ↗» alla configurazione di Home Assistant |
+| Knuspr, REWE, Flink | – | in grigio: ancora nessuna integrazione ufficiale con azione carrello; offerti da soli appena è installata un'integrazione con quel nome e un'azione carrello |
+| Una lista di cose da fare (ad es. Bring!) | `todo.add_item` | disponibile: le righe vanno nella lista così come sono |
+| Collegamento proprio | uno script di Home Assistant | disponibile: vedi sotto |
+
+**Picnic in tre passi:** 1. Nelle impostazioni tocca «Picnic – installa ↗» (oppure Home Assistant → Impostazioni →
+Dispositivi e servizi → Aggiungi integrazione → Picnic) e accedi **in Home Assistant**: Fooodie non vede mai i tuoi dati di
+accesso a Picnic. 2. In Fooodie attiva Picnic in ⚙ Impostazioni → Spesa. 3. Quando la lista della spesa è piena, riapri
+«Lista della spesa»: il pulsante in alto mette nel carrello Picnic le righe che vi si trovano ora. Controlla il carrello
+nell'app Picnic e ordina lì.
+
+**Collegamento proprio (script):** un admin sceglie lo script; Fooodie chiama esattamente quello script salvato (mai uno
+indicato dal browser) e gli passa le righe in `items`, ognuna con `text` (la riga), `what` (cosa cercare), `amount` (quanti)
+e `check` (quantità da controllare). Lo script decide cosa chiamare e dovrebbe finire in circa 30 secondi; se fallisce, tutte
+le sue righe mostrano ✗ e vengono inviate di nuovo alla pressione successiva: ciò che lo script aveva già aggiunto può finire due volte nel carrello. Un esempio con un'azione segnaposto:
+
+```yaml
+# Fooodie calls this script with the variable `items` (see above),
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie non salva chiavi API né dati di accesso dei negozi. In futuro potrebbe aggiungersi un negozio con una chiave API
+cliente **ufficiale**: solo una chiave ufficiale, con soli permessi sul carrello, inserita da un admin, salvata come gli altri
+segreti di Fooodie e mai inviata al browser. Finché nessun negozio lo offre, questo campo non esiste.
+
+> **Nota bene:** le integrazioni dei negozi sono di terze parti; Fooodie non garantisce che funzionino né che continuino a
+> funzionare. Le integrazioni non ufficiali (ad es. integrazioni personalizzate da HACS) usano interfacce che il negozio non ha
+> pubblicato e possono violare le sue condizioni d'uso: usale a tuo rischio. **Privacy:** le righe della tua lista della spesa
+> passano dall'integrazione al negozio – o, con una lista di cose da fare come Bring!, a quel servizio. Picnic, Knuspr, REWE,
+> Flink e Bring! sono marchi dei rispettivi titolari; Fooodie non è affiliato a loro né da loro approvato.
 
 ## Passaggio da Mealie
 Impostazioni (⚙ nella barra laterale) → **Importazione** → **Passa da Mealie** (proposto anche nella configurazione) →

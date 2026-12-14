@@ -165,6 +165,21 @@ def check_todo(value):
     return v
 
 
+def check_destination(todo, shopping_list):
+    """The to-do destination and the shopping list as they will be after a save: never the same list – its lines would
+    come back onto it and go again at every press."""
+    if todo and todo == (shopping_list or "").strip():
+        raise ValueError(_own_list_message())
+
+
+def own_list():
+    return (runtime.get("FOOODIE_LIST") or "").strip()
+
+
+def _own_list_message():
+    return _("The shopping list itself cannot be the destination – choose another list.")
+
+
 def check_script(value):
     """Setting “retailer_script”: a script only (script.…) – never another action; empty = none."""
     v = str(value or "").strip()
@@ -281,6 +296,8 @@ def _target(r, values):
     """What one press calls, found once: (domain, action, fixed data). Only the retailer's cart action with the
     signed-in entry, the chosen to-do list, or the admin's stored script."""
     if r["kind"] == "todo":
+        if values["retailer_todo"] == own_list():   # the shopping list was chosen as the list later on
+            raise Error(_own_list_message())
         return "todo", "add_item", {"entity_id": values["retailer_todo"]}
     if r["kind"] == "script":                    # called as itself: Home Assistant answers when the script has run
         return "script", values["retailer_script"].split(".", 1)[1], {}

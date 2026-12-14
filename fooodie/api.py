@@ -1731,8 +1731,8 @@ def route(c, method, p, q, d, own=None):
         return {"recipes": pantry.recipes_for(urllib.parse.unquote(m.group(1)).lower())}
     if p == "/retailers":                       # shopping at retailers: which ones are on and ready (retailers.py)
         import retailers
-        if not retailers.offered():
-            return {"offered": False, "retailers": []}
+        if not retailers.offered() or q.get("only") == "offered":     # the help only asks whether: no HA calls beyond the country
+            return {"offered": retailers.offered(), "retailers": []}
         found = [r for r in retailers.status({x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")})
                  if r["enabled"]]
         try:

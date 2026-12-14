@@ -67,6 +67,7 @@ ingebouwde editor verbeteren.
   het Engels, Duits, Spaans, Frans, Nederlands en Italiaans („2 uien” + „1 ui”, „1 lb ground beef” + „500 g gehakt”,
   „2 cucharadas”, „3 gousses d'ail”); regels in een andere taal dan de lijst herschrijft de AI één keer, daarna worden ook
   die opgeteld.
+- **Boodschappen bij winkels** (Duitsland) – zet het boodschappenlijstje in het winkelmandje bij Picnic, op een takenlijst of in je eigen script – alleen het winkelmandje, nooit een bestelling; zie [hieronder](#boodschappen-bij-winkels-duitsland).
 - **Activiteiten** – dagen zonder koken (restjes, uit eten …) met een eigen frequentie en eigen weekdagen.
 - **AI-afbeeldingen** – één klik schildert een foto voor recepten zonder afbeelding (afbeeldings-AI in Home Assistant, een
   AI-aanbieder zoals OpenAI of Gemini, je eigen afbeeldingsserver – Automatic1111/Forge, Fooocus of compatibel met OpenAI –
@@ -232,6 +233,72 @@ AI-verzoeken, imports en vertalingen processor en geheugen van de machine waarop
 Assistant traag aan, of zie je „Detected blocking call” of andere fouten van `custom_components.fooodie` in het logboek,
 [open dan een issue](https://github.com/bannanenbaer/fooodie/issues) met de logregels (Instellingen → Systeem → Logboeken)
 en je versie van Home Assistant.
+
+## Boodschappen bij winkels (Duitsland)
+In Duitsland kan Fooodie de regels van je boodschappenlijstje in het **winkelmandje** van een onlinewinkel zetten. Zodra een
+winkel aanstaat en klaar is, toont het venster **„Boodschappenlijstje”** bovenaan (stap 1) de knop **„🛒 In het winkelmandje
+bij: Picnic”**. Die verstuurt de open regels die nu op het boodschappenlijstje in Home Assistant staan. Daarna toont Fooodie
+per regel: ✓ in het winkelmandje (bij een takenlijst of een script: doorgegeven), ✗ de winkel vond niets, ? geen antwoord op
+tijd – misschien in het winkelmandje, controleer het, … deze keer niet verstuurd (de 2 minuten van het versturen waren om). Bij meer dan 100 regels wordt de rest onder het resultaat geteld. Druk in beide gevallen op „Rest versturen”. Regels met ✗ worden eerst opnieuw geprobeerd. Is een heel blok niet gevonden, sluit dan het resultaat, pas die regels aan op het boodschappenlijstje in Home Assistant – anders formuleren, of voorlopig afvinken en weer toevoegen zodra de rest verstuurd is (een afgevinkte regel is niet meer open) – en open „Boodschappenlijstje” opnieuw. Regels met een gewicht of volume krijgen **„hoeveelheid controleren”** (niet bij een takenlijst): de winkel
+kiest het product en de verpakking. **Controleer het winkelmandje altijd in de app van de winkel voordat je bestelt.**
+
+Fooodie onthoudt wat het verstuurde en verstuurt niets dubbel: de knop toont hoeveel regels al verstuurd zijn, niet gevonden
+regels worden bij de volgende keer opnieuw geprobeerd en „?”-regels tellen als verstuurd. „Alles opnieuw versturen” vraagt eerst en begint dan opnieuw (bij meer dan 100 regels daarna zoals gewoonlijk „Rest versturen”). Regels worden herkend aan hun tekst: een regel die vóór de volgende keer is afgevinkt en weer toegevoegd, telt als al verstuurd – gebruik daarvoor „Alles opnieuw versturen”.
+
+- **Alleen het winkelmandje.** Fooodie bestelt nooit, betaalt nooit en boekt geen bezorgmoment. Het roept alleen
+  Home Assistant-acties aan: de winkelmandje-actie van de winkelintegratie, `todo.add_item` op een gekozen lijst of een
+  script dat een admin koos.
+- **Wie mag versturen:** mensen die mogen plannen. Niet: API-sleutels van automatiseringen, mensen die alleen mogen kijken,
+  de spraakassistent of anonieme aanroepen.
+- **Instellen** (admins): ⚙ Instellingen → Boodschappen → „Boodschappenlijst in het winkelmandje zetten bij”. Er kunnen
+  meerdere winkels aanstaan; elke winkel krijgt een eigen knop. Kies voor een takenlijst of een eigen script dat ook daaronder (een andere lijst dan het boodschappenlijstje zelf): „Takenlijst voor „Boodschappen bij winkels” (bijv. Bring!)” of „Eigen script voor „Boodschappen bij winkels”
+  (krijgt de artikellijst)”. Alleen aangeboden als het land van Home Assistant Duitsland is.
+
+| Winkel | Hoe | Stand |
+|---|---|---|
+| Picnic | officiële Home Assistant-integratie [Picnic](https://www.home-assistant.io/integrations/picnic/) | beschikbaar – zolang die niet is geïnstalleerd, tonen de instellingen de link „Picnic – installeren ↗” naar de instelling in Home Assistant |
+| Knuspr, REWE, Flink | – | grijs: nog geen officiële integratie met een winkelmandje-actie; wordt vanzelf aangeboden zodra een integratie met die naam en een winkelmandje-actie is geïnstalleerd |
+| Een takenlijst (bijv. Bring!) | `todo.add_item` | beschikbaar – de regels gaan ongewijzigd naar de lijst |
+| Eigen koppeling | een Home Assistant-script | beschikbaar – zie hieronder |
+
+**Picnic in drie stappen:** 1. Tik in de instellingen op „Picnic – installeren ↗” (of Home Assistant → Instellingen →
+Apparaten & diensten → Integratie toevoegen → Picnic) en meld je aan **in Home Assistant** – Fooodie ziet je Picnic-gegevens
+nooit. 2. Zet Picnic in Fooodie aan onder ⚙ Instellingen → Boodschappen. 3. Als het boodschappenlijstje gevuld is, open
+„Boodschappenlijstje” opnieuw: de knop bovenaan zet de regels die er nu op staan in het Picnic-winkelmandje. Controleer het
+winkelmandje in de Picnic-app en bestel daar.
+
+**Eigen koppeling (script):** een admin kiest het script; Fooodie roept precies dat opgeslagen script aan – nooit een script
+dat de browser noemt – en geeft de regels mee als `items`, elk met `text` (de regel), `what` (waarnaar gezocht wordt),
+`amount` (hoeveel) en `check` (hoeveelheid controleren). Het script bepaalt wat het aanroept en hoort binnen ongeveer
+30 seconden klaar te zijn; mislukt het, dan tonen al zijn regels ✗ en gaan ze bij de volgende keer opnieuw – wat het script al had toegevoegd, kan dan twee keer in het winkelmandje staan. Een voorbeeld met een voorbeeldactie:
+
+```yaml
+# Fooodie calls this script with the variable `items` (see above),
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie bewaart geen API-sleutels en geen inloggegevens van winkels. Een winkel met een **officiële** klant-API-sleutel kan
+later worden toegevoegd – alleen een officiële sleutel, alleen met rechten voor het winkelmandje, ingevoerd door een admin,
+bewaard zoals Fooodies andere geheimen en nooit naar de browser gestuurd. Zolang geen winkel dat aanbiedt, is er geen veld voor.
+
+> **Let op:** de winkelintegraties zijn van derden; Fooodie geeft geen garantie dat ze werken of blijven werken. Onofficiële
+> integraties (bijv. aangepaste integraties uit HACS) gebruiken interfaces die de winkel niet heeft gepubliceerd en kunnen in
+> strijd zijn met de gebruiksvoorwaarden – gebruik op eigen risico. **Privacy:** de regels van je boodschappenlijstje gaan via
+> de integratie naar de winkel – of, bij een takenlijst zoals Bring!, naar die dienst. Picnic, Knuspr, REWE, Flink en Bring!
+> zijn merken van hun eigenaren; Fooodie is niet aan hen gelieerd en wordt niet door hen ondersteund.
 
 ## Overstappen van Mealie
 Instellingen (⚙ in de zijbalk) → **Importeren** → **Overstappen van Mealie** (ook aangeboden in de inrichting) → „Recepten
