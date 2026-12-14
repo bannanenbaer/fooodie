@@ -2232,6 +2232,7 @@ class AppleFooodieCard extends HTMLElement {
       if (cut > 0 && /(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(two[3])) return all;              // “1000 g / 2.205 lb”: ambiguous
       const lead = whole.slice(0, at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
+      if (new RegExp(`\\d\\s*${unit}\\.?\\s+$`, "iu").test(lead)) return all;           // “1 lb 8 oz”: the second part of one amount
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”
       if (/\d\s*\p{L}{0,12}\.?\s*(?:[-–‑‒−]|\s(?:bis|to|oder|or|ou|o))\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
@@ -2265,7 +2266,7 @@ class AppleFooodieCard extends HTMLElement {
         return false;
       };
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
-      const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
+      const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere|parts?|teile?|parties?|partes?|parti|delen?)$/;   // “2 parts flour”: a ratio
       const counted = isUnit.test(word.replace(/\.$/, "")) || PACK.test(low);
       if (/\.$/.test(dual) && /^\s+\p{Lu}/u.test(rest)) return all;               // “Use 2 g. Oil the pan.”: the sentence ended
       if (counted && !PACK.test(low) && PACK.test(ahead[0] || "")) return all;          // “a 400 g can of tomatoes”: the size of the can

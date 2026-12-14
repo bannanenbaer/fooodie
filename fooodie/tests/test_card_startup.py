@@ -680,7 +680,7 @@ OTHER = ["butter", "pasta", "salt to taste", "water", "pork", "Fleisch", "2 eggs
          "200 g Frischkäse", "Rindfleisch", "1 can of chopped tomatoes", "flour", "Salz", "Mehl", "200 g Parmesan gerieben",
          "200 g Weizenmehl Type 405", "2 Hühnereier Größe M", "500 g azúcar", "200 ml Milch", "2 huevos", "2 oeufs", "2 uova",
          "2 eieren", "4 EL Olivenöl", "100 g d’huile", "flour", "water", "harina", "aceite", "## Cake tins", "100 g Scheibenkäse",
-         "2 tbsp oil", "200 g chocolate"]
+         "2 tbsp oil", "200 g chocolate", "chicken"]
 SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a listed ingredient right after the number only
     ("Bake at 180 degrees until the butter browns.", None), ("Cook pasta 8 to 10 mins in salted water.", None),
     ("Mit 2 Gabeln das Fleisch zerpflücken.", None), ("Use 2 forks to shred the pork", None),
@@ -711,6 +711,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Add 4 or 2 eggs", "Add 8 or 4 eggs"),
     ("Roll into 20 g chocolate balls, melt 200 g chocolate", "Roll into 20 g chocolate balls, melt 400 g chocolate"),
     ("Melt 200 g chocolate pieces", "Melt 400 g chocolate pieces"),
+    ("Add 1 lb 8 oz chicken, use 2 parts flour to 1 part water", None),
     ("100 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan.",
      "200 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan."),
     ("Use 2 cake tins, beat 2‑3 eggs, 1.250 tablespoons olive oil", "Use 2 cake tins, beat 4–6 eggs, 1.250 tablespoons olive oil"),
