@@ -1727,7 +1727,7 @@ def route(c, method, p, q, d, own=None):
         values = {x: settings.value(x) for x in ("retailers", "retailer_todo", "retailer_script")}
         for r in found:                         # “im Warenkorb bei …”: the open lines already sent there
             done = retailers.sent_items(retailers.marker(r["id"], values))
-            r["sent"] = sorted({text for key, text in entries if key in done})
+            r["sent"] = [text for key, text in entries if key in done]          # one per entry: two “Milch” are two
         return {"offered": True, "retailers": found}
     if p == "/retailers/send" and method == "POST":
         # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
