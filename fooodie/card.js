@@ -3237,6 +3237,7 @@ class AppleFooodieCard extends HTMLElement {
     url.addEventListener("keydown", (e) => { if (e.key === "Enter" && (!openEl || e.ctrlKey || e.metaKey)) { e.preventDefault(); start(); } });
     url.focus();
     const start = async (anyway = false) => {
+      if (go.disabled) return;                                             // running or under review: Enter/Ctrl+Enter wait too
       if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       // a single link still open for review goes first in the queue of the new links
@@ -3326,7 +3327,7 @@ class AppleFooodieCard extends HTMLElement {
         const queue = [open, ...r.jobs.map((j) => read[j])].filter((x) => x && x.id);
         if (!queue.length) { go.disabled = false; this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
         // “Import” stays off until the last one is reviewed: a new import meanwhile would share the window and its timer
-        const failed = r.jobs.length - queue.length + r.error.length;
+        const failed = r.jobs.length - ok + r.error.length;                 // only this batch's links (not a preview carried over)
         const review = this._el("div"); box.append(review);
         const next = (i) => {
           if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
