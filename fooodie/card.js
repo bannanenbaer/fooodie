@@ -2174,7 +2174,9 @@ class AppleFooodieCard extends HTMLElement {
     // words of the list, each as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion); a size
     // or time in the list (“1 cm Ingwer”) is no name
     // whole words with or without their ending: “saucepans” is no “sauce”, “Tomate” is “Tomaten”
+    const IRREGULAR = { uova: "uovo", eieren: "ei", eier: "ei", eiern: "ei", oeufs: "oeuf", "œufs": "œuf", huevos: "huevo" };   // eggs
     const keys = (w) => {
+      w = IRREGULAR[w] || w;
       const bare = w.length > 3 ? w.replace(/(?:ern|er|en|es|s|n)$/, "") : w;
       return [w, bare, bare.length > 3 ? bare.replace(/e$/, "") : bare];
     };
@@ -2220,7 +2222,7 @@ class AppleFooodieCard extends HTMLElement {
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
       const lead = whole.slice(0, at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
-      if (/\d\s*\p{L}{0,12}\.?\s*(?:-|–|bis|to)\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
+      if (/\d\s*\p{L}{0,12}\.?\s*(?:[-–]|\s(?:bis|to|oder|or|ou|o))\s*$/iu.test(lead)) return all;            // “100 g–200 g”: the end of a range, kept with its start
       if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “je 50 g”, “50 g each”, “40 g pro Stück”
       if (/(?:^|[^\p{L}])(?:je|à|each|per|pro|for\s+every|each\s+with|(?:pro|per|por|par)\s+(?:person|persona|personne|persoon|serving|portion|porción|portion|porzione))\s*$/iu.test(lead)) return all;   // “pro 100 g”, “Pro Person 1 Ei”
@@ -2235,7 +2237,7 @@ class AppleFooodieCard extends HTMLElement {
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
       // a share or a concentration: “1 egg per person”, “100 g pasta per person”, “2 g salt per 100 g flour”,
       // “10 g salt per litre of water”, “je Liter”, “for each serving”, “at a time” – the amount is not the recipe's
-      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|por|par|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je|à\s+la|a\s+persona|chaque|cada|ogni|elke?)\s+[\p{L}\d]|at\s+a\s+time(?![\p{L}]))/iu.test(rest)) return all;
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|por|par|for\s+every|for\s+each|für\s+jede[nr]?|auf\s+je|à\s+la|chaque|cada|ogni|elke?)\s+[\p{L}\d]|(?:at\s+a\s+time|a\s+persona|a\s+testa)(?![\p{L}]))/iu.test(rest)) return all;
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des|del|dei|della|dello|delle|degli|dal|dalla)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
