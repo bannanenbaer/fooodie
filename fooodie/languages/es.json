@@ -1,4 +1,7 @@
 {
+"Shopping at retailers": "Comprar en comercios",
+"“🛒 Into the cart at …” in the shopping list puts its lines into a retailer's cart through Home Assistant – only the cart: Fooodie never orders or pays. The retailer picks the products, so check the cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "«🛒 A la cesta de …» en la lista de la compra pone sus líneas en la cesta de un comercio a través de Home Assistant: solo en la cesta, Fooodie nunca pide ni paga. El comercio elige los productos, así que revisa la cesta en su app antes de pedir. Se configura en ⚙ Ajustes → Compra (admins).",
+"The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go through the integration to the retailer. Brand names belong to their owners.": "Las integraciones de comercios son de terceros, sin garantía; las no oficiales pueden incumplir las condiciones de uso del comercio: bajo tu propia responsabilidad. Las líneas de tu lista pasan por la integración al comercio. Las marcas pertenecen a sus titulares.",
 "{0} of the list already sent to {1}": "{0} de la lista ya enviados a {1}",
 "{0} unclear – please check.": "{0} dudosos – revísalos.",
 "Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "¿Enviar toda la lista otra vez a {0}? Todo vuelve a la cesta – también lo que se acaba de añadir.",

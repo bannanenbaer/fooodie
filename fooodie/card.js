@@ -349,6 +349,9 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"Shopping at retailers": "Einkaufen bei Händlern",
+"“🛒 Into the cart at …” in the shopping list puts its lines into a retailer's cart through Home Assistant – only the cart: Fooodie never orders or pays. The retailer picks the products, so check the cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "„🛒 In den Warenkorb bei …“ in der Einkaufsliste legt ihre Zeilen über Home Assistant in den Warenkorb eines Händlers – nur in den Warenkorb: Fooodie bestellt und bezahlt nie. Der Händler wählt die Produkte, also prüfe den Warenkorb in seiner App, bevor du bestellst. Einrichten unter ⚙ Einstellungen → Einkauf (Admins).",
+"The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go through the integration to the retailer. Brand names belong to their owners.": "Die Händler-Integrationen stammen von Drittanbietern, ohne Gewähr; inoffizielle können gegen die Nutzungsbedingungen des Händlers verstoßen – Nutzung auf eigenes Risiko. Die Zeilen deiner Liste gehen über die Integration an den Händler. Markennamen gehören ihren Inhabern.",
 "{0} of the list already sent to {1}": "{0} von der Liste schon an {1} gesendet",
 "{0} unclear – please check.": "{0} unklar – bitte prüfen.",
 "Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "Die ganze Liste noch einmal an {0} senden? Alles kommt erneut in den Warenkorb – auch das gerade Hinzugefügte.",
@@ -3962,6 +3965,14 @@ AppleFooodieCard.prototype._f_admin = async function () {
     + T("With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Import."));
   part(T("Cooking"), T("In a recipe, “👩‍🍳 Cooking mode”: step by step with the ingredients of each step; adjust servings with − / +. Notes stay with the recipe, ✏️ Edit corrects it."));
   part(T("Shopping list"), T("Filled via “Shopping” (you choose what goes on it). Items you add yourself are sorted into sections after a minute."));
+  // shopping at retailers: only where it is offered (for now Germany) – the notes the maintainer asked for, in short
+  const shop = this._el("div"); f.append(shop);
+  this._api("retailers").then((r) => {
+    if (!r || !r.offered) return;
+    shop.append(this._el("h4", null, T("Shopping at retailers")), this._el("div", "small",
+      T("“🛒 Into the cart at …” in the shopping list puts its lines into a retailer's cart through Home Assistant – only the cart: Fooodie never orders or pays. The retailer picks the products, so check the cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).") + " "
+      + T("The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go through the integration to the retailer. Brand names belong to their owners.")));
+  }).catch(() => {});
   part(T("Settings"), T("Who may vote (voters), who may only view (read_only; with “only_listed_users” everyone else sees nothing), admins, planning period, AI and TV are set in HA under Settings → Apps → Fooodie → Configuration."));
   if (this._c.direct && this._may) f.append(this._button(T("🥜 My allergies & preferences"), () => this._show("preferences"), "button wide"));
   this._feedback(f);

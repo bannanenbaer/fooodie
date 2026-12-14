@@ -66,6 +66,7 @@ texte peut ensuite être corrigé dans un éditeur intégré.
   allemand, espagnol, français, néerlandais et italien (« 2 oignons » + « 1 oignon », « 1 lb ground beef » + « 500 g de bœuf
   haché », « 2 cucharadas », « 3 gousses d'ail ») ; les lignes dans une autre langue que celle de la liste sont réécrites une
   fois par l'IA puis additionnées elles aussi.
+- **Acheter chez les commerçants** (Allemagne) – met la liste de courses dans le panier chez Picnic, sur une liste de tâches ou dans ton propre script : le panier uniquement, jamais une commande ; voir [plus bas](#acheter-chez-les-commerçants-allemagne).
 - **Activités** – des jours sans cuisine (restes, restaurant …) avec leur propre fréquence et leurs propres jours.
 - **Images par IA** – un clic peint une photo pour les recettes qui n'en ont pas (IA d'images dans Home Assistant, un
   fournisseur d'IA comme OpenAI ou Gemini, ton propre serveur d'images – Automatic1111/Forge, Fooocus ou compatible OpenAI –
@@ -234,6 +235,67 @@ utilisent le processeur et la mémoire de la machine où tourne Home Assistant �
 « Detected blocking call » ou d'autres erreurs de `custom_components.fooodie` dans le journal, [ouvre un
 ticket](https://github.com/bannanenbaer/fooodie/issues) avec les lignes du journal (Réglages → Système → Journaux) et ta
 version de Home Assistant.
+
+## Acheter chez les commerçants (Allemagne)
+En Allemagne, Fooodie peut mettre la liste de courses dans le **panier** d'un commerçant en ligne : à l'étape 1 de la
+fenêtre « Liste de courses », le bouton **« 🛒 Dans le panier chez : Picnic »** apparaît dès qu'un commerçant est activé et
+prêt. Ensuite, Fooodie indique pour chaque ligne si le commerçant l'a trouvée (✓), n'a rien trouvé (✗) ou n'a pas répondu à
+temps (?), et marque les lignes avec un poids ou un volume par **« vérifier la quantité »** : le commerçant choisit le produit
+et la taille du paquet. **Vérifie toujours le panier dans l'app du commerçant avant de commander.** Les lignes déjà envoyées
+sont marquées et ne sont pas envoyées deux fois ; « Tout renvoyer » recommence depuis le début.
+
+- **Le panier uniquement.** Fooodie ne commande jamais, ne paie jamais et ne réserve aucun créneau de livraison. Il n'appelle
+  que des actions Home Assistant : l'action panier de l'intégration du commerçant, `todo.add_item` sur une liste choisie ou
+  un script choisi par un admin.
+- **Qui peut envoyer :** les personnes qui peuvent planifier. Pas les clés API des automatisations, les personnes en lecture
+  seule, l'assistant vocal ni les appels anonymes.
+- **Configurer** (admins) : ⚙ Réglages → Courses → « Mettre la liste de courses dans le panier chez ». Plusieurs commerçants
+  peuvent être activés ; chacun a son bouton. Proposé seulement si le pays de Home Assistant est l'Allemagne.
+
+| Commerçant | Comment | État |
+|---|---|---|
+| Picnic | intégration officielle Home Assistant [Picnic](https://www.home-assistant.io/integrations/picnic/) | disponible : le bouton bleu « Picnic » dans les réglages ouvre la configuration de Home Assistant |
+| Knuspr, REWE, Flink | – | grisés : il n'existe pas encore d'intégration avec une action panier |
+| Une liste de tâches (p. ex. Bring!) | `todo.add_item` | disponible : les lignes vont telles quelles sur la liste |
+| Connexion personnelle | un script Home Assistant | disponible : voir ci-dessous |
+
+**Picnic en trois étapes :** 1. Dans les réglages, touche le bouton bleu « Picnic » (ou Home Assistant → Paramètres →
+Appareils et services → Ajouter une intégration → Picnic) et connecte-toi **dans Home Assistant** : Fooodie ne voit jamais
+tes identifiants Picnic. 2. Dans Fooodie, active Picnic sous ⚙ Réglages → Courses. 3. Remplis la liste de courses, puis
+« 🛒 Dans le panier chez : Picnic », vérifie le panier dans l'app Picnic et commande là-bas.
+
+**Connexion personnelle (script) :** un admin choisit un script ; Fooodie appelle exactement ce script enregistré (jamais un
+script indiqué par le navigateur) et lui passe les lignes dans `items`. Le script décide quoi appeler :
+
+```yaml
+# Settings → Shopping → “Own script”: Fooodie calls this script with the variable `items`,
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          continue_on_error: true
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie n'enregistre ni clé API ni identifiants de commerçant. Un commerçant proposant une clé API client **officielle**
+pourrait s'ajouter plus tard : uniquement une clé officielle, avec des droits limités au panier, saisie par un admin,
+enregistrée comme les autres secrets de Fooodie et jamais envoyée au navigateur. Tant qu'aucun commerçant ne le propose, ce
+champ n'existe pas.
+
+> **À noter :** les intégrations des commerçants sont faites par des tiers ; Fooodie ne garantit pas qu'elles fonctionnent ni
+> qu'elles continueront à fonctionner. Les intégrations non officielles (p. ex. pour REWE) utilisent des interfaces que le
+> commerçant n'a pas publiées et peuvent enfreindre ses conditions d'utilisation : à utiliser à tes propres risques.
+> **Confidentialité :** les lignes de ta liste de courses passent par l'intégration jusqu'au commerçant. Picnic, Knuspr, REWE,
+> Flink et Bring! sont des marques de leurs titulaires ; Fooodie n'a aucun lien avec eux.
 
 ## Passer de Mealie
 Réglages (⚙ dans la barre latérale) → **Import** → **Passer de Mealie** (aussi proposé dans la configuration) → « Copier les

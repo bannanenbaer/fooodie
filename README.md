@@ -64,6 +64,7 @@ corrected afterwards in a built-in editor.
   list, Bring!, Todoist …), sorted by supermarket section. Understands units and names in English, German, Spanish, French,
   Dutch and Italian (“2 onions” + “1 onion”, “1 lb ground beef” + “500 g beef mince”, “2 cucharadas”, “3 gousses d'ail”);
   lines in another language than the list are rewritten once by the AI and then added up as well.
+- **Shopping at retailers** (Germany) – puts the shopping list into the cart at Picnic, a to-do list or your own script – only the cart, never an order; see [below](#shopping-at-retailers-germany).
 - **Activities** – days without cooking (leftovers, eating out …) with their own frequency and weekdays.
 - **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant, an AI provider such as
   OpenAI or Gemini, your own image server – Automatic1111/Forge, Fooocus or OpenAI-compatible – or a free service).
@@ -220,6 +221,62 @@ integration): setup ≈ 0.2 s, typical API answers 5–15 ms. Still, AI requests
 the machine Home Assistant runs on – if Home Assistant feels slow, or you see “Detected blocking call” or other errors
 from `custom_components.fooodie` in the log, please [open an issue](https://github.com/bannanenbaer/fooodie/issues) with
 the log lines (Settings → System → Logs) and your Home Assistant version.
+
+## Shopping at retailers (Germany)
+In Germany, Fooodie can put the shopping list into an online retailer's **cart**: in step 1 of the “Shopping list” window a button
+**“🛒 Into the cart at: Picnic”** appears once a retailer is switched on and ready. Afterwards Fooodie shows per line
+whether the retailer found it (✓), found nothing (✗) or did not answer in time (?), and marks lines with a weight or volume
+with **“check the amount”** – the retailer picks the product and the pack size. **Always check the cart in the retailer's
+app before you order.** Lines already sent are marked and not sent twice; “Send all again” starts over.
+
+- **Cart only.** Fooodie never orders, pays or books a delivery slot. It calls nothing but Home Assistant actions: the
+  retailer integration's cart action, `todo.add_item` on a list you chose, or a script an admin chose.
+- **Who may send:** people who may plan. Not automations' API keys, read-only people, the voice assistant or anonymous calls.
+- **Set up** (admins): ⚙ Settings → Shopping → “Put the shopping list into the cart at”. Several retailers can be switched
+  on; each gets its own button. Only offered when Home Assistant's country is Germany.
+
+| Retailer | How | State |
+|---|---|---|
+| Picnic | official Home Assistant integration [Picnic](https://www.home-assistant.io/integrations/picnic/) | available – the blue “Picnic” button in the settings opens Home Assistant's own setup |
+| Knuspr, REWE, Flink | – | shown greyed out: there is no integration with a cart action yet |
+| A to-do list (e.g. Bring!) | `todo.add_item` | available – the lines go to the list as they are |
+| Own connection | a Home Assistant script | available – see below |
+
+**Picnic in three steps:** 1. In the settings tap the blue “Picnic” button (or Home Assistant → Settings → Devices &
+services → Add integration → Picnic) and sign in **in Home Assistant** – Fooodie never sees your Picnic login. 2. In Fooodie
+switch on Picnic under ⚙ Settings → Shopping. 3. Fill the shopping list, then “🛒 Into the cart at: Picnic”, then check
+the cart in the Picnic app and order there.
+
+**Own connection (script):** an admin chooses a script; Fooodie calls exactly that stored script – never one named by the
+browser – and passes the lines as `items`. The script decides what to call:
+
+```yaml
+# Settings → Shopping → “Own script”: Fooodie calls this script with the variable `items`,
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          continue_on_error: true
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie stores no API keys or retailer logins. A retailer with an **official** customer API key could be added later –
+only an official key, with cart rights only, entered by an admin, stored like Fooodie's other secrets and never sent to
+the browser. As long as no retailer offers that, there is no such field.
+
+> **Please note:** the retailer integrations are made by third parties; Fooodie gives no guarantee that they work or keep
+> working. Unofficial integrations (e.g. for REWE) use interfaces the retailer did not publish and may break its terms of
+> use – using them is at your own risk. **Privacy:** the lines of your shopping list go through the integration to the
+> retailer. Picnic, Knuspr, REWE, Flink and Bring! are trademarks of their owners; Fooodie is not connected with them.
 
 ## Switching from Mealie
 Settings (⚙ in the sidebar) → **Import** → **Switch from Mealie** (also offered in the setup) → “Copy recipes from Mealie”. If the Mealie integration is set up in

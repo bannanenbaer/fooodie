@@ -65,6 +65,7 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
   Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch („2 Zwiebeln“ + „1 Zwiebel“, „1 lb ground beef“ +
   „500 g Hackfleisch“, „2 cucharadas“, „3 gousses d'ail“); Zeilen in einer anderen Sprache als die Liste schreibt die KI einmal
   um, danach werden auch sie zusammengerechnet.
+- **Einkaufen bei Händlern** (Deutschland) – legt die Einkaufsliste in den Warenkorb bei Picnic, auf eine To-do-Liste oder in ein eigenes Skript – nur der Warenkorb, nie eine Bestellung; siehe [unten](#einkaufen-bei-händlern-deutschland).
 - **Aktivitäten** – Tage ohne Kochen (Reste, Essen gehen …) mit eigener Häufigkeit und eigenen Wochentagen.
 - **KI-Bilder** – ein Klick malt ein Foto für Rezepte ohne Bild (Bild-KI in Home Assistant, ein KI-Anbieter wie OpenAI oder
   Gemini, dein eigener Bildserver – Automatic1111/Forge, Fooocus oder OpenAI-kompatibel – oder ein kostenloser Dienst).
@@ -229,6 +230,65 @@ Trotzdem brauchen KI-Anfragen, Importe und Übersetzungen Rechenzeit und Speiche
 wenn sich Home Assistant langsam anfühlt oder du im Log „Detected blocking call“ oder andere Fehler von
 `custom_components.fooodie` siehst, [eröffne bitte ein Issue](https://github.com/bannanenbaer/fooodie/issues) mit den
 Log-Zeilen (Einstellungen → System → Protokolle) und deiner Home-Assistant-Version.
+
+## Einkaufen bei Händlern (Deutschland)
+In Deutschland kann Fooodie die Einkaufsliste in den **Warenkorb** eines Online-Händlers legen: In Schritt 1 des Fensters
+„Einkaufsliste“ erscheint der Knopf **„🛒 In den Warenkorb bei: Picnic“**, sobald ein Händler eingeschaltet und bereit ist.
+Danach zeigt Fooodie je Zeile, ob der Händler sie gefunden hat (✓), nichts gefunden hat (✗) oder nicht rechtzeitig
+geantwortet hat (?), und markiert Zeilen mit Gewicht oder Menge mit **„Menge prüfen“** – der Händler wählt Produkt und
+Packungsgröße. **Prüfe den Warenkorb immer in der App des Händlers, bevor du bestellst.** Schon gesendete Zeilen werden
+markiert und nicht doppelt gesendet; „Alle noch einmal senden“ fängt von vorn an.
+
+- **Nur der Warenkorb.** Fooodie bestellt nie, bezahlt nie und bucht kein Lieferfenster. Es ruft nur Home-Assistant-Aktionen
+  auf: die Warenkorb-Aktion der Händler-Integration, `todo.add_item` auf einer gewählten Liste oder ein vom Admin gewähltes Skript.
+- **Wer senden darf:** Personen, die planen dürfen. Nicht: API-Schlüssel von Automationen, Nur-Lesen-Personen, der
+  Sprachassistent oder anonyme Aufrufe.
+- **Einrichten** (Admins): ⚙ Einstellungen → Einkauf → „Einkaufsliste in den Warenkorb legen bei“. Mehrere Händler können
+  eingeschaltet sein; jeder bekommt einen eigenen Knopf. Nur angeboten, wenn Home Assistant auf Deutschland eingestellt ist.
+
+| Händler | Wie | Stand |
+|---|---|---|
+| Picnic | offizielle Home-Assistant-Integration [Picnic](https://www.home-assistant.io/integrations/picnic/) | verfügbar – der blaue Knopf „Picnic“ in den Einstellungen öffnet die Einrichtung in Home Assistant |
+| Knuspr, REWE, Flink | – | ausgegraut: es gibt noch keine Integration mit Warenkorb-Aktion |
+| Eine To-do-Liste (z. B. Bring!) | `todo.add_item` | verfügbar – die Zeilen kommen unverändert auf die Liste |
+| Eigene Anbindung | ein Home-Assistant-Skript | verfügbar – siehe unten |
+
+**Picnic in drei Schritten:** 1. In den Einstellungen auf den blauen Knopf „Picnic“ tippen (oder Home Assistant →
+Einstellungen → Geräte & Dienste → Integration hinzufügen → Picnic) und **in Home Assistant** anmelden – Fooodie sieht
+deine Picnic-Zugangsdaten nie. 2. In Fooodie unter ⚙ Einstellungen → Einkauf Picnic einschalten. 3. Einkaufsliste füllen,
+dann „🛒 In den Warenkorb bei: Picnic“, danach den Warenkorb in der Picnic-App prüfen und dort bestellen.
+
+**Eigene Anbindung (Skript):** Ein Admin wählt ein Skript; Fooodie ruft genau dieses gespeicherte Skript auf – nie eines,
+das der Browser nennt – und übergibt die Zeilen als `items`. Was das Skript aufruft, entscheidet es selbst:
+
+```yaml
+# Settings → Shopping → “Own script”: Fooodie calls this script with the variable `items`,
+# one entry per line of the shopping list: {text, what, amount, check}
+alias: Fooodie – into my shop's cart
+fields:
+  items:
+    description: Lines of the shopping list from Fooodie
+mode: single
+sequence:
+  - repeat:
+      for_each: "{{ items }}"
+      sequence:
+        - action: example_shop.add_to_cart      # the cart action of your shop's integration
+          continue_on_error: true
+          data:
+            product: "{{ repeat.item.what }}"
+            quantity: "{{ repeat.item.amount }}"
+```
+
+Fooodie speichert keine API-Schlüssel und keine Händler-Zugangsdaten. Ein Händler mit **offiziellem** Kunden-API-Schlüssel
+könnte später dazukommen – nur ein offizieller Schlüssel, nur mit Warenkorb-Rechten, von einem Admin eingetragen, gespeichert
+wie Fooodies andere Geheimnisse und nie an den Browser gesendet. Solange kein Händler das anbietet, gibt es dafür kein Feld.
+
+> **Bitte beachten:** Die Händler-Integrationen stammen von Drittanbietern; Fooodie übernimmt keine Gewähr, dass sie
+> funktionieren oder weiter funktionieren. Inoffizielle Integrationen (z. B. für REWE) nutzen Schnittstellen, die der Händler
+> nicht veröffentlicht hat, und können gegen seine Nutzungsbedingungen verstoßen – Nutzung auf eigenes Risiko.
+> **Datenschutz:** Die Zeilen deiner Einkaufsliste gehen über die Integration an den Händler. Picnic, Knuspr, REWE, Flink und
+> Bring! sind Marken ihrer Inhaber; Fooodie steht in keiner Verbindung zu ihnen.
 
 ## Umstieg von Mealie
 Einstellungen (⚙ in der Seitenleiste) → **Import** → **Umstieg von Mealie** (auch in der Einrichtung angeboten) → „Rezepte

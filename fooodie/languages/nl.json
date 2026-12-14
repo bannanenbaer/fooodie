@@ -1,4 +1,7 @@
 {
+"Shopping at retailers": "Boodschappen bij winkels",
+"“🛒 Into the cart at …” in the shopping list puts its lines into a retailer's cart through Home Assistant – only the cart: Fooodie never orders or pays. The retailer picks the products, so check the cart in its app before you order. Set up under ⚙ Settings → Shopping (admins).": "„🛒 In het winkelmandje bij …” in het boodschappenlijstje zet de regels via Home Assistant in het winkelmandje van een winkel – alleen het winkelmandje: Fooodie bestelt en betaalt nooit. De winkel kiest de producten, dus controleer het winkelmandje in de app voordat je bestelt. Instellen onder ⚙ Instellingen → Boodschappen (admins).",
+"The retailer integrations are made by third parties, without any guarantee; unofficial ones may break the retailer's terms of use – at your own risk. The lines of your list go through the integration to the retailer. Brand names belong to their owners.": "De winkelintegraties zijn van derden, zonder garantie; onofficiële kunnen in strijd zijn met de gebruiksvoorwaarden van de winkel – op eigen risico. De regels van je lijst gaan via de integratie naar de winkel. Merknamen zijn van hun eigenaren.",
 "{0} of the list already sent to {1}": "{0} van de lijst al verstuurd naar {1}",
 "{0} unclear – please check.": "{0} onduidelijk – controleer.",
 "Send the whole list to {0} once more? Everything goes into the cart again – also what was just added.": "De hele lijst nog een keer naar {0} versturen? Alles gaat opnieuw in het winkelmandje – ook wat net is toegevoegd.",
