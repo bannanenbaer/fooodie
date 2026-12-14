@@ -184,9 +184,10 @@ class Packages(unittest.TestCase):
         self.assertEqual(got["0.5 Bund Dill"], ("Dill", 1, False))
         self.assertEqual(got["200 Eier"][1], 99)                               # at most 99 of one thing
         self.assertEqual(got[""], ("", 1, False))
+        self.assertEqual(retailers.package("Eier 3x"), ("Eier", 3, False))
 
 
-def cart_ha(missing=("Unbekanntes",), entries=None, fail_script=False, **kw):
+def cart_ha(missing=("Unbekanntes",), entries=None, fail_script=False, slow=(), **kw):
     """ha.call answering the retailer checks, plus the cart, list and script actions (seen in calls)."""
     calls = []
     base = fake_ha(entries=entries if entries is not None else {"picnic": [{"entry_id": "e1", "state": "loaded"}]},
@@ -195,6 +196,8 @@ def cart_ha(missing=("Unbekanntes",), entries=None, fail_script=False, **kw):
     def call(path, data=None, timeout=30):
         if path.startswith("/services/"):
             calls.append((path, data))
+            if (data or {}).get("product_name") in slow:
+                raise TimeoutError("HA took too long")
             if (data or {}).get("product_name") in missing or (fail_script and "script" in path):
                 raise OSError("HTTP 500: no product")
             return []
@@ -223,17 +226,35 @@ class Send(unittest.TestCase):
         r, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Unbekanntes", "3 Eier", " "])
         self.assertEqual([(x["text"], x["state"], x["check"]) for x in r["items"]],
                          [("3 Eier", "found", False), ("500 g Mehl", "found", True), ("Unbekanntes", "not_found", False)])
-        self.assertEqual(calls[0], ("/services/picnic/add_product", {"product_name": "Eier", "amount": 3, "config_entry_id": "e1"}))
+        self.assertEqual(calls[0], ("/services/picnic/add_product", {"config_entry_id": "e1", "product_name": "Eier", "amount": 3}))
         self.assertTrue(all(c[0] == "/services/picnic/add_product" for c in calls))   # nothing but the cart action
-        again, calls = self.send("picnic", ["3 Eier", "Butter"])
-        self.assertEqual(([x["text"] for x in again["items"]], again["left_out"]), (["Butter"], 1))   # “im Warenkorb” already
+        again, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Butter"])
+        self.assertEqual(([x["text"] for x in again["items"]], again["left_out"]), (["Butter"], 2))   # “im Warenkorb” already
         self.assertEqual(retailers.sent_items("picnic"), {"3 Eier", "500 g Mehl", "Butter"})
         forced, calls = self.send("picnic", ["3 Eier"], again=True)
         self.assertEqual(([x["text"] for x in forced["items"]], forced["left_out"]), (["3 Eier"], 0))
+        self.assertEqual(retailers.sent_items("picnic"), {"3 Eier"})                 # ticked off since: forgotten
+        back, _calls = self.send("picnic", ["3 Eier", "500 g Mehl"])
+        self.assertEqual([x["text"] for x in back["items"]], ["500 g Mehl"])        # back on the list next week: new
 
-    def test_no_signed_in_entry_sends_without_entry(self):
-        _r, calls = self.send("picnic", ["Salz"], fail=("/config/config_entries",))
-        self.assertEqual(calls, [("/services/picnic/add_product", {"product_name": "Salz", "amount": 1})])
+    def test_slow_ha_and_the_time_for_one_press(self):
+        r, _calls = self.send("picnic", ["Salz", "Pfeffer"], slow=("Salz",))
+        self.assertEqual([x["state"] for x in r["items"]], ["unclear", "found"])   # maybe in the cart: check, not again
+        self.assertEqual(retailers.sent_items("picnic"), {"Salz", "Pfeffer"})
+        with mock.patch.object(retailers, "DEADLINE", -1):
+            r, calls = self.send("picnic", ["Zucker"])
+        self.assertEqual((r["items"][0]["state"], calls), ("not_sent", []))
+        self.assertNotIn("Zucker", retailers.sent_items("picnic"))
+        with mock.patch.object(retailers, "MAX_ITEMS", 1):
+            r, _calls = self.send("picnic", ["Mehl", "Zimt", "Nelken"])
+        self.assertEqual((len(r["items"]), r["more"]), (1, 2))
+
+    def test_picnic_without_its_entry_or_action_is_not_ready(self):
+        with self.assertRaises(retailers.Error):
+            self.send("picnic", ["Salz"], fail=("/config/config_entries",))      # cannot tell which Picnic account
+        with mock.patch.object(retailers, "_services", side_effect=[{"picnic": {"add_product"}}, {}]):
+            with self.assertRaises(retailers.Error):
+                self.send("picnic", ["Salz"])                                  # the action went away meanwhile
 
     def test_todo_list_and_script(self):
         r, calls = self.send("todo", ["2 Dosen Tomaten"])
@@ -259,6 +280,11 @@ class Send(unittest.TestCase):
             self.send("amazon", ["Salz"])
         with self.assertRaises(retailers.Error):
             self.send("picnic", ["Salz"], country="AT")
+
+    def test_timeouts_are_told_apart(self):
+        import urllib.error
+        self.assertTrue(retailers._timed_out(urllib.error.URLError(TimeoutError("timed out"))))
+        self.assertFalse(retailers._timed_out(OSError("refused")))
 
 
 class SendRoute(Base):
@@ -298,6 +324,11 @@ class SendRoute(Base):
             self.assertNotEqual(self.ingress(B, "/api/retailers/send", {"retailer": "picnic"})[0], 200)   # only viewing
         self.assertNotEqual(self.call("/api/retailers/send", {"retailer": "picnic"})[0], 200)            # nobody
         self.assertEqual(self.from_ha("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # voice / HA itself
+
+    def test_an_unreadable_list_is_told_plainly(self):
+        self.list_down = True
+        code, r = self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
+        self.assertEqual((code, "list not readable" in str(r)), (400, False))
 
     def test_the_sent_marks_survive_an_unreadable_list(self):
         self.list_down = True

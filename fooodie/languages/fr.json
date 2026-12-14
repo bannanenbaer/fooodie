@@ -1,4 +1,5 @@
 {
+"The shopping list in Home Assistant could not be read.": "La liste de courses dans Home Assistant n'a pas pu être lue.",
 "Shopping at retailers is not available here.": "Les achats chez les commerçants ne sont pas disponibles ici.",
 "%s is switched off in the settings.": "%s est désactivé dans les réglages.",
 "%s is not ready – see Settings → Shopping.": "%s n'est pas prêt – voir Réglages → Courses.",

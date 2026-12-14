@@ -1718,7 +1718,11 @@ def route(c, method, p, q, d, own=None):
         if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
             raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
         try:
-            return retailers.send(str(d.get("retailer") or ""), open_shopping_list(), again=bool(d.get("again")))
+            lines = open_shopping_list()
+        except ha.ERRORS:
+            raise plan.Error(_("The shopping list in Home Assistant could not be read.")) from None
+        try:
+            return retailers.send(str(d.get("retailer") or ""), lines, again=d.get("again") is True)
         except retailers.Error as e:
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":

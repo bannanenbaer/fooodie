@@ -32,7 +32,7 @@ from i18n import _
 # install: how to get the integration – only for official HA integrations (Home Assistant's own “add integration”).
 RETAILERS: list[dict[str, Any]] = [
     {"id": "picnic", "name": "Picnic", "kind": "integration", "domain": "picnic", "actions": ("add_product",),
-     "countries": ("DE",), "install": "/_my_redirect/config_flow_start?domain=picnic"},
+     "countries": ("DE",), "install": "/_my_redirect/config_flow_start?domain=picnic", "needs_entry": True},
     # no HA integration for these in Germany yet: offered as soon as one with a cart action is installed
     {"id": "knuspr", "name": "Knuspr", "kind": "integration", "domain": "knuspr", "actions": ("add_to_cart", "add_product"),
      "countries": ("DE",)},
@@ -174,6 +174,7 @@ def check_script(value):
 # ---- putting the shopping list into the cart
 
 MAX_ITEMS = 100                              # one press; a longer list is sent in parts
+DEADLINE = 120                               # seconds for one press: what is left is reported, not sent
 # units that are packages a retailer sells as such: their number is the number to put in the cart
 PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Stück", "Kopf",
             "Stange", "Schale", "Tafel", "Rolle", "Paket", "Kiste", "Würfel"}
@@ -193,15 +194,16 @@ def package(text):
     if times:
         text = text[:times.start()].strip()
     found = (ingredients.split(text) or [{}])[0]
-    word = found.get("mz") if (found.get("amount") or 0) > 1 and found.get("mz") else found.get("display")
+    count = int(times.group(1)) if times else found.get("amount")
+    word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
     what = str(word or text).strip()[:120] or text[:120]
-    amount, unit = found.get("amount"), found.get("unit")
+    unit = found.get("unit")
     if times:
-        return what, max(1, min(int(times.group(1)), 99)), False
-    if amount is None:
+        return what, max(1, min(count, 99)), False
+    if count is None:
         return what, 1, False
     if unit is None or unit in PACKAGES:
-        return what, max(1, min(math.ceil(amount), 99)), False
+        return what, max(1, min(math.ceil(count), 99)), False
     return what, 1, True
 
 
@@ -210,11 +212,18 @@ def sent_items(retailer_id):
     return {r["item"] for r in db.rows("SELECT item FROM retailer_sent WHERE retailer=?", retailer_id)}
 
 
+def _timed_out(e):
+    """Whether Home Assistant took too long – the item may still have landed in the cart."""
+    return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+
+
 def send(retailer_id, items, again=False):
     """Put these shopping-list lines into the cart of this retailer – only through its Home Assistant action, only
-    the cart. Lines sent before are left out unless again. -> {retailer, items:[{text, what, amount, check, state}],
-    left_out}; state: "found" (in the cart), "not_found" (the retailer had no such product), "sent" (handed to the
-    list or script, which decides). One send at a time: a second press while one runs waits for it."""
+    the cart. Lines sent before are left out unless again (only lines still on the list count: a line ticked off and
+    added again next week is new). -> {retailer, items:[{text, what, amount, check, state}], left_out, more};
+    state: "found" (in the cart), "not_found" (the retailer had no such product), "sent" (handed to the list or
+    script, which decides), "unclear" (Home Assistant took too long: check the cart), "not_sent" (the time for one
+    press ran out). One send at a time: a second press while one runs waits for it."""
     values = {"retailers": _value("retailers"), "retailer_todo": _value("retailer_todo"), "retailer_script": _value("retailer_script")}
     r = next((x for x in RETAILERS if x["id"] == retailer_id), None)
     if r is None or not offered():
@@ -224,16 +233,16 @@ def send(retailer_id, items, again=False):
         raise Error(_("%s is switched off in the settings.") % name(r))
     if state["state"] != "ok":
         raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
+    target = _target(r, values)
+    lines = list(dict.fromkeys(str(x).strip() for x in items or [] if str(x).strip()))
     with _send_lock:
-        before = set() if again else sent_items(retailer_id)
-        lines = [str(x).strip() for x in items or [] if str(x).strip()]
-        todo = [x for x in dict.fromkeys(lines) if x not in before][:MAX_ITEMS]
-        out = [_one(r, values, x) for x in todo] if r["kind"] != "script" else _script(values, todo)
-        now = time.time()
-        for x in out:
-            if x["state"] != "not_found":
-                db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", x["text"], retailer_id, now)
-        return {"retailer": name(r), "items": out, "left_out": len([x for x in dict.fromkeys(lines) if x in before])}
+        known = sent_items(retailer_id)
+        for gone in known - set(lines):              # ticked off since: forgotten, may come back as new
+            db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, retailer_id)
+        before = set() if again else known & set(lines)
+        todo = [x for x in lines if x not in before]
+        out = _send_lines(r, target, todo[:MAX_ITEMS], retailer_id)
+        return {"retailer": name(r), "items": out, "left_out": len(before), "more": max(0, len(todo) - MAX_ITEMS)}
 
 
 def _value(key):
@@ -241,45 +250,58 @@ def _value(key):
     return settings.value(key)
 
 
-def _one(r, values, text):
-    what, amount, check = package(text)
-    item = {"text": text, "what": what, "amount": amount, "check": check, "state": "found"}
+def _target(r, values):
+    """What one press calls, found once: (domain, action, fixed data). Only the retailer's cart action with the
+    signed-in entry, the chosen to-do list, or the admin's stored script."""
+    if r["kind"] == "todo":
+        return "todo", "add_item", {"entity_id": values["retailer_todo"]}
+    if r["kind"] == "script":
+        return "script", "turn_on", {"entity_id": values["retailer_script"]}
     try:
-        if r["kind"] == "todo":                      # the list (e.g. Bring!) takes the line as it is
-            ha.call_service("todo", "add_item", {"entity_id": values["retailer_todo"], "item": text})
-            item["state"] = "sent"
-        else:
-            ha.call_service(r["domain"], _action(r), _cart_data(r, what, amount))
-    except ha.ERRORS:                                 # the integration found nothing (or refused): not in the cart
-        item["state"] = "not_found"
-    return item
-
-
-def _action(r):
-    services = _services()
-    return next(a for a in r["actions"] if a in services.get(r["domain"], ()))
-
-
-def _cart_data(r, what, amount):
-    """The data of the cart action: the product name to search, how many, and the signed-in entry."""
-    data = {"product_name": what, "amount": amount}
-    try:
+        action = next((a for a in r["actions"] if a in _services().get(r["domain"], ())), None)
         entry = next((i for i, s in _entries(r["domain"]) if s == "loaded"), None)
-    except ha.ERRORS:                        # the entries could not be read: the integration may take the call anyway
-        entry = None
-    if entry:
-        data["config_entry_id"] = entry
-    return data
+    except ha.ERRORS:
+        action = entry = None
+    if not action or (r.get("needs_entry") and not entry):
+        raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
+    return r["domain"], action, {"config_entry_id": entry} if entry else {}
 
 
-def _script(values, lines):
-    """The admin's script gets the whole list at once (script.turn_on with the variable “items”): Fooodie calls only
-    this stored script – never one named by the card."""
-    items = [dict(zip(("what", "amount", "check"), package(x), strict=True), text=x) for x in lines]
-    if items:
-        try:
-            ha.call_service("script", "turn_on", {"entity_id": values["retailer_script"], "variables": {"items": items}})
-            shown = "sent"
-        except ha.ERRORS:
-            shown = "not_found"
-    return [{**x, "state": shown} for x in items]
+def _send_lines(r, target, lines, retailer_id):
+    domain, action, fixed = target
+    end = time.monotonic() + DEADLINE
+    if r["kind"] == "script":                     # the script gets the whole list at once
+        items = [dict(zip(("what", "amount", "check"), package(x), strict=True), text=x) for x in lines]
+        if not items:
+            return []
+        shown = _call(domain, action, {**fixed, "variables": {"items": items}}, "sent")
+        for x in items:
+            _remember(x["text"], retailer_id, shown)
+        return [{**x, "state": shown} for x in items]
+    out = []
+    for text in lines:
+        what, amount, check = package(text)
+        item = {"text": text, "what": what, "amount": amount, "check": check}
+        if time.monotonic() > end:                   # the press took long enough: the rest next time
+            item["state"] = "not_sent"
+        elif r["kind"] == "todo":                      # the list (e.g. Bring!) takes the line as it is
+            item["state"] = _call(domain, action, {**fixed, "item": text}, "sent")
+        else:
+            item["state"] = _call(domain, action, {**fixed, "product_name": what, "amount": amount}, "found")
+        _remember(text, retailer_id, item["state"])
+        out.append(item)
+    return out
+
+
+def _call(domain, action, data, success):
+    try:
+        ha.call_service(domain, action, data)
+        return success
+    except ha.ERRORS as e:                            # too slow: maybe in the cart; refused: the retailer had nothing
+        return "unclear" if _timed_out(e) else "not_found"
+
+
+def _remember(text, retailer_id, shown):
+    """In the cart (or maybe): not sent again by the next press."""
+    if shown in ("found", "sent", "unclear"):
+        db.run("INSERT OR REPLACE INTO retailer_sent VALUES (?,?,?)", text, retailer_id, time.time())
