@@ -691,6 +691,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("2 g Salz pro 100 g Mehl, 1 g salt for every 100 g flour, 2 g salt for each 100 g flour", None),
     ("Pro Person 1 Ei, per serving 2 eggs", None),
     ("1 Ei je Person, 30 s Milch aufschäumen", None),
+    ("Use 10 g salt per litre of water, 10 g Salz je Liter", None), ("Add 10 g salt", "Add 20 g salt"),
     ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
     ("100 g Parmesan einrühren, 200 g Weizenmehl, 2 Hühnereier", "200 g Parmesan einrühren, 400 g Weizenmehl, 4 Hühnereier"),
     ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
