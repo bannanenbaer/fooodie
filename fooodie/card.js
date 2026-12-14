@@ -2247,6 +2247,7 @@ class AppleFooodieCard extends HTMLElement {
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       // “d’huile”, “l’olio”: the elided article is no word of its own
       const ahead = (rest.replace(/(\s)(?:d|l|dell|dall|all|nell|sull|qu)['’]/giu, "$1").match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
+      const COUNT = /^(?:cloves?|sprigs?|stalks?|heads?|leaves|leaf|bunch(?:es)?|handfuls?|pinch(?:es)?|dash(?:es)?|knobs?|rashers?|fillets?|gousses?|brins?|feuilles?|spicchi|rametti|dientes|ramitas|teentjes|takjes|blaadjes)$/;
       const OF = /^(?:of|de|di|d|van|du|des|del|dei|della|dello|delle|degli|dal|dalla)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
       // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
       const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;
@@ -2264,7 +2265,7 @@ class AppleFooodieCard extends HTMLElement {
       if (counted && !PACK.test(low) && PACK.test(ahead[0] || "")) return all;          // “a 400 g can of tomatoes”: the size of the can
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
       const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low) && low.length > 2
-        && (isName(ahead[0]) || (OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”
+        && (isName(ahead[0]) || (COUNT.test(low) && OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”, not “2 pots of water”
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? two[2] + this._scale(two[3], f) : "");
     }) + tail;
