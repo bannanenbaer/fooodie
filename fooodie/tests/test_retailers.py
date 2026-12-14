@@ -144,16 +144,17 @@ class Retailers(unittest.TestCase):
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,
-                                                   "model": list, "todo": lambda: [["todo.bring", "Bring"], ["einkaufsliste", "E"]]})
+                                                   "model": list, "todo": lambda: [["todo.bring", "Bring"], ["einkaufsliste", "E"],
+                                                                            ["todo.shopping_list", "S"]]})
         quiet.start()
         self.addCleanup(quiet.stop)
         with mock.patch.object(ha, "call", side_effect=fake_ha(entries={"picnic": [{"entry_id": "e", "state": "loaded"}]})), \
-                mock.patch.object(settings, "_entities", return_value=[]):
+                mock.patch.object(settings, "_entities", return_value=[]), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):
             fields = {f["key"]: f for f in settings.form()["fields"]}
         self.assertEqual(fields["retailers"]["classify"][0], ["picnic", "Picnic"])
         self.assertEqual(fields["retailers"]["retailers"][0]["state"], "ok")
-        self.assertEqual(fields["retailer_todo"]["classify"], [["todo.bring", "Bring"]])   # no Einkaufsliste here
-        self.assertEqual(len(fields["shopping_list"]["classify"]), 2)                       # … but for the shopping list
+        self.assertEqual(fields["retailer_todo"]["classify"], [["todo.bring", "Bring"]])   # no Einkaufsliste, not the list itself
+        self.assertEqual(len(fields["shopping_list"]["classify"]), 3)                       # … but for the shopping list
         self.assertEqual(fields["retailer_script"]["domains"], ["script"])
         fresh()
         with mock.patch.object(ha, "call", side_effect=fake_ha(country="NL")), mock.patch.object(settings, "_entities", return_value=[]):
@@ -187,7 +188,10 @@ class Packages(unittest.TestCase):
     def test_lines_become_packs(self):
         got = {x: retailers.package(x) for x in ("3 Eier", "2 Dosen Tomaten", "Toastbrot 3x", "Salz", "500 g Mehl",
                                                  "1,5 l Milch", "2 Zehen Knoblauch", "0.5 Bund Dill", "200 Eier", "")}
-        self.assertEqual(got["3 Eier"], ("Eier", 3, False))
+        self.assertEqual(got["3 Eier"], ("Eier", 1, True))                     # pieces are no packs: Picnic sells 10 eggs as one
+        self.assertEqual(retailers.package("2 Stück Paprika")[1:], (1, True))
+        self.assertEqual(retailers.package("1 Gurke"), ("Gurke", 1, False))     # one piece is one product
+        self.assertEqual(retailers.package("3 Packungen Nudeln")[1:], (3, False))
         self.assertEqual(got["2 Dosen Tomaten"], ("Tomaten", 2, False))
         self.assertEqual(got["Toastbrot 3x"], ("Toastbrot", 3, False))
         self.assertEqual(retailers.package("Salz und Pfeffer"), ("Salz und Pfeffer", 1, True))   # two in one line: as it is
@@ -196,7 +200,7 @@ class Packages(unittest.TestCase):
         self.assertEqual(got["1,5 l Milch"], ("Milch", 1, True))
         self.assertEqual(got["2 Zehen Knoblauch"], ("Knoblauch", 1, True))
         self.assertEqual(got["0.5 Bund Dill"], ("Dill", 1, False))
-        self.assertEqual(got["200 Eier"][1], 99)                               # at most 99 of one thing
+        self.assertEqual(retailers.package("200 Dosen Mais")[1], 99)           # at most 99 of one thing
         self.assertEqual(got[""], ("", 1, False))
         self.assertEqual(retailers.package("Eier 3x"), ("Eier", 3, False))
 
@@ -241,8 +245,8 @@ class Send(unittest.TestCase):
     def test_picnic_gets_one_cart_action_per_line_and_lines_are_sent_once(self):
         r, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Unbekanntes", "3 Eier", " "])
         self.assertEqual([(x["text"], x["state"], x["check"]) for x in r["items"]],
-                         [("3 Eier", "found", False), ("500 g Mehl", "found", True), ("Unbekanntes", "not_found", False)])
-        self.assertEqual(calls[0], ("/services/picnic/add_product", {"config_entry_id": "e1", "product_name": "Eier", "amount": 3}))
+                         [("3 Eier", "found", True), ("500 g Mehl", "found", True), ("Unbekanntes", "not_found", False)])
+        self.assertEqual(calls[0], ("/services/picnic/add_product", {"config_entry_id": "e1", "product_name": "Eier", "amount": 1}))
         self.assertTrue(all(c[0] == "/services/picnic/add_product" for c in calls))   # nothing but the cart action
         again, calls = self.send("picnic", ["3 Eier", "500 g Mehl", "Butter"])
         self.assertEqual(([x["text"] for x in again["items"]], again["left_out"]), (["Butter"], 2))   # “im Warenkorb” already
@@ -324,7 +328,7 @@ class Send(unittest.TestCase):
                                                                     {"entity_id": "todo.bring", "item": "2 Dosen Tomaten"})]))
         r, calls = self.send("script", ["3 Eier", "500 g Mehl"])
         self.assertEqual(calls, [("/services/script/to_knuspr", {"items": [                 # the stored script, run to its end
-            {"what": "Eier", "amount": 3, "check": False, "text": "3 Eier"},
+            {"what": "Eier", "amount": 1, "check": True, "text": "3 Eier"},
             {"what": "Mehl", "amount": 1, "check": True, "text": "500 g Mehl"}]})])
         self.assertEqual({x["state"] for x in r["items"]}, {"sent"})
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.bring"}), self.assertRaises(retailers.Error):
