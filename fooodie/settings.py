@@ -317,8 +317,12 @@ def apply(new):
             checked = {**checked, **pair}
         if "retailer_todo" in checked or "shopping_list" in checked:   # as both will be after this save (under the lock)
             import retailers
-            retailers.check_destination(checked["retailer_todo"] if "retailer_todo" in checked else value("retailer_todo"),
-                                        checked["shopping_list"] if "shopping_list" in checked else retailers.own_list())
+            pair = {"retailer_todo": checked["retailer_todo"] if "retailer_todo" in checked else value("retailer_todo"),
+                    "shopping_list": checked["shopping_list"] if "shopping_list" in checked else retailers.own_list()}
+            retailers.check_destination(pair["retailer_todo"], pair["shopping_list"])
+            # both are stored together, as checked: one held in memory only after a failed save must not meet the
+            # other's old value in the file
+            checked = {**checked, **pair}
         import options
         saved = options.save(checked)
         current.update(checked)

@@ -236,7 +236,7 @@ In Deutschland kann Fooodie die Zeilen deiner Einkaufsliste in den **Warenkorb**
 Händler eingeschaltet und bereit ist, zeigt das Fenster **„Einkaufsliste“** oben (Schritt 1) den Knopf **„🛒 In den
 Warenkorb bei: Picnic“**. Er sendet die offenen Zeilen, die gerade auf der Einkaufsliste in Home Assistant stehen. Danach
 zeigt Fooodie je Zeile: ✓ im Warenkorb (bei einer To-do-Liste oder einem Skript: übergeben), ✗ der Händler hat nichts
-gefunden, ? keine Antwort rechtzeitig – vielleicht im Warenkorb, bitte prüfen, … diesmal nicht gesendet (die 2 Minuten des Drückens waren um). Bei mehr als 100 Zeilen wird der Rest unter dem Ergebnis gezählt. In beiden Fällen „Rest senden“ drücken. Mit ✗ markierte Zeilen werden zuerst erneut versucht; wurde ein ganzer Block nicht gefunden, diese Zeilen abhaken oder korrigieren, um an den Rest zu kommen. Zeilen mit Gewicht oder Menge bekommen **„Menge prüfen“** (nicht bei einer
+gefunden, ? keine Antwort rechtzeitig – vielleicht im Warenkorb, bitte prüfen, … diesmal nicht gesendet (die 2 Minuten des Drückens waren um). Bei mehr als 100 Zeilen wird der Rest unter dem Ergebnis gezählt. In beiden Fällen „Rest senden“ drücken. Mit ✗ markierte Zeilen werden zuerst erneut versucht. Wurde ein ganzer Block nicht gefunden, das Ergebnis schließen, diese Zeilen auf der Einkaufsliste in Home Assistant ändern – anders formulieren oder vorerst abhaken und wieder hinzufügen, sobald der Rest gesendet ist (eine abgehakte Zeile ist nicht mehr offen) – und „Einkaufsliste“ erneut öffnen. Zeilen mit Gewicht oder Menge bekommen **„Menge prüfen“** (nicht bei einer
 To-do-Liste): Der Händler wählt Produkt und Packungsgröße. **Prüfe den Warenkorb immer in der App des Händlers, bevor du
 bestellst.**
 

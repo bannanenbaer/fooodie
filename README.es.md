@@ -236,7 +236,7 @@ En Alemania, Fooodie puede poner las líneas de tu lista de la compra en la **ce
 comercio está activado y listo, la ventana **«Lista de la compra»** muestra arriba (paso 1) el botón **«🛒 A la cesta de:
 Picnic»**. Envía las líneas abiertas que hay ahora en la lista de la compra de Home Assistant. Después, Fooodie muestra por
 línea: ✓ en la cesta (con una lista de tareas o un script: entregada), ✗ el comercio no encontró nada, ? sin respuesta a
-tiempo – quizá en la cesta, revísalo, … no enviada esta vez (se acabaron los 2 minutos de la pulsación). Con más de 100 líneas, el resto se cuenta debajo del resultado. En ambos casos, pulsa «Enviar el resto». Las líneas con ✗ se vuelven a intentar primero; si no se encontró un bloque entero, márcalas o corrígelas para llegar al resto. Las
+tiempo – quizá en la cesta, revísalo, … no enviada esta vez (se acabaron los 2 minutos de la pulsación). Con más de 100 líneas, el resto se cuenta debajo del resultado. En ambos casos, pulsa «Enviar el resto». Las líneas con ✗ se vuelven a intentar primero. Si no se encontró un bloque entero, cierra el resultado, cambia esas líneas en la lista de la compra de Home Assistant – escríbelas de otra forma, o márcalas por ahora y vuelve a añadirlas cuando se haya enviado el resto (una línea marcada ya no está abierta) – y abre de nuevo «Lista de la compra». Las
 líneas con peso o volumen llevan **«revisa la cantidad»** (no en una lista de tareas): el comercio elige el producto y el
 envase. **Revisa siempre la cesta en la app del comercio antes de pedir.**
 

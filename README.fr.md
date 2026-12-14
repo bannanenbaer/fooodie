@@ -241,7 +241,7 @@ En Allemagne, Fooodie peut mettre les lignes de ta liste de courses dans le **pa
 commerçant est activé et prêt, la fenêtre **« Liste de courses »** affiche en haut (étape 1) le bouton **« 🛒 Dans le panier
 chez : Picnic »**. Il envoie les lignes ouvertes qui sont en ce moment sur la liste de courses de Home Assistant. Ensuite,
 Fooodie indique pour chaque ligne : ✓ dans le panier (pour une liste de tâches ou un script : transmise), ✗ le commerçant n'a
-rien trouvé, ? pas de réponse à temps – peut-être dans le panier, à vérifier, … pas envoyée cette fois (les 2 minutes de l'envoi étaient écoulées). Au-delà de 100 lignes, le reste est compté sous le résultat. Dans les deux cas, appuie sur « Envoyer le reste ». Les lignes marquées ✗ sont réessayées en premier ; si tout un bloc est introuvable, coche ces lignes ou corrige-les pour atteindre le reste. Les lignes avec un poids ou un volume portent **« vérifier la quantité »** (pas
+rien trouvé, ? pas de réponse à temps – peut-être dans le panier, à vérifier, … pas envoyée cette fois (les 2 minutes de l'envoi étaient écoulées). Au-delà de 100 lignes, le reste est compté sous le résultat. Dans les deux cas, appuie sur « Envoyer le reste ». Les lignes marquées ✗ sont réessayées en premier. Si tout un bloc est introuvable, ferme le résultat, modifie ces lignes sur la liste de courses de Home Assistant – reformule-les, ou coche-les pour l'instant et rajoute-les une fois le reste envoyé (une ligne cochée n'est plus ouverte) – puis rouvre « Liste de courses ». Les lignes avec un poids ou un volume portent **« vérifier la quantité »** (pas
 sur une liste de tâches) : le commerçant choisit le produit et la taille du paquet. **Vérifie toujours le panier dans l'app du
 commerçant avant de commander.**
 

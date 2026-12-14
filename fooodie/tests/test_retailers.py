@@ -137,7 +137,10 @@ class Retailers(unittest.TestCase):
                 settings.apply({"retailer_todo": "todo.a"})                 # its own lines would come back onto it
             with self.assertRaises(ValueError):
                 settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.b"})   # the same, in one save
-            self.assertTrue(settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.a"})["ok"])   # a swap is fine
+            with mock.patch("options.save", return_value=True) as save:
+                self.assertTrue(settings.apply({"shopping_list": "todo.b", "retailer_todo": "todo.a"})["ok"])   # a swap is fine
+                settings.apply({"shopping_list": "todo.c"})
+            self.assertEqual(save.call_args[0][0], {"shopping_list": "todo.c", "retailer_todo": "todo.a"})     # stored as a pair
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,
