@@ -681,6 +681,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Add 2 ladles to the pan, let rest 2 h at room temperature", None), ("Add the 2 remaining eggs", None),
     ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", "4 x 400 g tomatoes"),
     ("Add 2 cloves of garlic", "Add 4 cloves of garlic"),
+    ("Add 2 × 400 g tomatoes, 100 g of the butter, ½ the butter", "Add 4 × 400 g tomatoes, 200 g of the butter, ½ the butter"),
     ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
     ("Allow 100 g pasta per person. Warm 2 saucepans.", None),
