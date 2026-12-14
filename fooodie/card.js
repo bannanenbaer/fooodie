@@ -349,6 +349,8 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"not running right now – Home Assistant tries again": "läuft gerade nicht – Home Assistant versucht es erneut",
+"switched off in Home Assistant": "in Home Assistant ausgeschaltet",
 "integration not installed": "Integration nicht installiert",
 "installed, but not signed in": "installiert, aber nicht angemeldet",
 "choose the list or script below": "Liste oder Skript unten auswählen",
@@ -4220,7 +4222,8 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     // Home Assistant's own “add integration”), the others are greyed out
     const on = new Set(w || []);
     const WHY = { missing: T("integration not installed"), signed_out: T("installed, but not signed in"),
-      not_set: T("choose the list or script below"), unreachable: T("Home Assistant not reachable") };
+      not_set: T("choose the list or script below"), unreachable: T("Home Assistant not reachable"),
+      starting: T("not running right now – Home Assistant tries again"), disabled: T("switched off in Home Assistant") };
     el = this._el("div", "person-choice");
     for (const r of fd.retailers || []) {
       if (r.state === "region") continue;
@@ -4235,7 +4238,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
         mem(fd.key, (fd.retailers || []).map((x) => x.id).filter((x) => on.has(x)), true);
       }, "seg" + (on.has(r.id) ? " on" : ""));
       b.type = "button";
-      if (r.state !== "ok") { b.title = WHY[r.state] || ""; if (!on.has(r.id)) b.disabled = true; b.classList.add("off"); }
+      if (r.state !== "ok") { b.title = WHY[r.state] || ""; b.classList.add("off"); if (!on.has(r.id) && r.state !== "not_set") b.disabled = true; }   // a list or script can still be chosen below
       el.append(b);
     }
     el.append(this._el("div", "small", T("Fooodie only puts things into the cart – ordering and paying stay with you, in the retailer's app.")));

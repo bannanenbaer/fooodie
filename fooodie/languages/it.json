@@ -1,4 +1,7 @@
 {
+"Only a to-do list (todo.…) can be chosen.": "Si può scegliere solo una lista di cose da fare (todo.…).",
+"not running right now – Home Assistant tries again": "al momento non funziona – Home Assistant riprova",
+"switched off in Home Assistant": "disattivata in Home Assistant",
 "integration not installed": "integrazione non installata",
 "installed, but not signed in": "installata, ma senza accesso",
 "choose the list or script below": "scegli la lista o lo script qui sotto",

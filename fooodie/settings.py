@@ -229,6 +229,8 @@ def form():
                 f["classify"] = SOURCES[t]()
             except ha.ERRORS:              # HA not reachable: no choices
                 f["classify"] = []
+        if k == "retailer_todo":                 # a real to-do list only (todo.add_item), not the Einkaufsliste integration
+            f["classify"] = [x for x in f["classify"] or [] if str(x[0]).startswith("todo.")]
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
             f["domains"] = a
             try:
@@ -283,6 +285,9 @@ def _check(k, v):
     if k == "retailer_script":                # a script only – Fooodie calls nothing else for a retailer
         import retailers
         return retailers.check_script(v)
+    if k == "retailer_todo":
+        import retailers
+        return retailers.check_todo(v)
     if field_type in ("items", "phones", "people"):
         return [str(x).strip() for x in (v or []) if str(x).strip()]
     return str(v or "").strip()

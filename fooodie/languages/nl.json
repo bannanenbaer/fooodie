@@ -1,4 +1,7 @@
 {
+"Only a to-do list (todo.…) can be chosen.": "Alleen een takenlijst (todo.…) kan worden gekozen.",
+"not running right now – Home Assistant tries again": "werkt nu niet – Home Assistant probeert het opnieuw",
+"switched off in Home Assistant": "uitgeschakeld in Home Assistant",
 "integration not installed": "integratie niet geïnstalleerd",
 "installed, but not signed in": "geïnstalleerd, maar niet aangemeld",
 "choose the list or script below": "kies hieronder de lijst of het script",

@@ -17,6 +17,7 @@ rights only (no ordering or paying), entered by an admin only, stored like the o
 no field for it.
 """
 import re
+import threading
 import time
 from typing import Any
 import ha
@@ -40,19 +41,27 @@ RETAILERS: list[dict[str, Any]] = [
     {"id": "script", "name": "", "kind": "script", "countries": ("DE",)},
 ]
 IDS = [r["id"] for r in RETAILERS]
-SCRIPT = re.compile(r"^script\.[a-z0-9_]{1,200}$")
+# a script of its own – not one of the script domain's actions (script.reload would reload every script)
+SCRIPT = re.compile(r"^script\.(?!(?:reload|turn_on|turn_off|toggle)$)[a-z0-9_]{1,200}$")
+TODO = re.compile(r"^todo\.[a-z0-9_]{1,200}$")
 
-_country: dict[str, Any] = {"ts": 0.0, "value": ""}
+_country: dict[str, Any] = {"ts": 0.0, "value": "", "ok": False}
+_country_lock = threading.Lock()
 
 
 def country():
-    """The country set in Home Assistant (Settings → System → General), e.g. "DE"; "" when HA does not tell."""
-    if time.time() - _country["ts"] > 300:
-        _country["value"] = ""
-        with runtime.keep_going():
-            _country["value"] = str((ha.call("/config", timeout=10) or {}).get("country") or "").upper() if ha.available() else ""
-        _country["ts"] = time.time()
-    return _country["value"]
+    """The country set in Home Assistant (Settings → System → General), e.g. "DE"; "" when HA does not tell. Asked
+    again after 5 minutes – after 30 seconds when HA did not answer (it may still be starting)."""
+    with _country_lock:
+        if time.time() - _country["ts"] > (300 if _country["ok"] else 30):
+            found, ok = "", False
+            with runtime.keep_going():
+                if ha.available():
+                    answer = ha.call("/config", timeout=10)
+                    found = str((answer if isinstance(answer, dict) else {}).get("country") or "").upper()
+                    ok = True
+            _country.update(ts=time.time(), value=found or (_country["value"] if not ok else ""), ok=ok)
+        return _country["value"]
 
 
 def offered():
@@ -66,49 +75,58 @@ def name(r):
 
 
 def _services():
-    return {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha.call("/services", timeout=10) or []}
+    answer = ha.call("/services", timeout=10)
+    if not isinstance(answer, list):
+        raise ValueError("services: no list")
+    return {d.get("domain"): set(d.get("services") or {}) for d in answer
+            if isinstance(d, dict) and isinstance(d.get("services") or {}, dict)}
 
 
 def _entries(domain):
     """The integration's config entries in HA: [(entry_id, state)] – “loaded” means signed in and running."""
-    entries = ha.call("/config/config_entries/entry?domain=%s" % domain, timeout=10) or []
+    entries = ha.call("/config/config_entries/entry?domain=%s" % domain, timeout=10)
+    if not isinstance(entries, list):                   # an answer of another kind: as if it could not be read
+        raise ValueError("config entries: no list")
     return [(str(e.get("entry_id") or ""), str(e.get("state") or "")) for e in entries if isinstance(e, dict)]
 
 
-def _states():
-    return {z.get("entity_id") for z in ha.call("/states", timeout=10) or []}
+def _exists(entity_id):
+    return isinstance(ha.state(entity_id), dict)
 
 
 def status(values):
     """Every retailer with its state for these settings: [{id, name, kind, enabled, state, install?}].
     state: "ok" (ready to fill the cart), "region" (not served in this country), "missing" (integration not
-    installed), "signed_out" (installed, but not signed in or not running), "not_set" (no list or script chosen),
-    "unreachable" (Home Assistant did not answer)."""
+    installed), "signed_out" (installed, but the sign-in failed), "starting" (not running right now, Home Assistant
+    tries again), "disabled" (the integration's entry is switched off), "not_set" (no list or script chosen, or it is
+    gone), "unreachable" (Home Assistant did not answer)."""
     enabled = set(values.get("retailers") or [])
     here = country()
     try:
-        services = _services() if ha.available() else {}
-        states = _states() if ha.available() else set()
-        reachable = ha.available()
+        services = _services() if ha.available() else None
     except ha.ERRORS:
-        services, states, reachable = {}, set(), False
+        services = None
     out = []
     for r in RETAILERS:
         item = {"id": r["id"], "name": name(r), "kind": r["kind"], "enabled": r["id"] in enabled}
         if here not in r["countries"]:
             item["state"] = "region"
-        elif not reachable:
+        elif services is None:
             item["state"] = "unreachable"
         elif r["kind"] == "integration":
             item["state"] = _integration_state(r, services)
             if item["state"] == "missing" and r.get("install"):
                 item["install"] = r["install"]
-        elif r["kind"] == "todo":
-            item["state"] = "ok" if values.get("retailer_todo") in states else "not_set"
         else:
-            item["state"] = "ok" if values.get("retailer_script") in states else "not_set"
+            chosen = values.get("retailer_todo" if r["kind"] == "todo" else "retailer_script") or ""
+            item["state"] = "ok" if chosen and _exists(chosen) else "not_set"
         out.append(item)
     return out
+
+
+# the state of an integration's entry -> the state shown (anything else: not running, as after a failed start)
+ENTRY_STATES = {"loaded": "ok", "setup_error": "signed_out", "setup_retry": "starting", "setup_in_progress": "starting",
+                "not_loaded": "disabled"}
 
 
 def _integration_state(r, services):
@@ -120,7 +138,8 @@ def _integration_state(r, services):
         return "ok"
     if not entries:
         return "missing"
-    return "ok" if any(state == "loaded" for _id, state in entries) else "signed_out"
+    shown = [ENTRY_STATES.get(state, "starting") for _id, state in entries]
+    return next((x for x in ("ok", "starting", "signed_out", "disabled") if x in shown), "starting")
 
 
 def check_choice(value):
@@ -130,6 +149,14 @@ def check_choice(value):
     if unknown:
         raise ValueError(_("Unknown retailer: %s") % ", ".join(sorted(unknown)))
     return [i for i in IDS if i in chosen]
+
+
+def check_todo(value):
+    """Setting “retailer_todo”: a to-do list (todo.…); empty = none."""
+    v = str(value or "").strip()
+    if v and not TODO.match(v):
+        raise ValueError(_("Only a to-do list (todo.…) can be chosen."))
+    return v
 
 
 def check_script(value):

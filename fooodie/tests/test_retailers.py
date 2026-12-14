@@ -14,51 +14,64 @@ from i18n import _
 from tests.test_http_api import A, Base
 
 SERVICES = [{"domain": "picnic", "services": {"add_product": {}}}, {"domain": "todo", "services": {"add_item": {}}},
-            {"domain": "rewe", "services": {"show_offers": {}}}]
-STATES = [{"entity_id": "todo.bring"}, {"entity_id": "script.to_knuspr"}]
+            {"domain": "rewe", "services": {"show_offers": {}}}, "odd", {"domain": "x", "services": ["a"]}]
+STATES = {"todo.bring", "script.to_knuspr"}
 
 
-def fake_ha(country="DE", entries=None, services=SERVICES, fail=()):
+def fake_ha(country="DE", entries=None, services=SERVICES, fail=(), config=None):
     """ha.call for these answers; a path in fail raises OSError (Home Assistant does not answer)."""
     def call(path, data=None, timeout=30):
         for f in fail:
             if path.startswith(f):
                 raise OSError("down")
         if path == "/config":
-            return {"country": country}
+            return config if config is not None else {"country": country}
         if path == "/services":
             return services
-        if path == "/states":
-            return STATES
+        if path.startswith("/states/"):
+            return {"entity_id": path[8:]} if path[8:] in STATES else None
         if path.startswith("/config/config_entries/entry?domain="):
             return (entries or {}).get(path.split("=")[1], [])
         raise AssertionError(path)
     return call
 
 
+def fresh():
+    retailers._country.update(ts=0.0, value="", ok=False)
+
+
 class Retailers(unittest.TestCase):
     def setUp(self):
-        retailers._country.update(ts=0.0, value="")
-        for p in (mock.patch.object(ha, "available", return_value=True),):
-            p.start()
-            self.addCleanup(p.stop)
+        fresh()
+        p = mock.patch.object(ha, "available", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
 
     def states(self, values, **kw):
+        fresh()
         with mock.patch.object(ha, "call", side_effect=fake_ha(**kw)):
             return {r["id"]: r for r in retailers.status(values)}
 
     def test_only_offered_where_a_retailer_serves(self):
         with mock.patch.object(ha, "call", side_effect=fake_ha(country="de")):
             self.assertEqual((retailers.country(), retailers.offered()), ("DE", True))
-        retailers._country["ts"] = 0.0
+        fresh()
         with mock.patch.object(ha, "call", side_effect=fake_ha(country="AT")):
             self.assertFalse(retailers.offered())
-            with mock.patch.object(ha, "call", side_effect=AssertionError("cached")):
-                self.assertEqual(retailers.country(), "AT")          # asked once per 5 minutes
+        with mock.patch.object(ha, "call", side_effect=AssertionError("cached")):
+            self.assertEqual(retailers.country(), "AT")              # asked once per 5 minutes
+        fresh()
+        with mock.patch.object(ha, "call", side_effect=fake_ha(config=["no", "dict"])):
+            self.assertEqual(retailers.country(), "")
+
+    def test_a_failure_keeps_the_last_country_and_asks_again_soon(self):
+        with mock.patch.object(ha, "call", side_effect=fake_ha()):
+            self.assertEqual(retailers.country(), "DE")
         retailers._country["ts"] = 0.0
         with mock.patch.object(ha, "call", side_effect=OSError("down")), mock.patch("traceback.print_exc"):
-            self.assertEqual(retailers.country(), "")                # Home Assistant does not answer: not offered
-        retailers._country["ts"] = 0.0
+            self.assertEqual(retailers.country(), "DE")              # HA busy: the last answer stays
+        self.assertFalse(retailers._country["ok"])                   # … and is asked again after 30 s, not 5 min
+        fresh()
         with mock.patch.object(ha, "available", return_value=False):
             self.assertEqual(retailers.country(), "")
 
@@ -75,17 +88,22 @@ class Retailers(unittest.TestCase):
         missing = self.states({}, services=[])["picnic"]
         self.assertEqual((missing["state"], missing["install"]), ("missing", "/_my_redirect/config_flow_start?domain=picnic"))
         self.assertEqual(self.states({}, entries={})["picnic"]["state"], "missing")                  # action, no entry
-        self.assertEqual(self.states({}, entries={"picnic": [{"entry_id": "e1", "state": "setup_error"}, "x"]})["picnic"]["state"],
-                         "signed_out")                                                              # not signed in
+        for entry, shown in (("setup_error", "signed_out"), ("setup_retry", "starting"), ("not_loaded", "disabled"),
+                             ("migration_error", "starting")):
+            got = self.states({}, entries={"picnic": [{"entry_id": "e1", "state": entry}, "x"]})["picnic"]["state"]
+            self.assertEqual(got, shown)
+        two = {"picnic": [{"entry_id": "e1", "state": "not_loaded"}, {"entry_id": "e2", "state": "loaded"}]}
+        self.assertEqual(self.states({}, entries=two)["picnic"]["state"], "ok")                       # one of them runs
         self.assertEqual(self.states({}, fail=("/config/config_entries",))["picnic"]["state"], "ok")   # entries unreadable
+        self.assertEqual(self.states({}, entries={"picnic": {"message": "?"}})["picnic"]["state"], "ok")   # odd answer
 
     def test_scripts_lists_regions_and_ha_down(self):
         found = self.states({"retailer_script": "script.to_knuspr", "retailer_todo": "todo.gone"})
         self.assertEqual((found["script"]["state"], found["todo"]["state"]), ("ok", "not_set"))
-        retailers._country["ts"] = 0.0
         self.assertEqual({r["state"] for r in self.states({}, country="FR").values()}, {"region"})
-        retailers._country["ts"] = 0.0
         self.assertEqual({r["state"] for r in self.states({}, fail=("/services",)).values()}, {"unreachable"})
+        self.assertEqual({r["state"] for r in self.states({}, services={"a": 1}).values()}, {"unreachable"})
+        fresh()
         with mock.patch.object(ha, "call", side_effect=fake_ha()):
             retailers.country()
         with mock.patch.object(ha, "available", return_value=False):
@@ -98,26 +116,32 @@ class Retailers(unittest.TestCase):
             retailers.check_choice(["amazon"])
         self.assertEqual(retailers.check_script(" script.to_knuspr "), "script.to_knuspr")
         self.assertEqual(retailers.check_script(None), "")
-        for wrong in ("picnic.add_product", "script.", "shell_command.x", "script.a b"):
+        for wrong in ("picnic.add_product", "script.", "shell_command.x", "script.a b", "script.reload", "script.turn_on"):
             with self.assertRaises(ValueError):
                 retailers.check_script(wrong)
+        self.assertEqual((retailers.check_todo("todo.bring"), retailers.check_todo("")), ("todo.bring", ""))
+        with self.assertRaises(ValueError):
+            retailers.check_todo("light.kitchen")
 
     def test_settings_show_the_retailers_only_where_offered(self):
         quiet = mock.patch.dict(settings.SOURCES, {"people": list, "phones": list, "ha_ai": list, "storage_place": list,
-                                                   "model": list})
+                                                   "model": list, "todo": lambda: [["todo.bring", "Bring"], ["einkaufsliste", "E"]]})
         quiet.start()
         self.addCleanup(quiet.stop)
-        with mock.patch.object(ha, "call", side_effect=fake_ha(entries={"picnic": [{"entry_id": "e", "state": "loaded"}]})):
+        with mock.patch.object(ha, "call", side_effect=fake_ha(entries={"picnic": [{"entry_id": "e", "state": "loaded"}]})), \
+                mock.patch.object(settings, "_entities", return_value=[]):
             fields = {f["key"]: f for f in settings.form()["fields"]}
         self.assertEqual(fields["retailers"]["classify"][0], ["picnic", "Picnic"])
         self.assertEqual(fields["retailers"]["retailers"][0]["state"], "ok")
-        self.assertIn("retailer_todo", fields)
+        self.assertEqual(fields["retailer_todo"]["classify"], [["todo.bring", "Bring"]])   # no Einkaufsliste here
+        self.assertEqual(len(fields["shopping_list"]["classify"]), 2)                       # … but for the shopping list
         self.assertEqual(fields["retailer_script"]["domains"], ["script"])
-        retailers._country["ts"] = 0.0
-        with mock.patch.object(ha, "call", side_effect=fake_ha(country="NL")):
+        fresh()
+        with mock.patch.object(ha, "call", side_effect=fake_ha(country="NL")), mock.patch.object(settings, "_entities", return_value=[]):
             keys = {f["key"] for f in settings.form()["fields"]}
         self.assertFalse({"retailers", "retailer_todo", "retailer_script"} & keys)
         self.assertEqual(settings._check("retailers", ["todo"]), ["todo"])
+        self.assertEqual(settings._check("retailer_todo", "todo.bring"), "todo.bring")
         with self.assertRaises(ValueError):
             settings._check("retailer_script", "light.kitchen")
 
@@ -125,8 +149,8 @@ class Retailers(unittest.TestCase):
 class RetailerList(Base):
     def setUp(self):
         super().setUp()
-        retailers._country.update(ts=0.0, value="")
-        self.addCleanup(retailers._country.update, ts=0.0, value="")
+        fresh()
+        self.addCleanup(fresh)
 
     def test_the_card_gets_the_switched_on_retailers(self):
         values = {"retailers": ["picnic"], "retailer_todo": "", "retailer_script": ""}
@@ -135,6 +159,6 @@ class RetailerList(Base):
             code, r = self.ingress(A, "/api/retailers")
         self.assertEqual(code, 200)
         self.assertEqual([(x["id"], x["state"]) for x in r["retailers"]], [("picnic", "missing")])
-        retailers._country["ts"] = 0.0
+        fresh()
         with mock.patch("ha.available", return_value=True), mock.patch.object(ha, "call", side_effect=fake_ha(country="AT")):
             self.assertEqual(self.ingress(A, "/api/retailers")[1], {"offered": False, "retailers": []})
