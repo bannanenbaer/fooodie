@@ -711,6 +711,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Add 4 or 2 eggs", "Add 8 or 4 eggs"),
     ("Roll into 20 g chocolate balls, melt 200 g chocolate", "Roll into 20 g chocolate balls, melt 400 g chocolate"),
     ("Melt 200 g chocolate pieces", "Melt 400 g chocolate pieces"),
+    ("Roll the dough into 20 g chocolate balls", None),
     ("Add 1 lb 8 oz chicken, use 2 parts flour to 1 part water", None),
     ("100 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan.",
      "200 g Scheibenkäse, use a 2 to 1 flour to water ratio, use 2 g. Oil the pan."),
