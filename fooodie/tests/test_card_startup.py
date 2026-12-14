@@ -643,6 +643,7 @@ SCALED = [   # step text, factor, ingredient list -> as shown: only amounts of a
      "2–4 cups flour; 500 g 2:1 Gelierzucker; 1⁄2 cup flour"),   # a ratio between: left as is
     ("Add 1 tablespoon oil, 2 teaspoons salt", 2, EN, "Add 2 tablespoon oil, 4 teaspoons salt"),
     ("Add 1 cup sugar, 1 cup flour", 2, ["2 cups flour"], "Add 1 cup sugar, 2 cup flour"),
+    ("2 EL Öl " + "x" * 6000 + " 2 EL Öl", 2, ING, "4 EL Öl " + "x" * 6000 + " 2 EL Öl"),     # long: the end is kept as it is
     ("0.125 l Milch, 1.000 g Mehl, 1.125 l Wasser", 2, ING + EN, "¼ l Milch, 1.000 g Mehl, 1.125 l Wasser"),   # 1.000: which?
     ("Add 1,000 g flour, 1,5 l water", 2, EN, "Add 1,000 g flour, 3 l water"),           # 1,000: a thousand or one?
     ("0,125 l Milch, beat 3 large eggs", 2, EN + ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
@@ -679,6 +680,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("Form 8 Frikadellen aus dem Hackfleisch", None), ("2 x 400 g tomatoes", None),
     ("2 oder 3 Eier, 2 or 3 eggs", "4–6 Eier, 4–6 eggs"), ("100 g gehackte Mandeln", "200 g gehackte Mandeln"),
     ("Heat oil to 180 degrees before adding pasta. Add ½ of the butter.", None),
+    ("Allow 100 g pasta per person. Warm 2 saucepans.", None),
 ]]
 SCALED = [(t, f, z, t if want is None else want) for t, f, z, want in SCALED]
 

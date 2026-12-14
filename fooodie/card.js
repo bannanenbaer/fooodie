@@ -2165,11 +2165,12 @@ class AppleFooodieCard extends HTMLElement {
   // (“20 Minuten”, “180 degrees”, “a 2 l saucepan”, “mit 2 Gabeln”, “gas mark 4”): the list beside it has the amounts
   _scaleText(text, f, ingredients = []) {
     if (!f || Math.abs(f - 1) < 1e-9) return text;
-    text = String(text).slice(0, 5000);                        // a step, not a book: every amount looks around it
+    const tail = String(text).slice(5000);                    // a step, not a book: only the first 5000 characters are read
+    text = String(text).slice(0, 5000);
     const names = new Set();
     // words of the list, each as written and without its ending (Eier, Eiern – Ei; eggs – egg; onions – onion); a size
     // or time in the list (“1 cm Ingwer”) is no name
-    const keys = (w) => [w.slice(0, 5), (w.length > 3 ? w.replace(/(?:ern|er|en|s|n)$/, "") : w).slice(0, 5)];
+    const keys = (w) => [w, w.length > 3 ? w.replace(/(?:ern|er|en|es|s|n)$/, "") : w];        // whole words: “saucepans” is no “sauce”
     const NOT = new Set(["cm", "mm", "min", "minute", "minuten", "std", "stunde", "stunden", "sek", "sekunden", "grad", "stufe", "tage",
       "minutos", "minuti", "minuut", "heure", "heures", "hora", "horas", "ore", "uur", "secondes", "segundos", "secondi", "grados", "gradi", "degrés",
       "inch", "inches", "minutes", "hour", "hours", "seconds", "days", "mins", "hrs", "hr", "secs", "sec", "h", "day", "tag", "minuto",
@@ -2213,7 +2214,7 @@ class AppleFooodieCard extends HTMLElement {
       // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
-      if (/^\s*(?:(?:per|pro)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const [, w1 = "", w2 = "", w3 = ""] = (rest.match(/^\s+(\p{L}+)(?:\s+(\p{L}+))?(?:\s+(\p{L}+))?/u) || []).map((x) => (x || "").toLowerCase());
       const OF = /^(?:of|de|di|d|van|du|des)$/;
@@ -2223,7 +2224,7 @@ class AppleFooodieCard extends HTMLElement {
       const named = isName(low) || (SIZE.test(low) && isName(w1)) || ((isUnit.test(word) || PACK.test(low)) && after(w1, w2));
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? "/" + this._scale(dual.slice(cut + 1), f) : "");
-    });
+    }) + tail;
   }
   _portionsChoice(r, atChange) {
     this._servings = this._servings || this._remembered("servings", {});
