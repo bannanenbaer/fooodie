@@ -2191,7 +2191,11 @@ class AppleFooodieCard extends HTMLElement {
       // (“Öl zum Frittieren”, “salt to taste”, “Fett für das Blech”)
       const name = String(z).slice(0, 500).toLowerCase().replace(/\([^)]*\)/g, " ").split(/,(?!\d)/)[0]
         .split(/(?:^|[^\p{L}])(?:für|for|pour|per|para|voor|zum|zur|to|at|as|nach|à|au|al)(?![\p{L}])/u)[0];
-      for (const w of name.match(/\p{L}{2,}/gu) || []) if (!skip(w) && !unitWord.test(w)) keys(w).forEach((k) => names.add(k));
+      // the ingredient itself is the last word of each part (“1 red onion” – onion, “Salz und Pfeffer” – Salz, Pfeffer)
+      for (const part of name.split(/(?:^|[^\p{L}])(?:und|and|oder|or|&)(?![\p{L}])/u)) {
+        const words = (part.match(/\p{L}{2,}/gu) || []).filter((w) => !skip(w) && !unitWord.test(w));
+        if (words.length) keys(words[words.length - 1]).forEach((k) => names.add(k));
+      }
     }
     const PACK = /^(?:dosen?|cans?|tins?|packung(?:en)?|päckchen|packs?|packages?|becher|gläser|glas|jars?|beutel|bags?)$/i;   // a package
     const PACK_LEAD = new RegExp(`(?:^|[^\\p{L}])${PACK.source.slice(1, -1)}\\s*(?:of|à|a|zu|\\()?\\s*$`, "iu");   // “2 Dosen à …”
@@ -2221,7 +2225,10 @@ class AppleFooodieCard extends HTMLElement {
       // between amount and ingredient may stand how it is cut or prepared: “200 g gehackte Mandeln”, “cubes of tofu”
       const PREP = /^(?:each|sliced|chopped|diced|grated|minced|melted|cooked|cubes?|pieces?|gehackte?n?|geriebene?n?|gewürfelte?n?|geschnittene?n?|geschälte?n?|gekochte?n?|zerlassene?n?|weiche?n?|kalte?n?|warme?n?)$/;
       const after = (x, y) => isName(x) || ((SIZE.test(x) || OF.test(x) || PREP.test(x)) && (isName(y) || (OF.test(y) && isName(w3))));
-      const named = isName(low) || (SIZE.test(low) && isName(w1)) || ((isUnit.test(word) || PACK.test(low)) && after(w1, w2));
+      // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
+      const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
+      const named = isName(low) || (!isUnit.test(word) && !PACK.test(low) && !REST.test(low) && isName(w1))
+        || ((isUnit.test(word) || PACK.test(low)) && after(w1, w2));
       if (!named) return all;
       return before + this._scale(amount + space + word, f) + (cut > 0 ? "/" + this._scale(dual.slice(cut + 1), f) : "");
     }) + tail;
