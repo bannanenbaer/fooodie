@@ -401,9 +401,9 @@ class Entries(Base):
         import api
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": ""}):
             self.assertEqual(api.open_shopping_entries(), [])                          # no shopping list chosen
-        open_ = {"service_response": {"items": [{"id": 7, "name": "Milch", "quantity": "1 l"}, {"name": ""}, "odd"]}}
+        open_ = {"service_response": {"items": [{"id": 7, "name": "Milch", "quantity": "1 l"}, {"name": ""}, "odd", {"name": "Milch", "quantity": "1 L"}]}}
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}), mock.patch.object(ha, "call_service", return_value=open_):
-            self.assertEqual(api.open_shopping_entries(), [("1 l milch", "1 l Milch")])
+            self.assertEqual(api.open_shopping_entries(), [("1 l milch", "1 l Milch"), ("1 l milch#2", "1 L Milch")])   # twice: both
         with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}):
             for answer in ({"service_response": {"items": None}}, {}, "odd"):       # no list in the answer: not empty
                 with mock.patch.object(ha, "call_service", return_value=answer), self.assertRaises(ValueError):

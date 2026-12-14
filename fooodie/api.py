@@ -722,7 +722,8 @@ def _pdf_name(title):
 def open_shopping_entries():
     """The open lines of the shopping list with a key each: [(key, text)]. The key is the line's text (case and spaces
     ignored), not the entry's id: filling or sorting the list writes its entries anew with new ids, and an unchanged
-    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new."""
+    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new.
+    The same line twice counts twice (numbered)."""
     entity = _items()
     if not entity:
         return []
@@ -739,7 +740,14 @@ def open_shopping_entries():
     if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
-    return [(" ".join(t.split()).casefold(), t.strip()) for t in lines if t.strip()]
+    seen = {}                                   # the same line twice: “milch”, “milch#2” – each goes into the cart
+    out = []
+    for text in (t.strip() for t in lines):
+        if text:
+            key = " ".join(text.split()).casefold()
+            seen[key] = seen.get(key, 0) + 1
+            out.append((key if seen[key] == 1 else f"{key}#{seen[key]}", text))
+    return out
 
 
 def open_shopping_list():
