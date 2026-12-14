@@ -1601,7 +1601,7 @@ class AppleFooodieCard extends HTMLElement {
   // name: for icon-only buttons (screen reader, tooltip); on touch screens a long press shows it as a short message
   _wk(icon, text, fn, color, name) {
     let held = null, shown = false;
-    const b = this._button("", () => { if (shown) { shown = false; return; } fn(); }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
+    const b = this._button("", () => { if (shown) { shown = false; return null; } return fn(); }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
     b.append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
     const label = name || text;
     if (label) {

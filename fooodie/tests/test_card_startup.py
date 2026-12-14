@@ -848,8 +848,14 @@ let again = 0, asked = 0;
 const off = card({ _h: {}, _c: {}, _api: async () => { asked++; throw new Error("offline"); }, _deviceConfirm: async () => {}, _render() {},
   _searchSoon() { again++; } });
 await off._load();
+let pressed = null;
+const bar = card({ _button: (t, fn) => ({ fn, append() {}, setAttribute() {}, addEventListener() {} }), _icon() {}, _el() {} });
+const wk = bar._wk("spark", "AI plan", async () => { pressed = "ran"; });
+const running = wk.fn();
+await running;
 console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent,
-  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error }));
+  printing: printing.map((t) => [t.m, t.stays, t.gone]), again, asked, error: off._error,
+  toolbar: [typeof (running && running.then), pressed] }));
 """
 
 
@@ -866,3 +872,4 @@ class Feedback(unittest.TestCase):
                                          ["Printing …", True, True], ["printer gone", False, False]])
         self.assertEqual((r["again"], r["error"]), (1, "offline"))             # the server did not answer: the AI search is asked again soon
         self.assertGreater(r["asked"], 0)
+        self.assertEqual(r["toolbar"], ["function", "ran"])                    # a toolbar button hands its running action on: it shows the spinner
