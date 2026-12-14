@@ -819,3 +819,26 @@ class RetailerCard(unittest.TestCase):
         self.assertEqual(r["msgs"], ["2 items sent to Picnic – please check before ordering. "
                                      "1 unclear – please check. 3 more items – press again to send them."])
         self.assertEqual(r["none"], 0)                                           # only people who may plan
+
+
+FEEDBACK_UI = r"""
+const msgs = [], windows = [];
+const c = card({ _api: async (p) => ({ retailer: "Picnic", items: [], more: 0, left_out: 0 }), _run: async (fn) => fn(),
+  _message: (m, e, ms) => msgs.push([m, ms || null]), _window: (t) => { windows.push(t); throw new Error("no window for nothing new"); } });
+await c._retailerSend({ id: "picnic" }, false);
+const saved = [];
+const s = card({ _api: async () => ({ saved: true, values: {} }), _run: async (fn) => fn(), _message: (m) => saved.push(m) });
+const status = { textContent: "" };
+const mem = s._settSaver({}, status);
+mem("days", 5, true); await mem.now();
+console.log(JSON.stringify({ msgs, windows, saved, status: status.textContent }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Feedback(unittest.TestCase):
+    def test_nothing_new_is_a_message_and_a_save_is_confirmed_where_it_is_seen(self):
+        r = run(FEEDBACK_UI)
+        self.assertEqual((len(r["msgs"]), r["windows"]), (1, []))              # nothing new: a short message, no window
+        self.assertEqual(len(r["saved"]), 1)                                   # the save shows up as a message …
+        self.assertTrue(r["status"])                                           # … and in the line below the fields

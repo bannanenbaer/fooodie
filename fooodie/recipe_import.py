@@ -1149,7 +1149,7 @@ def _off_source(r, text, title):
     if complete(r):
         return r, None
     if len(text or "") < 150:
-        raise RuntimeError(_('No recipe found (too little text).'))
+        raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
     k = off_text_with_ai(text, (r or {}).get("title") or title)
     old = r or {}
     r = {"title": old.get("title") or k["title"], "ingredients": old.get("ingredients") if len(old.get("ingredients") or []) >= 2 else k["ingredients"],

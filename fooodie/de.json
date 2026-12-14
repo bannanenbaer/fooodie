@@ -215,7 +215,7 @@
  "No meat twice in a row": "Nicht zweimal hintereinander Fleisch",
  "No own image server set": "Kein eigener Bildserver eingetragen",
  "No print script set (app option print_script).": "Kein Druck-Skript eingestellt (App-Option print_script).",
- "No recipe found (too little text).": "Kein Rezept gefunden (zu wenig Text).",
+ "No recipe found: a pasted text is read by the AI and needs at least 150 characters.": "Kein Rezept gefunden: Ein eingefügter Text wird von der KI gelesen und braucht mindestens 150 Zeichen.",
  "No recipe found in the PDF: %s": "Kein Rezept im PDF gefunden: %s",
  "No recipe recognised in the picture.": "Auf dem Bild wurde kein Rezept erkannt.",
  "No recipes yet.": "Noch keine Rezepte da.",
