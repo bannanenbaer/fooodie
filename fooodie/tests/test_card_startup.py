@@ -638,7 +638,8 @@ SCALED = [   # step text, factor, ingredient list -> as shown
     ("1 to 2 cups flour; 500 g 2:1 Gelierzucker; 1⁄2 cup", 2, ["500 g Gelierzucker 2:1"],
      "2–4 cups flour; 1000 g 2:1 Gelierzucker; 1⁄2 cup"),
     ("Add 1 tablespoon oil, 2 teaspoons salt", 2, [], "Add 2 tablespoon oil, 4 teaspoons salt"),
-    ("0.125 l Milch, 1.000 g Mehl", 2, [], "¼ l Milch, 2000 g Mehl"),
+    ("0.125 l Milch, 1.000 g Mehl, 1.125 l Wasser", 2, [], "¼ l Milch, 1.000 g Mehl, 1.125 l Wasser"),   # 1.000: ambiguous, kept
+    ("Teig in 12 Würfel schneiden, 1 Würfel Hefe", 2, ["1 Würfel Hefe", "500 g Mehl"], "Teig in 12 Würfel schneiden, 2 Würfel Hefe"),
     ("Add 1,000 g flour, 1,5 l water", 2, [], "Add 1,000 g flour, 3 l water"),
     ("0,125 l Milch, beat 3 large eggs", 2, ["3 large eggs"], "¼ l Milch, beat 6 large eggs"),
     ("Add 1 onion. Ingwer in 4 große Stücke, dann 4 Stücke", 2, ["2 onions", "1 Stück Ingwer"], "Add 2 onion. Ingwer in 4 große Stücke, dann 4 Stücke"),

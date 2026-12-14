@@ -2188,12 +2188,12 @@ class AppleFooodieCard extends HTMLElement {
     const isUnit = new RegExp(`^${unit}$`, "u");
     const isName = (w) => !skip(w) && keys(w).some((k) => names.has(k));
     return String(text).replace(re, (all, before, amount, space, dual, at, whole) => {
-      if (/(?:^|\D)[1-9]\d{0,2},\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”: a thousand or one? left as it is
+      if (/(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(amount)) return all;     // “1,000 g”, “1.125 l”: a thousand or one? left as is
       if (/^0\d/.test(amount) || /\b(?:typ|type|tipo)\s*$/i.test(whole.slice(0, at + before.length))) return all;   // “Type 405 Mehl”, “00 flour”
       const cut = isUnit.test(dual.split("/")[0]) ? dual.indexOf("/") : -1;      // “g/3.5oz”: “g” and the second amount
       const word = cut > 0 ? dual.slice(0, cut) : dual, low = word.toLowerCase();
       const lead = whole.slice(0, at + before.length), after = (whole.slice(at + all.length).match(/^\s+(\p{L}+)/u) || [])[1];
-      if (CUT.test(low) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben schneiden”
+      if ((CUT.test(low) || /^würfel/.test(low)) && /(?:^|[^\p{L}])(?:in|into|en|zu)\s*$/iu.test(lead)) return all;   // “in 12 Scheiben/Würfel schneiden”
       // the size of one piece: “zu 50 g Kugeln formen”, “je 50 g”, “50 g balls” – not an amount of the recipe
       if (/(?:^|[^\p{L}])(?:je|à|each|per)\s*$/iu.test(lead) || (after && PIECE.test(after.toLowerCase()))) return all;
       if (/^\s+(?:each(?!\s+of(?![\p{L}]))|je\s+stück|pro\s+(?:stück|kugel|portion)|per\s+piece)(?![\p{L}])/iu.test(whole.slice(at + all.length))) return all;   // “50 g each”, “50 g pro Stück”
