@@ -2234,7 +2234,7 @@ class AppleFooodieCard extends HTMLElement {
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
       if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|je|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)
-        || /^(?:\s+\p{L}+){0,3}\s+(?:per|pro|je|for\s+every)\s+\d/iu.test(rest)) return all;   // “2 g salt per 100 g flour”   // “1 egg per person”, “100 g pasta per person”
+        || /^(?:\s+\p{L}+){0,3}\s+(?:per|pro|je|for\s+every|for\s+each|auf\s+je)\s+\d/iu.test(rest)) return all;   // “2 g salt per 100 g flour”   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des|del|dei|della|dello|delle|degli|dal|dalla)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;

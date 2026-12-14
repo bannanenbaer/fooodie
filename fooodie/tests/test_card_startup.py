@@ -688,7 +688,7 @@ SCALED += [(t, 2, OTHER, want) for t, want in [            # an amount of a list
     ("200 g Frischkäse, add 2 tbsp. olive oil", "400 g Frischkäse, add 4 tbsp. olive oil"),
     ("Use 50 g butter for each serving, 1.250 kg Rindfleisch", None),         # per serving; 1.250: ambiguous in a text
     ("Use 2 g salt per 100 g flour. Add a 400 g can of chopped tomatoes.", None),
-    ("2 g Salz pro 100 g Mehl, 1 g salt for every 100 g flour", None),
+    ("2 g Salz pro 100 g Mehl, 1 g salt for every 100 g flour, 2 g salt for each 100 g flour", None),
     ("Pro Person 1 Ei, per serving 2 eggs", None),
     ("1 Ei je Person, 30 s Milch aufschäumen", None),
     ("Add 100 g–200 g flour, ⅔ del azúcar", None), ("Add 100–200 g flour", "Add 200–400 g flour"),
