@@ -269,3 +269,10 @@ class MadeInAnEarlierStep(unittest.TestCase):
         self.assertEqual(Z.step_components(["milk", "flour", "butter"], s), [[], [], [{"name": "Brown sauce", "step": 1}]])
         s = ["Make the mixture.", "Make a new mixture.", "Fold the mixture in."]
         self.assertEqual(Z.step_components([], s), [[], [{"name": "Mixture", "step": 0}], [{"name": "Mixture", "step": 1}]])
+
+
+class ThousandsDot(unittest.TestCase):
+    def test_a_dot_groups_thousands_only_before_a_small_unit(self):
+        amounts = [(e["amount"], e["unit"]) for x in ["1.250 kg Rindfleisch", "1.000 g Mehl", "0.125 l Milch"] for e in Z.split(x)]
+        self.assertEqual(amounts, [(1250.0, "g"), (1000.0, "g"), (125.0, "ml")])
+        self.assertEqual((Z._number("1.000.000", False), Z._number("1.250", False), Z._number("1.250")), (1000000.0, 1.25, 1250.0))

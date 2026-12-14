@@ -256,9 +256,14 @@ AWAY = re.compile(r"\b(frische?[rsn]?|fein(?:e[rsn]?)?|grob(?:e[rsn]?)?|gehackte
                  r"festkochende?[rsn]?|mehligkochende?[rsn]?|bio)\b", re.I)
 
 
-def _number(t):
+_SMALL_UNIT = re.compile(r"^\s*(?:g|gr\.?|mg|ml|gramm|grams?|milliliters?|millilitres?)(?![^\W\d_])", re.I)
+
+
+def _number(t, small=True):
+    """An amount as a number. A dot before three digits groups thousands (“1.000 g”, “1.000.000”) – with one group only
+    before a small unit (g, mg, ml): “1.250 kg” is one and a quarter kilos, as the card shows it."""
     t = t.strip()
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t):       # “1.000 g” = a thousand (German thousands separator)
+    if re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3}){2,}", t) or (small and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t)):
         t = t.replace(".", "")
     t = t.replace(",", ".")
     m = re.match(r"^(\d+)\s*([½⅓⅔¼¾⅛])$", t)
@@ -532,7 +537,7 @@ def split(line):
     m = _AMOUNT_RE.match(s)
     if m:
         try:
-            amount = _number(m.group(2) or m.group(1))   # range "2-3": the upper number
+            amount = _number(m.group(2) or m.group(1), bool(_SMALL_UNIT.match(s[m.end():])))   # range "2-3": the upper
             if amount is not None:
                 amount *= factor_times
             if amount is not None and not 0 <= amount <= 1_000_000:
