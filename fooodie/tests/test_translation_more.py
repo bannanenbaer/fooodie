@@ -133,5 +133,14 @@ class Launch(Base):
         self.assertNotIn("Save", translation.texts("fr"))
 
 
+class SettingsLabels(unittest.TestCase):
+    def test_every_settings_label_has_a_german_text(self):
+        """A label whose text is not a key of de.json stays English in every language (it happened to the image server)."""
+        import settings
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "de.json"), encoding="utf-8") as f:
+            german = json.load(f)
+        self.assertEqual([x[4] for x in settings.LIST if x[4] not in german], [])
+
+
 if __name__ == "__main__":
     unittest.main()
