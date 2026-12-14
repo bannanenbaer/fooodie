@@ -869,7 +869,7 @@ console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length
 BATCH_REVIEW = r"""
 const shown = [], toasts = [];
 let closed = 0;
-const el = () => ({ append() {}, replaceChildren() {}, prepend() {}, querySelector() { return null; }, scrollIntoView() {}, className: "", textContent: "" });
+const el = () => ({ append() {}, replaceChildren() {}, prepend() {}, querySelector() { return null; }, scrollIntoView() {}, isConnected: true, className: "", textContent: "" });
 const jobs = { 1: { status: "done", recipe: { id: 11, title: "A" } }, 2: { status: "error", url: "u", error: "gone" },
   3: { status: "done", recipe: { id: 13, title: "C" } } };
 const b = card({ _api: async (p) => (p === "import/batch" ? { jobs: [1, 2, 3], already_there: [], error: [] } : jobs[+p.split("/")[1]]),

@@ -2966,7 +2966,12 @@ class AppleFooodieCard extends HTMLElement {
 
   // ---------- levels (dialogs above the card)
   async _recipes(all) {
-    if (!this._rz || all || Date.now() - this._rzTs > 60e3) { this._rz = (await this._api("recipes")).recipes; this._rzTs = Date.now(); }
+    if (!this._rz || all || Date.now() - this._rzTs > 60e3) {
+      const round = this._rzRound;             // a list read before a recipe was accepted is not kept (see “Accept”)
+      const list = (await this._api("recipes")).recipes;
+      if (round !== this._rzRound) return list;
+      this._rz = list; this._rzTs = Date.now();
+    }
     return this._rz;
   }
   _to() {
@@ -3317,6 +3322,7 @@ class AppleFooodieCard extends HTMLElement {
     const reviewAll = (queue, failed) => {
       const review = this._el("div"); box.append(review);
       const next = (i) => {
+        if (!review.isConnected) return;       // the window was closed (maybe another import started): the rest waits under “Review”
         if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
         review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
         go.disabled = false;
@@ -3629,6 +3635,7 @@ class AppleFooodieCard extends HTMLElement {
     z.append(this._button(T("✓ Accept"), async () => {
       const cached = this._rz; this._rz = null;               // the recipe list is read again with it (the refresh after accepting)
       if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) { this._rz = cached; return; }
+      this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // a list read meanwhile lacks it: not kept
       this._message(T("Recipe saved"));
       if (then) then(); else this._to();
     }, "button blue"),
