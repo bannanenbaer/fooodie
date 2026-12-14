@@ -2140,7 +2140,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!m) return line;
     // “1.000 g” is a thousand grams, “1.250 kg” one and a quarter kilos: a dot before three digits groups thousands only
     // with a small unit (g, mg, ml) – and “0.125 l” never
-    const small = /^\s*(?:g|mg|ml|gramm|milliliter)(?![\p{L}])/iu.test(line.slice(m[0].length));
+    const small = /^\s*(?:g|gr\.?|mg|ml|gramm|grams?|milliliters?|millilitres?)(?![\p{L}])/iu.test(line.slice(m[0].length));
     const value = (t) => {
       t = t.trim();
       if (small && /^[1-9]\d{0,2}\.\d{3}$/.test(t)) t = t.replace(".", "");
@@ -2227,7 +2227,8 @@ class AppleFooodieCard extends HTMLElement {
       // a size word (“3 large eggs”) or “of”/“de” (“2 slices of bread”) – nothing else between
       let rest = whole.slice(at + all.length);
       if (PACK.test(low)) rest = rest.replace(/^\s*(?:of|à|a|zu|\()?\s*\d+(?:[.,]\d+)?\s*\p{L}+\.?\)?/u, " ");   // “2 cans of 400 g tomatoes”
-      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)) return all;   // “1 egg per person”, “100 g pasta per person”
+      if (/^(?:\s+\p{L}+){0,3}\s*(?:(?:per|pro|for\s+each|für\s+jede[nr]?)\s+(?:person|persons|people|serving|servings|portion|personne)|at\s+a\s+time)(?![\p{L}])/iu.test(rest)
+        || /^(?:\s+\p{L}+){0,3}\s+(?:per|pro|je|for\s+every)\s+\d/iu.test(rest)) return all;   // “2 g salt per 100 g flour”   // “1 egg per person”, “100 g pasta per person”
       if (NOT.has(low)) return all;                                          // “3 cm Ingwer”, “20 Minuten Reis”: a size or time
       const ahead = (rest.match(/^(?:\s+\p{L}+(?:-\p{L}+)*){1,4}/u) || [""])[0].trim().toLowerCase().split(/\s+/);
       const OF = /^(?:of|de|di|d|van|du|des)$/, ART = /^(?:the|der|die|das|den|dem|le|la|les|il|el|los|las|het)$/;
@@ -2244,6 +2245,7 @@ class AppleFooodieCard extends HTMLElement {
       // a word between number and ingredient describes it (“2 red onions”, “3 large eggs”) – not “2 remaining eggs”
       const REST = /^(?:remaining|other|more|übrigen|restlichen|anderen|weiteren|mehr|autres|otros|altri|andere)$/;
       const counted = isUnit.test(word.replace(/\.$/, "")) || PACK.test(low);
+      if (counted && !PACK.test(low) && PACK.test(ahead[0] || "")) return all;          // “a 400 g can of tomatoes”: the size of the can
       // without a unit a word in between must describe the ingredient – not “½ the butter”, “2 remaining eggs”
       const named = isName(low) || (counted ? reach(0) : !REST.test(low) && !LINK.has(low) && !OF.test(low)
         && (isName(ahead[0]) || (OF.test(ahead[0]) && isName(ahead[1] || ""))));   // “2 cloves of garlic”
