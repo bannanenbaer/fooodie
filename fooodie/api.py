@@ -720,19 +720,26 @@ def _pdf_name(title):
 
 
 def open_shopping_entries():
-    """The open lines of the shopping list with a key each: [(key, text)]. The key is the entry's own id in Home
-    Assistant (uid) where it has one – a line ticked off and added again is a new entry with a new id."""
+    """The open lines of the shopping list with a key each: [(key, text)]. The key is the line's text (case and spaces
+    ignored), not the entry's id: filling or sorting the list writes its entries anew with new ids, and an unchanged
+    line must not go into the cart again. A line ticked off is forgotten at the next press, so bought again it is new."""
     entity = _items()
     if not entity:
         return []
     if entity == ha.EINKAUFSLISTE:
-        return [(str(i.get("id") or ha.external_label(i)), ha.external_label(i)) for i in ha.external_items() if ha.external_label(i)]
-    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
-    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
+        r = ha.call_service(ha.EINKAUFSLISTE, "get_items", {"status": "open"}, answer=True)
+        r = (r.get("service_response") or r) if isinstance(r, dict) else None
+        lines = r.get("items") if isinstance(r, dict) else None
+        lines = [ha.external_label(i) for i in lines if isinstance(i, dict)] if isinstance(lines, list) else None
+    else:
+        r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+        found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+        lines = found.get("items") if isinstance(found, dict) else None
+        lines = [str(e.get("summary") or "") for e in lines if isinstance(e, dict)] if isinstance(lines, list) else None
+    if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
-    return [(str(e.get("uid") or e["summary"]), e["summary"]) for e in found["items"] if isinstance(e, dict) and e.get("summary")]
+    return [(" ".join(t.split()).casefold(), t.strip()) for t in lines if t.strip()]
 
 
 def open_shopping_list():
