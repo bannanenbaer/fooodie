@@ -243,8 +243,7 @@ tijd – misschien in het winkelmandje, controleer het, … deze keer niet verst
 kiest het product en de verpakking. **Controleer het winkelmandje altijd in de app van de winkel voordat je bestelt.**
 
 Fooodie onthoudt wat het verstuurde en verstuurt niets dubbel: de knop toont hoeveel regels al verstuurd zijn, niet gevonden
-regels worden bij de volgende keer opnieuw geprobeerd en „?”-regels tellen als verstuurd. „Alles opnieuw versturen” vraagt
-eerst en verstuurt dan alles nog een keer.
+regels worden bij de volgende keer opnieuw geprobeerd en „?”-regels tellen als verstuurd. „Alles opnieuw versturen” vraagt eerst en begint dan opnieuw (bij meer dan 100 regels daarna zoals gewoonlijk „Rest versturen”). Regels worden herkend aan hun tekst: een regel die vóór de volgende keer is afgevinkt en weer toegevoegd, telt als al verstuurd – gebruik daarvoor „Alles opnieuw versturen”.
 
 - **Alleen het winkelmandje.** Fooodie bestelt nooit, betaalt nooit en boekt geen bezorgmoment. Het roept alleen
   Home Assistant-acties aan: de winkelmandje-actie van de winkelintegratie, `todo.add_item` op een gekozen lijst of een

@@ -246,8 +246,7 @@ sur une liste de tâches) : le commerçant choisit le produit et la taille du pa
 commerçant avant de commander.**
 
 Fooodie retient ce qu'il a envoyé et n'envoie rien deux fois : le bouton indique combien de lignes ont déjà été envoyées, les
-lignes introuvables sont réessayées à la pression suivante et les lignes « ? » comptent comme envoyées. « Tout renvoyer »
-demande d'abord confirmation puis renvoie tout.
+lignes introuvables sont réessayées à la pression suivante et les lignes « ? » comptent comme envoyées. « Tout renvoyer » demande d'abord confirmation puis recommence depuis le début (au-delà de 100 lignes, ensuite « Envoyer le reste » comme d'habitude). Les lignes sont reconnues par leur texte : une ligne cochée puis rajoutée avant la pression suivante compte comme déjà envoyée – utilise alors « Tout renvoyer ».
 
 - **Le panier uniquement.** Fooodie ne commande jamais, ne paie jamais et ne réserve aucun créneau de livraison. Il n'appelle
   que des actions Home Assistant : l'action panier de l'intégration du commerçant, `todo.add_item` sur une liste choisie ou un

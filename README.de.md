@@ -241,8 +241,7 @@ To-do-Liste): Der Händler wählt Produkt und Packungsgröße. **Prüfe den Ware
 bestellst.**
 
 Fooodie merkt sich, was es gesendet hat, und sendet nichts doppelt: Der Knopf zeigt, wie viele Zeilen schon gesendet
-wurden; nicht gefundene Zeilen werden beim nächsten Drücken erneut versucht, „?“-Zeilen zählen als gesendet. „Alle noch
-einmal senden“ fragt erst nach und sendet dann alles noch einmal.
+wurden; nicht gefundene Zeilen werden beim nächsten Drücken erneut versucht, „?“-Zeilen zählen als gesendet. „Alle noch einmal senden“ fragt erst nach und fängt dann von vorn an (bei mehr als 100 Zeilen danach wie gewohnt „Rest senden“). Zeilen werden an ihrem Text erkannt: Eine Zeile, die vor dem nächsten Drücken abgehakt und wieder hinzugefügt wurde, gilt als schon gesendet – dafür „Alle noch einmal senden“ nutzen.
 
 - **Nur der Warenkorb.** Fooodie bestellt nie, bezahlt nie und bucht kein Lieferfenster. Es ruft nur Home-Assistant-Aktionen
   auf: die Warenkorb-Aktion der Händler-Integration, `todo.add_item` auf einer gewählten Liste oder ein vom Admin gewähltes Skript.

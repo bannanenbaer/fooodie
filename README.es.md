@@ -241,8 +241,7 @@ líneas con peso o volumen llevan **«revisa la cantidad»** (no en una lista de
 envase. **Revisa siempre la cesta en la app del comercio antes de pedir.**
 
 Fooodie recuerda lo que envió y no envía nada dos veces: el botón muestra cuántas líneas ya se enviaron, las no encontradas
-se vuelven a intentar en la siguiente pulsación y las líneas «?» cuentan como enviadas. «Enviar todo otra vez» pregunta
-primero y luego lo envía todo de nuevo.
+se vuelven a intentar en la siguiente pulsación y las líneas «?» cuentan como enviadas. «Enviar todo otra vez» pregunta primero y luego empieza de nuevo (con más de 100 líneas, después «Enviar el resto» como siempre). Las líneas se reconocen por su texto: una línea marcada y añadida otra vez antes de la siguiente pulsación cuenta como ya enviada; para ella, usa «Enviar todo otra vez».
 
 - **Solo la cesta.** Fooodie nunca pide, paga ni reserva una franja de entrega. Solo llama a acciones de Home Assistant: la
   acción de cesta de la integración del comercio, `todo.add_item` en una lista elegida o un script elegido por un admin.

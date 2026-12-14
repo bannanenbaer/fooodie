@@ -240,8 +240,7 @@ risposta in tempo – forse nel carrello, controlla, … non inviata questa volt
 sceglie il prodotto e la confezione. **Controlla sempre il carrello nell'app del negozio prima di ordinare.**
 
 Fooodie ricorda cosa ha inviato e non invia nulla due volte: il pulsante mostra quante righe sono già state inviate, le righe
-non trovate vengono ritentate alla pressione successiva e le righe «?» contano come inviate. «Invia tutto di nuovo» chiede
-prima conferma e poi invia tutto un'altra volta.
+non trovate vengono ritentate alla pressione successiva e le righe «?» contano come inviate. «Invia tutto di nuovo» chiede prima conferma e poi ricomincia da capo (con più di 100 righe, poi «Invia il resto» come al solito). Le righe sono riconosciute dal testo: una riga spuntata e aggiunta di nuovo prima della pressione successiva conta come già inviata – per essa usa «Invia tutto di nuovo».
 
 - **Solo il carrello.** Fooodie non ordina, non paga e non prenota mai una fascia di consegna. Chiama solo azioni di Home
   Assistant: l'azione carrello dell'integrazione del negozio, `todo.add_item` su una lista scelta o uno script scelto da un admin.
