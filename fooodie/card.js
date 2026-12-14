@@ -4387,6 +4387,10 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
+    if (r && "shopping_list" in fresh && this.shadowRoot.querySelector(".retailer-choice")) {
+      this._show("settings", { category: "Shopping" });      // the to-do choices leave out the new list, offer the old one
+      return;
+    }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (status) status.textContent = "";
   };

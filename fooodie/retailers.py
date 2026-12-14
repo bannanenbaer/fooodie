@@ -204,7 +204,8 @@ _PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"  
                "bouteilles?|tablettes?|filets?|paquets?|caisses?|barquettes?|"                      # fr
                "bottiglie|bottiglia|tavolette|tavoletta|reti|rete|pacchi|pacco|casse|cassa|vaschette|vaschetta|cespi|cespo|"  # it
                "flessen|fles|repen|reep|netten|net|pakketten|pakket|kratten|krat|bakjes|bakje|kroppen|krop")  # nl
-_PACKED = re.compile(r"^(\d{1,3})\s+(?:" + _PACK_WORDS + r")\.?\s+(?:(?:of|de|di|van)\s+|d['’])?(.+)$", re.I)
+# the amount in front in any form the parser reads (“2”, “2-3”, “1,5”, “1 ½”); the parser gives its value
+_PACKED = re.compile(r"^\d[\d.,/½¼¾ –-]{0,10}?\s*(?:" + _PACK_WORDS + r")\.? (?:(?:of|de|di|van) |d['’])?(\S.*)$", re.I)
 _send_lock = threading.Lock()
 
 
@@ -224,10 +225,11 @@ def package(text):
     parts = ingredients.split(text)
     if len(parts) > 1:                                          # “Salz und Pfeffer”: one line, searched as it is
         return text[:120], 1, True
-    packed = None if times else _PACKED.match(text)
-    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
-        return packed.group(2).strip()[:120], max(1, min(int(packed.group(1)), 99)), False
     found = (parts or [{}])[0]
+    # bounded, one space each (regex run time, as in ingredients.py)
+    packed = None if times or not found.get("amount") else _PACKED.match(" ".join(text[:400].split()))
+    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
+        return packed.group(1).strip()[:120], max(1, min(math.ceil(found["amount"]), 99)), False
     count = int(times.group(1)) if times else found.get("amount")
     word = found.get("mz") if (count or 0) > 1 and found.get("mz") else found.get("display")
     what = str(word or text).strip()[:120] or text[:120]

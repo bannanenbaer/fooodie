@@ -185,6 +185,13 @@ class RetailerList(Base):
 
 
 class Packages(unittest.TestCase):
+    @staticmethod
+    def timed(fn):
+        import time
+        start = time.monotonic()
+        fn()
+        return time.monotonic() - start
+
     def test_lines_become_packs(self):
         got = {x: retailers.package(x) for x in ("3 Eier", "2 Dosen Tomaten", "Toastbrot 3x", "Salz", "500 g Mehl",
                                                  "1,5 l Milch", "2 Zehen Knoblauch", "0.5 Bund Dill", "200 Eier", "")}
@@ -198,6 +205,10 @@ class Packages(unittest.TestCase):
             self.assertEqual(retailers.package(line)[0], what)
             self.assertFalse(retailers.package(line)[2])          # packs the parser keeps no unit for: counted
         self.assertEqual(retailers.package("2 Flaschen Wasser und Salz")[1:], (1, True))   # two in one line stays as it is
+        for line, amount in (("2-3 Flaschen Wasser", 3), ("1,5 Flaschen Wasser", 2), ("1000 Flaschen Wasser", 99),
+                             ("2  Flaschen   Wasser", 2)):
+            self.assertEqual(retailers.package(line), ("Wasser", amount, False))   # any amount the parser reads
+        self.assertLess(self.timed(lambda: retailers.package("2 Flaschen" + " " * 20000 + "\nx")), 1)   # no slow regex
         self.assertEqual(got["2 Dosen Tomaten"], ("Tomaten", 2, False))
         self.assertEqual(got["Toastbrot 3x"], ("Toastbrot", 3, False))
         self.assertEqual(retailers.package("Salz und Pfeffer"), ("Salz und Pfeffer", 1, True))   # two in one line: as it is
