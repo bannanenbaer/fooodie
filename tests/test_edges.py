@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Edge cases: the cooking-step event, the voice assistant after a restart, AI rounds, a Fooodie that never started,
+unreadable pictures, chunked, stalled and empty bodies, a cancelled large upload."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.fooodie import views
+from custom_components.fooodie.const import DOMAIN, MAX_BODY, STEP_IMAGES_PER_ROUND
+from custom_components.fooodie.runner import Fooodie
+
+
+async def test_bridge_fires_the_cooking_step_event(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    bridge = hass.data[DOMAIN].core.ha.bridge
+    seen: list[dict] = []
+    hass.bus.async_listen("fooodie_cooking_step", lambda e: seen.append(dict(e.data)))
+    r = await hass.async_add_executor_job(bridge.call, "/events/fooodie_cooking_step", {"step": 2})
+    await hass.async_block_till_done()
+    assert r == {"message": "Event fired"}
+    assert seen == [{"step": 2}]
+
+
+async def test_voice_assistant_set_up_again_after_a_restart(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                             caplog: pytest.LogCaptureFixture) -> None:
+    fooodie = hass.data[DOMAIN]
+    core = fooodie.core
+    value = core.settings.value
+
+    def on(key: str, *a: object) -> object:
+        return "on" if key == "voice_assistant" else value(key, *a)
+    with patch.object(core.settings, "value", side_effect=on), patch.object(core.assist, "setup") as setup:
+        await hass.async_add_executor_job(fooodie._prepare)
+    setup.assert_called_once_with(True, ai=False)
+    # if it fails, Fooodie starts anyway and says why
+    with patch.object(core.settings, "value", side_effect=on), patch.object(core.assist, "setup", side_effect=RuntimeError("no assist")):
+        await hass.async_add_executor_job(fooodie._prepare)
+    assert "voice assistant not set up" in caplog.text
+
+
+async def test_ai_rounds_only_do_what_was_triggered(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    fooodie = hass.data[DOMAIN]
+    core = fooodie.core
+    core.classify.wake.clear()
+    core.filters.wake.clear()
+    with patch.object(fooodie, "job") as job, patch.object(core.classify.wake, "is_set", return_value=False), \
+            patch.object(core.filters.wake, "is_set", return_value=False):
+        fooodie._tick_ai()                       # nothing triggered: no round (fixed, a background job may trigger meanwhile)
+    assert not job.called
+    core.filters.wake.set()                      # only the filters were triggered
+    with patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi:
+        await hass.async_add_executor_job(fooodie._ai_round, False)
+    assert not cl.called
+    assert fi.call_count == 1
+    assert not core.filters.wake.is_set()
+
+
+async def test_a_fooodie_that_never_started_stops_quietly(hass: HomeAssistant) -> None:
+    f = Fooodie(hass, "1")
+    assert f.spawn(print) is None                # no pool: nothing runs
+    f._voice_set({"x": 1})                       # no voice assistant wired: nothing to tell
+    await f.async_stop()
+    assert f.pool is None
+    assert f.core is None
+
+
+async def test_a_picture_that_cannot_be_read_is_not_found(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    core = hass.data[DOMAIN].core
+    c = await hass_client()
+    with patch.object(core.api, "handle", return_value=(200, ("image", "/nowhere.jpg"))), \
+            patch.object(core.api.recipe_import, "read_regular", side_effect=OSError("gone")):
+        r = await c.get("/api/fooodie/image/1.jpg")
+    assert r.status == 404
+
+
+async def test_bodies_without_length_stalled_or_empty(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    c = await hass_client()
+
+    async def chunks():
+        for _n in range(MAX_BODY // (256 * 1024) + 2):
+            yield b"a" * (256 * 1024)
+    # no Content-Length (chunked): the limit is checked while reading
+    r = await c.post("/api/fooodie/rating", data=chunks(), headers={"Content-Type": "application/json"})
+    assert r.status == 413
+
+    async def stalled(_request: object, _limit: int) -> bytes:
+        await asyncio.sleep(5)
+        return b"{}"
+    with patch.object(views, "_read", stalled), patch.object(views, "READ_TIME", 0.01):
+        r = await c.post("/api/fooodie/rating", json={})
+    assert r.status == 408
+    # an empty body is an empty object, not invalid JSON
+    r = await c.post("/api/fooodie/remember")
+    assert (await r.json()).get("error") not in ("Not valid JSON.", "JSON object expected.")
+
+
+async def test_a_cancelled_large_upload_frees_its_slot() -> None:
+    task = asyncio.ensure_future(asyncio.sleep(10))
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    views._LARGE.add("someone")
+    views._done(task, "someone")
+    assert "someone" not in views._LARGE
+
+
+async def test_step_pictures_stop_after_one_round_of_work(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    fooodie = hass.data[DOMAIN]
+    with patch.object(fooodie.core.api, "step_images_once", return_value=5) as step:     # always more to do
+        await hass.async_add_executor_job(fooodie._step_images_round)
+    assert step.call_count == STEP_IMAGES_PER_ROUND             # one round at most, the rest on the next timer
