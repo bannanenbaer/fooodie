@@ -1603,7 +1603,25 @@ class AppleFooodieCard extends HTMLElement {
   // one that opens a window returns nothing – the window shows its own loading, and closing it frees the button at once
   _wk(icon, text, fn, color, name) {
     let held = null, shown = false;
-    const b = this._button("", () => { if (shown) { shown = false; return null; } return fn(); }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
+    // the running action is kept on the card, not only on the button: the toolbar is drawn again while it runs (a poll,
+    // another day picked), and the new button must neither take a second AI plan or vote nor lose its spinner
+    const running = (this._wkRunning = this._wkRunning || {});
+    const b = this._button("", () => {
+      if (shown) { shown = false; return null; }
+      if (running[icon]) return null;                            // still running from an earlier drawing of the toolbar
+      const r = fn();
+      if (r && typeof r.then === "function") {
+        running[icon] = r;
+        const free = () => { if (running[icon] === r) delete running[icon]; };
+        r.then(free, free);
+      }
+      return r;
+    }, "wk" + (text ? "" : " round") + (color ? " " + color : ""));
+    if (running[icon]) {                                         // drawn again while its action runs: busy until it is done
+      b.dataset.busy = "1"; b.setAttribute("aria-busy", "true");
+      const done = () => { delete b.dataset.busy; b.removeAttribute("aria-busy"); };
+      running[icon].then(done, done);
+    }
     b.append(this._icon(icon)); if (text) b.append(this._el("span", null, text));
     const label = name || text;
     if (label) {
