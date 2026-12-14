@@ -2,6 +2,12 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.3 – shopping at retailers, cooking mode with components
+- **Shopping at retailers (Germany):** the “Shopping list” window can put the open lines of the Home Assistant shopping list into the cart at Picnic (official integration), give them to a to-do list such as Bring!, or to a script an admin chose. Only the cart – Fooodie never orders or pays. Per line it shows found / not found / unclear, marks weights and volumes with “check the amount” and does not send a line twice (a script that fails partway may leave lines that go again – see the README). Only people who may plan can send; set up under ⚙ Settings → Shopping. Knuspr, REWE and Flink are shown greyed out until an integration with a cart action exists. See the README for the Picnic guide, an example script and the notes on third-party integrations and privacy.
+- **Cooking mode:** a step that uses something made earlier (marinade, sauce, dough …) shows “Marinade · from step 2”; a tap jumps to that step. Amounts in the step texts now follow the servings (“200 g Mehl” becomes “400 g” for twice the servings) – only where a listed ingredient follows the amount.
+- Dashboard card: the toolbar fits a narrow dashboard column (compact by the card's own width); “view only” is translated.
+- Integration (HACS): the settings dialog shows the card of the installed release, not an old cached one; the notice is clearer and long choices are no longer cut off. The integration's own code is tested to 100 %.
+
 ## 0.9.2.11 – small card fixes
 - Dashboard card: if Home Assistant's Ingress briefly cannot reach the app (502/503/504, e.g. while it restarts), the card waits 2 s and asks a read once more instead of showing an error; writes are never repeated.
 - API keys: the help text names the internal address `http://<hostname>:8098/api/…` for calls from Home Assistant, since the direct port is off by default; “last used” shows a translated “never”.

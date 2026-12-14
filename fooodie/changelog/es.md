@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3 – comprar en comercios, modo cocina con preparaciones
+- **Comprar en comercios (Alemania):** la ventana «Lista de la compra» puede poner las líneas abiertas de la lista de la compra de Home Assistant en la cesta de Picnic (integración oficial), pasarlas a una lista de tareas como Bring! o a un script elegido por un admin. Solo la cesta: Fooodie nunca pide ni paga. Por línea muestra encontrado / no encontrado / dudoso, marca pesos y volúmenes con «revisa la cantidad» y no envía una línea dos veces (un script que falla a medias puede dejar líneas que se envían de nuevo; ver el README). Solo pueden enviar las personas que pueden planificar; se configura en ⚙ Ajustes → Compra. Knuspr, REWE y Flink aparecen en gris hasta que exista una integración con acción de cesta. En el README están la guía de Picnic, un script de ejemplo y las notas sobre integraciones de terceros y privacidad.
+- **Modo cocina:** un paso que usa algo preparado antes (marinada, salsa, masa …) muestra «Marinada · del paso 2»; un toque salta a ese paso. Las cantidades en los textos de los pasos siguen ahora las raciones – solo donde a la cantidad le sigue un ingrediente de la lista.
+- Tarjeta del panel: la barra cabe en una columna estrecha del panel (compacta según el ancho de la tarjeta); «solo ver» está traducido.
+- Integración (HACS): el diálogo de ajustes muestra la tarjeta de la versión instalada, no una antigua en caché; el aviso es más claro y las opciones largas ya no se cortan. El código propio de la integración está probado al 100 %.
+
 ## 0.9.2.11 – pequeñas correcciones de la tarjeta
 - Tarjeta del panel: si el Ingress de Home Assistant no llega un momento a la app (502/503/504, p. ej. mientras se reinicia), la tarjeta espera 2 s y repite una consulta una vez en lugar de mostrar un error; los cambios nunca se repiten.
 - Claves API: el texto de ayuda indica la dirección interna `http://<hostname>:8098/api/…` para llamadas desde Home Assistant, ya que el puerto directo está desactivado por defecto; «último uso» muestra un «nunca» traducido.

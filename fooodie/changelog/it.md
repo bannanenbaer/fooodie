@@ -2,6 +2,12 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.3 – acquistare nei negozi, modalità cucina con preparazioni
+- **Acquistare nei negozi (Germania):** la finestra «Lista della spesa» può mettere le righe aperte della lista della spesa di Home Assistant nel carrello di Picnic (integrazione ufficiale), passarle a una lista di cose da fare come Bring! o a uno script scelto da un admin. Solo il carrello – Fooodie non ordina né paga mai. Per ogni riga mostra trovato / non trovato / incerto, segna pesi e volumi con «controlla la quantità» e non invia una riga due volte (uno script che fallisce a metà può lasciare righe che vengono inviate di nuovo – vedi il README). Possono inviare solo le persone che possono pianificare; si configura in ⚙ Impostazioni → Spesa. Knuspr, REWE e Flink appaiono in grigio finché non esiste un'integrazione con azione carrello. Nel README ci sono la guida Picnic, uno script di esempio e le note su integrazioni di terze parti e privacy.
+- **Modalità cucina:** un passo che usa qualcosa preparato prima (marinata, salsa, impasto …) mostra «Marinata · dal passo 2»; un tocco porta a quel passo. Le quantità nei testi dei passi seguono ora le porzioni – solo dove alla quantità segue un ingrediente della lista.
+- Scheda della dashboard: la barra entra in una colonna stretta (compatta secondo la larghezza della scheda); «solo visualizzazione» è tradotto.
+- Integrazione (HACS): la finestra delle impostazioni mostra la scheda della versione installata, non una vecchia in cache; l'avviso è più chiaro e le scelte lunghe non vengono più tagliate. Il codice proprio dell'integrazione è testato al 100 %.
+
 ## 0.9.2.11 – piccole correzioni della scheda
 - Scheda della dashboard: se l'Ingress di Home Assistant non raggiunge l'app per un momento (502/503/504, ad es. durante un riavvio), la scheda attende 2 s e ripete una lettura una volta invece di mostrare un errore; le modifiche non vengono mai ripetute.
 - Chiavi API: il testo di aiuto indica l'indirizzo interno `http://<hostname>:8098/api/…` per le chiamate da Home Assistant, dato che la porta diretta è disattivata per impostazione predefinita; «ultimo uso» mostra un «mai» tradotto.
