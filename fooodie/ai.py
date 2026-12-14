@@ -206,7 +206,9 @@ def question_json(prompt, images=None, urgent=False):
     if urgent and not images and _ha_ai() and 0 < rest <= 90 and _gemini["count"] < GEMINI_PRO_DAY:
         time.sleep(rest)                  # only locked briefly: rather wait than use the slow local AI
         ways = [("ha", ha_gemini_json)] + [w for w in ways if w[0] != "ha"]
-    if not ways:          # nothing set up at all: say where, not an empty “not reachable – ”
+    if not ways:          # nothing that can answer this: say why and where, not an empty “not reachable – ”
+        if images and _ha_ai():          # only the AI from Home Assistant, which gets no pictures
+            raise RuntimeError(_('Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.'))
         raise RuntimeError(_('No AI set up – choose one in the settings under “Planning & AI”.'))
     error = []
     for name, f in ways:

@@ -1,4 +1,5 @@
 {
+"Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Foto's en pdf's hebben een eigen AI nodig die afbeeldingen leest – de AI uit Home Assistant kan dat niet. Voeg er een toe in de instellingen onder „Planning & AI”.",
 "This recipe is open below – accept or discard it first.": "Dit recept staat hieronder open – neem het eerst over of verwerp het.",
 "No AI set up – choose one in the settings under “Planning & AI”.": "Geen AI ingesteld – kies er een in de instellingen onder „Planning & AI”.",
 "Recipe {0} of {1}": "Recept {0} van {1}",
