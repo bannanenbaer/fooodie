@@ -740,7 +740,7 @@ def open_shopping_entries():
     if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
-    seen = {}                    # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
+    seen: dict[str, int] = {}                  # the same line twice: “milch”, “milch” + line break + “2” (a text never holds a line break) – both go
     out = []
     for text in (t.strip() for t in lines):
         if text:
