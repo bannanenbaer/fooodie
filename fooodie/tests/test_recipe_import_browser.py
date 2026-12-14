@@ -603,6 +603,10 @@ class Readers(Base):
             recipe_import.off_text_with_ai(long_text)
         self.assertLess(len(q.call_args[0][0]), 9000 + len(recipe_import.AI_PROMPT) + 1)
 
+    def test_short_pasted_text_says_why(self):
+        with self.assertRaisesRegex(RuntimeError, "150"):      # read by the AI only: the reason, not just “too little”
+            recipe_import.off_pasted("Salat\nZutaten:\n1 Gurke\nZubereitung:\nschneiden")
+
     def test_pasted_bookmarklet_with_pictures(self):
         data = dict(RECIPE, url="https://www.example.org/dal")
         with mock.patch.object(recipe_import, "image_load", return_value=jpeg()):

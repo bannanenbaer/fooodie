@@ -831,7 +831,14 @@ const s = card({ _api: async () => ({ saved: true, values: {} }), _run: async (f
 const status = { textContent: "" };
 const mem = s._settSaver({}, status);
 mem("days", 5, true); await mem.now();
-console.log(JSON.stringify({ msgs, windows, saved, status: status.textContent }));
+const afterTap = saved.length;
+mem("printer_ip", "192.168.1.5"); await mem.now();                       // typing: the line below only, no message
+const quiet = async (fn) => { try { return await fn(); } catch (e) { return null; } };
+const failing = card({ _api: async () => { throw new Error("no"); }, _run: quiet, _message: () => {} });
+const st2 = { textContent: "" };
+const mem2 = failing._settSaver({}, st2);
+mem2("days", 3, true); await mem2.now();
+console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length - afterTap, status: status.textContent, failed: st2.textContent }));
 """
 
 
@@ -840,5 +847,6 @@ class Feedback(unittest.TestCase):
     def test_nothing_new_is_a_message_and_a_save_is_confirmed_where_it_is_seen(self):
         r = run(FEEDBACK_UI)
         self.assertEqual((len(r["msgs"]), r["windows"]), (1, []))              # nothing new: a short message, no window
-        self.assertEqual(len(r["saved"]), 1)                                   # the save shows up as a message …
-        self.assertTrue(r["status"])                                           # … and in the line below the fields
+        self.assertEqual((r["saved"], r["typed"]), (1, 0))                     # a tap shows a message, typing does not …
+        self.assertTrue(r["status"])                                           # … the line below the fields shows both
+        self.assertEqual(r["failed"], "")                                      # a failed save leaves no “Saving …”

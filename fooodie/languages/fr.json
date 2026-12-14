@@ -542,6 +542,7 @@
 "No printer found": "Aucune imprimante trouvée",
 "No printer found – type its IP address.": "Aucune imprimante trouvée – saisis son adresse IP.",
 "No printer set.": "Aucune imprimante définie.",
+"No recipe found (too little text).": "Aucune recette trouvée (trop peu de texte).",
 "No recipe found: a pasted text is read by the AI and needs at least 150 characters.": "Aucune recette trouvée : un texte collé est lu par l'IA et doit faire au moins 150 caractères.",
 "No recipe found in the PDF: %s": "Aucune recette trouvée dans le PDF : %s",
 "No recipe of your own with it.": "Aucune de tes recettes avec ça.",

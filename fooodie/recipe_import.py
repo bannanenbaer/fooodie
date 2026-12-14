@@ -1149,7 +1149,7 @@ def _off_source(r, text, title):
     if complete(r):
         return r, None
     if len(text or "") < 150:
-        raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
+        raise RuntimeError(_('No recipe found (too little text).'))
     k = off_text_with_ai(text, (r or {}).get("title") or title)
     old = r or {}
     r = {"title": old.get("title") or k["title"], "ingredients": old.get("ingredients") if len(old.get("ingredients") or []) >= 2 else k["ingredients"],
@@ -1224,6 +1224,8 @@ def off_pasted(text, url=None):
         url = (r or {}).get("url") or (m.group(1) if m else None)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
+    if not r and len(text) < 150:                   # pasted text is read by the AI only: say so, not just “too little”
+        raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
     r, hint = _off_source(r, text if not r else "", None)
     r["source"] = url
     if image_url:

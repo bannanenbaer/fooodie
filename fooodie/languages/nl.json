@@ -542,6 +542,7 @@
 "No printer found": "Geen printer gevonden",
 "No printer found – type its IP address.": "Geen printer gevonden – typ het IP-adres.",
 "No printer set.": "Geen printer ingesteld.",
+"No recipe found (too little text).": "Geen recept gevonden (te weinig tekst).",
 "No recipe found: a pasted text is read by the AI and needs at least 150 characters.": "Geen recept gevonden: geplakte tekst wordt door de AI gelezen en heeft minstens 150 tekens nodig.",
 "No recipe found in the PDF: %s": "Geen recept gevonden in de pdf: %s",
 "No recipe of your own with it.": "Geen eigen recept hiermee.",

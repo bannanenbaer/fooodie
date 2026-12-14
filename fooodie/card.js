@@ -951,7 +951,7 @@ class AppleFooodieCard extends HTMLElement {
       this._loading = false;
       if (!same) this._render();
       clearTimeout(this._searchClock);           // a day the AI searches a recipe for: look again soon, not in 2 minutes
-      if ((p.days || []).some((t) => t.searches)) this._searchClock = setTimeout(() => { if (!document.hidden) this._load(); }, 15e3);
+      if (this.isConnected && (p.days || []).some((t) => t.searches)) this._searchClock = setTimeout(() => { if (!document.hidden && this.isConnected) this._load(); }, 15e3);
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
@@ -1008,6 +1008,7 @@ class AppleFooodieCard extends HTMLElement {
     m.setAttribute("role", error ? "alert" : "status");
     // long messages stay longer (about 60 ms a character, up to 12 s); a “… running” message until its answer replaces it
     this.shadowRoot.append(m); setTimeout(() => m.remove(), ms || Math.min(12000, Math.max(error ? 6000 : 3500, String(text).length * 60)));
+    return m;
   }
 
   // ---------- pictures: sidebar and http dashboard directly from the app, otherwise (https) via HA as data: URL
@@ -3177,15 +3178,16 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [];
+    let files = [], reading = false;
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
       const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*,application/pdf"; choice.multiple = true; choice.hidden = true;
       choice.addEventListener("change", async () => {
-        dinfo.textContent = T("Preparing …");
+        dinfo.textContent = T("Preparing …"); reading = true;
         try { files = await Promise.all([...choice.files].slice(0, 8).map((d) => this._fileRead(d))); }
         catch (e) { files = []; this._message(T("Could not read the file: ") + e.message, true); }
+        reading = false;
         dinfo.textContent = files.length ? T`${files.length} ${files.length === 1 ? T("file") : T("files")} selected – tap “Import”` : "";
       });
       fz.append(choice, this._button(T("📷 Photo / PDF"), () => choice.click()), dinfo);
@@ -3202,6 +3204,7 @@ class AppleFooodieCard extends HTMLElement {
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
       if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go);
       const t = text.value.trim();
+      if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
       this._importBar = this._meter();
@@ -3725,10 +3728,10 @@ class AppleFooodieCard extends HTMLElement {
   // printing on the server (recipe and shopping list): the printer of the settings, otherwise the one found in the
   // home network; several found: the person picks one (kept for next time). Never silent: printed or a reason.
   async _serverPrint(path, data) {
-    this._message(T("Printing …"), false, 60000);          // stays until the answer replaces it (finding a printer takes a while)
+    const busy = this._message(T("Printing …"), false, 60000);   // stays until the answer replaces it (finding a printer takes a while)
     const r = await this._run(() => this._api(path, data), false);
     if (!r) return;
-    this.shadowRoot.querySelectorAll(".toast").forEach((x) => x.remove());
+    busy.remove();                                        // only its own message, not one shown meanwhile
     if (r.ok) { this._message(r.printer ? T`✓ Printed on ${r.printer}` : T("✓ Printed")); return; }
     if (r.choose) { this._printerChoice(r.choose, (address) => this._serverPrint(path, { ...data, printer: address })); return; }
     if (r.no_printer) { this._noPrinter(); return; }
@@ -4374,22 +4377,26 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
-  let clock = null;
+  let clock = null, loud = false, seq = 0;
   const send = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
     if (!Object.keys(fresh).length) return;
+    // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
+    const shout = loud; loud = false;
+    const mine = ++seq;
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
+    if (!r && status && seq === mine) status.textContent = "";              // the error is shown as a message
     if (r) { Object.assign(values, r.values || {}); if (status) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
-    else if (r) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
-    if (status) setTimeout(() => { if (status.textContent !== T("Saving …")) status.textContent = ""; }, 4000);
+    else if (r && shout) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
+    if (r && status) setTimeout(() => { if (seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
   };
-  const mem = (k, v, instant) => { pending[k] = v; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
+  const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;
   return mem;
 };
@@ -5363,7 +5370,9 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
 [data-busy] { opacity:.6; cursor:progress; }
-[data-busy]::after { content:""; display:inline-block; width:.85em; height:.85em; margin-left:.45em; vertical-align:-.12em;
+/* the spinner lies over the button and takes no room: round icon buttons and chips keep their size */
+[data-busy] { position:relative; }
+[data-busy]::after { content:""; position:absolute; top:50%; left:50%; width:.9em; height:.9em; margin:-.45em 0 0 -.45em;
   border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation: fooodie-spin .8s linear infinite; }
 @keyframes fooodie-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { [data-busy]::after { animation:none; border-right-color:currentColor; opacity:.5; } }
