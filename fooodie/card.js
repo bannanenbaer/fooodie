@@ -4306,7 +4306,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
         starting: T("not running right now – Home Assistant tries again"), disabled: T("switched off in Home Assistant") };
       for (const r of retailers || []) {
         if (r.state === "region") continue;
-        if (r.state !== "ok" && r.install && !on.has(r.id)) {
+        if (r.state === "missing" && r.install && !on.has(r.id)) {   // only while not installed: signed out or starting is fixed in Home Assistant
           const a = this._el("a", "seg install", `${r.name} – ${T("install ↗")}`);
           a.href = r.install; a.target = "_top"; a.title = WHY.missing;
           el.append(a); continue;
