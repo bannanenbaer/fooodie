@@ -358,3 +358,13 @@ class SendRoute(Base):
         self.assertEqual((code, r["retailers"][0]["sent"]), (200, []))
         self.list_down = False
         self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[1]["left_out"], 2)   # still known
+
+
+class Entries(Base):
+    def test_entries_carry_the_lists_own_ids(self):
+        import api
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": ""}):
+            self.assertEqual(api.open_shopping_entries(), [])                          # no shopping list chosen
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "einkaufsliste"}), mock.patch.object(
+                ha, "external_items", return_value=[{"id": 7, "name": "Milch", "quantity": "1 l"}, {"name": ""}]):
+            self.assertEqual(api.open_shopping_entries(), [("7", "1 l Milch")])

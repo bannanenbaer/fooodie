@@ -249,7 +249,7 @@ def send(retailer_id, read_entries, again=False):
     target, key = _target(r, values), marker(retailer_id, values)
     with _send_lock:
         try:
-            entries = list(dict((str(k), str(v).strip()) for k, v in read_entries() if str(v).strip()).items())
+            entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
         except ha.ERRORS:
             raise Error(_("The shopping list in Home Assistant could not be read.")) from None
         known = sent_items(key)
