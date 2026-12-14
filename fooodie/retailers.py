@@ -197,6 +197,14 @@ LOCK_WAIT = 5                                # seconds a second press waits for 
 # are not packs (Picnic's “Bananen” is a pack of 5 – “2 Bananen” as 2 would put 10 into the cart)
 PACKAGES = {"Dose", "Packung", "Päckchen", "Glas", "Becher", "Bund", "Flasche", "Beutel", "Tüte", "Netz", "Kopf",
             "Stange", "Schale", "Tafel", "Rolle", "Paket", "Kiste", "Würfel"}
+# packs the ingredient parser keeps no unit for (it reads them as part of the name): “2 Flaschen Wasser”, “2 heads lettuce”
+_PACK_WORDS = ("flaschen?|tafeln?|netze?|pakete?|kisten?|schalen?|k[oö]pfe?|"                         # de
+               "bottles?|bars?|nets?|packets?|crates?|trays?|punnets?|heads?|"                      # en
+               "botellas?|tabletas?|mallas?|paquetes?|cajas?|bandejas?|"                            # es
+               "bouteilles?|tablettes?|filets?|paquets?|caisses?|barquettes?|"                      # fr
+               "bottiglie|bottiglia|tavolette|tavoletta|reti|rete|pacchi|pacco|casse|cassa|vaschette|vaschetta|cespi|cespo|"  # it
+               "flessen|fles|repen|reep|netten|net|pakketten|pakket|kratten|krat|bakjes|bakje|kroppen|krop")  # nl
+_PACKED = re.compile(r"^(\d{1,3})\s+(?:" + _PACK_WORDS + r")\.?\s+(?:(?:of|de|di|van)\s+|d['’])?(.+)$", re.I)
 _send_lock = threading.Lock()
 
 
@@ -210,6 +218,9 @@ def package(text):
     “3 Eier”, “500 g Mehl”, “1,5 l Milch” -> (“Eier”, 1, True): pieces, weights and volumes are no packs – the retailer
     picks the pack size, so one goes into the cart and the amount needs a look; “1 Gurke” -> (“Gurke”, 1, False)."""
     text = str(text or "").strip()
+    packed = _PACKED.match(text)
+    if packed:                                                  # “2 Flaschen Wasser”: packs, counted as such
+        return packed.group(2).strip()[:120], max(1, min(int(packed.group(1)), 99)), False
     times = re.search(r"\s(\d{1,3})\s*[x×]$", text)            # “Toastbrot 3x”
     if times:
         text = text[:times.start()].strip()
