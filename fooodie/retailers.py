@@ -256,10 +256,12 @@ def send(retailer_id, read_entries, again=False):
             entries = list({str(k): str(v).strip() for k, v in read_entries() if str(v).strip()}.items())
         except ha.ERRORS:
             raise Error(_("The shopping list in Home Assistant could not be read.")) from None
+        if again:                                         # send everything once more: start over (in parts, as usual)
+            db.run("DELETE FROM retailer_sent WHERE retailer=?", key)
         known = sent_items(key)
         for gone in known - {k for k, _v in entries}:     # no longer on the list: forgotten
             db.run("DELETE FROM retailer_sent WHERE item=? AND retailer=?", gone, key)
-        before = set() if again else known
+        before = known
         todo = [(k, v) for k, v in entries if k not in before]
         out = _send_lines(r, target, todo[:MAX_ITEMS], key)
         return {"retailer": name(r), "items": out, "left_out": len(entries) - len(todo), "more": max(0, len(todo) - MAX_ITEMS)}
@@ -281,9 +283,12 @@ def _target(r, values):
         return "script", values["retailer_script"].split(".", 1)[1], {}
     try:
         action = next((a for a in r["actions"] if a in _services().get(r["domain"], ())), None)
-        entry = next((i for i, s in _entries(r["domain"]) if s == "loaded"), None)
     except ha.ERRORS:
-        action = entry = None
+        action = None
+    try:
+        entry = next((i for i, s in _entries(r["domain"]) if s == "loaded"), None)
+    except ha.ERRORS:                             # unknown: fine for an integration that does not need it
+        entry = None
     if not action or (r.get("needs_entry") and not entry):
         raise Error(_("%s is not ready – see Settings → Shopping.") % name(r))
     return r["domain"], action, {"config_entry_id": entry} if entry else {}

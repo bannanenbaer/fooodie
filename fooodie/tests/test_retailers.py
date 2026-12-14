@@ -268,7 +268,25 @@ class Send(unittest.TestCase):
         self.assertNotIn("Zucker", retailers.sent_items("picnic"))
         with mock.patch.object(retailers, "MAX_ITEMS", 1):
             r, _calls = self.send("picnic", ["Mehl", "Zimt", "Nelken"])
-        self.assertEqual((len(r["items"]), r["more"]), (1, 2))
+            self.assertEqual((len(r["items"]), r["more"]), (1, 2))
+            r, _calls = self.send("picnic", ["Mehl", "Zimt", "Nelken"], again=True)     # all once more: start over …
+            self.assertEqual(([x["text"] for x in r["items"]], r["more"]), (["Mehl"], 2))
+            r, _calls = self.send("picnic", ["Mehl", "Zimt", "Nelken"])                 # … and go on with the rest
+            self.assertEqual([x["text"] for x in r["items"]], ["Zimt"])
+
+    def test_an_integration_without_a_needed_entry_sends_anyway(self):
+        self.values["retailers"] = ["rewe"]
+        asked = []
+
+        def entries(domain):                                  # REWE's entry is read for its state, then no longer
+            asked.append(domain)
+            if domain == "rewe" and asked.count("rewe") > 1:
+                raise OSError("down")
+            return [("r1", "loaded")] if domain == "rewe" else []
+        with mock.patch.object(retailers, "_entries", side_effect=entries), \
+                mock.patch.object(retailers, "_services", return_value={"rewe": {"add_to_cart"}}):
+            r, calls = self.send("rewe", ["Salz"])
+        self.assertEqual((r["items"][0]["state"], calls), ("found", [("/services/rewe/add_to_cart", {"product_name": "Salz", "amount": 1})]))
 
     def test_picnic_without_its_entry_or_action_is_not_ready(self):
         with self.assertRaises(retailers.Error):
