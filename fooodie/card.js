@@ -3214,7 +3214,7 @@ class AppleFooodieCard extends HTMLElement {
     const text = this._el("textarea", "input"); text.rows = 4; text.placeholder = T("… or paste recipe text");
     f.append(text);
     // photos (cookbook) and PDFs – uploading only in the sidebar (via the dashboard the files would be too large)
-    let files = [], reading = false;
+    let files = [], reading = false, previewed = null;
     const fz = this._el("div", "row");
     const dinfo = this._el("span", "small");
     if (this._c.direct) {
@@ -3239,7 +3239,8 @@ class AppleFooodieCard extends HTMLElement {
     const start = async (anyway = false) => {
       if (reading) { this._message(T("Preparing …")); return; }              // the photo is still being read
       const left = url.value.trim().split(/\s+/).filter((x) => /^https?:\/\//.test(x));
-      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go);
+      // a single link still open for review goes first in the queue of the new links
+      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, off.querySelector(".row.bottom") ? previewed : null);
       const t = text.value.trim();
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
@@ -3273,7 +3274,7 @@ class AppleFooodieCard extends HTMLElement {
         } else if (j.status === "done") {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
-          this._preview(off, j.recipe);
+          previewed = j.recipe; this._preview(off, j.recipe);
         } else this._state(j.progress || 0, j.step || T("Waiting …"));
       }, 2500);
     };
@@ -3285,15 +3286,14 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // several links: import one after the other (progress per link), then review them one by one like a single link –
-  // the next recipe comes after “Accept” or “Discard”; closed meanwhile, the rest wait under “Review”
-  async _batchImport(left, off, go) {
+  // the next recipe comes after “Accept” or “Discard”; closed meanwhile, the rest wait under “Review”.
+  // open: a single link's preview still open – it is reviewed first, then the new ones
+  async _batchImport(left, off, go, open = null) {
     go.disabled = true;
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false, review: true }), false);
     if (!r) { go.disabled = false; return; }
     this._importBar = this._meter();
-    // a single link imported just before stays open for review: the new links come below it
-    const box = this._el("div");
-    if (off.querySelector(".row.bottom")) off.append(box); else off.replaceChildren(box);
+    const box = this._el("div"); off.replaceChildren(box);
     box.append(this._el("h4", null, T`${left.length} links`), this._importBar.el);
     this._state(1, T`0 of ${r.jobs.length} done`);
     const items = this._el("div", "list"); box.append(items);
@@ -3323,7 +3323,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!pending) {
         finished = true; clearInterval(this._ipoll); this._rz = null;
         this._ts = 0; this._load();
-        const queue = r.jobs.map((j) => read[j]).filter((x) => x && x.id);
+        const queue = [open, ...r.jobs.map((j) => read[j])].filter((x) => x && x.id);
         if (!queue.length) { go.disabled = false; this._message(T`${ok} of ${r.jobs.length} recipes imported`, true); return; }   // the list shows why
         // “Import” stays off until the last one is reviewed: a new import meanwhile would share the window and its timer
         const failed = r.jobs.length - queue.length + r.error.length;
@@ -3608,8 +3608,9 @@ class AppleFooodieCard extends HTMLElement {
     }
     const z = this._el("div", "row bottom");
     z.append(this._button(T("✓ Accept"), async () => {
-      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) return;
-      this._rz = null; this._message(T("Recipe saved"));
+      const cached = this._rz; this._rz = null;               // the recipe list is read again with it (the refresh after accepting)
+      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}))) { this._rz = cached; return; }
+      this._message(T("Recipe saved"));
       if (then) then(); else this._to();
     }, "button blue"),
     this._button(T("Discard"), async () => {

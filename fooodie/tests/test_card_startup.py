@@ -883,7 +883,15 @@ const during = go.disabled;                                              // no n
 shown[0][2]();                                                           // “Accept” or “Discard” on the first
 const second = shown.map((x) => [x[0], x[1]]);
 shown[1][2]();
-console.log(JSON.stringify({ first, second, closed, count: shown.length, during, after: go.disabled }));
+const result = { first, second, closed, count: shown.length, during, after: go.disabled };
+const kept = [];
+const b2 = card({ _api: async (p) => (p === "import/batch" ? { jobs: [3], already_there: ["A"], error: [] } : jobs[3]),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }), _el: el, _state() {}, _load() {}, _message() {}, _importTo() {},
+  _preview: (t, r, then, count) => kept.push([r.title, count, then]) });
+await b2._batchImport(["https://a", "https://c"], el(), { disabled: false }, { id: 11, title: "A" });   // “A” was open for review
+await new Promise((ok) => setTimeout(ok, 2700));
+kept[0][2]();
+console.log(JSON.stringify({ ...result, kept: kept.map((x) => [x[0], x[1]]) }));
 """
 
 
@@ -895,6 +903,7 @@ class BatchReview(unittest.TestCase):
         self.assertEqual(r["second"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the next after a decision
         self.assertEqual((r["count"], r["closed"]), (2, 0))                  # a link failed: the window stays open
         self.assertEqual((r["during"], r["after"]), (True, False))           # “Import” is off until the last one is reviewed
+        self.assertEqual(r["kept"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the preview still open goes first
 
 @unittest.skipUnless(NODE, "node not installed")
 class Feedback(unittest.TestCase):
