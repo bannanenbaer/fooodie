@@ -173,6 +173,14 @@ def transaction():
             raise
 
 
+def step_keep(r):
+    """Stored steps of a recipe with a picture or a note: they stay steps of their own when shown (also a “Tipp:” one) –
+    one place for card, print and voice, so all count the steps alike."""
+    pictures = r.get("step_images") or []
+    notes = rows("SELECT DISTINCT step FROM comments WHERE recipe_id=? AND step IS NOT NULL", r["id"]) if r.get("id") else []
+    return {i for i, v in enumerate(pictures) if v} | {k["step"] for k in notes}
+
+
 def recipe(rid, full=True):
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:

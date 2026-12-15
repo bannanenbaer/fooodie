@@ -1155,7 +1155,7 @@ def _recipe_shown(r):
     # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
     # a stored step with a picture or a note stays a step of its own (also a “Tipp:” one): both stay reachable
-    keep = {i for i, v in enumerate(r.get("step_images") or []) if v} | {k["step"] for k in r["comments"] if k["step"] is not None}
+    keep = db.step_keep(r)
     view = ingredients.view_steps(r["steps"], keep)
     r["view_steps"] = [t for t, _ in view]
     r["view_origin"] = [o for _, o in view]

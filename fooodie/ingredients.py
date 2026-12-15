@@ -932,7 +932,7 @@ _TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|g
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
 # the step before it (cooking mode and recipe show it to open, the print below that step)
-_TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|suggerimento|let op)\s*[:!–-]\s*", re.I)
+_TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|suggerimento|let op)\s*(?:[:!]|[–-]\s)\s*", re.I)
 # a closing wish of the author (“Ich wünsche Dir … guten Appetit”, “Viel Spaß beim Nachkochen!”): no step either – shown
 # small below the steps like the trivia
 # every sentence of the step must start with one (“Kartoffeln abgießen und guten Appetit!” stays a step)
@@ -947,7 +947,8 @@ def _kinds(steps, keep=()):
     keep: stored steps with a picture or a note – they stay steps, so their picture and notes stay reachable."""
     kinds = []
     for i, s in enumerate(steps):
-        kinds.append("tip" if _TIP.match(s) and "step" in kinds and i not in keep else "step")
+        # a tip with a time or temperature is still something to do (and gets its timer): it stays a step
+        kinds.append("tip" if _TIP.match(s) and "step" in kinds and i not in keep and not _TO_DO.search(s) else "step")
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
         if kinds[i] == "tip":
             continue
