@@ -47,7 +47,8 @@ def setup():
 
 
 # “paprika” as a spice in the other languages' lists: in the pantry it is “paprikapulver”, as recipes are deducted
-_SPICE_NAMES = ({"ground paprika"} | {str(v).lower() for v in ingredients_world.PAPRIKA_SPICE.values()}) - {"paprika", "paprikapulver"}
+_SPICE_NAMES = ({"ground paprika", "sweet paprika", "hot paprika", "paprika powder"}
+                | {str(v).lower() for v in ingredients_world.PAPRIKA_SPICE.values()}) - {"paprika", "paprikapulver"}
 
 
 def _plain_keys():
@@ -107,7 +108,8 @@ def _parts(text):
 def _derive(name):
     """The pantry name worked out from a text (see key) – without looking at what is kept already."""
     line, t = _parts(name)
-    return t[0]["name"] if t else line.lower()
+    new = t[0]["name"] if t else line.lower()
+    return "paprikapulver" if new in _SPICE_NAMES else new     # “Ground Paprika” checked in: the spice
 
 
 def ingredient_by(text):

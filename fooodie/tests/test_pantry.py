@@ -136,6 +136,7 @@ class Pantry(unittest.TestCase):
         db.run("INSERT INTO stock (ingredient, name, amount, unit) VALUES ('ground paprika', 'Paprika', 50, 'g')")   # kept in English
         pantry.setup()
         self.assertEqual(db.one("SELECT ingredient FROM stock WHERE name='Paprika'")["ingredient"], "paprikapulver")
+        self.assertEqual({pantry.key("Ground Paprika"), pantry.key("sweet paprika")}, {"paprikapulver"})
 
     def test_an_own_seasoning_keeps_its_name(self):
         pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)
