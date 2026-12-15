@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Brand names in ingredient lines: “1 Pck. Backin” -> “1 Pck. Backpulver”, “250 g REWE Beste Wahl Butter” -> “250 g Butter”.
+
+Recipe pages of shops and manufacturers name their own products. In a recipe and on the shopping list the plain product is
+meant (and a retailer search finds it). Two lists:
+- STORE: own brands of shops and maker names in front of a product – they are left out (“Dr. Oetker Vanillezucker” -> “Vanillezucker”);
+- PRODUCT: brands that stand for the product itself – they become its usual name in the language of the list.
+Only whole words count; a line without a known brand stays exactly as it is.
+"""
+import re
+
+# longer names first, so that “REWE Beste Wahl” goes as a whole and not just “REWE”
+STORE = sorted([
+    "REWE Beste Wahl", "REWE Bio", "REWE Feine Welt", "REWE", "ja!", "Gut & Günstig", "Gut&Günstig", "EDEKA Bio", "EDEKA",
+    "K-Classic", "K-Bio", "Kaufland", "Milbona", "Alnatura", "dmBio", "dm Bio", "Aldi", "Lidl", "Globus",
+    "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla", "Knorr",
+    "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
+    "Esselunga", "Coop",
+], key=len, reverse=True)
+
+# brand -> plain product per language of the list (de, en, es, fr, it, nl)
+PRODUCT = {
+    "Backin": ("Backpulver", "baking powder", "levadura química", "levure chimique", "lievito per dolci", "bakpoeder"),
+    "Mondamin": ("Speisestärke", "cornflour", "maicena", "fécule de maïs", "amido di mais", "maïzena"),
+    "Gustin": ("Speisestärke", "cornflour", "maicena", "fécule de maïs", "amido di mais", "maïzena"),
+    "Philadelphia": ("Frischkäse", "cream cheese", "queso crema", "fromage frais", "formaggio spalmabile", "roomkaas"),
+    "Nutella": ("Nuss-Nougat-Creme", "hazelnut spread", "crema de avellanas", "pâte à tartiner", "crema di nocciole", "hazelnootpasta"),
+    "Rama": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
+    "Sanella": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
+    "Lätta": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
+    "Nesquik": ("Kakaopulver", "cocoa powder", "cacao en polvo", "cacao en poudre", "cacao in polvere", "cacaopoeder"),
+    "Maggi Würze": ("Flüssigwürze", "liquid seasoning", "sazonador líquido", "assaisonnement liquide", "condimento liquido",
+                    "vloeibare smaakmaker"),
+}
+_LANGUAGES = ("de", "en", "es", "fr", "it", "nl")
+_MARK = r"[®™]?"
+
+
+def _word(name):
+    """A name as a whole word (“REWE” not in “Brewer”, “ja!” only with its “!”), with an optional ® or ™."""
+    return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", r"\s+") + _MARK + (r"(?![\w&])" if name[-1].isalnum() else "")
+
+
+# only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is
+_STORE = re.compile(r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
+_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")", re.I)
+
+
+# typical words of an ingredient list per language – enough to tell which language a recipe is written in
+_HINTS = {
+    "de": r"EL|TL|Pck|Päckchen|Prise|Msp|Becher|Zehen?|und|etwas|gehackt|frisch(?:e|er|es)?",
+    "en": r"cups?|tbsp|tsp|tablespoons?|teaspoons?|pinch|and|chopped|fresh|ounces?|oz|lbs?",
+    "es": r"cucharadas?|cucharaditas?|pizca|y|de|dientes?|picad[oa]s?|fresc[oa]s?",
+    "fr": r"cuillères?|c\.\s*à|pincée|et|de|du|des|gousses?|haché(?:e|s)?|frais|fraîche",
+    "it": r"cucchiai(?:o|ni|no)?|pizzico|e|di|spicchi(?:o)?|tritat[oaie]|fresc[oaih]+",
+    "nl": r"eetlepels?|theelepels?|snufje|en|van|teentjes?|gehakt|verse?",
+}
+_HINT_RE = {k: re.compile(r"(?<!\w)(?:" + v + r")(?!\w)", re.I) for k, v in _HINTS.items()}
+
+
+def language_of(lines, default="de"):
+    """Language of a recipe judged by its ingredient lines (for the plain name of a brand); unsure: the default."""
+    text = " ".join(str(x) for x in (lines or [])[:60])[:4000]
+    hits = {k: len(r.findall(text)) for k, r in _HINT_RE.items()}
+    best = max(hits, key=lambda k: hits[k])
+    return best if hits[best] >= 2 and list(hits.values()).count(hits[best]) == 1 else default
+
+
+def plain(text, language="de"):
+    """The line without brand names; the replacement for a product brand in the given language (otherwise English)."""
+    t = str(text or "")
+    if not t:
+        return t
+    i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
+    new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
+    new = _STORE.sub("", new)
+    return t if new == t else re.sub(r"\s{2,}", " ", new).strip()
