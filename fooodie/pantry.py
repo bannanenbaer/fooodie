@@ -320,10 +320,17 @@ def overview():
             "low": low(), "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
 
 
+def names(line):
+    """The pantry names in a recipe line – read as deduct() and key() read them (German, brand-free), so a recipe
+    matches the stock it would be deducted from."""
+    with i18n.temporarily("de"):
+        return [t["name"] for t in ingredients.split(brands.canonical(brands.plain(str(line), "de")))]
+
+
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
-        if any(t["name"] == ingredient for z in json.loads(r["ingredients"] or "[]") for t in ingredients.split(z)):
+        if any(ingredient in names(z) for z in json.loads(r["ingredients"] or "[]")):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res

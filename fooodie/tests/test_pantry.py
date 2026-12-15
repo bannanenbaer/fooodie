@@ -122,6 +122,14 @@ class Pantry(unittest.TestCase):
         pantry.deduct(["200 g Paprika", "1 EL Öl", "1 Prise Salz"])                         # German: the vegetable
         self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprika"], 300)
 
+    def test_expiring_stock_finds_its_recipes_in_any_language(self):
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        db.save_recipe({"title": "Gulasch", "ingredients": ["1 EL Paprika edelsüß", "50 g Nutella"], "steps": ["x"]})
+        pantry.check_in({"name": "Nutella", "amount": 400, "unit": "g"}, B)
+        i18n.apply("en")
+        self.assertEqual([r["title"] for r in pantry.recipes_for("nuss-nougat-creme")], ["Gulasch"])
+
     def test_an_own_seasoning_keeps_its_name(self):
         pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)
         stored = db.one("SELECT ingredient FROM stock")["ingredient"]

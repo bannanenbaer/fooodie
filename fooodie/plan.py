@@ -716,7 +716,8 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
             soon.setdefault(b["ingredient"], b)
     except sqlite3.Error:
         soon = {}
-    uses = {r["id"]: [z for z in soon if any(t["name"] == z for x in r["ingredients"] for t in ingredients.split(x))] for r in recipes}
+    # stock names as the pantry keeps them (German, brand-free): recipe lines read the same way
+    uses = {r["id"]: [z for z in soon if any(z in pantry.names(x) for x in r["ingredients"])] for r in recipes}
     gap = int(settings.value("same_kind_gap"))
     fixed = {}
     edge = max(1, gap - 1)
