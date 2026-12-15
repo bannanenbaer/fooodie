@@ -2505,6 +2505,7 @@ class AppleFooodieCard extends HTMLElement {
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
       clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
+      try { if (audio) audio.close(); } catch (x) { /* already closed */ }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2535,8 +2536,32 @@ class AppleFooodieCard extends HTMLElement {
     let timerBar = null, stepTimer = null;
     const restOf = (t) => Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
     const clockOf = (t) => { const s = restOf(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    // the sound of an old egg timer: a little hammer on a bell, made in the browser (no sound file). The AudioContext is
+    // made on the tap that starts a timer – iPhone and iPad only play sound that a tap allowed – and used again later.
+    let audio = null, lastRing = 0;
+    const unlock = () => {
+      try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (x) { /* without sound */ }
+    };
     const ring = () => {
-      try { const a = new AudioContext(); for (let t = 0; t < 3; t++) { const o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(a.currentTime + t * 0.5); o.stop(a.currentTime + t * 0.5 + 0.25); } } catch (x) { /* without sound */ }
+      lastRing = Date.now();
+      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
+      try {
+        const a = audio || new AudioContext();
+        for (let n = 0; n < 22; n++) {                 // about 22 strikes in 1.8 s, each a short bright ring that dies away
+          const at = a.currentTime + n * 0.082;
+          for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
+            const o = a.createOscillator(), g = a.createGain();
+            o.type = "sine"; o.frequency.value = f + (n % 2) * 9;
+            g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0008, at + 0.075);
+            o.connect(g); g.connect(a.destination); o.start(at); o.stop(at + 0.08);
+          }
+        }
+      } catch (x) { /* without sound */ }
+    };
+    const stopTimer = (t) => {                          // tapped: this alarm is answered
+      timers.splice(timers.indexOf(t), 1);
+      if (t.chip) t.chip.remove();
+      paintTimers();
     };
     const paintTimers = () => {
       if (stepTimer) {
@@ -2544,10 +2569,12 @@ class AppleFooodieCard extends HTMLElement {
         stepTimer.button.textContent = !t ? T`⏱ Timer ${stepTimer.min} min` : t.alarm ? T("⏰ Time's up!") : `⏱ ${clockOf(t)}`;
         stepTimer.button.classList.toggle("alarm", !!(t && t.alarm));
       }
+      // a red, pulsing edge around the cooking mode while a timer rings – until its button is tapped
+      k.classList.toggle("alarming", timers.some((x) => x.alarm));
       if (!timerBar) return;
       for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
         if (!t.chip) {
-          t.chip = this._button("", () => { timers.splice(timers.indexOf(t), 1); t.chip.remove(); paintTimers(); }, "button c-chip");
+          t.chip = this._button("", () => stopTimer(t), "button c-chip");
           t.chip.title = T`Timer for step ${t.step + 1} – tap to stop`;
         }
         t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step + 1} · ${clockOf(t)}`;
@@ -2557,11 +2584,14 @@ class AppleFooodieCard extends HTMLElement {
     };
     const tickTimers = () => {
       for (const t of timers) if (!t.alarm && restOf(t) <= 0) { t.alarm = true; ring(); }
+      if (timers.some((x) => x.alarm) && Date.now() - lastRing > 4000) ring();   // again until it is answered
       if (!timers.length) { clearInterval(clock); clock = null; }
       paintTimers();
     };
     const timer = (min, step) => {
-      if (timers.some((x) => x.step === step)) return;               // already running: tap the bar to stop it
+      unlock();
+      const running = timers.find((x) => x.step === step);
+      if (running) { if (running.alarm) stopTimer(running); return; }   // ringing: this tap answers it
       timers.push({ step, min, end: Date.now() + min * 60000, alarm: false });
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
@@ -2632,7 +2662,7 @@ class AppleFooodieCard extends HTMLElement {
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
         const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
         if (m) {
-          const min = Number(m[2] || m[1]) * (/^st/i.test(m[3]) ? 60 : 1);
+          const min = Number(m[1]) * (/^st/i.test(m[3]) ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
           stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
@@ -5337,6 +5367,9 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+.cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
+@keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
+@media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }
 .c-timer { font-size:18px; padding:12px 20px; } .c-timer.alarm { background-color: rgba(255,69,58,.5); animation: puls 1s infinite; }
 @keyframes puls { 50% { transform: scale(1.06); } }
 .c-bottom { display:flex; gap:12px; } .c-large { flex:1; text-align:center; padding:18px; font-size:19px; }
