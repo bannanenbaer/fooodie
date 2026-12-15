@@ -779,7 +779,10 @@ class AppleFooodieCard extends HTMLElement {
     const p = go(5).then((done) => {
       if (stopping.get(id)?.p !== p) return;
       stopping.delete(id);
-      if (done) this._timerAnswered(id); else this._answered.delete(id);   // stopped: the usual minute; failed: visible
+      if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
+      this._answered.delete(id);                        // never got through: still running there – shown and asked again
+      this._twWanted = true;
+      if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
     });
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
