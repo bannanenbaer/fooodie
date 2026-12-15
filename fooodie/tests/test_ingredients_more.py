@@ -234,7 +234,7 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(len(Z.view_steps(["Prepare the batter.", "Tip: Bake at 350 F."])), 2)
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: ½ Stunde ruhen lassen."])), 2)
         for tip in ("Consejo: Dejar reposar 2 horas.", "Consiglio: lasciare riposare 2 ore.", "Tip: 2 uren laten rusten.",
-                    "Consejo: 30 segundos más."):
+                    "Consejo: 30 segundos más.", "Tip: Chill for 2 hrs before baking.", "Tip: rest 30 min."):
             self.assertEqual(len(Z.view_steps(["Kochen.", tip])), 2)
         self.assertEqual(len(Z.view_steps(["Cocinar la sopa.", "Consejo: servir caliente."])), 1)
         self.assertEqual(Z.view_info(["Teig vorbereiten.", "Lasst euch beim Kneten Zeit und gebt das Mehl nach und nach dazu."]), [])

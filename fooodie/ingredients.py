@@ -927,7 +927,7 @@ STEP_MAX = 20000         # longest stored step: kept whole (no index shift for s
 _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
-_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min|std|stunde|h\b|hour|heure|uur|uren|hora|ora\b|ore\b|sek|sec|seg|s\b|°|grad|degree|degré|graden|[FC]\b)", re.I)
+_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min|std|stunde|h\b|hrs?\b|hour|heure|uur|uren|hora|ora\b|ore\b|sek|sec|seg|s\b|°|grad|degree|degré|graden|[FC]\b)", re.I)
 
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
