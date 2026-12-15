@@ -53,10 +53,12 @@ async def test_timers_start_rounds_once(hass: HomeAssistant, setup_fooodie: Mock
     core.classify.wake.clear()  # the trigger events live as long as the process
     core.filters.wake.clear()
     with patch.object(core.reminders, "check") as check, patch.object(core.api, "step_images_once", side_effect=[5, None, 3600]) as step, \
-            patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi:
+            patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi, \
+            patch.object(core.timers, "check") as timers:
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
         await _idle(hass, fooodie)
         assert check.called
+        assert timers.called                    # kitchen timers are checked every few seconds
         assert step.call_count == 3
         assert not cl.called                    # nothing triggered yet
         core.classify.trigger()

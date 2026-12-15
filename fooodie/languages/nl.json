@@ -1,4 +1,11 @@
 {
+"tap to stop": "tik om te stoppen",
+"Step {0}": "Stap {0}",
+"Time's up! – tap to stop": "Tijd is om! – tik om te stoppen",
+"“%s” may not use timers.": "„%s” mag geen timers gebruiken.",
+"A timer needs a time in seconds.": "Een timer heeft een tijd in seconden nodig.",
+"A timer runs at least 1 second and at most a week.": "Een timer loopt minstens 1 seconde en hoogstens een week.",
+"Too many timers at once – answer some first.": "Te veel timers tegelijk – beëindig er eerst een paar.",
 "\u24d8 Tip": "ⓘ Tip",
 "Tip: ": "Tip: ",
 "Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Foto's en pdf's hebben een eigen AI nodig die afbeeldingen leest – de AI uit Home Assistant kan dat niet. Voeg er een toe in de instellingen onder „Planning & AI”.",

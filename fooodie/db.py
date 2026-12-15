@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS section_memory (name TEXT PRIMARY KEY, section TEXT);
 CREATE TABLE IF NOT EXISTS shopped (date TEXT, recipe_id INTEGER, ts REAL, PRIMARY KEY (date, recipe_id));
 -- shopping at retailers: what went into which retailer's cart (sent once, not again unless asked)
 CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRIMARY KEY (item, retailer));
+-- kitchen timers: kept with their end time, so they survive closing cooking mode, a restart and a crash (timers.py)
+CREATE TABLE IF NOT EXISTS timers (
+  id INTEGER PRIMARY KEY, label TEXT, recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL,
+  rang REAL, stopped REAL, created REAL
+);
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
 );

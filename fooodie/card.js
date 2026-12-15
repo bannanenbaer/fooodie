@@ -348,6 +348,9 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"tap to stop": "antippen zum Beenden",
+"Step {0}": "Schritt {0}",
+"Time's up! – tap to stop": "Zeit ist um! – antippen zum Beenden",
 "ⓘ Tip": "ⓘ Tipp",
 "Recipe {0} of {1}": "Rezept {0} von {1}",
 "All recipes reviewed.": "Alle Rezepte durchgesehen.",
@@ -687,8 +690,78 @@ class AppleFooodieCard extends HTMLElement {
       else this._load();
     }, 15e3);
   }
+  // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
+  // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
+  _timersWatch() {
+    if (this._tw) return;
+    const w = this._tw = { list: [], at: 0, lastRing: 0 };
+    const bar = w.bar = this._el("button", "timer-pill");
+    const paint = () => {
+      const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
+      if (!w.list.length || cooking || !this.isConnected) bar.remove();
+      else if (!bar.isConnected) this.shadowRoot.append(bar);
+      const ringing = w.list.some((t) => this._timerRest(t, w) <= 0);
+      bar.classList.toggle("alarm", ringing);
+      bar.textContent = w.list.map((t) => {
+        const r = this._timerRest(t, w);
+        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+      }).join("   ");
+      bar.title = ringing ? T("Time's up! – tap to stop") : "";
+      if (ringing && !cooking && Date.now() - w.lastRing > 4000) { w.lastRing = Date.now(); this._timerSound().ring(); }
+    };
+    bar.addEventListener("click", () => {
+      const ringing = w.list.filter((t) => this._timerRest(t, w) <= 0);
+      for (const t of ringing) this._api(`timers/${t.id}/stop`, {}).catch(() => { /* already answered */ });
+      w.list = w.list.filter((t) => !ringing.includes(t));
+      this._timerSound().silence(); paint();
+    });
+    const ask = () => this._api("timers").then((x) => { w.list = x.timers || []; w.at = Date.now(); paint(); })
+      .catch(() => { /* offline a moment */ });
+    ask();
+    w.ask = setInterval(ask, 5000);
+    w.tick = setInterval(() => {
+      paint();
+      if (!w.list.length && Date.now() - w.at > 6000) this._timersUnwatch();   // none left: stop asking
+    }, 1000);
+  }
+  _timersUnwatch() {
+    if (!this._tw) return;
+    clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
+    this._tw = null;
+  }
+  _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
+  // the egg-timer ring outside cooking mode (cooking mode has its own, allowed by the tap that set the timer)
+  _timerSound() {
+    if (this._timerSnd) return this._timerSnd;
+    let audio = null, burst = [];
+    const silence = () => {
+      for (const o of burst) { try { o.stop(); } catch (x) { /* over */ } }
+      burst = [];
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (x) { /* no vibration */ }
+    };
+    const ring = () => {
+      silence();
+      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
+      try {
+        audio = audio || new AudioContext();
+        if (audio.state === "suspended") audio.resume().catch(() => { /* no tap yet: the red bar remains */ });
+        for (let n = 0; n < 22; n++) {
+          const at = audio.currentTime + n * 0.082;
+          for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
+            const o = audio.createOscillator(), g = audio.createGain();
+            o.type = "sine"; o.frequency.value = f + (n % 2) * 9;
+            g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0008, at + 0.075);
+            o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.08);
+            burst.push(o);
+          }
+        }
+      } catch (x) { /* without sound */ }
+    };
+    return (this._timerSnd = { ring, silence });
+  }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
+    this._timersUnwatch();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
     clearTimeout(this._goneTimer);
@@ -970,6 +1043,7 @@ class AppleFooodieCard extends HTMLElement {
       this._loading = false;
       if (!same) this._render();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
+      if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
@@ -2504,9 +2578,10 @@ class AppleFooodieCard extends HTMLElement {
     const previous = roots.map((w) => w.style.overflow);
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
-      clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
+      clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
+      if (timers.length) this._timersWatch();         // still running: shown (and rung) outside cooking mode
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2567,14 +2642,39 @@ class AppleFooodieCard extends HTMLElement {
         }
       } catch (x) { /* without sound */ }
     };
-    const stopTimer = (t) => {                          // tapped: this alarm is answered
+    const drop = (t) => {                               // gone from this cooking mode (answered here or elsewhere)
       const j = timers.indexOf(t);
-      if (j < 0) return;                                // already answered
+      if (j < 0) return false;                          // already answered
       timers.splice(j, 1);
       if (t.chip) t.chip.remove();
       if (!timers.some((x) => x.alarm)) silence();      // another one still ringing: it goes on
+      return true;
+    };
+    const stopTimer = (t) => {                          // tapped: this alarm is answered – on every device
+      if (!drop(t)) return;
+      paintTimers();
+      if (t.id) this._api(`timers/${t.id}/stop`, {}).catch(() => { /* answered here; the server rings no more anyway */ });
+    };
+    // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
+    // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
+    const fromServer = (list) => {
+      const seen = new Set();
+      for (const s of list || []) {
+        seen.add(s.id);
+        let t = timers.find((x) => x.id === s.id);
+        if (!t) {
+          t = { id: s.id, step: s.recipe_id === r.id ? s.step : null, label: s.label, min: Math.round(s.seconds / 60), alarm: false };
+          timers.push(t);
+        }
+        t.end = Date.now() + s.rest * 1000;
+      }
+      for (const t of [...timers]) if (t.id && !seen.has(t.id)) drop(t);   // answered on another device
+      if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
+    const sync = () => this._api("timers").then((x) => fromServer(x.timers)).catch(() => { /* offline a moment: next round */ });
+    sync();
+    const syncClock = setInterval(sync, 5000);
     const paintTimers = () => {
       if (stepTimer) {
         const t = timers.find((x) => x.step === stepTimer.step);
@@ -2587,9 +2687,9 @@ class AppleFooodieCard extends HTMLElement {
       for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
         if (!t.chip) {
           t.chip = this._button("", () => stopTimer(t), "button c-chip");
-          t.chip.title = T`Timer for step ${t.step + 1} – tap to stop`;
+          t.chip.title = t.step != null ? T`Timer for step ${t.step + 1} – tap to stop` : `${t.label} – ${T("tap to stop")}`;
         }
-        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step + 1} · ${clockOf(t)}`;
+        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${clockOf(t)}`;
         t.chip.classList.toggle("alarm", t.alarm);
         if (t.chip.parentNode !== timerBar) timerBar.append(t.chip);
       }
@@ -2606,9 +2706,14 @@ class AppleFooodieCard extends HTMLElement {
       unlock();
       const running = timers.find((x) => x.step === step);
       if (running) { if (running.alarm) stopTimer(running); return; }   // ringing: this tap answers it
-      timers.push({ step, min, end: Date.now() + min * 60000, alarm: false });
+      // shown at once, kept on the server (its id comes with the answer)
+      const t = { step, min, end: Date.now() + min * 60000, alarm: false, label: `${r.title} · ${T`Step ${step + 1}`}` };
+      timers.push(t);
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
+      return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step })
+        .then((x) => { t.id = x.timer.id; fromServer(x.timers); })
+        .catch((e) => { drop(t); paintTimers(); this._message(String(e.message || e), true); });
     };
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
@@ -5381,6 +5486,11 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+.timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);
+  color:#fff; background: rgba(40,40,42,.92); box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width:90vw; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
+.timer-pill.alarm { background: rgba(255,59,48,.95); animation: puls 1s infinite; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }

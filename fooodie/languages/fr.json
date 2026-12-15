@@ -1,4 +1,11 @@
 {
+"tap to stop": "touche pour arrêter",
+"Step {0}": "Étape {0}",
+"Time's up! – tap to stop": "C'est l'heure ! – touche pour arrêter",
+"“%s” may not use timers.": "« %s » ne peut pas utiliser de minuteurs.",
+"A timer needs a time in seconds.": "Un minuteur a besoin d'une durée en secondes.",
+"A timer runs at least 1 second and at most a week.": "Un minuteur dure au moins 1 seconde et au plus une semaine.",
+"Too many timers at once – answer some first.": "Trop de minuteurs à la fois – arrêtes-en d'abord quelques-uns.",
 "\u24d8 Tip": "ⓘ Astuce",
 "Tip: ": "Astuce : ",
 "Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Les photos et les PDF demandent une IA à toi qui lit les images – l'IA de Home Assistant ne le peut pas. Ajoutes-en une dans les réglages, sous « Planification et IA ».",

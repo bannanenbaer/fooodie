@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Kitchen timers on the server: kept with their end time, they ring exactly once – also after a restart or a crash."""
+import os
+import unittest
+from unittest import mock
+
+import api
+import db as db
+import plan
+import timers
+
+A = "Alex Example"
+
+
+class Timers(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+
+    def test_start_run_ring_once_and_answer(self):
+        t = timers.start(A, 300, "Zwiebeln wenden", recipe_id=7, step=2)
+        self.assertEqual((t["label"], t["recipe_id"], t["step"], t["ringing"]), ("Zwiebeln wenden", 7, 2, False))
+        self.assertEqual(timers.start(A, 60, "", recipe_id=7, step=2)["id"], t["id"])    # same step: the same timer
+        now = db.one("SELECT end_ts FROM timers")["end_ts"]
+        heard = []
+        self.assertEqual(timers.check(now - 1, heard.append), 0)                          # not yet
+        self.assertEqual(timers.check(now, heard.append), 1)
+        self.assertEqual(timers.check(now + 5, heard.append), 0)                          # never twice
+        self.assertEqual([x["label"] for x in heard], ["Zwiebeln wenden"])
+        self.assertFalse(heard[0]["late"])
+        self.assertTrue(timers.running(now + 5)[0]["ringing"])                            # rings until answered
+        self.assertEqual(timers.stop(A, t["id"]), [])
+        self.assertEqual(timers.check(now + 10), 0)
+
+    def test_a_timer_survives_a_restart_and_rings_late_once(self):
+        t = timers.start(A, 600, "Braten")
+        end = db.one("SELECT end_ts FROM timers")["end_ts"]
+        db.con().commit()
+        self.assertAlmostEqual(timers.running(end - 400)[0]["rest"], 400, delta=0.2)     # the rest is counted from the end
+        heard = []
+        timers.check(end + 3600, heard.append)                                             # Fooodie was down for an hour
+        self.assertEqual((heard[0]["id"], heard[0]["late"]), (t["id"], True))
+        self.assertEqual(timers.check(end + 3700, heard.append), 0)
+
+    def test_limits_and_who_may(self):
+        for bad in ("x", None, 0, 0.5, 8 * 24 * 3600, "inf", "nan"):
+            with self.subTest(bad=bad), self.assertRaises(plan.Error):
+                timers.start(A, bad)
+        with self.assertRaises(plan.Error):
+            timers.start("Fremd", 60)
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Tablet"}):
+            self.assertEqual(timers.start("Tablet", 60)["who"], "Tablet")                 # a kiosk may set one too
+        with mock.patch.object(timers, "MAX_RUNNING", 2):
+            timers.start(A, 60)
+            with self.assertRaises(plan.Error):
+                timers.start(A, 60)
+
+    def test_two_checks_at_once_report_a_timer_once(self):
+        timers.start(A, 60)
+        end = db.one("SELECT end_ts FROM timers")["end_ts"]
+        heard = []
+        with mock.patch("db.changed", return_value=0):                 # the other check marked it a moment earlier
+            self.assertEqual(timers.check(end + 1, heard.append), 0)
+        self.assertEqual(heard, [])
+        self.assertEqual(timers.check(end + 1), 1)                        # without anyone to tell: marked all the same
+
+    def test_answered_timers_are_removed_after_a_day(self):
+        t = timers.start(A, 60)
+        timers.stop(A, t["id"])
+        timers.check(db.one("SELECT stopped FROM timers")["stopped"] + timers.KEEP_ANSWERED + 1)
+        self.assertIsNone(db.one("SELECT * FROM timers"))
+
+    def test_the_loop_goes_on_after_a_failed_round(self):
+        rounds = []
+
+        def sleep(_s):
+            rounds.append(1)
+            if len(rounds) == 2:
+                raise StopIteration
+        with mock.patch.object(timers, "check", side_effect=[RuntimeError("locked"), 0]), self.assertRaises(StopIteration):
+            timers.loop(sleep=sleep)
+        self.assertEqual(len(rounds), 2)
+
+    def test_routes(self):
+        me = api.Caller(safe_who=A)
+        code, r = api.handle(me, "POST", "/timers", {}, {"seconds": 90, "label": "Nudeln", "recipe_id": "3", "step": "1"})
+        self.assertEqual((code, r["timer"]["label"], len(r["timers"])), (200, "Nudeln", 1))
+        self.assertEqual(api.handle(me, "GET", "/timers", {}, {})[1]["timers"][0]["id"], r["timer"]["id"])
+        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % r["timer"]["id"], {}, {})[1], {"timers": []})
+        self.assertEqual(api.handle(me, "POST", "/timers", {}, {"seconds": "x"})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

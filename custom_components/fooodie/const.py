@@ -19,6 +19,7 @@ DATA_FOLDER = "fooodie"                   # /config/fooodie: database, pictures,
 WORKERS = 3
 IMPORT_EVERY = timedelta(seconds=20)       # waiting imports (POST /import also starts one right away)
 REMINDERS_EVERY = timedelta(minutes=1)
+TIMERS_EVERY = timedelta(seconds=5)          # kitchen timers: rung within a few seconds of their end
 STEP_IMAGES_EVERY = timedelta(minutes=5)   # step pictures from the source, a few recipes per round
 STEP_IMAGES_PER_ROUND = 5
 AI_ROUND_EVERY = timedelta(hours=6)        # AI classification and AI filters (or earlier when triggered)

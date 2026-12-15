@@ -562,7 +562,7 @@ class ServerJobs(Base):
         started = self.run_main(available=False, chmod_error=True)
         self.assertIn(api.import_worker, started)
         self.assertNotIn(server._assist_refresh, started)
-        self.assertEqual(len(started), 7)            # no reminders, no voice assistant refresh
+        self.assertEqual(len(started), 8)            # no reminders, no voice assistant refresh (kitchen timers run always)
 
     def test_main_as_root_chmod_works(self):
         started = self.run_main(available=True, chmod_error=False)

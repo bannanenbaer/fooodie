@@ -54,6 +54,7 @@ import reminders
 import runtime
 import scanner
 import settings
+import timers
 import shopping
 import translation
 from i18n import _
@@ -1237,6 +1238,7 @@ def route(c, method, p, q, d, own=None):
                     "recipes": db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"],
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
+                "timers": len(timers.running()),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
     if p == "/plan":
@@ -1699,6 +1701,15 @@ def route(c, method, p, q, d, own=None):
             return answer
         notes = shopping.for_remembered()
         return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
+    # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
+    if p == "/timers":
+        if method == "POST":
+            return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step")),
+                    "timers": timers.running()}
+        return {"timers": timers.running()}
+    m = re.match(r"^/timers/(\d+)/stop$", p)
+    if m and method == "POST":
+        return {"timers": timers.stop(who, m.group(1))}
     if p == "/round":
         if method == "POST":
             action = d.get("action")

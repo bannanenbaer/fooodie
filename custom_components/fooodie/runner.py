@@ -38,6 +38,7 @@ from .const import (
     IMPORT_EVERY,
     REMINDERS_EVERY,
     STEP_IMAGES_EVERY,
+    TIMERS_EVERY,
     STEP_IMAGES_PER_ROUND,
     WORKERS,
 )
@@ -45,7 +46,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
-                "reminders", "settings")
+                "reminders", "settings", "timers")
 
 
 
@@ -140,7 +141,9 @@ class Fooodie:
                                       cancel_on_shutdown=True),
             async_track_time_interval(h, self._tick_ai, AI_TRIGGER_CHECK, name="fooodie AI trigger", cancel_on_shutdown=True),
             async_track_time_interval(h, self._tick_ai_round, AI_ROUND_EVERY, name="fooodie AI round", cancel_on_shutdown=True),
+            async_track_time_interval(h, self._tick_timers, TIMERS_EVERY, name="fooodie timers", cancel_on_shutdown=True),
         ]
+        self._tick_timers()                # a timer that ran out while Home Assistant was down rings right away
         self._tick_imports()               # imports that were waiting before a restart
 
     def _prepare(self) -> None:
@@ -168,6 +171,9 @@ class Fooodie:
             pass
 
     @callback
+    def _tick_timers(self, _now: dt.datetime | None = None) -> None:
+        self.job("timers", self.core.timers.check)
+
     def _tick_reminders(self, _now: dt.datetime | None = None) -> None:
         self.job("reminders", self._reminders_round, dt.datetime.now())
 

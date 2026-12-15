@@ -1,4 +1,11 @@
 {
+"tap to stop": "toca para detener",
+"Step {0}": "Paso {0}",
+"Time's up! – tap to stop": "¡Tiempo! – toca para detener",
+"“%s” may not use timers.": "«%s» no puede usar temporizadores.",
+"A timer needs a time in seconds.": "Un temporizador necesita un tiempo en segundos.",
+"A timer runs at least 1 second and at most a week.": "Un temporizador dura al menos 1 segundo y como mucho una semana.",
+"Too many timers at once – answer some first.": "Demasiados temporizadores a la vez – primero termina algunos.",
 "\u24d8 Tip": "ⓘ Consejo",
 "Tip: ": "Consejo: ",
 "Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Las fotos y los PDF necesitan una IA propia que lea imágenes – la IA de Home Assistant no puede. Añade una en los ajustes, en «Planificación e IA».",
