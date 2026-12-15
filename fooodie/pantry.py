@@ -51,8 +51,11 @@ def _plain_keys():
         for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
             new = key(r["ingredient"])
             if new and new != r["ingredient"]:
-                verb = "UPDATE OR REPLACE" if table == "min_stock" else "UPDATE"
-                db.run("%s %s SET ingredient=? WHERE ingredient=?" % (verb, table), new, r["ingredient"])
+                if table == "min_stock":     # one minimum per ingredient: one already under the new name is kept
+                    db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
+                    db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
+                else:
+                    db.run("UPDATE %s SET ingredient=? WHERE ingredient=?" % table, new, r["ingredient"])
 
 
 def _today():

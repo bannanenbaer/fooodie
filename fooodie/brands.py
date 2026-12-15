@@ -114,7 +114,8 @@ def plain(text, language="de", prose=False):
             after = m.string[m.end():].lstrip()
             if any(re.match(re.escape(n) + r"(?![\w-])", after, re.I) for n in names):   # “Philadelphia Cream Cheese”: the brand
                 return ""                                                                   # goes (not before “…-Kuchen”)
-            if not after or not after[0].isalpha() or _FILL.match(after) or (prose and after[0].islower()):
+            verb = prose and re.match(r"[a-zäöüß]\w*n\b", after)    # in a step before a verb (“mischen”, “einrühren”) –
+            if not after or not after[0].isalpha() or _FILL.match(after) or verb:     # not before “soßenbinder”
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays
         new = _PRODUCT.sub(product, t)

@@ -50,6 +50,7 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("1 c. à café de Backin levure chimique", "fr"), "1 c. à café de levure chimique")
         self.assertEqual(brands.plain("Barilla in Salzwasser kochen.", prose=True), "Barilla in Salzwasser kochen.")    # a step
         self.assertEqual(brands.plain("Mit Backin mischen.", prose=True), "Mit Backpulver mischen.")
+        self.assertEqual(brands.plain("Mondamin soßenbinder einrühren.", prose=True), "Mondamin soßenbinder einrühren.")
         self.assertEqual(brands.plain("Mit Backin mischen.\n\nBacken.", prose=True), "Mit Backpulver mischen.\n\nBacken.")
 
     def test_lines_without_a_brand_stay_exactly_as_they_are(self):
