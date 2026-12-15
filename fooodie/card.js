@@ -2627,7 +2627,7 @@ class AppleFooodieCard extends HTMLElement {
         const sb = firstPart(i) && this._remembered("cook_images", true) && this._stepImage(r, origin[i], false);
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), this._scaleText(steps[i], factor, r.ingredients || [])));
-        sheet.append(...this._stepTips((shown.tips || [])[i]));
+        sheet.append(...this._stepTips(((shown.tips || [])[i] || []).map((x) => this._scaleText(x, factor, r.ingredients || []))));   // amounts follow the servings
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
         const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);

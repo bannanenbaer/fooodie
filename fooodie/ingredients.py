@@ -948,8 +948,9 @@ def _kinds(steps):
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
         if kinds[i] == "tip":
             continue
-        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and _WISH.search(steps[i]) and not _TO_DO.search(steps[i]) \
-                and "step" in kinds[:i]:
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", steps[i].strip()) if x]     # only wishes in it, no cooking
+        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and sentences and all(_WISH.search(x) for x in sentences) \
+                and not _TO_DO.search(steps[i]) and "step" in kinds[:i]:
             kinds[i] = "wish"
             continue
         break
