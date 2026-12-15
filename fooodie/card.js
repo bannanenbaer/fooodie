@@ -727,6 +727,11 @@ class AppleFooodieCard extends HTMLElement {
     const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
+      if (asked < (w.seededAt || 0)) {                  // older than a hand-over: keep what was handed over
+        for (const t of this._timersFresh(w.seeds)) {
+          if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
+        }
+      } else w.seeds = null;
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
       w.failed = 0;
@@ -743,7 +748,10 @@ class AppleFooodieCard extends HTMLElement {
   }
   // timers known before (cooking mode, or this card before it was taken out): counted from their end
   _timersSeed(w) {
+    const gone = this._answered || new Map();
     for (const t of this._twSeed || []) {
+      if (gone.has(t.id)) continue;                     // answered here meanwhile (another cooking mode)
+      w.seeds = [...(w.seeds || []), t]; w.seededAt = Date.now();   // a list asked before this does not know it
       if (w.list.some((o) => o.id === t.id)) continue;
       w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
       w.emptySince = null;                              // timers again: not stopped as “none left”
@@ -759,10 +767,18 @@ class AppleFooodieCard extends HTMLElement {
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
   _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
-  // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile
-  _timerStop(id, tries = 5) {
+  // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
+  // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
+  _timerStop(id) {
     this._timerAnswered(id);
-    this._api(`timers/${id}/stop`, {}).catch(() => { if (tries > 1) setTimeout(() => this._timerStop(id, tries - 1), 5000); });
+    const go = (tries) => this._api(`timers/${id}/stop`, {}).catch(() => {
+      if (tries <= 1) return undefined;
+      return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
+    });
+    const stopping = this._stopping = this._stopping || new Map();
+    const p = go(5).finally(() => { if (stopping.get(id) === p) stopping.delete(id); });
+    stopping.set(id, p);
+    return p;
   }
   _timersFresh(list) {
     const now = Date.now(), gone = this._answered || new Map();
@@ -2769,8 +2785,9 @@ class AppleFooodieCard extends HTMLElement {
       timers.push(t);
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
-      const asked = Date.now();                         // the list in the answer is as old as this question
-      return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step })
+      let asked = Date.now();                           // the list in the answer is as old as this question
+      return Promise.all([...(this._stopping || new Map()).values()])
+        .then(() => { asked = Date.now(); return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step }); })
         .then((x) => {
           if (t.stopped) {                              // stopped before the answer came
             // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
@@ -2781,6 +2798,7 @@ class AppleFooodieCard extends HTMLElement {
           const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
+          t.end = asked + x.timer.rest * 1000;          // the server's (another device may have started this step first)
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
             if (!t.stopped) {
               this._twSeed = [...(this._twSeed || []), { id: t.id, label: t.label, end: t.end }];   // known even offline

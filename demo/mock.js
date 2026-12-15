@@ -40,6 +40,7 @@
       const seed = (this.data.en || Object.values(this.data)[0]).plan_seed;
       this.suggestions = []; this.courses = []; this.ratings = {}; this.comments = {}; this.remembered = {}; this.settings = {};
       this.poll = null; this.shopped = new Set(); this.owned = []; this.ts = 0;
+      this.timers = [];
       this.nextS = 1; this.next = 1000;      // suggestions are numbered on their own (like their table in the app)
       for (const day of seed) {
         const date = this.on(day.day);
@@ -199,6 +200,12 @@
       return r;
     }
 
+    timerShown(t) {
+      const rest = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
+      return { id: t.id, label: t.label, recipe_id: t.recipe_id, step: t.step, seconds: t.seconds, rest, ringing: rest <= 0 };
+    }
+    timerList() { return this.timers.filter((t) => !t.stopped).sort((a, b) => a.end - b.end).map((t) => this.timerShown(t)); }
+
     // ---- one API call -> [status, body]
     handle(method, path, body, lang) {
       lang = lang || "en";
@@ -244,12 +251,22 @@
           m = p.match(/^language\/([a-z]{2,3})$/);
           if (m) return [200, { code: m[1], texts: clone(this.texts[m[1]] || {}) }];
           if (p === "import") return [200, { imports: [], running: [] }];
+          if (p === "timers") return [200, { timers: this.timerList() }];
           m = p.match(/^recipes_with\/(.+)$/);
           if (m) { const z = decodeURIComponent(m[1]).toLowerCase(); return [200, { recipes: rec.recipes.filter((r) => (r.zt || "").includes(z)).map((r) => ({ id: r.id, title: r.title, image: r.image })) }]; }
           m = p.match(/^shopping\/preview\/(\w+)$/);
           if (m) return [200, { progress: 100, step: "", done: true, error: null, result: this.shoppingPreview(lang, this._choice) }];
         } else {
           if (p === "device") return [200, {}];
+          if (p === "timers") {             // kitchen timers: kept in memory like the app keeps them in its database
+            const same = this.timers.find((t) => !t.stopped && t.recipe_id === d.recipe_id && t.step === d.step && d.step !== undefined);
+            const t = same || { id: this.next++, label: String(d.label || ""), recipe_id: d.recipe_id, step: d.step, seconds: Number(d.seconds),
+              end: Date.now() + Number(d.seconds) * 1000, stopped: false };
+            if (!same) this.timers.push(t);
+            return [200, { timer: this.timerShown(t), timers: this.timerList() }];
+          }
+          const stop = p.match(/^timers\/(\d+)\/stop$/);
+          if (stop) { for (const t of this.timers) if (t.id === Number(stop[1])) t.stopped = true; return [200, { timers: this.timerList() }]; }
           if (p === "remember") { this.remembered[d.name] = d.value; return [200, { ok: true }]; }
           if (p === "settings") {
             if ((d.values || {}).language !== undefined) return fail(NOT[l2]);     // the demo switches language with its own button

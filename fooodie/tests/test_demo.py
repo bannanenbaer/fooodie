@@ -97,6 +97,16 @@ console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title
         self.assertEqual(r["comments"], [["Alex", "More garlic", 1]])
         self.assertEqual(r["empty"], [400, {"error": "Die Notiz ist leer."}])
 
+    def test_kitchen_timers_in_memory(self):
+        r = self.run_js("""
+const a = d.handle('POST', 'timers', {seconds: 600, label: 'Pizza', recipe_id: 1, step: 2}, 'en')[1];
+const again = d.handle('POST', 'timers', {seconds: 600, label: 'Pizza', recipe_id: 1, step: 2}, 'en')[1];
+const list = d.handle('GET', 'timers', null, 'en')[1].timers;
+const stopped = d.handle('POST', 'timers/' + a.timer.id + '/stop', {}, 'en')[1].timers;
+console.log(JSON.stringify({same: again.timer.id === a.timer.id, n: list.length, rest: list[0].rest, label: list[0].label, stopped}));""")
+        self.assertEqual((r["same"], r["n"], r["label"], r["stopped"]), (True, 1, "Pizza", []))
+        self.assertTrue(598 <= r["rest"] <= 600)
+
     def test_ai_and_import_not_available(self):
         r = self.run_js("""
 console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'setup', 'key'].map((p) => d.handle('POST', p, {}, 'de'))
