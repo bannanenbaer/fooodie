@@ -3677,7 +3677,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again (with it, or without)
       if (act === "accept" && end === "ok") this._message(T("Recipe saved"));   // gone elsewhere: the error says so
-      this._ts = 0; this._load();
+      this._ts = 0; this._dataState = null; this._load();     // drawn again even if plan and counts look the same (recipes page)
       // only if this preview is still in the open (or minimised) window: a new import may have replaced it, or the window
       // was closed and another opened – that one stays (a card only taken out for a moment keeps its window)
       const minimised = !!this._back && this._back.contains(target);
