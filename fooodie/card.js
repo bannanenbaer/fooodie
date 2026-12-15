@@ -2549,7 +2549,7 @@ class AppleFooodieCard extends HTMLElement {
       try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (x) { /* without sound */ }
     };
     const ring = () => {
-      silence();                                        # the round before ends: every sound stays stoppable
+      silence();                                        // the round before ends: every sound stays stoppable
       lastRing = Date.now();
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
