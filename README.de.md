@@ -20,6 +20,8 @@
 
 **[▶ Live-Demo ausprobieren](https://bannanenbaer.github.io/fooodie/?lang=de)** – läuft im Browser mit einer ausgedachten Familie, nichts wird gespeichert.
 
+KI-Funktionen sind optional – auch komplett lokal mit Ollama möglich (KI-Bilder dann mit eigenem Bildserver oder ausgeschaltet; [KI](#ki-optional)).
+
 </p>
 
 <table align="center">
@@ -375,6 +377,8 @@ ersten Start von 0.8.0 automatisch übernommen; eine Kopie der alten Datenbank b
   sie braucht; Home Assistant bewertet sie deshalb mit 8 statt 7.
 
 ## Entwicklung
+Aktiv gepflegt – Fehler werden behoben, neue Funktionen nach Rückmeldung. Ideen gern in den [Discussions](https://github.com/bannanenbaer/fooodie/discussions/categories/ideas).
+
 HTTP-Server aus der Python-Standardbibliothek ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), eine
 einzige Web-Komponente ([`card.js`](fooodie/card.js)) für Seitenleiste und Dashboard.
 ```bash
