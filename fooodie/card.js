@@ -676,6 +676,7 @@ class AppleFooodieCard extends HTMLElement {
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
+    if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
@@ -693,8 +694,9 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
   // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
   _timersWatch() {
-    if (this._tw) return;
-    const w = this._tw = { list: [], at: 0, lastRing: 0 };
+    if (this._tw || !this.isConnected) return;
+    this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
+    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: Date.now() };
     const bar = w.bar = this._el("button", "timer-pill");
     const paint = () => {
       const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
@@ -715,13 +717,17 @@ class AppleFooodieCard extends HTMLElement {
       w.list = w.list.filter((t) => !ringing.includes(t));
       this._timerSound().silence(); paint();
     });
-    const ask = () => this._api("timers").then((x) => { w.list = x.timers || []; w.at = Date.now(); paint(); })
+    const ask = () => this._api("timers").then((x) => {
+      w.list = x.timers || []; w.at = Date.now();
+      w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
+      paint();
+    })
       .catch(() => { /* offline a moment */ });
     ask();
     w.ask = setInterval(ask, 5000);
     w.tick = setInterval(() => {
       paint();
-      if (!w.list.length && Date.now() - w.at > 6000) this._timersUnwatch();   // none left: stop asking
+      if (w.emptySince && Date.now() - w.emptySince > 6000) { this._twWanted = false; this._timersUnwatch(); }   // none left
     }, 1000);
   }
   _timersUnwatch() {
@@ -2581,7 +2587,7 @@ class AppleFooodieCard extends HTMLElement {
       clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
-      if (timers.length) this._timersWatch();         // still running: shown (and rung) outside cooking mode
+      if (timers.length && this.isConnected) this._timersWatch();   // still running: shown (and rung) outside cooking mode
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2653,11 +2659,13 @@ class AppleFooodieCard extends HTMLElement {
     const stopTimer = (t) => {                          // tapped: this alarm is answered – on every device
       if (!drop(t)) return;
       paintTimers();
+      t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
       if (t.id) this._api(`timers/${t.id}/stop`, {}).catch(() => { /* answered here; the server rings no more anyway */ });
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
     const fromServer = (list) => {
+      if (!sessionOpen) return;                         // an answer that came after cooking mode closed: nothing to do
       const seen = new Set();
       for (const s of list || []) {
         seen.add(s.id);
@@ -2712,7 +2720,11 @@ class AppleFooodieCard extends HTMLElement {
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
       return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step })
-        .then((x) => { t.id = x.timer.id; fromServer(x.timers); })
+        .then((x) => {
+          t.id = x.timer.id;
+          if (!t.stopped) { fromServer(x.timers); return; }
+          this._api(`timers/${t.id}/stop`, {}).then((y) => fromServer(y.timers)).catch(() => { /* next sync */ });   // stopped meanwhile
+        })
         .catch((e) => { drop(t); paintTimers(); this._message(String(e.message || e), true); });
     };
     const draw = () => {
