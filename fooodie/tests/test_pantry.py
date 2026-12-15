@@ -148,8 +148,9 @@ class Pantry(unittest.TestCase):
         self.assertEqual(pantry.key("paprika"), pantry.key("Paprika"))
         self.assertEqual(i18n.language(), "en")                                              # the request's language is back
         self.assertTrue(pantry.use_up(B, ingredient="paprika"))
+        pantry.check_in({"name": "Paprika edelsüß", "ingredient": "paprika", "amount": 100, "unit": "g"}, B)
         pantry.setup()                                                                       # an English start renames nothing
-        self.assertEqual(db.rows("SELECT ingredient FROM stock"), [])
+        self.assertEqual([r["ingredient"] for r in db.rows("SELECT ingredient FROM stock")], ["paprika"])
 
     def test_use_up_oldest_first(self):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
