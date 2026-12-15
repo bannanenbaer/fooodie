@@ -113,6 +113,12 @@ class Pantry(unittest.TestCase):
         pantry.deduct(["1 red bell pepper paprika 200 g", "1 tsp salt", "2 cups rice"])
         amounts = {r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}
         self.assertEqual(amounts["paprikapulver"], 40)
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        i18n.apply("en")
+        pantry.deduct(["10 g paprika", "200 g rice"])                                        # unsure: the list's language
+        i18n.apply("de")
+        self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprikapulver"], 30)
         pantry.deduct(["200 g Paprika", "1 EL Öl", "1 Prise Salz"])                         # German: the vegetable
         self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprika"], 300)
 

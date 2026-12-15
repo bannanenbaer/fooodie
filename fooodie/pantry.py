@@ -200,7 +200,8 @@ def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
     # in English, Spanish, French or Italian “paprika” is the spice (as on the shopping list): the vegetable stays
-    spice = brands.language_of(ingredient_list) in ("en", "es", "fr", "it")
+    # (the recipe's language by its lines; unsure: the shopping list's language, as the shopping list reads it too)
+    spice = (brands.language_of(ingredient_list) or ingredients.list_language()) in ("en", "es", "fr", "it")
     for text in ingredient_list:
         with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
             parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
