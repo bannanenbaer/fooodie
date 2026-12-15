@@ -48,13 +48,16 @@ _MARK = r"[®™]?"
 
 def _word(name):
     """A name as a whole word (“REWE” not in “Brewer”, “ja!” only with its “!”), with an optional ® or ™."""
-    return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", r"\s+") + _MARK + (r"(?![\w&])" if name[-1].isalnum() else "")
+    # the end also refuses ® and ™: otherwise “Nutella®-Brötchen” would match without its ® and lose the compound rule
+    return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", r"\s+") + _MARK + (r"(?![\w&®™])" if name[-1].isalnum() else "")
 
 
 # only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is, and so does a shop named as the source in a
 # sentence (“die Butter von REWE schmelzen” – the word after it is no product)
 _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "de", "du", "chez", "di", "da", "van", "bij"))
-_STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
+# a note after it is no product either (“250 g Barilla nach Belieben” stays: the note alone would be no ingredient)
+_NOTE = r"(?!(?:nach|zum|zur|für|optional|etwas|to\s+taste|as\s+needed|al\s+gusto|au\s+goût|à\s+volonté|q\.?\s*b|naar\s+smaak)\b)"
+_STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])" + _NOTE, re.I)
 # a product brand alone (“Rama zum Braten”); followed by a product line's name it is something else (“Rama Cremefine” is
 # cooking cream) and stays
 # … and so does a compound (“Backin-Pulver”, “Nutella-Brötchen”)

@@ -32,7 +32,9 @@ class Plain(unittest.TestCase):
         for line, plain in (("Aldi Nord Tomaten", "Tomaten"), ("Kirkland Signature Olivenöl", "Olivenöl"),
                             ("Tesco Value Tomaten", "Tomaten"), ("1 Dose Knorr Fix", "1 Dose Knorr Fix"),
                             ("Backin-Pulver", "Backin-Pulver"), ("Nutella-Brötchen", "Nutella-Brötchen"),
-                            ("Coop-Laden", "Coop-Laden"), ("Globusstraße", "Globusstraße")):
+                            ("Coop-Laden", "Coop-Laden"), ("Globusstraße", "Globusstraße"),
+                            ("Nutella®-Brötchen", "Nutella®-Brötchen"), ("250 g Barilla nach Belieben", "250 g Barilla nach Belieben"),
+                            ("250 g Barilla Spaghetti", "250 g Spaghetti")):
             self.assertEqual(brands.plain(line), plain)
         self.assertEqual(brands.plain("200 g Philadelphia Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("Barilla in Salzwasser kochen.", prose=True), "Barilla in Salzwasser kochen.")    # a step
