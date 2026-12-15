@@ -957,8 +957,9 @@ _WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|lass(?:t)
 _WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
 
 
-# a wish that goes on with something to do (“I hope you enjoy this, but remove the bay leaf …”) is cooking text
-_WISH_AND_MORE = re.compile(r"[;:]|\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|"
+# a wish that goes on with something to do (“I hope you enjoy this, but remove the bay leaf …”, “…, and stir in 200 g
+# cream”: an amount) is cooking text
+_WISH_AND_MORE = re.compile(r"[;:\d½¼¾⅓⅔⅛]|\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|"
                             r"avant|antes|prima|voor)\b", re.I)
 
 
