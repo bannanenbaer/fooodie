@@ -3677,9 +3677,9 @@ class AppleFooodieCard extends HTMLElement {
       after(); this._ts = 0; this._load();
       // only if this preview is still in the open (or minimised) window: a new import may have replaced it, or the window
       // was closed and another opened – that one stays (a card only taken out for a moment keeps its window)
-      const open = this.shadowRoot.querySelector(".level").contains(target) || (this._back && this._back.contains(target));
-      if (!target.contains(z) || !open) return;
-      if (then) then(); else this._to();
+      const minimised = !!this._back && this._back.contains(target);
+      if (!target.contains(z) || !(minimised || this.shadowRoot.querySelector(".level").contains(target))) return;
+      if (then) then(); else if (minimised) this._importTo(); else this._to();   // minimised: only that import ends
     };
     z.append(this._button(T("✓ Accept"), () => decide("accept", () => {
       this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again, with it
