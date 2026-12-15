@@ -80,7 +80,7 @@ def check(now=None, rung=None):
     now = time.time() if now is None else now
     n = 0
     for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
-        if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL", now, r["id"]):
+        if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, r["id"]):   # not answered meanwhile
             n += 1
             if rung:
                 rung(_shown(dict(r, rang=now), now))

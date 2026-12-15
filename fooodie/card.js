@@ -696,7 +696,7 @@ class AppleFooodieCard extends HTMLElement {
   _timersWatch() {
     if (this._tw || !this.isConnected) return;
     this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
-    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: Date.now() };
+    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: null };
     const bar = w.bar = this._el("button", "timer-pill");
     const paint = () => {
       const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
@@ -718,6 +718,7 @@ class AppleFooodieCard extends HTMLElement {
       this._timerSound().silence(); paint();
     });
     const ask = () => this._api("timers").then((x) => {
+      if (this._tw !== w) return;                       // stopped or replaced meanwhile: this answer is not shown
       w.list = x.timers || []; w.at = Date.now();
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
@@ -2722,7 +2723,13 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
       return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step })
         .then((x) => {
+          const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
+          if (twin) drop(twin);
           t.id = x.timer.id;
+          if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
+            if (!t.stopped && this.isConnected) { this._twWanted = true; this._timersWatch(); }
+            if (!t.stopped) return;
+          }
           if (!t.stopped) { fromServer(x.timers); return; }
           this._api(`timers/${t.id}/stop`, {}).then((y) => fromServer(y.timers)).catch(() => { /* next sync */ });   // stopped meanwhile
         })
