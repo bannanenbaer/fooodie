@@ -1,4 +1,10 @@
 {
+"Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Las fotos y los PDF necesitan una IA propia que lea imágenes – la IA de Home Assistant no puede. Añade una en los ajustes, en «Planificación e IA».",
+"This recipe is open below – accept or discard it first.": "Esta receta está abierta abajo – primero acéptala o descártala.",
+"No AI set up – choose one in the settings under “Planning & AI”.": "No hay IA configurada – elige una en los ajustes, en «Planificación e IA».",
+"Recipe {0} of {1}": "Receta {0} de {1}",
+"All recipes reviewed.": "Todas las recetas revisadas.",
+"Write the note in the field first.": "Escribe primero la nota en el campo.",
 "Paste a recipe link or a recipe text first – or choose a photo.": "Primero pega un enlace o un texto de receta – o elige una foto.",
 "AI plan: 1 day filled": "Plan de IA: 1 día rellenado",
 "Create a script in Home Assistant ↗": "Crear un script en Home Assistant ↗",
@@ -163,7 +169,6 @@
 "All ingredients": "Todos los ingredientes",
 "All reviewed.": "Todo revisado.",
 "All suggestions rejected": "Todas las propuestas rechazadas",
-"All {0} recipes imported": "Las {0} recetas importadas",
 "Allergies and preferences only in the Fooodie sidebar (that's where we know for sure who you are).": "Alergias y preferencias solo en la barra lateral de Fooodie (allí sabemos con seguridad quién eres).",
 "Allergy": "Alergia",
 "Alphabetical": "Alfabético",

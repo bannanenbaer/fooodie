@@ -170,7 +170,13 @@ class Order(unittest.TestCase):
             ai.question_json("x", images=["b"])
         self.assertEqual(q.call_args[0][2], ["b"])
         with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}):
-            self.assertRaises(RuntimeError, ai.question_json, "x")
+            with self.assertRaises(RuntimeError) as e:          # nothing set up: says where to set it up, not an empty reason
+                ai.question_json("x")
+        self.assertRegex(str(e.exception), "Planning & AI|Planung & KI")
+        with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.g"}):
+            with self.assertRaises(RuntimeError) as e:          # only HA's AI, which gets no pictures: says so
+                ai.question_json("x", images=["b"])
+        self.assertRegex(str(e.exception), "Home Assistant")
 
     def test_urgent_goes_to_ha_first_and_waits_once(self):
         with mock.patch("providers.items", return_value=[{"kind": "ollama"}]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.g"}), \

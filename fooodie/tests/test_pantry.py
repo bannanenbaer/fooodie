@@ -246,6 +246,15 @@ class BatchImport(unittest.TestCase):
         with self.assertRaises(plan.Error):
             server.api.batch_import(["https://x.de/c"], "Kiosk")
 
+    def test_batch_from_the_card_waits_for_review(self):
+        import server
+        db.reconnect(":memory:")
+        with mock.patch("server.api.import_queue") as q:
+            server.api.batch_import(["https://x.de/r", "https://x.de/s"], B, report=False, review=True)
+            server.api.batch_import(["https://x.de/t"], B, report=False)
+        auto = [db.one("SELECT auto FROM imports WHERE id=?", c[0][0])["auto"] for c in q.put.call_args_list]
+        self.assertEqual([bool(a) for a in auto], [False, False, True])        # review: previews like a single link
+
 
 class Classification(unittest.TestCase):
     def test_title_counts_only_without_ingredients(self):

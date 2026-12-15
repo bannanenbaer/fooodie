@@ -496,11 +496,12 @@ def import_trigger(url, who, auto=False, text=None, files=None):
     return jid
 
 
-# Batch import (e.g. from the HA script “Import recipes”): several links, taken over directly, message at the end
+# Batch import: from the HA script “Import recipes” several links taken over directly, message at the end;
+# from the card (review) they wait as previews and are reviewed one by one like a single link
 _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
-def batch_import(urls, who, report=True):
+def batch_import(urls, who, report=True, review=False):
     plan.check_who(who)
     urls = [u.strip() for u in (urls if isinstance(urls, list) else str(urls or "").split()) if str(u).strip()]
     if not urls:
@@ -514,7 +515,7 @@ def batch_import(urls, who, report=True):
         if old:
             s["already"].append(old["title"])
             continue
-        s["jobs"].append(import_trigger(u, who, auto=True))
+        s["jobs"].append(import_trigger(u, who, auto=not review))
     sid = "%d" % (time.time() * 1000)
     _batch[sid] = s
     if not s["jobs"]:
@@ -1442,11 +1443,16 @@ def route(c, method, p, q, d, own=None):
             r["status"] = "ok"
             r["hint"] = None
             db.save_recipe(r, rid)
-            return recipe_short(db.recipe(rid))
+            fresh = db.recipe(rid)
+            if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
+                raise plan.Error(_('Recipe does not exist.'))
+            return recipe_short(fresh)
         if act in ("discard", "delete"):
-            if act == "discard" and r["status"] != "preview":
-                raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
-            if act == "delete":
+            if act == "discard":
+                # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
+                if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
+                    raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+            else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
                 planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()))
@@ -1454,7 +1460,7 @@ def route(c, method, p, q, d, own=None):
                     raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
                 for t in ("ratings", "comments", "shopped"):
                     db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-            db.run("DELETE FROM recipes WHERE id=?", rid)
+                db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
             for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
                     [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
@@ -1545,7 +1551,7 @@ def route(c, method, p, q, d, own=None):
         b = _picture(_image_path(m.group(1), m.group(2) is None, m.group(2)))
         return {"image": "data:image/jpeg;base64," + base64.b64encode(b).decode() if b is not None else None}
     if p == "/import/batch" and method == "POST":
-        return batch_import(d.get("urls"), who, report=d.get("report", True) is not False)
+        return batch_import(d.get("urls"), who, report=d.get("report", True) is not False, review=d.get("review") is True)
     if p == "/import" and method == "POST":
         plan.check_who(who)
         u = (d.get("url") or "").strip()

@@ -839,6 +839,17 @@ class Recipes(Base):
         other = self.recipe("Weg", status="preview")
         self.assertEqual(self.as_device(B, "/api/recipe/%d/discard" % other, {})[1], {"ok": True})
         self.assertIsNone(db.recipe(other))
+        # Accept and Discard at the same moment: whichever comes second does nothing harmful
+        racing = self.recipe("Beides", status="preview")
+        stale = dict(db.recipe(racing))                                 # Discard read it as a preview …
+        db.run("UPDATE recipes SET status='ok' WHERE id=?", racing)     # … then Accept saved it
+        with mock.patch("db.recipe", side_effect=[stale]):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/discard" % racing, {})[0], 400)
+        self.assertIsNotNone(db.recipe(racing))                         # the accepted recipe stays
+        gone = self.recipe("Weg2", status="preview")
+        with mock.patch("db.save_recipe", side_effect=lambda r, rid: db.run("DELETE FROM recipes WHERE id=?", rid)):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/accept" % gone, {})[0], 400)   # discarded meanwhile
+        self.assertIsNone(db.recipe(gone))                              # not brought back
         self.assertEqual(self.as_device(B, "/api/recipe/%d/delete" % rid, {})[0], 400)    # admins only
         plan.suggest(day_in(1), rid, A)
         self.assertEqual(self.as_device(A, "/api/recipe/%d/delete" % rid, {})[0], 400)    # still in the plan
@@ -978,6 +989,8 @@ class Imports(Base):
             v = self.as_device(A, "/api/import/batch", {"urls": ["https://www.example.org/da"]})[1]
         self.assertEqual(v["imports"], 0)
         self.assertEqual(cs.call_args[0][:2], ("persistent_notification", "create"))
+        v = self.as_device(A, "/api/import/batch", {"urls": ["https://www.example.org/r"], "report": False, "review": True})[1]
+        self.assertFalse(db.one("SELECT auto FROM imports WHERE id=?", v["jobs"][0])["auto"])   # from the card: reviewed
 
 
 class Planning(Base):

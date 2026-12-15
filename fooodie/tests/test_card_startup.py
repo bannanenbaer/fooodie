@@ -866,6 +866,74 @@ console.log(JSON.stringify({ msgs, windows, saved: afterTap, typed: saved.length
 """
 
 
+BATCH_REVIEW = r"""
+const shown = [], toasts = [];
+let closed = 0;
+const el = () => ({ append() {}, replaceChildren() {}, prepend() {}, querySelector() { return null; }, scrollIntoView() {},
+  isConnected: true, className: "", textContent: "" });
+const jobs = { 1: { status: "done", recipe: { id: 11, title: "A" } }, 2: { status: "error", url: "u", error: "gone" },
+  3: { status: "done", recipe: { id: 13, title: "C" } } };
+const fresh = (p) => ({ id: +p.split("/")[1], title: { 11: "A", 13: "C" }[+p.split("/")[1]], status: "preview" });   // looked at again
+const b = card({ _api: async (p) => (p === "import/batch" ? { jobs: [1, 2, 3], already_there: [], error: [] }
+  : p.startsWith("recipe/") ? fresh(p) : jobs[+p.split("/")[1]]),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }), _el: el, _state() {}, _load() {}, _message: (m) => toasts.push(m),
+  _importTo() { closed++; }, _preview: (t, r, then, count) => shown.push([r.title, count, then]) });
+const go = { disabled: false };
+await b._batchImport(["https://a", "https://b", "https://c"], el(), go);
+await new Promise((ok) => setTimeout(ok, 2700));                       // one round of asking for the progress
+const first = shown.map((x) => [x[0], x[1]]);
+const during = go.disabled;                                              // no new import while reviewing
+await shown[0][2]();                                                     // “Accept” or “Discard” on the first
+const second = shown.map((x) => [x[0], x[1]]);
+await shown[1][2]();
+const result = { first, second, closed, count: shown.length, during, after: go.disabled };
+const kept = [];
+const b2 = card({ _api: async (p) => (p === "import/batch" ? { jobs: [3], already_there: ["A"], error: [] } : p.startsWith("recipe/") ? fresh(p) : jobs[3]),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }), _el: el, _state() {}, _load() {}, _message() {}, _importTo() {},
+  _preview: (t, r, then, count) => kept.push([r.title, count, then]) });
+await b2._batchImport(["https://a", "https://c"], el(), { disabled: false }, { id: 11, title: "A" });   // “A” was open for review
+await new Promise((ok) => setTimeout(ok, 2700));
+await kept[0][2]();
+const alone = [];
+const b3 = card({ _api: async (p) => (p.startsWith("recipe/") ? fresh(p) : { jobs: [], already_there: ["A"], error: [] }),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }),
+  _el: el, _state() {}, _load() {}, _message() {}, _importTo() {}, _preview: (t, r, then, count) => alone.push([r.title, count]) });
+await b3._batchImport(["https://a"], el(), { disabled: false }, { id: 11, title: "A" });             // nothing new: “A” is still reviewed
+const skipped = [];
+const gone = Object.assign(new Error("Recipe does not exist."), { status: 400 });
+const b4 = card({ _api: async (p) => (p === "import/batch" ? { jobs: [1, 3], already_there: [], error: [] } : p === "recipe/11" ? Promise.reject(gone)
+  : p.startsWith("recipe/") ? { ...fresh(p), status: p === "recipe/13" ? "preview" : "ok" } : jobs[+p.split("/")[1]]),
+  _run: async (fn) => fn(), _meter: () => ({ el: el() }), _el: el, _state() {}, _load() {}, _message() {}, _importTo() {},
+  _preview: (t, r, then, count) => skipped.push([r.title, count]) });
+await b4._batchImport(["https://a", "https://c"], el(), { disabled: false });                    // “A” was discarded on another device
+await new Promise((ok) => setTimeout(ok, 2700));
+let release = null;
+const asked = [];
+const L = card({ _h: {}, _c: {}, _deviceConfirm: async () => {}, _days: () => 5, _render() {}, _searchSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, shadowRoot: { querySelector() { return null; } },
+  _api: (p) => { asked.push(p); return asked.length === 1 ? new Promise((ok) => { release = () => ok({ days: [] }); }) : Promise.resolve({ days: [] }); } });
+const firstLoad = L._load();                                               // a load whose plan takes a while …
+await L._load(); await L._load();                                        // … refreshes asked for meanwhile
+const remembered = L._loadAgain === true;
+release(); await firstLoad; await new Promise((ok) => setTimeout(ok, 20));
+const again = asked.filter((p) => p.startsWith("plan")).length - 1;      // one more load afterwards, not two
+console.log(JSON.stringify({ ...result, kept: kept.map((x) => [x[0], x[1]]), alone, skipped, reload: [remembered, again] }));
+"""
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class BatchReview(unittest.TestCase):
+    def test_several_links_are_reviewed_one_after_the_other(self):
+        r = run(BATCH_REVIEW)
+        self.assertEqual(r["first"], [["A", "Recipe 1 of 2"]])               # only the first, not all at once
+        self.assertEqual(r["second"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the next after a decision
+        self.assertEqual((r["count"], r["closed"]), (2, 0))                  # a link failed: the window stays open
+        self.assertEqual((r["during"], r["after"]), (True, False))           # “Import” is off until the last one is reviewed
+        self.assertEqual(r["kept"], [["A", "Recipe 1 of 2"], ["C", "Recipe 2 of 2"]])   # the preview still open goes first
+        self.assertEqual(r["alone"], [["A", "Recipe 1 of 1"]])               # no new link read: the open one stays reviewable
+        self.assertEqual(r["reload"], [True, 1])                             # a refresh asked during a load is not lost
+        self.assertEqual(r["skipped"], [["C", "Recipe 2 of 2"]])             # gone elsewhere: skipped, the queue goes on
+
 @unittest.skipUnless(NODE, "node not installed")
 class Feedback(unittest.TestCase):
     def test_nothing_new_is_a_message_and_a_save_is_confirmed_where_it_is_seen(self):

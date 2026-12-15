@@ -1,4 +1,10 @@
 {
+"Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Foto's en pdf's hebben een eigen AI nodig die afbeeldingen leest – de AI uit Home Assistant kan dat niet. Voeg er een toe in de instellingen onder „Planning & AI”.",
+"This recipe is open below – accept or discard it first.": "Dit recept staat hieronder open – neem het eerst over of verwerp het.",
+"No AI set up – choose one in the settings under “Planning & AI”.": "Geen AI ingesteld – kies er een in de instellingen onder „Planning & AI”.",
+"Recipe {0} of {1}": "Recept {0} van {1}",
+"All recipes reviewed.": "Alle recepten nagekeken.",
+"Write the note in the field first.": "Schrijf de notitie eerst in het veld.",
 "Paste a recipe link or a recipe text first – or choose a photo.": "Plak eerst een receptlink of recepttekst – of kies een foto.",
 "AI plan: 1 day filled": "AI-plan: 1 dag gevuld",
 "Create a script in Home Assistant ↗": "Script maken in Home Assistant ↗",
@@ -163,7 +169,6 @@
 "All ingredients": "Alle ingrediënten",
 "All reviewed.": "Alles nagekeken.",
 "All suggestions rejected": "Alle voorstellen afgewezen",
-"All {0} recipes imported": "Alle {0} recepten geïmporteerd",
 "Allergies and preferences only in the Fooodie sidebar (that's where we know for sure who you are).": "Allergieën en voorkeuren alleen in de Fooodie-zijbalk (daar weten we zeker wie je bent).",
 "Allergy": "Allergie",
 "Alphabetical": "Alfabetisch",
