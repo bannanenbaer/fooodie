@@ -237,7 +237,8 @@ class TipsAndWishes(unittest.TestCase):
                     "Consejo: 30 segundos más.", "Tip: Chill for 2 hrs before baking.", "Tip: rest 30 min.",
                     "Tip: Refrigerate the dough for 2 days.", "Tipp: 1 Woche ziehen lassen.",
                     "Tip: Laat het deeg 1 dag rijzen.", "Tipp: Eine halbe Stunde ruhen lassen.", "Tip: Chill overnight.",
-                    "Consejo: Hornear a 180 grados.", "Consiglio: Cuocere a 180 gradi."):
+                    "Consejo: Hornear a 180 grados.", "Consiglio: Cuocere a 180 gradi.", "Tip: Rest for 5 mins.",
+                    "Tip: 30 secs more.", "Tip: 1 minuut laten staan.", "Tip: 30 seconden roeren."):
             self.assertEqual(len(Z.view_steps(["Kochen.", tip])), 2)
         self.assertEqual(len(Z.view_steps(["Cocinar la sopa.", "Consejo: servir caliente."])), 1)
         self.assertEqual(Z.view_info(["Teig vorbereiten.", "Lasst euch beim Kneten Zeit und gebt das Mehl nach und nach dazu."]), [])
@@ -246,6 +247,8 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(["Cook the rice.", "Enjoy the rice with the sauce."]), [])
         self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it with the sauce."]), [])
         self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it!"]), ["Enjoy it!"])
+        self.assertEqual(Z.view_info(["Cook.", "Happy cooking, and remove the bay leaf before serving!"]), [])
+        self.assertEqual(Z.view_info(["Cook.", "Happy cooking!"]), ["Happy cooking!"])
         self.assertEqual(Z.view_tips(["Fry onions.", "Tip: Add 2 minced garlic cloves for extra flavor."]),
                          [["Add 2 minced garlic cloves for extra flavor."]])          # “2 minced” is no time
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp-Kick spielen.", "Tip-top servieren."])), 3)
