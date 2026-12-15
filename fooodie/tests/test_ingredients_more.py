@@ -205,6 +205,96 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertNotIn('class="info"', recipe_print.html(recipe_print.sheet(dict(r, steps=["Kochen."]))))
 
 
+FRIKADELLEN = ["Brötchen einweichen.", "Hack, Ei und Zwiebel verkneten.", "Frikadellen formen und braten, 4 Minuten je Seite.",
+               "TIPP: Wichtig ist, sie nicht zu oft zu wenden, sondern zunächst von einer Seite zu braten.",
+               "Abtropfen lassen und servieren.",
+               "Ich wünsche Dir mit meinem Frikadellen Rezept viel Freude und einen guten Appetit."]
+
+
+class TipsAndWishes(unittest.TestCase):
+    def test_a_tip_goes_to_its_step_a_closing_wish_below_the_steps(self):
+        shown = Z.view_steps(FRIKADELLEN)
+        self.assertEqual([o for _t, o in shown], [0, 1, 2, 4])                    # 4 steps to cook, not 6
+        self.assertEqual(Z.view_tips(FRIKADELLEN), [[], [], ["Wichtig ist, sie nicht zu oft zu wenden, sondern zunächst "
+                                                              "von einer Seite zu braten."], []])
+        self.assertEqual(Z.view_info(FRIKADELLEN), [FRIKADELLEN[-1]])
+        self.assertIn("nicht zu oft zu wenden", Z.mapped_view(FRIKADELLEN)[2])     # read (voice) and mapped with its step
+
+    def test_what_stays_a_step(self):
+        self.assertEqual(len(Z.view_steps(["Tipp: zuerst den Ofen vorheizen.", "Backen."])), 2)    # nothing before it
+        self.assertEqual(Z.view_info(["Guten Appetit!"]), [])                                       # the only step
+        self.assertEqual(Z.view_info(["Kochen.", "Guten Appetit und 10 Minuten ruhen lassen."]), [])  # still something to do
+        long = "Servieren. " + "Dazu passt ein frischer Salat mit Kräutern. " * 8 + "Guten Appetit!"
+        self.assertEqual(Z.view_info(["Kochen.", long]), [])                                        # a long step is cooking text
+        self.assertEqual(Z.view_info(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), ["Guten Appetit!"])
+        self.assertEqual(Z.view_info(["Kochen.", "Den Kuchen aus der Form lösen. Guten Appetit!"]), [])   # cooking text in it
+        self.assertEqual(Z.view_info(["Kochen.", "Kartoffeln abgießen und guten Appetit!"]), [])
+        self.assertEqual(len(Z.view_steps(FRIKADELLEN, keep={3, 5})), 6)       # picture or note: stays a step of its own
+        self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: 10 Minuten ruhen lassen."])), 2)   # a time: a step (timer)
+        self.assertEqual(len(Z.view_steps(["Prepare the batter.", "Tip: Bake at 350 F."])), 2)
+        self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: ½ Stunde ruhen lassen."])), 2)
+        for tip in ("Consejo: Dejar reposar 2 horas.", "Consiglio: lasciare riposare 2 ore.", "Tip: 2 uren laten rusten.",
+                    "Consejo: 30 segundos más.", "Tip: Chill for 2 hrs before baking.", "Tip: rest 30 min.",
+                    "Tip: Refrigerate the dough for 2 days.", "Tipp: 1 Woche ziehen lassen.",
+                    "Tip: Laat het deeg 1 dag rijzen.", "Tipp: Eine halbe Stunde ruhen lassen.", "Tip: Chill overnight.",
+                    "Consejo: Hornear a 180 grados.", "Consiglio: Cuocere a 180 gradi.", "Tip: Rest for 5 mins.",
+                    "Tip: 30 secs more.", "Tip: 1 minuut laten staan.", "Tip: 30 seconden roeren.",
+                    "Tip: Refrigerate for two hours before baking.", "Tipp: Zwei Stunden kühl stellen.",
+                    "Tip: Leave the dough to rise for six hours.", "Tipp: Sechs Stunden gehen lassen.", "Tip: Stir for a minute.",
+                    "Tip: Whisk for thirty seconds.", "Consiglio: Lascia riposare per un’ora.",
+                    "Tip: Leave to rest for fifteen minutes.", "Tipp: Fünfzehn Minuten ruhen lassen."):
+            self.assertEqual(len(Z.view_steps(["Kochen.", tip])), 2)
+        self.assertEqual(len(Z.view_steps(["Cocinar la sopa.", "Consejo: servir caliente."])), 1)
+        self.assertEqual(Z.view_info(["Teig vorbereiten.", "Lasst euch beim Kneten Zeit und gebt das Mehl nach und nach dazu."]), [])
+        self.assertEqual(Z.view_info(["Kochen.", "Lasst es euch schmecken!"]), ["Lasst es euch schmecken!"])
+        self.assertEqual(Z.view_info(["Cook the rice.", "Enjoy."]), ["Enjoy."])
+        self.assertEqual(Z.view_info(["Cook the rice.", "Enjoy the rice with the sauce."]), [])
+        self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it with the sauce."]), [])
+        self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it!"]), ["Enjoy it!"])
+        self.assertEqual(Z.view_info(["Cook.", "Happy cooking, and remove the bay leaf before serving!"]), [])
+        self.assertEqual(Z.view_info(["Cook.", "Happy cooking!"]), ["Happy cooking!"])
+        self.assertEqual(Z.view_info(["Cook.", "I hope you enjoy this, but remove the bay leaf before serving."]), [])
+        self.assertEqual(Z.view_info(["Cook.", "I hope you enjoy this; remove the bay leaf!"]), [])
+        self.assertEqual(Z.view_info(["Cook the pasta.", "I hope you enjoy this dish, and stir in 200 g cream."]), [])
+        self.assertEqual(Z.view_info(["Cook pasta.", "I hope you enjoy this dish, and stir in two tablespoons of cream."]), [])
+        self.assertEqual(Z.view_info(["Heat the soup.", "I hope you enjoy this soup, and stir in the cream."]), [])
+        self.assertEqual(Z.view_info(["Heat the soup.", "I hope you enjoy it."]), ["I hope you enjoy it."])
+        self.assertEqual(Z.view_info(["Kochen.", "Viel Spaß beim Nachkochen!"]), ["Viel Spaß beim Nachkochen!"])
+        for wish in ("Ich wünsche euch eine tolle Party und guten Appetit!", "Ich wünsche euch richtig viel Spaß.",
+                     "I hope you like it.", "I hope you enjoy this dish."):
+            self.assertEqual(Z.view_info(["Kochen.", wish]), [wish])
+        self.assertEqual(Z.view_tips(["Cook rice.", "Tip: Add two oranges for extra flavor."]), [["Add two oranges for extra flavor."]])
+        self.assertEqual(Z.view_info(FRIKADELLEN), [FRIKADELLEN[-1]])                     # “… viel Freude und …” stays a wish
+        self.assertEqual(Z.view_tips(["Fry onions.", "Tip: Add 2 minced garlic cloves for extra flavor."]),
+                         [["Add 2 minced garlic cloves for extra flavor."]])          # “2 minced” is no time
+        self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp-Kick spielen.", "Tip-top servieren."])), 3)
+
+    def test_voice_counts_the_steps_like_the_card(self):
+        import assist
+        import db
+        db.reconnect(":memory:")
+        rid = db.save_recipe({"title": "Frikadellen", "ingredients": ["500 g Hack"], "steps": FRIKADELLEN})
+        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 4)
+        db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)", rid, "Anna", "lecker", 3, 0)
+        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 4)        # a note changes nothing (session stays)
+        db.run("UPDATE recipes SET step_images=? WHERE id=?", '[null, null, null, 1]', rid)
+        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 5)        # a tip with a picture is a step there too
+        self.assertEqual(db.step_keep({"steps": [], "step_images": [None, "x"]}), {1})
+        self.assertEqual(Z.view_tips(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), [["warm essen."]])
+
+    def test_print_keeps_a_pictured_tip_step_even_without_its_picture_bytes(self):
+        import recipe_print
+        r = {"title": "F", "ingredients": [], "steps": FRIKADELLEN, "step_images": [None, None, None, 1], "servings": 4}
+        self.assertEqual(len(recipe_print.sheet(r, 4, None, [None] * 6)["steps"]), 5)       # the picture failed to load
+
+    def test_print_shows_the_tip_under_its_step(self):
+        import recipe_print
+        sheet = recipe_print.sheet({"title": "Frikadellen", "ingredients": ["500 g Hack"], "steps": FRIKADELLEN, "servings": 4})
+        self.assertEqual(len(sheet["steps"]), 4)
+        self.assertIn("nicht zu oft zu wenden", recipe_print.html(sheet))
+        self.assertEqual(len(recipe_print.pages(sheet, 30)), 1)
+
+
 class MadeInAnEarlierStep(unittest.TestCase):
     def test_a_marinade_made_earlier_is_named_where_it_is_used_again(self):
         z = ["500 g Hähnchen", "150 g Joghurt", "2 EL Sojasauce", "1 TL Paprika"]
