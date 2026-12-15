@@ -4,6 +4,7 @@
 
 """Kitchen timers on the server: kept with their end time, they ring exactly once – also after a restart or a crash."""
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -35,14 +36,19 @@ class Timers(unittest.TestCase):
         self.assertEqual(timers.check(now + 10), 0)
 
     def test_a_timer_survives_a_restart_and_rings_late_once(self):
-        t = timers.start(A, 600, "Braten")
-        end = db.one("SELECT end_ts FROM timers")["end_ts"]
-        db.con().commit()
-        self.assertAlmostEqual(timers.running(end - 400)[0]["rest"], 400, delta=0.2)     # the rest is counted from the end
-        heard = []
-        timers.check(end + 3600, heard.append)                                             # Fooodie was down for an hour
-        self.assertEqual((heard[0]["id"], heard[0]["late"]), (t["id"], True))
-        self.assertEqual(timers.check(end + 3700, heard.append), 0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "fooodie.db")
+            db.reconnect(path)
+            t = timers.start(A, 600, "Braten")
+            end = db.one("SELECT end_ts FROM timers")["end_ts"]
+            db.reconnect(path)                                                                 # a restart: only the file is left
+            self.assertAlmostEqual(timers.running(end - 400)[0]["rest"], 400, delta=0.2)  # the rest is counted from the end
+            heard = []
+            timers.check(end + 3600, heard.append)                                          # Fooodie was down for an hour
+            self.assertEqual((heard[0]["id"], heard[0]["late"]), (t["id"], True))
+            db.reconnect(path)                                                                 # and again: rung stays rung
+            self.assertEqual(timers.check(end + 3700, heard.append), 0)
+            db.reconnect(":memory:")                                                           # let go of the file
 
     def test_limits_and_who_may(self):
         for bad in ("x", None, 0, 0.5, 8 * 24 * 3600, "inf", "nan", 10 ** 400):

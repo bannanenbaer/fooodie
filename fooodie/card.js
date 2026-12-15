@@ -720,7 +720,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     bar.addEventListener("click", () => {
       const ringing = w.list.filter((t) => this._timerRest(t, w) <= 0);
-      for (const t of ringing) this._timerStop(t.id, `${t.recipe_id}|${t.step}`);
+      for (const t of ringing) this._timerStop(t.id, this._timerKey(t));
       w.list = w.list.filter((t) => !ringing.includes(t));
       this._timerSound().silence(); paint();
     });
@@ -729,7 +729,7 @@ class AppleFooodieCard extends HTMLElement {
       w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
       for (const t of this._timersFresh(w.seeds)) {
-        if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
+        if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
       }
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
@@ -752,7 +752,7 @@ class AppleFooodieCard extends HTMLElement {
       if (gone.has(t.id)) continue;                     // answered here meanwhile (another cooking mode)
       w.seeds = [...(w.seeds || []), { ...t, at: Date.now() }];   // a list asked before this does not know it
       if (w.list.some((o) => o.id === t.id)) continue;
-      w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
+      w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
       w.emptySince = null;                              // timers again: not stopped as “none left”
     }
     this._twSeed = null;
@@ -760,7 +760,7 @@ class AppleFooodieCard extends HTMLElement {
   _timersUnwatch() {
     if (!this._tw) return;
     const w = this._tw;                                 // shown again on reconnect: with what is known (also offline)
-    if (this._twWanted) this._twSeed = w.list.map((t) => ({ id: t.id, label: t.label, end: w.at + t.rest * 1000 }));
+    if (this._twWanted) this._twSeed = w.list.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: w.at + t.rest * 1000 }));
     clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
     this._tw = null;
   }
@@ -768,6 +768,7 @@ class AppleFooodieCard extends HTMLElement {
   _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
+  _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   _timerStop(id, key) {
     this._timerAnswered(id);
     const go = (tries) => this._api(`timers/${id}/stop`, {}).catch(() => {
@@ -2646,9 +2647,9 @@ class AppleFooodieCard extends HTMLElement {
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
       if (timers.length) {                             // still running: shown (and rung) outside cooking mode
-        this._twWanted = true;
+        this._twWanted = true;                          // also when the card is away for a moment: on reconnect
         // handed over as known here (with their end): shown even if the network is away
-        this._twSeed = timers.filter((t) => t.id).map((t) => ({ id: t.id, label: t.label, end: t.end }));                          // also when the card is away for a moment: on reconnect
+        this._twSeed = timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, end: t.end }));
         if (this.isConnected) this._timersWatch();
       }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
@@ -2800,9 +2801,10 @@ class AppleFooodieCard extends HTMLElement {
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
           t.end = asked + x.timer.rest * 1000;          // the server's (another device may have started this step first)
+          if (t.end > Date.now()) t.alarm = false;      // rang here while waiting to be sent: its real end is still ahead
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
             if (!t.stopped) {
-              this._twSeed = [...(this._twSeed || []), { id: t.id, label: t.label, end: t.end }];   // known even offline
+              this._twSeed = [...(this._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];   // known even offline
               this._twWanted = true; if (this.isConnected) this._timersWatch();
             }
             if (!t.stopped) return;
