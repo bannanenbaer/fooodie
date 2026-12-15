@@ -969,6 +969,13 @@ _WISH_AND_MORE = re.compile(r"[;:\d½¼¾⅓⅔⅛]|\b" + _COUNT_WORD + r"\s+\w|
                             r"avant|antes|prima|voor)\b", re.I)
 
 
+# … and it ends as a wish too (“… einen guten Appetit.”, “… viel Spaß beim Nachkochen!”, “I hope you enjoy it.”):
+# “I hope you enjoy this soup, and stir in the cream.” ends with something to do
+_WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)?|schmecken|enjoy(?:\s+(?:it|this|them|your meal|"
+                       r"the\s+\w+))?|happy cooking|bon appétit|bonne dégustation|buen provecho|buon appetito|eet smakelijk|"
+                       r"smakelijk eten)\W*$", re.I)
+
+
 def _kinds(steps, keep=()):
     """Per stored step: "step", "tip" (a hint for the step before it) or "wish" (a closing wish at the end).
     keep: stored steps with a picture or a note – they stay steps, so their picture and notes stay reachable."""
@@ -980,7 +987,8 @@ def _kinds(steps, keep=()):
         if kinds[i] == "tip":
             continue
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", steps[i].strip()) if x]     # only wishes in it, no cooking
-        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and sentences and all(_WISH.search(x) and not _WISH_AND_MORE.search(x) for x in sentences) \
+        wishes = sentences and all(_WISH.search(x) and _WISH_END.search(x) and not _WISH_AND_MORE.search(x) for x in sentences)
+        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and wishes \
                 and not _TO_DO.search(steps[i]) and "step" in kinds[:i] and i not in keep:
             kinds[i] = "wish"
             continue
