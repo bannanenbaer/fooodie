@@ -936,8 +936,10 @@ _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut
                    r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz'?ora|un'?ora|tutta\s+la\s+notte|"
                    r"half\s+uur|een\s+uur|een\s+nacht|"
                    # a number in words before a unit (“two hours”, “zwei Stunden”, “dix minutes”)
-                   r"\b(?:ein|eine|zwei|drei|vier|fünf|zehn|zwanzig|dreißig|one|two|three|four|five|ten|twenty|thirty|un|une|deux|"
-                   r"trois|dix|vingt|uno|una|dos|tres|diez|veinte|due|tre|dieci|venti|een|twee|drie|tien|twintig)\s+"
+                   r"\b(?:a|an|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf|zwanzig|dreißig|one|two|three|four|"
+                   r"five|six|seven|eight|nine|ten|twelve|twenty|thirty|un|une|deux|trois|quatre|cinq|six|dix|vingt|uno|una|dos|"
+                   r"tres|cuatro|cinco|seis|diez|veinte|due|tre|quattro|cinque|sei|dieci|venti|een|twee|drie|vier|vijf|zes|tien|"
+                   r"twintig|several|mehrere|einige|plusieurs|varias|varie|enkele)\s+"
                    r"(?:minute|minuut|minuto|minuti|stunde|hour|heure|hora|ora|ore|uur|uren|tag|day|jour|d[ií]a|giorn|dag|woche|"
                    r"week|semaine|semana|settiman|nacht|night|nuit|noche|nott)", re.I)
 
@@ -956,8 +958,8 @@ _WISH_MAX = 250          # a longer step is still cooking text, even if it ends 
 
 
 # a wish that goes on with something to do (“I hope you enjoy this, but remove the bay leaf …”) is cooking text
-_WISH_AND_MORE = re.compile(r"\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|avant|"
-                            r"antes|prima|voor)\b", re.I)
+_WISH_AND_MORE = re.compile(r"[;:]|\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|"
+                            r"avant|antes|prima|voor)\b", re.I)
 
 
 def _kinds(steps, keep=()):
