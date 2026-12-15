@@ -57,6 +57,19 @@ def _plain_keys():
                     db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
                 else:
                     db.run("UPDATE %s SET ingredient=? WHERE ingredient=?" % table, new, r["ingredient"])
+    # “always at home” marks (shopping list) are kept under the name the shopping list reads: the brand goes there too
+    for r in db.rows("SELECT * FROM pantry"):
+        n = ingredients.split(r["name"])
+        new = n[0]["name"] if n else r["name"]
+        if brands.plain(r["name"], "de") == r["name"] or new == r["name"]:
+            continue                      # no brand in it (or the same name anyway): nothing to do
+        there = db.one("SELECT * FROM pantry WHERE name=?", new)
+        if there:                         # one mark under each name: kept together (nothing switched off by it)
+            staple = None if there["staple"] is None and r["staple"] is None else max(there["staple"] or 0, r["staple"] or 0)
+            db.run("UPDATE pantry SET staple=?, used_up=? WHERE name=?", staple, max(there["used_up"] or 0, r["used_up"] or 0), new)
+            db.run("DELETE FROM pantry WHERE name=?", r["name"])
+        else:
+            db.run("UPDATE pantry SET name=? WHERE name=?", new, r["name"])
 
 
 def _today():

@@ -94,6 +94,17 @@ class Pantry(unittest.TestCase):
                          {"nuss-nougat-creme"})
         self.assertEqual(db.one("SELECT amount FROM min_stock")["amount"], 1000)               # the one already there stays
 
+    def test_always_at_home_marks_follow_the_brand_free_name(self):
+        import i18n
+        i18n.apply("de")
+        self.addCleanup(i18n.apply, None)
+        db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('nutella', 1, 0), ('philadelphia', NULL, 1), "
+               "('frischkäse', 0, 0), ('salz', 1, 0)")
+        pantry.setup()
+        rows = {r["name"]: (r["staple"], r["used_up"]) for r in db.rows("SELECT * FROM pantry")}
+        self.assertEqual(rows, {"nuss-nougat-creme": (1, 0), "frischkäse": (0, 1), "salz": (1, 0)})
+        self.assertTrue(shopping._pantry_db()["nuss-nougat-creme"])                          # the shopping list reads it
+
     def test_a_variety_is_deducted_from_its_own_stock(self):
         pantry.check_in({"name": "Chili Bohnen", "amount": 500, "unit": "g"}, B)
         pantry.check_in({"name": "Kidneybohnen", "amount": 500, "unit": "g"}, B)
