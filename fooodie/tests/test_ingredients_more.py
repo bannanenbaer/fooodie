@@ -231,6 +231,7 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(["Kochen.", "Kartoffeln abgießen und guten Appetit!"]), [])
         self.assertEqual(len(Z.view_steps(FRIKADELLEN, keep={3, 5})), 6)       # picture or note: stays a step of its own
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: 10 Minuten ruhen lassen."])), 2)   # a time: a step (timer)
+        self.assertEqual(len(Z.view_steps(["Prepare the batter.", "Tip: Bake at 350 F."])), 2)
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp-Kick spielen.", "Tip-top servieren."])), 3)
 
     def test_voice_counts_the_steps_like_the_card(self):
@@ -240,8 +241,9 @@ class TipsAndWishes(unittest.TestCase):
         rid = db.save_recipe({"title": "Frikadellen", "ingredients": ["500 g Hack"], "steps": FRIKADELLEN})
         self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 4)
         db.run("INSERT INTO comments (recipe_id, who, text, step, ts) VALUES (?,?,?,?,?)", rid, "Anna", "lecker", 3, 0)
-        self.assertEqual(db.step_keep(db.recipe(rid)), {3})
-        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 5)        # the tip with a note is a step there too
+        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 4)        # a note changes nothing (session stays)
+        db.run("UPDATE recipes SET step_images=? WHERE id=?", '[null, null, null, 1]', rid)
+        self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 5)        # a tip with a picture is a step there too
         self.assertEqual(db.step_keep({"steps": [], "step_images": [None, "x"]}), {1})
         self.assertEqual(Z.view_tips(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), [["warm essen."]])
 
