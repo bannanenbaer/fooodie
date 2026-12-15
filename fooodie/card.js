@@ -2800,7 +2800,8 @@ class AppleFooodieCard extends HTMLElement {
           const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
-          if (!t.stopped && this._answered) this._answered.delete(t.id);   // started here on purpose: shown, not hidden
+          // started here on purpose: shown – unless someone answered it after this start was sent
+          if (!t.stopped && this._answered && this._answered.get(t.id) < asked) this._answered.delete(t.id);
           t.end = asked + x.timer.rest * 1000;          // the server's (another device may have started this step first)
           if (t.end > Date.now()) t.alarm = false;      // rang here while waiting to be sent: its real end is still ahead
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
