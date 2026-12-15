@@ -929,7 +929,7 @@ _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wiss
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
 _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|ute[ns]?|utos?|uti)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
                    r"uur\b|uren\b|horas?\b|ora\b|ore\b|sek(?:\.|unden?)?\b|sec(?:\.|onds?|ondes?|ondi)?\b|seg(?:undos?)?\b|"
-                   r"s\b|°|grad\b|degrees?\b|degrés?\b|graden\b|[FC]\b|tage?n?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|"
+                   r"s\b|°|grad\b|grados?\b|gradi\b|degrees?\b|degrés?\b|graden\b|[FC]\b|tage?n?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|"
                    r"dag(?:en)?\b|wochen?\b|weeks?\b|semaines?\b|semanas?\b|settiman[ae]\b|weken?\b)"
                    # durations in words (“eine halbe Stunde”, “über Nacht”, “half an hour”)
                    r"|(?:halbe|eine|einer)\s+stunde|über\s+nacht|half\s+an\s+hour|an\s+hour|overnight|demi-heure|une\s+heure|"
