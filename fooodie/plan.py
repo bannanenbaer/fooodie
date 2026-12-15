@@ -717,7 +717,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     except sqlite3.Error:
         soon = {}
     # stock names as the pantry keeps them (German, brand-free): recipe lines read the same way
-    uses = {}
+    uses: dict[Any, list[str]] = {}
     for r in recipes:                # each recipe read once (only when something expires soon)
         if not soon:
             uses[r["id"]] = []
