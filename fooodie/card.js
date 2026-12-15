@@ -348,6 +348,9 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"tap to stop": "antippen zum Beenden",
+"Step {0}": "Schritt {0}",
+"Time's up! – tap to stop": "Zeit ist um! – antippen zum Beenden",
 "ⓘ Tip": "ⓘ Tipp",
 "Recipe {0} of {1}": "Rezept {0} von {1}",
 "All recipes reviewed.": "Alle Rezepte durchgesehen.",
@@ -640,6 +643,11 @@ class AppleFooodieCard extends HTMLElement {
       this.attachShadow({ mode: "open" }).innerHTML = `<style>${AppleFooodieCard.css}</style><div class="card"></div><div class="level"></div><div class="back"></div>`;
       this._ro = new ResizeObserver(() => this._measure());
       if (this.isConnected) this._ro.observe(this);
+      // a browser plays sound only after a tap: every tap while timers run (or in cooking mode) unlocks the ring of the
+      // bar outside cooking mode – the tap that starts a timer and the one that closes cooking mode included
+      this.shadowRoot.addEventListener("pointerdown", () => {
+        if (this._twWanted || this.shadowRoot.querySelector(".cook")) this._timerSound().unlock();
+      }, { capture: true });
     }
     // remember pictures (https: as data: URL via HA) for all Fooodie cards on the device together – do not fetch again when switching pages
     this._images = window.__fooodieImages = window.__fooodieImages || {};
@@ -673,6 +681,7 @@ class AppleFooodieCard extends HTMLElement {
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
+    if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
@@ -687,12 +696,148 @@ class AppleFooodieCard extends HTMLElement {
       else this._load();
     }, 15e3);
   }
+  // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
+  // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
+  _timersWatch() {
+    if (this._tw) { this._timersSeed(this._tw); return; }   // already shown: add what cooking mode handed over
+    if (!this.isConnected) return;
+    this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
+    const w = this._tw = { list: [], at: Date.now(), lastRing: 0, emptySince: null, failed: 0 };
+    this._timersSeed(w);
+    const bar = w.bar = this._el("button", "timer-pill");
+    const paint = () => {
+      const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
+      if (!w.list.length || cooking || !this.isConnected) bar.remove();
+      else if (!bar.isConnected) this.shadowRoot.append(bar);
+      const ringing = w.list.some((t) => this._timerRest(t, w) <= 0);
+      bar.classList.toggle("alarm", ringing);
+      bar.textContent = w.list.map((t) => {
+        const r = this._timerRest(t, w);
+        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+      }).join("   ");
+      bar.title = ringing ? T("Time's up! – tap to stop") : "";
+      if (ringing && !cooking && Date.now() - w.lastRing > 4000) { w.lastRing = Date.now(); this._timerSound().ring(); }
+    };
+    bar.addEventListener("click", () => {
+      const ringing = w.list.filter((t) => this._timerRest(t, w) <= 0);
+      for (const t of ringing) this._timerStop(t.id, this._timerKey(t));
+      w.list = w.list.filter((t) => !ringing.includes(t));
+      this._timerSound().silence(); paint();
+    });
+    const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
+      if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
+      w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
+      w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
+      for (const t of this._timersFresh(w.seeds)) {
+        if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
+      }
+      w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
+      paint();
+      w.failed = 0;
+    }).catch(() => {                                    // offline a moment – or not allowed: then stop asking
+      // known timers: asked again (the countdown runs here meanwhile); none known (not allowed?): stop asking
+      if (this._tw === w && !w.list.length && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
+    }); };
+    ask();
+    w.ask = setInterval(ask, 5000);
+    w.tick = setInterval(() => {
+      paint();
+      if (w.emptySince && Date.now() - w.emptySince > 6000) { this._twWanted = false; this._timersUnwatch(); }   // none left
+    }, 1000);
+  }
+  // timers known before (cooking mode, or this card before it was taken out): counted from their end
+  _timersSeed(w) {
+    const gone = this._answered || new Map();
+    for (const t of this._twSeed || []) {
+      if (gone.has(t.id)) continue;                     // answered here meanwhile (another cooking mode)
+      w.seeds = [...(w.seeds || []), { ...t, at: Date.now() }];   // a list asked before this does not know it
+      if (w.list.some((o) => o.id === t.id)) continue;
+      w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
+      w.emptySince = null;                              // timers again: not stopped as “none left”
+    }
+    this._twSeed = null;
+  }
+  _timersUnwatch() {
+    if (!this._tw) return;
+    const w = this._tw;                                 // shown again on reconnect: with what is known (also offline)
+    if (this._twWanted) this._twSeed = w.list.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: w.at + t.rest * 1000 }));
+    clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
+    this._tw = null;
+  }
+  // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
+  _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
+  // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
+  // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
+  _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
+  _timerStop(id, key) {
+    this._timerAnswered(id);
+    const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
+      if (tries <= 1) return false;                     // never got through: shown again with the next list
+      return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
+    });
+    const stopping = this._stopping = this._stopping || new Map();
+    const p = go(5).then((done) => {
+      if (stopping.get(id)?.p !== p) return;
+      stopping.delete(id);
+      if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
+      this._answered.delete(id);                        // never got through: still running there – shown and asked again
+      this._twWanted = true;
+      if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
+    });
+    stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
+    return p;
+  }
+  _timersFresh(list) {
+    const now = Date.now(), gone = this._answered || new Map();
+    const stopping = this._stopping || new Map();     // a stop still on its way: hidden however long it takes
+    for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
+    return (list || []).filter((t) => !gone.has(t.id));
+  }
+  _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
+  // the egg-timer ring outside cooking mode (cooking mode has its own, allowed by the tap that set the timer)
+  _timerSound() {
+    if (this._timerSnd) return this._timerSnd;
+    let audio = null, burst = [];
+    const silence = () => {
+      for (const o of burst) { try { o.stop(); } catch (x) { /* over */ } }
+      burst = [];
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (x) { /* no vibration */ }
+    };
+    const ring = () => {
+      silence();
+      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
+      try {
+        audio = audio || new AudioContext();
+        if (audio.state !== "running") audio.resume().catch(() => { /* no tap yet: the red bar remains */ });
+        for (let n = 0; n < 22; n++) {
+          const at = audio.currentTime + n * 0.082;
+          for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
+            const o = audio.createOscillator(), g = audio.createGain();
+            o.type = "sine"; o.frequency.value = f + (n % 2) * 9;
+            g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0008, at + 0.075);
+            o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.08);
+            burst.push(o);
+          }
+        }
+      } catch (x) { /* without sound */ }
+    };
+    const close = () => { silence(); if (audio) audio.close().catch(() => { /* already closed */ }); audio = null; };
+    const unlock = () => {
+      try { audio = audio || new AudioContext(); if (audio.state !== "running") audio.resume().catch(() => { /* later */ }); } catch (x) { /* without sound */ }
+    };
+    return (this._timerSnd = { ring, silence, close, unlock });
+  }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
+    this._timersUnwatch();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
     clearTimeout(this._goneTimer);
-    this._goneTimer = setTimeout(() => { if (!this.isConnected) { this._cookCleanup?.(); this._awakeOff(); } }, 3000);
+    this._goneTimer = setTimeout(() => {
+      if (this.isConnected) return;
+      this._cookCleanup?.(); this._awakeOff();
+      if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
+    }, 3000);
   }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
@@ -970,6 +1115,7 @@ class AppleFooodieCard extends HTMLElement {
       this._loading = false;
       if (!same) this._render();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
+      if (s && s.timers) this._timersWatch();     // kitchen timers running (also set on another device): show them here
       await this._trLoad();
       if (s && s.setup && this._c.direct && !this._setupShown && !this.shadowRoot.querySelector(".level .dialog")) {
         this._setupShown = true;             // first start: guided setup (HA administrators only)
@@ -2490,7 +2636,7 @@ class AppleFooodieCard extends HTMLElement {
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
-    let unsubscribe = null, sessionOpen = true;
+    let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
     const stopCooking = () => {
       if (!sessionOpen) return;
@@ -2504,9 +2650,15 @@ class AppleFooodieCard extends HTMLElement {
     const previous = roots.map((w) => w.style.overflow);
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
-      clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
+      clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
+      if (timers.length) {                             // still running: shown (and rung) outside cooking mode
+        this._twWanted = true;                          // also when the card is away for a moment: on reconnect
+        // handed over as known here (with their end): shown even if the network is away
+        this._twSeed = timers.filter((t) => t.id).map((t) => ({ id: t.id, key: t.key, label: t.label, end: t.end }));
+        if (this.isConnected) this._timersWatch();
+      }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2568,14 +2720,49 @@ class AppleFooodieCard extends HTMLElement {
         }
       } catch (x) { /* without sound */ }
     };
-    const stopTimer = (t) => {                          // tapped: this alarm is answered
+    const drop = (t) => {                               // gone from this cooking mode (answered here or elsewhere)
       const j = timers.indexOf(t);
-      if (j < 0) return;                                // already answered
+      if (j < 0) return false;                          // already answered
       timers.splice(j, 1);
       if (t.chip) t.chip.remove();
       if (!timers.some((x) => x.alarm)) silence();      // another one still ringing: it goes on
+      return true;
+    };
+    const stopTimer = (t) => {                          // tapped: this alarm is answered – on every device
+      if (!drop(t)) return;
+      paintTimers();
+      t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
+      if (t.id) this._timerStop(t.id, t.key);
+    };
+    // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
+    // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
+    const fromServer = (list, asked = Date.now()) => {
+      if (!sessionOpen || asked < listAsked) return;    // after closing, or older than the list applied already
+      listAsked = asked;
+      const seen = new Set();
+      for (const s of this._timersFresh(list)) {      // not one answered here a moment ago (an older list)
+        seen.add(s.id);
+        let t = timers.find((x) => x.id === s.id);
+        if (!t) {
+          const [rid, st] = this._timerKey(s).split("|").map((x) => (/^\d+$/.test(x) ? Number(x) : null));   // handed over: from its key
+          t = { id: s.id, key: this._timerKey(s), step: rid === Number(r.id) ? st : null, label: s.label, min: Math.round(s.seconds / 60), alarm: false };
+          timers.push(t);
+        }
+        t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
+        if (s.recipe_id === r.id && s.step != null) { t.step = s.step; t.key = this._timerKey(s); }   // its step (a hand-over lacks it)
+      }
+      // answered on another device – not one whose id came after this list was asked for (that list cannot know it)
+      for (const t of [...timers]) if (t.id && !seen.has(t.id) && !(t.idAt > asked)) drop(t);
+      if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
+    const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
+    if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
+      const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
+      Promise.resolve().then(() => fromServer(known, at));   // after this setup: the painting below is defined by then
+    }
+    sync();
+    const syncClock = setInterval(sync, 5000);
     const paintTimers = () => {
       if (stepTimer) {
         const t = timers.find((x) => x.step === stepTimer.step);
@@ -2588,9 +2775,9 @@ class AppleFooodieCard extends HTMLElement {
       for (const t of timers) {                 // one chip per timer, kept while it runs: a focused chip stays focused
         if (!t.chip) {
           t.chip = this._button("", () => stopTimer(t), "button c-chip");
-          t.chip.title = T`Timer for step ${t.step + 1} – tap to stop`;
+          t.chip.title = t.step != null ? T`Timer for step ${t.step + 1} – tap to stop` : `${t.label} – ${T("tap to stop")}`;
         }
-        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step + 1} · ${clockOf(t)}`;
+        t.chip.textContent = `${t.alarm ? "⏰" : "⏱"} ${t.step != null ? t.step + 1 : t.label} · ${clockOf(t)}`;
         t.chip.classList.toggle("alarm", t.alarm);
         if (t.chip.parentNode !== timerBar) timerBar.append(t.chip);
       }
@@ -2607,9 +2794,43 @@ class AppleFooodieCard extends HTMLElement {
       unlock();
       const running = timers.find((x) => x.step === step);
       if (running) { if (running.alarm) stopTimer(running); return; }   // ringing: this tap answers it
-      timers.push({ step, min, end: Date.now() + min * 60000, alarm: false });
+      // shown at once, kept on the server (its id comes with the answer)
+      const t = { mine: true, key: `${r.id}|${step}`, step, min, end: Date.now() + min * 60000, alarm: false, label: `${r.title} · ${T`Step ${step + 1}`}` };
+      timers.push(t);
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
+      let asked = Date.now();                           // the list in the answer is as old as this question
+      // a stop of this same step still on its way first (the server would hand back that timer); other stops don't hold it
+      return Promise.all([...(this._stopping || new Map()).values()].filter((x) => x.key === t.key).map((x) => x.p))
+        .then(() => { asked = Date.now(); return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step }); })
+        .then((x) => {
+          if (t.stopped) {                              // stopped before the answer came
+            // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
+            // (only one tapped here – a copy a sync brought in is the same timer and gets stopped below)
+            const again = timers.find((o) => o !== t && o.mine && !o.stopped && (o.id === x.timer.id || (!o.id && o.step === t.step)));
+            if (again) { if (!again.id) again.replaces = x.timer.id; return; }   // its start fails: then this one is stopped
+          }
+          const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
+          if (twin) drop(twin);
+          t.id = x.timer.id; t.idAt = Date.now();
+          // started here on purpose: shown – unless someone answered it after this start was sent
+          if (!t.stopped && this._answered && this._answered.get(t.id) < asked) this._answered.delete(t.id);
+          t.end = asked + x.timer.rest * 1000;          // the server's (another device may have started this step first)
+          if (t.end > Date.now()) t.alarm = false;      // rang here while waiting to be sent: its real end is still ahead
+          if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
+            if (!t.stopped) {
+              this._twSeed = [...(this._twSeed || []), { id: t.id, key: t.key, label: t.label, end: t.end }];   // known even offline
+              this._twWanted = true; if (this.isConnected) this._timersWatch();
+            }
+            if (!t.stopped) return;
+          }
+          if (!t.stopped) { fromServer(x.timers, asked); return; }
+          this._timerStop(t.id, t.key);                 // stopped meanwhile
+        })
+        .catch((e) => {
+          if (t.replaces) this._timerStop(t.replaces, t.key);   // the restart did not come through: the answered one is stopped
+          drop(t); paintTimers(); this._message(String(e.message || e), true);
+        });
     };
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
@@ -5382,6 +5603,11 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+.timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);
+  color:#fff; background: rgba(40,40,42,.92); box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width:90vw; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
+.timer-pill.alarm { background: rgba(255,59,48,.95); animation: puls 1s infinite; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }

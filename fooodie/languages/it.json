@@ -1,4 +1,12 @@
 {
+"“%s” is not a valid number.": "«%s» non è un numero valido.",
+"tap to stop": "tocca per fermare",
+"Step {0}": "Passo {0}",
+"Time's up! – tap to stop": "Tempo scaduto! – tocca per fermare",
+"“%s” may not use timers.": "«%s» non può usare i timer.",
+"A timer needs a time in seconds.": "Un timer ha bisogno di un tempo in secondi.",
+"A timer runs at least 1 second and at most a week.": "Un timer dura almeno 1 secondo e al massimo una settimana.",
+"Too many timers at once – answer some first.": "Troppi timer insieme – prima fermane qualcuno.",
 "\u24d8 Tip": "ⓘ Consiglio",
 "Tip: ": "Consiglio: ",
 "Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Foto e PDF richiedono un'IA propria che legga le immagini – l'IA di Home Assistant non può. Aggiungine una nelle impostazioni, in «Pianificazione e IA».",

@@ -54,6 +54,7 @@ import reminders
 import runtime
 import scanner
 import settings
+import timers
 import shopping
 import translation
 from i18n import _
@@ -72,7 +73,8 @@ FILL_WAIT = 5
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
 ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
-FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking"}  # every confirmed person, not only voters
+FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking", "/timers"}  # every confirmed person, not only voters
+TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
 OPEN_GET = re.compile(r"^/(?:api/)?(?:status|me|plan|shopping/descriptions|poll|round|activities|languages|language/[a-z]{2,3}|image64/[\d_s]+)?$")
 PAGES = {"": ("panel.html", "text/html; charset=utf-8"), "/index.html": ("panel.html", "text/html; charset=utf-8"),
@@ -1184,7 +1186,7 @@ def route(c, method, p, q, d, own=None):
         if not safe or (named and named != safe):
             raise plan.Error(_("This device is not confirmed yet: open “Fooodie” in the sidebar once – then this works here too."))
         d["who"] = who = safe
-        if p not in FREE:
+        if p not in FREE and not TIMER_STOP.match(p):   # timers.py checks who may itself (a kiosk tablet too)
             plan.check_who(safe)
     elif method == "POST" and p in SYSTEM and not safe:
         # filling the list and scanning change family data: an automation sends an API key (header X-Api-Key) – the HA
@@ -1237,6 +1239,7 @@ def route(c, method, p, q, d, own=None):
                     "recipes": db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"],
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
+                "timers": len(timers.running()),
                 "configure": may_configure(c), "setup": may_configure(c) and not _setup_done(),
                 "languages": translation.present(), "variant": "integration" if runtime.integration() else "app"}
     if p == "/plan":
@@ -1699,6 +1702,15 @@ def route(c, method, p, q, d, own=None):
             return answer
         notes = shopping.for_remembered()
         return _print(address, _("Shopping list"), [(t, notes.get(t) or "") for t in items])
+    # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
+    if p == "/timers":
+        if method == "POST":
+            return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step")),
+                    "timers": timers.running()}
+        return {"timers": timers.running()}
+    m = re.match(r"^/timers/(\d+)/stop$", p)
+    if m and method == "POST":
+        return {"timers": timers.stop(who, m.group(1))}
     if p == "/round":
         if method == "POST":
             action = d.get("action")
