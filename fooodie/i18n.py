@@ -10,6 +10,7 @@ The language is chosen per request (header X-Language from the card, else Accept
 import json
 import os
 import pathlib
+import contextlib
 import threading
 from typing import TypedDict
 import runtime
@@ -73,6 +74,17 @@ def _translated(code):
 
 def language():
     return getattr(_local, "language", None) or default()
+
+
+@contextlib.contextmanager
+def temporarily(code):
+    """Work in another language for a moment (e.g. pantry names always in German); the request's language is back after."""
+    before = getattr(_local, "language", None)
+    _local.language = code
+    try:
+        yield
+    finally:
+        _local.language = before
 
 
 def apply(s):

@@ -29,6 +29,7 @@ from typing import Any, TypedDict
 import activities
 import ai
 import assist
+import brands
 import classify
 import db as db
 import filters
@@ -1033,6 +1034,11 @@ def _import_job(jid, j):
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         data["ingredients"] = ingredients.lines_join(data["ingredients"])
+        # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
+        language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
+        data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
+        keep = brands.kept(data["ingredients"])
+        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z for z in data.get("steps") or []]
     if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
         old = db.recipe(target["id"])
         data["mealie_slug"] = old["mealie_slug"]

@@ -64,6 +64,110 @@ class Pantry(unittest.TestCase):
         with self.assertRaises(plan.Error):
             pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, "Kiosk")
 
+    def test_a_brand_is_one_name_in_stock_and_recipe(self):
+        import i18n
+        i18n.apply("de")
+        self.addCleanup(i18n.apply, None)
+        pantry.check_in({"name": "Nutella", "amount": 400, "unit": "g"}, B)                 # scanned or typed with its brand
+        pantry.check_in({"name": "Glas", "ingredient": "Nutella", "amount": 400, "unit": "g"}, B)
+        self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock")}, {"nuss-nougat-creme"})
+        pantry.deduct(["200 g Nutella"])                                                     # a recipe line with the brand
+        self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], 600)
+        pantry.min_set("Nutella", 1000, "g", B)                                              # by its brand name, too
+        self.assertEqual(pantry.low(), [{"ingredient": "nuss-nougat-creme", "missing": 400, "unit": "g"}])
+        i18n.apply("en")                                                                     # another language: the same stock
+        self.assertEqual(pantry.use_up(B, ingredient="Nutella"), "nuss-nougat-creme")
+        before = db.one("SELECT SUM(amount) n FROM stock")["n"]
+        pantry.deduct(["100 g Nutella"])
+        pantry.deduct(["50 g hazelnut spread"])                                              # an English recipe read plain
+        self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], before - 150)
+        pantry.check_in({"name": "Becher", "ingredient": "Philadelphia natur", "amount": 400, "unit": "g"}, B)
+        self.assertEqual(pantry.key("Philadelphia natur"), "frischkäse")                     # as a recipe line is deducted
+
+        i18n.apply("de")
+        db.run("DELETE FROM min_stock")
+        db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
+        db.run("INSERT INTO min_stock VALUES ('nutella', 400, 'g')")                         # kept by a version before 0.9.3.2
+        db.run("UPDATE stock SET ingredient='nutella' WHERE id=(SELECT MIN(id) FROM stock)")
+        db.run("UPDATE stock SET ingredient='hazelnut spread' WHERE ingredient<>'nutella'")      # typed in English once
+        pantry.setup()
+        self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock UNION SELECT ingredient FROM min_stock")},
+                         {"nuss-nougat-creme"})
+        self.assertEqual(db.one("SELECT amount FROM min_stock")["amount"], 1000)               # the one already there stays
+
+    def test_always_at_home_marks_follow_the_brand_free_name(self):
+        import i18n
+        i18n.apply("de")
+        self.addCleanup(i18n.apply, None)
+        db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('nutella', 1, 0), ('philadelphia', NULL, 1), "
+               "('frischkäse', 0, 0), ('salz', 1, 0)")
+        pantry.setup()
+        rows = {r["name"]: (r["staple"], r["used_up"]) for r in db.rows("SELECT * FROM pantry")}
+        self.assertEqual(rows, {"nuss-nougat-creme": (1, 0), "frischkäse": (0, 1), "salz": (1, 0)})
+        self.assertTrue(shopping._pantry_db()["nuss-nougat-creme"])                          # the shopping list reads it
+
+    def test_paprika_in_an_english_recipe_is_the_spice(self):
+        pantry.check_in({"name": "Paprika", "ingredient": "paprika", "amount": 500, "unit": "g"}, B)          # vegetable
+        pantry.check_in({"name": "Paprikapulver", "ingredient": "paprikapulver", "amount": 50, "unit": "g"}, B)
+        pantry.deduct(["10 g paprika", "2 cups flour", "1 tbsp sugar"])
+        pantry.deduct(["1 red bell pepper paprika 200 g", "1 tsp salt", "2 cups rice"])
+        amounts = {r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}
+        self.assertEqual(amounts["paprikapulver"], 40)
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        i18n.apply("en")
+        pantry.deduct(["10 g paprika", "200 g rice"])                                        # unsure: the list's language
+        i18n.apply("de")
+        self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprikapulver"], 30)
+        pantry.deduct(["200 g Paprika", "1 EL Öl", "1 Prise Salz"])                         # German: the vegetable
+        self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprika"], 300)
+
+    def test_expiring_stock_finds_its_recipes_in_any_language(self):
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        db.save_recipe({"title": "Gulasch", "ingredients": ["1 EL Paprika edelsüß", "50 g Nutella"], "steps": ["x"]})
+        pantry.check_in({"name": "Nutella", "amount": 400, "unit": "g"}, B)
+        i18n.apply("en")
+        self.assertEqual([r["title"] for r in pantry.recipes_for("nuss-nougat-creme")], ["Gulasch"])
+        self.assertEqual(pantry.names("Chili Bohnen"), [pantry.key("Chili Bohnen")])      # without an amount: the same name
+        db.save_recipe({"title": "Goulash", "ingredients": ["1 g paprika", "1 cup flour", "1 tsp salt"], "steps": ["x"]})
+        self.assertIn("Goulash", [r["title"] for r in pantry.recipes_for("paprikapulver")])   # as deduct() takes it
+        self.assertNotIn("Goulash", [r["title"] for r in pantry.recipes_for("paprika")])
+        db.run("INSERT INTO stock (ingredient, name, amount, unit) VALUES ('ground paprika', 'Paprika', 50, 'g')")   # kept in English
+        pantry.setup()
+        self.assertEqual(db.one("SELECT ingredient FROM stock WHERE name='Paprika'")["ingredient"], "paprikapulver")
+        self.assertEqual({pantry.key("Ground Paprika"), pantry.key("sweet paprika")}, {"paprikapulver"})
+
+    def test_an_own_seasoning_keeps_its_name(self):
+        pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)
+        stored = db.one("SELECT ingredient FROM stock")["ingredient"]
+        pantry.setup()                                                                       # a restart renames nothing
+        self.assertEqual(db.one("SELECT ingredient FROM stock")["ingredient"], stored)
+        self.assertEqual(pantry.key(stored), stored)
+        self.assertEqual(pantry.use_up(B, ingredient=stored), stored)
+
+    def test_a_variety_is_deducted_from_its_own_stock(self):
+        pantry.check_in({"name": "Chili Bohnen", "amount": 500, "unit": "g"}, B)
+        pantry.check_in({"name": "Kidneybohnen", "amount": 500, "unit": "g"}, B)
+        pantry.deduct(["100 g Chili Bohnen"])
+        amounts = {r["name"]: r["amount"] for r in db.rows("SELECT name, amount FROM stock")}
+        self.assertEqual(amounts, {"Chili Bohnen": 400, "Kidneybohnen": 500})
+        self.assertEqual(pantry.key("2 Eier"), pantry.key("Eier"))                           # an amount in the name already
+        self.assertEqual({pantry.key("Mystery: 40 g"), pantry.key("circa 2 Mystery"), pantry.key("Mystery: 10 g")}, {"mystery"})
+
+    def test_pantry_names_do_not_depend_on_the_language(self):
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        i18n.apply("de")
+        pantry.check_in({"name": "Paprika edelsüß", "ingredient": "paprika", "amount": 100, "unit": "g"}, B)
+        i18n.apply("en")
+        self.assertEqual(pantry.key("paprika"), pantry.key("Paprika"))
+        self.assertEqual(i18n.language(), "en")                                              # the request's language is back
+        self.assertTrue(pantry.use_up(B, ingredient="paprika"))
+        pantry.check_in({"name": "Paprika edelsüß", "ingredient": "paprika", "amount": 100, "unit": "g"}, B)
+        pantry.setup()                                                                       # an English start renames nothing
+        self.assertEqual([r["ingredient"] for r in db.rows("SELECT ingredient FROM stock")], ["paprika"])
+
     def test_use_up_oldest_first(self):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(2)}, B)

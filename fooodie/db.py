@@ -181,10 +181,15 @@ def step_keep(r):
 
 
 def recipe(rid, full=True):
+    import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
         r["ingredients"] = json.loads(r["ingredients"] or "[]")
         r["steps"] = json.loads(r["steps"] or "[]")
+        language = brands.language_of(r["ingredients"])        # unsure: product brands stay (shop names still go)
+        r["ingredients"] = [brands.plain(x, language) if isinstance(x, str) else x for x in r["ingredients"]]
+        keep = brands.kept(r["ingredients"])
+        r["steps"] = [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in r["steps"]]
         r["step_images"] = json.loads(r["step_images"]) if r.get("step_images") else []
         if not full:
             r.pop("steps")

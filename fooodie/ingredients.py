@@ -14,6 +14,7 @@ import math
 import re
 from typing import Any
 
+import brands
 import ingredients_en as _en
 import ingredients_world as _world
 import runtime
@@ -521,7 +522,7 @@ def split(line):
     if is_heading(line):
         return []
     raw = re.sub(r"\s+", " ", str(line or "")[:400]).strip()      # recipes have no longer lines (regex run time)
-    s = raw.lstrip("-•* ").strip()
+    s = brands.plain(raw.lstrip("-•* ").strip(), list_language())    # “REWE Beste Wahl Butter” is butter on the list
     if not s:
         return []
     # read our own output form "Zucker: 40 g" back in
@@ -603,7 +604,7 @@ def split(line):
             key, mz = None, None                    # “Chili con Carne Gewürz”: its own product, not “spice”
             t = re.sub(r"\s+", "-", t.strip()) if not re.search(r"-", t) else t.strip()
         if not key and amount is None:
-            t = raw            # unknown and without an amount (e.g. "Geschenk für Oma"): leave it as it is
+            t = brands.plain(raw, list_language())   # unknown and without an amount (e.g. "Geschenk für Oma"): as it is
         res.append({"original": raw, "amount": None if without or len(parts) > 1 else amount,
                         "unit": None if without or len(parts) > 1 else unit,
                         "name": key or t.lower(), "display": display(key, t), "known": bool(key),

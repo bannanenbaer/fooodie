@@ -16,9 +16,12 @@ import time
 import urllib.request
 from typing import Any
 
+import brands
+import i18n
 import plan
 import db as db
 import ingredients
+import ingredients_world
 from i18n import _
 
 SCHEMA = """
@@ -40,15 +43,77 @@ OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
 
 def setup():
     db.con().executescript(SCHEMA)
+    _plain_keys()
+
+
+# “paprika” as a spice in the other languages' lists: in the pantry it is “paprikapulver”, as recipes are deducted
+_SPICE_NAMES = ({"ground paprika", "sweet paprika", "hot paprika", "paprika powder"}
+                | {str(v).lower() for v in ingredients_world.PAPRIKA_SPICE.values()}) - {"paprika", "paprikapulver"}
+
+
+def _plain_keys():
+    """Stock and minimum stock under the name without a brand (“nutella” -> “nuss-nougat-creme”), as recipes are deducted
+    since 0.9.3.2 – once for entries from before; nothing to do afterwards."""
+    for table in ("stock", "products", "min_stock"):
+        for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
+            spice = r["ingredient"].lower() in _SPICE_NAMES     # the spice as an English, Spanish … list kept it
+            if not spice and brands.canonical(brands.plain(r["ingredient"], "de")).lower() == r["ingredient"].lower():
+                continue                     # no brand, no brand's product in another language: stays as it is (“mystery-gewürz”)
+            new = "paprikapulver" if spice else _derive(r["ingredient"])
+            if table == "min_stock":         # one minimum per ingredient: one already under the new name is kept
+                db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
+                db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
+            else:
+                db.run("UPDATE %s SET ingredient=? WHERE ingredient=?" % table, new, r["ingredient"])
+    # “always at home” marks (shopping list) are kept under the name the shopping list reads: the brand goes there too
+    for r in db.rows("SELECT * FROM pantry"):
+        n = ingredients.split(r["name"])
+        new = n[0]["name"] if n else r["name"]
+        if brands.plain(r["name"], "de") == r["name"] or new == r["name"]:
+            continue                      # no brand in it (or the same name anyway): nothing to do
+        there = db.one("SELECT * FROM pantry WHERE name=?", new)
+        if there:                         # one mark under each name: kept together (nothing switched off by it)
+            staple = None if there["staple"] is None and r["staple"] is None else max(there["staple"] or 0, r["staple"] or 0)
+            db.run("UPDATE pantry SET staple=?, used_up=? WHERE name=?", staple, max(there["used_up"] or 0, r["used_up"] or 0), new)
+            db.run("DELETE FROM pantry WHERE name=?", r["name"])
+        else:
+            db.run("UPDATE pantry SET name=? WHERE name=?", new, r["name"])
 
 
 def _today():
     return plan.today()
 
 
+def key(name):
+    """An ingredient name as the pantry keeps it – exactly as a recipe line is deducted (deduct): without a brand, the
+    same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
+    knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
+    low = str(name or "").strip().lower()
+    if low and db.one("SELECT 1 FROM stock WHERE ingredient=? UNION SELECT 1 FROM min_stock WHERE ingredient=?", low, low):
+        return low                   # a name the pantry already keeps (e.g. from the overview) is used as it is
+    return _derive(name)
+
+
+def _parts(text):
+    """A text read for pantry names: German, brand-free, and always as with an amount – a recipe line with one and a
+    name without (“Chili Bohnen”) then give the same name (“chili-bohnen”). Only the names count, not the amount."""
+    with i18n.temporarily("de"):     # pantry names in German whatever the request's language
+        line = brands.canonical(brands.plain(str(text or "").strip(), "de")).strip()
+        t = ingredients.split(line) if line else []
+        if t and t[0]["amount"] is None and ":" not in line:     # no amount found (“Mystery: 40 g”, “circa 2 Eier” have one)
+            t = ingredients.split("1 " + line)
+        return line, t
+
+
+def _derive(name):
+    """The pantry name worked out from a text (see key) – without looking at what is kept already."""
+    line, t = _parts(name)
+    new = t[0]["name"] if t else line.lower()
+    return "paprikapulver" if new in _SPICE_NAMES else new     # “Ground Paprika” checked in: the spice
+
+
 def ingredient_by(text):
-    t = ingredients.split(text)
-    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or (text or "").strip().lower())
+    return key(text)
 
 
 def _amount_off(text):
@@ -100,7 +165,7 @@ def check_in(d, who):
     """d: ean?, name, ingredient, amount, unit, expiry (YYYY-MM-DD), count. Remembers product and shelf life."""
     plan.check_who(who)
     name = str(d.get("name") or "").strip()[:120]
-    ingredient = (str(d.get("ingredient") or "").strip().lower() or ingredient_by(name))[:80]
+    ingredient = (key(d.get("ingredient")) or ingredient_by(name))[:80]
     if not ingredient:
         raise plan.Error(_('Please say what it is.'))
     amount, unit = _amount_check(d.get("amount") or 1), d.get("unit") or "stk"
@@ -131,7 +196,7 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     elif ean:
         rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
     else:
-        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
+        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", key(ingredient))
     if not rows:
         raise plan.Error(_('None of it is in the pantry.'))
     r = rows[0]
@@ -146,8 +211,12 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
 def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
+    spice = spice_paprika(ingredient_list)
     for text in ingredient_list:
-        for z in ingredients.split(text):
+        with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
+            parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
+        for z in parts:
+            z["name"] = _paprika(z["name"], text, spice)
             dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue
@@ -207,9 +276,11 @@ def soon_expiring(days=SOON_DAYS):
 
 def min_set(ingredient, amount, unit, who):
     plan.check_who(who)
-    ingredient = str(ingredient or "").lower().strip()[:80]
     if unit not in (None, "", "g", "ml", "stk"):
         raise plan.Error(_('Unit must be g, ml or stk.'))
+    if amount:
+        _amount_check(amount)                  # a wrong amount is refused first
+    ingredient = key(ingredient)[:80]          # the brand-free name, as stock is kept
     if not amount or _amount_check(amount) <= 0:
         db.run("DELETE FROM min_stock WHERE ingredient=?", ingredient)
     else:
@@ -258,10 +329,30 @@ def overview():
             "low": low(), "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
 
 
+def spice_paprika(lines):
+    """In an English, Spanish, French or Italian recipe “paprika” is the spice (as on the shopping list), so the
+    vegetable stays – the recipe's language by its lines; unsure: the shopping list's language."""
+    return (brands.language_of(lines) or ingredients.list_language()) in ("en", "es", "fr", "it")
+
+
+def _paprika(name, line, spice):
+    if spice and name == "paprika" and not re.search(r"schote|bell|pepper|pimiento|poivron|peperon", str(line), re.I):
+        return "paprikapulver"
+    return name
+
+
+def names(line, spice=False):
+    """The pantry names in a recipe line – read as deduct() and key() read them (German, brand-free; spice: see
+    spice_paprika), so a recipe matches the stock it would be deducted from."""
+    return [_paprika(t["name"], line, spice) for t in _parts(line)[1]]
+
+
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
-        if any(t["name"] == ingredient for z in json.loads(r["ingredients"] or "[]") for t in ingredients.split(z)):
+        lines = json.loads(r["ingredients"] or "[]")
+        spice = spice_paprika(lines)
+        if any(ingredient in names(z, spice) for z in lines):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res
