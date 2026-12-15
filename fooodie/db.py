@@ -181,7 +181,8 @@ def recipe(rid, full=True):
         r["steps"] = json.loads(r["steps"] or "[]")
         language = brands.language_of(r["ingredients"])        # unsure: product brands stay (shop names still go)
         r["ingredients"] = [brands.plain(x, language) if isinstance(x, str) else x for x in r["ingredients"]]
-        r["steps"] = [brands.plain(x, language, prose=True) if isinstance(x, str) else x for x in r["steps"]]
+        keep = brands.kept(r["ingredients"])
+        r["steps"] = [brands.plain(x, language, prose=True, keep=keep) if isinstance(x, str) else x for x in r["steps"]]
         r["step_images"] = json.loads(r["step_images"]) if r.get("step_images") else []
         if not full:
             r.pop("steps")

@@ -98,11 +98,23 @@ def language_of(lines, default=None):
     return best if hits[best] >= 2 and list(hits.values()).count(hits[best]) == 1 else default
 
 
-def plain(text, language="de", prose=False):
+def kept(lines):
+    """Product brands that stayed in ingredient lines with the word after them (“mondamin soßenbinder”): a step naming the
+    same keeps it too, so list and steps name an ingredient alike."""
+    out = set()
+    for line in lines or []:
+        for m in _PRODUCT.finditer(str(line)):
+            nxt = re.match(r"\s*([\w-]+)", m.string[m.end():])
+            if nxt:
+                out.add((re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower(), nxt.group(1).lower()))
+    return frozenset(out)
+
+
+def plain(text, language="de", prose=False, keep=frozenset()):
     """The line without brand names; the replacement for a product brand in the given language (an unknown code: English;
     None: product brands stay, only shop and maker names go).
     prose: a recipe step – only product brands are replaced; a shop or maker name there may be the ingredient itself
-    (“Barilla in Salzwasser kochen”), so it stays."""
+    (“Barilla in Salzwasser kochen”), so it stays. keep: see kept() – brand and word kept in the ingredient list."""
     t = str(text or "")
     if not t:
         return t
@@ -114,8 +126,12 @@ def plain(text, language="de", prose=False):
             after = m.string[m.end():].lstrip()
             if any(re.match(re.escape(n) + r"(?![\w-])", after, re.I) for n in names):   # “Philadelphia Cream Cheese”: the brand
                 return ""                                                                   # goes (not before “…-Kuchen”)
-            verb = prose and re.match(r"[a-zäöüß]\w*n\b", after)    # in a step before a verb (“mischen”, “einrühren”) –
-            if not after or not after[0].isalpha() or _FILL.match(after) or verb:     # not before “soßenbinder”
+            nxt = re.match(r"[\w-]+", after)
+            pair = (re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower(), nxt.group(0).lower() if nxt else "")
+            # in a step before any lowercase word (“mischen”, “vorsichtig unterheben”) – unless the ingredient list keeps
+            # brand and word together (“Mondamin soßenbinder”)
+            in_text = prose and after[:1].islower() and pair not in keep
+            if not after or not after[0].isalpha() or _FILL.match(after) or in_text:
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays
         new = _PRODUCT.sub(product, t)

@@ -1037,7 +1037,8 @@ def _import_job(jid, j):
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
-        data["steps"] = [brands.plain(z, language, prose=True) if isinstance(z, str) else z for z in data.get("steps") or []]
+        keep = brands.kept(data["ingredients"])
+        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z for z in data.get("steps") or []]
     if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
         old = db.recipe(target["id"])
         data["mealie_slug"] = old["mealie_slug"]

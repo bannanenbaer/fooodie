@@ -73,6 +73,10 @@ class Pantry(unittest.TestCase):
         self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock")}, {"nuss-nougat-creme"})
         pantry.deduct(["200 g Nutella"])                                                     # a recipe line with the brand
         self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], 600)
+        pantry.min_set("Nutella", 1000, "g", B)                                              # by its brand name, too
+        self.assertEqual(pantry.low(), [{"ingredient": "nuss-nougat-creme", "missing": 400, "unit": "g"}])
+        self.assertEqual(pantry.use_up(B, ingredient="Nutella"), "nuss-nougat-creme")
+        db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
         db.run("INSERT INTO min_stock VALUES ('nutella', 400, 'g')")                         # kept by a version before 0.9.3.2
         db.run("UPDATE stock SET ingredient='nutella'")

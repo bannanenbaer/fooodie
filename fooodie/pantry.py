@@ -153,7 +153,7 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
     elif ean:
         rows = db.rows("SELECT * FROM stock WHERE ean=? ORDER BY COALESCE(expiry,'9999'), id", re.sub(r"\D", "", str(ean)))
     else:
-        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", (ingredient or "").lower())
+        rows = db.rows("SELECT * FROM stock WHERE ingredient=? ORDER BY COALESCE(expiry,'9999'), id", key(ingredient))
     if not rows:
         raise plan.Error(_('None of it is in the pantry.'))
     r = rows[0]
@@ -229,7 +229,7 @@ def soon_expiring(days=SOON_DAYS):
 
 def min_set(ingredient, amount, unit, who):
     plan.check_who(who)
-    ingredient = str(ingredient or "").lower().strip()[:80]
+    ingredient = key(ingredient)[:80]          # the brand-free name, as stock is kept
     if unit not in (None, "", "g", "ml", "stk"):
         raise plan.Error(_('Unit must be g, ml or stk.'))
     if not amount or _amount_check(amount) <= 0:
