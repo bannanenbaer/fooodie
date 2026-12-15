@@ -19,8 +19,6 @@ STORE = sorted([
     "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla", "Knorr",
     "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
     "Esselunga", "Coop",
-    # product brands also used as a maker's name in front of the product (“Philadelphia Frischkäse” -> “Frischkäse”)
-    "Philadelphia", "Mondamin", "Gustin", "Backin",
 ], key=len, reverse=True)
 
 # brand -> plain product per language of the list (de, en, es, fr, it, nl)
@@ -30,9 +28,10 @@ PRODUCT = {
     "Gustin": ("Speisestärke", "cornflour", "maicena", "fécule de maïs", "amido di mais", "maïzena"),
     "Philadelphia": ("Frischkäse", "cream cheese", "queso crema", "fromage frais", "formaggio spalmabile", "roomkaas"),
     "Nutella": ("Nuss-Nougat-Creme", "hazelnut spread", "crema de avellanas", "pâte à tartiner", "crema di nocciole", "hazelnootpasta"),
-    "Rama": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
-    "Sanella": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
-    "Lätta": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
+    # brand and product named together (German pages): just the product
+    "Backin Backpulver": ("Backpulver", "baking powder", "levadura química", "levure chimique", "lievito per dolci", "bakpoeder"),
+    "Mondamin Speisestärke": ("Speisestärke", "cornflour", "maicena", "fécule de maïs", "amido di mais", "maïzena"),
+    "Philadelphia Frischkäse": ("Frischkäse", "cream cheese", "queso crema", "fromage frais", "formaggio spalmabile", "roomkaas"),
     # a sweetened drink powder, not cocoa powder
     "Nesquik": ("Trinkkakao-Pulver", "drinking chocolate powder", "cacao soluble", "chocolat en poudre", "cacao solubile",
                 "chocolademelkpoeder"),

@@ -24,8 +24,11 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("2 EL Mondamin", "en"), "2 EL cornflour")
         self.assertEqual(brands.plain("1 Backin", "xx"), "1 baking powder")      # a language without own words: English
         self.assertEqual(brands.plain("2 EL Nesquik"), "2 EL Trinkkakao-Pulver")      # sweetened drink powder, not cocoa
-        self.assertEqual(brands.plain("Rama zum Braten"), "Margarine zum Braten")
-        self.assertEqual(brands.plain("250 ml Rama Cremefine zum Kochen"), "250 ml Rama Cremefine zum Kochen")   # cooking cream
+        for line in ("Rama zum Braten", "250 ml Rama Cremefine zum Kochen", "250 ml Rama cremefine"):
+            self.assertEqual(brands.plain(line), line)                                     # Rama: margarine or cooking cream
+        self.assertEqual(brands.plain("200 g Philadelphia natur"), "200 g Frischkäse natur")
+        self.assertEqual(brands.plain("200 g Philadelphia natur", None), "200 g Philadelphia natur")   # language unknown
+        self.assertEqual(brands.plain("2 EL Mondamin Soßenbinder"), "2 EL Mondamin Soßenbinder")      # a product line: stays
         self.assertEqual(brands.plain("200 g Philadelphia Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("Barilla in Salzwasser kochen.", prose=True), "Barilla in Salzwasser kochen.")    # a step
         self.assertEqual(brands.plain("Mit Backin mischen.", prose=True), "Mit Backpulver mischen.")
