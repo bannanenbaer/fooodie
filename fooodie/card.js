@@ -776,13 +776,14 @@ class AppleFooodieCard extends HTMLElement {
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
     const stopping = this._stopping = this._stopping || new Map();
-    const p = go(5).finally(() => { if (stopping.get(id) === p) stopping.delete(id); });
+    const p = go(5).finally(() => { if (stopping.get(id) === p) { stopping.delete(id); this._timerAnswered(id); } });   // then the usual minute
     stopping.set(id, p);
     return p;
   }
   _timersFresh(list) {
     const now = Date.now(), gone = this._answered || new Map();
-    for (const [id, at] of gone) if (now - at > 60e3) gone.delete(id);
+    const stopping = this._stopping || new Map();     // a stop still on its way: hidden however long it takes
+    for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
   }
   _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
