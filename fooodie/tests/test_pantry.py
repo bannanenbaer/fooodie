@@ -88,7 +88,8 @@ class Pantry(unittest.TestCase):
         db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
         db.run("INSERT INTO min_stock VALUES ('nutella', 400, 'g')")                         # kept by a version before 0.9.3.2
-        db.run("UPDATE stock SET ingredient='nutella'")
+        db.run("UPDATE stock SET ingredient='nutella' WHERE id=(SELECT MIN(id) FROM stock)")
+        db.run("UPDATE stock SET ingredient='hazelnut spread' WHERE ingredient<>'nutella'")      # typed in English once
         pantry.setup()
         self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock UNION SELECT ingredient FROM min_stock")},
                          {"nuss-nougat-creme"})

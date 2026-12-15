@@ -50,8 +50,8 @@ def _plain_keys():
     since 0.9.3.2 – once for entries from before; nothing to do afterwards."""
     for table in ("stock", "products", "min_stock"):
         for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
-            if brands.plain(r["ingredient"], "de") == r["ingredient"]:
-                continue                     # no brand in it: stays exactly as it is (also an own “mystery-gewürz”)
+            if brands.canonical(brands.plain(r["ingredient"], "de")).lower() == r["ingredient"].lower():
+                continue                     # no brand, no brand's product in another language: stays as it is (“mystery-gewürz”)
             new = _derive(r["ingredient"])      # a brand in it: always another name
             if table == "min_stock":         # one minimum per ingredient: one already under the new name is kept
                 db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
