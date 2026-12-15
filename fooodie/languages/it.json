@@ -1,4 +1,5 @@
 {
+"iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: consenti una volta gli avvisi critici – Impostazioni → Notifiche → Home Assistant → Avvisi critici.",
 "Announce kitchen timers through Home Assistant when they ring": "Annunciare i timer da cucina tramite Home Assistant quando suonano",
 "Speakers (volume for the announcement – the volume before is set back)": "Altoparlanti (volume dell'annuncio – poi torna quello di prima)",
 "Critical push to the phones of (sounds even in silent mode; volume per person)": "Push critica ai telefoni di (suona anche in modalità silenziosa; volume per persona)",

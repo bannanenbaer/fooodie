@@ -356,6 +356,7 @@ const FOOODIE_DE = {
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
 "Show advanced settings": "Erweiterte Einstellungen anzeigen",
+"iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
 "Time's up! – tap to stop": "Zeit ist um! – antippen zum Beenden",
 "ⓘ Tip": "ⓘ Tipp",
@@ -4702,6 +4703,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       const noPhone = fd.field_type === "push_people" && !(fd.phones || []).includes(id);
       line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name + (noPhone ? " " + T("(no phone under “Phones for reminders”)") : "")), on, vol, shown);
       el.append(line);
+    }
+    if (fd.field_type === "push_people") {
+      el.append(this._el("div", "small", T("iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.")));
     }
     z.classList.add("wide");
   } else if (fd.field_type === "bool") {
