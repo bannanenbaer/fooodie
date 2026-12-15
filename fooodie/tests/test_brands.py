@@ -29,6 +29,11 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("200 g Philadelphia natur"), "200 g Frischkäse natur")
         self.assertEqual(brands.plain("200 g Philadelphia natur", None), "200 g Philadelphia natur")   # language unknown
         self.assertEqual(brands.plain("2 EL Mondamin Soßenbinder"), "2 EL Mondamin Soßenbinder")      # a product line: stays
+        for line, plain in (("Aldi Nord Tomaten", "Tomaten"), ("Kirkland Signature Olivenöl", "Olivenöl"),
+                            ("Tesco Value Tomaten", "Tomaten"), ("1 Dose Knorr Fix", "1 Dose Knorr Fix"),
+                            ("Backin-Pulver", "Backin-Pulver"), ("Nutella-Brötchen", "Nutella-Brötchen"),
+                            ("Coop-Laden", "Coop-Laden"), ("Globusstraße", "Globusstraße")):
+            self.assertEqual(brands.plain(line), plain)
         self.assertEqual(brands.plain("200 g Philadelphia Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("Barilla in Salzwasser kochen.", prose=True), "Barilla in Salzwasser kochen.")    # a step
         self.assertEqual(brands.plain("Mit Backin mischen.", prose=True), "Mit Backpulver mischen.")
@@ -43,6 +48,7 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.language_of(["200 g di farina", "1 cucchiaio di zucchero"]), "it")
         self.assertEqual(brands.language_of(["Butter"], "fr"), "fr")                        # unsure: the default
         self.assertIsNone(brands.language_of([]))
+        self.assertIsNone(brands.language_of(["1 EL Mehl", "2 cups sugar"]))              # a tie: unsure
         self.assertEqual(brands.plain("1 Backin", None), "1 Backin")                     # language unknown: product brand stays
         self.assertEqual(brands.plain("REWE Butter", None), "Butter")                    # shop names go all the same
 

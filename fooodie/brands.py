@@ -15,9 +15,12 @@ import re
 # longer names first, so that “REWE Beste Wahl” goes as a whole and not just “REWE”
 STORE = sorted([
     "REWE Beste Wahl", "REWE Bio", "REWE Feine Welt", "REWE", "ja!", "Gut & Günstig", "Gut&Günstig", "EDEKA Bio", "EDEKA",
-    "K-Classic", "K-Bio", "Kaufland", "Milbona", "Alnatura", "dmBio", "dm Bio", "Aldi", "Lidl", "Globus",
-    "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla", "Knorr",
-    "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
+    "K-Classic", "K-Bio", "Kaufland", "Milbona", "Alnatura", "dmBio", "dm Bio", "Aldi Nord", "Aldi Süd", "Aldi", "Lidl",
+    "Globus",
+    "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla",
+    # with their product lines, so that no “Signature …” or “Value …” is left; makers whose name is part of a product
+    # (“Knorr Fix”) are not in the list
+    "Tesco Finest", "Tesco Value", "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland Signature", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
     "Esselunga", "Coop",
 ], key=len, reverse=True)
 
@@ -53,7 +56,9 @@ _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "
 _STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
 # a product brand alone (“Rama zum Braten”); followed by a product line's name it is something else (“Rama Cremefine” is
 # cooking cream) and stays
-_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!\s+(?-i:[A-ZÄÖÜ]))", re.I)
+# … and so does a compound (“Backin-Pulver”, “Nutella-Brötchen”)
+_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!\s+(?-i:[A-ZÄÖÜ]))(?!-)",
+                      re.I)
 
 
 # typical words of an ingredient list per language – enough to tell which language a recipe is written in
