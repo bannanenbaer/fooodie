@@ -4,6 +4,9 @@
 
 blank_issues_enabled: false
 contact_links:
+  - name: Ideen & Fragen (Ideas & questions)
+    url: https://github.com/bannanenbaer/fooodie/discussions/categories/ideas
+    about: Ideas, questions and feedback – in the Discussions. Bugs please as an issue.
   - name: Report a security problem (private)
     url: https://github.com/bannanenbaer/fooodie/security/advisories/new
     about: Please report vulnerabilities privately, not as a public issue.
