@@ -3646,20 +3646,22 @@ class AppleFooodieCard extends HTMLElement {
       target.querySelector("h3").after(h);
     }
     const z = this._el("div", "row bottom");
-    // afterwards the window moves on only if this preview is still the one shown (a new import may have replaced it)
-    const onward = () => { if (!z.isConnected) return; if (then) then(); else this._to(); };
-    z.append(this._button(T("✓ Accept"), async () => {
-      if (!await this._run(() => this._api(`recipe/${r.id}/accept`, {}), false)) return;
+    // one decision at a time: while it is on its way every button of this preview waits (Accept, Discard, Edit,
+    // Translate), so nothing replaces it meanwhile; afterwards the window moves on only if this preview is still shown
+    const decide = async (act, after) => {
+      const free = [...target.querySelectorAll("button")].filter((b) => !b.disabled);
+      free.forEach((b) => { b.disabled = true; });
+      const ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
+      if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }
+      after(); this._ts = 0; this._load();
+      if (!z.isConnected) return;              // a new import replaced it meanwhile
+      if (then) then(); else this._to();
+    };
+    z.append(this._button(T("✓ Accept"), () => decide("accept", () => {
       this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again, with it
-      this._ts = 0; this._load();
       this._message(T("Recipe saved"));
-      onward();
-    }, "button blue"),
-    this._button(T("Discard"), async () => {
-      if (!await this._run(() => this._api(`recipe/${r.id}/discard`, {}), false)) return;
-      this._ts = 0; this._load();
-      onward();
-    }, "button"));
+    }), "button blue"),
+    this._button(T("Discard"), () => decide("discard", () => {}), "button"));
     target.append(z);
   }
 

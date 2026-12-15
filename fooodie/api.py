@@ -1443,11 +1443,16 @@ def route(c, method, p, q, d, own=None):
             r["status"] = "ok"
             r["hint"] = None
             db.save_recipe(r, rid)
-            return recipe_short(db.recipe(rid))
+            fresh = db.recipe(rid)
+            if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
+                raise plan.Error(_('Recipe does not exist.'))
+            return recipe_short(fresh)
         if act in ("discard", "delete"):
-            if act == "discard" and r["status"] != "preview":
-                raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
-            if act == "delete":
+            if act == "discard":
+                # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
+                if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
+                    raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+            else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
                 planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()))
@@ -1455,7 +1460,7 @@ def route(c, method, p, q, d, own=None):
                     raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
                 for t in ("ratings", "comments", "shopped"):
                     db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-            db.run("DELETE FROM recipes WHERE id=?", rid)
+                db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
             for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
                     [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
