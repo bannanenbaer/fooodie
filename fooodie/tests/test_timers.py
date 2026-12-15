@@ -45,7 +45,7 @@ class Timers(unittest.TestCase):
         self.assertEqual(timers.check(end + 3700, heard.append), 0)
 
     def test_limits_and_who_may(self):
-        for bad in ("x", None, 0, 0.5, 8 * 24 * 3600, "inf", "nan"):
+        for bad in ("x", None, 0, 0.5, 8 * 24 * 3600, "inf", "nan", 10 ** 400):
             with self.subTest(bad=bad), self.assertRaises(plan.Error):
                 timers.start(A, bad)
         with self.assertRaises(plan.Error):
@@ -90,6 +90,11 @@ class Timers(unittest.TestCase):
         self.assertEqual(api.handle(me, "GET", "/timers", {}, {})[1]["timers"][0]["id"], r["timer"]["id"])
         self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % r["timer"]["id"], {}, {})[1], {"timers": []})
         self.assertEqual(api.handle(me, "POST", "/timers", {}, {"seconds": "x"})[0], 400)
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Tablet"}):              # read-only: no voter, still a cook
+            tablet = api.Caller(safe_who="Tablet")
+            code, r = api.handle(tablet, "POST", "/timers", {}, {"seconds": 60})
+            self.assertEqual(code, 200)
+            self.assertEqual(api.handle(tablet, "POST", "/timers/%d/stop" % r["timer"]["id"], {}, {})[0], 200)
 
 
 if __name__ == "__main__":

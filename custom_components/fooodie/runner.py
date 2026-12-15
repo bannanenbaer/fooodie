@@ -174,6 +174,7 @@ class Fooodie:
     def _tick_timers(self, _now: dt.datetime | None = None) -> None:
         self.job("timers", self.core.timers.check)
 
+    @callback
     def _tick_reminders(self, _now: dt.datetime | None = None) -> None:
         self.job("reminders", self._reminders_round, dt.datetime.now())
 

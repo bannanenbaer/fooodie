@@ -713,17 +713,16 @@ class AppleFooodieCard extends HTMLElement {
     };
     bar.addEventListener("click", () => {
       const ringing = w.list.filter((t) => this._timerRest(t, w) <= 0);
-      for (const t of ringing) this._api(`timers/${t.id}/stop`, {}).catch(() => { /* already answered */ });
+      for (const t of ringing) { this._timerAnswered(t.id); this._api(`timers/${t.id}/stop`, {}).catch(() => { /* already answered */ }); }
       w.list = w.list.filter((t) => !ringing.includes(t));
       this._timerSound().silence(); paint();
     });
-    const ask = () => this._api("timers").then((x) => {
+    const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w) return;                       // stopped or replaced meanwhile: this answer is not shown
-      w.list = x.timers || []; w.at = Date.now();
+      w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
-    })
-      .catch(() => { /* offline a moment */ });
+    }).catch(() => { /* offline a moment */ }); };
     ask();
     w.ask = setInterval(ask, 5000);
     w.tick = setInterval(() => {
@@ -735,6 +734,13 @@ class AppleFooodieCard extends HTMLElement {
     if (!this._tw) return;
     clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
     this._tw = null;
+  }
+  // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
+  _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
+  _timersFresh(list) {
+    const now = Date.now(), gone = this._answered || new Map();
+    for (const [id, at] of gone) if (now - at > 60e3) gone.delete(id);
+    return (list || []).filter((t) => !gone.has(t.id));
   }
   _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
   // the egg-timer ring outside cooking mode (cooking mode has its own, allowed by the tap that set the timer)
@@ -2662,27 +2668,27 @@ class AppleFooodieCard extends HTMLElement {
       if (!drop(t)) return;
       paintTimers();
       t.stopped = true;                                 // not answered by the server yet: stopped there once its id comes
-      if (t.id) this._api(`timers/${t.id}/stop`, {}).catch(() => { /* answered here; the server rings no more anyway */ });
+      if (t.id) { this._timerAnswered(t.id); this._api(`timers/${t.id}/stop`, {}).catch(() => { /* answered here; the server rings no more anyway */ }); }
     };
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
-    const fromServer = (list) => {
+    const fromServer = (list, asked = Date.now()) => {
       if (!sessionOpen) return;                         // an answer that came after cooking mode closed: nothing to do
       const seen = new Set();
-      for (const s of list || []) {
+      for (const s of this._timersFresh(list)) {      // not one answered here a moment ago (an older list)
         seen.add(s.id);
         let t = timers.find((x) => x.id === s.id);
         if (!t) {
           t = { id: s.id, step: s.recipe_id === r.id ? s.step : null, label: s.label, min: Math.round(s.seconds / 60), alarm: false };
           timers.push(t);
         }
-        t.end = Date.now() + s.rest * 1000;
+        t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
       }
       for (const t of [...timers]) if (t.id && !seen.has(t.id)) drop(t);   // answered on another device
       if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
-    const sync = () => this._api("timers").then((x) => fromServer(x.timers)).catch(() => { /* offline a moment: next round */ });
+    const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
     sync();
     const syncClock = setInterval(sync, 5000);
     const paintTimers = () => {
@@ -2731,6 +2737,7 @@ class AppleFooodieCard extends HTMLElement {
             if (!t.stopped) return;
           }
           if (!t.stopped) { fromServer(x.timers); return; }
+          this._timerAnswered(t.id);
           this._api(`timers/${t.id}/stop`, {}).then((y) => fromServer(y.timers)).catch(() => { /* next sync */ });   // stopped meanwhile
         })
         .catch((e) => { drop(t); paintTimers(); this._message(String(e.message || e), true); });

@@ -47,7 +47,7 @@ def start(who, seconds, label="", recipe_id=None, step=None):
     _may(who)
     try:
         seconds = float(seconds)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise plan.Error(_('A timer needs a time in seconds.')) from None
     if not 1 <= seconds <= MAX_SECONDS:                 # also refuses “inf” and “nan”
         raise plan.Error(_('A timer runs at least 1 second and at most a week.'))
