@@ -63,7 +63,7 @@ from i18n import _
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
-                "welcome", "news_seen", "design")   # what /remember may store per person
+                "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill

@@ -120,9 +120,9 @@ class Announce(unittest.TestCase):
 
     def test_default_start_is_a_thread(self):
         settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
-        with mock.patch("runtime.spawn") as spawn:
+        with mock.patch.object(announce._POOL, "submit") as submit:
             self.assertEqual(announce.rung({"label": "x"}), ["script.timer"])
-        spawn.assert_called_once()
+        submit.assert_called_once()
 
     def test_try_it_in_the_settings(self):
         me = api.Caller(sidebar_who=A, safe_who=A, admin=True)
@@ -130,7 +130,7 @@ class Announce(unittest.TestCase):
             code, r = api.handle(me, "POST", "/timers/announce", {}, {})
             self.assertEqual(code, 400)                                          # switched off: says what to do
             settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
-            with mock.patch("runtime.spawn"):
+            with mock.patch.object(announce._POOL, "submit"):
                 self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"]})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
 

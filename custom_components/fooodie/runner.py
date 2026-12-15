@@ -175,6 +175,7 @@ class Fooodie:
         self.job("timers", self._timers_round)
 
     def _timers_round(self) -> None:
+        self.core.i18n.apply(None)         # a reused worker thread may still hold a browser's language
         self.core.timers.check(rung=self.core.announce.rung)      # a timer that rings is announced (if switched on)
 
     @callback

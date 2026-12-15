@@ -15,15 +15,19 @@ Everything runs in threads of its own: a slow speaker never holds up the timers.
 import functools
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from typing import Any
 
 import ha
 import plan
 import runtime
+import i18n
 import settings
 from i18n import _
 
+# announcements have workers of their own: a speaker that takes its time never holds up the timer checks
+_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fooodie-announce")
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
 
@@ -128,10 +132,11 @@ def jobs(timer):
 
 def rung(timer, start=None):
     """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
-    start = start or runtime.spawn                      # the integration: Home Assistant's pool, stopped on unload
+    start = start or _POOL.submit
     done = []
     for name, job in jobs(timer):
         def run(job=job):
+            i18n.apply(None)                            # the background language (a reused worker may hold another)
             with runtime.keep_going():                  # one speaker that fails does not stop the others
                 job()
         start(run)

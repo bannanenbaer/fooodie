@@ -4843,12 +4843,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
   let clock = null, loud = false;
-  let running = Promise.resolve(true);
+  let running = Promise.resolve(true), failed = false;   // failed: the last save did not go through (not tried yet again)
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return true;
+    if (!Object.keys(fresh).length) return !failed;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4862,6 +4862,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
+    failed = !r;
     return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
@@ -4964,7 +4965,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     f.scrollTop = 0;
     content.replaceChildren();
     status.textContent = "";
-    mem = this._settSaver(e.values, status);
+    mem = mem || this._settSaver(e.values, status);   // one save queue for the whole dialog: saves never overtake
     const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
     for (const k of group[3]) {
       const name = (kats.find(([x]) => x === k) || [])[1];
