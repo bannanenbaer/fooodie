@@ -927,6 +927,15 @@ STEP_MAX = 20000         # longest stored step: kept whole (no index shift for s
 _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
+# numbers in words (also the teens and tens by their endings: “fifteen”, “fünfzehn”, “quinze”, “quindici”, “vijftien”)
+_COUNT_WORD = (r"(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|one|two|three|four|five|six|"
+                r"seven|eight|nine|ten|eleven|twelve|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|quinze|"
+                r"vingt|trente|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|due|tre|"
+                r"quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|quindici|venti|trenta|twee|drie|vier|vijf|zes|zeven|"
+                r"acht|negen|tien|elf|twaalf|vijftien|twintig|dertig|several|mehrere|einige|plusieurs|varias|varie|enkele|"
+                r"\w+(?:zehn|zig|ßig|teen|ty|tig))")
+# … and the words for “one” that are also articles (“a minute”, “eine Stunde”) – only before a time unit
+_NUMBER_WORD = r"(?:a|an|ein|eine|einen|einer|un|une|uno|una|een|" + _COUNT_WORD + ")"
 _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
                    r"uur\b|uren\b|horas?\b|ora\b|ore\b|sek(?:\.|unden?)?\b|sec(?:\.|s|onds?|ondes?|ondi|onden)?\b|seg(?:undos?)?\b|"
                    r"s\b|°|grad\b|grados?\b|gradi\b|degrees?\b|degrés?\b|graden\b|[FC]\b|tage?n?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|"
@@ -935,13 +944,10 @@ _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut
                    r"|(?:halbe|eine|einer)\s+stunde|über\s+nacht|half\s+an\s+hour|an\s+hour|overnight|demi-heure|une\s+heure|"
                    r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz['’]?ora|un['’]?ora|tutta\s+la\s+notte|"
                    r"half\s+uur|een\s+uur|een\s+nacht|"
-                   # a number in words before a unit (“two hours”, “zwei Stunden”, “dix minutes”)
-                   r"\b(?:a|an|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf|zwanzig|dreißig|one|two|three|four|"
-                   r"five|six|seven|eight|nine|ten|twelve|twenty|thirty|un|une|deux|trois|quatre|cinq|six|dix|vingt|uno|una|dos|"
-                   r"tres|cuatro|cinco|seis|diez|veinte|due|tre|quattro|cinque|sei|dieci|venti|een|twee|drie|vier|vijf|zes|tien|"
-                   r"twintig|several|mehrere|einige|plusieurs|varias|varie|enkele)\s+"
-                   r"(?:minute|minuut|minuto|minuti|stunde|hour|heure|hora|ora|ore|uur|uren|tag|day|jour|d[ií]a|giorn|dag|woche|"
-                   r"week|semaine|semana|settiman|nacht|night|nuit|noche|nott|sekunde|second|segundo|secondi|seconde)", re.I)
+                   # a number in words before a whole time unit (“two hours”, “zwei Stunden” – not “two oranges”)
+                   r"\b" + _NUMBER_WORD + r"\s+(?:minut(?:e[ns]?|os?|i)|minuut|stunden?|hours?|heures?|horas?|ore|ora|uur|uren|tage?n?|"
+                   r"days?|jours?|d[ií]as?|giorn[oi]|dag(?:en)?|wochen?|weeks?|semaines?|semanas?|settiman[ae]|nächte|nacht|nights?|"
+                   r"nuits?|noches?|notte|nott[ei]|sekunden?|seconds?|segundos?|second[ei]|secondes?|seconden)\b", re.I)
 
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
@@ -959,7 +965,7 @@ _WISH_MAX = 250          # a longer step is still cooking text, even if it ends 
 
 # a wish that goes on with something to do (“I hope you enjoy this, but remove the bay leaf …”, “…, and stir in 200 g
 # cream”: an amount) is cooking text
-_WISH_AND_MORE = re.compile(r"[;:\d½¼¾⅓⅔⅛]|\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|"
+_WISH_AND_MORE = re.compile(r"[;:\d½¼¾⅓⅔⅛]|\b" + _COUNT_WORD + r"\s+\w|\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|"
                             r"avant|antes|prima|voor)\b", re.I)
 
 
