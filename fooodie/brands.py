@@ -19,6 +19,8 @@ STORE = sorted([
     "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla", "Knorr",
     "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
     "Esselunga", "Coop",
+    # product brands also used as a maker's name in front of the product (“Philadelphia Frischkäse” -> “Frischkäse”)
+    "Philadelphia", "Mondamin", "Gustin", "Backin",
 ], key=len, reverse=True)
 
 # brand -> plain product per language of the list (de, en, es, fr, it, nl)
@@ -50,7 +52,9 @@ def _word(name):
 # sentence (“die Butter von REWE schmelzen” – the word after it is no product)
 _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "de", "du", "chez", "di", "da", "van", "bij"))
 _STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
-_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")", re.I)
+# a product brand alone (“Rama zum Braten”); followed by a product line's name it is something else (“Rama Cremefine” is
+# cooking cream) and stays
+_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!\s+(?-i:[A-ZÄÖÜ]))", re.I)
 
 
 # typical words of an ingredient list per language – enough to tell which language a recipe is written in
@@ -73,12 +77,14 @@ def language_of(lines, default="de"):
     return best if hits[best] >= 2 and list(hits.values()).count(hits[best]) == 1 else default
 
 
-def plain(text, language="de"):
-    """The line without brand names; the replacement for a product brand in the given language (otherwise English)."""
+def plain(text, language="de", prose=False):
+    """The line without brand names; the replacement for a product brand in the given language (otherwise English).
+    prose: a recipe step – only product brands are replaced; a shop or maker name there may be the ingredient itself
+    (“Barilla in Salzwasser kochen”), so it stays."""
     t = str(text or "")
     if not t:
         return t
     i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
     new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
-    new = _STORE.sub("", new)
+    new = new if prose else _STORE.sub("", new)
     return t if new == t else re.sub(r"\s{2,}", " ", new).strip()
