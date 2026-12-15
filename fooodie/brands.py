@@ -65,11 +65,13 @@ def _store(m):
     before anything else – a note (“Barilla al dente”, “… nach Belieben”) or a product line (“Knorr Fix”) – it stays."""
     import ingredients                    # (brands is imported by ingredients: only when called)
     words = _FIRST_WORDS.match(m.string, m.end())             # always there: _STORE only matches before a word
-    phrase = (words.group(0) if words else "").lower()
-    hit = ingredients.catalog_hits(phrase)
-    # the ingredient must start right after the name (in the first word or as the phrase's beginning), not later in a note
-    known = hit and (hit[2].strip() in phrase.split()[0] or phrase.startswith(hit[2].strip()))   # (a hit means words)
-    return "" if known else m.group(0)
+    parts = (words.group(0) if words else "").lower().split()
+    for k in range(1, len(parts) + 1):        # the ingredient must start right after the name: “Butter” (mit Meersalz),
+        phrase = " ".join(parts[:k])          # “black beans” – not one found later in a note
+        hit = ingredients.catalog_hits(phrase)
+        if hit and (hit[2].strip() in parts[0] or phrase.startswith(hit[2].strip())):
+            return ""
+    return m.group(0)
 # product brands: which word may follow is decided in plain() (a product line after it is something else)
 _PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!-)", re.I)   # not in a compound
 # small words that may follow a product brand in an ingredient line (“Philadelphia natur”, “Backin für den Teig”)
@@ -110,6 +112,16 @@ def kept(lines):
     return frozenset(out)
 
 
+def canonical(text):
+    """The plain product of a brand in any language -> its German name (“hazelnut spread” -> “Nuss-Nougat-Creme”): the
+    pantry keeps one name, whichever language a recipe was imported or is read in."""
+    t = str(text or "")
+    for names in PRODUCT.values():
+        for n in names[1:]:
+            t = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", names[0], t, flags=re.I)
+    return t
+
+
 def plain(text, language="de", prose=False, keep=frozenset()):
     """The line without brand names; the replacement for a product brand in the given language (an unknown code: English;
     None: product brands stay, only shop and maker names go).
@@ -126,11 +138,11 @@ def plain(text, language="de", prose=False, keep=frozenset()):
             after = m.string[m.end():].lstrip()
             if any(re.match(re.escape(n) + r"(?![\w-])", after, re.I) for n in names):   # “Philadelphia Cream Cheese”: the brand
                 return ""                                                                   # goes (not before “…-Kuchen”)
-            nxt = re.match(r"[\w-]+", after)
-            pair = (re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower(), nxt.group(0).lower() if nxt else "")
+            if prose and re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower() in {b for b, _w in keep}:
+                return m.group(0)        # the ingredient list keeps this brand (“Mondamin Soßenbinder”): every step keeps it too
             # in a step before any lowercase word (“mischen”, “vorsichtig unterheben”) – unless the ingredient list keeps
             # brand and word together (“Mondamin soßenbinder”)
-            in_text = prose and after[:1].islower() and pair[0] not in {b for b, _w in keep}   # kept in the list: kept here too
+            in_text = prose and after[:1].islower()
             if not after or not after[0].isalpha() or _FILL.match(after) or in_text:
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays

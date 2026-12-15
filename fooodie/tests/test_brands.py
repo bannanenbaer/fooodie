@@ -54,6 +54,9 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("Mondamin soßenbinder einrühren.", prose=True, keep=keep), "Mondamin soßenbinder einrühren.")
         self.assertEqual(brands.plain("Backin vorsichtig unterheben.", prose=True, keep=keep), "Backpulver vorsichtig unterheben.")
         self.assertEqual(brands.plain("Mondamin einrühren.", prose=True, keep=keep), "Mondamin einrühren.")
+        self.assertEqual(brands.plain("Mondamin, dann einrühren.", prose=True, keep=keep), "Mondamin, dann einrühren.")
+        self.assertEqual(brands.plain("250 g Kerrygold Butter mit Meersalz"), "250 g Butter mit Meersalz")
+        self.assertEqual(brands.canonical("100 g hazelnut spread"), "100 g Nuss-Nougat-Creme")
         self.assertEqual(brands.kept(["Nutella"]), frozenset())
         self.assertEqual(brands.plain("Mit Backin mischen.\n\nBacken.", prose=True), "Mit Backpulver mischen.\n\nBacken.")
 

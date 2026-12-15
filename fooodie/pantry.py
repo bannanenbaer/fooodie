@@ -65,11 +65,11 @@ def _today():
 def key(name):
     """An ingredient name as the pantry keeps it: lower case and without a brand – the same as recipes are deducted with,
     and the same whatever language the person uses (a brand always gets its German plain name here, as catalogue keys)."""
-    return brands.plain(str(name or "").strip(), "de").strip().lower()
+    return brands.canonical(brands.plain(str(name or "").strip(), "de")).strip().lower()
 
 
 def ingredient_by(text):
-    text = brands.plain(str(text or ""), "de")          # the same name in every language (see key)
+    text = brands.canonical(brands.plain(str(text or ""), "de"))   # the same name in every language (see key)
     t = ingredients.split(text)
     return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or key(text))
 
@@ -170,7 +170,7 @@ def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
     for text in ingredient_list:
-        for z in ingredients.split(brands.plain(str(text), "de")):     # brand names as the stock keeps them (see key)
+        for z in ingredients.split(brands.canonical(brands.plain(str(text), "de"))):   # brand names as the stock keeps them (key)
             dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue

@@ -77,7 +77,10 @@ class Pantry(unittest.TestCase):
         self.assertEqual(pantry.low(), [{"ingredient": "nuss-nougat-creme", "missing": 400, "unit": "g"}])
         i18n.apply("en")                                                                     # another language: the same stock
         self.assertEqual(pantry.use_up(B, ingredient="Nutella"), "nuss-nougat-creme")
+        before = db.one("SELECT SUM(amount) n FROM stock")["n"]
         pantry.deduct(["100 g Nutella"])
+        pantry.deduct(["50 g hazelnut spread"])                                              # an English recipe read plain
+        self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], before - 150)
         i18n.apply("de")
         db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
