@@ -2602,7 +2602,10 @@ class AppleFooodieCard extends HTMLElement {
       clearInterval(clock); clearInterval(syncClock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
-      if (timers.length && this.isConnected) this._timersWatch();   // still running: shown (and rung) outside cooking mode
+      if (timers.length) {                             // still running: shown (and rung) outside cooking mode
+        this._twWanted = true;                          // also when the card is away for a moment: on reconnect
+        if (this.isConnected) this._timersWatch();
+      }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2732,7 +2735,7 @@ class AppleFooodieCard extends HTMLElement {
       const running = timers.find((x) => x.step === step);
       if (running) { if (running.alarm) stopTimer(running); return; }   // ringing: this tap answers it
       // shown at once, kept on the server (its id comes with the answer)
-      const t = { step, min, end: Date.now() + min * 60000, alarm: false, label: `${r.title} · ${T`Step ${step + 1}`}` };
+      const t = { mine: true, step, min, end: Date.now() + min * 60000, alarm: false, label: `${r.title} · ${T`Step ${step + 1}`}` };
       timers.push(t);
       if (!clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
@@ -2740,14 +2743,15 @@ class AppleFooodieCard extends HTMLElement {
         .then((x) => {
           if (t.stopped) {                              // stopped before the answer came
             // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
-            const again = timers.some((o) => o !== t && (o.id === x.timer.id || (!o.id && o.step === t.step)));
+            // (only one tapped here – a copy a sync brought in is the same timer and gets stopped below)
+            const again = timers.some((o) => o !== t && o.mine && !o.stopped && (o.id === x.timer.id || (!o.id && o.step === t.step)));
             if (again) return;
           }
           const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
-            if (!t.stopped && this.isConnected) { this._twWanted = true; this._timersWatch(); }
+            if (!t.stopped) { this._twWanted = true; if (this.isConnected) this._timersWatch(); }
             if (!t.stopped) return;
           }
           if (!t.stopped) { fromServer(x.timers); return; }
