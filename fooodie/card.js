@@ -2549,7 +2549,8 @@ class AppleFooodieCard extends HTMLElement {
       try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (x) { /* without sound */ }
     };
     const ring = () => {
-      lastRing = Date.now(); burst = [];
+      silence();                                        # the round before ends: every sound stays stoppable
+      lastRing = Date.now();
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
         const a = audio || new AudioContext();
@@ -2591,8 +2592,10 @@ class AppleFooodieCard extends HTMLElement {
       }
     };
     const tickTimers = () => {
-      for (const t of timers) if (!t.alarm && restOf(t) <= 0) { t.alarm = true; ring(); }
-      if (timers.some((x) => x.alarm) && Date.now() - lastRing > 4000) ring();   // again until it is answered
+      let due = false;
+      for (const t of timers) if (!t.alarm && restOf(t) <= 0) { t.alarm = true; due = true; }
+      // one ring for all that are due now, then again every 4 s until answered
+      if (due || (timers.some((x) => x.alarm) && Date.now() - lastRing > 4000)) ring();
       if (!timers.length) { clearInterval(clock); clock = null; }
       paintTimers();
     };
