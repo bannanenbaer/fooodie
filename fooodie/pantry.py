@@ -199,10 +199,14 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
 def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
+    # in English, Spanish, French or Italian “paprika” is the spice (as on the shopping list): the vegetable stays
+    spice = brands.language_of(ingredient_list) in ("en", "es", "fr", "it")
     for text in ingredient_list:
         with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
             parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
         for z in parts:
+            if spice and z["name"] == "paprika" and not re.search(r"schote|bell|pepper|pimiento|poivron|peperon", str(text), re.I):
+                z["name"] = "paprikapulver"
             dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue

@@ -106,6 +106,16 @@ class Pantry(unittest.TestCase):
         self.assertEqual(rows, {"nuss-nougat-creme": (1, 0), "frischkäse": (0, 1), "salz": (1, 0)})
         self.assertTrue(shopping._pantry_db()["nuss-nougat-creme"])                          # the shopping list reads it
 
+    def test_paprika_in_an_english_recipe_is_the_spice(self):
+        pantry.check_in({"name": "Paprika", "ingredient": "paprika", "amount": 500, "unit": "g"}, B)          # vegetable
+        pantry.check_in({"name": "Paprikapulver", "ingredient": "paprikapulver", "amount": 50, "unit": "g"}, B)
+        pantry.deduct(["10 g paprika", "2 cups flour", "1 tbsp sugar"])
+        pantry.deduct(["1 red bell pepper paprika 200 g", "1 tsp salt", "2 cups rice"])
+        amounts = {r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}
+        self.assertEqual(amounts["paprikapulver"], 40)
+        pantry.deduct(["200 g Paprika", "1 EL Öl", "1 Prise Salz"])                         # German: the vegetable
+        self.assertEqual({r["ingredient"]: r["amount"] for r in db.rows("SELECT ingredient, amount FROM stock")}["paprika"], 300)
+
     def test_an_own_seasoning_keeps_its_name(self):
         pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)
         stored = db.one("SELECT ingredient FROM stock")["ingredient"]
