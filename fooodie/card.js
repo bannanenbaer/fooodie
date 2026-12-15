@@ -4959,6 +4959,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   };
   const render_view = (g) => {
     if (mem) mem.now();                         // still typing? save before switching
+    const again = g === this._settCat && content.isConnected;   // the same tab drawn again (a switch): stay where you were
+    const scroll = again ? f.scrollTop : 0;
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -4984,6 +4986,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       content.append(row);
     }
     content.append(status);
+    f.scrollTop = scroll;
   };
   for (const [g, icon, name, members] of GROUPS) {
     if (!members.some((k) => kats.some(([x]) => x === k))) continue;
