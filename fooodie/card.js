@@ -2546,15 +2546,16 @@ class AppleFooodieCard extends HTMLElement {
       try { if (navigator.vibrate) navigator.vibrate(0); } catch (x) { /* no vibration */ }
     };
     const unlock = () => {
-      try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (x) { /* without sound */ }
+      // “suspended”, or “interrupted” on iPhone/iPad after leaving the page: both need resume()
+      try { audio = audio || new AudioContext(); if (audio.state !== "running") audio.resume(); } catch (x) { /* without sound */ }
     };
     const ring = () => {
       silence();                                        // the round before ends: every sound stays stoppable
       lastRing = Date.now();
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
-        const a = audio || new AudioContext();
-        if (a.state === "suspended") a.resume().catch(() => { /* not allowed now: the vibration and the red edge remain */ });
+        const a = audio = audio || new AudioContext();     // kept: used again and closed with cooking mode
+        if (a.state !== "running") a.resume().catch(() => { /* not allowed now: the vibration and the red edge remain */ });
         for (let n = 0; n < 22; n++) {                 // about 22 strikes in 1.8 s, each a short bright ring that dies away
           const at = a.currentTime + n * 0.082;
           for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
