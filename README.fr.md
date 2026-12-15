@@ -20,6 +20,8 @@
 
 **[▶ Essayer la démo en ligne](https://bannanenbaer.github.io/fooodie/?lang=fr)** – tourne dans ton navigateur avec une famille inventée, rien n'est enregistré.
 
+Les fonctions d'IA sont optionnelles – aussi entièrement en local avec Ollama (les images IA alors avec ton propre serveur d'images, ou désactivées ; [IA](#ia-optionnel)).
+
 </p>
 
 <table align="center">
@@ -384,6 +386,8 @@ automatiquement au premier démarrage de 0.8.0 ; une copie de l'ancienne base de
   elle a besoin ; Home Assistant lui donne donc 8 au lieu de 7.
 
 ## Développement
+Activement maintenu – les bugs sont corrigés, les nouvelles fonctions suivent les retours. Les idées sont bienvenues dans les [Discussions](https://github.com/bannanenbaer/fooodie/discussions/categories/ideas).
+
 Serveur HTTP de la bibliothèque standard de Python ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)),
 un seul composant web ([`card.js`](fooodie/card.js)) pour la barre latérale et le tableau de bord.
 ```bash

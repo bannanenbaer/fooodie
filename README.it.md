@@ -20,6 +20,8 @@
 
 **[▶ Prova la demo dal vivo](https://bannanenbaer.github.io/fooodie/?lang=it)** – gira nel tuo browser con una famiglia inventata, non viene salvato nulla.
 
+Le funzioni di IA sono opzionali – anche completamente in locale con Ollama (le immagini IA allora con un proprio server di immagini, o disattivate; [IA](#ia-opzionale)).
+
 </p>
 
 <table align="center">
@@ -374,6 +376,8 @@ primo avvio della 0.8.0; una copia del vecchio database resta come `/data/fooodi
   le serve; per questo Home Assistant le dà 8 invece di 7.
 
 ## Sviluppo
+Mantenuto attivamente – i bug vengono corretti, le nuove funzioni seguono i riscontri. Le idee sono benvenute nelle [Discussions](https://github.com/bannanenbaer/fooodie/discussions/categories/ideas).
+
 Server HTTP della libreria standard di Python ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), un
 unico componente web ([`card.js`](fooodie/card.js)) per barra laterale e dashboard.
 ```bash

@@ -20,6 +20,8 @@
 
 **[▶ Probeer de live demo](https://bannanenbaer.github.io/fooodie/?lang=nl)** – draait in je browser met een verzonnen gezin, er wordt niets opgeslagen.
 
+AI-functies zijn optioneel – ook volledig lokaal met Ollama (AI-afbeeldingen dan met een eigen afbeeldingsserver, of uitgeschakeld; [AI](#ai-optioneel)).
+
 </p>
 
 <table align="center">
@@ -376,6 +378,8 @@ start van 0.8.0 automatisch overgezet; een kopie van de oude database blijft bew
   ze nodig heeft; daarom geeft Home Assistant haar een 8 in plaats van een 7.
 
 ## Ontwikkeling
+Actief onderhouden – fouten worden opgelost, nieuwe functies volgen op feedback. Ideeën zijn welkom in de [Discussions](https://github.com/bannanenbaer/fooodie/discussions/categories/ideas).
+
 HTTP-server uit de standaardbibliotheek van Python ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)),
 één enkele webcomponent ([`card.js`](fooodie/card.js)) voor zijbalk en dashboard.
 ```bash

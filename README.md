@@ -20,6 +20,8 @@
 
 **[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
 
+AI features are optional – also fully local with Ollama (AI pictures then with your own image server, or switched off; [AI](#ai-optional)).
+
 </p>
 
 <table align="center">
@@ -356,6 +358,8 @@ of 0.8.0; a copy of the old database is kept as `/data/fooodie.db.before-0.8.0`.
   therefore rates it 8 instead of 7.
 
 ## Development
+Actively maintained – bugs get fixed, new features follow feedback. Ideas are welcome in the [Discussions](https://github.com/bannanenbaer/fooodie/discussions/categories/ideas).
+
 Python standard library HTTP server ([`server.py`](fooodie/server.py)), SQLite ([`db.py`](fooodie/db.py)), a single web component ([`card.js`](fooodie/card.js)) for sidebar and
 dashboard.
 ```bash
