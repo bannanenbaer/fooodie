@@ -34,7 +34,7 @@ class Plain(unittest.TestCase):
                             ("Backin-Pulver", "Backin-Pulver"), ("Nutella-Brötchen", "Nutella-Brötchen"),
                             ("Coop-Laden", "Coop-Laden"), ("Globusstraße", "Globusstraße"),
                             ("Nutella®-Brötchen", "Nutella®-Brötchen"), ("250 g Barilla nach Belieben", "250 g Barilla nach Belieben"),
-                            ("250 g Barilla Spaghetti", "250 g Spaghetti")):
+                            ("250 g Barilla Spaghetti", "250 g Spaghetti"), ("250 g Barilla al dente", "250 g Barilla al dente")):
             self.assertEqual(brands.plain(line), plain)
         self.assertEqual(brands.plain("200 g Philadelphia Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("200 g Philadelphia® Frischkäse"), "200 g Frischkäse")

@@ -56,9 +56,16 @@ def _word(name):
 # only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is, and so does a shop named as the source in a
 # sentence (“die Butter von REWE schmelzen” – the word after it is no product)
 _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "de", "du", "chez", "di", "da", "van", "bij"))
-# a note after it is no product either (“250 g Barilla nach Belieben” stays: the note alone would be no ingredient)
-_NOTE = r"(?!(?:nach|zum|zur|für|optional|etwas|to\s+taste|as\s+needed|al\s+gusto|au\s+goût|à\s+volonté|q\.?\s*b|naar\s+smaak)\b)"
-_STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])" + _NOTE, re.I)
+_STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
+_FIRST_WORD = re.compile(r"[^\W\d_][\w-]*")
+
+
+def _store(m):
+    """A shop or maker name goes only in front of an ingredient Fooodie knows (“Barilla Spaghetti” -> “Spaghetti”);
+    before anything else – a note (“Barilla al dente”, “… nach Belieben”) or a product line (“Knorr Fix”) – it stays."""
+    import ingredients                    # (brands is imported by ingredients: only when called)
+    first = _FIRST_WORD.match(m.string, m.end())
+    return "" if first and ingredients.catalog_hits(first.group(0)) else m.group(0)
 # product brands: which word may follow is decided in plain() (a product line after it is something else)
 _PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!-)", re.I)   # not in a compound
 # small words that may follow a product brand in an ingredient line (“Philadelphia natur”, “Backin für den Teig”)
@@ -107,5 +114,5 @@ def plain(text, language="de", prose=False):
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays
         new = _PRODUCT.sub(product, t)
-    new = new if prose else _STORE.sub("", new)
+    new = new if prose else _STORE.sub(_store, new)
     return t if new == t else re.sub(r"[ \t]{2,}", " ", new).strip(" \t")     # paragraphs of a step stay
