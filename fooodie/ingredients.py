@@ -934,7 +934,12 @@ _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut
                    # durations in words (“eine halbe Stunde”, “über Nacht”, “half an hour”)
                    r"|(?:halbe|eine|einer)\s+stunde|über\s+nacht|half\s+an\s+hour|an\s+hour|overnight|demi-heure|une\s+heure|"
                    r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz'?ora|un'?ora|tutta\s+la\s+notte|"
-                   r"half\s+uur|een\s+uur|een\s+nacht", re.I)
+                   r"half\s+uur|een\s+uur|een\s+nacht|"
+                   # a number in words before a unit (“two hours”, “zwei Stunden”, “dix minutes”)
+                   r"\b(?:ein|eine|zwei|drei|vier|fünf|zehn|zwanzig|dreißig|one|two|three|four|five|ten|twenty|thirty|un|une|deux|"
+                   r"trois|dix|vingt|uno|una|dos|tres|diez|veinte|due|tre|dieci|venti|een|twee|drie|tien|twintig)\s+"
+                   r"(?:minute|minuut|minuto|minuti|stunde|hour|heure|hora|ora|ore|uur|uren|tag|day|jour|d[ií]a|giorn|dag|woche|"
+                   r"week|semaine|semana|settiman|nacht|night|nuit|noche|nott)", re.I)
 
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
@@ -950,6 +955,11 @@ _WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|lass(?:t)
 _WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
 
 
+# a wish that goes on with something to do (“I hope you enjoy this, but remove the bay leaf …”) is cooking text
+_WISH_AND_MORE = re.compile(r"\b(?:but|aber|mais|pero|ma|maar|then|dann|danach|puis|luego|poi|daarna|before|vorher|avant|"
+                            r"antes|prima|voor)\b", re.I)
+
+
 def _kinds(steps, keep=()):
     """Per stored step: "step", "tip" (a hint for the step before it) or "wish" (a closing wish at the end).
     keep: stored steps with a picture or a note – they stay steps, so their picture and notes stay reachable."""
@@ -961,7 +971,7 @@ def _kinds(steps, keep=()):
         if kinds[i] == "tip":
             continue
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", steps[i].strip()) if x]     # only wishes in it, no cooking
-        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and sentences and all(_WISH.search(x) for x in sentences) \
+        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and sentences and all(_WISH.search(x) and not _WISH_AND_MORE.search(x) for x in sentences) \
                 and not _TO_DO.search(steps[i]) and "step" in kinds[:i] and i not in keep:
             kinds[i] = "wish"
             continue
