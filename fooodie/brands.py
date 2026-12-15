@@ -20,7 +20,8 @@ STORE = sorted([
     "Dr. Oetker", "Dr.Oetker", "Dr Oetker", "Kerrygold", "Bärenmarke", "Weihenstephan", "Landliebe", "Barilla",
     # with their product lines, so that no “Signature …” or “Value …” is left; makers whose name is part of a product
     # (“Knorr Fix”) are not in the list
-    "Tesco Finest", "Tesco Value", "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland Signature", "Hacendado", "Carrefour", "Albert Heijn", "AH Basic",
+    "Tesco Finest", "Tesco Value", "Tesco", "Sainsbury's", "Waitrose", "Great Value", "Kirkland Signature", "Hacendado",
+    "Carrefour", "Albert Heijn", "AH Basic",
     "Esselunga", "Coop",
 ], key=len, reverse=True)
 
@@ -95,4 +96,4 @@ def plain(text, language="de", prose=False):
         i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
         new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
     new = new if prose else _STORE.sub("", new)
-    return t if new == t else re.sub(r"\s{2,}", " ", new).strip()
+    return t if new == t else re.sub(r"[ \t]{2,}", " ", new).strip(" \t")     # paragraphs of a step stay
