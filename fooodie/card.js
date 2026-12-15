@@ -771,12 +771,16 @@ class AppleFooodieCard extends HTMLElement {
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   _timerStop(id, key) {
     this._timerAnswered(id);
-    const go = (tries) => this._api(`timers/${id}/stop`, {}).catch(() => {
-      if (tries <= 1) return undefined;
+    const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
+      if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
     const stopping = this._stopping = this._stopping || new Map();
-    const p = go(5).finally(() => { if (stopping.get(id)?.p === p) { stopping.delete(id); this._timerAnswered(id); } });   // then the usual minute
+    const p = go(5).then((done) => {
+      if (stopping.get(id)?.p !== p) return;
+      stopping.delete(id);
+      if (done) this._timerAnswered(id); else this._answered.delete(id);   // stopped: the usual minute; failed: visible
+    });
     stopping.set(id, { p, key });                       // key: recipe|step – only a start of that step waits for it
     return p;
   }
@@ -2749,8 +2753,8 @@ class AppleFooodieCard extends HTMLElement {
     };
     const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
     if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
-      const w = this._tw;
-      fromServer(w.list.map((t) => ({ seconds: t.rest, ...t })), w.at);
+      const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
+      Promise.resolve().then(() => fromServer(known, at));   // after this setup: the painting below is defined by then
     }
     sync();
     const syncClock = setInterval(sync, 5000);
