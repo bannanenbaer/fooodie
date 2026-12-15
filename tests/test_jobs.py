@@ -52,6 +52,7 @@ async def test_timers_start_rounds_once(hass: HomeAssistant, setup_fooodie: Mock
     core = fooodie.core
     core.classify.wake.clear()  # the trigger events live as long as the process
     core.filters.wake.clear()
+    await _idle(hass, fooodie)                  # the first timers round right after start: done before the patches
     with patch.object(core.reminders, "check") as check, patch.object(core.api, "step_images_once", side_effect=[5, None, 3600]) as step, \
             patch.object(core.classify, "once") as cl, patch.object(core.filters, "once") as fi, \
             patch.object(core.timers, "check") as timers:

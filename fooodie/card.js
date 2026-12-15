@@ -643,6 +643,11 @@ class AppleFooodieCard extends HTMLElement {
       this.attachShadow({ mode: "open" }).innerHTML = `<style>${AppleFooodieCard.css}</style><div class="card"></div><div class="level"></div><div class="back"></div>`;
       this._ro = new ResizeObserver(() => this._measure());
       if (this.isConnected) this._ro.observe(this);
+      // a browser plays sound only after a tap: every tap while timers run (or in cooking mode) unlocks the ring of the
+      // bar outside cooking mode – the tap that starts a timer and the one that closes cooking mode included
+      this.shadowRoot.addEventListener("pointerdown", () => {
+        if (this._twWanted || this.shadowRoot.querySelector(".cook")) this._timerSound().unlock();
+      }, { capture: true });
     }
     // remember pictures (https: as data: URL via HA) for all Fooodie cards on the device together – do not fetch again when switching pages
     this._images = window.__fooodieImages = window.__fooodieImages || {};
@@ -718,7 +723,7 @@ class AppleFooodieCard extends HTMLElement {
       this._timerSound().silence(); paint();
     });
     const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
-      if (this._tw !== w) return;                       // stopped or replaced meanwhile: this answer is not shown
+      if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
@@ -779,7 +784,10 @@ class AppleFooodieCard extends HTMLElement {
       } catch (x) { /* without sound */ }
     };
     const close = () => { silence(); if (audio) audio.close().catch(() => { /* already closed */ }); audio = null; };
-    return (this._timerSnd = { ring, silence, close });
+    const unlock = () => {
+      try { audio = audio || new AudioContext(); if (audio.state !== "running") audio.resume().catch(() => { /* later */ }); } catch (x) { /* without sound */ }
+    };
+    return (this._timerSnd = { ring, silence, close, unlock });
   }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
@@ -2590,7 +2598,7 @@ class AppleFooodieCard extends HTMLElement {
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
-    let unsubscribe = null, sessionOpen = true;
+    let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
     const stopCooking = () => {
       if (!sessionOpen) return;
@@ -2689,7 +2697,8 @@ class AppleFooodieCard extends HTMLElement {
     // the timers run on the server (timers.py): they go on when cooking mode closes, on every device and through a
     // restart. This list mirrors it – counted here from the rest it reports (no clock of the server needed).
     const fromServer = (list, asked = Date.now()) => {
-      if (!sessionOpen) return;                         // an answer that came after cooking mode closed: nothing to do
+      if (!sessionOpen || asked < listAsked) return;    // after closing, or older than the list applied already
+      listAsked = asked;
       const seen = new Set();
       for (const s of this._timersFresh(list)) {      // not one answered here a moment ago (an older list)
         seen.add(s.id);
