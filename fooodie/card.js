@@ -750,7 +750,7 @@ class AppleFooodieCard extends HTMLElement {
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
         audio = audio || new AudioContext();
-        if (audio.state === "suspended") audio.resume().catch(() => { /* no tap yet: the red bar remains */ });
+        if (audio.state !== "running") audio.resume().catch(() => { /* no tap yet: the red bar remains */ });
         for (let n = 0; n < 22; n++) {
           const at = audio.currentTime + n * 0.082;
           for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
