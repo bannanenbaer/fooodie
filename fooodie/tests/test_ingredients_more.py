@@ -228,6 +228,8 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(["Kochen.", long]), [])                                        # a long step is cooking text
         self.assertEqual(Z.view_info(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), ["Guten Appetit!"])
         self.assertEqual(Z.view_info(["Kochen.", "Den Kuchen aus der Form lösen. Guten Appetit!"]), [])   # cooking text in it
+        self.assertEqual(Z.view_info(["Kochen.", "Kartoffeln abgießen und guten Appetit!"]), [])
+        self.assertEqual(len(Z.view_steps(FRIKADELLEN, keep={3, 5})), 6)       # picture or note: stays a step of its own
         self.assertEqual(Z.view_tips(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), [["warm essen."]])
 
     def test_print_shows_the_tip_under_its_step(self):

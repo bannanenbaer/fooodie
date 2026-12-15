@@ -103,10 +103,11 @@ def sheet(r, servings=None, image=None, step_images=None):
             scaled.append(items[-1][1])
     # the steps as in the cooking mode: long ones split into parts, above each the ingredients it needs;
     # the picture of a stored step goes below its last part
-    view = ingredients.view_steps([str(x) for x in r.get("steps") or []])
+    keep = {i for i, v in enumerate(step_images or []) if v}     # a step with a picture stays a step (also a “Tipp:” one)
+    view = ingredients.view_steps([str(x) for x in r.get("steps") or []], keep)
     texts = [t for t, _o in view]
     origin = [o for _t, o in view]
-    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []])
+    mapped = ingredients.mapped_view([str(x) for x in r.get("steps") or []], keep)
     mapping = ingredients.step_mapping(r.get("ingredients") or [], mapped, r.get("title") or "") if texts else []
     needs = [[scaled[i] for i in m if i < len(scaled) and scaled[i]] for m in mapping]
     pictures = step_images or []
@@ -117,8 +118,8 @@ def sheet(r, servings=None, image=None, step_images=None):
         meta.append(_("%d min") % int(r["minutes"]))
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
             "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics,
-            "info": ingredients.view_info([str(x) for x in r.get("steps") or []]),
-            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []])}
+            "info": ingredients.view_info([str(x) for x in r.get("steps") or []], keep),
+            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []], keep)}
 
 
 def _esc(t):
