@@ -701,7 +701,8 @@ class AppleFooodieCard extends HTMLElement {
   _timersWatch() {
     if (this._tw || !this.isConnected) return;
     this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
-    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: null, failed: 0 };
+    const w = this._tw = { list: this._twSeed || [], at: Date.now(), lastRing: 0, emptySince: null, failed: 0 };
+    this._twSeed = null;
     const bar = w.bar = this._el("button", "timer-pill");
     const paint = () => {
       const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
@@ -2617,7 +2618,9 @@ class AppleFooodieCard extends HTMLElement {
       silence();
       if (audio) audio.close().catch(() => { /* already closed */ });
       if (timers.length) {                             // still running: shown (and rung) outside cooking mode
-        this._twWanted = true;                          // also when the card is away for a moment: on reconnect
+        this._twWanted = true;
+        const now = Date.now();                         // handed over as known here: shown even if the network is away
+        this._twSeed = timers.filter((t) => t.id).map((t) => ({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - now) / 1000)) }));                          // also when the card is away for a moment: on reconnect
         if (this.isConnected) this._timersWatch();
       }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
