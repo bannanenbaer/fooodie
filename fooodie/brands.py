@@ -57,15 +57,19 @@ def _word(name):
 # sentence (“die Butter von REWE schmelzen” – the word after it is no product)
 _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "de", "du", "chez", "di", "da", "van", "bij"))
 _STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
-_FIRST_WORD = re.compile(r"[^\W\d_][\w-]*")
+_FIRST_WORDS = re.compile(r"[^\W\d_][\w-]*(?:\s+[^\W\d_][\w-]*){0,2}")      # up to three words: “black beans”
 
 
 def _store(m):
     """A shop or maker name goes only in front of an ingredient Fooodie knows (“Barilla Spaghetti” -> “Spaghetti”);
     before anything else – a note (“Barilla al dente”, “… nach Belieben”) or a product line (“Knorr Fix”) – it stays."""
     import ingredients                    # (brands is imported by ingredients: only when called)
-    first = _FIRST_WORD.match(m.string, m.end())
-    return "" if first and ingredients.catalog_hits(first.group(0)) else m.group(0)
+    words = _FIRST_WORDS.match(m.string, m.end())             # always there: _STORE only matches before a word
+    phrase = (words.group(0) if words else "").lower()
+    hit = ingredients.catalog_hits(phrase)
+    # the ingredient must start right after the name (in the first word or as the phrase's beginning), not later in a note
+    known = hit and (hit[2].strip() in phrase.split()[0] or phrase.startswith(hit[2].strip()))   # (a hit means words)
+    return "" if known else m.group(0)
 # product brands: which word may follow is decided in plain() (a product line after it is something else)
 _PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!-)", re.I)   # not in a compound
 # small words that may follow a product brand in an ingredient line (“Philadelphia natur”, “Backin für den Teig”)
@@ -108,8 +112,8 @@ def plain(text, language="de", prose=False):
         def product(m):
             names = next(v for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I))
             after = m.string[m.end():].lstrip()
-            if any(after.lower().startswith(n.lower()) for n in names):    # “Philadelphia Cream Cheese”: only the brand goes
-                return ""
+            if any(re.match(re.escape(n) + r"(?![\w-])", after, re.I) for n in names):   # “Philadelphia Cream Cheese”: the brand
+                return ""                                                                   # goes (not before “…-Kuchen”)
             if not after or not after[0].isalpha() or _FILL.match(after) or (prose and after[0].islower()):
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays

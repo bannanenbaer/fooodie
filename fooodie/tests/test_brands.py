@@ -34,13 +34,17 @@ class Plain(unittest.TestCase):
                             ("Backin-Pulver", "Backin-Pulver"), ("Nutella-Brötchen", "Nutella-Brötchen"),
                             ("Coop-Laden", "Coop-Laden"), ("Globusstraße", "Globusstraße"),
                             ("Nutella®-Brötchen", "Nutella®-Brötchen"), ("250 g Barilla nach Belieben", "250 g Barilla nach Belieben"),
-                            ("250 g Barilla Spaghetti", "250 g Spaghetti"), ("250 g Barilla al dente", "250 g Barilla al dente")):
+                            ("250 g Barilla Spaghetti", "250 g Spaghetti"), ("250 g Barilla al dente", "250 g Barilla al dente"),
+                            ("250 g REWE Beste Wahl nach Belieben", "250 g REWE Beste Wahl nach Belieben"), ("Aldi Nord", "Aldi Nord"),
+                            ("200 g Philadelphia Frischkäse-Kuchen", "200 g Philadelphia Frischkäse-Kuchen"),
+                            ("Barilla nach Belieben Butter", "Barilla nach Belieben Butter")):
             self.assertEqual(brands.plain(line), plain)
         self.assertEqual(brands.plain("200 g Philadelphia Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("200 g Philadelphia® Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("1 TL Maggi® Würze"), "1 TL Flüssigwürze")
         self.assertEqual(brands.plain("200 g Philadelphia cream cheese", "en"), "200 g cream cheese")
         self.assertEqual(brands.plain("200 g Philadelphia Cream Cheese", "en"), "200 g Cream Cheese")
+        self.assertEqual(brands.plain("1 can Tesco black beans", "en"), "1 can black beans")
         self.assertEqual(brands.plain("2 EL Mondamin soßenbinder"), "2 EL Mondamin soßenbinder")
         self.assertEqual(brands.plain("Backin, 1 Pck."), "Backpulver, 1 Pck.")
         self.assertEqual(brands.plain("1 c. à café de Backin levure chimique", "fr"), "1 c. à café de levure chimique")

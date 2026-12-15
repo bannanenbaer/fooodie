@@ -64,6 +64,21 @@ class Pantry(unittest.TestCase):
         with self.assertRaises(plan.Error):
             pantry.check_in({"name": "Milch", "ingredient": "milch", "amount": 1000, "unit": "ml"}, "Kiosk")
 
+    def test_a_brand_is_one_name_in_stock_and_recipe(self):
+        import i18n
+        i18n.apply("de")
+        self.addCleanup(i18n.apply, None)
+        pantry.check_in({"name": "Nutella", "amount": 400, "unit": "g"}, B)                 # scanned or typed with its brand
+        pantry.check_in({"name": "Glas", "ingredient": "Nutella", "amount": 400, "unit": "g"}, B)
+        self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock")}, {"nuss-nougat-creme"})
+        pantry.deduct(["200 g Nutella"])                                                     # a recipe line with the brand
+        self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], 600)
+        db.run("INSERT INTO min_stock VALUES ('nutella', 400, 'g')")                         # kept by a version before 0.9.3.2
+        db.run("UPDATE stock SET ingredient='nutella'")
+        pantry.setup()
+        self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock UNION SELECT ingredient FROM min_stock")},
+                         {"nuss-nougat-creme"})
+
     def test_use_up_oldest_first(self):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(2)}, B)

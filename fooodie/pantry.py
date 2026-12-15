@@ -16,6 +16,7 @@ import time
 import urllib.request
 from typing import Any
 
+import brands
 import plan
 import db as db
 import ingredients
@@ -40,15 +41,33 @@ OFF = ("https://world.openfoodfacts.org/api/v2/product/%s.json"
 
 def setup():
     db.con().executescript(SCHEMA)
+    _plain_keys()
+
+
+def _plain_keys():
+    """Stock and minimum stock under the name without a brand (“nutella” -> “nuss-nougat-creme”), as recipes are deducted
+    since 0.9.3.2 – once for entries from before; nothing to do afterwards."""
+    for table in ("stock", "products", "min_stock"):
+        for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
+            new = key(r["ingredient"])
+            if new and new != r["ingredient"]:
+                verb = "UPDATE OR REPLACE" if table == "min_stock" else "UPDATE"
+                db.run("%s %s SET ingredient=? WHERE ingredient=?" % (verb, table), new, r["ingredient"])
 
 
 def _today():
     return plan.today()
 
 
+def key(name):
+    """An ingredient name as the pantry keeps it: lower case and without a brand – the same as recipes are deducted with."""
+    return brands.plain(str(name or "").strip(), ingredients.list_language()).strip().lower()
+
+
 def ingredient_by(text):
+    text = brands.plain(str(text or ""), ingredients.list_language())       # the same name as on the shopping list
     t = ingredients.split(text)
-    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or (text or "").strip().lower())
+    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or key(text))
 
 
 def _amount_off(text):
@@ -100,7 +119,7 @@ def check_in(d, who):
     """d: ean?, name, ingredient, amount, unit, expiry (YYYY-MM-DD), count. Remembers product and shelf life."""
     plan.check_who(who)
     name = str(d.get("name") or "").strip()[:120]
-    ingredient = (str(d.get("ingredient") or "").strip().lower() or ingredient_by(name))[:80]
+    ingredient = (key(d.get("ingredient")) or ingredient_by(name))[:80]
     if not ingredient:
         raise plan.Error(_('Please say what it is.'))
     amount, unit = _amount_check(d.get("amount") or 1), d.get("unit") or "stk"
