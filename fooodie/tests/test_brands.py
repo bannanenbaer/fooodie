@@ -40,6 +40,9 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("200 g Philadelphia® Frischkäse"), "200 g Frischkäse")
         self.assertEqual(brands.plain("1 TL Maggi® Würze"), "1 TL Flüssigwürze")
         self.assertEqual(brands.plain("200 g Philadelphia cream cheese", "en"), "200 g cream cheese")
+        self.assertEqual(brands.plain("200 g Philadelphia Cream Cheese", "en"), "200 g Cream Cheese")
+        self.assertEqual(brands.plain("2 EL Mondamin soßenbinder"), "2 EL Mondamin soßenbinder")
+        self.assertEqual(brands.plain("Backin, 1 Pck."), "Backpulver, 1 Pck.")
         self.assertEqual(brands.plain("1 c. à café de Backin levure chimique", "fr"), "1 c. à café de levure chimique")
         self.assertEqual(brands.plain("Barilla in Salzwasser kochen.", prose=True), "Barilla in Salzwasser kochen.")    # a step
         self.assertEqual(brands.plain("Mit Backin mischen.", prose=True), "Mit Backpulver mischen.")

@@ -59,11 +59,11 @@ _FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "
 # a note after it is no product either (“250 g Barilla nach Belieben” stays: the note alone would be no ingredient)
 _NOTE = r"(?!(?:nach|zum|zur|für|optional|etwas|to\s+taste|as\s+needed|al\s+gusto|au\s+goût|à\s+volonté|q\.?\s*b|naar\s+smaak)\b)"
 _STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])" + _NOTE, re.I)
-# a product brand alone (“Rama zum Braten”); followed by a product line's name it is something else (“Rama Cremefine” is
-# cooking cream) and stays
-# … and so does a compound (“Backin-Pulver”, “Nutella-Brötchen”)
-_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!\s+(?-i:[A-ZÄÖÜ]))(?!-)",
-                      re.I)
+# product brands: which word may follow is decided in plain() (a product line after it is something else)
+_PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!-)", re.I)   # not in a compound
+# small words that may follow a product brand in an ingredient line (“Philadelphia natur”, “Backin für den Teig”)
+_FILL = re.compile(r"(?:natur|light|zum|zur|für|und|oder|mit|nach|or|and|for|with|to|plain|y|o|con|para|et|ou|avec|pour|e|per|"
+                   r"en|of|met|voor)\b", re.I)
 
 
 # typical words of an ingredient list per language – enough to tell which language a recipe is written in
@@ -100,10 +100,12 @@ def plain(text, language="de", prose=False):
         i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
         def product(m):
             names = next(v for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I))
-            after = m.string[m.end():].lstrip().lower()
-            if any(after.startswith(n.lower()) for n in names):    # “Philadelphia cream cheese”: only the brand goes
+            after = m.string[m.end():].lstrip()
+            if any(after.lower().startswith(n.lower()) for n in names):    # “Philadelphia Cream Cheese”: only the brand goes
                 return ""
-            return names[i]
+            if not after or not after[0].isalpha() or _FILL.match(after) or (prose and after[0].islower()):
+                return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
+            return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays
         new = _PRODUCT.sub(product, t)
     new = new if prose else _STORE.sub("", new)
     return t if new == t else re.sub(r"[ \t]{2,}", " ", new).strip(" \t")     # paragraphs of a step stay
