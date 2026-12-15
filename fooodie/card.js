@@ -2737,7 +2737,7 @@ class AppleFooodieCard extends HTMLElement {
         seen.add(s.id);
         let t = timers.find((x) => x.id === s.id);
         if (!t) {
-          t = { id: s.id, key: `${s.recipe_id}|${s.step}`, step: s.recipe_id === r.id ? s.step : null, label: s.label, min: Math.round(s.seconds / 60), alarm: false };
+          t = { id: s.id, key: this._timerKey(s), step: s.recipe_id === r.id ? s.step : null, label: s.label, min: Math.round(s.seconds / 60), alarm: false };
           timers.push(t);
         }
         t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
