@@ -205,6 +205,38 @@ class DishNameAndTrivia(unittest.TestCase):
         self.assertNotIn('class="info"', recipe_print.html(recipe_print.sheet(dict(r, steps=["Kochen."]))))
 
 
+FRIKADELLEN = ["Brötchen einweichen.", "Hack, Ei und Zwiebel verkneten.", "Frikadellen formen und braten, 4 Minuten je Seite.",
+               "TIPP: Wichtig ist, sie nicht zu oft zu wenden, sondern zunächst von einer Seite zu braten.",
+               "Abtropfen lassen und servieren.",
+               "Ich wünsche Dir mit meinem Frikadellen Rezept viel Freude und einen guten Appetit."]
+
+
+class TipsAndWishes(unittest.TestCase):
+    def test_a_tip_goes_to_its_step_a_closing_wish_below_the_steps(self):
+        shown = Z.view_steps(FRIKADELLEN)
+        self.assertEqual([o for _t, o in shown], [0, 1, 2, 4])                    # 4 steps to cook, not 6
+        self.assertEqual(Z.view_tips(FRIKADELLEN), [[], [], ["Wichtig ist, sie nicht zu oft zu wenden, sondern zunächst "
+                                                              "von einer Seite zu braten."], []])
+        self.assertEqual(Z.view_info(FRIKADELLEN), [FRIKADELLEN[-1]])
+        self.assertIn("nicht zu oft zu wenden", Z.mapped_view(FRIKADELLEN)[2])     # read (voice) and mapped with its step
+
+    def test_what_stays_a_step(self):
+        self.assertEqual(len(Z.view_steps(["Tipp: zuerst den Ofen vorheizen.", "Backen."])), 2)    # nothing before it
+        self.assertEqual(Z.view_info(["Guten Appetit!"]), [])                                       # the only step
+        self.assertEqual(Z.view_info(["Kochen.", "Guten Appetit und 10 Minuten ruhen lassen."]), [])  # still something to do
+        long = "Servieren. " + "Dazu passt ein frischer Salat mit Kräutern. " * 8 + "Guten Appetit!"
+        self.assertEqual(Z.view_info(["Kochen.", long]), [])                                        # a long step is cooking text
+        self.assertEqual(Z.view_info(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), ["Guten Appetit!"])
+        self.assertEqual(Z.view_tips(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), [["warm essen."]])
+
+    def test_print_shows_the_tip_under_its_step(self):
+        import recipe_print
+        sheet = recipe_print.sheet({"title": "Frikadellen", "ingredients": ["500 g Hack"], "steps": FRIKADELLEN, "servings": 4})
+        self.assertEqual(len(sheet["steps"]), 4)
+        self.assertIn("nicht zu oft zu wenden", recipe_print.html(sheet))
+        self.assertEqual(len(recipe_print.pages(sheet, 30)), 1)
+
+
 class MadeInAnEarlierStep(unittest.TestCase):
     def test_a_marinade_made_earlier_is_named_where_it_is_used_again(self):
         z = ["500 g Hähnchen", "150 g Joghurt", "2 EL Sojasauce", "1 TL Paprika"]

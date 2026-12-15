@@ -348,6 +348,7 @@ const FOOODIE_DE = {
 "preselected": "vorausgewählt",
 "read only": "nur lesen",
 "never": "nie",
+"ⓘ Tip": "ⓘ Tipp",
 "Recipe {0} of {1}": "Rezept {0} von {1}",
 "All recipes reviewed.": "Alle Rezepte durchgesehen.",
 "Write the note in the field first.": "Schreib die Notiz zuerst ins Feld.",
@@ -1150,10 +1151,23 @@ class AppleFooodieCard extends HTMLElement {
     const vs = r.view_steps;
     if (Array.isArray(vs) && vs.length && Array.isArray(r.view_origin) && r.view_origin.length === vs.length) {
       return { steps: vs, origin: r.view_origin, mapping: r.view_ingredients || vs.map(() => []),
-        components: Array.isArray(r.view_components) && r.view_components.length === vs.length ? r.view_components : vs.map(() => []) };
+        components: Array.isArray(r.view_components) && r.view_components.length === vs.length ? r.view_components : vs.map(() => []),
+        tips: Array.isArray(r.view_tips) && r.view_tips.length === vs.length ? r.view_tips : vs.map(() => []) };
     }
     const steps = r.steps || [];
-    return { steps, origin: steps.map((_, i) => i), mapping: r.step_ingredients || steps.map(() => []), components: steps.map(() => []) };
+    return { steps, origin: steps.map((_, i) => i), mapping: r.step_ingredients || steps.map(() => []), components: steps.map(() => []),
+      tips: steps.map(() => []) };
+  }
+  // the tips of a step (“TIPP: nicht zu oft wenden” of the recipe page): closed, to open with a tap – no step of their own
+  _stepTips(tips) {
+    const out = [];
+    for (const x of tips || []) {
+      const d = this._el("details", "step-tip");
+      d.append(this._el("summary", null, T("ⓘ Tip")), this._el("div", null, x));
+      d.addEventListener("click", (e) => e.stopPropagation());   // opening it does not tap the step
+      out.push(d);
+    }
+    return out;
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
@@ -2613,6 +2627,7 @@ class AppleFooodieCard extends HTMLElement {
         const sb = firstPart(i) && this._remembered("cook_images", true) && this._stepImage(r, origin[i], false);
         if (sb) sheet.append(sb);
         sheet.append(this._el("div", "c-text" + (steps[i].length > 320 ? " long" : ""), this._scaleText(steps[i], factor, r.ingredients || [])));
+        sheet.append(...this._stepTips((shown.tips || [])[i]));
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
         const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
@@ -3477,6 +3492,7 @@ class AppleFooodieCard extends HTMLElement {
     const shown = this._recipeSteps(r);
     shown.steps.forEach((s, i) => {
       const li = this._el("li", null, s);
+      li.append(...this._stepTips(shown.tips[i]));
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
       const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
@@ -5516,6 +5532,12 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .log { margin:0; max-height:220px; overflow:auto; font-size:12px; background: var(--ef-surface); padding:8px 10px; border-radius:10px; white-space:pre-wrap; }
 .toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; padding:10px 16px; font-family: var(--ef-font); border-radius:14px; background: rgba(40,40,42,.95); color:#fff; font-size:14px; line-height:1.35; text-align:center; box-shadow: 0 8px 30px rgba(0,0,0,.4); width:max-content; max-width:min(90vw, 420px); box-sizing:border-box; overflow-wrap:anywhere; }
 [data-busy] { opacity:.6; cursor:progress; }
+.step-tip { margin-top:8px; font-size:14px; }
+.step-tip summary { cursor:pointer; display:inline-block; padding:3px 10px; border-radius:999px; background: var(--ef-surface);
+  font-weight:600; list-style:none; }
+.step-tip summary::-webkit-details-marker { display:none; }
+.step-tip[open] summary { margin-bottom:6px; }
+.step-tip > div { opacity:.85; line-height:1.4; }
 /* the spinner lies over the button and takes no room: round icon buttons and chips keep their size
    (the button keeps its place for the spinner: see the end of the styles) */
 [data-busy]::after { content:""; position:absolute; top:50%; left:50%; width:.9em; height:.9em; margin:-.45em 0 0 -.45em;

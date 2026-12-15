@@ -1156,8 +1156,9 @@ def _recipe_shown(r):
     view = ingredients.view_steps(r["steps"])
     r["view_steps"] = [t for t, _ in view]
     r["view_origin"] = [o for _, o in view]
-    r["view_info"] = ingredients.view_info(r["steps"])           # trivia cut from the steps, shown below them
-    split = len(view) != len(r["steps"]) or bool(r["view_info"])
+    r["view_info"] = ingredients.view_info(r["steps"])           # trivia and closing wishes, shown below the steps
+    r["view_tips"] = ingredients.view_tips(r["steps"])           # per shown step: its tips (“TIPP: …” steps), to open
+    split = len(view) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"]), r["title"])
                              if split else r["step_ingredients"])
     r["view_components"] = ingredients.step_components(r["ingredients"], r["view_steps"])   # “Marinade from step 2”

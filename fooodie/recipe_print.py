@@ -117,7 +117,8 @@ def sheet(r, servings=None, image=None, step_images=None):
         meta.append(_("%d min") % int(r["minutes"]))
     return {"title": str(r.get("title") or ""), "meta": " · ".join(meta), "servings": n, "ingredients": items,
             "steps": texts, "step_needs": needs, "source": str(r.get("source") or ""), "image": image, "step_images": step_pics,
-            "info": ingredients.view_info([str(x) for x in r.get("steps") or []])}
+            "info": ingredients.view_info([str(x) for x in r.get("steps") or []]),
+            "tips": ingredients.view_tips([str(x) for x in r.get("steps") or []])}
 
 
 def _esc(t):
@@ -133,12 +134,14 @@ def html(s, language="de"):
                     for kind, t in s["ingredients"])
     n = len(s["steps"])
 
-    def step(t, b, need):
+    def step(t, b, need, tips):
         above = '<div class="need">%s</div>' % _esc(_("For this: ") + " · ".join(need)) if need else ""
         below = '<img class="step" src="data:image/jpeg;base64,%s">' % base64.b64encode(b).decode() if b else ""
-        return '<li>%s<span class="txt">%s</span>%s</li>' % (above, _esc(t), below)
-    steps = "".join(step(t, b, need) for t, b, need in zip(s["steps"], s.get("step_images") or [None] * n,
-                                                           s.get("step_needs") or [[]] * n, strict=False))
+        hints = "".join('<div class="need">%s</div>' % _esc(_("Tip: ") + x) for x in tips)     # the tip under its step
+        return '<li>%s<span class="txt">%s</span>%s%s</li>' % (above, _esc(t), hints, below)
+    steps = "".join(step(t, b, need, tips) for t, b, need, tips in zip(s["steps"], s.get("step_images") or [None] * n,
+                                                                       s.get("step_needs") or [[]] * n,
+                                                                       s.get("tips") or [[]] * n, strict=False))
     info = "".join('<p class="info">%s</p>' % _esc(t) for t in s.get("info") or [])     # trivia below the steps
     footer = (_esc(_("Source: ")) + _esc(s["source"]) + " · " if s["source"] else "") + "Fooodie"
     return """<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>
@@ -413,10 +416,13 @@ def pages(s, dpi=150):
              for i, (kind, t) in enumerate(s["ingredients"])]
     steps: list[_Block] = []
     n = len(s["steps"])
-    for i, (t, b, need) in enumerate(zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n, strict=False)):
+    for i, (t, b, need, tips) in enumerate(zip(s["steps"], s.get("step_images") or [None] * n, s.get("step_needs") or [[]] * n,
+                                               s.get("tips") or [[]] * n, strict=False)):
         if need:                                 # what this step needs, small above it (as in the cooking mode)
             steps.append((_("For this: ") + " · ".join(need), 8.5, False, "#555555", 16, 0, 1, None))
-        steps.append((t, 11, False, "#111111", 16, 0, 2 if b else 6, "%d." % (i + 1)))
+        steps.append((t, 11, False, "#111111", 16, 0, 2 if b or tips else 6, "%d." % (i + 1)))
+        for k, x in enumerate(tips):             # the tip small under its step
+            steps.append((_("Tip: ") + x, 9.5, False, "#555555", 16, 0, 2 if b or k + 1 < len(tips) else 6, None))
         if b:
             steps.append((b, 0, False, None, 16, 2, 8, "image"))
     for t in s.get("info") or []:               # trivia below the steps

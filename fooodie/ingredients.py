@@ -930,44 +930,88 @@ _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wiss
 _TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|grad|degree|degré|graden)", re.I)
 
 
-def _trivia(steps):
-    """(index of the stored step, where its trivia starts) – only at the end of the last step, after cooking text,
-    and without a time or temperature in it; otherwise None."""
-    if not steps:
-        return None
-    last = str(steps[-1])
+# a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
+# the step before it (cooking mode and recipe show it to open, the print below that step)
+_TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|suggerimento|let op)\s*[:!–-]\s*", re.I)
+# a closing wish of the author (“Ich wünsche Dir … guten Appetit”, “Viel Spaß beim Nachkochen!”): no step either – shown
+# small below the steps like the trivia
+_WISH = re.compile(r"guten appetit|viel spaß beim (?:nach)?(?:kochen|backen)|lass(?:t)? (?:es )?(?:dir|euch) schmecken|"
+                   r"enjoy(?: your meal| it)?!|bon appétit|buen provecho|buon appetito|eet smakelijk|smakelijk eten", re.I)
+_WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
+
+
+def _kinds(steps):
+    """Per stored step: "step", "tip" (a hint for the step before it) or "wish" (a closing wish at the end)."""
+    kinds = []
+    for s in steps:
+        kinds.append("tip" if _TIP.match(s) and "step" in kinds else "step")
+    for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
+        if kinds[i] == "tip":
+            continue
+        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and _WISH.search(steps[i]) and not _TO_DO.search(steps[i]) \
+                and "step" in kinds[:i]:
+            kinds[i] = "wish"
+            continue
+        break
+    return kinds
+
+
+def _trivia_at(last):
+    """Where the trivia starts in the last cooking step – only after cooking text, and without a time or temperature."""
     m = _INFO.search(last)
     if not m or not last[:m.start()].strip() or _TO_DO.search(last[m.start():]):
         return None
-    return len(steps) - 1, m.start()
+    return m.start()
+
+
+def _view(steps):
+    """(shown steps [(text, index of the stored step)], tips per shown step, info below the steps). The stored recipe is
+    never changed (old recipes too, without migrating anything)."""
+    steps = [str(s) for s in steps or []]
+    kinds = _kinds(steps)
+    real = [i for i, k in enumerate(kinds) if k == "step"]
+    texts = {i: steps[i] for i in real}
+    info = []
+    cut = _trivia_at(texts[real[-1]]) if real else None
+    if cut is not None:
+        info.append(texts[real[-1]][cut:].strip())
+        texts[real[-1]] = texts[real[-1]][:cut].strip()
+    info += [steps[i].strip() for i, k in enumerate(kinds) if k == "wish"]
+    shown = [(p, i) for i in real for p in split_long(texts[i])]
+    tips: list[list[str]] = [[] for _ in shown]
+    for i, k in enumerate(kinds):
+        if k == "tip":                                # to the last shown part of the cooking step before it
+            before = max(j for j, (_t, o) in enumerate(shown) if o < i)
+            tips[before].append(_TIP.sub("", steps[i], count=1).strip())
+    return shown, tips, info
 
 
 def view_steps(steps):
     """Steps as shown (recipe, cooking mode, voice): [(text, index of the stored step)]. Long stored steps become
-    several; trivia at the end of the last step is no step (see view_info). The stored recipe is never changed (old
-    recipes too, without migrating anything)."""
-    steps = [str(s) for s in steps or []]
-    cut = _trivia(steps)
-    if cut:
-        steps[cut[0]] = steps[cut[0]][:cut[1]].strip()
-    return [(p, i) for i, s in enumerate(steps) for p in split_long(s)]
+    several; a tip step goes to the step before it (see view_tips), trivia and closing wishes below the steps (see
+    view_info)."""
+    return _view(steps)[0]
+
+
+def view_tips(steps):
+    """Per shown step the tips that belong to it (“TIPP: nicht zu oft wenden” after the frying step)."""
+    return _view(steps)[1]
 
 
 def mapped_view(steps):
-    """The shown steps for the ingredient mapping: the trivia is read with the last one, where the cooking mode shows
-    it – an info that names an ingredient (“Info: mit Sahne verdünnen”) lists it there."""
-    texts = [t for t, _o in view_steps(steps)]
-    info = view_info(steps)
+    """The shown steps for the ingredient mapping: tips are read with their step, the trivia with the last one, where
+    the cooking mode shows it – a hint that names an ingredient (“Info: mit Sahne verdünnen”) lists it there."""
+    shown, tips, info = _view(steps)
+    texts = [" ".join([t, *tp]) for (t, _o), tp in zip(shown, tips, strict=True)]
     if info and texts:
         texts[-1] = " ".join([texts[-1], *info])
     return texts
 
 
 def view_info(steps):
-    """The trivia cut from the steps by view_steps. Nothing is lost: the recipe and the print show it below the
-    steps, the cooking mode on its last step, the voice reads it with the last step."""
-    cut = _trivia(list(steps or []))
-    return [str(steps[cut[0]])[cut[1]:].strip()] if cut else []
+    """The trivia cut from the last step and the closing wishes. Nothing is lost: the recipe and the print show it below
+    the steps, the cooking mode on its last step, the voice reads it with the last step."""
+    return _view(steps)[2]
 
 
 # words that end the name of the dish in a title: “Chicken Tikka Masala | mit Basmati-Reis und Koriander”

@@ -1,4 +1,5 @@
 {
+ "Tip: ": "Tipp: ",
  "Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant cannot. Add one in the settings under “Planning & AI”.": "Fotos und PDFs brauchen eine eigene KI, die Bilder liest – die KI aus Home Assistant kann das nicht. In den Einstellungen unter „Planung & KI“ eine hinzufügen.",
  "No AI set up – choose one in the settings under “Planning & AI”.": "Keine KI eingerichtet – in den Einstellungen unter „Planung & KI“ eine auswählen.",
  "The shopping list itself cannot be the destination – choose another list.": "Die Einkaufsliste selbst kann nicht das Ziel sein – bitte eine andere Liste wählen.",
