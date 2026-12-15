@@ -3349,7 +3349,7 @@ class AppleFooodieCard extends HTMLElement {
           try { now = (await this._api(`recipe/${now.id}`)) || now; }
           catch (e) { if (e && (e.status === 400 || e.status === 404)) continue; }   // discarded on another device: skipped
           if (this._importGone(session)) return;   // (network trouble: shown as read, “Accept” can be tried again)
-          if (now.status && now.status !== "preview") continue;                     // decided on another device
+          if (now.status === "ok") continue;                                         // accepted on another device
           this._preview(review, now, () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" });
           return;
         }
@@ -3669,7 +3669,7 @@ class AppleFooodieCard extends HTMLElement {
       free.forEach((b) => { b.disabled = true; });
       let ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
       if (!ok) {                               // maybe done after all (an answer lost on the way) or decided elsewhere
-        try { const now = await this._api(`recipe/${r.id}`); ok = now && now.status !== "preview"; }
+        try { const now = await this._api(`recipe/${r.id}`); ok = !!now && now.status === "ok"; }   // accepted (here or elsewhere)
         catch (e) { ok = !!e && (e.status === 400 || e.status === 404); }
         if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
       }
