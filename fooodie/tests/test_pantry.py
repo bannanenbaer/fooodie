@@ -129,6 +129,7 @@ class Pantry(unittest.TestCase):
         pantry.check_in({"name": "Nutella", "amount": 400, "unit": "g"}, B)
         i18n.apply("en")
         self.assertEqual([r["title"] for r in pantry.recipes_for("nuss-nougat-creme")], ["Gulasch"])
+        self.assertEqual(pantry.names("Chili Bohnen"), [pantry.key("Chili Bohnen")])      # without an amount: the same name
 
     def test_an_own_seasoning_keeps_its_name(self):
         pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)

@@ -87,17 +87,21 @@ def key(name):
     return _derive(name)
 
 
-def _derive(name):
-    """The pantry name worked out from a text (see key) – without looking at what is kept already."""
+def _parts(text):
+    """A text read for pantry names: German, brand-free, and always as with an amount – a recipe line with one and a
+    name without (“Chili Bohnen”) then give the same name (“chili-bohnen”). Only the names count, not the amount."""
     with i18n.temporarily("de"):     # pantry names in German whatever the request's language
-        text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
-        # exactly the name deduct() gets from a recipe line – read with an amount, as recipe lines have one (a variety
-        # without an amount would keep its spelling: “chili bohnen” instead of “chili-bohnen”)
-        line = text.strip()
+        line = brands.canonical(brands.plain(str(text or "").strip(), "de")).strip()
         t = ingredients.split(line) if line else []
         if t and t[0]["amount"] is None and ":" not in line:     # no amount found (“Mystery: 40 g”, “circa 2 Eier” have one)
             t = ingredients.split("1 " + line)
-        return t[0]["name"] if t else text.strip().lower()
+        return line, t
+
+
+def _derive(name):
+    """The pantry name worked out from a text (see key) – without looking at what is kept already."""
+    line, t = _parts(name)
+    return t[0]["name"] if t else line.lower()
 
 
 def ingredient_by(text):
@@ -323,8 +327,7 @@ def overview():
 def names(line):
     """The pantry names in a recipe line – read as deduct() and key() read them (German, brand-free), so a recipe
     matches the stock it would be deducted from."""
-    with i18n.temporarily("de"):
-        return [t["name"] for t in ingredients.split(brands.canonical(brands.plain(str(line), "de")))]
+    return [t["name"] for t in _parts(line)[1]]
 
 
 def recipes_for(ingredient):
