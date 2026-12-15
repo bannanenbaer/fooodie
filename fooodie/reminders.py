@@ -87,8 +87,8 @@ def missing_shopping(today, open_entries):
     res = []
     for d in to_to_check_days(today):
         rid = plan.winner_recipe(d.isoformat())
-        if not rid:
-            continue
+        if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
+            continue                     # leftovers, eating out …: nothing to buy (as in shopping.compute)
         r = db.recipe(rid)
         needed = []
         for z in r["ingredients"]:

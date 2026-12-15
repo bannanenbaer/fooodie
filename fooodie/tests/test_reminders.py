@@ -45,6 +45,23 @@ class Reminder(unittest.TestCase):
             self.assertEqual((f[0]["kind"], f[0]["ingredients"]), ("pending", ["500 g Hackfleisch"]))
             self.assertEqual(reminders.missing_shopping(SATURDAY, ["Milch"]), [])
 
+    def test_leftovers_and_other_activities_need_no_shopping(self):
+        mo = "2026-11-23"
+        rid = recipe("Reste", ["Reste vom Vortag"])
+        db.run("UPDATE recipes SET status='activity' WHERE id=?", rid)
+        with mock.patch.object(plan, "today", return_value=SATURDAY):
+            plan.suggest(mo, rid, B)
+            self.assertEqual(reminders.missing_shopping(SATURDAY, []), [])
+
+    def test_ticked_off_counts_as_bought(self):
+        mo = "2026-11-23"
+        rid = recipe("Albondigas", ["500 g Hackfleisch"])
+        with mock.patch.object(plan, "today", return_value=SATURDAY):
+            plan.suggest(mo, rid, B)
+            db.run("INSERT INTO shopped VALUES (?,?,?)", mo, rid, 0)
+            # the list hands over only open entries: once ticked off, the meat is bought and nothing is reminded
+            self.assertEqual(reminders.missing_shopping(SATURDAY, []), [])
+
     def test_thaw(self):
         tomorrow = dt.date.today() + dt.timedelta(days=1)
         plan.suggest(tomorrow.isoformat(), recipe("Gulasch", ["800 g Rindfleisch", "2 Zwiebeln"]), B)
