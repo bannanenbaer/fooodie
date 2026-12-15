@@ -1,4 +1,5 @@
 {
+ "“%s” is not a valid number.": "„%s“ ist keine gültige Zahl.",
  "“%s” may not use timers.": "„%s“ darf keine Timer stellen.",
  "A timer needs a time in seconds.": "Ein Timer braucht eine Zeit in Sekunden.",
  "A timer runs at least 1 second and at most a week.": "Ein Timer läuft mindestens 1 Sekunde und höchstens eine Woche.",

@@ -20,12 +20,13 @@ from i18n import _
 MAX_RUNNING = 30                    # more open timers than any kitchen needs: a runaway client cannot fill the table
 MAX_SECONDS = 7 * 24 * 3600         # a week (marinating, curing)
 LATE = 60                           # rung more than a minute after its end: it ran out while Fooodie was down
+RING_AT_MOST = 12 * 3600            # a timer nobody answers is quiet after half a day
 KEEP_ANSWERED = 24 * 3600           # answered timers are removed after a day
 
 
 def _may(who):
     """Everyone who may see the plan may set and answer a timer (a kiosk tablet too)."""
-    if who not in plan.voters() and who not in plan.read_only():
+    if plan.access(who) == "none":                      # with “only listed users” off everyone sees the plan
         raise plan.Error(_('“%s” may not use timers.') % (who or "unknown"))
 
 
@@ -51,8 +52,7 @@ def start(who, seconds, label="", recipe_id=None, step=None):
         raise plan.Error(_('A timer needs a time in seconds.')) from None
     if not 1 <= seconds <= MAX_SECONDS:                 # also refuses “inf” and “nan”
         raise plan.Error(_('A timer runs at least 1 second and at most a week.'))
-    recipe_id = int(recipe_id) if recipe_id not in (None, "") else None
-    step = int(step) if step not in (None, "") else None
+    recipe_id, step = _number(recipe_id), _number(step)
     now = time.time()
     with db.transaction():                              # one look and one insert: two taps at once give one timer
         if recipe_id is not None and step is not None:
@@ -66,10 +66,23 @@ def start(who, seconds, label="", recipe_id=None, step=None):
     return _shown(db.one("SELECT * FROM timers WHERE id=?", tid), now)
 
 
+def _number(x):
+    """A recipe, step or timer number from a request (None when absent)."""
+    if x in (None, ""):
+        return None
+    try:
+        n = int(x)
+    except (TypeError, ValueError, OverflowError):
+        raise plan.Error(_('“%s” is not a valid number.') % str(x)[:20]) from None
+    if not 0 <= n < 2 ** 62:                            # what the database holds
+        raise plan.Error(_('“%s” is not a valid number.') % str(x)[:20])
+    return n
+
+
 def stop(who, tid):
     """Answered (or cancelled): gone from every card. -> the timers still open."""
     _may(who)
-    db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", time.time(), int(tid))
+    db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", time.time(), _number(tid))
     return running()
 
 
@@ -84,6 +97,8 @@ def check(now=None, rung=None):
             n += 1
             if rung:
                 rung(_shown(dict(r, rang=now), now))
+    # rung and never answered (nobody home): quiet after a while, so it does not ring on every card for days
+    db.run("UPDATE timers SET stopped=? WHERE stopped IS NULL AND rang IS NOT NULL AND rang<?", now, now - RING_AT_MOST)
     db.run("DELETE FROM timers WHERE stopped IS NOT NULL AND stopped<?", now - KEEP_ANSWERED)
     return n
 

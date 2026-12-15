@@ -696,7 +696,7 @@ class AppleFooodieCard extends HTMLElement {
   _timersWatch() {
     if (this._tw || !this.isConnected) return;
     this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
-    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: null };
+    const w = this._tw = { list: [], at: 0, lastRing: 0, emptySince: null, failed: 0 };
     const bar = w.bar = this._el("button", "timer-pill");
     const paint = () => {
       const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
@@ -722,7 +722,10 @@ class AppleFooodieCard extends HTMLElement {
       w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
       w.emptySince = w.list.length ? null : (w.emptySince || Date.now());   // since when none runs (not reset by each answer)
       paint();
-    }).catch(() => { /* offline a moment */ }); };
+      w.failed = 0;
+    }).catch(() => {                                    // offline a moment – or not allowed: then stop asking
+      if (this._tw === w && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
+    }); };
     ask();
     w.ask = setInterval(ask, 5000);
     w.tick = setInterval(() => {
@@ -770,7 +773,8 @@ class AppleFooodieCard extends HTMLElement {
         }
       } catch (x) { /* without sound */ }
     };
-    return (this._timerSnd = { ring, silence });
+    const close = () => { silence(); if (audio) audio.close().catch(() => { /* already closed */ }); audio = null; };
+    return (this._timerSnd = { ring, silence, close });
   }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
@@ -778,7 +782,11 @@ class AppleFooodieCard extends HTMLElement {
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
     clearTimeout(this._goneTimer);
-    this._goneTimer = setTimeout(() => { if (!this.isConnected) { this._cookCleanup?.(); this._awakeOff(); } }, 3000);
+    this._goneTimer = setTimeout(() => {
+      if (this.isConnected) return;
+      this._cookCleanup?.(); this._awakeOff();
+      if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
+    }, 3000);
   }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
@@ -2684,7 +2692,8 @@ class AppleFooodieCard extends HTMLElement {
         }
         t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
       }
-      for (const t of [...timers]) if (t.id && !seen.has(t.id)) drop(t);   // answered on another device
+      // answered on another device – not one whose id came after this list was asked for (that list cannot know it)
+      for (const t of [...timers]) if (t.id && !seen.has(t.id) && !(t.idAt > asked)) drop(t);
       if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
@@ -2729,9 +2738,14 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
       return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step })
         .then((x) => {
+          if (t.stopped) {                              // stopped before the answer came
+            // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
+            const again = timers.some((o) => o !== t && (o.id === x.timer.id || (!o.id && o.step === t.step)));
+            if (again) return;
+          }
           const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
           if (twin) drop(twin);
-          t.id = x.timer.id;
+          t.id = x.timer.id; t.idAt = Date.now();
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
             if (!t.stopped && this.isConnected) { this._twWanted = true; this._timersWatch(); }
             if (!t.stopped) return;

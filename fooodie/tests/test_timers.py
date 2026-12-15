@@ -48,11 +48,16 @@ class Timers(unittest.TestCase):
         for bad in ("x", None, 0, 0.5, 8 * 24 * 3600, "inf", "nan", 10 ** 400):
             with self.subTest(bad=bad), self.assertRaises(plan.Error):
                 timers.start(A, bad)
-        with self.assertRaises(plan.Error):
-            timers.start("Fremd", 60)
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "true"}), self.assertRaises(plan.Error):
+            timers.start("Fremd", 60)                                                 # Fooodie closed to strangers
         with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Tablet"}):
             self.assertEqual(timers.start("Tablet", 60)["who"], "Tablet")                 # a kiosk may set one too
-        with mock.patch.object(timers, "MAX_RUNNING", 2):
+        with mock.patch.dict(os.environ, {"FOOODIE_ONLY_LISTED_USERS": "false"}):
+            self.assertEqual(timers.start("Gast", 60)["who"], "Gast")                    # everyone sees the plan: may cook
+        for bad in ("abc", 10 ** 400, -1, 2 ** 63):
+            with self.subTest(number=bad), self.assertRaises(plan.Error):
+                timers.start(A, 60, recipe_id=bad, step=0)
+        with mock.patch.object(timers, "MAX_RUNNING", len(timers.running()) + 1):
             timers.start(A, 60)
             with self.assertRaises(plan.Error):
                 timers.start(A, 60)
@@ -65,6 +70,14 @@ class Timers(unittest.TestCase):
             self.assertEqual(timers.check(end + 1, heard.append), 0)
         self.assertEqual(heard, [])
         self.assertEqual(timers.check(end + 1), 1)                        # without anyone to tell: marked all the same
+
+    def test_a_timer_nobody_answers_goes_quiet_after_half_a_day(self):
+        timers.start(A, 60)
+        end = db.one("SELECT end_ts FROM timers")["end_ts"]
+        timers.check(end + 1)
+        self.assertEqual(len(timers.running(end + 2)), 1)
+        timers.check(end + 1 + timers.RING_AT_MOST + 1)
+        self.assertEqual(timers.running(end + 1 + timers.RING_AT_MOST + 2), [])
 
     def test_answered_timers_are_removed_after_a_day(self):
         t = timers.start(A, 60)
