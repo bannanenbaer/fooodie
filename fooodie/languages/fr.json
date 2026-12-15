@@ -1,8 +1,8 @@
 {
+"Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)": "Push critique vers les téléphones de (sonne même en mode silencieux ; volume par personne sur iPhone/iPad)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad : autorise une fois les alertes critiques – Réglages → Notifications → Home Assistant → Alertes critiques.",
 "Announce kitchen timers through Home Assistant when they ring": "Annoncer les minuteurs de cuisine via Home Assistant quand ils sonnent",
 "Speakers (volume for the announcement – the volume before is set back)": "Haut-parleurs (volume de l'annonce – le volume d'avant est rétabli ensuite)",
-"Critical push to the phones of (sounds even in silent mode; volume per person)": "Push critique vers les téléphones de (sonne même en mode silencieux ; volume par personne)",
 "Text-to-speech engine (voice, language and speed are set in Home Assistant; empty: the first one)": "Synthèse vocale (voix, langue et vitesse se règlent dans Home Assistant ; vide : la première)",
 "Own script when a timer rings (gets label and message)": "Script personnel quand un minuteur sonne (reçoit le nom et le message)",
 "%s: volume 1 to 100": "%s : volume de 1 à 100",

@@ -1,7 +1,7 @@
 {
+ "Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)": "Kritische Push an die Handys von (klingt auch im Lautlos-Modus; Lautstärke pro Person auf iPhone/iPad)",
  "Announce kitchen timers through Home Assistant when they ring": "Kochtimer über Home Assistant ansagen, wenn sie klingeln",
  "Speakers (volume for the announcement – the volume before is set back)": "Lautsprecher (Lautstärke für die Ansage – die vorherige wird danach wiederhergestellt)",
- "Critical push to the phones of (sounds even in silent mode; volume per person)": "Kritische Push an die Handys von (klingt auch im Lautlos-Modus; Lautstärke pro Person)",
  "Text-to-speech engine (voice, language and speed are set in Home Assistant; empty: the first one)": "Sprachausgabe (Stimme, Sprache und Tempo stellst du in Home Assistant ein; leer: die erste)",
  "Own script when a timer rings (gets label and message)": "Eigenes Skript, wenn ein Timer klingelt (bekommt Bezeichnung und Text)",
  "%s: volume 1 to 100": "%s: Lautstärke 1 bis 100",

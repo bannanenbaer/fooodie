@@ -66,6 +66,24 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls[1][2], {"entity_id": "tts.google", "media_player_entity_id": "media_player.kitchen", "message": "Pasta"})
         self.assertEqual(self.calls[2][2]["volume_level"], 0.2)                  # as it was before
 
+    def test_two_timers_on_one_speaker_queue_up(self):
+        self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
+
+    def test_no_engine_nothing_is_said(self):
+        with mock.patch("ha.call", return_value=[]):
+            announce.speak("media_player.kitchen", 0.5, "Pasta", sleep=lambda s: None)
+        self.assertEqual(self.calls, [])
+
+    def test_a_speaker_without_volume_control_still_speaks(self):
+        self.states["media_player.kitchen"] = {"state": "idle", "attributes": {"volume_level": 0.3}}
+        def fake(_domain, service, data=None, answer=False):
+            self.calls.append((service, data.get("volume_level")))
+            if service == "volume_set" and data["volume_level"] == 0.5:
+                raise OSError("no volume control")
+        with mock.patch("ha.call_service", side_effect=fake):
+            announce.speak("media_player.kitchen", 0.5, "Pasta", "tts.google", sleep=lambda s: None)
+        self.assertEqual(self.calls, [("volume_set", 0.5), ("speak", None), ("volume_set", 0.3)])
+
     def test_speaker_without_known_volume_and_a_failed_speak(self):
         def fake(_domain, service, _data=None, answer=False):
             self.calls.append(service)
@@ -74,7 +92,7 @@ class Announce(unittest.TestCase):
         with mock.patch("ha.call_service", side_effect=fake):
             with self.assertRaises(OSError):
                 announce.speak("media_player.off", 0.5, "Pasta", "tts.google", sleep=lambda s: None)
-        self.assertEqual(self.calls, ["volume_set", "speak"])                     # nothing known to set back
+        self.assertEqual(self.calls, ["speak"])           # switched off: no volume to remember, so its own is kept
 
     def test_everything_announced_but_never_to_a_kiosk(self):
         settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"], "timer_script": "script.timer",
@@ -95,18 +113,16 @@ class Announce(unittest.TestCase):
         self.assertEqual(pushes[0][2]["data"]["push"]["sound"], {"name": "default", "critical": 1, "volume": 0.8})
         self.assertEqual(pushes[0][2]["data"]["channel"], "alarm_stream")
 
-    def test_no_engine_no_speakers_and_a_failing_job_is_kept_apart(self):
+    def test_a_failing_job_is_kept_apart(self):
         settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"]})
-        with mock.patch.object(announce, "engine", return_value=None):
-            self.assertEqual(announce.jobs({"label": "x"}), [])
         with mock.patch.object(announce, "speak", side_effect=OSError("away")):
             announce.rung({"label": "x"}, start=lambda f: f())                   # logged, not raised
 
     def test_default_start_is_a_thread(self):
         settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
-        with mock.patch("threading.Thread") as thread:
+        with mock.patch("runtime.spawn") as spawn:
             self.assertEqual(announce.rung({"label": "x"}), ["script.timer"])
-        thread.return_value.start.assert_called_once()
+        spawn.assert_called_once()
 
     def test_try_it_in_the_settings(self):
         me = api.Caller(sidebar_who=A, safe_who=A, admin=True)
@@ -114,7 +130,7 @@ class Announce(unittest.TestCase):
             code, r = api.handle(me, "POST", "/timers/announce", {}, {})
             self.assertEqual(code, 400)                                          # switched off: says what to do
             settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
-            with mock.patch("threading.Thread"):
+            with mock.patch("runtime.spawn"):
                 self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"]})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
 
@@ -123,8 +139,8 @@ class Announce(unittest.TestCase):
                          ["media_player.kitchen=40", "media_player.bad=100"])
         with self.assertRaises(ValueError):
             settings._check("timer_push", ["%s=loud" % A])
-        settings.current["notify"] = ["%s=mobile_app_alex" % A, "broken"]
-        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": A}), mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}]), \
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": A, "FOOODIE_PHONES": "%s=mobile_app_alex" % A}), \
+                mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}]), \
                 mock.patch("ha_users.people", return_value=[]):
             fields = {f["key"]: f for f in settings.form()["fields"]}
         self.assertEqual(fields["timer_speakers"]["classify"], [["media_player.kitchen", "media_player.kitchen"]])

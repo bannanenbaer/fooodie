@@ -51,7 +51,7 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     # kitchen timers (announce.py): off by default; the details only show when it is switched on
     ("timer_announce", "bool", False, 'Reminders', 'Announce kitchen timers through Home Assistant when they ring', None, None),
     ("timer_speakers", "speakers", [], 'Reminders', 'Speakers (volume for the announcement – the volume before is set back)', ["media_player"], None),
-    ("timer_push", "push_people", [], 'Reminders', 'Critical push to the phones of (sounds even in silent mode; volume per person)', None, None),
+    ("timer_push", "push_people", [], 'Reminders', 'Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)', None, None),
     ("timer_tts", "entity", "", 'Reminders',
      'Text-to-speech engine (voice, language and speed are set in Home Assistant; empty: the first one)', ["tts"], None),
     ("timer_script", "entity", "", 'Reminders', 'Own script when a timer rings (gets label and message)', ["script"], None),
@@ -252,7 +252,8 @@ def form():
                 f["classify"] = []
         if t == "push_people":                   # who may plan – a kiosk (may only view) never gets a push
             f["classify"] = [[n, n] for n in _in_force("voters")]
-            f["phones"] = sorted({entry.split("=", 1)[0].strip() for entry in value("notify") or [] if "=" in str(entry)})
+            import api                     # the phones in force (also those only in the app's options)
+            f["phones"] = sorted(api.phones())
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
             f["domains"] = a
             try:

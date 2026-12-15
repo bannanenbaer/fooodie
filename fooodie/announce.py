@@ -66,30 +66,47 @@ def _volume(entity):
     return v if isinstance(v, (int, float)) else None
 
 
-def speak(entity, volume, message, tts, sleep=time.sleep, clock=time.monotonic):
-    """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back."""
-    before = _volume(entity)
-    ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
-    try:
-        ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
-        sleep(2)                                         # the speaker needs a moment to start
-        end = clock() + SPEAKING_AT_MOST
-        while clock() < end and (ha.state(entity) or {}).get("state") in ("playing", "buffering"):
-            sleep(_WAIT)
-    finally:
-        if before is not None:                           # unknown before (switched off): nothing to set back
-            ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+_speakers_lock = threading.Lock()
+_speaker_locks: dict[str, threading.Lock] = {}
+
+
+def _lock(entity):
+    with _speakers_lock:
+        return _speaker_locks.setdefault(entity, threading.Lock())
+
+
+def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):
+    """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
+    Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
+    with _lock(entity):
+        tts = tts or engine()                            # asked here, in this thread: never holds up the timers
+        if not tts:
+            return
+        before = _volume(entity)
+        if before is not None:                           # a speaker that is off has no volume: it keeps its own
+            with runtime.keep_going():                   # one without volume control still speaks
+                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
+        try:
+            ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
+            sleep(2)                                     # the speaker needs a moment to start
+            end = clock() + SPEAKING_AT_MOST
+            while clock() < end and (ha.state(entity) or {}).get("state") in ("playing", "buffering"):
+                sleep(_WAIT)
+        finally:
+            if before is not None:
+                ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
 
 
 def push(name, volume, message, timer):
     """Critical push to the phones of one person (setting “notify”): sounds even in silent mode."""
     import api
     for service in api.phones().get(name, []):
-        ha.call_service("notify", service, {
-            "title": _("⏰ Kitchen timer"), "message": api.notify_text(message),
-            "data": {"tag": "fooodie-timer-%s" % timer.get("id"), "group": "fooodie",
-                     "push": {"sound": {"name": "default", "critical": 1, "volume": volume}, "interruption-level": "critical"},
-                     "ttl": 0, "priority": "high", "channel": "alarm_stream"}})
+        with runtime.keep_going():                       # one phone away: the person's other phones still ring
+            ha.call_service("notify", service, {
+                "title": _("⏰ Kitchen timer"), "message": api.notify_text(message),
+                "data": {"tag": "fooodie-timer-%s" % timer.get("id"), "group": "fooodie",
+                         "push": {"sound": {"name": "default", "critical": 1, "volume": volume}, "interruption-level": "critical"},
+                         "ttl": 0, "priority": "high", "channel": "alarm_stream"}})
 
 
 def jobs(timer):
@@ -98,11 +115,7 @@ def jobs(timer):
         return []
     message = text(timer)
     todo: list[tuple[str, Callable[[], Any]]] = []
-    speakers = _pairs(settings.value("timer_speakers"))
-    if speakers:
-        tts = engine()
-        if tts:
-            todo += [(entity, functools.partial(speak, entity, v, message, tts)) for entity, v in speakers]
+    todo += [(entity, functools.partial(speak, entity, v, message)) for entity, v in _pairs(settings.value("timer_speakers"))]
     script = settings.value("timer_script")
     if script:
         todo.append((script, lambda: ha.call_service("script", "turn_on", {
@@ -115,7 +128,7 @@ def jobs(timer):
 
 def rung(timer, start=None):
     """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
-    start = start or (lambda f: threading.Thread(target=f, daemon=True).start())
+    start = start or runtime.spawn                      # the integration: Home Assistant's pool, stopped on unload
     done = []
     for name, job in jobs(timer):
         def run(job=job):
