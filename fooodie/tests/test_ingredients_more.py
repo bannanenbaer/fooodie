@@ -232,6 +232,9 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(len(Z.view_steps(FRIKADELLEN, keep={3, 5})), 6)       # picture or note: stays a step of its own
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: 10 Minuten ruhen lassen."])), 2)   # a time: a step (timer)
         self.assertEqual(len(Z.view_steps(["Prepare the batter.", "Tip: Bake at 350 F."])), 2)
+        self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp: ½ Stunde ruhen lassen."])), 2)
+        self.assertEqual(Z.view_info(["Teig vorbereiten.", "Lasst euch beim Kneten Zeit und gebt das Mehl nach und nach dazu."]), [])
+        self.assertEqual(Z.view_info(["Kochen.", "Lasst es euch schmecken!"]), ["Lasst es euch schmecken!"])
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp-Kick spielen.", "Tip-top servieren."])), 3)
 
     def test_voice_counts_the_steps_like_the_card(self):
@@ -246,6 +249,11 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(len(assist._as_shown(db.recipe(rid))["steps"]), 5)        # a tip with a picture is a step there too
         self.assertEqual(db.step_keep({"steps": [], "step_images": [None, "x"]}), {1})
         self.assertEqual(Z.view_tips(["Kochen.", "Guten Appetit!", "Tipp: warm essen."]), [["warm essen."]])
+
+    def test_print_keeps_a_pictured_tip_step_even_without_its_picture_bytes(self):
+        import recipe_print
+        r = {"title": "F", "ingredients": [], "steps": FRIKADELLEN, "step_images": [None, None, None, 1], "servings": 4}
+        self.assertEqual(len(recipe_print.sheet(r, 4, None, [None] * 6)["steps"]), 5)       # the picture failed to load
 
     def test_print_shows_the_tip_under_its_step(self):
         import recipe_print

@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 from i18n import _
+import db
 import ingredients
 import runtime
 
@@ -103,7 +104,9 @@ def sheet(r, servings=None, image=None, step_images=None):
             scaled.append(items[-1][1])
     # the steps as in the cooking mode: long ones split into parts, above each the ingredients it needs;
     # the picture of a stored step goes below its last part
-    keep = {i for i, v in enumerate(step_images or []) if v}     # a step with a picture stays a step (also a “Tipp:” one)
+    # a step with a picture stays a step (also a “Tipp:” one) – by the stored flags, as card and voice, even if reading
+    # the picture failed now; pictures handed over directly count too
+    keep = db.step_keep(r) | {i for i, v in enumerate(step_images or []) if v}
     view = ingredients.view_steps([str(x) for x in r.get("steps") or []], keep)
     texts = [t for t, _o in view]
     origin = [o for _t, o in view]

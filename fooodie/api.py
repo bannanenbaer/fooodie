@@ -1164,7 +1164,9 @@ def _recipe_shown(r):
     split = len(view) != len(r["steps"]) or bool(r["view_info"]) or any(r["view_tips"])
     r["view_ingredients"] = (ingredients.step_mapping(r["ingredients"], ingredients.mapped_view(r["steps"], keep), r["title"])
                              if split else r["step_ingredients"])
-    r["view_components"] = ingredients.step_components(r["ingredients"], r["view_steps"])   # “Marinade from step 2”
+    # “Marinade from step 2” – a tip is read with its step (two sauces, one of them in a tip: no wrong reference)
+    r["view_components"] = ingredients.step_components(r["ingredients"], [" ".join([t, *tp]) for t, tp in
+                                                                           zip(r["view_steps"], r["view_tips"], strict=True)])
     return r
 
 

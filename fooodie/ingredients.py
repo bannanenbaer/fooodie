@@ -927,7 +927,7 @@ STEP_MAX = 20000         # longest stored step: kept whole (no index shift for s
 _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
-_TO_DO = re.compile(r"\d\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|grad|degree|degré|graden|[FC]\b)", re.I)
+_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min|std|stunde|h\b|hour|heure|uur|sek|sec|s\b|°|grad|degree|degré|graden|[FC]\b)", re.I)
 
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
@@ -936,9 +936,9 @@ _TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|
 # a closing wish of the author (“Ich wünsche Dir … guten Appetit”, “Viel Spaß beim Nachkochen!”): no step either – shown
 # small below the steps like the trivia
 # every sentence of the step must start with one (“Kartoffeln abgießen und guten Appetit!” stays a step)
-_WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|guten appetit|lass(?:t)? (?:es )?(?:dir|euch)|enjoy|"
-                   r"happy cooking|(?:i|we) hope you|bon appétit|bonne dégustation|buen provecho|buon appetito|eet smakelijk|"
-                   r"smakelijk eten)", re.I)
+_WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|guten appetit|lass(?:t)? (?:es )?(?:dir|euch)\b.*\bschmecken|"
+                   r"enjoy(?:!|\s+(?:your meal|it)\b)|happy cooking|(?:i|we) hope you (?:enjoy|like)|bon appétit|bonne dégustation|"
+                   r"buen provecho|buon appetito|eet smakelijk|smakelijk eten)", re.I)
 _WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
 
 
