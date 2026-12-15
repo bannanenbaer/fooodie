@@ -1035,7 +1035,7 @@ def _import_job(jid, j):
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         data["ingredients"] = ingredients.lines_join(data["ingredients"])
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
-        language = brands.language_of(data["ingredients"], ingredients.list_language())
+        language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
         data["steps"] = [brands.plain(z, language, prose=True) if isinstance(z, str) else z for z in data.get("steps") or []]
     if target:      # taking over from Mealie: replace the preliminary entry with the fresh data

@@ -69,8 +69,9 @@ _HINTS = {
 _HINT_RE = {k: re.compile(r"(?<!\w)(?:" + v + r")(?!\w)", re.I) for k, v in _HINTS.items()}
 
 
-def language_of(lines, default="de"):
-    """Language of a recipe judged by its ingredient lines (for the plain name of a brand); unsure: the default."""
+def language_of(lines, default=None):
+    """Language of a recipe judged by its ingredient lines (for the plain name of a brand); unsure: the default (None:
+    then a product brand stays as it is – a word in the wrong language would be stored for good)."""
     text = " ".join(str(x) for x in (lines or [])[:60])[:4000]
     hits = {k: len(r.findall(text)) for k, r in _HINT_RE.items()}
     best = max(hits, key=lambda k: hits[k])
@@ -78,13 +79,16 @@ def language_of(lines, default="de"):
 
 
 def plain(text, language="de", prose=False):
-    """The line without brand names; the replacement for a product brand in the given language (otherwise English).
+    """The line without brand names; the replacement for a product brand in the given language (an unknown code: English;
+    None: product brands stay, only shop and maker names go).
     prose: a recipe step – only product brands are replaced; a shop or maker name there may be the ingredient itself
     (“Barilla in Salzwasser kochen”), so it stays."""
     t = str(text or "")
     if not t:
         return t
-    i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
-    new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
+    new = t
+    if language:
+        i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
+        new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
     new = new if prose else _STORE.sub("", new)
     return t if new == t else re.sub(r"\s{2,}", " ", new).strip()

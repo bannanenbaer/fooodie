@@ -39,7 +39,9 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.language_of(["2 cups flour", "1 tbsp sugar", "1 tsp salt"]), "en")
         self.assertEqual(brands.language_of(["200 g di farina", "1 cucchiaio di zucchero"]), "it")
         self.assertEqual(brands.language_of(["Butter"], "fr"), "fr")                        # unsure: the default
-        self.assertEqual(brands.language_of([]), "de")
+        self.assertIsNone(brands.language_of([]))
+        self.assertEqual(brands.plain("1 Backin", None), "1 Backin")                     # language unknown: product brand stays
+        self.assertEqual(brands.plain("REWE Butter", None), "Butter")                    # shop names go all the same
 
 
 class Everywhere(unittest.TestCase):
@@ -56,7 +58,7 @@ class Everywhere(unittest.TestCase):
         self.assertIn("Backpulver", ingredients.split("Backin")[0]["display"])     # unknown and without amount: still plain
 
     def test_saved_recipes_are_shown_without_brands_in_their_own_language(self):
-        rid = db.save_recipe({"title": "Kuchen", "ingredients": ["1 Pck. Backin", "250 g Mehl", "2 EL Zucker"],
+        rid = db.save_recipe({"title": "Kuchen", "ingredients": ["1 Pck. Backin", "250 g Mehl", "2 EL Zucker", "1 Prise Salz"],
                               "steps": ["Mehl mit Backin mischen."]})
         r = db.recipe(rid)
         self.assertEqual((r["ingredients"][0], r["steps"][0]), ("1 Pck. Backpulver", "Mehl mit Backpulver mischen."))
