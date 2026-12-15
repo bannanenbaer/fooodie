@@ -783,7 +783,8 @@ class AppleFooodieCard extends HTMLElement {
         return await this._h.callApi(post ? "POST" : "GET", url, post ? { who: this._who, ...data } : undefined, { "X-Language": FOOODIE_LANGUAGE });
       } catch (e) {
         const b = e && e.body;
-        throw new Error((b && b.error) || (e && e.error) || T`App not responding (${(e && e.status_code) || T("no response")})`);
+        throw Object.assign(new Error((b && b.error) || (e && e.error) || T`App not responding (${(e && e.status_code) || T("no response")})`),
+          { status: e && e.status_code });
       }
     }
     if (this._c.direct) return this._fetchApi(`${this._c.direct}/`, path, data);
@@ -830,7 +831,7 @@ class AppleFooodieCard extends HTMLElement {
       this._keyHeader(service, false);
       return this._api(path, data, "header");      // "header": no second fallback, but key_gone may still confirm once
     }
-    if (a.status !== 200) throw new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`);
+    if (a.status !== 200) throw Object.assign(new Error((content && content.error) || T`App not responding (${a.status || T("no response")})`), { status: a.status });
     // the device key expired or was deleted: forget it without a message, then this request once more (without it)
     if (content && typeof content === "object" && content.key_gone && restAgain !== true && !/^device(?:[?/]|$)/.test(path)) {
       if (key && this._personKey() === key && !this._reconfirm) {
@@ -841,7 +842,9 @@ class AppleFooodieCard extends HTMLElement {
       if (content.failed) return this._api(path, data, true);
     }
     // Fooodie answers cards with 200 and “failed” – otherwise Home Assistant would write the whole payload into its log
-    if (content && typeof content === "object" && content.failed) throw new Error(content.error || T`App not responding (${content.failed})`);
+    if (content && typeof content === "object" && content.failed) {
+      throw Object.assign(new Error(content.error || T`App not responding (${content.failed})`), { status: content.failed });
+    }
     if (content && typeof content === "object" && "key_header" in content) this._keyHeader(service, !!content.key_header);
     return content;
   }
@@ -3664,8 +3667,12 @@ class AppleFooodieCard extends HTMLElement {
     const decide = async (act, after) => {
       const free = [...target.querySelectorAll("button")].filter((b) => !b.disabled);
       free.forEach((b) => { b.disabled = true; });
-      const ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
-      if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }
+      let ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
+      if (!ok) {                               // maybe done after all (an answer lost on the way) or decided elsewhere
+        try { const now = await this._api(`recipe/${r.id}`); ok = now && now.status !== "preview"; }
+        catch (e) { ok = !!e && (e.status === 400 || e.status === 404); }
+        if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
+      }
       after(); this._ts = 0; this._load();
       if (!target.contains(z)) return;         // a new import replaced it meanwhile (a card only taken out for a moment keeps it)
       if (then) then(); else this._to();
