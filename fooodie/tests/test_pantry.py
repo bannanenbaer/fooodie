@@ -101,6 +101,7 @@ class Pantry(unittest.TestCase):
         amounts = {r["name"]: r["amount"] for r in db.rows("SELECT name, amount FROM stock")}
         self.assertEqual(amounts, {"Chili Bohnen": 400, "Kidneybohnen": 500})
         self.assertEqual(pantry.key("2 Eier"), pantry.key("Eier"))                           # an amount in the name already
+        self.assertEqual({pantry.key("Mystery: 40 g"), pantry.key("circa 2 Mystery"), pantry.key("Mystery: 10 g")}, {"mystery"})
 
     def test_pantry_names_do_not_depend_on_the_language(self):
         import i18n

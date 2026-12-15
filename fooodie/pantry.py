@@ -72,7 +72,9 @@ def key(name):
         # exactly the name deduct() gets from a recipe line – read with an amount, as recipe lines have one (a variety
         # without an amount would keep its spelling: “chili bohnen” instead of “chili-bohnen”)
         line = text.strip()
-        t = ingredients.split(line if re.match(r"[\d½¼¾⅓⅔⅛]", line) else "1 " + line) if line else []   # “2 Eier” has one
+        t = ingredients.split(line) if line else []
+        if t and t[0]["amount"] is None and ":" not in line:     # no amount found (“Mystery: 40 g”, “circa 2 Eier” have one)
+            t = ingredients.split("1 " + line)
         return t[0]["name"] if t else text.strip().lower()
 
 
