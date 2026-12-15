@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – kookwekkers die doorlopen, geen merknamen (testversie)
 - **Kookwekkers:** een stapwekker gaat nu af als een eierwekker, de schermrand knippert rood en de telefoon trilt tot je op de wekker tikt. Bij een bereik („10–12 minuten”) geldt de laagste waarde.
-- **Wekkers lopen door:** Fooodie houdt ze zelf bij – de kookmodus sluiten, een ander apparaat, een herstart of crash houden ze niet meer tegen, en elke wekker gaat precies één keer af. Buiten de kookmodus toont een balk op de kaart de lopende wekkers; is er een klaar, dan wordt die rood en gaat af tot je tikt. Een wekker die op één apparaat is gestopt, is ook op de andere weg.
+- **Wekkers lopen door:** Fooodie houdt ze zelf bij – de kookmodus sluiten, een ander apparaat, een herstart of crash houden ze niet meer tegen, en elke wekker gaat precies één keer af. Buiten de kookmodus toont een balk op de kaart de lopende wekkers; is er een klaar, dan wordt die rood en gaat af tot je tikt – op een geopende Fooodie-pagina (meldingen via speakers en telefoons volgen in de volgende versie; een wekker zonder antwoord zwijgt na 12 uur). Een wekker die op één apparaat is gestopt, is ook op de andere weg.
 - **Geen merknamen:** „Backin” wordt bakpoeder, „REWE Beste Wahl Butter” boter – in het recept, de stappen en op de boodschappenlijst.
 - **Kookmodus:** een „Tip:”-stap wordt een ⓘ om open te klappen bij de stap ervoor; groeten aan het eind schuiven onder de stappen.
 - **Herinneringen:** restjes, uit eten en je eigen activiteiten melden niet meer „staat nog niet op de boodschappenlijst”.

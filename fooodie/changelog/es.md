@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – temporizadores que siguen, sin marcas (versión de prueba)
 - **Temporizadores de cocina:** un temporizador de paso suena ahora como un reloj de cocina, el borde de la pantalla parpadea en rojo y el móvil vibra hasta que tocas el temporizador. Con un intervalo («10–12 minutos») se usa el valor inferior.
-- **Los temporizadores siguen:** los guarda Fooodie – cerrar el modo cocina, otro dispositivo, un reinicio o un fallo ya no los paran, y cada uno suena exactamente una vez. Fuera del modo cocina una barra en la tarjeta muestra los que están en marcha; al vencer uno se pone roja y suena hasta que la tocas. Uno parado en un dispositivo desaparece en los demás.
+- **Los temporizadores siguen:** los guarda Fooodie – cerrar el modo cocina, otro dispositivo, un reinicio o un fallo ya no los paran, y cada uno suena exactamente una vez. Fuera del modo cocina una barra en la tarjeta muestra los que están en marcha; al vencer uno se pone roja y suena hasta que la tocas – en una página de Fooodie abierta (los avisos por altavoces y móviles llegan en la próxima versión; un temporizador sin respuesta se calla a las 12 horas). Uno parado en un dispositivo desaparece en los demás.
 - **Sin marcas:** «Backin» pasa a ser levadura química y «REWE Beste Wahl Butter» mantequilla – en la receta, sus pasos y la lista de la compra.
 - **Modo cocina:** un paso «Consejo:» se convierte en un ⓘ desplegable en el paso anterior; los saludos del final pasan debajo de los pasos.
 - **Recordatorios:** sobras, comer fuera y tus propias actividades ya no avisan «aún no está en la lista de la compra».

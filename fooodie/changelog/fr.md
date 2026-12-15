@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – minuteurs qui continuent, sans marques (version de test)
 - **Minuteurs de cuisine :** un minuteur d'étape sonne maintenant comme un minuteur à œuf, le bord de l'écran clignote en rouge et le téléphone vibre jusqu'à ce que tu touches le minuteur. Pour une plage (« 10–12 minutes »), la valeur basse est prise.
-- **Les minuteurs continuent :** Fooodie les garde – fermer le mode cuisine, un autre appareil, un redémarrage ou un plantage ne les arrêtent plus, et chacun sonne exactement une fois. Hors du mode cuisine, une barre sur la carte montre ceux qui tournent ; quand l'un arrive à terme, elle passe au rouge et sonne jusqu'à ce qu'on la touche. Un minuteur arrêté sur un appareil disparaît sur les autres.
+- **Les minuteurs continuent :** Fooodie les garde – fermer le mode cuisine, un autre appareil, un redémarrage ou un plantage ne les arrêtent plus, et chacun sonne exactement une fois. Hors du mode cuisine, une barre sur la carte montre ceux qui tournent ; quand l'un arrive à terme, elle passe au rouge et sonne jusqu'à ce qu'on la touche – sur une page Fooodie ouverte (les annonces sur haut-parleurs et téléphones arrivent dans la prochaine version ; un minuteur sans réponse se tait après 12 heures). Un minuteur arrêté sur un appareil disparaît sur les autres.
 - **Sans marques :** « Backin » devient levure chimique, « REWE Beste Wahl Butter » beurre – dans la recette, ses étapes et la liste de courses.
 - **Mode cuisine :** une étape « Astuce : » devient un ⓘ à déplier à l'étape précédente ; les salutations de la fin passent sous les étapes.
 - **Rappels :** restes, restaurant et tes propres activités ne signalent plus « pas encore sur la liste de courses ».

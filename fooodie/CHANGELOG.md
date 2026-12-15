@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – kitchen timers that keep running, no brand names (test version)
 - **Kitchen timers:** a step timer now rings like an egg timer, the screen edge pulses red and the phone vibrates until you tap the timer. For a time range (“10–12 minutes”) the lower value is used.
-- **Timers keep running:** they are kept by Fooodie itself – closing cooking mode, another device, a restart or a crash no longer stops them, and each rings exactly once. Outside cooking mode a bar on the card shows running timers; when one is due it turns red and rings until tapped. A timer stopped on one device is gone on the others.
+- **Timers keep running:** they are kept by Fooodie itself – closing cooking mode, another device, a restart or a crash no longer stops them, and each rings exactly once. Outside cooking mode a bar on the card shows running timers; when one is due it turns red and rings until tapped – on a Fooodie page that is open (announcements on speakers and phones follow in the next version; an unanswered timer goes quiet after 12 hours). A timer stopped on one device is gone on the others.
 - **No brand names:** “Backin” becomes baking powder, “REWE Beste Wahl Butter” butter – in the recipe, its steps and the shopping list.
 - **Cooking mode:** a “Tip:” step becomes an ⓘ to open at the step before it; greetings at the end move below the steps.
 - **Reminders:** leftovers, eating out and your own activities no longer cause “not on the shopping list yet”.

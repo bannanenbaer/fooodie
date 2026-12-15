@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – timer che continuano, niente marche (versione di prova)
 - **Timer da cucina:** un timer di passo ora suona come un contaminuti, il bordo dello schermo pulsa di rosso e il telefono vibra finché non tocchi il timer. Per un intervallo («10–12 minuti») vale il valore più basso.
-- **I timer continuano:** li tiene Fooodie – chiudere la modalità cucina, un altro dispositivo, un riavvio o un crash non li fermano più, e ognuno suona esattamente una volta. Fuori dalla modalità cucina una barra sulla scheda mostra quelli in corso; quando uno scade diventa rossa e suona finché non la tocchi. Un timer fermato su un dispositivo sparisce anche sugli altri.
+- **I timer continuano:** li tiene Fooodie – chiudere la modalità cucina, un altro dispositivo, un riavvio o un crash non li fermano più, e ognuno suona esattamente una volta. Fuori dalla modalità cucina una barra sulla scheda mostra quelli in corso; quando uno scade diventa rossa e suona finché non la tocchi – su una pagina di Fooodie aperta (gli annunci su altoparlanti e telefoni arrivano nella prossima versione; un timer senza risposta tace dopo 12 ore). Un timer fermato su un dispositivo sparisce anche sugli altri.
 - **Niente marche:** «Backin» diventa lievito per dolci, «REWE Beste Wahl Butter» burro – nella ricetta, nei suoi passi e nella lista della spesa.
 - **Modalità cucina:** un passo «Consiglio:» diventa una ⓘ da aprire al passo precedente; i saluti finali vanno sotto i passi.
 - **Promemoria:** avanzi, mangiare fuori e le tue attività non segnalano più «non ancora nella lista della spesa».

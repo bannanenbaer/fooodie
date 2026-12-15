@@ -4,7 +4,7 @@
 
 ## 0.9.3.2 – Kochtimer, die weiterlaufen, keine Markennamen (Testversion)
 - **Kochtimer:** Ein Schritt-Timer klingelt jetzt wie eine Eieruhr, der Bildschirmrand pulsiert rot und das Handy vibriert, bis du auf den Timer tippst. Bei einer Zeitspanne („10–12 Minuten“) gilt der untere Wert.
-- **Timer laufen weiter:** Fooodie selbst hält sie – Kochmodus schließen, ein anderes Gerät, ein Neustart oder Absturz halten sie nicht mehr an, und jeder klingelt genau einmal. Außerhalb des Kochmodus zeigt eine Leiste auf der Karte die laufenden Timer; ist einer fällig, wird sie rot und klingelt, bis man tippt. Ein auf einem Gerät beendeter Timer ist auch auf den anderen weg.
+- **Timer laufen weiter:** Fooodie selbst hält sie – Kochmodus schließen, ein anderes Gerät, ein Neustart oder Absturz halten sie nicht mehr an, und jeder klingelt genau einmal. Außerhalb des Kochmodus zeigt eine Leiste auf der Karte die laufenden Timer; ist einer fällig, wird sie rot und klingelt, bis man tippt – auf einer geöffneten Fooodie-Seite (Ansagen über Lautsprecher und Handys folgen in der nächsten Version; ein unbeantworteter Timer verstummt nach 12 Stunden). Ein auf einem Gerät beendeter Timer ist auch auf den anderen weg.
 - **Keine Markennamen:** Aus „Backin“ wird Backpulver, aus „REWE Beste Wahl Butter“ Butter – im Rezept, in seinen Schritten und auf der Einkaufsliste.
 - **Kochmodus:** Ein „Tipp:“-Schritt wird zu einem ⓘ zum Aufklappen am Schritt davor; Grüße am Ende rutschen unter die Schritte.
 - **Erinnerungen:** Reste, Essen gehen und eigene Aktivitäten melden nicht mehr „steht noch nicht auf der Einkaufsliste“.
