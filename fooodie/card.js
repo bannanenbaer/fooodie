@@ -3264,7 +3264,8 @@ class AppleFooodieCard extends HTMLElement {
         this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
       }
       // a single link still open for review goes first in the queue of the new links
-      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow, session);
+      // also a single new link while one is open: first the open one, then the new one
+      if ((left.length > 1 || (shownNow && left.length === 1)) && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow, session);
       const t = text.value.trim();
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
