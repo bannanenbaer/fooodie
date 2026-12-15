@@ -2748,6 +2748,10 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
     };
     const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
+    if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
+      const w = this._tw;
+      fromServer(w.list.map((t) => ({ seconds: t.rest, ...t })), w.at);
+    }
     sync();
     const syncClock = setInterval(sync, 5000);
     const paintTimers = () => {
