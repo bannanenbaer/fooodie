@@ -349,6 +349,13 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
+"No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
+"Nobody may plan yet.": "Noch darf niemand planen.",
+"Volume for {0}": "Lautstärke für {0}",
+"(no phone under “Phones for reminders”)": "(kein Handy unter „Handys für Erinnerungen“)",
+"🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
+"Announced on: {0}": "Angesagt auf: {0}",
+"Show advanced settings": "Erweiterte Einstellungen anzeigen",
 "Step {0}": "Schritt {0}",
 "Time's up! – tap to stop": "Zeit ist um! – antippen zum Beenden",
 "ⓘ Tip": "ⓘ Tipp",
@@ -4671,6 +4678,32 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       el.append(line);
     }
     z.classList.add("wide");
+  } else if (fd.field_type === "speakers" || fd.field_type === "push_people") {
+    // a list of choices, each with its own volume: ["media_player.kitchen=40", "Alex=80"]
+    const chosen = new Map((w || []).map((x) => { const [n, v] = String(x).split("="); return [n.trim(), Number(v) || 50]; }));
+    const items = [...(fd.classify || [])];
+    for (const n of chosen.keys()) if (!items.some(([g]) => g === n)) items.push([n, n]);
+    el = this._el("div", "phone-list");
+    const write = () => mem(fd.key, [...chosen].map(([n, v]) => `${n}=${v}`), true);
+    if (!items.length) {
+      el.append(this._el("div", "small", fd.field_type === "speakers" ? T("No speakers found in Home Assistant.") : T("Nobody may plan yet.")));
+    }
+    for (const [id, name] of items) {
+      const line = this._el("div", "phone-row");
+      const on = this._el("input"); on.type = "checkbox"; on.className = "switch"; on.checked = chosen.has(id);
+      on.setAttribute("aria-label", name);
+      const vol = this._el("input"); vol.type = "range"; vol.min = "5"; vol.max = "100"; vol.step = "5";
+      vol.value = String(chosen.get(id) || 50); vol.disabled = !on.checked;
+      vol.setAttribute("aria-label", T`Volume for ${name}`);
+      const shown = this._el("span", "small", `${vol.value} %`);
+      on.addEventListener("change", () => { if (on.checked) chosen.set(id, Number(vol.value)); else chosen.delete(id); vol.disabled = !on.checked; write(); });
+      vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
+      vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
+      const noPhone = fd.field_type === "push_people" && !(fd.phones || []).includes(id);
+      line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name + (noPhone ? " " + T("(no phone under “Phones for reminders”)") : "")), on, vol, shown);
+      el.append(line);
+    }
+    z.classList.add("wide");
   } else if (fd.field_type === "bool") {
     el = this._el("input"); el.type = "checkbox"; el.checked = !!w; el.className = "switch";
     el.addEventListener("change", () => mem(fd.key, el.checked, true));
@@ -4854,12 +4887,28 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   nav.setAttribute("role", "tablist");
   f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
+  // a switch that has details (fields that “require” it): show or hide them at once when it changes
+  const switches = new Set(e.fields.map((fd) => fd.requires).filter(Boolean));
+  const advanced = () => this._remembered("sett_advanced", false);
   const renderCat = (k, content) => {
-    const fields = e.fields.filter((fd) => fd.category === k);
+    const fields = e.fields.filter((fd) => fd.category === k)
+      .filter((fd) => (!fd.requires || e.values[fd.requires]) && (!fd.advanced || advanced()));
     if (fields.length) {
       const box = this._el("div", "sett-group");
-      for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, mem));
+      const save = (key, v, instant) => {
+        mem(key, v, instant); e.values[key] = v;
+        if (switches.has(key)) setTimeout(() => render_view(this._settCat), 0);
+      };
+      for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
+    }
+    if (k === "Reminders" && e.values.timer_announce) {
+      const res = this._el("div", "small");
+      content.append(this._button(T("🔊 Try the timer announcement"), async () => {
+        await mem.now();
+        const r = await this._run(() => this._api("timers/announce", {}), false);
+        res.textContent = r ? T`Announced on: ${r.announced.join(", ")}` : "";
+      }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
     if (k === "Planning") { const b = this._el("div"); content.append(b); this._activitiesConfigure(b); }
@@ -4917,6 +4966,14 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       part.append(this._el("h3", "sett-part-head", `${ICON[k] || ""} ${name}`.trim()));
       renderCat(k, part);
       if (part.children.length > 1) content.append(part);
+    }
+    // rarely needed details (e.g. the text-to-speech engine): only with this switch – remembered on this device
+    if (e.fields.some((fd) => fd.advanced)) {
+      const row = this._el("label", "sett-row sett-advanced");
+      const sw = this._el("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = advanced();
+      sw.addEventListener("change", () => { this._mem("sett_advanced", sw.checked); render_view(this._settCat); });
+      row.append(this._el("span", "sett-text", T("Show advanced settings")), sw);
+      content.append(row);
     }
     content.append(status);
   };

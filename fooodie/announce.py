@@ -1,0 +1,126 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""A kitchen timer that rings is also announced through Home Assistant (setting “timer_announce”, off by default):
+
+- on speakers: each at its own volume – the volume before is remembered and set back afterwards; voice, language and
+  speed are those of the text-to-speech engine in Home Assistant (Fooodie only picks the engine),
+- by an own script (gets the label),
+- as a critical push to the phones of chosen people, at their own volume (also on iPhone/iPad in silent mode). People
+  who may only view (a kiosk tablet) never get a push.
+
+Everything runs in threads of its own: a slow speaker never holds up the timers.
+"""
+import functools
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+import ha
+import plan
+import runtime
+import settings
+from i18n import _
+
+SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
+_WAIT = 0.5
+
+
+def _pairs(values, low=1, high=100):
+    """["media_player.kitchen=40", "Alex=80"] -> [(name, volume 0..1)] (a bad volume gives the middle)."""
+    res = []
+    for entry in values or []:
+        name, _sep, level = str(entry).partition("=")
+        name = name.strip()
+        if not name:
+            continue
+        try:
+            n = int(level)
+        except ValueError:
+            n = 50
+        res.append((name, max(low, min(high, n)) / 100))
+    return res
+
+
+def text(timer):
+    label = (timer.get("label") or "").strip() or _("Kitchen timer")
+    return (_("%s – time is up (late: Fooodie was not running)") if timer.get("late") else _("%s – time is up")) % label
+
+
+def engine():
+    """The text-to-speech engine: the one chosen, else the first one Home Assistant has."""
+    chosen = settings.value("timer_tts")
+    if chosen:
+        return chosen
+    for z in ha.call("/states", timeout=10) or []:
+        if str(z.get("entity_id", "")).startswith("tts."):
+            return z["entity_id"]
+    return None
+
+
+def _volume(entity):
+    z = ha.state(entity) or {}
+    v = (z.get("attributes") or {}).get("volume_level")
+    return v if isinstance(v, (int, float)) else None
+
+
+def speak(entity, volume, message, tts, sleep=time.sleep, clock=time.monotonic):
+    """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back."""
+    before = _volume(entity)
+    ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
+    try:
+        ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
+        sleep(2)                                         # the speaker needs a moment to start
+        end = clock() + SPEAKING_AT_MOST
+        while clock() < end and (ha.state(entity) or {}).get("state") in ("playing", "buffering"):
+            sleep(_WAIT)
+    finally:
+        if before is not None:                           # unknown before (switched off): nothing to set back
+            ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": before})
+
+
+def push(name, volume, message, timer):
+    """Critical push to the phones of one person (setting “notify”): sounds even in silent mode."""
+    import api
+    for service in api.phones().get(name, []):
+        ha.call_service("notify", service, {
+            "title": _("⏰ Kitchen timer"), "message": api.notify_text(message),
+            "data": {"tag": "fooodie-timer-%s" % timer.get("id"), "group": "fooodie",
+                     "push": {"sound": {"name": "default", "critical": 1, "volume": volume}, "interruption-level": "critical"},
+                     "ttl": 0, "priority": "high", "channel": "alarm_stream"}})
+
+
+def jobs(timer):
+    """What to do for this timer -> [(name, function)] (empty when switched off or nothing is chosen)."""
+    if not settings.value("timer_announce") or not ha.available():
+        return []
+    message = text(timer)
+    todo: list[tuple[str, Callable[[], Any]]] = []
+    speakers = _pairs(settings.value("timer_speakers"))
+    if speakers:
+        tts = engine()
+        if tts:
+            todo += [(entity, functools.partial(speak, entity, v, message, tts)) for entity, v in speakers]
+    script = settings.value("timer_script")
+    if script:
+        todo.append((script, lambda: ha.call_service("script", "turn_on", {
+            "entity_id": script, "variables": {"label": timer.get("label") or "", "message": message, "late": bool(timer.get("late"))}})))
+    kiosk = set(plan.read_only())
+    todo += [(name, functools.partial(push, name, v, message, timer))
+             for name, v in _pairs(settings.value("timer_push")) if name not in kiosk]
+    return todo
+
+
+def rung(timer, start=None):
+    """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
+    start = start or (lambda f: threading.Thread(target=f, daemon=True).start())
+    done = []
+    for name, job in jobs(timer):
+        def run(job=job):
+            with runtime.keep_going():                  # one speaker that fails does not stop the others
+                job()
+        start(run)
+        done.append(name)
+    return done

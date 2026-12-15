@@ -1,0 +1,145 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""A kitchen timer that rings is announced through Home Assistant: speakers, an own script, a critical push."""
+import os
+import unittest
+from unittest import mock
+
+import announce
+import api
+import db as db
+import plan
+import settings
+
+A, K = "Alex Example", "Kiosk Tablet"
+
+
+class Announce(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.old = dict(settings.current)
+        settings.current.clear()
+        self.calls = []
+        self.states = {}
+        patches = [mock.patch("ha.available", return_value=True),
+                   mock.patch("ha.call_service", side_effect=lambda d, s, data=None, answer=False: self.calls.append((d, s, data))),
+                   mock.patch("ha.state", side_effect=lambda e: self.states.get(e)),
+                   mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}, {"entity_id": "tts.google"}])]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        settings.current.clear()
+        settings.current.update(self.old)
+
+    def test_off_by_default_and_without_home_assistant(self):
+        self.assertFalse(settings.value("timer_announce"))
+        settings.current["timer_speakers"] = ["media_player.kitchen=40"]
+        self.assertEqual(announce.jobs({"label": "Pasta"}), [])                  # switched off: nothing
+        settings.current["timer_announce"] = True
+        with mock.patch("ha.available", return_value=False):
+            self.assertEqual(announce.jobs({"label": "Pasta"}), [])
+
+    def test_pairs_and_text(self):
+        self.assertEqual(announce._pairs(["a=40", "b=x", " =3", "c=500", "d=0"]), [("a", 0.4), ("b", 0.5), ("c", 1.0), ("d", 0.01)])
+        self.assertIn("Pasta", announce.text({"label": "Pasta"}))
+        self.assertNotEqual(announce.text({"label": "Pasta", "late": True}), announce.text({"label": "Pasta"}))   # says it is late
+        self.assertTrue(announce.text({}))                                       # no label: “Kitchen timer”
+
+    def test_engine_chosen_first_or_none(self):
+        settings.current["timer_tts"] = "tts.piper"
+        self.assertEqual(announce.engine(), "tts.piper")
+        settings.current["timer_tts"] = ""
+        self.assertEqual(announce.engine(), "tts.google")
+        with mock.patch("ha.call", return_value=[{"entity_id": "light.x"}]):
+            self.assertIsNone(announce.engine())
+
+    def test_speaker_volume_is_set_back(self):
+        self.states["media_player.kitchen"] = {"state": "playing", "attributes": {"volume_level": 0.2}}
+        clock = iter([0, 1, 100])                                                # playing once, then the time is up
+        announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
+        self.assertEqual(self.calls[0][2]["volume_level"], 0.6)
+        self.assertEqual(self.calls[1][2], {"entity_id": "tts.google", "media_player_entity_id": "media_player.kitchen", "message": "Pasta"})
+        self.assertEqual(self.calls[2][2]["volume_level"], 0.2)                  # as it was before
+
+    def test_speaker_without_known_volume_and_a_failed_speak(self):
+        def fake(_domain, service, _data=None, answer=False):
+            self.calls.append(service)
+            if service == "speak":
+                raise OSError("speaker away")
+        with mock.patch("ha.call_service", side_effect=fake):
+            with self.assertRaises(OSError):
+                announce.speak("media_player.off", 0.5, "Pasta", "tts.google", sleep=lambda s: None)
+        self.assertEqual(self.calls, ["volume_set", "speak"])                     # nothing known to set back
+
+    def test_everything_announced_but_never_to_a_kiosk(self):
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"], "timer_script": "script.timer",
+                                 "timer_push": ["%s=80" % A, "%s=80" % K]})
+        started = []
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": K, "FOOODIE_PHONES": "%s=mobile_app_alex,%s=mobile_app_tablet" % (A, K)}), \
+                mock.patch.object(announce, "speak") as speak:
+            done = announce.rung({"id": 7, "label": "Pasta"}, start=started.append)
+            self.assertEqual(done, ["media_player.kitchen", "script.timer", A])
+            for run in started:
+                run()
+        speak.assert_called_once()
+        self.assertEqual(speak.call_args[0][:2], ("media_player.kitchen", 0.4))
+        script = next(c for c in self.calls if c[0] == "script")
+        self.assertEqual(script[2]["variables"]["label"], "Pasta")
+        pushes = [c for c in self.calls if c[0] == "notify"]
+        self.assertEqual([c[1] for c in pushes], ["mobile_app_alex"])           # the kiosk tablet gets none
+        self.assertEqual(pushes[0][2]["data"]["push"]["sound"], {"name": "default", "critical": 1, "volume": 0.8})
+        self.assertEqual(pushes[0][2]["data"]["channel"], "alarm_stream")
+
+    def test_no_engine_no_speakers_and_a_failing_job_is_kept_apart(self):
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"]})
+        with mock.patch.object(announce, "engine", return_value=None):
+            self.assertEqual(announce.jobs({"label": "x"}), [])
+        with mock.patch.object(announce, "speak", side_effect=OSError("away")):
+            announce.rung({"label": "x"}, start=lambda f: f())                   # logged, not raised
+
+    def test_default_start_is_a_thread(self):
+        settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
+        with mock.patch("threading.Thread") as thread:
+            self.assertEqual(announce.rung({"label": "x"}), ["script.timer"])
+        thread.return_value.start.assert_called_once()
+
+    def test_try_it_in_the_settings(self):
+        me = api.Caller(sidebar_who=A, safe_who=A, admin=True)
+        with mock.patch.dict(os.environ, {"ADMINS": A, "FOOODIE_VOTERS": A}):
+            code, r = api.handle(me, "POST", "/timers/announce", {}, {})
+            self.assertEqual(code, 400)                                          # switched off: says what to do
+            settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
+            with mock.patch("threading.Thread"):
+                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"]})
+            self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
+
+    def test_settings_check_and_form(self):
+        self.assertEqual(settings._check("timer_speakers", ["media_player.kitchen=40", " ", "media_player.bad=900"]),
+                         ["media_player.kitchen=40", "media_player.bad=100"])
+        with self.assertRaises(ValueError):
+            settings._check("timer_push", ["%s=loud" % A])
+        settings.current["notify"] = ["%s=mobile_app_alex" % A, "broken"]
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": A}), mock.patch("ha.call", return_value=[{"entity_id": "media_player.kitchen"}]), \
+                mock.patch("ha_users.people", return_value=[]):
+            fields = {f["key"]: f for f in settings.form()["fields"]}
+        self.assertEqual(fields["timer_speakers"]["classify"], [["media_player.kitchen", "media_player.kitchen"]])
+        self.assertEqual((fields["timer_push"]["classify"], fields["timer_push"]["phones"]), ([[A, A]], [A]))
+        self.assertEqual((fields["timer_tts"]["requires"], fields["timer_tts"]["advanced"]), ("timer_announce", True))
+        self.assertFalse(fields["timer_announce"]["advanced"])
+        import ha
+        with mock.patch("ha.call", side_effect=ha.ERRORS[0]("away")), mock.patch("ha_users.people", return_value=[]):
+            fields = {f["key"]: f for f in settings.form()["fields"]}
+        self.assertEqual(fields["timer_speakers"]["classify"], [])
+
+    def test_plan_read_only_is_used(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": K}):
+            self.assertIn(K, plan.read_only())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -46,7 +46,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
-                "reminders", "settings", "timers")
+                "reminders", "settings", "timers", "announce")
 
 
 
@@ -172,7 +172,10 @@ class Fooodie:
 
     @callback
     def _tick_timers(self, _now: dt.datetime | None = None) -> None:
-        self.job("timers", self.core.timers.check)
+        self.job("timers", self._timers_round)
+
+    def _timers_round(self) -> None:
+        self.core.timers.check(rung=self.core.announce.rung)      # a timer that rings is announced (if switched on)
 
     @callback
     def _tick_reminders(self, _now: dt.datetime | None = None) -> None:
