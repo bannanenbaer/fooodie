@@ -71,7 +71,8 @@ def key(name):
         text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
         # exactly the name deduct() gets from a recipe line – read with an amount, as recipe lines have one (a variety
         # without an amount would keep its spelling: “chili bohnen” instead of “chili-bohnen”)
-        t = ingredients.split("1 " + text) if text.strip() else []
+        line = text.strip()
+        t = ingredients.split(line if re.match(r"[\d½¼¾⅓⅔⅛]", line) else "1 " + line) if line else []   # “2 Eier” has one
         return t[0]["name"] if t else text.strip().lower()
 
 

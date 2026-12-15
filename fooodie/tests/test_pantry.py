@@ -100,6 +100,7 @@ class Pantry(unittest.TestCase):
         pantry.deduct(["100 g Chili Bohnen"])
         amounts = {r["name"]: r["amount"] for r in db.rows("SELECT name, amount FROM stock")}
         self.assertEqual(amounts, {"Chili Bohnen": 400, "Kidneybohnen": 500})
+        self.assertEqual(pantry.key("2 Eier"), pantry.key("Eier"))                           # an amount in the name already
 
     def test_pantry_names_do_not_depend_on_the_language(self):
         import i18n
