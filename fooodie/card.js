@@ -3665,27 +3665,27 @@ class AppleFooodieCard extends HTMLElement {
     const z = this._el("div", "row bottom");
     // one decision at a time: while it is on its way every button of this preview waits (Accept, Discard, Edit,
     // Translate), so nothing replaces it meanwhile; afterwards the window moves on only if this preview is still shown
-    const decide = async (act, after) => {
+    const decide = async (act) => {
       const free = [...target.querySelectorAll("button")].filter((b) => !b.disabled);
       free.forEach((b) => { b.disabled = true; });
-      let ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
-      if (!ok) {                               // maybe done after all (an answer lost on the way) or decided elsewhere
-        try { const now = await this._api(`recipe/${r.id}`); ok = !!now && now.status === "ok"; }   // accepted (here or elsewhere)
-        catch (e) { ok = !!e && (e.status === 400 || e.status === 404); }
-        if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
+      // how it ended: "ok" (accepted, here or elsewhere), "gone" (removed, here or elsewhere) or unknown
+      let end = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false) ? (act === "accept" ? "ok" : "gone") : null;
+      if (!end) {                              // maybe done after all (an answer lost on the way) or decided elsewhere
+        try { const now = await this._api(`recipe/${r.id}`); end = now && now.status === "ok" ? "ok" : null; }
+        catch (e) { end = e && (e.status === 400 || e.status === 404) ? "gone" : null; }
+        if (!end) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
       }
-      after(); this._ts = 0; this._load();
+      this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again (with it, or without)
+      if (act === "accept" && end === "ok") this._message(T("Recipe saved"));   // gone elsewhere: the error says so
+      this._ts = 0; this._load();
       // only if this preview is still in the open (or minimised) window: a new import may have replaced it, or the window
       // was closed and another opened – that one stays (a card only taken out for a moment keeps its window)
       const minimised = !!this._back && this._back.contains(target);
       if (!target.contains(z) || !(minimised || this.shadowRoot.querySelector(".level").contains(target))) return;
       if (then) then(); else if (minimised) this._importTo(); else this._to();   // minimised: only that import ends
     };
-    z.append(this._button(T("✓ Accept"), () => decide("accept", () => {
-      this._rz = null; this._rzRound = (this._rzRound || 0) + 1;     // the recipe list is read again, with it
-      this._message(T("Recipe saved"));
-    }), "button blue"),
-    this._button(T("Discard"), () => decide("discard", () => {}), "button"));
+    z.append(this._button(T("✓ Accept"), () => decide("accept"), "button blue"),
+      this._button(T("Discard"), () => decide("discard"), "button"));
     target.append(z);
   }
 
