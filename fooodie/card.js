@@ -2982,7 +2982,7 @@ class AppleFooodieCard extends HTMLElement {
   _to() {
     this._swipeOpen = false;
     this.shadowRoot.querySelector(".level").replaceChildren(); clearInterval(this._poll);
-    if (!this._back) { clearInterval(this._ipoll); this._ipoll = null; }   // a late answer of a closed import then changes nothing
+    if (!this._back) { clearInterval(this._ipoll); this._ipoll = null; this._importSession = null; }   // late answers of a closed import change nothing
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
   }
   _window(title, o = {}) {
@@ -3041,10 +3041,11 @@ class AppleFooodieCard extends HTMLElement {
     this.shadowRoot.querySelector(".back").replaceChildren();
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
   }
-  // the import window was closed (not just minimised): its late answers must not touch a newer import
-  _importGone(el) { return !el.isConnected && !(this._back && this._back.contains(el)); }
+  // the import window was closed by the user (not minimised, not just taken out while the dashboard is rearranged):
+  // its late answers must not touch a newer import
+  _importGone(session) { return this._importSession !== session; }
   _importTo() {
-    clearInterval(this._ipoll); this._ipoll = null; this._back = null; this._miniBar = null; this._lastState = null;
+    clearInterval(this._ipoll); this._ipoll = null; this._importSession = null; this._back = null; this._miniBar = null; this._lastState = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
     if (this.shadowRoot.querySelector(".level .import")) this._to();
   }
@@ -3196,6 +3197,7 @@ class AppleFooodieCard extends HTMLElement {
 
   async _f_import() {
     if (this._back) return this._restore();     // an import is already running: bring it back
+    const session = this._importSession = {};
     const f = this._window(T("Import recipe"), { minimize: true });
     f.classList.add("import");
     this._lastState = null;
@@ -3259,7 +3261,7 @@ class AppleFooodieCard extends HTMLElement {
         this._message(T("This recipe is open below – accept or discard it first.")); return;      // not read a second time
       }
       // a single link still open for review goes first in the queue of the new links
-      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow);
+      if (left.length > 1 && !text.value.trim() && !files.length) return this._batchImport(left, off, go, shownNow, session);
       const t = text.value.trim();
       if (!url.value.trim() && !t && !files.length) { this._message(T("Paste a recipe link or a recipe text first – or choose a photo.")); url.focus(); return; }
       go.disabled = true;
@@ -3267,9 +3269,9 @@ class AppleFooodieCard extends HTMLElement {
       off.replaceChildren(this._importBar.el, this._el("div", "small", files.length ? T("Photos/PDFs take 1–3 minutes – with “–” at the top you can minimise the window meanwhile.")
         : T("With AI it can take 1–2 minutes – with “–” at the top you can minimise the window meanwhile.")));
       this._state(files.length ? 3 : 2, files.length ? T("Uploading …") : T("Starting …"));
-      const from = url.value.trim();
+      const from = url.value.trim(), sent = files;
       let r = await this._run(() => this._api("import", { url: from, text: t, files, anyway }), false);
-      if (this._importGone(off)) return;       // closed meanwhile: a newer import keeps its progress (this one waits under “Review”)
+      if (this._importGone(session)) return;   // closed meanwhile: a newer import keeps its progress (this one waits under “Review”)
       if (r && r.already_there) {
         const old = r.already_there; r = null;
         go.disabled = false; this._lastState = null; this._importBar = null;
@@ -3301,6 +3303,8 @@ class AppleFooodieCard extends HTMLElement {
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
           go.disabled = false;                   // ready for review: more links may follow (this one is reviewed first)
           previewedFrom = from; this._preview(off, j.recipe);
+          if (text.value.trim() === t) text.value = "";            // read: not sent again with the next links
+          if (files === sent && sent.length) { files = []; dinfo.textContent = ""; }
         } else this._state(j.progress || 0, j.step || T("Waiting …"));
       }, 2500);
     };
@@ -3314,11 +3318,11 @@ class AppleFooodieCard extends HTMLElement {
   // several links: import one after the other (progress per link), then review them one by one like a single link –
   // the next recipe comes after “Accept” or “Discard”; closed meanwhile, the rest wait under “Review”.
   // open: a single link's preview still open – it is reviewed first, then the new ones
-  async _batchImport(left, off, go, open = null) {
+  async _batchImport(left, off, go, open = null, session = this._importSession) {
     go.disabled = true;
     const box = this._el("div"); off.replaceChildren(box);           // the open preview's buttons go now: it is decided in the queue
     const r = await this._run(() => this._api("import/batch", { urls: left, report: false, review: true }), false);
-    if (this._importGone(off)) return;         // closed meanwhile (see above)
+    if (this._importGone(session)) return;     // closed meanwhile (see above)
     if (!r) {                                  // not started: the open preview comes back to be decided
       go.disabled = false;
       if (open && open.id) this._preview(off, open);
@@ -3335,9 +3339,18 @@ class AppleFooodieCard extends HTMLElement {
     // one by one; “Import” stays off until the last one is reviewed (a new import would share the window and its timer)
     const reviewAll = (queue, failed) => {
       const review = this._el("div"); box.append(review);
-      const next = (i) => {
-        if (!review.isConnected) return;       // the window was closed (maybe another import started): the rest waits under “Review”
-        if (i < queue.length) { this._preview(review, queue[i], () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" }); return; }
+      const next = async (i) => {
+        for (; i < queue.length; i++) {
+          if (this._importGone(session)) return;   // the window was closed (maybe another import started): the rest waits under “Review”
+          let now = queue[i];
+          try { now = (await this._api(`recipe/${now.id}`)) || now; }
+          catch (e) { if (e && (e.status === 400 || e.status === 404)) continue; }   // discarded on another device: skipped
+          if (this._importGone(session)) return;   // (network trouble: shown as read, “Accept” can be tried again)
+          if (now.status && now.status !== "preview") continue;                     // decided on another device
+          this._preview(review, now, () => next(i + 1), T`Recipe ${i + 1} of ${queue.length}`); review.scrollIntoView({ block: "start" });
+          return;
+        }
+        if (this._importGone(session)) return;
         review.replaceChildren(this._el("div", "small", T("All recipes reviewed.")));
         go.disabled = false;
         if (!failed) this._importTo();          // errors: leave it open so that you see which link did not work
@@ -3654,7 +3667,7 @@ class AppleFooodieCard extends HTMLElement {
       const ok = await this._run(() => this._api(`recipe/${r.id}/${act}`, {}), false);
       if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }
       after(); this._ts = 0; this._load();
-      if (!z.isConnected) return;              // a new import replaced it meanwhile
+      if (!target.contains(z)) return;         // a new import replaced it meanwhile (a card only taken out for a moment keeps it)
       if (then) then(); else this._to();
     };
     z.append(this._button(T("✓ Accept"), () => decide("accept", () => {
