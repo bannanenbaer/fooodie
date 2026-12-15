@@ -20,7 +20,7 @@
 
 **[▶ Live-Demo ausprobieren](https://bannanenbaer.github.io/fooodie/?lang=de)** – läuft im Browser mit einer ausgedachten Familie, nichts wird gespeichert.
 
-KI-Funktionen sind optional – auch komplett lokal mit Ollama möglich ([KI](#ki-optional)).
+KI-Funktionen sind optional – auch komplett lokal mit Ollama möglich (KI-Bilder dann mit eigenem Bildserver oder ausgeschaltet; [KI](#ki-optional)).
 
 </p>
 

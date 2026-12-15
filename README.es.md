@@ -20,7 +20,7 @@
 
 **[▶ Prueba la demo en vivo](https://bannanenbaer.github.io/fooodie/?lang=es)** – funciona en tu navegador con una familia inventada, no se guarda nada.
 
-Las funciones de IA son opcionales – también totalmente en local con Ollama ([IA](#ia-opcional)).
+Las funciones de IA son opcionales – también totalmente en local con Ollama (las imágenes de IA, entonces con tu propio servidor de imágenes o desactivadas; [IA](#ia-opcional)).
 
 </p>
 

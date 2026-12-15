@@ -20,7 +20,7 @@
 
 **[▶ Try the live demo](https://bannanenbaer.github.io/fooodie/)** – runs in your browser with a made-up family, nothing is saved.
 
-AI features are optional – also fully local with Ollama ([AI](#ai-optional)).
+AI features are optional – also fully local with Ollama (AI pictures then with your own image server, or switched off; [AI](#ai-optional)).
 
 </p>
 

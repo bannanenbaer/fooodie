@@ -20,7 +20,7 @@
 
 **[▶ Probeer de live demo](https://bannanenbaer.github.io/fooodie/?lang=nl)** – draait in je browser met een verzonnen gezin, er wordt niets opgeslagen.
 
-AI-functies zijn optioneel – ook volledig lokaal met Ollama ([AI](#ai-optioneel)).
+AI-functies zijn optioneel – ook volledig lokaal met Ollama (AI-afbeeldingen dan met een eigen afbeeldingsserver, of uitgeschakeld; [AI](#ai-optioneel)).
 
 </p>
 
