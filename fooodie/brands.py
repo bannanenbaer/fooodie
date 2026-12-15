@@ -98,6 +98,12 @@ def plain(text, language="de", prose=False):
     new = t
     if language:
         i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
-        new = _PRODUCT.sub(lambda m: next(v[i] for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I)), t)
+        def product(m):
+            names = next(v for k, v in PRODUCT.items() if re.fullmatch(_word(k), m.group(0), re.I))
+            after = m.string[m.end():].lstrip().lower()
+            if any(after.startswith(n.lower()) for n in names):    # “Philadelphia cream cheese”: only the brand goes
+                return ""
+            return names[i]
+        new = _PRODUCT.sub(product, t)
     new = new if prose else _STORE.sub("", new)
     return t if new == t else re.sub(r"[ \t]{2,}", " ", new).strip(" \t")     # paragraphs of a step stay
