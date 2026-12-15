@@ -260,6 +260,9 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(["Heat the soup.", "I hope you enjoy this soup, and stir in the cream."]), [])
         self.assertEqual(Z.view_info(["Heat the soup.", "I hope you enjoy it."]), ["I hope you enjoy it."])
         self.assertEqual(Z.view_info(["Kochen.", "Viel Spaß beim Nachkochen!"]), ["Viel Spaß beim Nachkochen!"])
+        for wish in ("Ich wünsche euch eine tolle Party und guten Appetit!", "Ich wünsche euch richtig viel Spaß.",
+                     "I hope you like it.", "I hope you enjoy this dish."):
+            self.assertEqual(Z.view_info(["Kochen.", wish]), [wish])
         self.assertEqual(Z.view_tips(["Cook rice.", "Tip: Add two oranges for extra flavor."]), [["Add two oranges for extra flavor."]])
         self.assertEqual(Z.view_info(FRIKADELLEN), [FRIKADELLEN[-1]])                     # “… viel Freude und …” stays a wish
         self.assertEqual(Z.view_tips(["Fry onions.", "Tip: Add 2 minced garlic cloves for extra flavor."]),

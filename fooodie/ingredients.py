@@ -933,7 +933,8 @@ _COUNT_WORD = (r"(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|
                 r"vingt|trente|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|due|tre|"
                 r"quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|quindici|venti|trenta|twee|drie|vier|vijf|zes|zeven|"
                 r"acht|negen|tien|elf|twaalf|vijftien|twintig|dertig|several|mehrere|einige|plusieurs|varias|varie|enkele|"
-                r"\w+(?:zehn|zig|ßig|teen|ty|tig))")
+                r"(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|zwanzig|dreißig|(?:vier|fünf|sech|sieb|acht|neun)zig|thirteen|"
+                r"(?:four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|(?:veer|vijf|zes|zeven|tach|negen)tig)")
 # … and the words for “one” that are also articles (“a minute”, “eine Stunde”) – only before a time unit
 _NUMBER_WORD = r"(?:a|an|ein|eine|einen|einer|un|une|uno|una|een|" + _COUNT_WORD + ")"
 _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
@@ -971,8 +972,8 @@ _WISH_AND_MORE = re.compile(r"[;:\d½¼¾⅓⅔⅛]|\b" + _COUNT_WORD + r"\s+\w|
 
 # … and it ends as a wish too (“… einen guten Appetit.”, “… viel Spaß beim Nachkochen!”, “I hope you enjoy it.”):
 # “I hope you enjoy this soup, and stir in the cream.” ends with something to do
-_WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)?|schmecken|enjoy(?:\s+(?:it|this|them|your meal|"
-                       r"the\s+\w+))?|happy cooking|bon appétit|bonne dégustation|buen provecho|buon appetito|eet smakelijk|"
+_WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)?|schmecken|(?:enjoy|like)(?:\s+(?:it|this|them|"
+                       r"your meal|(?:the|this)\s+\w+))?|happy cooking|bon appétit|bonne dégustation|buen provecho|buon appetito|eet smakelijk|"
                        r"smakelijk eten)\W*$", re.I)
 
 
