@@ -2505,6 +2505,7 @@ class AppleFooodieCard extends HTMLElement {
     roots.forEach((w) => { w.style.overflow = "hidden"; });
     const end_date = () => {
       clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
+      silence();
       try { if (audio) audio.close(); } catch (x) { /* already closed */ }
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
@@ -2538,12 +2539,17 @@ class AppleFooodieCard extends HTMLElement {
     const clockOf = (t) => { const s = restOf(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
     // the sound of an old egg timer: a little hammer on a bell, made in the browser (no sound file). The AudioContext is
     // made on the tap that starts a timer – iPhone and iPad only play sound that a tap allowed – and used again later.
-    let audio = null, lastRing = 0;
+    let audio = null, lastRing = 0, burst = [];
+    const silence = () => {                             // answered: the ring and the vibration stop at once
+      for (const o of burst) { try { o.stop(); } catch (x) { /* already over */ } }
+      burst = [];
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (x) { /* no vibration */ }
+    };
     const unlock = () => {
       try { audio = audio || new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch (x) { /* without sound */ }
     };
     const ring = () => {
-      lastRing = Date.now();
+      lastRing = Date.now(); burst = [];
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
         const a = audio || new AudioContext();
@@ -2554,6 +2560,7 @@ class AppleFooodieCard extends HTMLElement {
             o.type = "sine"; o.frequency.value = f + (n % 2) * 9;
             g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.0008, at + 0.075);
             o.connect(g); g.connect(a.destination); o.start(at); o.stop(at + 0.08);
+            burst.push(o);
           }
         }
       } catch (x) { /* without sound */ }
@@ -2561,6 +2568,7 @@ class AppleFooodieCard extends HTMLElement {
     const stopTimer = (t) => {                          // tapped: this alarm is answered
       timers.splice(timers.indexOf(t), 1);
       if (t.chip) t.chip.remove();
+      if (!timers.some((x) => x.alarm)) silence();      // another one still ringing: it goes on
       paintTimers();
     };
     const paintTimers = () => {
