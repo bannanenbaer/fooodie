@@ -933,7 +933,7 @@ _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut
                    r"dag(?:en)?\b|wochen?\b|weeks?\b|semaines?\b|semanas?\b|settiman[ae]\b|weken?\b)"
                    # durations in words (“eine halbe Stunde”, “über Nacht”, “half an hour”)
                    r"|(?:halbe|eine|einer)\s+stunde|über\s+nacht|half\s+an\s+hour|an\s+hour|overnight|demi-heure|une\s+heure|"
-                   r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz'?ora|un'?ora|tutta\s+la\s+notte|"
+                   r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz['’]?ora|un['’]?ora|tutta\s+la\s+notte|"
                    r"half\s+uur|een\s+uur|een\s+nacht|"
                    # a number in words before a unit (“two hours”, “zwei Stunden”, “dix minutes”)
                    r"\b(?:a|an|ein|eine|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|zwölf|zwanzig|dreißig|one|two|three|four|"
