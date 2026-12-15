@@ -173,6 +173,13 @@ def transaction():
             raise
 
 
+def step_keep(r):
+    """Stored steps of a recipe with a picture: they stay steps of their own when shown (also a “Tipp:” one) – one place
+    for card, print and voice, so all count the steps alike. Notes do not count: adding or deleting one must not shift
+    the steps of a cooking session (a note on a tip step stays in the recipe's list of notes)."""
+    return {i for i, v in enumerate(r.get("step_images") or []) if v}
+
+
 def recipe(rid, full=True):
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:

@@ -245,7 +245,8 @@ def _as_shown(r):
         return r
     import ingredients
     r = dict(r)
-    r["steps"] = ingredients.mapped_view(r.get("steps"))     # trivia is no step of its own, but read with the last one
+    # trivia and tips are no steps of their own, but read with their step; the same steps as the card (db.step_keep)
+    r["steps"] = ingredients.mapped_view(r.get("steps"), db.step_keep(r))
     return r
 
 
