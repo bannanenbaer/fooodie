@@ -240,7 +240,8 @@ class TipsAndWishes(unittest.TestCase):
                     "Consejo: Hornear a 180 grados.", "Consiglio: Cuocere a 180 gradi.", "Tip: Rest for 5 mins.",
                     "Tip: 30 secs more.", "Tip: 1 minuut laten staan.", "Tip: 30 seconden roeren.",
                     "Tip: Refrigerate for two hours before baking.", "Tipp: Zwei Stunden kühl stellen.",
-                    "Tip: Leave the dough to rise for six hours.", "Tipp: Sechs Stunden gehen lassen.", "Tip: Stir for a minute."):
+                    "Tip: Leave the dough to rise for six hours.", "Tipp: Sechs Stunden gehen lassen.", "Tip: Stir for a minute.",
+                    "Tip: Whisk for thirty seconds."):
             self.assertEqual(len(Z.view_steps(["Kochen.", tip])), 2)
         self.assertEqual(len(Z.view_steps(["Cocinar la sopa.", "Consejo: servir caliente."])), 1)
         self.assertEqual(Z.view_info(["Teig vorbereiten.", "Lasst euch beim Kneten Zeit und gebt das Mehl nach und nach dazu."]), [])

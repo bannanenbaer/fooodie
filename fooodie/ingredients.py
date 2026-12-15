@@ -941,7 +941,7 @@ _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|s|ute[ns]?|utos?|uti|uut
                    r"tres|cuatro|cinco|seis|diez|veinte|due|tre|quattro|cinque|sei|dieci|venti|een|twee|drie|vier|vijf|zes|tien|"
                    r"twintig|several|mehrere|einige|plusieurs|varias|varie|enkele)\s+"
                    r"(?:minute|minuut|minuto|minuti|stunde|hour|heure|hora|ora|ore|uur|uren|tag|day|jour|d[ií]a|giorn|dag|woche|"
-                   r"week|semaine|semana|settiman|nacht|night|nuit|noche|nott)", re.I)
+                   r"week|semaine|semana|settiman|nacht|night|nuit|noche|nott|sekunde|second|segundo|secondi|seconde)", re.I)
 
 
 # a stored step that is only a hint (“TIPP: Wichtig ist, sie nicht zu oft zu wenden …”): no step to cook, but a tip at
