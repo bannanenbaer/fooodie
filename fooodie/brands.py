@@ -49,7 +49,8 @@ _MARK = r"[®™]?"
 def _word(name):
     """A name as a whole word (“REWE” not in “Brewer”, “ja!” only with its “!”), with an optional ® or ™."""
     # the end also refuses ® and ™: otherwise “Nutella®-Brötchen” would match without its ® and lose the compound rule
-    return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", r"\s+") + _MARK + (r"(?![\w&®™])" if name[-1].isalnum() else "")
+    # a mark may also stand between the words (“Philadelphia® Frischkäse”)
+    return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", _MARK + r"\s+") + _MARK + (r"(?![\w&®™])" if name[-1].isalnum() else "")
 
 
 # only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is, and so does a shop named as the source in a
