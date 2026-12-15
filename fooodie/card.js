@@ -742,6 +742,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   _timersUnwatch() {
     if (!this._tw) return;
+    const w = this._tw;                                 // shown again on reconnect: with what is known (also offline)
+    if (this._twWanted) this._twSeed = w.list.map((t) => ({ ...t, rest: this._timerRest(t, w) }));
     clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
     this._tw = null;
   }
