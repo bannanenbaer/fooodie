@@ -105,6 +105,14 @@ class Pantry(unittest.TestCase):
         self.assertEqual(rows, {"nuss-nougat-creme": (1, 0), "frischkäse": (0, 1), "salz": (1, 0)})
         self.assertTrue(shopping._pantry_db()["nuss-nougat-creme"])                          # the shopping list reads it
 
+    def test_an_own_seasoning_keeps_its_name(self):
+        pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)
+        stored = db.one("SELECT ingredient FROM stock")["ingredient"]
+        pantry.setup()                                                                       # a restart renames nothing
+        self.assertEqual(db.one("SELECT ingredient FROM stock")["ingredient"], stored)
+        self.assertEqual(pantry.key(stored), stored)
+        self.assertEqual(pantry.use_up(B, ingredient=stored), stored)
+
     def test_a_variety_is_deducted_from_its_own_stock(self):
         pantry.check_in({"name": "Chili Bohnen", "amount": 500, "unit": "g"}, B)
         pantry.check_in({"name": "Kidneybohnen", "amount": 500, "unit": "g"}, B)

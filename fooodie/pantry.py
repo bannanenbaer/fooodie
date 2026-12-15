@@ -50,13 +50,14 @@ def _plain_keys():
     since 0.9.3.2 – once for entries from before; nothing to do afterwards."""
     for table in ("stock", "products", "min_stock"):
         for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
-            new = key(r["ingredient"])
-            if new and new != r["ingredient"]:
-                if table == "min_stock":     # one minimum per ingredient: one already under the new name is kept
-                    db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
-                    db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
-                else:
-                    db.run("UPDATE %s SET ingredient=? WHERE ingredient=?" % table, new, r["ingredient"])
+            if brands.plain(r["ingredient"], "de") == r["ingredient"]:
+                continue                     # no brand in it: stays exactly as it is (also an own “mystery-gewürz”)
+            new = _derive(r["ingredient"])      # a brand in it: always another name
+            if table == "min_stock":         # one minimum per ingredient: one already under the new name is kept
+                db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
+                db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
+            else:
+                db.run("UPDATE %s SET ingredient=? WHERE ingredient=?" % table, new, r["ingredient"])
     # “always at home” marks (shopping list) are kept under the name the shopping list reads: the brand goes there too
     for r in db.rows("SELECT * FROM pantry"):
         n = ingredients.split(r["name"])
@@ -80,6 +81,14 @@ def key(name):
     """An ingredient name as the pantry keeps it – exactly as a recipe line is deducted (deduct): without a brand, the
     same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
     knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
+    low = str(name or "").strip().lower()
+    if low and db.one("SELECT 1 FROM stock WHERE ingredient=? UNION SELECT 1 FROM min_stock WHERE ingredient=?", low, low):
+        return low                   # a name the pantry already keeps (e.g. from the overview) is used as it is
+    return _derive(name)
+
+
+def _derive(name):
+    """The pantry name worked out from a text (see key) – without looking at what is kept already."""
     with i18n.temporarily("de"):     # pantry names in German whatever the request's language
         text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
         # exactly the name deduct() gets from a recipe line – read with an amount, as recipe lines have one (a variety
@@ -253,9 +262,11 @@ def soon_expiring(days=SOON_DAYS):
 
 def min_set(ingredient, amount, unit, who):
     plan.check_who(who)
-    ingredient = key(ingredient)[:80]          # the brand-free name, as stock is kept
     if unit not in (None, "", "g", "ml", "stk"):
         raise plan.Error(_('Unit must be g, ml or stk.'))
+    if amount:
+        _amount_check(amount)                  # a wrong amount is refused first
+    ingredient = key(ingredient)[:80]          # the brand-free name, as stock is kept
     if not amount or _amount_check(amount) <= 0:
         db.run("DELETE FROM min_stock WHERE ingredient=?", ingredient)
     else:
