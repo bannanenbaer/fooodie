@@ -2748,6 +2748,7 @@ class AppleFooodieCard extends HTMLElement {
           timers.push(t);
         }
         t.end = asked + s.rest * 1000;                  // counted from the question: never later than the server
+        if (s.recipe_id === r.id && s.step != null) { t.step = s.step; t.key = this._timerKey(s); }   // its step (a hand-over lacks it)
       }
       // answered on another device – not one whose id came after this list was asked for (that list cannot know it)
       for (const t of [...timers]) if (t.id && !seen.has(t.id) && !(t.idAt > asked)) drop(t);
