@@ -67,8 +67,8 @@ def key(name):
     same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
     knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
     text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
-    t = ingredients.split(text)
-    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or text.strip().lower())
+    t = ingredients.split(text)       # exactly the name deduct() gets (also a variety: “Chili-Bohnen” are no beans)
+    return t[0]["name"] if t else text.strip().lower()
 
 
 def ingredient_by(text):

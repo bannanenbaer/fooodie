@@ -83,6 +83,8 @@ class Pantry(unittest.TestCase):
         self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], before - 150)
         pantry.check_in({"name": "Becher", "ingredient": "Philadelphia natur", "amount": 400, "unit": "g"}, B)
         self.assertEqual(pantry.key("Philadelphia natur"), "frischkäse")                     # as a recipe line is deducted
+        import ingredients
+        self.assertEqual(pantry.key("Chili Bohnen"), ingredients.split("Chili Bohnen")[0]["name"])   # a variety stays one
         i18n.apply("de")
         db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
