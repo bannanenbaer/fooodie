@@ -17,6 +17,7 @@ import urllib.request
 from typing import Any
 
 import brands
+import i18n
 import plan
 import db as db
 import ingredients
@@ -66,9 +67,12 @@ def key(name):
     """An ingredient name as the pantry keeps it – exactly as a recipe line is deducted (deduct): without a brand, the
     same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
     knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
-    text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
-    t = ingredients.split(text)       # exactly the name deduct() gets (also a variety: “Chili-Bohnen” are no beans)
-    return t[0]["name"] if t else text.strip().lower()
+    with i18n.temporarily("de"):     # pantry names in German whatever the request's language
+        text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
+        # exactly the name deduct() gets from a recipe line – read with an amount, as recipe lines have one (a variety
+        # without an amount would keep its spelling: “chili bohnen” instead of “chili-bohnen”)
+        t = ingredients.split("1 " + text) if text.strip() else []
+        return t[0]["name"] if t else text.strip().lower()
 
 
 def ingredient_by(text):
@@ -171,7 +175,9 @@ def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
     for text in ingredient_list:
-        for z in ingredients.split(brands.canonical(brands.plain(str(text), "de"))):   # brand names as the stock keeps them (key)
+        with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
+            parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
+        for z in parts:
             dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue

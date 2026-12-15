@@ -83,8 +83,7 @@ class Pantry(unittest.TestCase):
         self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], before - 150)
         pantry.check_in({"name": "Becher", "ingredient": "Philadelphia natur", "amount": 400, "unit": "g"}, B)
         self.assertEqual(pantry.key("Philadelphia natur"), "frischkäse")                     # as a recipe line is deducted
-        import ingredients
-        self.assertEqual(pantry.key("Chili Bohnen"), ingredients.split("Chili Bohnen")[0]["name"])   # a variety stays one
+
         i18n.apply("de")
         db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")
@@ -94,6 +93,25 @@ class Pantry(unittest.TestCase):
         self.assertEqual({r["ingredient"] for r in db.rows("SELECT ingredient FROM stock UNION SELECT ingredient FROM min_stock")},
                          {"nuss-nougat-creme"})
         self.assertEqual(db.one("SELECT amount FROM min_stock")["amount"], 1000)               # the one already there stays
+
+    def test_a_variety_is_deducted_from_its_own_stock(self):
+        pantry.check_in({"name": "Chili Bohnen", "amount": 500, "unit": "g"}, B)
+        pantry.check_in({"name": "Kidneybohnen", "amount": 500, "unit": "g"}, B)
+        pantry.deduct(["100 g Chili Bohnen"])
+        amounts = {r["name"]: r["amount"] for r in db.rows("SELECT name, amount FROM stock")}
+        self.assertEqual(amounts, {"Chili Bohnen": 400, "Kidneybohnen": 500})
+
+    def test_pantry_names_do_not_depend_on_the_language(self):
+        import i18n
+        self.addCleanup(i18n.apply, None)
+        i18n.apply("de")
+        pantry.check_in({"name": "Paprika edelsüß", "ingredient": "paprika", "amount": 100, "unit": "g"}, B)
+        i18n.apply("en")
+        self.assertEqual(pantry.key("paprika"), pantry.key("Paprika"))
+        self.assertEqual(i18n.language(), "en")                                              # the request's language is back
+        self.assertTrue(pantry.use_up(B, ingredient="paprika"))
+        pantry.setup()                                                                       # an English start renames nothing
+        self.assertEqual(db.rows("SELECT ingredient FROM stock"), [])
 
     def test_use_up_oldest_first(self):
         pantry.check_in({"name": "Sahne", "ingredient": "sahne", "amount": 200, "unit": "ml", "expiry": day(5)}, B)
