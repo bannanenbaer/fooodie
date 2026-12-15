@@ -2,6 +2,17 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## 0.9.3.2 – timer che continuano, niente marche (versione di prova)
+- **Timer da cucina:** un timer di passo ora suona come un contaminuti, il bordo dello schermo pulsa di rosso e il telefono vibra finché non tocchi il timer. Per un intervallo («10–12 minuti») vale il valore più basso.
+- **I timer continuano:** li tiene Fooodie – chiudere la modalità cucina, un altro dispositivo, un riavvio o un crash non li fermano più, e ognuno suona esattamente una volta. Fuori dalla modalità cucina una barra sulla scheda mostra quelli in corso; quando uno scade diventa rossa e suona finché non la tocchi. Un timer fermato su un dispositivo sparisce anche sugli altri.
+- **Niente marche:** «Backin» diventa lievito per dolci, «REWE Beste Wahl Butter» burro – nella ricetta, nei suoi passi e nella lista della spesa.
+- **Modalità cucina:** un passo «Consiglio:» diventa una ⓘ da aprire al passo precedente; i saluti finali vanno sotto i passi.
+- **Promemoria:** avanzi, mangiare fuori e le tue attività non segnalano più «non ancora nella lista della spesa».
+- **Importazione di più link:** ogni ricetta si controlla ora come un link singolo – «Ricetta 1 di 3» con Accetta o Scarta, la successiva solo dopo la tua decisione. Un link ancora aperto per il controllo viene per primo; se chiudi nel frattempo, le altre aspettano in «Controlla». Lo script di Home Assistant «Importa ricette» continua a salvarle direttamente.
+- Accetta e Scarta nello stesso momento (due tocchi o due dispositivi) non possono più cancellare una ricetta appena accettata.
+- Messaggi: senza nessuna IA configurata, Fooodie dice dove sceglierne una (invece di un «IA non raggiungibile –» vuoto); una foto o un PDF con solo l'IA di Home Assistant dice che le immagini richiedono un'IA propria. Una nota di passo vuota in modalità cucina viene segnalata; dopo un «Aggiungi» riuscito di un'allergia l'errore precedente scompare.
+- Scheda della dashboard: i pulsanti della barra (Piano IA, Metti ai voti, Termina TV, Scansiona confezione) mostrano l'indicatore che gira mentre lavorano, anche dopo che la scheda è stata ridisegnata.
+
 ## 0.9.3.1 – correzioni dopo il test della 0.9.3
 - Spesa nei negozi: un numero di pezzi («2 banane») non viene più inviato come 2 confezioni, ma come un articolo segnato «controlla la quantità»; parole di confezione come «2 bottiglie» o «1 vaschetta» sono riconosciute in tutte e sei le lingue. Impostazioni → Spesa: il campo dello script porta alla creazione di uno script in Home Assistant, la propria lista della spesa non viene più offerta come destinazione delle attività, e i negozi solo non ancora configurati non sembrano più disattivati.
 - Scheda della dashboard: ora si vede subito che un pulsante è stato premuto – un piccolo indicatore che gira mentre lavora; un'impostazione cambiata con un tocco viene confermata brevemente (scrivendo testo cambia solo la riga sotto i campi); «Stampa …» resta finché la stampante risponde; niente di nuovo per il carrello è un breve messaggio invece di una finestra vuota; un'importazione senza link, testo o foto dice cosa manca, e un testo di ricetta incollato troppo corto dice che servono almeno 150 caratteri; i giorni per cui l'IA cerca ancora una ricetta vengono riguardati ogni 15 secondi.

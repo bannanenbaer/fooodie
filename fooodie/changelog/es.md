@@ -2,6 +2,17 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.2 – temporizadores que siguen, sin marcas (versión de prueba)
+- **Temporizadores de cocina:** un temporizador de paso suena ahora como un reloj de cocina, el borde de la pantalla parpadea en rojo y el móvil vibra hasta que tocas el temporizador. Con un intervalo («10–12 minutos») se usa el valor inferior.
+- **Los temporizadores siguen:** los guarda Fooodie – cerrar el modo cocina, otro dispositivo, un reinicio o un fallo ya no los paran, y cada uno suena exactamente una vez. Fuera del modo cocina una barra en la tarjeta muestra los que están en marcha; al vencer uno se pone roja y suena hasta que la tocas. Uno parado en un dispositivo desaparece en los demás.
+- **Sin marcas:** «Backin» pasa a ser levadura química y «REWE Beste Wahl Butter» mantequilla – en la receta, sus pasos y la lista de la compra.
+- **Modo cocina:** un paso «Consejo:» se convierte en un ⓘ desplegable en el paso anterior; los saludos del final pasan debajo de los pasos.
+- **Recordatorios:** sobras, comer fuera y tus propias actividades ya no avisan «aún no está en la lista de la compra».
+- **Importar varios enlaces:** cada receta se revisa ahora como un enlace suelto – «Receta 1 de 3» con Aceptar o Descartar, la siguiente solo tras tu decisión. Un enlace aún abierto para revisar va primero; si cierras entretanto, el resto espera en «Revisar». El script de Home Assistant «Importar recetas» sigue guardándolas directamente.
+- Aceptar y Descartar a la vez (dos toques o dos dispositivos) ya no pueden borrar una receta recién aceptada.
+- Mensajes: sin ninguna IA configurada, Fooodie dice dónde elegir una (en lugar de un «IA no disponible –» vacío); una foto o un PDF con solo la IA de Home Assistant indica que las imágenes necesitan una IA propia. Una nota de paso vacía en el modo cocina lo avisa; tras «Añadir» una alergia con éxito desaparece el error anterior.
+- Tarjeta del panel: los botones de la barra (Plan IA, Enviar a votación, Terminar TV, Escanear paquete) muestran el indicador giratorio mientras trabajan, también tras redibujarse la tarjeta.
+
 ## 0.9.3.1 – correcciones tras probar la 0.9.3
 - Compra en tiendas: un número de piezas («2 plátanos») ya no se envía como 2 paquetes, sino como un artículo marcado «revisar la cantidad»; palabras de envase como «2 botellas» o «1 bandeja» se reconocen en los seis idiomas. Ajustes → Compra: el campo del script enlaza a crear un script en Home Assistant, la propia lista de la compra ya no se ofrece como destino de tareas, y las tiendas que solo faltan por configurar ya no parecen desactivadas.
 - Tarjeta del panel: ahora se ve enseguida que se pulsó un botón – un pequeño indicador giratorio mientras trabaja; un ajuste cambiado con un toque se confirma brevemente (al escribir solo cambia la línea bajo los campos); «Imprimiendo …» se mantiene hasta que responde la impresora; si no hay nada nuevo para el carrito aparece un mensaje breve en lugar de una ventana vacía; una importación sin enlace, texto ni foto dice qué falta, y un texto de receta pegado demasiado corto dice que necesita al menos 150 caracteres; los días para los que la IA aún busca receta se vuelven a mirar cada 15 segundos.

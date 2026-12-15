@@ -2,6 +2,17 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · **Nederlands**
 
+## 0.9.3.2 – kookwekkers die doorlopen, geen merknamen (testversie)
+- **Kookwekkers:** een stapwekker gaat nu af als een eierwekker, de schermrand knippert rood en de telefoon trilt tot je op de wekker tikt. Bij een bereik („10–12 minuten”) geldt de laagste waarde.
+- **Wekkers lopen door:** Fooodie houdt ze zelf bij – de kookmodus sluiten, een ander apparaat, een herstart of crash houden ze niet meer tegen, en elke wekker gaat precies één keer af. Buiten de kookmodus toont een balk op de kaart de lopende wekkers; is er een klaar, dan wordt die rood en gaat af tot je tikt. Een wekker die op één apparaat is gestopt, is ook op de andere weg.
+- **Geen merknamen:** „Backin” wordt bakpoeder, „REWE Beste Wahl Butter” boter – in het recept, de stappen en op de boodschappenlijst.
+- **Kookmodus:** een „Tip:”-stap wordt een ⓘ om open te klappen bij de stap ervoor; groeten aan het eind schuiven onder de stappen.
+- **Herinneringen:** restjes, uit eten en je eigen activiteiten melden niet meer „staat nog niet op de boodschappenlijst”.
+- **Import van meerdere links:** elk recept wordt nu nagekeken zoals een losse link – „Recept 1 van 3” met Accepteren of Weggooien, het volgende pas na jouw beslissing. Een link die nog openstaat om na te kijken komt eerst; sluit je tussendoor, dan wachten de rest onder „Nakijken”. Het Home Assistant-script „Recepten importeren” neemt ze nog steeds direct over.
+- Accepteren en Weggooien op hetzelfde moment (twee tikken of twee apparaten) kunnen een net geaccepteerd recept niet meer verwijderen.
+- Meldingen: zonder ingestelde AI zegt Fooodie waar je er een kiest (in plaats van een leeg „AI niet bereikbaar –”); een foto of pdf met alleen de AI uit Home Assistant zegt dat afbeeldingen een eigen AI nodig hebben. Een lege stapnotitie in de kookmodus wordt gemeld; na een geslaagd „Toevoegen” van een allergie verdwijnt de oude foutmelding.
+- Dashboardkaart: de knoppen in de balk (AI-plan, Ter stemming leggen, Tv beëindigen, Verpakking scannen) tonen het draaiende teken zolang ze bezig zijn, ook nadat de kaart opnieuw is getekend.
+
 ## 0.9.3.1 – correcties na het testen van 0.9.3
 - Boodschappen bij winkels: een aantal stuks („2 bananen”) gaat niet meer als 2 verpakkingen naar het winkelmandje, maar als één artikel met „hoeveelheid controleren”; verpakkingswoorden zoals „2 flessen” of „1 bakje” worden in alle zes talen herkend. Instellingen → Boodschappen: het scriptveld linkt naar het maken van een script in Home Assistant, de eigen boodschappenlijst wordt niet meer als takenbestemming aangeboden, en winkels die alleen nog niet zijn ingesteld zien er niet meer uitgeschakeld uit.
 - Dashboardkaart: je ziet nu meteen dat een knop is ingedrukt – een klein draaiend teken zolang hij bezig is; een instelling die met een tik verandert wordt kort bevestigd (bij het typen van tekst alleen de regel onder de velden); „Afdrukken …” blijft tot de printer antwoordt; niets nieuws voor het winkelmandje is een kort bericht in plaats van een leeg venster; een import zonder link, tekst of foto zegt wat er ontbreekt, en een te korte geplakte recepttekst zegt dat er minstens 150 tekens nodig zijn; dagen waarvoor de AI nog een recept zoekt worden elke 15 seconden opnieuw bekeken.

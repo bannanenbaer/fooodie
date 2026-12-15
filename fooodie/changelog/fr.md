@@ -2,6 +2,17 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · **Français** · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.2 – minuteurs qui continuent, sans marques (version de test)
+- **Minuteurs de cuisine :** un minuteur d'étape sonne maintenant comme un minuteur à œuf, le bord de l'écran clignote en rouge et le téléphone vibre jusqu'à ce que tu touches le minuteur. Pour une plage (« 10–12 minutes »), la valeur basse est prise.
+- **Les minuteurs continuent :** Fooodie les garde – fermer le mode cuisine, un autre appareil, un redémarrage ou un plantage ne les arrêtent plus, et chacun sonne exactement une fois. Hors du mode cuisine, une barre sur la carte montre ceux qui tournent ; quand l'un arrive à terme, elle passe au rouge et sonne jusqu'à ce qu'on la touche. Un minuteur arrêté sur un appareil disparaît sur les autres.
+- **Sans marques :** « Backin » devient levure chimique, « REWE Beste Wahl Butter » beurre – dans la recette, ses étapes et la liste de courses.
+- **Mode cuisine :** une étape « Astuce : » devient un ⓘ à déplier à l'étape précédente ; les salutations de la fin passent sous les étapes.
+- **Rappels :** restes, restaurant et tes propres activités ne signalent plus « pas encore sur la liste de courses ».
+- **Import de plusieurs liens :** chaque recette se vérifie désormais comme un lien seul – « Recette 1 sur 3 » avec Accepter ou Écarter, la suivante seulement après ta décision. Un lien encore ouvert pour vérification passe en premier ; si tu fermes entre-temps, les autres attendent sous « Vérifier ». Le script Home Assistant « Importer des recettes » les enregistre toujours directement.
+- Accepter et Écarter au même moment (deux touchers ou deux appareils) ne peuvent plus supprimer une recette qui vient d'être acceptée.
+- Messages : sans aucune IA configurée, Fooodie dit où en choisir une (au lieu d'un « IA injoignable – » vide) ; une photo ou un PDF avec seulement l'IA de Home Assistant indique que les images demandent une IA à toi. Une note d'étape vide en mode cuisine est signalée ; après un « Ajouter » réussi d'une allergie, l'ancienne erreur disparaît.
+- Carte du tableau de bord : les boutons de la barre (Plan IA, Soumettre au vote, Terminer la TV, Scanner l’emballage) affichent l'indicateur tournant tant qu'ils travaillent, même après que la carte s'est redessinée.
+
 ## 0.9.3.1 – corrections après le test de la 0.9.3
 - Achats chez les enseignes : un nombre de pièces (« 2 bananes ») n'est plus envoyé comme 2 paquets, mais comme un article marqué « vérifier la quantité » ; des mots d'emballage comme « 2 bouteilles » ou « 1 barquette » sont reconnus dans les six langues. Réglages → Courses : le champ du script renvoie à la création d'un script dans Home Assistant, la liste de courses elle-même n'est plus proposée comme destination de tâches, et les enseignes simplement pas encore configurées n'ont plus l'air désactivées.
 - Carte du tableau de bord : on voit tout de suite qu'un bouton a été pressé – un petit indicateur tournant tant qu'il travaille ; un réglage changé d'un toucher est confirmé brièvement (en tapant du texte, seule la ligne sous les champs change) ; « Impression … » reste jusqu'à la réponse de l'imprimante ; rien de nouveau pour le panier donne un court message au lieu d'une fenêtre vide ; un import sans lien, texte ni photo dit ce qui manque, et un texte de recette collé trop court dit qu'il faut au moins 150 caractères ; les jours pour lesquels l'IA cherche encore une recette sont regardés à nouveau toutes les 15 secondes.

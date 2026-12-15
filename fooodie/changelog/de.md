@@ -2,6 +2,17 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## 0.9.3.2 – Kochtimer, die weiterlaufen, keine Markennamen (Testversion)
+- **Kochtimer:** Ein Schritt-Timer klingelt jetzt wie eine Eieruhr, der Bildschirmrand pulsiert rot und das Handy vibriert, bis du auf den Timer tippst. Bei einer Zeitspanne („10–12 Minuten“) gilt der untere Wert.
+- **Timer laufen weiter:** Fooodie selbst hält sie – Kochmodus schließen, ein anderes Gerät, ein Neustart oder Absturz halten sie nicht mehr an, und jeder klingelt genau einmal. Außerhalb des Kochmodus zeigt eine Leiste auf der Karte die laufenden Timer; ist einer fällig, wird sie rot und klingelt, bis man tippt. Ein auf einem Gerät beendeter Timer ist auch auf den anderen weg.
+- **Keine Markennamen:** Aus „Backin“ wird Backpulver, aus „REWE Beste Wahl Butter“ Butter – im Rezept, in seinen Schritten und auf der Einkaufsliste.
+- **Kochmodus:** Ein „Tipp:“-Schritt wird zu einem ⓘ zum Aufklappen am Schritt davor; Grüße am Ende rutschen unter die Schritte.
+- **Erinnerungen:** Reste, Essen gehen und eigene Aktivitäten melden nicht mehr „steht noch nicht auf der Einkaufsliste“.
+- **Import mehrerer Links:** Jedes Rezept wird jetzt wie bei einem einzelnen Link durchgesehen – „Rezept 1 von 3“ mit Übernehmen oder Verwerfen, das nächste erst nach deiner Entscheidung. Ein Link, der noch zum Durchsehen offen ist, kommt zuerst; zwischendurch geschlossen, warten die übrigen unter „Zum Durchsehen“. Das Home-Assistant-Skript „Rezepte importieren“ übernimmt weiterhin direkt.
+- Übernehmen und Verwerfen im selben Moment (zwei Tipps oder zwei Geräte) können kein gerade übernommenes Rezept mehr löschen.
+- Meldungen: Ohne eingerichtete KI sagt Fooodie, wo man eine auswählt (statt eines leeren „KI nicht erreichbar –“); ein Foto oder PDF mit nur der KI aus Home Assistant sagt, dass Bilder eine eigene KI brauchen. Eine leere Schritt-Notiz im Kochmodus wird gemeldet; nach einem erfolgreichen „Hinzufügen“ einer Allergie verschwindet die alte Fehlermeldung.
+- Dashboard-Karte: Die Knöpfe der Leiste (KI-Plan, Zur Abstimmung, Fernseher beenden, Packung scannen) zeigen den Kreisel, solange sie arbeiten – auch nachdem die Karte neu gezeichnet wurde.
+
 ## 0.9.3.1 – Korrekturen nach dem Test von 0.9.3
 - Einkaufen bei Händlern: Eine Stückzahl („2 Bananen“) geht nicht mehr als 2 Packungen in den Warenkorb, sondern als ein Artikel mit „Menge prüfen“; Packungswörter wie „2 Flaschen“ oder „1 Schale“ werden in allen sechs Sprachen erkannt. Einstellungen → Einkauf: das Skript-Feld verlinkt zum Anlegen eines Skripts in Home Assistant, die eigene Einkaufsliste wird nicht mehr als To-do-Ziel angeboten, und Händler, die nur noch nicht eingerichtet sind, sehen nicht mehr ausgeschaltet aus.
 - Dashboard-Karte: Man sieht jetzt sofort, dass ein Knopf gedrückt wurde – ein kleiner Kreisel, solange er arbeitet; eine per Tipp geänderte Einstellung wird kurz bestätigt (beim Tippen von Text nur die Zeile unter den Feldern); „Wird gedruckt …“ bleibt, bis der Drucker antwortet; nichts Neues für den Warenkorb ist eine kurze Meldung statt eines leeren Fensters; ein Import ohne Link, Text oder Foto sagt, was fehlt, und ein zu kurzer eingefügter Rezepttext sagt, dass er mindestens 150 Zeichen braucht; Tage, für die die KI noch ein Rezept sucht, werden alle 15 Sekunden neu angesehen.
