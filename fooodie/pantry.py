@@ -203,15 +203,12 @@ def use_up(who, stock_id=None, ean=None, ingredient=None, amount=None):
 def deduct(ingredient_list):
     """Subtract recipe ingredients (texts) from the stock, oldest package first. Only matching units."""
     deducted = []
-    # in English, Spanish, French or Italian “paprika” is the spice (as on the shopping list): the vegetable stays
-    # (the recipe's language by its lines; unsure: the shopping list's language, as the shopping list reads it too)
-    spice = (brands.language_of(ingredient_list) or ingredients.list_language()) in ("en", "es", "fr", "it")
+    spice = spice_paprika(ingredient_list)
     for text in ingredient_list:
         with i18n.temporarily("de"):     # names as the stock keeps them, in German (see key)
             parts = ingredients.split(brands.canonical(brands.plain(str(text), "de")))
         for z in parts:
-            if spice and z["name"] == "paprika" and not re.search(r"schote|bell|pepper|pimiento|poivron|peperon", str(text), re.I):
-                z["name"] = "paprikapulver"
+            z["name"] = _paprika(z["name"], text, spice)
             dim, value = ingredients.in_base(z)
             if dim is None or value is None:
                 continue
@@ -324,16 +321,30 @@ def overview():
             "low": low(), "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
 
 
-def names(line):
-    """The pantry names in a recipe line – read as deduct() and key() read them (German, brand-free), so a recipe
-    matches the stock it would be deducted from."""
-    return [t["name"] for t in _parts(line)[1]]
+def spice_paprika(lines):
+    """In an English, Spanish, French or Italian recipe “paprika” is the spice (as on the shopping list), so the
+    vegetable stays – the recipe's language by its lines; unsure: the shopping list's language."""
+    return (brands.language_of(lines) or ingredients.list_language()) in ("en", "es", "fr", "it")
+
+
+def _paprika(name, line, spice):
+    if spice and name == "paprika" and not re.search(r"schote|bell|pepper|pimiento|poivron|peperon", str(line), re.I):
+        return "paprikapulver"
+    return name
+
+
+def names(line, spice=False):
+    """The pantry names in a recipe line – read as deduct() and key() read them (German, brand-free; spice: see
+    spice_paprika), so a recipe matches the stock it would be deducted from."""
+    return [_paprika(t["name"], line, spice) for t in _parts(line)[1]]
 
 
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
-        if any(ingredient in names(z) for z in json.loads(r["ingredients"] or "[]")):
+        lines = json.loads(r["ingredients"] or "[]")
+        spice = spice_paprika(lines)
+        if any(ingredient in names(z, spice) for z in lines):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res
