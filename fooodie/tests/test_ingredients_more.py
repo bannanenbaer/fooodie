@@ -243,6 +243,10 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(["Kochen.", "Lasst es euch schmecken!"]), ["Lasst es euch schmecken!"])
         self.assertEqual(Z.view_info(["Cook the rice.", "Enjoy."]), ["Enjoy."])
         self.assertEqual(Z.view_info(["Cook the rice.", "Enjoy the rice with the sauce."]), [])
+        self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it with the sauce."]), [])
+        self.assertEqual(Z.view_info(["Cook rice.", "Enjoy it!"]), ["Enjoy it!"])
+        self.assertEqual(Z.view_tips(["Fry onions.", "Tip: Add 2 minced garlic cloves for extra flavor."]),
+                         [["Add 2 minced garlic cloves for extra flavor."]])          # “2 minced” is no time
         self.assertEqual(len(Z.view_steps(["Teig kneten.", "Tipp-Kick spielen.", "Tip-top servieren."])), 3)
 
     def test_voice_counts_the_steps_like_the_card(self):

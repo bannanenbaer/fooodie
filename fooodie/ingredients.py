@@ -927,9 +927,10 @@ STEP_MAX = 20000         # longest stored step: kept whole (no index shift for s
 _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wissen|schon gewusst|did you know|good to know|fun fact"
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
-_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min|std|stunde|h\b|hrs?\b|hour|heure|uur|uren|hora|ora\b|ore\b|sek|sec|seg|s\b|°|grad|"
-                   r"degree|degré|graden|[FC]\b|tage?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|dag(?:en)?\b|woche|weeks?\b|"
-                   r"semaines?\b|semanas?\b|settiman|weken?\b)"
+_TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min(?:\.|ute[ns]?|utos?|uti)?\b|std\b|stunden?\b|h\b|hrs?\b|hours?\b|heures?\b|"
+                   r"uur\b|uren\b|horas?\b|ora\b|ore\b|sek(?:\.|unden?)?\b|sec(?:\.|onds?|ondes?|ondi)?\b|seg(?:undos?)?\b|"
+                   r"s\b|°|grad\b|degrees?\b|degrés?\b|graden\b|[FC]\b|tage?n?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|"
+                   r"dag(?:en)?\b|wochen?\b|weeks?\b|semaines?\b|semanas?\b|settiman[ae]\b|weken?\b)"
                    # durations in words (“eine halbe Stunde”, “über Nacht”, “half an hour”)
                    r"|(?:halbe|eine|einer)\s+stunde|über\s+nacht|half\s+an\s+hour|an\s+hour|overnight|demi-heure|une\s+heure|"
                    r"toute\s+la\s+nuit|media\s+hora|una\s+hora|toda\s+la\s+noche|mezz'?ora|un'?ora|tutta\s+la\s+notte|"
@@ -943,7 +944,7 @@ _TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|
 # small below the steps like the trivia
 # every sentence of the step must start with one (“Kartoffeln abgießen und guten Appetit!” stays a step)
 _WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|guten appetit|lass(?:t)? (?:es )?(?:dir|euch)\b.*\bschmecken|"
-                   r"enjoy(?:\s*[.!]?\s*$|!|\s+(?:your meal|it)\b)|happy cooking|(?:i|we) hope you (?:enjoy|like)|bon appétit|bonne dégustation|"
+                   r"enjoy(?:\s+(?:your meal|it))?\s*[.!]?\s*$|happy cooking|(?:i|we) hope you (?:enjoy|like)|bon appétit|bonne dégustation|"
                    r"buen provecho|buon appetito|eet smakelijk|smakelijk eten)", re.I)
 _WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
 
