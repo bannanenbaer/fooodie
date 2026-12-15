@@ -729,7 +729,8 @@ class AppleFooodieCard extends HTMLElement {
       paint();
       w.failed = 0;
     }).catch(() => {                                    // offline a moment – or not allowed: then stop asking
-      if (this._tw === w && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
+      // known timers: asked again (the countdown runs here meanwhile); none known (not allowed?): stop asking
+      if (this._tw === w && !w.list.length && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
     }); };
     ask();
     w.ask = setInterval(ask, 5000);
@@ -2759,8 +2760,8 @@ class AppleFooodieCard extends HTMLElement {
           if (t.stopped) {                              // stopped before the answer came
             // started again meanwhile (same step): the server gave that one this id too – it lives on, nothing to stop
             // (only one tapped here – a copy a sync brought in is the same timer and gets stopped below)
-            const again = timers.some((o) => o !== t && o.mine && !o.stopped && (o.id === x.timer.id || (!o.id && o.step === t.step)));
-            if (again) return;
+            const again = timers.find((o) => o !== t && o.mine && !o.stopped && (o.id === x.timer.id || (!o.id && o.step === t.step)));
+            if (again) { if (!again.id) again.replaces = x.timer.id; return; }   // its start fails: then this one is stopped
           }
           const twin = timers.find((o) => o !== t && o.id === x.timer.id);   // a sync was quicker: one timer, not two
           if (twin) drop(twin);
@@ -2772,7 +2773,10 @@ class AppleFooodieCard extends HTMLElement {
           if (!t.stopped) { fromServer(x.timers, asked); return; }
           this._timerStop(t.id);                        // stopped meanwhile
         })
-        .catch((e) => { drop(t); paintTimers(); this._message(String(e.message || e), true); });
+        .catch((e) => {
+          if (t.replaces) this._timerStop(t.replaces);  // the restart did not come through: the answered one is stopped
+          drop(t); paintTimers(); this._message(String(e.message || e), true);
+        });
     };
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
