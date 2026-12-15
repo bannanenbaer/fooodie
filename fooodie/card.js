@@ -2506,7 +2506,7 @@ class AppleFooodieCard extends HTMLElement {
     const end_date = () => {
       clearInterval(clock); document.removeEventListener("keydown", keyBtn); this._awakeOff();
       silence();
-      try { if (audio) audio.close(); } catch (x) { /* already closed */ }
+      if (audio) audio.close().catch(() => { /* already closed */ });
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
@@ -2554,6 +2554,7 @@ class AppleFooodieCard extends HTMLElement {
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (x) { /* no vibration */ }
       try {
         const a = audio || new AudioContext();
+        if (a.state === "suspended") a.resume().catch(() => { /* not allowed now: the vibration and the red edge remain */ });
         for (let n = 0; n < 22; n++) {                 // about 22 strikes in 1.8 s, each a short bright ring that dies away
           const at = a.currentTime + n * 0.082;
           for (const [f, v] of [[2093, 0.22], [3136, 0.12], [4699, 0.06]]) {
@@ -2567,7 +2568,9 @@ class AppleFooodieCard extends HTMLElement {
       } catch (x) { /* without sound */ }
     };
     const stopTimer = (t) => {                          // tapped: this alarm is answered
-      timers.splice(timers.indexOf(t), 1);
+      const j = timers.indexOf(t);
+      if (j < 0) return;                                // already answered
+      timers.splice(j, 1);
       if (t.chip) t.chip.remove();
       if (!timers.some((x) => x.alarm)) silence();      // another one still ringing: it goes on
       paintTimers();
