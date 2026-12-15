@@ -130,7 +130,7 @@ def plain(text, language="de", prose=False, keep=frozenset()):
             pair = (re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower(), nxt.group(0).lower() if nxt else "")
             # in a step before any lowercase word (“mischen”, “vorsichtig unterheben”) – unless the ingredient list keeps
             # brand and word together (“Mondamin soßenbinder”)
-            in_text = prose and after[:1].islower() and pair not in keep
+            in_text = prose and after[:1].islower() and pair[0] not in {b for b, _w in keep}   # kept in the list: kept here too
             if not after or not after[0].isalpha() or _FILL.match(after) or in_text:
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays

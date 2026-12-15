@@ -53,6 +53,7 @@ class Plain(unittest.TestCase):
         keep = brands.kept(["2 EL Mondamin soßenbinder", "1 TL Salz"])
         self.assertEqual(brands.plain("Mondamin soßenbinder einrühren.", prose=True, keep=keep), "Mondamin soßenbinder einrühren.")
         self.assertEqual(brands.plain("Backin vorsichtig unterheben.", prose=True, keep=keep), "Backpulver vorsichtig unterheben.")
+        self.assertEqual(brands.plain("Mondamin einrühren.", prose=True, keep=keep), "Mondamin einrühren.")
         self.assertEqual(brands.kept(["Nutella"]), frozenset())
         self.assertEqual(brands.plain("Mit Backin mischen.\n\nBacken.", prose=True), "Mit Backpulver mischen.\n\nBacken.")
 
