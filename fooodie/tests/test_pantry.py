@@ -81,6 +81,8 @@ class Pantry(unittest.TestCase):
         pantry.deduct(["100 g Nutella"])
         pantry.deduct(["50 g hazelnut spread"])                                              # an English recipe read plain
         self.assertEqual(db.one("SELECT SUM(amount) n FROM stock")["n"], before - 150)
+        pantry.check_in({"name": "Becher", "ingredient": "Philadelphia natur", "amount": 400, "unit": "g"}, B)
+        self.assertEqual(pantry.key("Philadelphia natur"), "frischkäse")                     # as a recipe line is deducted
         i18n.apply("de")
         db.run("DELETE FROM min_stock")
         db.run("INSERT INTO min_stock VALUES ('nuss-nougat-creme', 1000, 'g')")

@@ -63,15 +63,16 @@ def _today():
 
 
 def key(name):
-    """An ingredient name as the pantry keeps it: lower case and without a brand – the same as recipes are deducted with,
-    and the same whatever language the person uses (a brand always gets its German plain name here, as catalogue keys)."""
-    return brands.canonical(brands.plain(str(name or "").strip(), "de")).strip().lower()
+    """An ingredient name as the pantry keeps it – exactly as a recipe line is deducted (deduct): without a brand, the
+    same in every language (a brand's product gets its German name, as catalogue keys), the catalogue's key where it
+    knows the ingredient (“Philadelphia natur” -> “frischkäse”), otherwise the name in lower case."""
+    text = brands.canonical(brands.plain(str(name or "").strip(), "de"))
+    t = ingredients.split(text)
+    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or text.strip().lower())
 
 
 def ingredient_by(text):
-    text = brands.canonical(brands.plain(str(text or ""), "de"))   # the same name in every language (see key)
-    t = ingredients.split(text)
-    return t[0]["name"] if t and t[0]["known"] else (ingredients.catalog_search(text) or key(text))
+    return key(text)
 
 
 def _amount_off(text):
