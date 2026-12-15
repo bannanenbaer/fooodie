@@ -23,9 +23,11 @@ class Plain(unittest.TestCase):
         self.assertEqual(brands.plain("1 TL Maggi Würze"), "1 TL Flüssigwürze")
         self.assertEqual(brands.plain("2 EL Mondamin", "en"), "2 EL cornflour")
         self.assertEqual(brands.plain("1 Backin", "xx"), "1 baking powder")      # a language without own words: English
+        self.assertEqual(brands.plain("2 EL Nesquik"), "2 EL Trinkkakao-Pulver")      # sweetened drink powder, not cocoa
 
     def test_lines_without_a_brand_stay_exactly_as_they_are(self):
-        for line in ("1 Pck. Dr. Oetker", "Brewer's yeast", "Jumbo-Garnelen", "  2 Eier ", "", None):
+        for line in ("1 Pck. Dr. Oetker", "Brewer's yeast", "Jumbo-Garnelen", "  2 Eier ", "", None,
+                     "Die Butter von REWE schmelzen.", "Butter from Tesco melted"):
             self.assertEqual(brands.plain(line), str(line or ""))
 
     def test_language_of_a_recipe(self):

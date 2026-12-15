@@ -31,7 +31,9 @@ PRODUCT = {
     "Rama": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
     "Sanella": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
     "Lätta": ("Margarine", "margarine", "margarina", "margarine", "margarina", "margarine"),
-    "Nesquik": ("Kakaopulver", "cocoa powder", "cacao en polvo", "cacao en poudre", "cacao in polvere", "cacaopoeder"),
+    # a sweetened drink powder, not cocoa powder
+    "Nesquik": ("Trinkkakao-Pulver", "drinking chocolate powder", "cacao soluble", "chocolat en poudre", "cacao solubile",
+                "chocolademelkpoeder"),
     "Maggi Würze": ("Flüssigwürze", "liquid seasoning", "sazonador líquido", "assaisonnement liquide", "condimento liquido",
                     "vloeibare smaakmaker"),
 }
@@ -44,8 +46,10 @@ def _word(name):
     return r"(?<![\w&!])" + re.escape(name).replace(r"\ ", r"\s+") + _MARK + (r"(?![\w&])" if name[-1].isalnum() else "")
 
 
-# only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is
-_STORE = re.compile(r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
+# only in front of a product word: “1 Pck. Dr. Oetker” alone stays as it is, and so does a shop named as the source in a
+# sentence (“die Butter von REWE schmelzen” – the word after it is no product)
+_FROM = "".join(r"(?<!\b%s )" % w for w in ("von", "vom", "bei", "from", "at", "de", "du", "chez", "di", "da", "van", "bij"))
+_STORE = re.compile(_FROM + r"(?:" + "|".join(_word(n) for n in STORE) + r")\s+(?=[^\W\d_])", re.I)
 _PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")", re.I)
 
 
