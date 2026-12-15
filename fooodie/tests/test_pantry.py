@@ -133,6 +133,9 @@ class Pantry(unittest.TestCase):
         db.save_recipe({"title": "Goulash", "ingredients": ["1 g paprika", "1 cup flour", "1 tsp salt"], "steps": ["x"]})
         self.assertIn("Goulash", [r["title"] for r in pantry.recipes_for("paprikapulver")])   # as deduct() takes it
         self.assertNotIn("Goulash", [r["title"] for r in pantry.recipes_for("paprika")])
+        db.run("INSERT INTO stock (ingredient, name, amount, unit) VALUES ('ground paprika', 'Paprika', 50, 'g')")   # kept in English
+        pantry.setup()
+        self.assertEqual(db.one("SELECT ingredient FROM stock WHERE name='Paprika'")["ingredient"], "paprikapulver")
 
     def test_an_own_seasoning_keeps_its_name(self):
         pantry.check_in({"name": "Mystery Gewürz", "amount": 50, "unit": "g"}, B)

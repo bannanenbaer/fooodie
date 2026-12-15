@@ -21,6 +21,7 @@ import i18n
 import plan
 import db as db
 import ingredients
+import ingredients_world
 from i18n import _
 
 SCHEMA = """
@@ -45,14 +46,19 @@ def setup():
     _plain_keys()
 
 
+# “paprika” as a spice in the other languages' lists: in the pantry it is “paprikapulver”, as recipes are deducted
+_SPICE_NAMES = ({"ground paprika"} | {str(v).lower() for v in ingredients_world.PAPRIKA_SPICE.values()}) - {"paprika", "paprikapulver"}
+
+
 def _plain_keys():
     """Stock and minimum stock under the name without a brand (“nutella” -> “nuss-nougat-creme”), as recipes are deducted
     since 0.9.3.2 – once for entries from before; nothing to do afterwards."""
     for table in ("stock", "products", "min_stock"):
         for r in db.rows("SELECT DISTINCT ingredient FROM %s WHERE ingredient IS NOT NULL" % table):
-            if brands.canonical(brands.plain(r["ingredient"], "de")).lower() == r["ingredient"].lower():
+            spice = r["ingredient"].lower() in _SPICE_NAMES     # the spice as an English, Spanish … list kept it
+            if not spice and brands.canonical(brands.plain(r["ingredient"], "de")).lower() == r["ingredient"].lower():
                 continue                     # no brand, no brand's product in another language: stays as it is (“mystery-gewürz”)
-            new = _derive(r["ingredient"])      # a brand in it: always another name
+            new = "paprikapulver" if spice else _derive(r["ingredient"])
             if table == "min_stock":         # one minimum per ingredient: one already under the new name is kept
                 db.run("UPDATE OR IGNORE min_stock SET ingredient=? WHERE ingredient=?", new, r["ingredient"])
                 db.run("DELETE FROM min_stock WHERE ingredient=?", r["ingredient"])
