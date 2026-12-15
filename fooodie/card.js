@@ -4843,10 +4843,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
   let clock = null, loud = false;
-  const send = async () => {
+  let running = Promise.resolve(true);
+  const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
+  const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return;
+    if (!Object.keys(fresh).length) return true;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4860,6 +4862,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
+    return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;
@@ -4909,7 +4912,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     if (k === "Reminders" && e.values.timer_announce) {
       const res = this._el("div", "small");
       content.append(this._button(T("🔊 Try the timer announcement"), async () => {
-        await mem.now();
+        if (!(await mem.now())) return;               // the last change did not save: not tried with old settings
         const r = await this._run(() => this._api("timers/announce", {}), false);
         res.textContent = r ? T`Announced on: ${r.announced.join(", ")}` : "";
       }, "button"), res);

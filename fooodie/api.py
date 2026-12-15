@@ -1718,8 +1718,8 @@ def route(c, method, p, q, d, own=None):
             return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step")),
                     "timers": timers.running()}
         return {"timers": timers.running()}
-    if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” (admins)
-        plan.check_admin(c.sidebar_who or "")
+    if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” – whoever may change settings
+        configure_check(c)
         done = announce.rung({"id": 0, "label": _("Test"), "late": False})
         if not done:
             raise plan.Error(_('Nothing to announce: switch it on and choose speakers, a script or people.'))
