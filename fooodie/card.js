@@ -744,7 +744,9 @@ class AppleFooodieCard extends HTMLElement {
   // timers known before (cooking mode, or this card before it was taken out): counted from their end
   _timersSeed(w) {
     for (const t of this._twSeed || []) {
-      if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
+      if (w.list.some((o) => o.id === t.id)) continue;
+      w.list.push({ id: t.id, label: t.label, rest: Math.max(0, Math.ceil((t.end - w.at) / 1000)) });
+      w.emptySince = null;                              // timers again: not stopped as “none left”
     }
     this._twSeed = null;
   }
@@ -2780,7 +2782,10 @@ class AppleFooodieCard extends HTMLElement {
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
-            if (!t.stopped) { this._twWanted = true; if (this.isConnected) this._timersWatch(); }
+            if (!t.stopped) {
+              this._twSeed = [...(this._twSeed || []), { id: t.id, label: t.label, end: t.end }];   // known even offline
+              this._twWanted = true; if (this.isConnected) this._timersWatch();
+            }
             if (!t.stopped) return;
           }
           if (!t.stopped) { fromServer(x.timers, asked); return; }
