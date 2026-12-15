@@ -928,7 +928,7 @@ _INFO = re.compile(r"(?:^|(?<=[.!?…])\s+)(?:info|infos|wissenswert|gut zu wiss
                    r"|le saviez-vous|bon à savoir|wist je dat|goed om te weten)\s?[:?]\s*", re.I)
 # an “Info:” with a time or a temperature is still something to do (“Info: den Teig 2 Stunden kühlen”)
 _TO_DO = re.compile(r"[\d½¼¾⅓⅔⅛]\s*(?:min|std|stunde|h\b|hrs?\b|hour|heure|uur|uren|hora|ora\b|ore\b|sek|sec|seg|s\b|°|grad|"
-                   r"degree|degré|graden|[FC]\b|tage?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|dagen?\b|woche|weeks?\b|"
+                   r"degree|degré|graden|[FC]\b|tage?\b|days?\b|jours?\b|d[ií]as?\b|giorn[oi]\b|dag(?:en)?\b|woche|weeks?\b|"
                    r"semaines?\b|semanas?\b|settiman|weken?\b)", re.I)
 
 
