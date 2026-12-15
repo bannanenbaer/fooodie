@@ -3674,7 +3674,10 @@ class AppleFooodieCard extends HTMLElement {
         if (!ok) { free.forEach((b) => { b.disabled = false; }); return; }   // still a preview, or unknown: try again
       }
       after(); this._ts = 0; this._load();
-      if (!target.contains(z)) return;         // a new import replaced it meanwhile (a card only taken out for a moment keeps it)
+      // only if this preview is still in the open (or minimised) window: a new import may have replaced it, or the window
+      // was closed and another opened – that one stays (a card only taken out for a moment keeps its window)
+      const open = this.shadowRoot.querySelector(".level").contains(target) || (this._back && this._back.contains(target));
+      if (!target.contains(z) || !open) return;
       if (then) then(); else this._to();
     };
     z.append(this._button(T("✓ Accept"), () => decide("accept", () => {
