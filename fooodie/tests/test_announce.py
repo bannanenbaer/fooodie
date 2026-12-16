@@ -149,7 +149,8 @@ class Announce(unittest.TestCase):
 
     def test_people_chosen_for_one_timer_get_a_push_also_when_switched_off(self):
         settings.current["timer_push"] = ["Sam=30"]
-        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": K}):
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": K,
+                                          "FOOODIE_PHONES": "%s=mobile_app_a,Sam=mobile_app_s,%s=mobile_app_k" % (A, K)}):
             names = [n for n, _job in announce.jobs({"label": "x", "remind": [A, "Sam", K]})]
             self.assertEqual(names, [A, "Sam"])                                       # the kiosk never
             settings.current.update({"timer_announce": True})

@@ -97,7 +97,8 @@ class Timers(unittest.TestCase):
         self.assertEqual(heard, ["a", "b"])
 
     def test_own_timers_repeat_and_remind(self):
-        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": "Tablet"}):
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": "Tablet"}), \
+                mock.patch("time.time", return_value=1_000_000.0):          # both timers made at the same moment
             self.assertEqual(timers.people(), [A, "Sam"])                                   # a kiosk is never reminded
             t = timers.start(A, 60, "Braten umdrehen", every=86400, times=2, remind=["Sam", "Sam"])
             self.assertEqual((t["every"], t["times"], t["remind"]), (86400, 2, ["Sam"]))
