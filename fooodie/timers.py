@@ -135,7 +135,13 @@ def stop(who, tid, series=False):
         first = (r.get("series") or r["id"]) if r else tid
         db.run("UPDATE timers SET stopped=? WHERE (id=? OR series=?) AND stopped IS NULL", now, first, first)
     else:
-        db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", now, tid)
+        with db.transaction():
+            r = db.one("SELECT * FROM timers WHERE id=? AND stopped IS NULL", tid)
+            # answered the moment it was due, before a check saw it: its next time is stored all the same
+            if r and r["rang"] is None and r["end_ts"] <= now and \
+                    db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL", now, tid):
+                _next(r, now)
+            db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", now, tid)
     return running()
 
 

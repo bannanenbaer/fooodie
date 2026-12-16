@@ -149,6 +149,14 @@ class Timers(unittest.TestCase):
         u = timers.start(A, 60, "x")
         self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {"series": True})[1], {"timers": []})
 
+    def test_answered_when_due_before_a_check_keeps_the_series(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=2)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        with mock.patch("time.time", return_value=end + 1):
+            left = timers.stop(A, t["id"])                                                    # the bar was quicker
+        self.assertEqual([x["times"] for x in left], [1])                                    # the next time is there
+        self.assertEqual(timers.check(end + 2), 0)                                           # and it never rings twice
+
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
                                "recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL, rang REAL, "

@@ -3419,7 +3419,8 @@ class AppleFooodieCard extends HTMLElement {
     duration.append(h, this._el("span", "small", T("h")), m, this._el("span", "small", T("min")), sec, this._el("span", "small", T("s")));
     const kind = this._gselect("input select-field");
     kind.setAttribute("aria-label", T("How often"));
-    for (const [v, n] of [["once", T("Once")], ["repeat", T("Repeat every …")], ["daily", T("Daily at …")]]) {
+    const modes = [["once", T("Once")], ["repeat", T("Repeat every …")], ["daily", T("Daily at …")]];
+    for (const [v, n] of (this._status && this._status.demo ? modes.slice(0, 1) : modes)) {   // the demo: once only
       const o = this._el("option", null, n); o.value = v; kind.append(o);
     }
     const at = this._el("input", "input"); at.type = "time"; at.value = "18:00"; at.setAttribute("aria-label", T("Daily at …"));
@@ -3468,15 +3469,19 @@ class AppleFooodieCard extends HTMLElement {
     f.append(go);
     // running timers: stopping the next one of a repeating timer ends it
     const list = this._el("div", "list");
+    const lines = new Map();
     for (const t of data.timers || []) {
-      const z = this._el("div", "line");
+      const z = this._el("div", "line"); lines.set(t.id, z);
       const rest = Math.max(0, Math.round(t.rest));
       const when = this._timerClock(rest);
       const more = t.every && t.times && !t.ringing ? " · " + T`${t.times} more` : "";
       z.append(this._el("div", "text", `${t.ringing ? "⏰" : "⏱"} ${t.label} · ${when}${more}`), this._button(T("Stop"), async () => {
         // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
         const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
-        if (r) { this._timerAnswered(t.id); z.remove(); }
+        if (!r) return;
+        const still = new Set((r.timers || []).map((x) => x.id));
+        for (const x of data.timers || []) if (!still.has(x.id)) { this._timerAnswered(x.id); (lines.get(x.id) || { remove() {} }).remove(); }
+        this._timerAnswered(t.id); z.remove();
       }, "button small"));
       list.append(z);
     }
