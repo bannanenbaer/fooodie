@@ -1188,14 +1188,20 @@ class AppleFooodieCard extends HTMLElement {
     this._loading = true; this._ts = Date.now();
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
     const snapKey = this._snapKey();              // the period of this request (not of a later click)
+    const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     if (!this._plan && !this._snapTried) {
       this._snapTried = true;
       const snap = this._snapshot(snapKey);
-      if (snap) { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._fromSnap = true; this._render(); }
+      if (snap) {
+        try { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._fromSnap = true; this._render(); }
+        catch (e) {                                       // a saved plan this version cannot show: forgotten, loaded fresh
+          this._plan = this._status = this._pantry = null; this._dataState = null; this._fromSnap = false; this._snapshot(snapKey, null);
+        }
+      }
     }
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
-      let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
+      let [p, s, v] = await Promise.all([this._api(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), this._api("status"),
         this._status && this._status.pantry === false ? null : this._api("stock").catch(() => null)]);   // pantry off: not asked
       if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(() => null);   // switched on meanwhile
