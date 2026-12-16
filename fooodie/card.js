@@ -1426,7 +1426,7 @@ class AppleFooodieCard extends HTMLElement {
       if (i === active) { list.setAttribute("aria-activedescendant", e.id); e.scrollIntoView({ block: "nearest" }); }
     });
     const close = (focus) => {
-      if (!list.isConnected) return;
+      if (!list.isConnected) { if (closer) { closer(); closer = null; } return; }   // gone with its window: listeners too
       list.remove(); btn.setAttribute("aria-expanded", "false"); w.classList.remove("open");
       if (closer) { closer(); closer = null; }
       if (focus) btn.focus();
@@ -1454,7 +1454,8 @@ class AppleFooodieCard extends HTMLElement {
         e.addEventListener("click", () => pick(i));
         list.append(e);
       });
-      (w.closest(".hg") || this.shadowRoot).append(list);
+      // in a window or the timer sheet: goes with it when that closes (also by voice or a late answer)
+      (w.closest(".hg, .cook-sheet") || this.shadowRoot).append(list);
       const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
       const up = below < 180 && above > below;
       const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
