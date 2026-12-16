@@ -116,6 +116,7 @@ def in_both(voters, read_only):
 # Features new installs start with switched off (0.9.3.3): an install from before keeps what it had – the old default is
 # stored for it once (defaults_version), so nothing changes for it without the admin.
 DEFAULTS_VERSION = 2
+_unsaved: dict[str, Any] = {}
 OLD_DEFAULTS = {"search_recipes": True, "vote_remind": True, "thaw_remind": True, "shopping_check": True, "ai_images": "auto"}
 
 
@@ -139,7 +140,8 @@ def _defaults_migrate():
     keep = {k: v for k, v in OLD_DEFAULTS.items() if k not in current} if _existing_install() else {}
     new = {**keep, "defaults_version": DEFAULTS_VERSION}
     import options
-    options.save(new)
+    if not options.save(new):            # not stored (file not writable): it goes along with the next save of the admin,
+        _unsaved.update(new)             # so a new install is never taken for an old one at the next start
     current.update(new)
 
 
@@ -389,7 +391,9 @@ def apply(new):
             # other's old value in the file
             checked = {**checked, **pair}
         import options
-        saved = options.save(checked)
+        saved = options.save({**_unsaved, **checked})
+        if saved:
+            _unsaved.clear()
         current.update(checked)
         for k, v in checked.items():
             _set_env(k, v)

@@ -53,6 +53,15 @@ class Defaults(unittest.TestCase):
         self.load({"defaults_version": settings.DEFAULTS_VERSION})          # the next start: nothing again
         self.assertEqual(self.saved, {})
 
+    def test_a_mark_that_could_not_be_stored_goes_with_the_next_save(self):
+        with mock.patch("options.save", return_value=False):
+            self.load({})
+        self.assertEqual(settings._unsaved, {"defaults_version": settings.DEFAULTS_VERSION})
+        with mock.patch("options.save", side_effect=lambda new: self.saved.update(new) or True):
+            settings.apply({"fish_friday": True})
+        self.assertEqual(self.saved["defaults_version"], settings.DEFAULTS_VERSION)
+        self.assertEqual(settings._unsaved, {})
+
     def test_no_database_is_a_new_install(self):
         with mock.patch("db.one", side_effect=sqlite3.OperationalError("no such table")):
             self.load({})
