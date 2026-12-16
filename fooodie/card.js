@@ -1161,7 +1161,7 @@ class AppleFooodieCard extends HTMLElement {
   // per person, data source, period and – for the default period – today's date (yesterday's plan is no “today”)
   _snapKey() {
     const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-    return `fooodie_snapshot:${this._who || ""}:${(this._c && this._c.base) || ""}:${this._days()}:${this._start || today}`;
+    return `fooodie_snapshot:${this._who || ""}:${this._c ? [this._c.direct, this._c.get, this._c.post, this._c.base].map((x) => x || "").join("|") : ""}:${this._days()}:${this._start || today}`;
   }
   _snapshot(key, state) {
     try {
