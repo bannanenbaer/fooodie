@@ -1124,6 +1124,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
       this._searchSoon();                        // a day the AI searches a recipe for: look again soon, not in 2 minutes
@@ -1716,8 +1717,9 @@ class AppleFooodieCard extends HTMLElement {
       if ((this._view || "week") === "week" && this._plan.days.some((t) => t.suggestions.length))
         g1.append(this._wk("send", T("Send for vote"), () => this._pollSend()));
       if (!g1.children.length) g1.remove();
-      group_name().append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"),
-        this._wk("plus", T("Recipe"), () => { this._show("import"); }), this._wk("basket", T("Shopping"), () => { this._show("shopping"); }, "green"));
+      const tools = group_name();
+      if (s.ai !== false) tools.append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"));   // no AI set up: no AI button
+      tools.append(this._wk("plus", T("Recipe"), () => { this._show("import"); }), this._wk("basket", T("Shopping"), () => { this._show("shopping"); }, "green"));
       if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
       // the language is chosen in Settings → System (no “EN/DE” chip in the bar any more – it pushed the gear out on phones)
       const g3 = group_name();
@@ -3934,7 +3936,7 @@ class AppleFooodieCard extends HTMLElement {
         this._rz = null; this._ts = 0; this._load();
         this._message(x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"));
         done();
-      }, "button ai");
+      }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
       ai.title = T("The AI paints a matching photo of the dish (takes about 10–60 seconds)");
       w.append(openEl, ai, form);
     } else w.append(openEl, form);
@@ -4875,6 +4877,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
       stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
+    if (r && ["ai_providers", "ai_ha", "ai_images"].some((k) => k in fresh)) { this._ts = 0; this._load(); }   // AI buttons show at once
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }
@@ -5701,6 +5704,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-text.long { font-size: clamp(19px, 2.3vw, 28px); line-height:1.4; }
 .c-number { font-size:15px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color: var(--ef-accent); }
 .c-text { font-size: clamp(22px, 3.4vw, 40px); line-height:1.35; font-weight:550; max-width: 30em; }
+:host(.no-ai) .ai:not(.ai-image) { display: none !important; }   /* the image button has its own setting */
 .timer-pill { all:unset; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(16px + env(safe-area-inset-bottom, 0px));
   z-index:14; box-sizing:border-box; cursor:pointer; padding:10px 16px; border-radius:999px; font: 600 15px var(--ef-font);
   color:#fff; background: rgba(40,40,42,.92); box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width:90vw; white-space:nowrap;

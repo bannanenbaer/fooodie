@@ -111,6 +111,9 @@ class AiPlanRules(unittest.TestCase):
                         self.assertNotEqual(t["recipe_id"], self.roast)
 
     def test_missing_days_become_searched(self):
+        import settings
+        settings.current["search_recipes"] = True            # off by default since 0.9.3.3
+        self.addCleanup(settings.current.pop, "search_recipes", None)
         calls = []
         plan.SEARCH = lambda who, start, days, needed: calls.append(needed) or [b["date"] for b in needed]
         mo = monday_in_weeks()
