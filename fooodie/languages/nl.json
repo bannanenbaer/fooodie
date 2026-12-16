@@ -1,4 +1,7 @@
 {
+"A timer repeats every 1 minute to 7 days.": "Een wekker herhaalt elke 1 minuut tot 7 dagen.",
+"Only people who may plan can remind others.": "Alleen wie mag plannen kan anderen herinneren.",
+"A timer of a recipe step does not repeat.": "Een wekker van een receptstap herhaalt niet.",
 "Timers": "Wekkers",
 "⏱ Timers": "⏱ Wekkers",
 "What for? e.g. Turn the roast": "Waarvoor? bijv. braadstuk omdraaien",
@@ -21,7 +24,6 @@
 "{0} more": "nog {0}",
 "Stop": "Stoppen",
 "Running timers": "Lopende wekkers",
-"A timer repeats at most once a minute and at least once a week.": "Een wekker herhaalt hoogstens één keer per minuut en minstens één keer per week.",
 "A timer repeats at most %d times.": "Een wekker herhaalt hoogstens %d keer.",
 "Only people who may plan can be reminded: %s": "Alleen wie mag plannen kan worden herinnerd: %s",
 "Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)": "Kritieke push naar de telefoons van (klinkt ook in stille modus; volume per persoon op iPhone/iPad)",

@@ -744,7 +744,7 @@ class AppleFooodieCard extends HTMLElement {
       bar.classList.toggle("alarm", ringing);
       bar.textContent = w.list.map((t) => {
         const r = this._timerRest(t, w);
-        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(r)}`;
       }).join("   ");
       bar.title = ringing ? T("Time's up! – tap to stop") : "";
       if (ringing && !cooking && Date.now() - w.lastRing > 4000) { w.lastRing = Date.now(); this._timerSound().ring(); }
@@ -823,6 +823,10 @@ class AppleFooodieCard extends HTMLElement {
     const stopping = this._stopping || new Map();     // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
+  }
+  _timerClock(r) {                                       // 9:05, or 1:02:05 from an hour on (a daily timer: 23:40:00)
+    const two = (n) => String(n).padStart(2, "0");
+    return r >= 3600 ? `${Math.floor(r / 3600)}:${two(Math.floor(r / 60) % 60)}:${two(r % 60)}` : `${Math.floor(r / 60)}:${two(r % 60)}`;
   }
   _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
   // the egg-timer ring outside cooking mode (cooking mode has its own, allowed by the tap that set the timer)
@@ -3431,6 +3435,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     kind.addEventListener("change", show); show();
     const go = this._button(T("Start timer"), async () => {
+      this._timerSound().unlock();                         // this tap allows the ring later (a browser rule)
       const secs = Number(h.value || 0) * 3600 + Number(m.value || 0) * 60 + Number(sec.value || 0);
       const n = Math.max(1, Math.min(60, Number(times.value) || 1));
       const body = { label: label.value.trim() || T("Timer"), remind: [...remind] };
@@ -3441,13 +3446,15 @@ class AppleFooodieCard extends HTMLElement {
         Object.assign(body, { seconds: Math.round((next - Date.now()) / 1000), every: 86400, times: n - 1 });
       } else {
         if (secs < 1) { this._message(T("A timer needs at least 1 second."), true); return; }
-        Object.assign(body, { seconds: secs }, kind.value === "repeat" ? { every: secs, times: n - 1 } : {});
+        Object.assign(body, { seconds: secs }, kind.value === "repeat" && n > 1 ? { every: secs, times: n - 1 } : {});
       }
+      const asked = Date.now();                          // the rest is counted from the question (the answer may wait)
       const r = await this._run(() => this._api("timers", body));
       if (!r) return;
-      this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: Date.now() + r.timer.rest * 1000 }];
+      this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
-      this._message(T`⏱ ${r.timer.label} started`); this._to();
+      this._message(T`⏱ ${r.timer.label} started`);
+      if (f.isConnected) this._to();                     // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
     if ((data.people || []).length) f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
@@ -3457,8 +3464,8 @@ class AppleFooodieCard extends HTMLElement {
     for (const t of data.timers || []) {
       const z = this._el("div", "line");
       const rest = Math.max(0, Math.round(t.rest));
-      const when = rest >= 3600 ? `${Math.floor(rest / 3600)}:${String(Math.floor(rest / 60) % 60).padStart(2, "0")} h` : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
-      const more = t.every ? " · " + T`${t.times} more` : "";
+      const when = this._timerClock(rest);
+      const more = t.every && t.times && !t.ringing ? " · " + T`${t.times} more` : "";
       z.append(this._el("div", "text", `${t.ringing ? "⏰" : "⏱"} ${t.label} · ${when}${more}`), this._button(T("Stop"), async () => {
         if (await this._run(() => this._api(`timers/${t.id}/stop`, {}))) { this._timerAnswered(t.id); z.remove(); }
       }, "button small"));

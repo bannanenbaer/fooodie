@@ -1,4 +1,7 @@
 {
+"A timer repeats every 1 minute to 7 days.": "Un timer si ripete ogni 1 minuto fino a 7 giorni.",
+"Only people who may plan can remind others.": "Solo chi può pianificare può ricordare agli altri.",
+"A timer of a recipe step does not repeat.": "Il timer di un passo della ricetta non si ripete.",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
 "What for? e.g. Turn the roast": "Per cosa? es. girare l'arrosto",
@@ -21,7 +24,6 @@
 "{0} more": "ancora {0}",
 "Stop": "Ferma",
 "Running timers": "Timer in corso",
-"A timer repeats at most once a minute and at least once a week.": "Un timer si ripete al massimo una volta al minuto e almeno una volta a settimana.",
 "A timer repeats at most %d times.": "Un timer si ripete al massimo %d volte.",
 "Only people who may plan can be reminded: %s": "Si può ricordare solo a chi può pianificare: %s",
 "Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)": "Push critica ai telefoni di (suona anche in modalità silenziosa; volume per persona su iPhone/iPad)",

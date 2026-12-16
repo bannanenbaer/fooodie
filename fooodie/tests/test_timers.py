@@ -101,11 +101,15 @@ class Timers(unittest.TestCase):
             self.assertEqual(timers.people(), [A, "Sam"])                                   # a kiosk is never reminded
             t = timers.start(A, 60, "Braten umdrehen", every=86400, times=2, remind=["Sam", "Sam"])
             self.assertEqual((t["every"], t["times"], t["remind"]), (86400, 2, ["Sam"]))
-            for bad in ({"every": 30}, {"every": 60, "times": 61}, {"every": "x"}, {"remind": ["Tablet"]}):
+            for bad in ({"every": 30}, {"every": 60, "times": 60}, {"every": "x"}, {"remind": ["Tablet"]}, {"remind": 5},
+                        {"every": 60, "recipe_id": 3, "step": 1}):
                 with self.subTest(bad=bad), self.assertRaises(plan.Error):
                     timers.start(A, 60, **bad)
+            with self.assertRaises(plan.Error):
+                timers.start("Tablet", 60, remind=[A])                                       # a kiosk reminds nobody
+            self.assertEqual(timers.start("Tablet", 60, remind=[])["remind"], [])
         end = t["rest"] + db.one("SELECT created FROM timers")["created"]
-        self.assertEqual(timers.check(end + 1), 1)
+        self.assertEqual(timers.check(end + 1), 2)                                            # the roast and the tablet's
         nxt = [x for x in timers.running(end + 2) if not x["ringing"]][0]
         self.assertEqual((nxt["times"], nxt["remind"]), (1, ["Sam"]))
         self.assertAlmostEqual(nxt["rest"], 86400 - 1, delta=2)                              # the same time tomorrow
@@ -121,6 +125,17 @@ class Timers(unittest.TestCase):
         nxt = [x for x in timers.running(end + 151) if not x["ringing"]][0]
         self.assertEqual(nxt["times"], 2)
         self.assertAlmostEqual(nxt["rest"], 29, delta=2)
+
+    def test_one_ringing_per_series_and_the_last_missed_time_is_skipped(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=2)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 1)
+        timers.check(end + 61)                                                                # nobody answered the first
+        ringing = [x for x in timers.running(end + 62) if x["ringing"]]
+        self.assertEqual(len(ringing), 1)                                                     # the earlier one went quiet
+        timers.check(end + 500)                                                               # the last one, long missed
+        self.assertEqual(len([x for x in timers.running(end + 501) if x["ringing"]]), 1)   # rang once, nothing late after it
+        self.assertEqual(timers.check(end + 502), 0)
 
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "

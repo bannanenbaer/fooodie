@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS retailer_sent (item TEXT, retailer TEXT, ts REAL, PRI
 -- kitchen timers: kept with their end time, so they survive closing cooking mode, a restart and a crash (timers.py)
 CREATE TABLE IF NOT EXISTS timers (
   id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL,
-  rang REAL, stopped REAL, created REAL, every REAL, times INTEGER, remind TEXT
+  rang REAL, stopped REAL, created REAL, every REAL, times INTEGER, remind TEXT, series INTEGER
 );
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL, who TEXT, text TEXT NOT NULL, step INTEGER, ts REAL
@@ -105,7 +105,7 @@ def con():
 def _upgrade(c):
     """Columns added after version 1.0.0."""
     columns = {r[1] for r in c.execute("PRAGMA table_info(timers)")}
-    for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT")):   # 0.9.3.3: own timers (repeat, push)
+    for s, kind in (("every", "REAL"), ("times", "INTEGER"), ("remind", "TEXT"), ("series", "INTEGER")):   # 0.9.3.3: own timers (repeat, push)
         if s not in columns:
             c.execute("ALTER TABLE timers ADD COLUMN %s %s" % (s, kind))
     columns = {r[1] for r in c.execute("PRAGMA table_info(imports)")}
