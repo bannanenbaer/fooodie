@@ -140,7 +140,7 @@ class Announce(unittest.TestCase):
         started = []
         with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": K, "FOOODIE_VOTERS": "%s,Sam" % A,
                                           "FOOODIE_PHONES": "%s=mobile_app_alex,%s=mobile_app_tablet" % (A, K)}), \
-                mock.patch.object(announce, "speak") as speak:
+                mock.patch.object(announce, "speak") as speak, mock.patch.object(announce, "reachable", return_value=True):
             done = announce.rung({"id": 7, "label": "Pasta"}, start=started.append)
             self.assertEqual(done, ["media_player.kitchen", "script.timer", A])
             for run in started:
@@ -204,6 +204,9 @@ class Announce(unittest.TestCase):
         self.assertEqual(fields["timer_speakers"]["away"], [])
         with mock.patch("ha.call", return_value=[{"entity_id": "media_player.ipad", "state": "unavailable"}]):
             self.assertEqual(settings._unreachable_players(), ["media_player.ipad"])
+            # a chosen speaker Home Assistant does not know (any more) is marked too
+            self.assertEqual(settings._unreachable_players(["media_player.gone", "media_player.ipad", "script.x"]),
+                             ["media_player.ipad", "media_player.gone"])
             with mock.patch("ha.available", return_value=False):
                 self.assertEqual(settings._unreachable_players(), [])
         self.assertEqual((fields["timer_push"]["classify"], fields["timer_push"]["phones"]), ([[A, A]], [A]))

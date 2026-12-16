@@ -152,11 +152,16 @@ def jobs(timer):
     return todo
 
 
-def rung(timer, start=None):
-    """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
+def rung(timer, start=None, skipped=None):
+    """timers.check calls this for each timer that rang: every announcement in a thread of its own. A speaker Home
+    Assistant cannot reach right now gets no job (named in `skipped`, if given) – this decision is the one reported."""
     pools = {True: _SPEAKERS.submit, False: _POOL.submit}
     done = []
     for name, job in jobs(timer):
+        if name.startswith("media_player.") and not reachable(name):
+            if skipped is not None:
+                skipped.append(name)
+            continue
         def run(job=job):
             i18n.apply(None)                            # the background language (a reused worker may hold another)
             with runtime.keep_going():                  # one speaker that fails does not stop the others
