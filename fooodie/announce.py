@@ -119,19 +119,25 @@ def push(name, volume, message, timer):
 
 
 def jobs(timer):
-    """What to do for this timer -> [(name, function)] (empty when switched off or nothing is chosen)."""
-    if not settings.value("timer_announce") or not ha.available():
+    """What to do for this timer -> [(name, function)] (empty when nothing is switched on or chosen).
+    The announcement of the settings needs its switch; the people chosen for one timer (its “remind”) get their push
+    in any case – whoever set the timer asked for it."""
+    if not ha.available():
         return []
     message = text(timer)
     todo: list[tuple[str, Callable[[], Any]]] = []
-    todo += [(entity, functools.partial(speak, entity, v, message)) for entity, v in _pairs(settings.value("timer_speakers"))]
-    script = settings.value("timer_script")
-    if script:
-        todo.append((script, lambda: ha.call_service("script", "turn_on", {
-            "entity_id": script, "variables": {"label": timer.get("label") or "", "message": message, "late": bool(timer.get("late"))}})))
     may = set(plan.voters()) - set(plan.read_only())     # who may plan now – a kiosk (may only view) never
-    todo += [(name, functools.partial(push, name, v, message, timer))
-             for name, v in _pairs(settings.value("timer_push")) if name in may]
+    volumes = dict(_pairs(settings.value("timer_push")))
+    if settings.value("timer_announce"):
+        todo += [(entity, functools.partial(speak, entity, v, message)) for entity, v in _pairs(settings.value("timer_speakers"))]
+        script = settings.value("timer_script")
+        if script:
+            todo.append((script, lambda: ha.call_service("script", "turn_on", {
+                "entity_id": script, "variables": {"label": timer.get("label") or "", "message": message, "late": bool(timer.get("late"))}})))
+        todo += [(name, functools.partial(push, name, v, message, timer)) for name, v in volumes.items() if name in may]
+    pushed = {name for name, _job in todo}
+    todo += [(name, functools.partial(push, name, volumes.get(name, 0.8), message, timer))
+             for name in timer.get("remind") or [] if name in may and name not in pushed]
     return todo
 
 

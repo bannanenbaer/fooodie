@@ -22,6 +22,7 @@ MAX_SECONDS = 7 * 24 * 3600         # a week (marinating, curing)
 LATE = 60                           # rung more than a minute after its end: it ran out while Fooodie was down
 RING_AT_MOST = 12 * 3600            # a timer nobody answers is quiet after half a day
 KEEP_ANSWERED = 24 * 3600           # answered timers are removed after a day
+MAX_TIMES = 60                      # repeats of one timer (“daily for 60 days” at most)
 
 
 def _may(who):
@@ -30,11 +31,18 @@ def _may(who):
         raise plan.Error(_('“%s” may not use timers.') % (who or "unknown"))
 
 
+def people():
+    """Who can be reminded by a push: everyone who may plan – never someone who may only view (a kiosk tablet)."""
+    kiosk = set(plan.read_only())
+    return [w for w in plan.voters() if w not in kiosk]
+
+
 def _shown(r, now):
     rest = max(0.0, r["end_ts"] - now)
     return {"id": r["id"], "label": r["label"] or "", "recipe_id": r["recipe_id"], "step": r["step"], "who": r["who"],
             "seconds": r["seconds"], "rest": round(rest, 1), "ringing": r["rang"] is not None or rest <= 0,
-            "late": r["rang"] is not None and r["rang"] - r["end_ts"] > LATE}
+            "late": r["rang"] is not None and r["rang"] - r["end_ts"] > LATE,
+            "every": r.get("every"), "times": r.get("times") or 0, "remind": [w for w in (r.get("remind") or "").split("\n") if w]}
 
 
 def running(now=None):
@@ -43,9 +51,37 @@ def running(now=None):
     return [_shown(r, now) for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL ORDER BY end_ts, id")]
 
 
-def start(who, seconds, label="", recipe_id=None, step=None):
-    """A new timer -> it (the one already running for the same recipe step is returned instead of a second one)."""
+def _repeat(every, times):
+    """Repeat every … seconds, this many more times (own timers: “every 30 minutes, 4 times”, “daily, 3 days”)."""
+    if every in (None, ""):
+        return None, 0
+    try:
+        every, times = float(every), int(times or 0)
+    except (TypeError, ValueError, OverflowError):
+        raise plan.Error(_('A timer needs a time in seconds.')) from None
+    if not 60 <= every <= MAX_SECONDS:
+        raise plan.Error(_('A timer repeats at most once a minute and at least once a week.'))
+    if not 0 <= times <= MAX_TIMES:
+        raise plan.Error(_('A timer repeats at most %d times.') % MAX_TIMES)
+    return every, times
+
+
+def _remind(names):
+    """Who gets a push when it rings: only people who may plan (a kiosk never)."""
+    names = [str(w).strip() for w in names or [] if str(w).strip()]
+    allowed = set(people())
+    wrong = [w for w in names if w not in allowed]
+    if wrong:
+        raise plan.Error(_('Only people who may plan can be reminded: %s') % ", ".join(wrong)[:200])
+    return "\n".join(dict.fromkeys(names)) or None
+
+
+def start(who, seconds, label="", recipe_id=None, step=None, every=None, times=None, remind=None):
+    """A new timer -> it (the one already running for the same recipe step is returned instead of a second one).
+    every/times: it comes back every … seconds, this many more times; remind: people who get a push when it rings."""
     _may(who)
+    every, times = _repeat(every, times)
+    remind = _remind(remind)
     try:
         seconds = float(seconds)
     except (TypeError, ValueError, OverflowError):
@@ -61,8 +97,9 @@ def start(who, seconds, label="", recipe_id=None, step=None):
                 return _shown(same, now)
         if db.one("SELECT COUNT(*) n FROM timers WHERE stopped IS NULL")["n"] >= MAX_RUNNING:
             raise plan.Error(_('Too many timers at once – answer some first.'))
-        tid = db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created) VALUES (?,?,?,?,?,?,?)",
-                     str(label or "")[:120], recipe_id, step, who, seconds, now + seconds, now)
+        tid = db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created, every, times, remind) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?)", str(label or "")[:120], recipe_id, step, who, seconds, now + seconds, now,
+                     every, times if every else None, remind)
     return _shown(db.one("SELECT * FROM timers WHERE id=?", tid), now)
 
 
@@ -95,6 +132,7 @@ def check(now=None, rung=None):
     for r in db.rows("SELECT * FROM timers WHERE stopped IS NULL AND rang IS NULL AND end_ts<=?", now):
         if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, r["id"]):   # not answered meanwhile
             n += 1
+            _next(r, now)
             if rung:
                 with runtime.keep_going():          # an announcement that fails never stops the other timers
                     rung(_shown(dict(r, rang=now), now))
@@ -102,6 +140,19 @@ def check(now=None, rung=None):
     db.run("UPDATE timers SET stopped=? WHERE stopped IS NULL AND rang IS NOT NULL AND rang<?", now, now - RING_AT_MOST)
     db.run("DELETE FROM timers WHERE stopped IS NOT NULL AND stopped<?", now - KEEP_ANSWERED)
     return n
+
+
+def _next(r, now):
+    """A repeating timer that rang: its next time (a time missed while Fooodie was down is skipped, not rung late)."""
+    every, times = r.get("every"), r.get("times") or 0
+    if not every or times <= 0:
+        return
+    end = r["end_ts"] + every
+    while end <= now and times > 1:
+        end, times = end + every, times - 1
+    db.run("INSERT INTO timers (label, recipe_id, step, who, seconds, end_ts, created, every, times, remind) "
+           "VALUES (?,?,?,?,?,?,?,?,?,?)", r["label"], r["recipe_id"], r["step"], r["who"], r["seconds"], end, now,
+           every, times - 1, r.get("remind"))
 
 
 def loop(rung=None, every=2.0, sleep=time.sleep):

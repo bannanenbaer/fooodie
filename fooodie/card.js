@@ -349,6 +349,29 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
+"Timers": "Timer",
+"⏱ Timers": "⏱ Timer",
+"What for? e.g. Turn the roast": "Wofür? z. B. Braten umdrehen",
+"What for?": "Wofür?",
+"Hours": "Stunden",
+"Seconds": "Sekunden",
+"h": "Std.",
+"min": "Min.",
+"s": "Sek.",
+"How often": "Wie oft",
+"Once": "Einmal",
+"Repeat every …": "Wiederholen alle …",
+"Daily at …": "Täglich um …",
+"times": "mal",
+"Timer": "Timer",
+"A timer needs at least 1 second.": "Ein Timer braucht mindestens 1 Sekunde.",
+"⏱ {0} started": "⏱ {0} gestartet",
+"How long": "Wie lange",
+"Remind by push (on their phones)": "Per Push erinnern (auf ihren Handys)",
+"Start timer": "Timer starten",
+"{0} more": "noch {0}",
+"Stop": "Beenden",
+"Running timers": "Laufende Timer",
 "No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
 "Nobody may plan yet.": "Noch darf niemand planen.",
 "Volume for {0}": "Lautstärke für {0}",
@@ -1721,6 +1744,8 @@ class AppleFooodieCard extends HTMLElement {
       if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => { this._show("settings"); }, null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", T("view only")));
+    // own kitchen timers (h/m/s, repeating, daily): everyone who sees the plan, the kiosk tablet too
+    if (!compact) strip.prepend(this._wk("timer", "", () => { this._show("timers"); }, null, T("Timers")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -1819,6 +1844,7 @@ class AppleFooodieCard extends HTMLElement {
       plus: '<path d="M12 5v14M5 12h14"/>',
       basket: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/>',
       items: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+      timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
       help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>',
       gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
       camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -3367,6 +3393,78 @@ class AppleFooodieCard extends HTMLElement {
 
   async _show(kind, o = {}) {
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
+  }
+
+  // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
+  async _f_timers() {
+    const f = this._window(T("⏱ Timers"));
+    let data;
+    try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    const num = (max, v, name) => {
+      const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
+      i.inputMode = "numeric"; i.setAttribute("aria-label", name); return i;
+    };
+    const label = Object.assign(this._el("input", "input"), { placeholder: T("What for? e.g. Turn the roast") });
+    label.setAttribute("aria-label", T("What for?"));
+    const h = num(167, 0, T("Hours")), m = num(59, 10, T("Minutes")), sec = num(59, 0, T("Seconds"));
+    const duration = this._el("div", "row timer-row");
+    duration.append(h, this._el("span", "small", T("h")), m, this._el("span", "small", T("min")), sec, this._el("span", "small", T("s")));
+    const kind = this._gselect("input select-field");
+    kind.setAttribute("aria-label", T("How often"));
+    for (const [v, n] of [["once", T("Once")], ["repeat", T("Repeat every …")], ["daily", T("Daily at …")]]) {
+      const o = this._el("option", null, n); o.value = v; kind.append(o);
+    }
+    const at = this._el("input", "input"); at.type = "time"; at.value = "18:00"; at.setAttribute("aria-label", T("Daily at …"));
+    const times = num(60, 3, T("How often")); times.min = "1";
+    const timesText = this._el("span", "small");
+    const timesRow = this._el("div", "row timer-row"); timesRow.append(times, timesText);
+    const remind = new Set();
+    const people = this._el("div", "row timer-people");
+    for (const n of data.people || []) {
+      const l = this._el("label", "row"); const c = this._el("input"); c.type = "checkbox"; c.className = "switch";
+      c.addEventListener("change", () => { if (c.checked) remind.add(n); else remind.delete(n); });
+      l.append(c, this._el("span", "small", n)); people.append(l);
+    }
+    const show = () => {
+      duration.hidden = kind.value === "daily"; at.hidden = kind.value !== "daily"; timesRow.hidden = kind.value === "once";
+      timesText.textContent = kind.value === "daily" ? T("days") : T("times");
+    };
+    kind.addEventListener("change", show); show();
+    const go = this._button(T("Start timer"), async () => {
+      const secs = Number(h.value || 0) * 3600 + Number(m.value || 0) * 60 + Number(sec.value || 0);
+      const n = Math.max(1, Math.min(60, Number(times.value) || 1));
+      const body = { label: label.value.trim() || T("Timer"), remind: [...remind] };
+      if (kind.value === "daily") {
+        const [hh, mm] = (at.value || "18:00").split(":").map(Number);
+        const next = new Date(); next.setHours(hh, mm, 0, 0);
+        if (next <= new Date()) next.setDate(next.getDate() + 1);   // today's time has passed: from tomorrow
+        Object.assign(body, { seconds: Math.round((next - Date.now()) / 1000), every: 86400, times: n - 1 });
+      } else {
+        if (secs < 1) { this._message(T("A timer needs at least 1 second."), true); return; }
+        Object.assign(body, { seconds: secs }, kind.value === "repeat" ? { every: secs, times: n - 1 } : {});
+      }
+      const r = await this._run(() => this._api("timers", body));
+      if (!r) return;
+      this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: Date.now() + r.timer.rest * 1000 }];
+      this._twWanted = true; this._timersWatch();   // shown in the bar at once
+      this._message(T`⏱ ${r.timer.label} started`); this._to();
+    }, "button blue wide");
+    f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
+    if ((data.people || []).length) f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
+    f.append(go);
+    // running timers: stopping the next one of a repeating timer ends it
+    const list = this._el("div", "list");
+    for (const t of data.timers || []) {
+      const z = this._el("div", "line");
+      const rest = Math.max(0, Math.round(t.rest));
+      const when = rest >= 3600 ? `${Math.floor(rest / 3600)}:${String(Math.floor(rest / 60) % 60).padStart(2, "0")} h` : `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
+      const more = t.every ? " · " + T`${t.times} more` : "";
+      z.append(this._el("div", "text", `${t.ringing ? "⏰" : "⏱"} ${t.label} · ${when}${more}`), this._button(T("Stop"), async () => {
+        if (await this._run(() => this._api(`timers/${t.id}/stop`, {}))) { this._timerAnswered(t.id); z.remove(); }
+      }, "button small"));
+      list.append(z);
+    }
+    if (list.children.length) f.append(this._el("h4", null, T("Running timers")), list);
   }
 
   async _f_choose({ date, change }) {

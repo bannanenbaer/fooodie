@@ -96,6 +96,39 @@ class Timers(unittest.TestCase):
         self.assertEqual(timers.check(end + 1, rung), 2)                                   # both rang, both were announced
         self.assertEqual(heard, ["a", "b"])
 
+    def test_own_timers_repeat_and_remind(self):
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": "Tablet"}):
+            self.assertEqual(timers.people(), [A, "Sam"])                                   # a kiosk is never reminded
+            t = timers.start(A, 60, "Braten umdrehen", every=86400, times=2, remind=["Sam", "Sam"])
+            self.assertEqual((t["every"], t["times"], t["remind"]), (86400, 2, ["Sam"]))
+            for bad in ({"every": 30}, {"every": 60, "times": 61}, {"every": "x"}, {"remind": ["Tablet"]}):
+                with self.subTest(bad=bad), self.assertRaises(plan.Error):
+                    timers.start(A, 60, **bad)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        self.assertEqual(timers.check(end + 1), 1)
+        nxt = [x for x in timers.running(end + 2) if not x["ringing"]][0]
+        self.assertEqual((nxt["times"], nxt["remind"]), (1, ["Sam"]))
+        self.assertAlmostEqual(nxt["rest"], 86400 - 1, delta=2)                              # the same time tomorrow
+        # Fooodie down for three days: the missed days are skipped, the last one comes next
+        self.assertEqual(timers.check(end + 86400 * 3 + 10), 1)
+        last = [x for x in timers.running(end + 86400 * 3 + 11) if not x["ringing"]]
+        self.assertEqual(last, [])                                                            # no times left
+
+    def test_a_series_skips_what_it_missed(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=5)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 150)                                                               # rang late, two missed
+        nxt = [x for x in timers.running(end + 151) if not x["ringing"]][0]
+        self.assertEqual(nxt["times"], 2)
+        self.assertAlmostEqual(nxt["rest"], 29, delta=2)
+
+    def test_an_old_table_gets_the_new_columns(self):
+        db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
+                               "recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL, rang REAL, "
+                               "stopped REAL, created REAL);")
+        db._upgrade(db.con())
+        self.assertEqual(timers.start(A, 60, every=60, times=1)["times"], 1)
+
     def test_answered_timers_are_removed_after_a_day(self):
         t = timers.start(A, 60)
         timers.stop(A, t["id"])
