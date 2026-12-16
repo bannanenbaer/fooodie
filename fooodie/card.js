@@ -2910,7 +2910,10 @@ class AppleFooodieCard extends HTMLElement {
       }
       // own timers (h/m/s, repeating, daily) – only here in cooking mode; they keep running when it closes
       // this tap allows the ring of cooking mode too; a timer set there shows at once (not at the next sync)
-      header.append(this._button(T("⏱ Timer"), () => { unlock(); this._f_timers({ within: k, started: sync }); }, "button"));
+      header.append(this._button(T("⏱ Timer"), () => {
+        unlock();
+        if (!k.querySelector(".cook-sheet")) this._f_timers({ within: k, started: (list, at) => fromServer(list, at) });   // one sheet
+      }, "button"));
       // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
       k.classList.toggle("rotated", landscape);
@@ -3434,6 +3437,7 @@ class AppleFooodieCard extends HTMLElement {
       const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => sheet.remove(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
       sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.remove(); });
+      sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); sheet.remove(); } });
       close = () => sheet.remove();
     } else {
       f = this._window(T("⏱ Timers")); close = () => this._to();
@@ -3495,10 +3499,11 @@ class AppleFooodieCard extends HTMLElement {
       this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
       this._message(T`⏱ ${r.timer.label} started`);
-      if (o.started) o.started(); this._load();
+      if (o.started) o.started(r.timers || [], asked);  // cooking mode: shown and rung at once this._load();
       if (f.isConnected) close();                        // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
+    if (o.within) setTimeout(() => label.focus(), 0);   // the keyboard starts in the sheet
     // only someone who may plan can remind others (a kiosk tablet sets timers without)
     if ((data.people || []).length && (data.people || []).includes(this._who)) {
       f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
