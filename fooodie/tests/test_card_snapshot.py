@@ -5,7 +5,20 @@
 """card.js: the plan kept on this device for an offline start (run in node with a stand-in localStorage)."""
 import unittest
 
-from tests.test_card_startup import NODE, run
+from tests.test_card_startup import NODE
+from tests.test_card_startup import run as run_card
+
+# the window's events (node has EventTarget and CustomEvent, the window of the stand-in has none)
+EVENTS = r"""
+const events = new EventTarget();
+globalThis.addEventListener = events.addEventListener.bind(events);
+globalThis.removeEventListener = events.removeEventListener.bind(events);
+globalThis.dispatchEvent = events.dispatchEvent.bind(events);
+"""
+
+
+def run(script):
+    return run_card(EVENTS + script)
 
 
 @unittest.skipUnless(NODE, "node not installed")
@@ -73,3 +86,26 @@ console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days")
   shown: renders[renders.length - 1] }));
 """)
         self.assertEqual(r, {"before": True, "after": False, "refused": True, "shown": None})   # drawn again without it
+
+    def test_a_refusal_takes_the_saved_plan_off_every_card_of_that_person_and_source(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _plan: { days: [] },
+  _render() { this.drawn = true; }, _searchSoon() {}, _timersWatch() {}, shadowRoot: null });
+const same = make("Anna", "s:Anna:"), other = make("Ben", "s:Ben:"), elsewhere = make("Anna", "s:Anna:");
+for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); }
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: "s:Anna:" }));           // a card of this tab
+const tab = { gone: same._plan === null, other: !!other._plan };
+same._fromSnap = true; same._plan = {};
+const storage = new Event("storage"); storage.key = "fooodie_refused:s:Anna:";      // another tab
+dispatchEvent(storage);
+const afterTab = same._plan === null;
+same.disconnectedCallback(); clearTimeout(same._goneTimer);
+same._fromSnap = true; same._plan = {};
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: "s:Anna:" }));
+console.log(JSON.stringify({ tab, afterTab, away: !!same._plan, elsewhere: elsewhere._plan === null }));
+""")
+        self.assertEqual(r["tab"], {"gone": True, "other": True})      # only this person and source
+        self.assertTrue(r["afterTab"])
+        self.assertTrue(r["away"])                                     # a card taken away listens no more
+        self.assertTrue(r["elsewhere"])

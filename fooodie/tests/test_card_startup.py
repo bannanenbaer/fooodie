@@ -525,7 +525,7 @@ c._image(1, away, false, 1); c._image(2, done, false, 1); c._image(3, other, fal
 observer.show(done); await tick();                                             // done is loaded already
 away.isConnected = false; sweep(); sweep();                                     // the card was in another view for a minute
 const letGo = !observer.seen.has(away);
-globalThis.setInterval = () => 1;
+globalThis.setInterval = () => 1; globalThis.addEventListener = () => {};
 c.shadowRoot = { querySelectorAll: () => [away, done, other] };
 away.isConnected = true; c.connectedCallback();                                // back on the page
 const again = observer.seen.has(away);

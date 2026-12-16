@@ -733,6 +733,13 @@ class AppleFooodieCard extends HTMLElement {
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
+    // a refusal in another card (this tab: an event; another tab: its stamp in localStorage) takes this card's saved plan
+    // of the same person and source off the screen too
+    this._onRefused = this._onRefused || ((e) => {
+      const key = e.type === "storage" ? e.key || "" : "fooodie_refused:" + e.detail;
+      if (key === "fooodie_refused:" + this._snapSource()) this._snapForget();
+    });
+    window.addEventListener("fooodie-refused", this._onRefused); window.addEventListener("storage", this._onRefused);
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
@@ -887,6 +894,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
+    window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
     this._timersUnwatch();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
@@ -1203,6 +1211,11 @@ class AppleFooodieCard extends HTMLElement {
       return Array.isArray(v) && v.length === 3 && v[0] && Array.isArray(v[0].days) ? x.state : null;
     } catch (e) { return null; }                  // no storage (private window), full or broken: as before
   }
+  // the saved plan on screen: away at once (also when the load was over before)
+  _snapForget() {
+    if (!this._fromSnap) return;
+    this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
+  }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
@@ -1218,9 +1231,8 @@ class AppleFooodieCard extends HTMLElement {
       if (![401, 403].includes(Number(e && e.status))) return false;
       this._snapshot(snapSource, null);
       try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
-      if (this._fromSnap) {                     // the saved plan shown: away at once (also when the load was over before)
-        this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
-      }
+      this._snapForget();
+      window.dispatchEvent(new CustomEvent("fooodie-refused", { detail: snapSource }));   // other cards of this tab
       return true;
     };
     const ask = (path) => this._api(path).catch((e) => { refusal(e); throw e; });
