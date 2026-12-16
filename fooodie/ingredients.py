@@ -991,6 +991,9 @@ _SOURCE_WHAT = re.compile(r"(?:video|fotos?\b|photos?\b|bilder\b|blog|beitrag\b|
                           r"art[íi]culo\b)", re.I)
 
 
+# what is looked at comes right after the looking (“Schaue dir das Rezept-Video …”, “Watch the video above”) –
+# “Watch the sauce until it thickens, as shown in the video above” looks at the sauce: cooking text
+_SOURCE_AT = re.compile(_SOURCE_LOOK.pattern + r"(?:\s+\S+){0,3}?\s+\S*" + _SOURCE_WHAT.pattern, re.I)
 # … and nothing joined on (“Watch the video above and knead the dough” is cooking text) – in doubt it stays a step
 _SOURCE_AND = re.compile(r"\b(?:und|and|et|y|e|en|dann|then|sowie|anschließend|puis|luego|poi|daarna)\b", re.I)
 
@@ -1002,8 +1005,8 @@ def _source_hint(s):
     sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
     return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not _SOURCE_AND.search(text) \
         and not _WISH_AND_MORE.search(text) and all(
-            _SOURCE_LOOK.match(re.sub(r"^\W*(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+", "", x.lstrip("*-• "), flags=re.I))
-            and _SOURCE_WHAT.search(x) and _SOURCE_WHERE.search(x) for x in sentences)
+            _SOURCE_AT.match(re.sub(r"^\W*(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+", "", x.lstrip("*-• "), flags=re.I))
+            and _SOURCE_WHERE.search(x) for x in sentences)
 
 
 def _kinds(steps, keep=()):

@@ -234,6 +234,7 @@ class TipsAndWishes(unittest.TestCase):
                       ["Watch the video above and knead the dough until smooth.", "Bake."],         # something joined on
                       ["Watch the video above. Knead the dough until smooth.", "Bake."],            # a sentence to cook
                       ["Fold the dough as you see in the video above.", "Bake."],                   # cooking, not looking
+                      ["Watch the sauce until it thickens, as shown in the video above.", "Serve."],  # looks at the sauce
                       [hint]):                                                                       # the only step
             with self.subTest(stays=stays[0]):
                 self.assertEqual(Z.view_info(stays), [])
