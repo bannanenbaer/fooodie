@@ -1158,12 +1158,15 @@ class AppleFooodieCard extends HTMLElement {
   }
   // the last plan on this device (per person, days and start): shown at once on the next start. Kept a week; a full
   // storage just keeps nothing. snapshot() -> the stored state or null; snapshot(state) stores it.
-  _snapshot(state) {
-    const key = `fooodie_snapshot:${this._who || ""}:${this._days()}:${this._start || ""}`;
+  _snapKey() { return `fooodie_snapshot:${this._who || ""}:${this._days()}:${this._start || ""}`; }
+  _snapshot(key, state) {
     try {
+      if (state === null) { localStorage.removeItem(key); return null; }
       if (state !== undefined) { localStorage.setItem(key, JSON.stringify({ at: Date.now(), state })); return null; }
       const x = JSON.parse(localStorage.getItem(key) || "null");
-      return x && Date.now() - x.at < 7 * 864e5 ? x.state : null;
+      if (!x || Date.now() - x.at >= 7 * 864e5) return null;
+      const v = JSON.parse(x.state);                    // only a complete plan is shown – anything else is left out
+      return Array.isArray(v) && v.length === 3 && v[0] && Array.isArray(v[0].days) ? x.state : null;
     } catch (e) { return null; }                  // no storage (private window), full or broken: as before
   }
   async _load() {
@@ -1171,10 +1174,11 @@ class AppleFooodieCard extends HTMLElement {
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
+    const snapKey = this._snapKey();              // the period of this request (not of a later click)
     if (!this._plan && !this._snapTried) {
       this._snapTried = true;
-      const snap = this._snapshot();
-      if (snap) { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._render(); }
+      const snap = this._snapshot(snapKey);
+      if (snap) { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._fromSnap = true; this._render(); }
     }
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
@@ -1185,7 +1189,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
-      this._snapshot(state);
+      this._snapshot(snapKey, state); this._fromSnap = false;
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
@@ -1202,7 +1206,12 @@ class AppleFooodieCard extends HTMLElement {
       this._swipeCheck();
       this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
-    } catch (e) { this._error = String(e.message || e); this._dataState = null; }
+    } catch (e) {
+      this._error = String(e.message || e); this._dataState = null;
+      if (this._fromSnap && [401, 403].includes(Number(e && e.status))) {   // no access (any more): the saved plan goes too
+        this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._snapshot(snapKey, null);
+      }
+    }
     this._loading = false; this._loadSoon();
     this._render();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
