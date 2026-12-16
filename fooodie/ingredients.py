@@ -1006,7 +1006,7 @@ def _source_hint(s):
     return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not _SOURCE_AND.search(text) \
         and not _WISH_AND_MORE.search(text) and all(
             _SOURCE_AT.match(re.sub(r"^\W*(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+", "", x.lstrip("*-• "), flags=re.I))
-            and _SOURCE_WHERE.search(x) for x in sentences)
+            and _SOURCE_WHERE.search(x) and not re.search(r"[,;]", x) and len(x.split()) <= 14 for x in sentences)   # short, one clause
 
 
 def _kinds(steps, keep=()):
