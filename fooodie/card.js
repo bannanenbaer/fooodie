@@ -2944,7 +2944,9 @@ class AppleFooodieCard extends HTMLElement {
         const m = steps[i].match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
         if (m) {
           const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
-          const min = Number(m[1]) * (hours ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
+          // “1 Stunde 30 Minuten”, “1 hour and 30 minutes”: the minutes after the hours count too
+          const plus = hours ? steps[i].slice(m.index + m[0].length).match(/^\s*(?:,|and|und|et|y|e|en)?\s*(\d{1,3})\s*(?:Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?)(?![a-zà-ÿ])/i) : null;
+          const min = Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);   // “10–15 Minuten”: the lower value
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
           stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
