@@ -3425,6 +3425,7 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T("⏱ Timers"));
     let data;
     this._timerDialog = f;
+    const firstAsked = Date.now();                       // the rest the answer reports counts from here
     try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
     if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
     const num = (max, v, name) => {
@@ -3500,7 +3501,10 @@ class AppleFooodieCard extends HTMLElement {
     const fill = (timers, asked) => {
       if (asked < listAt) return;                          // an older list than the one shown: not drawn
       shown = this._timersFresh(timers); listAt = asked;
-      if (shown.length) { this._twWanted = true; this._timersWatch(); }   // one from another device: the bar rings too
+      if (shown.length) {                                // one from another device: the bar rings too (known even offline)
+        this._twSeed = [...(this._twSeed || []), ...shown.map((t) => ({ id: t.id, key: `${t.recipe_id}|${t.step}`, label: t.label, end: asked + t.rest * 1000 }))];
+        this._twWanted = true; this._timersWatch();
+      }
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
@@ -3515,7 +3519,7 @@ class AppleFooodieCard extends HTMLElement {
         list.append(z);
       }
     };
-    fill(data.timers || [], Date.now());
+    fill(data.timers || [], firstAsked);
     let ticks = 0;
     clearInterval(this._timerDialogTick);
     const tick = this._timerDialogTick = setInterval(() => {
