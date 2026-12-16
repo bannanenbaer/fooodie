@@ -3461,7 +3461,7 @@ class AppleFooodieCard extends HTMLElement {
         sheet.remove(); this._sheetInert(o.within, false);
         const back = o.within.querySelector(".cook-timer"); if (back) back.focus();
       };
-      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => close(), "button small"));
+      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("✕", () => close(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
       this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
       box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", T("⏱ Timers")); box.focus();   // keys go to the sheet at once
