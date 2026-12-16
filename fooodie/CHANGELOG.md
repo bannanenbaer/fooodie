@@ -2,6 +2,21 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## 0.9.3.3 – kitchen timers that keep running and announce themselves, new features off by default
+- **Own timers:** the ⏱ button in the bar sets timers of your own – once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may plan; a kiosk tablet never). Step timers now also understand minutes and hours in English, French, Spanish, Italian and Dutch, and “1 hour 30 minutes”.
+- **Kitchen timers:** a step timer now rings like an egg timer, the screen edge pulses red and the phone vibrates until you tap the timer. For a time range (“10–12 minutes”) the lower value is used.
+- **Timers keep running:** they are kept by Fooodie itself – closing cooking mode, another device, a restart or a crash no longer stops them, and each rings exactly once. Outside cooking mode a bar on the card shows running timers; when one is due it turns red and rings until tapped – on a Fooodie page that is open. A timer stopped on one device is gone on the others.
+- **Announcement (off by default):** Settings → Reminders can announce a ringing timer on speakers – each at its own volume, set back afterwards – by a script of your own, or as a critical push that sounds even in silent mode.
+- **New features start switched off on a new install:** web recipe search, reminders and AI images. An install from before keeps what it had. Without any AI set up the AI buttons are hidden.
+- **Steps:** a step that only points to the recipe page (“watch the video above”) is shown below the steps, not as a step to cook.
+- **No brand names:** “Backin” becomes baking powder, “REWE Beste Wahl Butter” butter – in the recipe, its steps and the shopping list.
+- **Cooking mode:** a “Tip:” step becomes an ⓘ to open at the step before it; greetings at the end move below the steps.
+- **Reminders:** leftovers, eating out and your own activities no longer cause “not on the shopping list yet”.
+- **Import of several links:** each recipe is now reviewed like a single link – “Recipe 1 of 3” with Accept or Discard, the next one only after your decision. A link still open for review goes first; closed meanwhile, the rest wait under “Review”. The Home Assistant script “Import recipes” still takes recipes over directly.
+- Accept and Discard at the same moment (two taps or two devices) can no longer delete a recipe that was just accepted.
+- Messages: without any AI set up, Fooodie says where to choose one (instead of an empty “AI not reachable –”); a photo or PDF with only Home Assistant's AI says that pictures need an AI of your own. An empty step note in cooking mode says so; a successful “Add” of an allergy removes the earlier error.
+- Dashboard card: toolbar buttons (AI plan, Send for vote, End TV, Scan package) show the spinner while they work, also after the card redraws.
+
 ## 0.9.3.1 – fixes after testing 0.9.3
 - Shopping at retailers: a number of pieces (“2 bananas”) is no longer sent as 2 packs – it goes as one item marked “check the amount”; pack words such as “2 bottles” or “1 tray” are understood in all six languages. Settings → Shopping: the script field links to creating a script in Home Assistant, the own shopping list is no longer offered as a to-do destination, and retailers that are only not set up yet no longer look switched off.
 - Dashboard card: you now see at once that a button was pressed – a small spinner while it works; a setting changed with a tap is confirmed briefly (typing only updates the line below the fields); “Printing …” stays until the printer answers; nothing new for the cart is a short message instead of an empty window; an import with no link, text or photo says what is missing, and a pasted recipe text that is too short says that it needs at least 150 characters; days the AI is still finding a recipe for are looked at again every 15 seconds.
