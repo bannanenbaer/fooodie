@@ -2899,7 +2899,7 @@ class AppleFooodieCard extends HTMLElement {
       const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
       const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
       k.replaceChildren();
-      if (timerSheet) queueMicrotask(() => { k.append(timerSheet); if (typing) typing.focus(); });   // and where you typed
+      if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
@@ -3433,16 +3433,19 @@ class AppleFooodieCard extends HTMLElement {
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
   // the timer window: opened from cooking mode (its ⏱ button), as a sheet on top of it – closing it keeps cooking mode
+  // everything in cooking mode but the timer sheet: out of reach (inert) while the sheet is open
+  _sheetInert(k, on) { for (const c of k.children) if (!c.classList.contains("cook-sheet")) c.inert = on; }
   async _f_timers(o = {}) {
     let f, close;
     if (o.within) {
       const sheet = this._el("div", "cook-sheet"); const box = this._el("div", "dialog cook-sheet-box");
-      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => sheet.remove(), "button small"));
+      close = () => { sheet.remove(); this._sheetInert(o.within, false); };   // cooking mode usable again
+      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => close(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
-      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.focus();   // keys go to the sheet at once (also while it loads)
-      sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.remove(); });
-      sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); sheet.remove(); } });
-      close = () => sheet.remove();
+      this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
+      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.focus();   // keys go to the sheet at once
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
+      sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
     } else {
       f = this._window(T("⏱ Timers")); close = () => this._to();
     }
