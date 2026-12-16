@@ -4620,7 +4620,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     home_assistant: "Home Assistant", pollinations: T("Free (Pollinations)"), off: T("Off"), on: T("On"), providers: T("AI provider"), custom: T("Own server"),
     a1111: "Automatic1111 / Forge", fooocus: "Fooocus-API", openai: T("OpenAI-compatible"),
     Mon: T("Mon"), Tue: T("Tue"), Wed: T("Wed"), Thu: T("Thu"), Fri: T("Fri"), Sat: T("Sat"), Sun: T("Sun") };
-  const z = this._el("label", "sett-row"); z.append(this._el("span", "sett-text", fd.text));
+  // a list of several controls is no label: a click on a name would switch the first control of the list
+  const z = this._el(["phones", "speakers", "push_people"].includes(fd.field_type) ? "div" : "label", "sett-row");
+  z.append(this._el("span", "sett-text", fd.text));
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
@@ -4682,7 +4684,8 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
   } else if (fd.field_type === "speakers" || fd.field_type === "push_people") {
     // a list of choices, each with its own volume: ["media_player.kitchen=40", "Alex=80"]
     const chosen = new Map((w || []).map((x) => { const [n, v] = String(x).split("="); return [n.trim(), Number(v) || 50]; }));
-    const items = [...(fd.classify || [])];
+    // the people who may plan as they are in the dialog right now (added a moment ago included)
+    const items = fd.field_type === "push_people" ? ((values && values.voters) || []).map((n) => [n, n]) : [...(fd.classify || [])];
     for (const n of chosen.keys()) if (!items.some(([g]) => g === n)) items.push([n, n]);
     el = this._el("div", "phone-list");
     const write = () => mem(fd.key, [...chosen].map(([n, v]) => `${n}=${v}`), true);
@@ -4693,7 +4696,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       const line = this._el("div", "phone-row");
       const on = this._el("input"); on.type = "checkbox"; on.className = "switch"; on.checked = chosen.has(id);
       on.setAttribute("aria-label", name);
-      const vol = this._el("input"); vol.type = "range"; vol.min = "5"; vol.max = "100"; vol.step = "5";
+      const vol = this._el("input"); vol.type = "range"; vol.min = "1"; vol.max = "100"; vol.step = "1";
       vol.value = String(chosen.get(id) || 50); vol.disabled = !on.checked;
       vol.setAttribute("aria-label", T`Volume for ${name}`);
       const shown = this._el("span", "small", `${vol.value} %`);
@@ -4843,12 +4846,13 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
   let clock = null, loud = false;
-  let running = Promise.resolve(true), failed = false;   // failed: the last save did not go through (not tried yet again)
+  let running = Promise.resolve(true);
+  const failed = new Set();                              // settings whose last save did not go through (until they save)
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return !failed;
+    if (!Object.keys(fresh).length) return !failed.size;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4864,8 +4868,8 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
-    failed = !r;
-    return !!r;
+    for (const k of Object.keys(fresh)) { if (r) failed.delete(k); else failed.add(k); }
+    return !!r && !failed.size;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;

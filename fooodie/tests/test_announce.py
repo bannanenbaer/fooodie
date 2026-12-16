@@ -96,9 +96,10 @@ class Announce(unittest.TestCase):
 
     def test_everything_announced_but_never_to_a_kiosk(self):
         settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"], "timer_script": "script.timer",
-                                 "timer_push": ["%s=80" % A, "%s=80" % K]})
+                                 "timer_push": ["%s=80" % A, "%s=80" % K, "Gone=80"]})   # Gone may no longer plan
         started = []
-        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": K, "FOOODIE_PHONES": "%s=mobile_app_alex,%s=mobile_app_tablet" % (A, K)}), \
+        with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": K, "FOOODIE_VOTERS": "%s,Sam" % A,
+                                          "FOOODIE_PHONES": "%s=mobile_app_alex,%s=mobile_app_tablet" % (A, K)}), \
                 mock.patch.object(announce, "speak") as speak:
             done = announce.rung({"id": 7, "label": "Pasta"}, start=started.append)
             self.assertEqual(done, ["media_player.kitchen", "script.timer", A])

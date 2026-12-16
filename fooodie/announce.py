@@ -124,9 +124,9 @@ def jobs(timer):
     if script:
         todo.append((script, lambda: ha.call_service("script", "turn_on", {
             "entity_id": script, "variables": {"label": timer.get("label") or "", "message": message, "late": bool(timer.get("late"))}})))
-    kiosk = set(plan.read_only())
+    may = set(plan.voters()) - set(plan.read_only())     # who may plan now – a kiosk (may only view) never
     todo += [(name, functools.partial(push, name, v, message, timer))
-             for name, v in _pairs(settings.value("timer_push")) if name not in kiosk]
+             for name, v in _pairs(settings.value("timer_push")) if name in may]
     return todo
 
 
