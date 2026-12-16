@@ -365,6 +365,7 @@ const FOOODIE_DE = {
 "times": "mal",
 "Timer": "Timer",
 "A timer needs at least 1 second.": "Ein Timer braucht mindestens 1 Sekunde.",
+"A repeating timer needs at least 1 minute.": "Ein wiederholender Timer braucht mindestens 1 Minute.",
 "⏱ {0} started": "⏱ {0} gestartet",
 "How long": "Wie lange",
 "Remind by push (on their phones)": "Per Push erinnern (auf ihren Handys)",
@@ -3461,6 +3462,7 @@ class AppleFooodieCard extends HTMLElement {
         Object.assign(body, { seconds: Math.round((next - Date.now()) / 1000), every: 86400, times: n - 1 });
       } else {
         if (secs < 1) { this._message(T("A timer needs at least 1 second."), true); return; }
+        if (kind.value === "repeat" && n > 1 && secs < 60) { this._message(T("A repeating timer needs at least 1 minute."), true); return; }
         Object.assign(body, { seconds: secs }, kind.value === "repeat" && n > 1 ? { every: secs, times: n - 1 } : {});
       }
       const asked = Date.now();                          // the rest is counted from the question (the answer may wait)
