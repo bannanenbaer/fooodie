@@ -4871,11 +4871,14 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
+    let dropped = false;
     for (const [k, v] of Object.entries(fresh)) {
       // the same value refused a second time: dropped; a newer value gets its own retry
       const again = k in retry && JSON.stringify(retry[k]) === JSON.stringify(v);
-      if (r || again) failed.delete(k); else failed.set(k, { v });
+      if (r || again) { failed.delete(k); dropped = dropped || (!r && again); } else failed.set(k, { v });
     }
+    // a refused old value went down with this request: the new changes go again at once, without it
+    if (dropped && failed.size) { clearTimeout(clock); clock = setTimeout(send, 50); }
     return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
