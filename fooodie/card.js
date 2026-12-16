@@ -1187,6 +1187,10 @@ class AppleFooodieCard extends HTMLElement {
         if (!k.startsWith(mine) || old) localStorage.removeItem(k);
       }
       if (state !== undefined) {
+        // a load that began before the one already saved (another card or tab finished later) keeps the newer plan
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* unreadable: replaced */ }
+        if (saved && Number(saved.began) > began) return null;
         localStorage.setItem(key, JSON.stringify({ at: Date.now(), began, state }));
         return null;
       }
