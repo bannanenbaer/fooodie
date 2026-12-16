@@ -96,7 +96,8 @@ def check(now=None, rung=None):
         if db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL AND stopped IS NULL", now, r["id"]):   # not answered meanwhile
             n += 1
             if rung:
-                rung(_shown(dict(r, rang=now), now))
+                with runtime.keep_going():          # an announcement that fails never stops the other timers
+                    rung(_shown(dict(r, rang=now), now))
     # rung and never answered (nobody home): quiet after a while, so it does not ring on every card for days
     db.run("UPDATE timers SET stopped=? WHERE stopped IS NULL AND rang IS NOT NULL AND rang<?", now, now - RING_AT_MOST)
     db.run("DELETE FROM timers WHERE stopped IS NOT NULL AND stopped<?", now - KEEP_ANSWERED)

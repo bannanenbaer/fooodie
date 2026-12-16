@@ -85,6 +85,17 @@ class Timers(unittest.TestCase):
         timers.check(end + 1 + timers.RING_AT_MOST + 1)
         self.assertEqual(timers.running(end + 1 + timers.RING_AT_MOST + 2), [])
 
+    def test_a_failing_announcement_does_not_stop_the_round(self):
+        timers.start(A, 60, "a")
+        timers.start(A, 61, "b")
+        end = max(r["end_ts"] for r in db.rows("SELECT end_ts FROM timers"))
+        heard = []
+        def rung(t):
+            heard.append(t["label"])
+            raise OSError("speaker away")
+        self.assertEqual(timers.check(end + 1, rung), 2)                                   # both rang, both were announced
+        self.assertEqual(heard, ["a", "b"])
+
     def test_answered_timers_are_removed_after_a_day(self):
         t = timers.start(A, 60)
         timers.stop(A, t["id"])
