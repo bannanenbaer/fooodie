@@ -33,6 +33,22 @@ class Providers(unittest.TestCase):
         f = next(x for x in a["fields"] if x["key"] == "ai_providers")
         self.assertIn("openai", f["kinds"])
 
+    def test_the_form_asks_home_assistant_once_per_list(self):
+        asked = []
+
+        def call(path, data=None, timeout=30):
+            asked.append(path)
+            return [] if path in ("/states", "/services") else {}
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=call), \
+                mock.patch("ha_users.people", return_value=[]):
+            settings.form()
+            self.assertLessEqual(asked.count("/states"), 1)                 # speakers, TVs, scripts, AI, lists: one look
+            self.assertLessEqual(asked.count("/services"), 1)
+            asked.clear()
+            settings._ha_get("/states")
+            settings._ha_get("/states")
+        self.assertEqual(asked, ["/states", "/states"])                       # outside the form nothing is kept
+
     def test_empty_key_stays(self):
         settings.current["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
         new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen"}])

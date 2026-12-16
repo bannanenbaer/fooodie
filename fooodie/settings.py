@@ -171,12 +171,27 @@ def value(key):
     return next(x[2] for x in LIST if x[0] == key)
 
 
+# While the settings form is built, every list of Home Assistant is asked for once (speakers, TVs, scripts, AI, to-do
+# lists all read /states): the form opens in a fraction of the time. Outside form() nothing is kept.
+_form_cache = threading.local()
+
+
+def _ha_get(path):
+    import ha
+    cache = getattr(_form_cache, "answers", None)
+    if cache is None:
+        return ha.call(path, timeout=10)
+    if path not in cache:
+        cache[path] = ha.call(path, timeout=10)
+    return cache[path]
+
+
 def _phones():
     """notify services of the HA companion app (mobile_app_…) -> [[service, label]]"""
     import ha
     if not ha.available():
         return []
-    for d in ha.call("/services", timeout=10) or []:
+    for d in _ha_get("/services") or []:
         if d.get("domain") == "notify":
             return [[n, n.replace("mobile_app_", "").replace("_", " ").strip().title()]
                     for n in sorted(d.get("services") or {}) if n.startswith("mobile_app_")]
@@ -189,7 +204,7 @@ def _ha_ai():
     if not ha.available():
         return []
     return [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-            for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("ai_task.")]
+            for z in _ha_get("/states") or [] if z.get("entity_id", "").startswith("ai_task.")]
 
 
 def _storage_places():
@@ -219,9 +234,9 @@ def _todo_lists():
     if not ha.available():
         return []
     lists = [[z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-             for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith("todo.")]
+             for z in _ha_get("/states") or [] if z.get("entity_id", "").startswith("todo.")]
     try:
-        services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in ha.call("/services", timeout=10) or []}
+        services = {d.get("domain"): set((d.get("services") or {}).keys()) for d in _ha_get("/services") or []}
     except ha.ERRORS:                     # the to-do lists are still offered
         services = {}
     if {"get_items", "add_item", "check_item"} <= services.get("einkaufsliste", set()):
@@ -236,7 +251,7 @@ def _entities(domains):
         return []
     prefixes = tuple("%s." % d for d in domains)
     return sorted(([z["entity_id"], (z.get("attributes") or {}).get("friendly_name") or z["entity_id"]]
-                   for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
+                   for z in _ha_get("/states") or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
 
 
 CATEGORIES = ["People", "Planning", "Voting", "Reminders", "Shopping", "AI", "Import", "Language", "Storage & security"]
@@ -250,6 +265,14 @@ SOURCES = {"people": _people, "todo": _todo_lists, "phones": _phones, "ha_ai": _
 
 
 def form():
+    _form_cache.answers = {}
+    try:
+        return _form()
+    finally:
+        _form_cache.answers = None
+
+
+def _form():
     import ha
     import retailers
 

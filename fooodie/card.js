@@ -1156,10 +1156,26 @@ class AppleFooodieCard extends HTMLElement {
       localStorage.removeItem("fooodie_device");
     } catch (e) { /* no storage */ }
   }
+  // the last plan on this device (per person, days and start): shown at once on the next start. Kept a week; a full
+  // storage just keeps nothing. snapshot() -> the stored state or null; snapshot(state) stores it.
+  _snapshot(state) {
+    const key = `fooodie_snapshot:${this._who || ""}:${this._days()}:${this._start || ""}`;
+    try {
+      if (state !== undefined) { localStorage.setItem(key, JSON.stringify({ at: Date.now(), state })); return null; }
+      const x = JSON.parse(localStorage.getItem(key) || "null");
+      return x && Date.now() - x.at < 7 * 864e5 ? x.state : null;
+    } catch (e) { return null; }                  // no storage (private window), full or broken: as before
+  }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
+    // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
+    if (!this._plan && !this._snapTried) {
+      this._snapTried = true;
+      const snap = this._snapshot();
+      if (snap) { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._render(); }
+    }
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
       let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
@@ -1169,6 +1185,7 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      this._snapshot(state);
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
