@@ -266,7 +266,7 @@ def _unreachable_players(chosen=()):
     if not ha.available():
         return []
     try:
-        states = {str(z.get("entity_id", "")): z.get("state") for z in ha.call("/states", timeout=10) or []}
+        states = {str(z.get("entity_id", "")): z.get("state") for z in _ha_get("/states") or []}
     except ha.ERRORS:
         return []
     away = [e for e, s in states.items() if e.startswith("media_player.") and s == "unavailable"]
