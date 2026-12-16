@@ -5,6 +5,8 @@
 """A kitchen timer that rings is announced through Home Assistant: speakers, an own script, a critical push."""
 import itertools
 import os
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -81,6 +83,24 @@ class Announce(unittest.TestCase):
 
     def test_two_timers_on_one_speaker_queue_up(self):
         self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
+        volume = {"v": 0.2}
+
+        def call(_domain, service, data=None, answer=False):
+            if service == "volume_set":
+                volume["v"] = data["volume_level"]
+            else:
+                time.sleep(0.05)                          # speaking takes a moment: the other timer would cut in
+
+        def state(_entity):
+            return {"state": "idle", "attributes": {"volume_level": volume["v"]}}
+        with mock.patch("ha.call_service", side_effect=call), mock.patch("ha.state", side_effect=state):
+            both = [threading.Thread(target=announce.speak, args=("media_player.kitchen", v, "Pasta", "tts.google"),
+                                     kwargs={"sleep": lambda s: None, "clock": itertools.count(0, 100).__next__}) for v in (0.6, 0.9)]
+            for t in both:
+                t.start()
+            for t in both:
+                t.join()
+        self.assertEqual(volume["v"], 0.2)                # as before both – not the first announcement's volume
 
     def test_no_engine_nothing_is_said(self):
         with mock.patch("ha.call", return_value=[]):
