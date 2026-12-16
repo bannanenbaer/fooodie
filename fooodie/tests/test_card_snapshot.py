@@ -60,14 +60,16 @@ console.log(JSON.stringify({ en: localStorage.getItem("fooodie_snapshot:Anna:src
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
 localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
-let refuse;
+let refuse; const renders = [];
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
-  _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {},
   _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
     : p === "stock" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
+c._fromSnap = true;                                // the saved plan is shown
 await c._load();                                   // the plan failed first: the load is over …
 const before = !!localStorage.getItem(src + "days");
 refuse(); await new Promise((ok) => setTimeout(ok, 0));   // … then the pantry is refused
-console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src) }));
+console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src),
+  shown: renders[renders.length - 1] }));
 """)
-        self.assertEqual(r, {"before": True, "after": False, "refused": True})
+        self.assertEqual(r, {"before": True, "after": False, "refused": True, "shown": None})   # drawn again without it

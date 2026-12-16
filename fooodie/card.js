@@ -1218,7 +1218,9 @@ class AppleFooodieCard extends HTMLElement {
       if (![401, 403].includes(Number(e && e.status))) return false;
       this._snapshot(snapSource, null);
       try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
-      if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
+      if (this._fromSnap) {                     // the saved plan shown: away at once (also when the load was over before)
+        this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
+      }
       return true;
     };
     const ask = (path) => this._api(path).catch((e) => { refusal(e); throw e; });
