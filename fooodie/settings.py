@@ -48,6 +48,13 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
     ("no_shopping_days", "days", ["Sun"], 'Shopping', 'Shopping is not possible on these days', None, None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders (found in Home Assistant)', None, "FOOODIE_PHONES"),
+    # kitchen timers (announce.py): off by default; the details only show when it is switched on
+    ("timer_announce", "bool", False, 'Reminders', 'Announce kitchen timers through Home Assistant when they ring', None, None),
+    ("timer_speakers", "speakers", [], 'Reminders', 'Speakers (volume for the announcement – the volume before is set back)', ["media_player"], None),
+    ("timer_push", "push_people", [], 'Reminders', 'Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)', None, None),
+    ("timer_tts", "entity", "", 'Reminders',
+     'Text-to-speech engine (voice, language and speed are set in Home Assistant; empty: the first one)', ["tts"], None),
+    ("timer_script", "entity", "", 'Reminders', 'Own script when a timer rings (gets label and message)', ["script"], None),
     ("print_script", "entity", "", 'Shopping', 'Script that prints the shopping list (optional), e.g. script.print_shopping_list', ["script"],
      "FOOODIE_PRINT_SCRIPT"),
     ("printer", "text", "", 'Shopping', 'Network printer for recipes and the shopping list (IP address, optional – “Find printer” in the setup)', None,
@@ -75,6 +82,11 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
 ]
 current: dict[str, Any] = {}
+# shown only while this switch is on (the card hides them, settings stay as they are)
+REQUIRES = {"timer_speakers": "timer_announce", "timer_push": "timer_announce", "timer_tts": "timer_announce",
+            "timer_script": "timer_announce"}
+# shown only with “Show advanced settings”
+ADVANCED = {"timer_tts", "timer_script"}
 # Only the app has a network share (/share), a direct port and a Supervisor – the integration leaves these out
 APP_ONLY = {"nas_folder", "nas_mode", "nas_from_mb", "home_network_write"}
 
@@ -214,7 +226,8 @@ def form():
         if k in APP_ONLY and runtime.integration():
             continue
         f = {"key": k, "field_type": t, "default": s, "group_name": _(g), "category": g, "text": _(b),
-             "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None}
+             "classify": a if isinstance(a, list) else None, "limits": a if isinstance(a, tuple) else None,
+             "requires": REQUIRES.get(k), "advanced": k in ADVANCED}
         if k.startswith("retailer") and not retailers.offered():   # only where a retailer serves (for now Germany)
             continue
         if k == "retailers":                     # every retailer with its state (installed, signed in …)
@@ -232,6 +245,15 @@ def form():
         if k == "retailer_todo":                 # a real to-do list only (todo.add_item), not the Einkaufsliste integration
             own = retailers.own_list()           # and not the shopping list itself: its lines would come back onto it
             f["classify"] = [x for x in f["classify"] or [] if str(x[0]).startswith("todo.") and x[0] != own]
+        if t == "speakers":                      # media players of HA, each with its volume
+            try:
+                f["classify"] = _entities(a)
+            except ha.ERRORS:              # HA not reachable: none offered
+                f["classify"] = []
+        if t == "push_people":                   # who may plan – a kiosk (may only view) never gets a push
+            f["classify"] = [[n, n] for n in _in_force("voters")]
+            import api                     # the phones in force (also those only in the app's options)
+            f["phones"] = sorted(api.phones())
         if t == "entity":                        # entity from HA (friendly names); free text stays possible
             f["domains"] = a
             try:
@@ -289,6 +311,17 @@ def _check(k, v):
     if k == "retailer_todo":
         import retailers
         return retailers.check_todo(v)
+    if field_type in ("speakers", "push_people"):     # ["name=volume"], the volume 1–100
+        res = []
+        for entry in v or []:
+            name, _sep, level = str(entry).partition("=")
+            if name.strip():
+                try:
+                    n = max(1, min(100, int(level)))
+                except ValueError:
+                    raise ValueError(_('%s: volume 1 to 100') % _(text)) from None
+                res.append("%s=%d" % (name.strip(), n))
+        return res
     if field_type in ("items", "phones", "people"):
         return [str(x).strip() for x in (v or []) if str(x).strip()]
     return str(v or "").strip()

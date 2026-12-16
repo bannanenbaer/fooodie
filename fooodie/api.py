@@ -54,6 +54,7 @@ import reminders
 import runtime
 import scanner
 import settings
+import announce
 import timers
 import shopping
 import translation
@@ -62,7 +63,7 @@ from i18n import _
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
-                "welcome", "news_seen", "design")   # what /remember may store per person
+                "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
 _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
@@ -72,7 +73,7 @@ FILL_WAIT = 5
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
 # Admin areas check for themselves (sidebar + admin)
-ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|learning|db)")
+ADMIN_PATH = re.compile(r"^/(?:settings|setup|printer/|ai/|language/|activities|mealie|key|duplicates|filter|reminders/test|timers/announce|learning|db)")
 FREE = {"/device", "/remember", "/preferences", "/preferences/away", "/assist/cooking", "/timers"}  # every confirmed person, not only voters
 TIMER_STOP = re.compile(r"^/timers/\d+/stop$")
 # “Listed users only”: without a confirmed device only what is shown around the house anyway (plan, vote, pictures)
@@ -574,6 +575,15 @@ def _phones():
             if name and call_service:
                 res.setdefault(name, []).append(call_service.replace("notify.", ""))
     return res
+
+
+def phones():
+    """{name: [notify services]} of the setting “notify” (for the timer push, announce.py)."""
+    return _phones()
+
+
+def notify_text(t):
+    return _notify_text(t)
 
 
 def _notify_text(t):
@@ -1708,6 +1718,12 @@ def route(c, method, p, q, d, own=None):
             return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step")),
                     "timers": timers.running()}
         return {"timers": timers.running()}
+    if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” – whoever may change settings
+        configure_check(c)
+        done = announce.rung({"id": 0, "label": _("Test"), "late": False})
+        if not done:
+            raise plan.Error(_('Nothing to announce: switch it on and choose speakers, a script or people.'))
+        return {"announced": done}
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
         return {"timers": timers.stop(who, m.group(1))}

@@ -72,6 +72,7 @@ import recipe_search
 import reminders
 import runtime
 import settings
+import announce
 import timers
 import ai
 import assist
@@ -734,7 +735,7 @@ def main():
     if ha.available():
         threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list), daemon=True).start()
     threading.Thread(target=api.import_worker, daemon=True).start()
-    threading.Thread(target=timers.loop, daemon=True).start()       # kitchen timers ring even with no card open
+    threading.Thread(target=timers.loop, args=(announce.rung,), daemon=True).start()       # kitchen timers ring even with no card open
     if ha.available() and settings.value("voice_assistant") == "on":
         threading.Thread(target=_assist_refresh, daemon=True).start()
     classify.rules_catch_up()
