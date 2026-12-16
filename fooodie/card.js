@@ -1165,7 +1165,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   _snapKey() {
     const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-    return `${this._snapSource()}${this._days()}:${this._start || today}`;
+    return `${this._snapSource()}${this._days()}:${this._start || today}:${FOOODIE_LANGUAGE}`;   // texts in that language
   }
   _snapshot(key, state, began = Date.now()) {
     try {
@@ -1227,7 +1227,8 @@ class AppleFooodieCard extends HTMLElement {
       // not after a refusal of this source that came later than this load began (another card's answer)
       let refused = 0;
       try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
-      if (!stockFailed && refused < loadStart) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
+      // only for the source it was asked of (a setting changed meanwhile: not saved)
+      if (!stockFailed && refused < loadStart && snapSource === this._snapSource()) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
