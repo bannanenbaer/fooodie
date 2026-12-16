@@ -148,6 +148,9 @@ class Retailers(unittest.TestCase):
                                                                             ["todo.shopping_list", "S"]]})
         quiet.start()
         self.addCleanup(quiet.stop)
+        players = mock.patch.object(settings, "_unreachable_players", return_value=[])   # the speaker list asks no one here
+        players.start()
+        self.addCleanup(players.stop)
         with mock.patch.object(ha, "call", side_effect=fake_ha(entries={"picnic": [{"entry_id": "e", "state": "loaded"}]})), \
                 mock.patch.object(settings, "_entities", return_value=[]), mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.shopping_list"}):
             fields = {f["key"]: f for f in settings.form()["fields"]}

@@ -1,4 +1,6 @@
 {
+"(not reachable in Home Assistant right now)": "(nu niet bereikbaar in Home Assistant)",
+"not reachable now: {0}": "nu niet bereikbaar: {0}",
 "A repeating timer needs at least 1 minute.": "Een herhalende wekker heeft minstens 1 minuut nodig.",
 "A timer repeats every 1 minute to 7 days.": "Een wekker herhaalt elke 1 minuut tot 7 dagen.",
 "Only people who may plan can remind others.": "Alleen wie mag plannen kan anderen herinneren.",

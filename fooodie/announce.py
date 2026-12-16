@@ -82,12 +82,19 @@ def _lock(entity):
         return _speaker_locks.setdefault(entity, threading.Lock())
 
 
+def reachable(entity):
+    """A speaker Home Assistant can play on right now – the media player of a phone or tablet only exists while its
+    Home Assistant app is open (otherwise Home Assistant skips it without a word)."""
+    z = ha.state(entity)
+    return bool(z) and z.get("state") != "unavailable"
+
+
 def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
     with _lock(entity):
         tts = tts or engine()                            # asked here, in this thread: never holds up the timers
-        if not tts:
+        if not tts or not reachable(entity):            # nothing to speak with, or the speaker is away: left alone
             return
         before = _volume(entity)
         if before is not None:                           # a speaker that is off has no volume: it keeps its own
@@ -145,11 +152,17 @@ def jobs(timer):
     return todo
 
 
-def rung(timer, start=None):
-    """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
+def rung(timer, start=None, skipped=None):
+    """timers.check calls this for each timer that rang: every announcement in a thread of its own. With `skipped`
+    given (“Try”), a speaker Home Assistant cannot reach right now gets no job and is named there – the decision reported.
+    Without it, speak() leaves such a speaker alone in its own thread: the timer loop never waits for Home Assistant."""
     pools = {True: _SPEAKERS.submit, False: _POOL.submit}
     done = []
     for name, job in jobs(timer):
+        # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
+        if skipped is not None and name.startswith("media_player.") and not reachable(name):
+            skipped.append(name)
+            continue
         def run(job=job):
             i18n.apply(None)                            # the background language (a reused worker may hold another)
             with runtime.keep_going():                  # one speaker that fails does not stop the others

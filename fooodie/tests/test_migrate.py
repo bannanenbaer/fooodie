@@ -275,6 +275,8 @@ class LegacyRequests(unittest.TestCase):
         self.assertEqual(migrate.legacy_path("/api/einkauf/barcode"), "/api/shopping/barcode")
         self.assertEqual(migrate.legacy_path("/einkauf/fuellen"), "/shopping/fill")
         self.assertEqual(migrate.legacy_path("/api/import/sammel/"), "/api/import/batch")
+        self.assertEqual(migrate.legacy_path("/api/bild64/140"), "/api/image64/140")       # pictures on old dashboards
+        self.assertEqual(migrate.legacy_path("/bild64/140_s2"), "/image64/140_s2")
         self.assertEqual(migrate.legacy_path("/api/plan"), "/api/plan")
 
     def test_fields(self):
