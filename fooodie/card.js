@@ -653,6 +653,20 @@ function _ingressState() {
   return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
 }
 
+// the timer of a cooking step: minutes or hours in the six languages (“10–15 Minuten”: the lower value, “bake 20 minutes”,
+// “1 heure”, “2 uur”, “1 hour and 30 minutes”, “1 h 30 min”) -> minutes, or 0 when the step has no clear time.
+// A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
+function fooodieStepMinutes(text) {
+  const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
+  if (!m) return 0;
+  const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
+  // the minutes after the hours count too; a full stop only after an abbreviation (“1 hr. 30 min.”) – “1 hour. 10 minutes
+  // before the end …” is a new sentence
+  const dot = /^(?:hrs?|h)$/i.test(m[3]) ? "\\.?" : "";
+  const plus = hours ? String(text).slice(m.index + m[0].length).match(new RegExp("^" + dot + /\s*(?:,|and|und|et|y|e|en)?\s*(\d{1,3})(?:\s*(?:-|–|bis|to|à|a|tot)\s*\d{1,3})?\s*(?:Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?)(?![a-zà-ÿ])/.source, "i")) : null;
+  return Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);
+}
+
 class AppleFooodieCard extends HTMLElement {
   static getConfigForm() {
     return { schema: [
@@ -2942,14 +2956,8 @@ class AppleFooodieCard extends HTMLElement {
         sheet.append(...this._stepTips(((shown.tips || [])[i] || []).map((x) => this._scaleText(x, factor, r.ingredients || []))));   // amounts follow the servings
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
-        // minutes or hours in the six languages (“10–15 Minuten”, “bake 20 minutes”, “1 heure”, “2 uur”)
-        // a whole number (“1,5 Stunden” gets no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
-        const m = steps[i].match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
-        if (m) {
-          const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
-          // “1 Stunde 30 Minuten”, “1 hour and 30 minutes”: the minutes after the hours count too
-          const plus = hours ? steps[i].slice(m.index + m[0].length).match(/^\.?\s*(?:,|and|und|et|y|e|en)?\s*(\d{1,3})(?:\s*(?:-|–|bis|to|à|a|tot)\s*\d{1,3})?\s*(?:Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?)(?![a-zà-ÿ])/i) : null;
-          const min = Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);   // “10–15 Minuten”: the lower value
+        const min = fooodieStepMinutes(steps[i]);
+        if (min) {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
           stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
