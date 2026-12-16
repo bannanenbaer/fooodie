@@ -2916,7 +2916,7 @@ class AppleFooodieCard extends HTMLElement {
       header.append(this._button(T("⏱ Timer"), () => {
         unlock();
         if (!k.querySelector(".cook-sheet")) this._f_timers({ within: k, started: (list, at) => fromServer(list, at) });   // one sheet
-      }, "button"));
+      }, "button cook-timer"));
       // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
       k.classList.toggle("rotated", landscape);
@@ -3439,7 +3439,10 @@ class AppleFooodieCard extends HTMLElement {
     let f, close;
     if (o.within) {
       const sheet = this._el("div", "cook-sheet"); const box = this._el("div", "dialog cook-sheet-box");
-      close = () => { sheet.remove(); this._sheetInert(o.within, false); };   // cooking mode usable again
+      close = () => {                                   // cooking mode usable again, the keyboard back on its ⏱ button
+        sheet.remove(); this._sheetInert(o.within, false);
+        const back = o.within.querySelector(".cook-timer"); if (back) back.focus();
+      };
       const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => close(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
       this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
