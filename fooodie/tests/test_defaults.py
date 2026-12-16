@@ -38,6 +38,9 @@ class Defaults(unittest.TestCase):
     def test_a_new_install_starts_with_them_off(self):
         self.load({})
         self.assertEqual({k: settings.value(k) for k in OFF}, OFF)
+        import image_ai
+        with mock.patch.dict(os.environ, {"AI_IMAGES": ""}):
+            self.assertEqual(image_ai.away(), "off")                        # no AI images unless switched on
         self.assertEqual(self.saved, {"defaults_version": settings.DEFAULTS_VERSION})
 
     def test_an_install_from_before_keeps_what_it_had(self):

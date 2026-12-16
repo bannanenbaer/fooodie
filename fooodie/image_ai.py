@@ -45,7 +45,9 @@ class Error(Exception):
 
 
 def away():
-    return runtime.get("AI_IMAGES", "auto")
+    """Where AI images come from: the app's environment, else the setting (off on a new install since 0.9.3.3)."""
+    import settings
+    return runtime.get("AI_IMAGES") or settings.value("ai_images")
 
 
 def description(r):
