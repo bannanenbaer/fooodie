@@ -1,4 +1,6 @@
 {
+"(not reachable in Home Assistant right now)": "(injoignable dans Home Assistant pour l'instant)",
+"not reachable now: {0}": "injoignable pour l'instant : {0}",
 "A repeating timer needs at least 1 minute.": "Un minuteur qui se répète a besoin d'au moins 1 minute.",
 "A timer repeats every 1 minute to 7 days.": "Un minuteur se répète toutes les 1 minute à 7 jours.",
 "Only people who may plan can remind others.": "Seules les personnes qui peuvent planifier peuvent rappeler les autres.",

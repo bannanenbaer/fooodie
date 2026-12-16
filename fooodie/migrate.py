@@ -369,6 +369,8 @@ def legacy_path(path):
     """Old API path -> current one (with or without /api in front)."""
     prefix = "/api" if path.startswith("/api/") else ""
     p = path[len(prefix):].rstrip("/")
+    if p.startswith("/bild64/"):                     # pictures of 0.7.0 (/bild64/140, /bild64/140_s2) on old dashboards
+        return prefix + "/image64/" + p[len("/bild64/"):]
     return prefix + LEGACY_PATHS[p] if p in LEGACY_PATHS else path
 
 

@@ -380,6 +380,8 @@ const FOOODIE_DE = {
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
 "Show advanced settings": "Erweiterte Einstellungen anzeigen",
+"not reachable now: {0}": "gerade nicht erreichbar: {0}",
+"(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
 "Time's up! – tap to stop": "Zeit ist um! – antippen zum Beenden",
@@ -4943,7 +4945,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
       const noPhone = fd.field_type === "push_people" && !(fd.phones || []).includes(id);
-      line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name + (noPhone ? " " + T("(no phone under “Phones for reminders”)") : "")), on, vol, shown);
+      const away = (fd.away || []).includes(id);        // Home Assistant cannot play on it right now
+      line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name + (noPhone ? " " + T("(no phone under “Phones for reminders”)") : "")
+        + (away ? " " + T("(not reachable in Home Assistant right now)") : "")), on, vol, shown);
       el.append(line);
     }
     if (fd.field_type === "push_people") {
@@ -5181,7 +5185,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       content.append(this._button(T("🔊 Try the timer announcement"), async () => {
         if (!(await mem.now())) return;               // the last change did not save: not tried with old settings
         const r = await this._run(() => this._api("timers/announce", {}), false);
-        res.textContent = r ? T`Announced on: ${r.announced.join(", ")}` : "";
+        res.textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
+          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "");
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
