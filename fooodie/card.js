@@ -4852,7 +4852,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return !stale;
+    if (!Object.keys(fresh).length) {
+      if (stale && onRefused) {                          // read back what is stored now (the network may be back)
+        try { Object.assign(values, (await this._api("settings")).values || {}); stale = false; onRefused(); } catch (x) { /* still away */ }
+      }
+      return !stale;
+    }
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
