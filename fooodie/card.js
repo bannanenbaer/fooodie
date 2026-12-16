@@ -2824,9 +2824,11 @@ class AppleFooodieCard extends HTMLElement {
       if (!sessionOpen) return;
       fromServer(list, asked);
       if (change.stopped != null) { const t = timers.find((x) => x.id === change.stopped); if (t) drop(t); }
-      if (change.added && !timers.some((x) => x.id === change.added.id)) {
-        timers.push({ id: change.added.id, idAt: Date.now(),   // a list asked before this answer cannot know it key: "null|null", step: null, label: change.added.label,
-                      min: Math.round((change.added.seconds || change.added.rest) / 60), end: asked + change.added.rest * 1000, alarm: false });
+      // a new timer: not one answered meanwhile (a late answer to its start); a list asked before this answer cannot know it
+      const a = change.added;
+      if (a && !timers.some((x) => x.id === a.id) && this._timersFresh([a]).length) {
+        timers.push({ id: a.id, idAt: Date.now(), key: "null|null", step: null, label: a.label,
+                      min: Math.round((a.seconds || a.rest) / 60), end: asked + a.rest * 1000, alarm: false });
         if (!clock) clock = setInterval(tickTimers, 1000);
       }
       paintTimers();
