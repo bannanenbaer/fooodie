@@ -2938,9 +2938,11 @@ class AppleFooodieCard extends HTMLElement {
         sheet.append(...this._stepTips(((shown.tips || [])[i] || []).map((x) => this._scaleText(x, factor, r.ingredients || []))));   // amounts follow the servings
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
-        const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
+        // minutes or hours in the six languages (“10–15 Minuten”, “bake 20 minutes”, “1 heure”, “2 uur”)
+        const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?\b\.?|Min\.?|Stunden?|Std\.?|hours?|hrs?\b|heures?|horas?|ore|ora|uur|uren)/i);
         if (m) {
-          const min = Number(m[1]) * (/^st/i.test(m[3]) ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
+          const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
+          const min = Number(m[1]) * (hours ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
           stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
@@ -3471,13 +3473,14 @@ class AppleFooodieCard extends HTMLElement {
     const head = this._el("h4", null, T("Running timers"));
     const list = this._el("div", "list");
     f.append(head, list);
-    let shown = [], listAt = Date.now();                      // the list and when it was asked for
+    let shown = [], listAt = 0;                      // the list and when it was asked for
     const line = (t) => {
       const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
       const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
       return `${rest <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(rest)}${more}`;
     };
     const fill = (timers, asked) => {
+      if (asked < listAt) return;                          // an older list than the one shown: not drawn
       shown = this._timersFresh(timers); listAt = asked;
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
@@ -3487,8 +3490,7 @@ class AppleFooodieCard extends HTMLElement {
           const askedStop = Date.now();
           const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
           if (!r) return;
-          const still = new Set((r.timers || []).map((x) => x.id));
-          for (const x of shown) if (!still.has(x.id)) this._timerAnswered(x.id);
+          this._timerAnswered(t.id);                      // its other times go with the list below (not hidden here)
           fill(r.timers || [], askedStop);
         }, "button small"));
         list.append(z);
