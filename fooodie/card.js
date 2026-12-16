@@ -1228,8 +1228,9 @@ class AppleFooodieCard extends HTMLElement {
       return;
     } catch (e) {
       this._error = String(e.message || e); this._dataState = null;
-      if (this._fromSnap && [401, 403].includes(Number(e && e.status))) {   // no access (any more): the saved plan goes too
-        this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._snapshot(snapKey, null);
+      if ([401, 403].includes(Number(e && e.status))) {   // no access (any more): the saved plan goes too
+        this._snapshot(snapKey, null);
+        if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
       }
     }
     this._loading = false; this._loadSoon();
