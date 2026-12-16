@@ -1212,7 +1212,17 @@ class AppleFooodieCard extends HTMLElement {
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
     // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
-    const stockMissing = (e) => { if ([401, 403].includes(Number(e && e.status))) throw e; stockFailed = true; return null; };
+    // no access (any more): every saved period of this source goes – at once for each request (a refusal is never
+    // hidden behind another request failing first)
+    const refusal = (e) => {
+      if (![401, 403].includes(Number(e && e.status))) return false;
+      this._snapshot(snapSource, null);
+      try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
+      if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
+      return true;
+    };
+    const ask = (path) => this._api(path).catch((e) => { refusal(e); throw e; });
+    const stockMissing = (e) => { if (refusal(e)) throw e; stockFailed = true; return null; };
     if (!this._plan && !this._snapTried) {
       this._snapTried = true;
       const snap = this._snapshot(snapKey);
@@ -1225,7 +1235,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
-      let [p, s, v] = await Promise.all([this._api(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), this._api("status"),
+      let [p, s, v] = await Promise.all([ask(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), ask("status"),
         this._status && this._status.pantry === false ? null : this._api("stock").catch(stockMissing)]);   // pantry off: not asked
       if (s && s.pantry === false) { v = null; stockFailed = false; }   // no pantry at all: nothing is missing      // pantry switched off in the app settings
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
@@ -1255,11 +1265,7 @@ class AppleFooodieCard extends HTMLElement {
       return;
     } catch (e) {
       this._error = String(e.message || e); this._dataState = null;
-      if ([401, 403].includes(Number(e && e.status))) {   // no access (any more): every saved period of it goes too
-        this._snapshot(snapSource, null);
-        try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
-        if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
-      }
+      refusal(e);                                // also when it came from elsewhere (the device check)
     }
     this._loading = false; this._loadSoon();
     this._render();

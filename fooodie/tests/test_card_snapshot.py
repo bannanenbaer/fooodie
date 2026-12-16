@@ -55,3 +55,19 @@ await c._load();
 console.log(JSON.stringify({ en: localStorage.getItem("fooodie_snapshot:Anna:src:en"), de: localStorage.getItem("fooodie_snapshot:Anna:src:de") }));
 """)
         self.assertEqual(r, {"en": None, "de": None})
+
+    def test_a_refusal_after_another_request_failed_still_forgets_the_saved_plans(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
+let refuse;
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
+    : p === "stock" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
+await c._load();                                   // the plan failed first: the load is over …
+const before = !!localStorage.getItem(src + "days");
+refuse(); await new Promise((ok) => setTimeout(ok, 0));   // … then the pantry is refused
+console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src) }));
+""")
+        self.assertEqual(r, {"before": True, "after": False, "refused": True})
