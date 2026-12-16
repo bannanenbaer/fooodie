@@ -24,3 +24,22 @@ c._snapshot(key, "fixed", 50);
 console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem(key)).state }));
 """)
         self.assertEqual(r, {"kept": "new", "after": "newest", "fixed": "fixed"})
+
+    def test_a_refused_pantry_forgets_the_saved_plans_like_a_refused_plan(self):
+        r = run(r"""
+const out = [];
+for (const status of [403, 500]) {
+  for (const k of Object.keys(store)) delete store[k];
+  const src = "fooodie_snapshot:Anna:src:";
+  localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
+  const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+    _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _api: async (p) => { if (p === "stock") throw Object.assign(new Error("no"), { status }); return p === "status" ? {} : { days: [] }; } });
+  await c._load();
+  out.push({ status, kept: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error });
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r[0], {"status": 403, "kept": False, "refused": True, "error": "no"})   # no access: gone
+        self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None})   # pantry away a moment: kept

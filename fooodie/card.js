@@ -1211,6 +1211,8 @@ class AppleFooodieCard extends HTMLElement {
     const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();   // of this request (not of a later click or setting)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
+    // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
+    const stockMissing = (e) => { if ([401, 403].includes(Number(e && e.status))) throw e; stockFailed = true; return null; };
     if (!this._plan && !this._snapTried) {
       this._snapTried = true;
       const snap = this._snapshot(snapKey);
@@ -1224,9 +1226,9 @@ class AppleFooodieCard extends HTMLElement {
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
       let [p, s, v] = await Promise.all([this._api(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), this._api("status"),
-        this._status && this._status.pantry === false ? null : this._api("stock").catch(() => { stockFailed = true; return null; })]);   // pantry off: not asked
+        this._status && this._status.pantry === false ? null : this._api("stock").catch(stockMissing)]);   // pantry off: not asked
       if (s && s.pantry === false) { v = null; stockFailed = false; }   // no pantry at all: nothing is missing      // pantry switched off in the app settings
-      else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(() => { stockFailed = true; return null; });   // switched on meanwhile
+      else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
