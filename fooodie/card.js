@@ -2897,8 +2897,9 @@ class AppleFooodieCard extends HTMLElement {
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
       const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
+      const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
       k.replaceChildren();
-      if (timerSheet) queueMicrotask(() => k.append(timerSheet));
+      if (timerSheet) queueMicrotask(() => { k.append(timerSheet); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
@@ -3542,6 +3543,7 @@ class AppleFooodieCard extends HTMLElement {
             const open = new Set((r.timers || []).map((x) => x.id));
             this._tw.list = this._tw.list.filter((x) => open.has(x.id));
           }
+          if (o.started) o.started(r.timers || [], askedStop);   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
         }, "button small"));
         z.lastChild.dataset.timer = String(t.id);
