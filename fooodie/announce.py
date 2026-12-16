@@ -28,6 +28,7 @@ from i18n import _
 
 # announcements have workers of their own: a speaker that takes its time never holds up the timer checks
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fooodie-announce")
+STARTING_AT_MOST = 10         # seconds a speaker may take to start the announcement
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
 
@@ -92,9 +93,13 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
                 ha.call_service("media_player", "volume_set", {"entity_id": entity, "volume_level": volume})
         try:
             ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
-            sleep(2)                                     # the speaker needs a moment to start
+            def playing():
+                return (ha.state(entity) or {}).get("state") in ("playing", "buffering")
+            start = clock() + STARTING_AT_MOST           # a speaker may take a while to start: the volume waits for it
+            while clock() < start and not playing():
+                sleep(_WAIT)
             end = clock() + SPEAKING_AT_MOST
-            while clock() < end and (ha.state(entity) or {}).get("state") in ("playing", "buffering"):
+            while clock() < end and playing():
                 sleep(_WAIT)
         finally:
             if before is not None:

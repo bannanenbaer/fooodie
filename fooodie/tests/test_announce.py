@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """A kitchen timer that rings is announced through Home Assistant: speakers, an own script, a critical push."""
+import itertools
 import os
 import unittest
 from unittest import mock
@@ -59,12 +60,24 @@ class Announce(unittest.TestCase):
 
     def test_speaker_volume_is_set_back(self):
         self.states["media_player.kitchen"] = {"state": "playing", "attributes": {"volume_level": 0.2}}
-        clock = iter([0, 1, 100])                                                # playing once, then the time is up
+        clock = iter([0, 0, 1, 1, 100])                  # starts at once, plays once, then the time is up
         announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
         self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
         self.assertEqual(self.calls[0][2]["volume_level"], 0.6)
         self.assertEqual(self.calls[1][2], {"entity_id": "tts.google", "media_player_entity_id": "media_player.kitchen", "message": "Pasta"})
         self.assertEqual(self.calls[2][2]["volume_level"], 0.2)                  # as it was before
+
+    def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
+        states = iter([{"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
+                       {"state": "playing"}, {"state": "idle"}])
+        clock = iter([0, 1, 2, 3, 4, 5, 6])
+        with mock.patch("ha.state", side_effect=lambda e: next(states)):
+            announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
+        clock = iter([0, 100, 100, 200])                 # never starts: given up after a while, the volume goes back
+        with mock.patch("ha.state", return_value={"state": "idle", "attributes": {"volume_level": 0.2}}):
+            announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
+        self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)
 
     def test_two_timers_on_one_speaker_queue_up(self):
         self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
@@ -81,7 +94,7 @@ class Announce(unittest.TestCase):
             if service == "volume_set" and data["volume_level"] == 0.5:
                 raise OSError("no volume control")
         with mock.patch("ha.call_service", side_effect=fake):
-            announce.speak("media_player.kitchen", 0.5, "Pasta", "tts.google", sleep=lambda s: None)
+            announce.speak("media_player.kitchen", 0.5, "Pasta", "tts.google", sleep=lambda s: None, clock=itertools.count(0, 100).__next__)
         self.assertEqual(self.calls, [("volume_set", 0.5), ("speak", None), ("volume_set", 0.3)])
 
     def test_speaker_without_known_volume_and_a_failed_speak(self):
@@ -91,7 +104,7 @@ class Announce(unittest.TestCase):
                 raise OSError("speaker away")
         with mock.patch("ha.call_service", side_effect=fake):
             with self.assertRaises(OSError):
-                announce.speak("media_player.off", 0.5, "Pasta", "tts.google", sleep=lambda s: None)
+                announce.speak("media_player.off", 0.5, "Pasta", "tts.google", sleep=lambda s: None, clock=itertools.count(0, 100).__next__)
         self.assertEqual(self.calls, ["speak"])           # switched off: no volume to remember, so its own is kept
 
     def test_everything_announced_but_never_to_a_kiosk(self):
