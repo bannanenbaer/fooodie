@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""New features start switched off on a new install; an install from before keeps what it had (0.9.3.3)."""
+import os
+import unittest
+from unittest import mock
+
+import ai
+import api
+import db as db
+import settings
+
+OFF = {"search_recipes": False, "vote_remind": False, "thaw_remind": False, "shopping_check": False, "ai_images": "off"}
+
+
+class Defaults(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.old = dict(settings.current)
+        settings.current.clear()
+        settings._unsaved.clear()
+        self.saved = {}
+        p = mock.patch("options.save", side_effect=lambda new: self.saved.update(new) or True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        settings.current.clear()
+        settings.current.update(self.old)
+
+    def load(self, stored):
+        with mock.patch("options.read", return_value=dict(stored)):
+            settings.load()
+
+    def test_a_new_install_starts_with_them_off_and_writes_nothing_at_start(self):
+        self.load({})
+        self.assertEqual({k: settings.value(k) for k in OFF}, OFF)
+        import image_ai
+        with mock.patch.dict(os.environ, {"AI_IMAGES": ""}):
+            self.assertEqual(image_ai.away(), "off")                        # no AI images unless switched on
+        self.assertEqual(self.saved, {})                                    # no settings file made at start
+        settings.apply({"fish_friday": True})                               # the mark goes with the first save
+        self.assertEqual(self.saved["defaults_version"], settings.DEFAULTS_VERSION)
+        self.assertEqual(settings._unsaved, {})
+        self.saved.clear()
+        self.load({"fish_friday": True, "defaults_version": settings.DEFAULTS_VERSION})   # the next start: still new
+        self.assertEqual(self.saved, {})
+        self.assertFalse(settings.value("search_recipes"))
+
+    def test_an_install_from_before_keeps_what_it_had(self):
+        self.load({"voters": ["Alex Example"], "vote_remind": False})       # this one was switched off by the admin
+        self.assertEqual({k: settings.value(k) for k in OFF},
+                         {"search_recipes": True, "vote_remind": False, "thaw_remind": True, "shopping_check": True, "ai_images": "auto"})
+        self.assertNotIn("vote_remind", self.saved)                          # what the admin chose stays as it is
+        self.saved.clear()
+        self.load({"voters": ["Alex Example"], "defaults_version": settings.DEFAULTS_VERSION})   # runs once
+        self.assertEqual(self.saved, {})
+
+    def test_the_environment_wins(self):
+        with mock.patch.dict(os.environ, {"AI_IMAGES": "off"}):
+            self.load({"voters": ["Alex Example"]})
+        self.assertNotIn("ai_images", self.saved)                          # set by the operator: stays off
+        self.assertTrue(self.saved["search_recipes"])
+
+    def test_a_mark_that_could_not_be_stored_goes_with_the_next_save(self):
+        with mock.patch("options.save", return_value=False):
+            self.load({"voters": ["Alex Example"]})
+            settings.apply({"vote_remind": False})                          # not stored either: the admin's choice waits
+        self.assertEqual(settings._unsaved["vote_remind"], False)
+        self.load({"voters": ["Alex Example"]})                             # reloaded (integration): still in force
+        self.assertFalse(settings.value("vote_remind"))
+        settings.apply({"fish_friday": True})                               # stored now, with everything that waited
+        self.assertEqual((self.saved["defaults_version"], self.saved["vote_remind"]), (settings.DEFAULTS_VERSION, False))
+        self.assertEqual(settings._unsaved, {})
+
+    def test_ai_set_up_or_not(self):
+        with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}):
+            self.assertFalse(ai.configured())
+            self.assertIs(api.handle(api.Caller(), "GET", "/status", {}, {})[1]["ai"], False)
+        with mock.patch("providers.items", return_value=[{"kind": "ollama"}]):
+            self.assertTrue(ai.configured())
+        with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.google"}):
+            self.assertTrue(ai.configured())
+
+
+if __name__ == "__main__":
+    unittest.main()

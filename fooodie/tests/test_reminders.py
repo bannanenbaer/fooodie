@@ -73,6 +73,7 @@ class Reminder(unittest.TestCase):
         self.assertIsNone(reminders.thaw(tomorrow))
 
     def test_only_once_at_day(self):
+        settings.current.update(vote_remind=True, thaw_remind=True, shopping_check=True)   # off by default since 0.9.3.3
         sent = []
         now = dt.datetime.combine(dt.date.today(), dt.time(19, 5))
         tomorrow = (now.date() + dt.timedelta(days=1)).isoformat()

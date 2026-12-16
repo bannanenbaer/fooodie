@@ -123,6 +123,12 @@ def claude_json(prompt, images=None):
 # Free access: ask sparingly – gap between requests, daily limit, an hour's pause after “too many requests”.
 def _ha_ai():
     return _env("AI_HA_ENTITY")
+
+
+def configured():
+    """Is any AI set up (an own provider or the AI from Home Assistant)? Without one the card hides its AI buttons."""
+    import providers
+    return bool(providers.items() or _ha_ai())
 SUSPICIOUS = re.compile(r'[{}"\[\]<>`]|:\s*\S|ignore|instruction|anweisung|prompt', re.I)
 
 

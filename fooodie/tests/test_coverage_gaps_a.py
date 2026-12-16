@@ -263,7 +263,7 @@ class Reminders(unittest.TestCase):
     def test_check_without_thaw_and_with_pending_or_nothing_missing(self):
         today = dt.date.today()
         now = dt.datetime.combine(today, dt.time(20, 0))
-        settings.current.update(vote_remind=False)
+        settings.current.update(vote_remind=False, thaw_remind=True, shopping_check=True)   # off by default since 0.9.3.3
         for name, open_list, expected in (("pending", ["500 g Hackfleisch"], 1), ("all bought", ["Milch"], 0)):
             with self.subTest(name):
                 db.reconnect(":memory:")
