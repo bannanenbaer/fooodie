@@ -4879,7 +4879,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
       shown.hidden = !on.checked;
-      const noPhone = fd.field_type === "push_people" && !(fd.phones || []).includes(id);
+      // a phone as chosen in this dialog right now (“Phones for reminders” above may have changed a moment ago)
+      const withPhone = values && Array.isArray(values.notify) ? values.notify.map((x) => String(x).split("=")[0].trim()) : fd.phones || [];
+      const noPhone = fd.field_type === "push_people" && !withPhone.includes(id);
       const away = (fd.away || []).includes(id);        // Home Assistant cannot play on it right now
       // no phone yet: greyed out, one note below the list says why (not the reason in every line)
       if (noPhone) { lacking = true; line.classList.add("off"); if (!on.checked) on.disabled = true; }
@@ -5097,7 +5099,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     ["reminders", "🔔", T("Reminders & timers"), ["Reminders"]], ["shopping", "🛒", T("Shopping"), ["Shopping"]],
     ["ai", "✨", T("AI"), ["AI"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
   const known = new Set(GROUPS.flatMap((g) => g[3]));
-  for (const [k] of kats) if (!known.has(k)) GROUPS[3][3].push(k);
+  for (const [k] of kats) if (!known.has(k)) GROUPS.find((x) => x[0] === "system")[3].push(k);
   const groupOf = (k) => (GROUPS.find((g) => g[0] === k || g[3].includes(k)) || GROUPS[0])[0];
   const nav = this._el("div", "sett-nav");
   const content = this._el("div", "sett-content");
@@ -5122,7 +5124,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       const box = this._el("div", "sett-group");
       const save = (key, v, instant) => {
         mem(key, v, instant); e.values[key] = v;
-        if (switches.has(key)) setTimeout(() => render_view(this._settCat), 0);
+        // a switch with details, or a phone given to someone (the push list below greys out who has none): drawn again
+        if (switches.has(key) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
