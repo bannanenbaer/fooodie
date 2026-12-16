@@ -153,14 +153,15 @@ def jobs(timer):
 
 
 def rung(timer, start=None, skipped=None):
-    """timers.check calls this for each timer that rang: every announcement in a thread of its own. A speaker Home
-    Assistant cannot reach right now gets no job (named in `skipped`, if given) – this decision is the one reported."""
+    """timers.check calls this for each timer that rang: every announcement in a thread of its own. With `skipped`
+    given (“Try”), a speaker Home Assistant cannot reach right now gets no job and is named there – the decision reported.
+    Without it, speak() leaves such a speaker alone in its own thread: the timer loop never waits for Home Assistant."""
     pools = {True: _SPEAKERS.submit, False: _POOL.submit}
     done = []
     for name, job in jobs(timer):
-        if name.startswith("media_player.") and not reachable(name):
-            if skipped is not None:
-                skipped.append(name)
+        # only “Try” (skipped given) asks Home Assistant here; a timer that rings leaves it to speak() in its own thread
+        if skipped is not None and name.startswith("media_player.") and not reachable(name):
+            skipped.append(name)
             continue
         def run(job=job):
             i18n.apply(None)                            # the background language (a reused worker may hold another)
