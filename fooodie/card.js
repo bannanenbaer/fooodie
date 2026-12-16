@@ -5187,6 +5187,9 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     if (mem) mem.now();                         // still typing? save before switching
     const again = g === this._settCat && content.isConnected;   // the same tab drawn again (a switch): stay where you were
     const scroll = again ? f.scrollTop : 0;
+    // the keyboard stays on the control it was on (its name), not lost with the old drawing
+    const was = again && this.shadowRoot.activeElement && content.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
+    const wasName = was && (was.getAttribute("aria-label") || was.textContent);
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -5225,6 +5228,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     content.append(status);
     f.scrollTop = scroll;
+    if (wasName) {
+      const back = [...content.querySelectorAll("button, input, select, textarea")].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
+      if (back) back.focus({ preventScroll: true });
+    }
   };
   const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
   for (const [g, icon, name] of areas) {
