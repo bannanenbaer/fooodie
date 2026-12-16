@@ -3469,13 +3469,17 @@ class AppleFooodieCard extends HTMLElement {
     f.append(go);
     // running timers: stopping the next one of a repeating timer ends it
     const list = this._el("div", "list");
-    const lines = new Map();
+    const lines = new Map(), opened = Date.now();
+    const texts = [];                                     // counting down while the window is open
+    const showLine = (t, el) => {
+      const rest = Math.max(0, Math.round(t.rest - (Date.now() - opened) / 1000));
+      const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
+      el.textContent = `${rest <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(rest)}${more}`;
+    };
     for (const t of data.timers || []) {
       const z = this._el("div", "line"); lines.set(t.id, z);
-      const rest = Math.max(0, Math.round(t.rest));
-      const when = this._timerClock(rest);
-      const more = t.every && t.times && !t.ringing ? " · " + T`${t.times} more` : "";
-      z.append(this._el("div", "text", `${t.ringing ? "⏰" : "⏱"} ${t.label} · ${when}${more}`), this._button(T("Stop"), async () => {
+      const text = this._el("div", "text"); showLine(t, text); texts.push([t, text]);
+      z.append(text, this._button(T("Stop"), async () => {
         // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
         const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
         if (!r) return;
@@ -3486,6 +3490,10 @@ class AppleFooodieCard extends HTMLElement {
       list.append(z);
     }
     if (list.children.length) f.append(this._el("h4", null, T("Running timers")), list);
+    const tick = setInterval(() => {
+      if (!f.isConnected) { clearInterval(tick); return; }   // closed: stop counting
+      for (const [t, el] of texts) if (el.isConnected) showLine(t, el);
+    }, 1000);
   }
 
   async _f_choose({ date, change }) {
