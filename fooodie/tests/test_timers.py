@@ -143,11 +143,14 @@ class Timers(unittest.TestCase):
         end = t["rest"] + db.one("SELECT created FROM timers")["created"]
         timers.check(end + 1)                                                                 # rang, the next one stored
         self.assertEqual(len(timers.running(end + 2)), 2)
-        self.assertEqual(timers.stop(A, t["id"], series=True), [])                          # the shown one: all of it
+        gone: list = []
+        self.assertEqual(timers.stop(A, t["id"], series=True, gone=gone), [])               # the shown one: all of it
+        self.assertEqual(len(gone), 2)                                                       # both times are named
         self.assertEqual(timers.stop(A, 999, series=True), [])                              # unknown: nothing happens
         me = api.Caller(safe_who=A)
         u = timers.start(A, 60, "x")
-        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {"series": True})[1], {"timers": []})
+        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {"series": True})[1], {"timers": [], "stopped": [u["id"]]})
+        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {})[1], {"timers": [], "stopped": []})   # already gone
 
     def test_answered_when_due_before_a_check_keeps_the_series(self):
         t = timers.start(A, 60, "Rühren", every=60, times=2)
@@ -168,6 +171,16 @@ class Timers(unittest.TestCase):
         with mock.patch("time.time", return_value=end + 2):
             left = timers.stop(A, nxt["id"])                                                  # that one dismissed early
         self.assertEqual(sorted(x["ringing"] for x in left), [False, True])                  # still ringing + the one after
+
+    def test_answering_a_due_next_time_names_the_older_one_it_made_quiet(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=3)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 1)                                                                 # A rings, B is stored
+        b = [x for x in timers.running(end + 2) if not x["ringing"]][0]
+        gone: list = []
+        with mock.patch("time.time", return_value=end + 61):                                 # B due, no check yet
+            timers.stop(A, b["id"], gone=gone)
+        self.assertEqual(gone, [t["id"], b["id"]])                                           # A went quiet with it
 
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
@@ -198,7 +211,7 @@ class Timers(unittest.TestCase):
         code, r = api.handle(me, "POST", "/timers", {}, {"seconds": 90, "label": "Nudeln", "recipe_id": "3", "step": "1"})
         self.assertEqual((code, r["timer"]["label"], len(r["timers"])), (200, "Nudeln", 1))
         self.assertEqual(api.handle(me, "GET", "/timers", {}, {})[1]["timers"][0]["id"], r["timer"]["id"])
-        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % r["timer"]["id"], {}, {})[1], {"timers": []})
+        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % r["timer"]["id"], {}, {})[1], {"timers": [], "stopped": [r["timer"]["id"]]})
         self.assertEqual(api.handle(me, "POST", "/timers", {}, {"seconds": "x"})[0], 400)
         with mock.patch.dict(os.environ, {"FOOODIE_READ_ONLY": "Tablet"}):              # read-only: no voter, still a cook
             tablet = api.Caller(safe_who="Tablet")

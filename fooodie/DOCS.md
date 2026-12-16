@@ -46,7 +46,7 @@ This also holds with “Only listed users” on: that setting is about people, a
 
 ## Kitchen timers
 Cooking mode shows a timer at every step with a time in minutes or hours, in all six languages (for “10–12 minutes” the
-lower value); for any other time use the ⏱ button. The ⏱ button in the bar sets your
+lower value); for any other time use “⏱ Timer” at the top of cooking mode. It sets your
 own timers: once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may
 plan; a kiosk tablet never) – as a critical push that sounds even in silent mode, also when the announcement below is off. Timers run in Fooodie itself: closing cooking mode, another device or a restart does not stop them.
 A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
