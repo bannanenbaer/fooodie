@@ -978,13 +978,47 @@ _WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)
                        r"smakelijk eten)\W*$", re.I)
 
 
+# a step that only points to the recipe page (“*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im
+# Blog-Beitrag an!”, “Watch the video above”): nothing to cook – shown small below the steps like the trivia
+# A step that only points to the recipe page (“*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im
+# Blog-Beitrag an!”, “Watch the video above.”): nothing to cook – shown small below the steps like the trivia.
+# The whole sentence must be exactly that: looking verb, small words, the media, its place on the page, done. Anything
+# else (“Watch the dough rise (video above)”, “Watch the video above while kneading”) stays a step – in doubt, a step.
+_SRC_LOOK = r"(?:schau(?:e|t|en)?|sieh(?:e|t)?|guck(?:e|t)?|watch|see|check\s+out|regarde[sz]?|voir|mira|guarda|bekijk|kijk)"
+_SRC_FILL = (r"(?:dir|euch|sie|das|die|den|dem|the|our|my|this|these|those|le|la|les|el|los|las|il|lo|gli|de|het|"
+             r"unser\w*|mein\w*|nuestr\w*|notre|nos|nostr\w*|onze|mijn|auch|also|gerne|unbedingt|mal|einfach)")
+_SRC_MEDIA = r"[\w-]*(?:video|fotos?|photos?|bilder|blog|beitrag|post|artikel|article|articolo|art[íi]culo)[\w-]*"
+_SRC_PLACE = (r"(?:(?:oben|unten|above|below|ci-dessus|ci-dessous|arriba|abajo|sopra|sotto|hierboven|hieronder)"
+              r"(?:\s+(?:im|in the|on the|on my|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")?|"
+              r"(?:im|in the|on the|on my|auf dem|auf meinem|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")")
+_SOURCE_POINTER = re.compile(r"(?:(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+)?" + _SRC_LOOK
+                             + r"(?:\s+" + _SRC_FILL + r")*\s+" + _SRC_MEDIA
+                             + r"(?:\s*[+&]\s*(?:" + _SRC_FILL + r"\s+)*" + _SRC_MEDIA + r")*\s+" + _SRC_PLACE
+                             + r"(?:\s+(?:an|aan|at|out))?\s*[.!]*", re.I)
+
+
+def _source_hint(s):
+    """Only a pointer to the recipe page: every sentence is exactly a pointer (see _SOURCE_POINTER)."""
+    text = _TIP.sub("", s, count=1).strip()
+    sentences = [x.strip().lstrip("*-• ") for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not re.search(r"\d", s) and all(   # no amount, time, temperature
+        _SOURCE_POINTER.fullmatch(x) and len(re.findall(r"\w+", x)) <= 14 for x in sentences)
+
+
 def _kinds(steps, keep=()):
     """Per stored step: "step", "tip" (a hint for the step before it) or "wish" (a closing wish at the end).
     keep: stored steps with a picture or a note – they stay steps, so their picture and notes stay reachable."""
+    # first a pointer to the recipe page, anywhere (never the only step) – then the tips see the steps that remain
+    pointers = {i for i, s in enumerate(steps) if i not in keep and len(steps) > 1 and _source_hint(s)}
     kinds = []
     for i, s in enumerate(steps):
+        if i in pointers:
+            kinds.append("wish")
+            continue
         # a tip with a time or temperature is still something to do (and gets its timer): it stays a step
         kinds.append("tip" if _TIP.match(s) and "step" in kinds and i not in keep and not _TO_DO.search(s) else "step")
+    if "step" not in kinds:                         # only pointers (and tips): they stay steps – something to show
+        return ["step" for _ in steps]
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
         if kinds[i] == "tip":
             continue
