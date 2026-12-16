@@ -796,7 +796,11 @@ class AppleFooodieCard extends HTMLElement {
     this._tw = null;
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
-  _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
+  _timerAnswered(id) {
+    (this._answered = this._answered || new Map()).set(id, Date.now());
+    if (this._tw) this._tw.list = this._tw.list.filter((t) => t.id !== id);   // the bar outside rings it no more
+    if (this._twSeed) this._twSeed = this._twSeed.filter((t) => t.id !== id);
+  }
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
@@ -4948,16 +4952,24 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 };
 
 // Saves at once (text fields after a short pause) – no “Save” button to forget
-AppleFooodieCard.prototype._settSaver = function (values, status) {
+// onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies)
+AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   const pending = {};
   let clock = null, loud = false;
-  let running = Promise.resolve(true);
-  const failed = new Set();                              // settings whose last save did not go through (until they save)
+  let running = Promise.resolve(true), stale = false;   // stale: a save failed and the stored values could not be read back
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return !failed.size;
+    if (!Object.keys(fresh).length) {
+      if (stale && onRefused) {                          // read back what is stored now (the network may be back)
+        try {
+          for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
+          stale = false; onRefused();
+        } catch (x) { /* still away */ }
+      }
+      return !stale;
+    }
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4965,6 +4977,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     if (r) {
+      stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
@@ -4973,11 +4986,22 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
-    for (const k of Object.keys(fresh)) { if (r) failed.delete(k); else failed.add(k); }
-    return !!r && !failed.size;
+    if (!r && onRefused) {                               // refused (the message says why) or offline: show what applies
+      try {
+        for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
+        stale = false;
+      } catch (x) { stale = true; }                       // offline: the dialog may show what is not stored – “Try” waits
+      onRefused();
+    }
+    return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
-  mem.now = send;
+  // everything shown is stored: also edits made while this flush ran (a readback redraws, a tap comes in)
+  mem.now = async () => {
+    let ok = await send();
+    for (let i = 0; i < 3 && Object.keys(pending).length; i++) ok = await send();
+    return ok && !Object.keys(pending).length;
+  };
   return mem;
 };
 
@@ -5078,7 +5102,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     f.scrollTop = 0;
     content.replaceChildren();
     status.textContent = "";
-    mem = mem || this._settSaver(e.values, status);   // one save queue for the whole dialog: saves never overtake
+    mem = mem || this._settSaver(e.values, status, () => render_view(this._settCat));   // one save queue for the whole dialog: saves never overtake
     const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
     for (const k of group[3]) {
       const name = (kats.find(([x]) => x === k) || [])[1];

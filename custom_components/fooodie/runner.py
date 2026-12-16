@@ -65,6 +65,7 @@ class Fooodie:
         self.core: Any = None
         self.ready = asyncio.Event()
         self.pool: ThreadPoolExecutor | None = None
+        self.timer_pool: ThreadPoolExecutor | None = None      # kitchen timers: never behind an import or the AI
         self.timings: dict[str, float] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._running: set[str] = set()
@@ -84,6 +85,7 @@ class Fooodie:
     async def async_load(self) -> None:
         start = time.perf_counter()
         self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fooodie")
+        self.timer_pool = ThreadPoolExecutor(1, thread_name_prefix="fooodie-timers")
         self.core = await self.hass.async_add_executor_job(self._load)
         self.timings["load_ms"] = round((time.perf_counter() - start) * 1000, 1)
 
@@ -118,12 +120,13 @@ class Fooodie:
         return result
 
     @callback
-    def job(self, name: str, target: Any, *args: Any) -> asyncio.Future | None:
+    def job(self, name: str, target: Any, *args: Any, pool: ThreadPoolExecutor | None = None) -> asyncio.Future | None:
         """Run target in the pool unless the same job is still running (no pile-up of slow rounds)."""
-        if name in self._running or self.pool is None or not self.ready.is_set():
+        pool = pool or self.pool
+        if name in self._running or pool is None or self.pool is None or not self.ready.is_set():
             return None
         self._running.add(name)
-        fut = self.hass.loop.run_in_executor(self.pool, self._safe, target, *args)
+        fut = self.hass.loop.run_in_executor(pool, self._safe, target, *args)
         fut.add_done_callback(lambda _f: self._running.discard(name))
         return fut
 
@@ -172,7 +175,7 @@ class Fooodie:
 
     @callback
     def _tick_timers(self, _now: dt.datetime | None = None) -> None:
-        self.job("timers", self._timers_round)
+        self.job("timers", self._timers_round, pool=self.timer_pool)
 
     def _timers_round(self) -> None:
         self.core.i18n.apply(None)         # a reused worker thread may still hold a browser's language
@@ -269,6 +272,9 @@ class Fooodie:
             self.voice.set(None)
         if self.pool is not None:
             pool, self.pool = self.pool, None
+            await self.hass.async_add_executor_job(_shutdown, pool)
+        if self.timer_pool is not None:
+            pool, self.timer_pool = self.timer_pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.core is not None:
             self.core.ha.bridge = None

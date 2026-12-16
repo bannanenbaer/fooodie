@@ -28,6 +28,8 @@ from i18n import _
 
 # announcements have workers of their own: a speaker that takes its time never holds up the timer checks
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fooodie-announce")
+# speakers wait while they speak: they have workers of their own, so pushes and scripts never queue behind them
+_SPEAKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="fooodie-speakers")
 STARTING_AT_MOST = 10         # seconds a speaker may take to start the announcement
 SPEAKING_AT_MOST = 30          # seconds to wait for a speaker to finish before its volume is set back
 _WAIT = 0.5
@@ -126,7 +128,9 @@ def jobs(timer):
         return []
     message = text(timer)
     todo: list[tuple[str, Callable[[], Any]]] = []
-    may = set(plan.voters()) - set(plan.read_only())     # who may plan now – a kiosk (may only view) never
+    import api
+    phones = api.phones()                                # without a phone there is nobody to push to
+    may = {w for w in set(plan.voters()) - set(plan.read_only()) if phones.get(w)}   # may plan now – a kiosk never
     volumes = dict(_pairs(settings.value("timer_push")))
     if settings.value("timer_announce"):
         todo += [(entity, functools.partial(speak, entity, v, message)) for entity, v in _pairs(settings.value("timer_speakers"))]
@@ -143,13 +147,13 @@ def jobs(timer):
 
 def rung(timer, start=None):
     """timers.check calls this for each timer that rang: every announcement in a thread of its own."""
-    start = start or _POOL.submit
+    pools = {True: _SPEAKERS.submit, False: _POOL.submit}
     done = []
     for name, job in jobs(timer):
         def run(job=job):
             i18n.apply(None)                            # the background language (a reused worker may hold another)
             with runtime.keep_going():                  # one speaker that fails does not stop the others
                 job()
-        start(run)
+        (start or pools[name.startswith("media_player.")])(run)
         done.append(name)
     return done
