@@ -3470,7 +3470,7 @@ class AppleFooodieCard extends HTMLElement {
         const [hh, mm] = (at.value || "18:00").split(":").map(Number);
         const next = new Date(); next.setHours(hh, mm, 0, 0);
         if (next <= new Date()) next.setDate(next.getDate() + 1);   // today's time has passed: from tomorrow
-        Object.assign(body, { seconds: Math.round((next - Date.now()) / 1000), every: 86400, times: n - 1 });
+        Object.assign(body, { seconds: Math.max(1, Math.round((next - Date.now()) / 1000)), every: 86400, times: n - 1 });
       } else {
         if (secs < 1) { this._message(T("A timer needs at least 1 second."), true); return; }
         if (kind.value === "repeat" && n > 1 && secs < 60) { this._message(T("A repeating timer needs at least 1 minute."), true); return; }
