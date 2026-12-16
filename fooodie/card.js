@@ -4887,7 +4887,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
-  mem.now = send;
+  // everything shown is stored: also edits made while this flush ran (a readback redraws, a tap comes in)
+  mem.now = async () => {
+    let ok = await send();
+    for (let i = 0; i < 3 && Object.keys(pending).length; i++) ok = await send();
+    return ok && !Object.keys(pending).length;
+  };
   return mem;
 };
 
