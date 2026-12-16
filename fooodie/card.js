@@ -379,7 +379,7 @@ const FOOODIE_DE = {
 "(no phone under “Phones for reminders”)": "(kein Handy unter „Handys für Erinnerungen“)",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Show advanced settings": "Erweiterte Einstellungen anzeigen",
+"Reminders & timers": "Erinnerungen & Timer", "Advanced": "Erweitert", "Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie": "Selten Gebrauchtes zeigen: Heimnetz, Netzwerkspeicher, Drucker, Fernseher, Feinregeln für den KI-Plan, Mealie",
 "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
@@ -551,7 +551,7 @@ Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "C
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.": "Fooodie druckt Rezepte und die Einkaufsliste selbst auf einem Netzwerkdrucker (AirPrint/IPP, in Farbe und beidseitig, wenn er es kann). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
 Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
-Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "Planning & AI": "Planung & KI", "Shopping & import": "Einkauf & Import", "System": "System"});
+Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h, has) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
@@ -4796,7 +4796,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     Mon: T("Mon"), Tue: T("Tue"), Wed: T("Wed"), Thu: T("Thu"), Fri: T("Fri"), Sat: T("Sat"), Sun: T("Sun") };
   // a list of several controls is no label: a click on a name would switch the first control of the list
   const z = this._el(["phones", "speakers", "push_people"].includes(fd.field_type) ? "div" : "label", "sett-row");
-  z.append(this._el("span", "sett-text", fd.text));
+  const label = this._el("span", "sett-text", fd.text);
+  if (fd.note) label.append(this._el("small", "sett-note", fd.note));   // short label, the details in small type below
+  z.append(label);
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
@@ -5086,9 +5088,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   }
   const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
   const kats = [...(e.categories || []), ["Tools", T("Tools")]];
-  // four groups instead of ten tabs (0.9.2) – a category the server adds later goes to “System”
-  const GROUPS = [["family", "👪", T("Family"), ["People", "Voting", "Reminders"]], ["planning", "🗓", T("Planning & AI"), ["Planning", "AI"]],
-    ["shopping", "🛒", T("Shopping & import"), ["Shopping", "Import"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
+  // six tabs (0.9.3.4) – a category the server adds later goes to “System”
+  const GROUPS = [["family", "👪", T("Family"), ["People", "Voting"]], ["planning", "🗓", T("Planning"), ["Planning", "Import"]],
+    ["reminders", "🔔", T("Reminders & timers"), ["Reminders"]], ["shopping", "🛒", T("Shopping"), ["Shopping"]],
+    ["ai", "✨", T("AI"), ["AI"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
   const known = new Set(GROUPS.flatMap((g) => g[3]));
   for (const [k] of kats) if (!known.has(k)) GROUPS[3][3].push(k);
   const groupOf = (k) => (GROUPS.find((g) => g[0] === k || g[3].includes(k)) || GROUPS[0])[0];
@@ -5099,11 +5102,18 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
   // a switch that has details (fields that “require” it): show or hide them at once when it changes
-  const switches = new Set(e.fields.map((fd) => fd.requires).filter(Boolean));
+  // requires: "switch" (on, or a list that is not empty) or "key=value" (that setting has this value)
+  const reqKey = (r) => String(r).split("=")[0];
+  const shown = (r) => {
+    if (!r) return true;
+    const [k, want] = String(r).split("="), x = e.values[k];
+    return want !== undefined ? String(x) === want : Array.isArray(x) ? x.length > 0 : !!x;
+  };
+  const switches = new Set(e.fields.map((fd) => fd.requires).filter(Boolean).map(reqKey));
   const advanced = () => this._remembered("sett_advanced", false);
   const renderCat = (k, content) => {
     const fields = e.fields.filter((fd) => fd.category === k)
-      .filter((fd) => (!fd.requires || e.values[fd.requires]) && (!fd.advanced || advanced()));
+      .filter((fd) => shown(fd.requires) && (!fd.advanced || advanced()));
     if (fields.length) {
       const box = this._el("div", "sett-group");
       const save = (key, v, instant) => {
@@ -5134,7 +5144,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         preview.textContent = T`Vote open: ${pending} · Thaw tomorrow: ${r.thaw ? r.thaw.title + " (" + r.thaw.ingredients.join(", ") + ")" : T("nothing")} · Shopping (checked: ${r.days.join(", ")}): ${onEl}`;
       }, "button"), preview);
     }
-    if (k === "Import") { this._bookmarkBox(content, true); this._mealieBox(content); }
+    if (k === "Import") { this._bookmarkBox(content, true); if (advanced()) this._mealieBox(content); }   // Mealie: rarely needed
     if (k === "AI") {
       const res = this._el("div", "small");
       content.append(this._button(T("Test the AI"), async () => {
@@ -5172,6 +5182,17 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     content.replaceChildren();
     status.textContent = "";
     mem = mem || this._settSaver(e.values, status, () => render_view(this._settCat));   // one save queue for the whole dialog: saves never overtake
+    // rarely needed settings (home network, network storage, printer, TV, fine rules, Mealie): only with this switch at
+    // the top – remembered on this device
+    {
+      const row = this._el("label", "sett-row sett-advanced");
+      const sw = this._el("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = advanced();
+      sw.addEventListener("change", () => { this._mem("sett_advanced", sw.checked); render_view(this._settCat); });
+      const text = this._el("span", "sett-text", T("Advanced"));
+      text.append(this._el("small", "sett-note", T("Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie")));
+      row.append(text, sw);
+      content.append(row);
+    }
     const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
     for (const k of group[3]) {
       const name = (kats.find(([x]) => x === k) || [])[1];
@@ -5180,14 +5201,6 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       part.append(this._el("h3", "sett-part-head", `${ICON[k] || ""} ${name}`.trim()));
       renderCat(k, part);
       if (part.children.length > 1) content.append(part);
-    }
-    // rarely needed details (e.g. the text-to-speech engine): only with this switch – remembered on this device
-    if (e.fields.some((fd) => fd.advanced)) {
-      const row = this._el("label", "sett-row sett-advanced");
-      const sw = this._el("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = advanced();
-      sw.addEventListener("change", () => { this._mem("sett_advanced", sw.checked); render_view(this._settCat); });
-      row.append(this._el("span", "sett-text", T("Show advanced settings")), sw);
-      content.append(row);
     }
     content.append(status);
     f.scrollTop = scroll;
@@ -6203,6 +6216,8 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .entity-field { display:flex; flex-direction:column; gap:6px; } .entity-field > * { flex:none; } .entity-field > [hidden] { display:none !important; }
 .ha-ai-box > * { flex:none; }
 .sett-text { flex:1 1 220px; min-width:200px; font-size:14px; }
+.sett-note { display:block; margin-top:2px; font-size:12px; line-height:1.35; opacity:.72; }
+.sett-advanced { margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid rgba(127,127,127,.25); }
 .sett-row .input { flex:none; }
 .sett-list { min-height:3em !important; }
 .switch { width:46px; height:26px; accent-color: var(--ef-accent); }
