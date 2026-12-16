@@ -3583,7 +3583,7 @@ class AppleFooodieCard extends HTMLElement {
           const askedStop = Date.now();
           const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
           if (!r) return;
-          this._timerAnswered(t.id);                      // its other times go with the list below (not hidden here)
+          for (const id of new Set([t.id, ...(r.stopped || [])])) this._timerAnswered(id);   // every time this stop ended: a late list cannot bring one back
           if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
             const open = new Set((r.timers || []).map((x) => x.id));
             this._tw.list = this._tw.list.filter((x) => open.has(x.id));

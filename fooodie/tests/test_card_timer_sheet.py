@@ -36,7 +36,7 @@ const timers = (o) => card(Object.assign({
   shadowRoot: { get activeElement() { return root.activeElement; }, contains: (x) => top.contains(x) },
   _el: el, _button: (text, act, cls) => Object.assign(el("button", cls, text), { act }),
   _gselect: () => Object.assign(el("div", "gsel"), { value: "once" }),
-  _timerSound: () => ({ unlock() {} }), _timersWatch() {}, _message() {}, _load() {}, _timerAnswered() {},
+  _timerSound: () => ({ unlock() {} }), _timersWatch() {}, _message() {}, _load() {}, _timerAnswered(id) { (this.answered = this.answered || []).push(id); },
   _run: (f) => f(),
 }, o));
 const key = (k, shift) => { let stopped = false, prevented = false;
@@ -115,8 +115,10 @@ const button = k.querySelector(".list").querySelector("button"); button.focus();
 const stop = button.act();
 release({ timers: [], stopped: [3, 4] }); await stop;   // a series: its next time ended too
 clearInterval(c._timerDialogTick);
-console.log(JSON.stringify({ told, left: k.querySelector(".list").children.length, onStart: root.activeElement === k.querySelector(".blue") }));
+console.log(JSON.stringify({ told, left: k.querySelector(".list").children.length, onStart: root.activeElement === k.querySelector(".blue"),
+  answered: c.answered }));
 """)
         self.assertEqual(r["told"], [{"stopped": [3, 4]}])
         self.assertEqual(r["left"], 0)
         self.assertTrue(r["onStart"])                                   # the keyboard stays in the sheet
+        self.assertEqual(r["answered"], [3, 4])                         # a late list cannot bring either back
