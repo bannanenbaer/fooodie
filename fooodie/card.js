@@ -4847,12 +4847,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
   const pending = {};
   let clock = null, loud = false;
   let running = Promise.resolve(true);
-  const failed = new Set();                              // settings whose last save did not go through (until they save)
+  const failed = new Map();                              // changes whose save did not go through: sent again with the next one
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
-    const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return !failed.size;
+    const fresh = { ...Object.fromEntries(failed), ...pending }; for (const k of Object.keys(pending)) delete pending[k];
+    if (!Object.keys(fresh).length) return true;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4868,8 +4868,8 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     if (r && r.voice_assistant && r.voice_assistant.message) this._message(r.voice_assistant.message);
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
-    for (const k of Object.keys(fresh)) { if (r) failed.delete(k); else failed.add(k); }
-    return !!r && !failed.size;
+    for (const [k, v] of Object.entries(fresh)) { if (r) failed.delete(k); else failed.set(k, v); }
+    return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
   mem.now = send;
