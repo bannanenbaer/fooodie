@@ -2896,7 +2896,9 @@ class AppleFooodieCard extends HTMLElement {
     };
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
+      const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
       k.replaceChildren();
+      if (timerSheet) queueMicrotask(() => k.append(timerSheet));
       stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
