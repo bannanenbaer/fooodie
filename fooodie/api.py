@@ -1729,7 +1729,8 @@ def route(c, method, p, q, d, own=None):
         return {"announced": done, "unreachable": unreachable}
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
-        return {"timers": timers.stop(who, m.group(1), bool(d.get("series")))}
+        gone: list[int] = []
+        return {"timers": timers.stop(who, m.group(1), bool(d.get("series")), gone), "stopped": gone}
     if p == "/round":
         if method == "POST":
             action = d.get("action")
