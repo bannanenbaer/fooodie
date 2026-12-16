@@ -1458,12 +1458,21 @@ class AppleFooodieCard extends HTMLElement {
       });
       // in a window or the timer sheet: goes with it when that closes (also by voice or a late answer)
       (w.closest(".hg, .cook-sheet") || this.shadowRoot).append(list);
-      const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+      // cooking mode turned to landscape: the list lives in its turned frame – measured there, not on the screen
+      const frame = w.closest(".cook.rotated");
+      let r = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+      if (frame) {
+        let x = 0, y = 0;
+        for (let e = btn; e && e !== frame; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+        for (let e = btn.parentElement; e && e !== frame; e = e.parentElement) { x -= e.scrollLeft; y -= e.scrollTop; }
+        r = { left: x, top: y, width: btn.offsetWidth, bottom: y + btn.offsetHeight }; vw = frame.clientWidth; vh = frame.clientHeight;
+      }
+      const below = vh - r.bottom - 12, above = r.top - 12;
       const up = below < 180 && above > below;
-      const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      Object.assign(list.style, { left: `${left}px`, width: `${width}px`, minWidth: "0", maxWidth: `${window.innerWidth - 16}px`,
-        top: up ? "" : `${Math.max(8, r.bottom + 6)}px`, bottom: up ? `${Math.max(8, window.innerHeight - r.top + 6)}px` : "", maxHeight: `${Math.max(96, Math.min(320, up ? above : below))}px` });
+      const width = Math.min(Math.max(r.width, 260), vw - 16);
+      const left = Math.max(8, Math.min(r.left, vw - width - 8));
+      Object.assign(list.style, { left: `${left}px`, width: `${width}px`, minWidth: "0", maxWidth: `${vw - 16}px`,
+        top: up ? "" : `${Math.max(8, r.bottom + 6)}px`, bottom: up ? `${Math.max(8, vh - r.top + 6)}px` : "", maxHeight: `${Math.max(96, Math.min(320, up ? above : below))}px` });
       btn.setAttribute("aria-expanded", "true"); w.classList.add("open");
       active = Math.max(0, model.selectedIndex); mark(); list.focus({ preventScroll: true });
       const outside = (x) => { if (!x.composedPath().includes(list) && !x.composedPath().includes(btn)) close(false); };
@@ -2826,7 +2835,7 @@ class AppleFooodieCard extends HTMLElement {
     const acknowledged = (list, asked, change = {}) => {
       if (!sessionOpen) return;
       fromServer(list, asked);
-      if (change.stopped != null) { const t = timers.find((x) => x.id === change.stopped); if (t) drop(t); }
+      for (const id of change.stopped || []) { const t = timers.find((x) => x.id === id); if (t) drop(t); }   // also when the list was older
       // a new timer: not one answered meanwhile (a late answer to its start); a list asked before this answer cannot know it
       const a = change.added;
       const had = a && timers.find((x) => x.id === a.id);
@@ -3579,7 +3588,7 @@ class AppleFooodieCard extends HTMLElement {
             const open = new Set((r.timers || []).map((x) => x.id));
             this._tw.list = this._tw.list.filter((x) => open.has(x.id));
           }
-          if (o.started) o.started(r.timers || [], askedStop, { stopped: t.id });   // cooking mode stops ringing it at once too
+          if (o.started) o.started(r.timers || [], askedStop, { stopped: r.stopped || [t.id] });   // a series: all its times   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
         }, "button small"));
         z.lastChild.dataset.timer = String(t.id);

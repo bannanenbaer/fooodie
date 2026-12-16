@@ -113,10 +113,10 @@ const c = timers({ _api: (p, body) => body ? new Promise((ok) => { release = ok;
 await c._f_timers({ within: k, started: (list, asked, change) => told.push(change) });
 const button = k.querySelector(".list").querySelector("button"); button.focus();   // the keyboard on Stop
 const stop = button.act();
-release({ timers: [] }); await stop;
+release({ timers: [], stopped: [3, 4] }); await stop;   // a series: its next time ended too
 clearInterval(c._timerDialogTick);
 console.log(JSON.stringify({ told, left: k.querySelector(".list").children.length, onStart: root.activeElement === k.querySelector(".blue") }));
 """)
-        self.assertEqual(r["told"], [{"stopped": 3}])
+        self.assertEqual(r["told"], [{"stopped": [3, 4]}])
         self.assertEqual(r["left"], 0)
         self.assertTrue(r["onStart"])                                   # the keyboard stays in the sheet
