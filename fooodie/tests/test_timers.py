@@ -172,6 +172,16 @@ class Timers(unittest.TestCase):
             left = timers.stop(A, nxt["id"])                                                  # that one dismissed early
         self.assertEqual(sorted(x["ringing"] for x in left), [False, True])                  # still ringing + the one after
 
+    def test_answering_a_due_next_time_names_the_older_one_it_made_quiet(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=3)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 1)                                                                 # A rings, B is stored
+        b = [x for x in timers.running(end + 2) if not x["ringing"]][0]
+        gone: list = []
+        with mock.patch("time.time", return_value=end + 61):                                 # B due, no check yet
+            timers.stop(A, b["id"], gone=gone)
+        self.assertEqual(gone, [t["id"], b["id"]])                                           # A went quiet with it
+
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
                                "recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL, rang REAL, "

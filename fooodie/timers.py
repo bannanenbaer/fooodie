@@ -143,7 +143,7 @@ def stop(who, tid, series=False, gone=None):
             # answered before a check saw it ring (also before it was due): its next time is stored all the same
             if r and r["rang"] is None and \
                     db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL", now, tid):
-                _next(r, now, quiet=r["end_ts"] <= now)
+                _next(r, now, quiet=r["end_ts"] <= now, gone=gone)
             if db.changed("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", now, tid):
                 gone.append(tid)
     return running()
@@ -172,11 +172,15 @@ def check(now=None, rung=None):
     return n
 
 
-def _next(r, now, quiet=True):
+def _next(r, now, quiet=True, gone=None):
     """A repeating timer that rang: an earlier time of it nobody answered goes quiet (one ringing per series, not a
-    pile), and its next time is stored. Times missed while Fooodie was down are skipped, not rung late."""
+    pile), and its next time is stored. Times missed while Fooodie was down are skipped, not rung late.
+    gone (a list): gets the ids of the earlier times it made quiet."""
     series = r.get("series") or r["id"]
     if quiet:                           # not when a later time is dismissed early: the one ringing now keeps ringing
+        if gone is not None:
+            gone += [x["id"] for x in db.rows("SELECT id FROM timers WHERE (id=? OR series=?) AND id<>? AND rang IS NOT NULL "
+                                               "AND stopped IS NULL", series, series, r["id"])]
         db.run("UPDATE timers SET stopped=? WHERE (id=? OR series=?) AND id<>? AND rang IS NOT NULL AND stopped IS NULL",
                now, series, series, r["id"])
     every, times = r.get("every"), r.get("times") or 0
