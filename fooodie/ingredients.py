@@ -996,10 +996,14 @@ _SOURCE_AND = re.compile(r"\b(?:und|and|et|y|e|en|dann|then|sowie|anschließend|
 
 
 def _source_hint(s):
-    """Only a pointer to the recipe page: it looks at the video/photos/post, and has nothing to do in it."""
-    return len(s) <= _WISH_MAX and bool(_SOURCE_LOOK.search(s) and _SOURCE_WHAT.search(s) and _SOURCE_WHERE.search(s)) \
-        and not _TO_DO.search(s) and not _SOURCE_AND.search(s) \
-        and not _WISH_AND_MORE.search(_TIP.sub("", s, count=1))
+    """Only a pointer to the recipe page: every sentence starts by looking (“Schaue dir …”, “Watch …”) at media on the
+    page, and nothing else is in it (“Fold the dough as you see in the video above” is cooking text)."""
+    text = _TIP.sub("", s, count=1).strip()
+    sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not _SOURCE_AND.search(text) \
+        and not _WISH_AND_MORE.search(text) and all(
+            _SOURCE_LOOK.match(re.sub(r"^\W*(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+", "", x.lstrip("*-• "), flags=re.I))
+            and _SOURCE_WHAT.search(x) and _SOURCE_WHERE.search(x) for x in sentences)
 
 
 def _kinds(steps, keep=()):
