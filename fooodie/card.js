@@ -4875,7 +4875,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       vol.value = String(chosen.get(id) || 50); vol.hidden = !on.checked;      // the volume only for a chosen one
       vol.setAttribute("aria-label", T`Volume for ${name}`);
       const shown = this._el("span", "small", `${vol.value} %`);
-      on.addEventListener("change", () => { if (on.checked) chosen.set(id, Number(vol.value)); else chosen.delete(id); vol.hidden = shown.hidden = !on.checked; write(); });
+      on.addEventListener("change", () => {
+        if (on.checked) chosen.set(id, Number(vol.value)); else chosen.delete(id);
+        vol.hidden = shown.hidden = !on.checked;
+        if (noPhone && !on.checked) on.disabled = true;   // taken off without a phone: not chosen again until it has one
+        write();
+      });
       vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
       shown.hidden = !on.checked;
@@ -5188,7 +5193,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     f.scrollTop = 0;
     content.replaceChildren();
     status.textContent = "";
-    mem = mem || this._settSaver(e.values, status, () => render_view(this._settCat));   // one save queue for the whole dialog: saves never overtake
+    // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
+    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(), "button small sett-back"); back.type = "button";
