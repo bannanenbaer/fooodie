@@ -160,6 +160,15 @@ class Timers(unittest.TestCase):
         left = timers.stop(A, early["id"])                                                    # dismissed before it was due
         self.assertEqual([x["times"] for x in left if x["label"] == "Braten"], [1])          # the series goes on
 
+    def test_dismissing_the_next_time_early_keeps_the_one_ringing_now(self):
+        t = timers.start(A, 60, "Rühren", every=600, times=3)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 1)                                                                 # rings; the next one waits
+        nxt = [x for x in timers.running(end + 2) if not x["ringing"]][0]
+        with mock.patch("time.time", return_value=end + 2):
+            left = timers.stop(A, nxt["id"])                                                  # that one dismissed early
+        self.assertEqual(sorted(x["ringing"] for x in left), [False, True])                  # still ringing + the one after
+
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
                                "recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL, rang REAL, "
