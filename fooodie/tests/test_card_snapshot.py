@@ -14,6 +14,9 @@ const events = new EventTarget();
 globalThis.addEventListener = events.addEventListener.bind(events);
 globalThis.removeEventListener = events.removeEventListener.bind(events);
 globalThis.dispatchEvent = events.dispatchEvent.bind(events);
+globalThis.CustomEvent = globalThis.CustomEvent || class extends Event {   // node 18 has it only behind a flag
+  constructor(type, o = {}) { super(type); this.detail = o.detail; }
+};
 """
 
 
@@ -109,3 +112,28 @@ console.log(JSON.stringify({ tab, afterTab, away: !!same._plan, elsewhere: elsew
         self.assertTrue(r["afterTab"])
         self.assertTrue(r["away"])                                     # a card taken away listens no more
         self.assertTrue(r["elsewhere"])
+
+    def test_an_answer_asked_before_a_refusal_elsewhere_is_not_shown(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _api: async (p) => { localStorage.setItem("fooodie_refused:" + src, String(Date.now() + 1)); return p === "status" ? {} : { days: [] }; } });
+await c._load();
+console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading }));
+""")
+        self.assertEqual(r, {"plan": None, "saved": None, "loading": False})
+
+    def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: 1000,
+  _render() {}, _searchSoon() {}, shadowRoot: null });
+localStorage.setItem("fooodie_refused:s:Anna:", "500");                     // refused before it was shown: stays
+c.connectedCallback(); clearInterval(c._clock);
+const kept = !!c._plan;
+localStorage.setItem("fooodie_refused:s:Anna:", "2000");                    // refused while it was away: goes
+c.connectedCallback(); clearInterval(c._clock);
+console.log(JSON.stringify({ kept, gone: c._plan === null }));
+""")
+        self.assertEqual(r, {"kept": True, "gone": True})
