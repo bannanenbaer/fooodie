@@ -1166,13 +1166,14 @@ class AppleFooodieCard extends HTMLElement {
   _snapshot(key, state) {
     try {
       if (state === null) { localStorage.removeItem(key); return null; }
+      // only this person's plans stay on this device (a shared browser: another person's is removed at once,
+      // also when this person's own load then fails)
+      const mine = `fooodie_snapshot:${this._who || ""}:`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("fooodie_snapshot:") && !k.startsWith(mine)) localStorage.removeItem(k);
+      }
       if (state !== undefined) {
-        // only this person's plans stay on this device (a shared browser: another person's is removed)
-        const mine = `fooodie_snapshot:${this._who || ""}:`;
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith("fooodie_snapshot:") && !k.startsWith(mine)) localStorage.removeItem(k);
-        }
         localStorage.setItem(key, JSON.stringify({ at: Date.now(), state }));
         return null;
       }
