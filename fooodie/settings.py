@@ -126,7 +126,9 @@ def _defaults_migrate():
     the old ones over from the Supervisor)."""
     if max(current.get("defaults_version", 0), _unsaved.get("defaults_version", 0)) >= DEFAULTS_VERSION:
         return
-    if not any(k != "defaults_version" for k in current):          # nothing stored: a new install
+    # nothing stored: a new install – an install in use always has its people stored (nobody can plan without them),
+    # so this needs no look into the database (which may be locked or busy right at start)
+    if not any(k != "defaults_version" for k in current):
         _unsaved["defaults_version"] = DEFAULTS_VERSION
         return
     # an old default only where nothing else decides: not stored, not waiting to be stored, not set in the app's
