@@ -1161,7 +1161,7 @@ class AppleFooodieCard extends HTMLElement {
   // per person, data source, period and – for the default period – today's date (yesterday's plan is no “today”)
   _snapSource() {                                  // this person on this API (app or integration, its addresses)
     const c = this._c || {};
-    return `fooodie_snapshot:${this._who || ""}:${[this._int ? "integration" : "app", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
+    return `fooodie_snapshot:${this._who || ""}:${[this._int ? "integration" : "app", c.ingress === false ? "no-ingress" : "", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
   }
   _snapKey() {
     const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -1199,7 +1199,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
-    const snapKey = this._snapKey(), snapSource = this._snapSource();   // of this request (not of a later click or setting)
+    const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();   // of this request (not of a later click or setting)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
     if (!this._plan && !this._snapTried) {
@@ -1221,7 +1221,10 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
-      if (!stockFailed) { this._snapshot(snapKey, state); this._fromSnap = false; }   // an incomplete load keeps the saved copy
+      // not after a refusal of this source that came later than this load began (another card's answer)
+      let refused = 0;
+      try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
+      if (!stockFailed && refused < loadStart) { this._snapshot(snapKey, state); this._fromSnap = false; }   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
@@ -1242,6 +1245,7 @@ class AppleFooodieCard extends HTMLElement {
       this._error = String(e.message || e); this._dataState = null;
       if ([401, 403].includes(Number(e && e.status))) {   // no access (any more): every saved period of it goes too
         this._snapshot(snapSource, null);
+        try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
         if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
       }
     }
