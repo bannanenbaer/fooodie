@@ -181,8 +181,13 @@ def _ha_get(path):
     cache = getattr(_form_cache, "answers", None)
     if cache is None:
         return ha.call(path, timeout=10)
-    if path not in cache:
-        cache[path] = ha.call(path, timeout=10)
+    if path not in cache:                      # a failure counts too: the next field does not wait for it again
+        try:
+            cache[path] = ha.call(path, timeout=10)
+        except ha.ERRORS as e:
+            cache[path] = e
+    if isinstance(cache[path], Exception):
+        raise cache[path]
     return cache[path]
 
 

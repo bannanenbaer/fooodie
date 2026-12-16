@@ -49,6 +49,18 @@ class Providers(unittest.TestCase):
             settings._ha_get("/states")
         self.assertEqual(asked, ["/states", "/states"])                       # outside the form nothing is kept
 
+    def test_a_failed_home_assistant_list_is_asked_once_per_form(self):
+        asked = []
+
+        def call(path, data=None, timeout=30):
+            asked.append(path)
+            raise OSError("HA does not answer")
+        with mock.patch("ha.available", return_value=True), mock.patch("ha.call", side_effect=call), \
+                mock.patch("ha_users.people", return_value=[]):
+            settings.form()
+        self.assertLessEqual(asked.count("/states"), 1)                     # not once more per field (10 s each)
+        self.assertLessEqual(asked.count("/services"), 1)
+
     def test_empty_key_stays(self):
         settings.current["ai_providers"] = [{"id": "x", "kind": "claude", "key": "sk-alt", "model": "claude-haiku-5-5"}]
         new = settings._check("ai_providers", [{"id": "x", "kind": "claude", "model": ""}, {"kind": "compatible", "url": "http://lm:1234/v1", "model": "qwen"}])
