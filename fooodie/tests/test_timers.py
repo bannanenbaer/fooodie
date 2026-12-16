@@ -156,6 +156,9 @@ class Timers(unittest.TestCase):
             left = timers.stop(A, t["id"])                                                    # the bar was quicker
         self.assertEqual([x["times"] for x in left], [1])                                    # the next time is there
         self.assertEqual(timers.check(end + 2), 0)                                           # and it never rings twice
+        early = timers.start(A, 600, "Braten", every=86400, times=2)
+        left = timers.stop(A, early["id"])                                                    # dismissed before it was due
+        self.assertEqual([x["times"] for x in left if x["label"] == "Braten"], [1])          # the series goes on
 
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "

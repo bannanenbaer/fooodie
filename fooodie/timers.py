@@ -137,8 +137,8 @@ def stop(who, tid, series=False):
     else:
         with db.transaction():
             r = db.one("SELECT * FROM timers WHERE id=? AND stopped IS NULL", tid)
-            # answered the moment it was due, before a check saw it: its next time is stored all the same
-            if r and r["rang"] is None and r["end_ts"] <= now and \
+            # answered before a check saw it ring (also before it was due): its next time is stored all the same
+            if r and r["rang"] is None and \
                     db.changed("UPDATE timers SET rang=? WHERE id=? AND rang IS NULL", now, tid):
                 _next(r, now)
             db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", now, tid)
