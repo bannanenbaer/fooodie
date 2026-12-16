@@ -3490,9 +3490,16 @@ class AppleFooodieCard extends HTMLElement {
       list.append(z);
     }
     if (list.children.length) f.append(this._el("h4", null, T("Running timers")), list);
+    let ticks = 0;
     const tick = setInterval(() => {
       if (!f.isConnected) { clearInterval(tick); return; }   // closed: stop counting
       for (const [t, el] of texts) if (el.isConnected) showLine(t, el);
+      if (++ticks % 5) return;
+      // every 5 s: what was answered meanwhile (another device, the bar) leaves the list
+      this._api("timers").then((x) => {
+        const open = new Set((x.timers || []).map((t) => t.id));
+        for (const [t] of texts) if (!open.has(t.id)) (lines.get(t.id) || { remove() {} }).remove();
+      }).catch(() => { /* offline a moment: the next round */ });
     }, 1000);
   }
 
