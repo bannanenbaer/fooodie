@@ -147,6 +147,16 @@ class Announce(unittest.TestCase):
         self.assertEqual(pushes[0][2]["data"]["push"]["sound"], {"name": "default", "critical": 1, "volume": 0.8})
         self.assertEqual(pushes[0][2]["data"]["channel"], "alarm_stream")
 
+    def test_people_chosen_for_one_timer_get_a_push_also_when_switched_off(self):
+        settings.current["timer_push"] = ["Sam=30"]
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": "%s,Sam" % A, "FOOODIE_READ_ONLY": K,
+                                          "FOOODIE_PHONES": "%s=mobile_app_a,Sam=mobile_app_s,%s=mobile_app_k" % (A, K)}):
+            names = [n for n, _job in announce.jobs({"label": "x", "remind": [A, "Sam", K]})]
+            self.assertEqual(names, [A, "Sam"])                                       # the kiosk never
+            settings.current.update({"timer_announce": True})
+            names = [n for n, _job in announce.jobs({"label": "x", "remind": ["Sam"]})]
+            self.assertEqual(names, ["Sam"])                                           # once, not twice
+
     def test_a_failing_job_is_kept_apart(self):
         settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"]})
         with mock.patch.object(announce, "speak", side_effect=OSError("away")):

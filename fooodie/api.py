@@ -1715,9 +1715,10 @@ def route(c, method, p, q, d, own=None):
     # ---- kitchen timers (cooking mode and every card; they run on the server, see timers.py)
     if p == "/timers":
         if method == "POST":
-            return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step")),
+            return {"timer": timers.start(who, d.get("seconds"), d.get("label"), d.get("recipe_id"), d.get("step"),
+                                          d.get("every"), d.get("times"), d.get("remind")),
                     "timers": timers.running()}
-        return {"timers": timers.running()}
+        return {"timers": timers.running(), "people": timers.people()}
     if p == "/timers/announce" and method == "POST":   # settings: “Try the announcement” – whoever may change settings
         configure_check(c)
         done = announce.rung({"id": 0, "label": _("Test"), "late": False})
@@ -1726,7 +1727,7 @@ def route(c, method, p, q, d, own=None):
         return {"announced": done}
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
-        return {"timers": timers.stop(who, m.group(1))}
+        return {"timers": timers.stop(who, m.group(1), bool(d.get("series")))}
     if p == "/round":
         if method == "POST":
             action = d.get("action")

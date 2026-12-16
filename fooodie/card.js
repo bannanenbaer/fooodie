@@ -349,6 +349,30 @@ const FOOODIE_DE = {
 "read only": "nur lesen",
 "never": "nie",
 "tap to stop": "antippen zum Beenden",
+"Timers": "Timer",
+"⏱ Timers": "⏱ Timer",
+"What for? e.g. Turn the roast": "Wofür? z. B. Braten umdrehen",
+"What for?": "Wofür?",
+"Hours": "Stunden",
+"Seconds": "Sekunden",
+"h": "Std.",
+"min": "Min.",
+"s": "Sek.",
+"How often": "Wie oft",
+"Once": "Einmal",
+"Repeat every …": "Wiederholen alle …",
+"Daily at …": "Täglich um …",
+"times": "mal",
+"Timer": "Timer",
+"A timer needs at least 1 second.": "Ein Timer braucht mindestens 1 Sekunde.",
+"A repeating timer needs at least 1 minute.": "Ein wiederholender Timer braucht mindestens 1 Minute.",
+"⏱ {0} started": "⏱ {0} gestartet",
+"How long": "Wie lange",
+"Remind by push (on their phones)": "Per Push erinnern (auf ihren Handys)",
+"Start timer": "Timer starten",
+"{0} more": "noch {0}",
+"Stop": "Beenden",
+"Running timers": "Laufende Timer",
 "No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
 "Nobody may plan yet.": "Noch darf niemand planen.",
 "Volume for {0}": "Lautstärke für {0}",
@@ -629,6 +653,22 @@ function _ingressState() {
   return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
 }
 
+// the timer of a cooking step: minutes or hours in the six languages (“10–15 Minuten”: the lower value, “bake 20 minutes”,
+// “1 heure”, “2 uur”, “1 hour and 30 minutes”, “1 h 30 min”) -> minutes, or 0 when the step has no clear time.
+// A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
+function fooodieStepMinutes(text) {
+  const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
+  // a fraction (“1 / 2 hour”) or the end of a range whose start was no whole number (“1.5–2 hours”): no timer
+  const before = String(text).slice(0, m ? m.index + m[0].indexOf(m[1]) : 0);
+  if (!m || /\/\s*$/.test(before) || /[\d½¼¾⅓⅔⅛]\s*(?:-|–|bis|to|à|a|tot)\s*$/i.test(before)) return 0;
+  const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
+  // the minutes after the hours count too; a full stop only after an abbreviation (“1 hr. 30 min.”) – “1 hour. 10 minutes
+  // before the end …” is a new sentence
+  const dot = /^(?:hrs?|h)$/i.test(m[3]) ? "\\.?" : "";
+  const plus = hours ? String(text).slice(m.index + m[0].length).match(new RegExp("^" + dot + /\s*(?:,|and|und|et|y|e|en)?\s*(\d{1,3})(?:\s*(?:-|–|bis|to|à|a|tot)\s*\d{1,3})?\s*(?:Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?)(?![a-zà-ÿ])/.source, "i")) : null;
+  return Number(m[1]) * (hours ? 60 : 1) + (plus ? Number(plus[1]) : 0);
+}
+
 class AppleFooodieCard extends HTMLElement {
   static getConfigForm() {
     return { schema: [
@@ -654,7 +694,7 @@ class AppleFooodieCard extends HTMLElement {
       // a browser plays sound only after a tap: every tap while timers run (or in cooking mode) unlocks the ring of the
       // bar outside cooking mode – the tap that starts a timer and the one that closes cooking mode included
       this.shadowRoot.addEventListener("pointerdown", () => {
-        if (this._twWanted || this.shadowRoot.querySelector(".cook")) this._timerSound().unlock();
+        this._timerSound().unlock();                       // any tap: a timer started later on another device rings too
       }, { capture: true });
     }
     // remember pictures (https: as data: URL via HA) for all Fooodie cards on the device together – do not fetch again when switching pages
@@ -721,7 +761,7 @@ class AppleFooodieCard extends HTMLElement {
       bar.classList.toggle("alarm", ringing);
       bar.textContent = w.list.map((t) => {
         const r = this._timerRest(t, w);
-        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+        return `${r <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(r)}`;
       }).join("   ");
       bar.title = ringing ? T("Time's up! – tap to stop") : "";
       if (ringing && !cooking && Date.now() - w.lastRing > 4000) { w.lastRing = Date.now(); this._timerSound().ring(); }
@@ -805,6 +845,10 @@ class AppleFooodieCard extends HTMLElement {
     for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
   }
+  _timerClock(r) {                                       // 9:05, or 1:02:05 from an hour on (a daily timer: 23:40:00)
+    const two = (n) => String(n).padStart(2, "0");
+    return r >= 3600 ? `${Math.floor(r / 3600)}:${two(Math.floor(r / 60) % 60)}:${two(r % 60)}` : `${Math.floor(r / 60)}:${two(r % 60)}`;
+  }
   _timerRest(t, w) { return Math.max(0, Math.ceil(t.rest - (Date.now() - w.at) / 1000)); }
   // the egg-timer ring outside cooking mode (cooking mode has its own, allowed by the tap that set the timer)
   _timerSound() {
@@ -847,7 +891,8 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookCleanup?.(); this._awakeOff();
+      this._cookCleanup?.(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+      if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -1727,6 +1772,8 @@ class AppleFooodieCard extends HTMLElement {
       if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => { this._show("settings"); }, null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", T("view only")));
+    // own kitchen timers (h/m/s, repeating, daily): everyone who sees the plan, the kiosk tablet too
+    if (!compact) strip.prepend(this._wk("timer", "", () => { this._show("timers"); }, null, T("Timers")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -1825,6 +1872,7 @@ class AppleFooodieCard extends HTMLElement {
       plus: '<path d="M12 5v14M5 12h14"/>',
       basket: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/>',
       items: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+      timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
       help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>',
       gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
       camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -2910,9 +2958,8 @@ class AppleFooodieCard extends HTMLElement {
         sheet.append(...this._stepTips(((shown.tips || [])[i] || []).map((x) => this._scaleText(x, factor, r.ingredients || []))));   // amounts follow the servings
         if (i === n - 1) for (const x of r.view_info || []) sheet.append(this._el("div", "small step-info", x));   // trivia: shown, but no step
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
-        const m = steps[i].match(/(?:^|\D)(\d{1,4})(?:\s*(?:-|–|bis)\s*(\d{1,4}))?\s*(Minuten|Min\.?|Stunden?|Std\.?)/i);
-        if (m) {
-          const min = Number(m[1]) * (/^st/i.test(m[3]) ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
+        const min = fooodieStepMinutes(steps[i]);
+        if (min) {
           const tk = this._button(T`⏱ Timer ${min} min`, () => timer(min, i), "button c-timer");
           stepTimer = { button: tk, step: i, min };
           sheet.append(tk);
@@ -3373,6 +3420,125 @@ class AppleFooodieCard extends HTMLElement {
 
   async _show(kind, o = {}) {
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
+  }
+
+  // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
+  async _f_timers() {
+    const f = this._window(T("⏱ Timers"));
+    let data;
+    this._timerDialog = f;
+    const firstAsked = Date.now();                       // the rest the answer reports counts from here
+    try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
+    const num = (max, v, name) => {
+      const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
+      i.inputMode = "numeric"; i.setAttribute("aria-label", name); return i;
+    };
+    const label = Object.assign(this._el("input", "input"), { placeholder: T("What for? e.g. Turn the roast") });
+    label.setAttribute("aria-label", T("What for?"));
+    const h = num(167, 0, T("Hours")), m = num(59, 10, T("Minutes")), sec = num(59, 0, T("Seconds"));
+    const duration = this._el("div", "row timer-row");
+    duration.append(h, this._el("span", "small", T("h")), m, this._el("span", "small", T("min")), sec, this._el("span", "small", T("s")));
+    const kind = this._gselect("input select-field");
+    kind.setAttribute("aria-label", T("How often"));
+    const modes = [["once", T("Once")], ["repeat", T("Repeat every …")], ["daily", T("Daily at …")]];
+    for (const [v, n] of (this._status && this._status.demo ? modes.slice(0, 1) : modes)) {   // the demo: once only
+      const o = this._el("option", null, n); o.value = v; kind.append(o);
+    }
+    const at = this._el("input", "input"); at.type = "time"; at.value = "18:00"; at.setAttribute("aria-label", T("Daily at …"));
+    const times = num(60, 3, T("How often")); times.min = "1";
+    const timesText = this._el("span", "small");
+    const timesRow = this._el("div", "row timer-row"); timesRow.append(times, timesText);
+    const remind = new Set();
+    const people = this._el("div", "row timer-people");
+    for (const n of data.people || []) {
+      const l = this._el("label", "row"); const c = this._el("input"); c.type = "checkbox"; c.className = "switch";
+      c.addEventListener("change", () => { if (c.checked) remind.add(n); else remind.delete(n); });
+      l.append(c, this._el("span", "small", n)); people.append(l);
+    }
+    const show = () => {
+      duration.hidden = kind.value === "daily"; at.hidden = kind.value !== "daily"; timesRow.hidden = kind.value === "once";
+      timesText.textContent = kind.value === "daily" ? T("days") : T("times");
+    };
+    kind.addEventListener("change", show); show();
+    const go = this._button(T("Start timer"), async () => {
+      this._timerSound().unlock();                         // this tap allows the ring later (a browser rule)
+      const secs = Number(h.value || 0) * 3600 + Number(m.value || 0) * 60 + Number(sec.value || 0);
+      const n = Math.max(1, Math.min(60, Number(times.value) || 1));
+      const body = { label: label.value.trim() || T("Timer"), remind: [...remind] };
+      if (kind.value === "daily") {
+        const [hh, mm] = (at.value || "18:00").split(":").map(Number);
+        const next = new Date(); next.setHours(hh, mm, 0, 0);
+        if (next <= new Date()) next.setDate(next.getDate() + 1);   // today's time has passed: from tomorrow
+        Object.assign(body, { seconds: Math.max(1, Math.round((next - Date.now()) / 1000)), every: 86400, times: n - 1 });
+      } else {
+        if (secs < 1) { this._message(T("A timer needs at least 1 second."), true); return; }
+        if (kind.value === "repeat" && n > 1 && secs < 60) { this._message(T("A repeating timer needs at least 1 minute."), true); return; }
+        Object.assign(body, { seconds: secs }, kind.value === "repeat" && n > 1 ? { every: secs, times: n - 1 } : {});
+      }
+      const asked = Date.now();                          // the rest is counted from the question (the answer may wait)
+      const r = await this._run(() => this._api("timers", body), false);   // shown at once, the plan after
+      if (!r) return;
+      this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
+      this._twWanted = true; this._timersWatch();   // shown in the bar at once
+      this._message(T`⏱ ${r.timer.label} started`); this._load();
+      if (f.isConnected) this._to();                     // only this window – not one opened meanwhile
+    }, "button blue wide");
+    f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
+    // only someone who may plan can remind others (a kiosk tablet sets timers without)
+    if ((data.people || []).length && (data.people || []).includes(this._who)) {
+      f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
+    }
+    f.append(go);
+    // running timers (drawn again from the server every 5 s): stopping a repeating timer here ends it as a whole
+    const head = this._el("h4", null, T("Running timers"));
+    const list = this._el("div", "list");
+    f.append(head, list);
+    let shown = [], listAt = 0;                      // the list and when it was asked for
+    const line = (t) => {
+      const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
+      const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
+      return `${rest <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(rest)}${more}`;
+    };
+    const fill = (timers, asked) => {
+      if (asked < listAt) return;                          // an older list than the one shown: not drawn
+      shown = this._timersFresh(timers); listAt = asked;
+      if (shown.length) {                                // one from another device: the bar rings too (known even offline)
+        this._twSeed = [...(this._twSeed || []), ...shown.map((t) => ({ id: t.id, key: `${t.recipe_id}|${t.step}`, label: t.label, end: asked + t.rest * 1000 }))];
+        this._twWanted = true; this._timersWatch();
+      }
+      const focused = this.shadowRoot.activeElement && this.shadowRoot.activeElement.dataset.timer;   // keyboard: stay on it
+      list.replaceChildren(); head.hidden = !shown.length;
+      for (const t of shown) {
+        const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
+        z.append(text, this._button(T("Stop"), async () => {
+          // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
+          const askedStop = Date.now();
+          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
+          if (!r) return;
+          this._timerAnswered(t.id);                      // its other times go with the list below (not hidden here)
+          if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
+            const open = new Set((r.timers || []).map((x) => x.id));
+            this._tw.list = this._tw.list.filter((x) => open.has(x.id));
+          }
+          fill(r.timers || [], askedStop);
+        }, "button small"));
+        z.lastChild.dataset.timer = String(t.id);
+        list.append(z);
+        if (focused === String(t.id)) z.lastChild.focus();
+      }
+    };
+    fill(data.timers || [], firstAsked);
+    let ticks = 0;
+    clearInterval(this._timerDialogTick);
+    const tick = this._timerDialogTick = setInterval(() => {
+      if (!this.shadowRoot.contains(f)) { clearInterval(tick); return; }   // closed: stop counting (not when the card is away a moment)
+      if (!this.isConnected) return;                       // away a moment: no requests meanwhile
+      list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
+      if (++ticks % 5) return;
+      const asked = Date.now();                          // new timers, answered ones, the next time of a series
+      this._api("timers").then((x) => { if (f.isConnected) fill(x.timers || [], asked); }).catch(() => { /* offline a moment */ });
+    }, 1000);
   }
 
   async _f_choose({ date, change }) {

@@ -44,6 +44,17 @@ It needs `rest_command.fooodie_post` (see “Dashboard card” below). Voice sat
 swap and fill the shopping list but never vote; voting works where Home Assistant knows the person (Assist in the app).
 This also holds with “Only listed users” on: that setting is about people, a satellite keeps the household's rights.
 
+## Kitchen timers
+Cooking mode shows a timer at every step with a time in minutes or hours, in all six languages (for “10–12 minutes” the
+lower value); for any other time use the ⏱ button. The ⏱ button in the bar sets your
+own timers: once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may
+plan; a kiosk tablet never) – as a critical push that sounds even in silent mode, also when the announcement below is off. Timers run in Fooodie itself: closing cooking mode, another device or a restart does not stop them.
+A due timer rings on every open Fooodie page (red bar) until someone taps it; one nobody answers goes quiet after 12 hours.
+Browsers play sound only after a tap: tap the page once (any button) on each device that should ring.
+Settings → Reminders → “Announce kitchen timers through Home Assistant” (off by default) also announces them on speakers (each at
+its own volume, set back afterwards) and as a critical push. On iPhone/iPad allow critical alerts once for the Home Assistant app.
+A daily timer repeats every 24 hours: across a change to or from summer time it rings one hour early or late.
+
 ## Recipes in another language
 In the recipe editor, “🌐 Translate into my language” lets the AI translate title, ingredients and steps. You see the result in the
 editor first – nothing is saved until you press Save.

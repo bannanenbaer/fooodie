@@ -1,4 +1,9 @@
 {
+ "A timer repeats every 1 minute to 7 days.": "Ein Timer wiederholt sich alle 1 Minute bis 7 Tage.",
+ "Only people who may plan can remind others.": "Nur wer planen darf, kann andere erinnern.",
+ "A timer of a recipe step does not repeat.": "Ein Timer eines Rezeptschritts wiederholt sich nicht.",
+ "A timer repeats at most %d times.": "Ein Timer wiederholt sich höchstens %d-mal.",
+ "Only people who may plan can be reminded: %s": "Erinnert werden können nur Personen, die planen dürfen: %s",
  "Critical push to the phones of (sounds even in silent mode; volume per person on iPhone/iPad)": "Kritische Push an die Handys von (klingt auch im Lautlos-Modus; Lautstärke pro Person auf iPhone/iPad)",
  "Announce kitchen timers through Home Assistant when they ring": "Kochtimer über Home Assistant ansagen, wenn sie klingeln",
  "Speakers (volume for the announcement – the volume before is set back)": "Lautsprecher (Lautstärke für die Ansage – die vorherige wird danach wiederhergestellt)",
