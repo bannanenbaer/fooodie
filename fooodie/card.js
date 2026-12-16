@@ -4877,7 +4877,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
       stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
-    if (r && ("ai_providers" in fresh || "ai_ha" in fresh)) { this._ts = 0; this._load(); }   // an AI now: its buttons show at once
+    if (r && ["ai_providers", "ai_ha", "ai_images"].some((k) => k in fresh)) { this._ts = 0; this._load(); }   // AI buttons show at once
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
     }

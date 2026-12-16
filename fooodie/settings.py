@@ -120,37 +120,24 @@ _unsaved: dict[str, Any] = {}
 OLD_DEFAULTS = {"search_recipes": True, "vote_remind": True, "thaw_remind": True, "shopping_check": True, "ai_images": "auto"}
 
 
-def _existing_install():
-    """Used before: settings stored by someone, or recipes in the database. None: cannot tell right now."""
-    if any(k != "defaults_version" for k in current):
-        return True
-    import sqlite3
-
-    import db
-    try:
-        return bool(db.one("SELECT COUNT(*) n FROM recipes")["n"])
-    except sqlite3.OperationalError as e:
-        if "no such table" in str(e):    # no database yet: a new install
-            return False
-        return None                      # locked or busy: decided at the next start, not guessed
-    except (sqlite3.Error, OSError):
-        return None
-
-
 def _defaults_migrate():
-    """Once: an install from before gets the old defaults stored, a new one only the version mark."""
-    if current.get("defaults_version", 0) >= DEFAULTS_VERSION:
+    """Once: an install from before (settings stored) gets the old defaults stored; a new one writes nothing at start –
+    its mark goes along with the admin's first save (so a start never creates the settings file before the app took
+    the old ones over from the Supervisor)."""
+    if max(current.get("defaults_version", 0), _unsaved.get("defaults_version", 0)) >= DEFAULTS_VERSION:
         return
-    existing = _existing_install()
-    if existing is None:
+    if not any(k != "defaults_version" for k in current):          # nothing stored: a new install
+        _unsaved["defaults_version"] = DEFAULTS_VERSION
         return
-    # an old default only where nothing else decides: not stored, and not set in the app's environment (AI_IMAGES=off)
+    # an old default only where nothing else decides: not stored, not waiting to be stored, not set in the app's
+    # environment (AI_IMAGES=off)
     env = {x[0]: x[6] for x in LIST}
-    keep = {k: v for k, v in OLD_DEFAULTS.items() if k not in current and not (env.get(k) and runtime.get(env[k]))} if existing else {}
+    keep = {k: v for k, v in OLD_DEFAULTS.items()
+            if k not in current and k not in _unsaved and not (env.get(k) and runtime.get(env[k]))}
     new = {**keep, "defaults_version": DEFAULTS_VERSION}
     import options
     if not options.save(new):            # not stored (file not writable): it goes along with the next save of the admin,
-        _unsaved.update(new)             # so a new install is never taken for an old one at the next start
+        _unsaved.update({k: v for k, v in new.items() if k not in _unsaved})   # so a new install is never taken for an old one
     current.update(new)
 
 
@@ -160,6 +147,7 @@ def load():
     current.clear()
     current.update(options.read(OPTIONS))
     _defaults_migrate()
+    current.update({k: v for k, v in _unsaved.items() if k != "defaults_version"})   # what waits to be stored applies
     both = in_both(current.get("voters"), current.get("read_only"))
     if both:
         print(_("Settings: %s listed both in voters and in read_only – they keep the voter rights until they are removed "
