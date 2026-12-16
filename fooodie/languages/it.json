@@ -1,5 +1,7 @@
 {
 "⏱ Timer": "⏱ Timer",
+"(not reachable in Home Assistant right now)": "(ora non raggiungibile in Home Assistant)",
+"not reachable now: {0}": "ora non raggiungibile: {0}",
 "A repeating timer needs at least 1 minute.": "Un timer che si ripete ha bisogno di almeno 1 minuto.",
 "A timer repeats every 1 minute to 7 days.": "Un timer si ripete ogni 1 minuto fino a 7 giorni.",
 "Only people who may plan can remind others.": "Solo chi può pianificare può ricordare agli altri.",

@@ -239,6 +239,20 @@ def _entities(domains):
                    for z in ha.call("/states", timeout=10) or [] if z.get("entity_id", "").startswith(prefixes)), key=lambda x: x[1].lower())
 
 
+def _unreachable_players(chosen=()):
+    """Media players Home Assistant cannot play on right now (switched off, their app or bridge away) – and chosen
+    speakers it does not know at all (any more)."""
+    import ha
+    if not ha.available():
+        return []
+    try:
+        states = {str(z.get("entity_id", "")): z.get("state") for z in ha.call("/states", timeout=10) or []}
+    except ha.ERRORS:
+        return []
+    away = [e for e, s in states.items() if e.startswith("media_player.") and s == "unavailable"]
+    return away + [e for e in chosen if e.startswith("media_player.") and e not in states]
+
+
 CATEGORIES = ["People", "Planning", "Voting", "Reminders", "Shopping", "AI", "Import", "Language", "Storage & security"]
 
 def _people():
@@ -282,6 +296,9 @@ def form():
                 f["classify"] = _entities(a)
             except ha.ERRORS:              # HA not reachable: none offered
                 f["classify"] = []
+            # what Home Assistant cannot play on right now (switched off, its app or bridge away): marked in the list
+            chosen = value(k)
+            f["away"] = _unreachable_players([str(x).split("=")[0] for x in chosen] if isinstance(chosen, list) else [])
         if t == "push_people":                   # who may plan – a kiosk (may only view) never gets a push
             f["classify"] = [[n, n] for n in _in_force("voters")]
             import api                     # the phones in force (also those only in the app's options)
