@@ -220,6 +220,34 @@ class TipsAndWishes(unittest.TestCase):
         self.assertEqual(Z.view_info(FRIKADELLEN), [FRIKADELLEN[-1]])
         self.assertIn("nicht zu oft zu wenden", Z.mapped_view(FRIKADELLEN)[2])     # read (voice) and mapped with its step
 
+    def test_a_pointer_to_the_recipe_page_is_no_step(self):
+        hint = "*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im Blog-Beitrag an!"
+        steps = [hint, "Zwiebeln 2 Minuten dünsten.", "Linsen 8 Minuten kochen."]
+        self.assertEqual([t for t, _i in Z.view_steps(steps)], steps[1:])
+        self.assertEqual(Z.view_info(steps), [hint])
+        self.assertEqual(Z.view_info(["Watch the video above.", "Boil the pasta."]), ["Watch the video above."])
+        for stays in (["Schau, dass das Wasser kocht, dann 10 Minuten garen.", "Servieren."],   # something to do
+                      ["Siehe Foto: den Teig 3 mm dünn ausrollen.", "Backen."],                     # an amount
+                      ["Soße wie oben zubereiten (siehe oben).", "Servieren."],                     # no pointer to the page
+                      ["Verteile den Teig wie auf dem Foto oben.", "Backen."],                      # “Verteile” is no “ver”
+                      ["Watch the video and knead the dough.", "Bake."],                            # no place on the page
+                      ["Watch the video above and knead the dough until smooth.", "Bake."],         # something joined on
+                      ["Watch the video above. Knead the dough until smooth.", "Bake."],            # a sentence to cook
+                      ["Fold the dough as you see in the video above.", "Bake."],                   # cooking, not looking
+                      ["Watch the sauce until it thickens, as shown in the video above.", "Serve."],  # looks at the sauce
+                      ["Watch the video above, fold the dough until smooth.", "Bake."],            # a second clause
+                      ["Watch the dough rise (video above).", "Bake."],                             # the dough is watched
+                      ["Watch the video above while kneading the dough.", "Serve."],                # more than a pointer
+                      ["Watch the 10min-video above.", "Serve."],                                   # a time in it
+                      ["Watch the video + the photos + the photos + the photos + the photos + the photos + the photos above.", "Go."],
+                      [hint]):                                                                       # the only step
+            with self.subTest(stays=stays[0]):
+                self.assertEqual(Z.view_info(stays), [])
+        self.assertEqual(Z.view_steps([hint, "Kochen."], keep=(0,))[0], (hint, 0))         # with a picture: kept
+        steps = ["Watch the video above.", "Tip: Serve warm.", "Cook."]                      # the tip has no step before it
+        self.assertEqual([t for t, _i in Z.view_steps(steps)], ["Tip: Serve warm.", "Cook."])
+        self.assertEqual(len(Z.view_steps([hint, "Watch the video above."])), 2)           # nothing else: both stay
+
     def test_what_stays_a_step(self):
         self.assertEqual(len(Z.view_steps(["Tipp: zuerst den Ofen vorheizen.", "Backen."])), 2)    # nothing before it
         self.assertEqual(Z.view_info(["Guten Appetit!"]), [])                                       # the only step
