@@ -229,10 +229,15 @@ class TipsAndWishes(unittest.TestCase):
         for stays in (["Schau, dass das Wasser kocht, dann 10 Minuten garen.", "Servieren."],   # something to do
                       ["Siehe Foto: den Teig 3 mm dünn ausrollen.", "Backen."],                     # an amount
                       ["Soße wie oben zubereiten (siehe oben).", "Servieren."],                     # no pointer to the page
+                      ["Verteile den Teig wie auf dem Foto oben.", "Backen."],                      # “Verteile” is no “ver”
+                      ["Watch the video and knead the dough.", "Bake."],                            # no place on the page
                       [hint]):                                                                       # the only step
             with self.subTest(stays=stays[0]):
                 self.assertEqual(Z.view_info(stays), [])
         self.assertEqual(Z.view_steps([hint, "Kochen."], keep=(0,))[0], (hint, 0))         # with a picture: kept
+        steps = ["Watch the video above.", "Tip: Serve warm.", "Cook."]                      # the tip has no step before it
+        self.assertEqual([t for t, _i in Z.view_steps(steps)], ["Tip: Serve warm.", "Cook."])
+        self.assertEqual(len(Z.view_steps([hint, "Watch the video above."])), 2)           # nothing else: both stay
 
     def test_what_stays_a_step(self):
         self.assertEqual(len(Z.view_steps(["Tipp: zuerst den Ofen vorheizen.", "Backen."])), 2)    # nothing before it
