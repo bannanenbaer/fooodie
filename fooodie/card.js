@@ -658,7 +658,7 @@ function _ingressState() {
 // A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
 function fooodieStepMinutes(text) {
   const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
-  if (!m) return 0;
+  if (!m || /\/\s*$/.test(String(text).slice(0, m.index + m[0].indexOf(m[1])))) return 0;   // also “1 / 2 hour”
   const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
   // the minutes after the hours count too; a full stop only after an abbreviation (“1 hr. 30 min.”) – “1 hour. 10 minutes
   // before the end …” is a new sentence
@@ -3500,6 +3500,7 @@ class AppleFooodieCard extends HTMLElement {
     const fill = (timers, asked) => {
       if (asked < listAt) return;                          // an older list than the one shown: not drawn
       shown = this._timersFresh(timers); listAt = asked;
+      if (shown.length) { this._twWanted = true; this._timersWatch(); }   // one from another device: the bar rings too
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;

@@ -27,6 +27,7 @@ CASES = {
     "Bake for 1 hour. 10 minutes before the end, add cheese.": 60,   # a new sentence
     "Add 2 oranges.": 0,                               # no unit as part of a word
     "Dejar reposar 1/2 hora.": 0,                      # a fraction: no timer rather than a wrong one
+    "Simmer for 1 / 2 hour.": 0,
     "Let rise for 1.5 hours.": 0,
     "Salt and pepper.": 0,
 }

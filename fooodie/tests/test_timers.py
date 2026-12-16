@@ -127,7 +127,7 @@ class Timers(unittest.TestCase):
         self.assertEqual(nxt["times"], 2)
         self.assertAlmostEqual(nxt["rest"], 29, delta=2)
 
-    def test_one_ringing_per_series_and_the_last_missed_time_is_skipped(self):
+    def test_one_ringing_per_series_and_a_last_time_missed_rings_once(self):
         t = timers.start(A, 60, "Rühren", every=60, times=2)
         end = t["rest"] + db.one("SELECT created FROM timers")["created"]
         timers.check(end + 1)
