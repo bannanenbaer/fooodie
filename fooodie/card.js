@@ -3439,6 +3439,7 @@ class AppleFooodieCard extends HTMLElement {
       const sheet = this._el("div", "cook-sheet"); const box = this._el("div", "dialog cook-sheet-box");
       const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => sheet.remove(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
+      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.focus();   // keys go to the sheet at once (also while it loads)
       sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.remove(); });
       sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); sheet.remove(); } });
       close = () => sheet.remove();
