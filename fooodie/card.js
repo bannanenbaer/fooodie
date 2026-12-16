@@ -773,7 +773,11 @@ class AppleFooodieCard extends HTMLElement {
     this._tw = null;
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
-  _timerAnswered(id) { (this._answered = this._answered || new Map()).set(id, Date.now()); }
+  _timerAnswered(id) {
+    (this._answered = this._answered || new Map()).set(id, Date.now());
+    if (this._tw) this._tw.list = this._tw.list.filter((t) => t.id !== id);   // the bar outside rings it no more
+    if (this._twSeed) this._twSeed = this._twSeed.filter((t) => t.id !== id);
+  }
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
