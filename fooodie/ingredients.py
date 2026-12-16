@@ -978,6 +978,20 @@ _WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)
                        r"smakelijk eten)\W*$", re.I)
 
 
+# a step that only points to the recipe page (“*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im
+# Blog-Beitrag an!”, “Watch the video above”): nothing to cook – shown small below the steps like the trivia
+_SOURCE_LOOK = re.compile(r"\b(?:schau|sieh|guck|watch|see|check out|regarde|voir|mira|ver|guarda|bekijk|kijk)\w*", re.I)
+# media or the post itself – “siehe oben” alone is no pointer (“Soße wie oben zubereiten”)
+_SOURCE_WHAT = re.compile(r"(?:video|fotos?\b|photos?\b|bilder\b|blog|beitrag\b|post\b|artikel\b|article\b|articolo\b|"
+                          r"art[íi]culo\b)", re.I)
+
+
+def _source_hint(s):
+    """Only a pointer to the recipe page: it looks at the video/photos/post, and has nothing to do in it."""
+    return len(s) <= _WISH_MAX and bool(_SOURCE_LOOK.search(s) and _SOURCE_WHAT.search(s)) and not _TO_DO.search(s) \
+        and not _WISH_AND_MORE.search(_TIP.sub("", s, count=1))
+
+
 def _kinds(steps, keep=()):
     """Per stored step: "step", "tip" (a hint for the step before it) or "wish" (a closing wish at the end).
     keep: stored steps with a picture or a note – they stay steps, so their picture and notes stay reachable."""
@@ -985,6 +999,9 @@ def _kinds(steps, keep=()):
     for i, s in enumerate(steps):
         # a tip with a time or temperature is still something to do (and gets its timer): it stays a step
         kinds.append("tip" if _TIP.match(s) and "step" in kinds and i not in keep and not _TO_DO.search(s) else "step")
+    for i, s in enumerate(steps):                   # a pointer to the recipe page, anywhere – but never the only step
+        if kinds[i] == "step" and i not in keep and _source_hint(s) and len(steps) > 1:
+            kinds[i] = "wish"
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
         if kinds[i] == "tip":
             continue
