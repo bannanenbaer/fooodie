@@ -1484,7 +1484,7 @@ class AppleFooodieCard extends HTMLElement {
       else if (x.key === "End") active = n - 1;
       else if (x.key === "Enter" || x.key === " ") { x.preventDefault(); pick(active); return; }
       else if (x.key === "Escape") { x.preventDefault(); x.stopPropagation(); close(true); return; }
-      else if (x.key === "Tab") { close(false); return; }
+      else if (x.key === "Tab") { x.preventDefault(); close(true); return; }   // back on its button (also inside a sheet)
       else if (x.key.length === 1 && /\S/.test(x.key)) { const i = jump(x.key); if (i >= 0) active = i; }
       else return;
       x.preventDefault(); mark();
@@ -2825,7 +2825,7 @@ class AppleFooodieCard extends HTMLElement {
       fromServer(list, asked);
       if (change.stopped != null) { const t = timers.find((x) => x.id === change.stopped); if (t) drop(t); }
       if (change.added && !timers.some((x) => x.id === change.added.id)) {
-        timers.push({ id: change.added.id, idAt: asked, key: "null|null", step: null, label: change.added.label,
+        timers.push({ id: change.added.id, idAt: Date.now(),   // a list asked before this answer cannot know it key: "null|null", step: null, label: change.added.label,
                       min: Math.round((change.added.seconds || change.added.rest) / 60), end: asked + change.added.rest * 1000, alarm: false });
         if (!clock) clock = setInterval(tickTimers, 1000);
       }
