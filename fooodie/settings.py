@@ -125,7 +125,7 @@ REQUIRES = {"timer_speakers": "timer_announce", "timer_push": "timer_announce", 
             "shopping_time": "shopping_check", "nas_mode": "nas_folder", "nas_from_mb": "nas_folder",
             "image_server": "ai_images=custom", "image_server_kind": "ai_images=custom", "tv_switch_on": "tv_cast",
             "retailer_todo": "retailers", "retailer_script": "retailers"}
-# shown only with “Show advanced settings”
+# shown only with “Advanced” switched on (at the top of the settings)
 ADVANCED = {"timer_tts", "timer_script", "repeat_after_days", "same_kind_gap", "only_main_dishes", "weekday_effort",
             "weekday_cost", "side_not_in_a_row", "tv_cast", "tv_switch_on", "print_script", "printer", "retailer_script",
             "home_network_write", "nas_folder", "nas_mode", "nas_from_mb"}

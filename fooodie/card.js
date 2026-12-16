@@ -379,7 +379,7 @@ const FOOODIE_DE = {
 "(no phone under “Phones for reminders”)": "(kein Handy unter „Handys für Erinnerungen“)",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Reminders & timers": "Erinnerungen & Timer", "Advanced": "Erweitert", "Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie": "Selten Gebrauchtes zeigen: Heimnetz, Netzwerkspeicher, Drucker, Fernseher, Feinregeln für den KI-Plan, Mealie",
+"Reminders & timers": "Erinnerungen & Timer", "Planning": "Planen", "AI": "KI", "Advanced": "Erweitert", "Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie": "Selten Gebrauchtes zeigen: Heimnetz, Netzwerkspeicher, Drucker, Fernseher, Feinregeln für den KI-Plan, Mealie",
 "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
