@@ -236,6 +236,8 @@ class TipsAndWishes(unittest.TestCase):
                       ["Fold the dough as you see in the video above.", "Bake."],                   # cooking, not looking
                       ["Watch the sauce until it thickens, as shown in the video above.", "Serve."],  # looks at the sauce
                       ["Watch the video above, fold the dough until smooth.", "Bake."],            # a second clause
+                      ["Watch the dough rise (video above).", "Bake."],                             # the dough is watched
+                      ["Watch the video above while kneading the dough.", "Serve."],                # more than a pointer
                       [hint]):                                                                       # the only step
             with self.subTest(stays=stays[0]):
                 self.assertEqual(Z.view_info(stays), [])

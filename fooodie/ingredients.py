@@ -980,33 +980,28 @@ _WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)
 
 # a step that only points to the recipe page (“*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im
 # Blog-Beitrag an!”, “Watch the video above”): nothing to cook – shown small below the steps like the trivia
-_SOURCE_LOOK = re.compile(r"\b(?:schau(?:e|t|en)?|sieh(?:e|t)?|guck(?:e|t)?|watch|see|check out|regarde[sz]?|voir|mira|guarda|"
-                          r"bekijk|kijk)\b", re.I)
-# … and where: on the page (“oben im Blog-Beitrag”, “above”) – “Watch the video and knead the dough” stays a step
-_SOURCE_WHERE = re.compile(r"\b(?:oben|unten|above|below|ci-dessus|ci-dessous|arriba|abajo|sopra|sotto|hierboven|hieronder)\b|"
-                           r"\b(?:im|in the|on the|on my|auf (?:dem|meinem)|dans l'|en el|nel|in het|op (?:de|mijn))\s+(?:blog|beitrag|"
-                           r"post|artikel|article|art[íi]culo|articolo|artikel)", re.I)
-# media or the post itself – “siehe oben” alone is no pointer (“Soße wie oben zubereiten”)
-_SOURCE_WHAT = re.compile(r"(?:video|fotos?\b|photos?\b|bilder\b|blog|beitrag\b|post\b|artikel\b|article\b|articolo\b|"
-                          r"art[íi]culo\b)", re.I)
-
-
-# what is looked at comes right after the looking (“Schaue dir das Rezept-Video …”, “Watch the video above”) –
-# “Watch the sauce until it thickens, as shown in the video above” looks at the sauce: cooking text
-_SOURCE_AT = re.compile(_SOURCE_LOOK.pattern + r"(?:\s+\S+){0,3}?\s+\S*" + _SOURCE_WHAT.pattern, re.I)
-# … and nothing joined on (“Watch the video above and knead the dough” is cooking text) – in doubt it stays a step
-_SOURCE_AND = re.compile(r"\b(?:und|and|et|y|e|en|dann|then|sowie|anschließend|puis|luego|poi|daarna)\b", re.I)
+# A step that only points to the recipe page (“*Hinweis: Schaue dir das Rezept-Video + Schritt-für-Schritt-Fotos oben im
+# Blog-Beitrag an!”, “Watch the video above.”): nothing to cook – shown small below the steps like the trivia.
+# The whole sentence must be exactly that: looking verb, small words, the media, its place on the page, done. Anything
+# else (“Watch the dough rise (video above)”, “Watch the video above while kneading”) stays a step – in doubt, a step.
+_SRC_LOOK = r"(?:schau(?:e|t|en)?|sieh(?:e|t)?|guck(?:e|t)?|watch|see|check\s+out|regarde[sz]?|voir|mira|guarda|bekijk|kijk)"
+_SRC_FILL = (r"(?:dir|euch|sie|das|die|den|dem|the|our|my|this|these|those|le|la|les|el|los|las|il|lo|gli|de|het|"
+             r"unser\w*|mein\w*|nuestr\w*|notre|nos|nostr\w*|onze|mijn|auch|also|gerne|unbedingt|mal|einfach)")
+_SRC_MEDIA = r"[\w-]*(?:video|fotos?|photos?|bilder|blog|beitrag|post|artikel|article|articolo|art[íi]culo)[\w-]*"
+_SRC_PLACE = (r"(?:(?:oben|unten|above|below|ci-dessus|ci-dessous|arriba|abajo|sopra|sotto|hierboven|hieronder)"
+              r"(?:\s+(?:im|in the|on the|on my|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")?|"
+              r"(?:im|in the|on the|on my|auf dem|auf meinem|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")")
+_SOURCE_POINTER = re.compile(r"(?:(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+)?" + _SRC_LOOK
+                             + r"(?:\s+" + _SRC_FILL + r")*\s+" + _SRC_MEDIA
+                             + r"(?:\s*[+&]\s*(?:" + _SRC_FILL + r"\s+)*" + _SRC_MEDIA + r")*\s+" + _SRC_PLACE
+                             + r"(?:\s+(?:an|aan|at|out))?\s*[.!]*", re.I)
 
 
 def _source_hint(s):
-    """Only a pointer to the recipe page: every sentence starts by looking (“Schaue dir …”, “Watch …”) at media on the
-    page, and nothing else is in it (“Fold the dough as you see in the video above” is cooking text)."""
+    """Only a pointer to the recipe page: every sentence is exactly a pointer (see _SOURCE_POINTER)."""
     text = _TIP.sub("", s, count=1).strip()
-    sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
-    return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not _SOURCE_AND.search(text) \
-        and not _WISH_AND_MORE.search(text) and all(
-            _SOURCE_AT.match(re.sub(r"^\W*(?:bitte|please|s'il vous plaît|por favor|per favore|graag)\s+", "", x.lstrip("*-• "), flags=re.I))
-            and _SOURCE_WHERE.search(x) and not re.search(r"[,;]", x) and len(x.split()) <= 14 for x in sentences)   # short, one clause
+    sentences = [x.strip().lstrip("*-• ") for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    return 0 < len(s) <= _WISH_MAX and all(_SOURCE_POINTER.fullmatch(x) for x in sentences)
 
 
 def _kinds(steps, keep=()):
