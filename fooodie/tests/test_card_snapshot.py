@@ -43,3 +43,15 @@ console.log(JSON.stringify(out));
 """)
         self.assertEqual(r[0], {"status": 403, "kept": False, "refused": True, "error": "no"})   # no access: gone
         self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None})   # pantry away a moment: kept
+
+    def test_a_language_changed_while_loading_saves_nothing(self):
+        r = run(r"""
+let lang = "en";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => "fooodie_snapshot:Anna:src:" + lang, _snapSource: () => "fooodie_snapshot:Anna:src:",
+  _days: () => 7, _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => { lang = "de"; return p === "status" ? {} : { days: [] }; } });
+await c._load();
+console.log(JSON.stringify({ en: localStorage.getItem("fooodie_snapshot:Anna:src:en"), de: localStorage.getItem("fooodie_snapshot:Anna:src:de") }));
+""")
+        self.assertEqual(r, {"en": None, "de": None})

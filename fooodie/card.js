@@ -1235,8 +1235,8 @@ class AppleFooodieCard extends HTMLElement {
       // not after a refusal of this source that came later than this load began (another card's answer)
       let refused = 0;
       try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
-      // only for the source it was asked of (a setting changed meanwhile: not saved)
-      if (!stockFailed && refused < loadStart && snapSource === this._snapSource()) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
+      // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
+      if (!stockFailed && refused < loadStart && snapSource === this._snapSource() && snapKey === this._snapKey()) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
