@@ -36,14 +36,14 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("only_main_dishes", "bool", True, 'Planning', 'AI plan only with main dishes (no cakes, desserts, sides)', None, None),
     ("weekday_effort", "choice", "medium", 'Planning', 'Mon–Fri at most this much effort (AI plan)', ["simple", "medium", "any"], None),
     ("weekday_cost", "choice", "medium", 'Planning', 'Mon–Fri at most this expensive (AI plan)', ["cheap", "medium", "any"], None),
-    ("search_recipes", "bool", True, 'Import', 'No matching recipe: search the web and import the best-rated one', None, None),
+    ("search_recipes", "bool", False, 'Import', 'No matching recipe: search the web and import the best-rated one', None, None),
     ("decision", "choice", "majority", 'Voting', 'A dish is decided when …', ["majority", "all"], None),
     ("draw_days_before", "number", 1, 'Voting', 'Without a decision, draw lots this many days before', (0, 7), None),
-    ("vote_remind", "bool", True, 'Reminders', 'Remind about open votes', None, None),
+    ("vote_remind", "bool", False, 'Reminders', 'Remind about open votes', None, None),
     ("vote_time", "clock", "18:00", 'Reminders', "… at", None, None),
-    ("thaw_remind", "bool", True, 'Reminders', 'Remind in the evening to thaw (meat/fish the next day)', None, None),
+    ("thaw_remind", "bool", False, 'Reminders', 'Remind in the evening to thaw (meat/fish the next day)', None, None),
     ("thaw_time", "clock", "19:00", 'Reminders', "… at", None, None),
-    ("shopping_check", "bool", True, 'Reminders', "Notify when something for the next day hasn't been bought yet", None, None),
+    ("shopping_check", "bool", False, 'Reminders', "Notify when something for the next day hasn't been bought yet", None, None),
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant (ingredients are added there)', None, "FOOODIE_LIST"),
     ("no_shopping_days", "days", ["Sun"], 'Shopping', 'Shopping is not possible on these days', None, None),
@@ -76,7 +76,7 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("ai_providers", "providers", [], "AI", 'More AI providers (asked in this order)', None, None),
     ("voice_assistant", "choice", "off", "Language", 'Voice assistant (Assist): “What\'s for dinner today?”, cooking step by step, shopping list',
      ["off", "on"], None),
-    ("ai_images", "choice", "auto", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations",
+    ("ai_images", "choice", "off", 'AI', 'AI images for recipes without a photo', ["auto", "home_assistant", "providers", "custom", "pollinations",
                                                                                     "off"], "AI_IMAGES"),
     ("image_server", "text", "", 'AI', 'Own image server (optional), e.g. http://imageserver.local:7860', None, "IMAGE_SERVER"),
     ("image_server_kind", "choice", "a1111", 'AI', 'Kind of image server', ["a1111", "fooocus", "openai"], "IMAGE_SERVER_KIND"),
@@ -113,11 +113,42 @@ def in_both(voters, read_only):
     return sorted(_names(voters) & _names(read_only))
 
 
+# Features new installs start with switched off (0.9.3.3): an install from before keeps what it had – the old default is
+# stored for it once (defaults_version), so nothing changes for it without the admin.
+DEFAULTS_VERSION = 2
+OLD_DEFAULTS = {"search_recipes": True, "vote_remind": True, "thaw_remind": True, "shopping_check": True, "ai_images": "auto"}
+
+
+def _existing_install():
+    """Used before: settings stored by someone, or recipes in the database."""
+    if any(k != "defaults_version" for k in current):
+        return True
+    import sqlite3
+
+    import db
+    try:
+        return bool(db.one("SELECT COUNT(*) n FROM recipes")["n"])
+    except (sqlite3.Error, OSError):     # no database yet: a new install
+        return False
+
+
+def _defaults_migrate():
+    """Once: an install from before gets the old defaults stored, a new one only the version mark."""
+    if current.get("defaults_version", 0) >= DEFAULTS_VERSION:
+        return
+    keep = {k: v for k, v in OLD_DEFAULTS.items() if k not in current} if _existing_install() else {}
+    new = {**keep, "defaults_version": DEFAULTS_VERSION}
+    import options
+    options.save(new)
+    current.update(new)
+
+
 def load():
     """At start: read the settings of the app (own file; the first time taken over from the HA app configuration)."""
     import options
     current.clear()
     current.update(options.read(OPTIONS))
+    _defaults_migrate()
     both = in_both(current.get("voters"), current.get("read_only"))
     if both:
         print(_("Settings: %s listed both in voters and in read_only – they keep the voter rights until they are removed "

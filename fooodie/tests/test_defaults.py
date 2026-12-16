@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""New features start switched off on a new install; an install from before keeps what it had (0.9.3.3)."""
+import os
+import sqlite3
+import unittest
+from unittest import mock
+
+import ai
+import api
+import db as db
+import settings
+
+OFF = {"search_recipes": False, "vote_remind": False, "thaw_remind": False, "shopping_check": False, "ai_images": "off"}
+
+
+class Defaults(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.old = dict(settings.current)
+        settings.current.clear()
+        self.saved = {}
+        p = mock.patch("options.save", side_effect=lambda new: self.saved.update(new) or True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        settings.current.clear()
+        settings.current.update(self.old)
+
+    def load(self, stored):
+        with mock.patch("options.read", return_value=dict(stored)):
+            settings.load()
+
+    def test_a_new_install_starts_with_them_off(self):
+        self.load({})
+        self.assertEqual({k: settings.value(k) for k in OFF}, OFF)
+        self.assertEqual(self.saved, {"defaults_version": settings.DEFAULTS_VERSION})
+
+    def test_an_install_from_before_keeps_what_it_had(self):
+        self.load({"voters": ["Alex Example"], "vote_remind": False})       # this one was switched off by the admin
+        self.assertEqual({k: settings.value(k) for k in OFF},
+                         {"search_recipes": True, "vote_remind": False, "thaw_remind": True, "shopping_check": True, "ai_images": "auto"})
+        self.assertNotIn("vote_remind", self.saved)                          # what the admin chose stays as it is
+
+    def test_recipes_alone_count_as_before_and_it_runs_once(self):
+        db.save_recipe({"title": "Pasta", "ingredients": ["Nudeln"], "steps": ["Kochen."]})
+        self.load({})
+        self.assertTrue(settings.value("search_recipes"))
+        self.saved.clear()
+        self.load({"defaults_version": settings.DEFAULTS_VERSION})          # the next start: nothing again
+        self.assertEqual(self.saved, {})
+
+    def test_no_database_is_a_new_install(self):
+        with mock.patch("db.one", side_effect=sqlite3.OperationalError("no such table")):
+            self.load({})
+        self.assertFalse(settings.value("search_recipes"))
+
+    def test_ai_set_up_or_not(self):
+        with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}):
+            self.assertFalse(ai.configured())
+            self.assertIs(api.handle(api.Caller(), "GET", "/status", {}, {})[1]["ai"], False)
+        with mock.patch("providers.items", return_value=[{"kind": "ollama"}]):
+            self.assertTrue(ai.configured())
+        with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": "ai_task.google"}):
+            self.assertTrue(ai.configured())
+
+
+if __name__ == "__main__":
+    unittest.main()
