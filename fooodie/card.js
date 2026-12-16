@@ -658,7 +658,9 @@ function _ingressState() {
 // A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
 function fooodieStepMinutes(text) {
   const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
-  if (!m || /\/\s*$/.test(String(text).slice(0, m.index + m[0].indexOf(m[1])))) return 0;   // also “1 / 2 hour”
+  // a fraction (“1 / 2 hour”) or the end of a range whose start was no whole number (“1.5–2 hours”): no timer
+  const before = String(text).slice(0, m ? m.index + m[0].indexOf(m[1]) : 0);
+  if (!m || /\/\s*$/.test(before) || /\d\s*(?:-|–|bis|to|à|a|tot)\s*$/i.test(before)) return 0;
   const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
   // the minutes after the hours count too; a full stop only after an abbreviation (“1 hr. 30 min.”) – “1 hour. 10 minutes
   // before the end …” is a new sentence
@@ -3514,6 +3516,10 @@ class AppleFooodieCard extends HTMLElement {
           const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
           if (!r) return;
           this._timerAnswered(t.id);                      // its other times go with the list below (not hidden here)
+          if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
+            const open = new Set((r.timers || []).map((x) => x.id));
+            this._tw.list = this._tw.list.filter((x) => open.has(x.id));
+          }
           fill(r.timers || [], askedStop);
         }, "button small"));
         list.append(z);
