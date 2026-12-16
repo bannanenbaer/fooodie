@@ -1167,7 +1167,7 @@ class AppleFooodieCard extends HTMLElement {
     const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
     return `${this._snapSource()}${this._days()}:${this._start || today}`;
   }
-  _snapshot(key, state) {
+  _snapshot(key, state, began = Date.now()) {
     try {
       if (state === null) {                               // key: one period, or a source prefix (all its periods)
         for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(key)) localStorage.removeItem(k); }
@@ -1185,11 +1185,14 @@ class AppleFooodieCard extends HTMLElement {
         if (!k.startsWith(mine) || old) localStorage.removeItem(k);
       }
       if (state !== undefined) {
-        localStorage.setItem(key, JSON.stringify({ at: Date.now(), state }));
+        localStorage.setItem(key, JSON.stringify({ at: Date.now(), began, state }));
         return null;
       }
       const x = JSON.parse(localStorage.getItem(key) || "null");
       if (!x || Date.now() - x.at >= 7 * 864e5) return null;
+      // a plan whose load began before a refusal of its source (written back by another tab meanwhile) is never shown
+      const refused = Number(localStorage.getItem("fooodie_refused:" + this._snapSource())) || 0;
+      if (!(Number(x.began) > refused)) return null;
       const v = JSON.parse(x.state);                    // only a complete plan is shown – anything else is left out
       return Array.isArray(v) && v.length === 3 && v[0] && Array.isArray(v[0].days) ? x.state : null;
     } catch (e) { return null; }                  // no storage (private window), full or broken: as before
@@ -1224,7 +1227,7 @@ class AppleFooodieCard extends HTMLElement {
       // not after a refusal of this source that came later than this load began (another card's answer)
       let refused = 0;
       try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
-      if (!stockFailed && refused < loadStart) { this._snapshot(snapKey, state); this._fromSnap = false; }   // an incomplete load keeps the saved copy
+      if (!stockFailed && refused < loadStart) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
