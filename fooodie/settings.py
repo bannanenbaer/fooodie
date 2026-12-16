@@ -403,6 +403,8 @@ def apply(new):
         saved = options.save({**_unsaved, **checked})
         if saved:
             _unsaved.clear()
+        else:                            # not stored either: the waiting migration values take the admin's choice
+            _unsaved.update({k: v for k, v in checked.items() if k in _unsaved})
         current.update(checked)
         for k, v in checked.items():
             _set_env(k, v)

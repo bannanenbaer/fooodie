@@ -65,6 +65,10 @@ class Defaults(unittest.TestCase):
             settings.apply({"fish_friday": True})
         self.assertEqual(self.saved["defaults_version"], settings.DEFAULTS_VERSION)
         self.assertEqual(settings._unsaved, {})
+        settings._unsaved.update({"vote_remind": True})
+        with mock.patch("options.save", return_value=False):
+            settings.apply({"vote_remind": False})                       # not stored either
+        self.assertEqual(settings._unsaved["vote_remind"], False)          # the admin's choice waits, not the old default
 
     def test_no_database_is_a_new_install(self):
         with mock.patch("db.one", side_effect=sqlite3.OperationalError("no such table")):
