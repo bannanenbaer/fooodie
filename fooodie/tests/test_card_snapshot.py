@@ -120,9 +120,9 @@ const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _
   _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
   _api: async (p) => { localStorage.setItem("fooodie_refused:" + src, String(Date.now() + 1)); return p === "status" ? {} : { days: [] }; } });
 await c._load();
-console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading }));
+console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading, again: c._loadAgain }));
 """)
-        self.assertEqual(r, {"plan": None, "saved": None, "loading": False})
+        self.assertEqual(r, {"plan": None, "saved": None, "loading": False, "again": True})   # asked again at once
 
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""

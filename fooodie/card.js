@@ -1261,7 +1261,7 @@ class AppleFooodieCard extends HTMLElement {
       // before access ended – neither shown nor saved; the next load asks again
       let refused = 0;
       try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
-      if (refused >= loadStart) { this._loading = false; this._render(); this._loadSoon(); return; }
+      if (refused >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
