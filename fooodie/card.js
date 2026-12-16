@@ -351,6 +351,7 @@ const FOOODIE_DE = {
 "tap to stop": "antippen zum Beenden",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
+"⏱ Timer": "⏱ Timer",
 "What for? e.g. Turn the roast": "Wofür? z. B. Braten umdrehen",
 "What for?": "Wofür?",
 "Hours": "Stunden",
@@ -1772,8 +1773,6 @@ class AppleFooodieCard extends HTMLElement {
       if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => { this._show("settings"); }, null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", T("view only")));
-    // own kitchen timers (h/m/s, repeating, daily): everyone who sees the plan, the kiosk tablet too
-    if (!compact) strip.prepend(this._wk("timer", "", () => { this._show("timers"); }, null, T("Timers")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -2908,6 +2907,8 @@ class AppleFooodieCard extends HTMLElement {
         bk.title = T("Show or hide recipe and step pictures");
         header.append(bk);
       }
+      // own timers (h/m/s, repeating, daily) – only here in cooking mode; they keep running when it closes
+      header.append(this._button(T("⏱ Timer"), () => this._f_timers({ within: k }), "button"));
       // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
       k.classList.toggle("rotated", landscape);
@@ -3423,8 +3424,18 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
-  async _f_timers() {
-    const f = this._window(T("⏱ Timers"));
+  // the timer window: opened from cooking mode (its ⏱ button), as a sheet on top of it – closing it keeps cooking mode
+  async _f_timers(o = {}) {
+    let f, close;
+    if (o.within) {
+      const sheet = this._el("div", "cook-sheet"); const box = this._el("div", "dialog cook-sheet-box");
+      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => sheet.remove(), "button small"));
+      f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.remove(); });
+      close = () => sheet.remove();
+    } else {
+      f = this._window(T("⏱ Timers")); close = () => this._to();
+    }
     let data;
     this._timerDialog = f;
     const firstAsked = Date.now();                       // the rest the answer reports counts from here
@@ -3482,7 +3493,7 @@ class AppleFooodieCard extends HTMLElement {
       this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
       this._message(T`⏱ ${r.timer.label} started`); this._load();
-      if (f.isConnected) this._to();                     // only this window – not one opened meanwhile
+      if (f.isConnected) close();                        // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
     // only someone who may plan can remind others (a kiosk tablet sets timers without)
@@ -5876,6 +5887,10 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   color:#fff; background: rgba(40,40,42,.92); box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width:90vw; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; }
 .timer-pill.alarm { background: rgba(255,59,48,.95); animation: puls 1s infinite; }
+.cook-sheet { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background: rgba(0,0,0,.35); }
+.cook-sheet-box { max-height:90%; overflow:auto; padding:18px; box-sizing:border-box; }
+.cook-sheet-box > .row { justify-content:space-between; align-items:center; }
+.cook-sheet-body { display:flex; flex-direction:column; gap:10px; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }
