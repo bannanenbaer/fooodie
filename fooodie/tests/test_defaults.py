@@ -68,6 +68,18 @@ class Defaults(unittest.TestCase):
             self.load({})
         self.assertFalse(settings.value("search_recipes"))
 
+    def test_a_busy_database_decides_nothing_and_the_environment_wins(self):
+        with mock.patch("db.one", side_effect=sqlite3.OperationalError("database is locked")):
+            self.load({})
+        self.assertEqual(self.saved, {})                                   # tried again at the next start
+        with mock.patch("db.one", side_effect=sqlite3.DatabaseError("broken")):
+            self.load({})
+        self.assertEqual(self.saved, {})
+        with mock.patch.dict(os.environ, {"AI_IMAGES": "off"}):
+            self.load({"voters": ["Alex Example"]})
+        self.assertNotIn("ai_images", self.saved)                          # set by the operator: stays off
+        self.assertTrue(self.saved["search_recipes"])
+
     def test_ai_set_up_or_not(self):
         with mock.patch("providers.items", return_value=[]), mock.patch.dict(os.environ, {"AI_HA_ENTITY": ""}):
             self.assertFalse(ai.configured())

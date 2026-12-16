@@ -121,7 +121,7 @@ OLD_DEFAULTS = {"search_recipes": True, "vote_remind": True, "thaw_remind": True
 
 
 def _existing_install():
-    """Used before: settings stored by someone, or recipes in the database."""
+    """Used before: settings stored by someone, or recipes in the database. None: cannot tell right now."""
     if any(k != "defaults_version" for k in current):
         return True
     import sqlite3
@@ -129,15 +129,24 @@ def _existing_install():
     import db
     try:
         return bool(db.one("SELECT COUNT(*) n FROM recipes")["n"])
-    except (sqlite3.Error, OSError):     # no database yet: a new install
-        return False
+    except sqlite3.OperationalError as e:
+        if "no such table" in str(e):    # no database yet: a new install
+            return False
+        return None                      # locked or busy: decided at the next start, not guessed
+    except (sqlite3.Error, OSError):
+        return None
 
 
 def _defaults_migrate():
     """Once: an install from before gets the old defaults stored, a new one only the version mark."""
     if current.get("defaults_version", 0) >= DEFAULTS_VERSION:
         return
-    keep = {k: v for k, v in OLD_DEFAULTS.items() if k not in current} if _existing_install() else {}
+    existing = _existing_install()
+    if existing is None:
+        return
+    # an old default only where nothing else decides: not stored, and not set in the app's environment (AI_IMAGES=off)
+    env = {x[0]: x[6] for x in LIST}
+    keep = {k: v for k, v in OLD_DEFAULTS.items() if k not in current and not (env.get(k) and runtime.get(env[k]))} if existing else {}
     new = {**keep, "defaults_version": DEFAULTS_VERSION}
     import options
     if not options.save(new):            # not stored (file not writable): it goes along with the next save of the admin,
