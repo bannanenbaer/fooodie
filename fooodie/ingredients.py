@@ -1001,7 +1001,7 @@ def _source_hint(s):
     """Only a pointer to the recipe page: every sentence is exactly a pointer (see _SOURCE_POINTER)."""
     text = _TIP.sub("", s, count=1).strip()
     sentences = [x.strip().lstrip("*-• ") for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
-    return 0 < len(s) <= _WISH_MAX and all(_SOURCE_POINTER.fullmatch(x) for x in sentences)
+    return 0 < len(s) <= _WISH_MAX and all(_SOURCE_POINTER.fullmatch(x) and len(re.findall(r"\w+", x)) <= 14 for x in sentences)
 
 
 def _kinds(steps, keep=()):
