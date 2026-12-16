@@ -2818,6 +2818,19 @@ class AppleFooodieCard extends HTMLElement {
       if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
+    // a start or stop in the timer sheet: its list as any other – and the timer it changed for sure, even when a newer
+    // list was applied meanwhile (that list may not know it yet); other timers keep what was seen last
+    const acknowledged = (list, asked, change = {}) => {
+      if (!sessionOpen) return;
+      fromServer(list, asked);
+      if (change.stopped != null) { const t = timers.find((x) => x.id === change.stopped); if (t) drop(t); }
+      if (change.added && !timers.some((x) => x.id === change.added.id)) {
+        timers.push({ id: change.added.id, idAt: asked, key: "null|null", step: null, label: change.added.label,
+                      min: Math.round((change.added.seconds || change.added.rest) / 60), end: asked + change.added.rest * 1000, alarm: false });
+        if (!clock) clock = setInterval(tickTimers, 1000);
+      }
+      paintTimers();
+    };
     const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
     if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
       const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
@@ -2915,7 +2928,7 @@ class AppleFooodieCard extends HTMLElement {
       // this tap allows the ring of cooking mode too; a timer set there shows at once (not at the next sync)
       header.append(this._button(T("⏱ Timer"), () => {
         unlock();
-        if (!k.querySelector(".cook-sheet")) this._f_timers({ within: k, started: (list, at) => fromServer(list, at) });   // one sheet
+        if (!k.querySelector(".cook-sheet")) this._f_timers({ within: k, started: acknowledged });   // one sheet
       }, "button cook-timer"));
       // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
@@ -3448,7 +3461,15 @@ class AppleFooodieCard extends HTMLElement {
       this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
       box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.focus();   // keys go to the sheet at once
       sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
-      sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+      sheet.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.stopPropagation(); close(); return; }
+        if (e.key !== "Tab") return;                      // Tab and Shift+Tab go round inside the sheet
+        const all = [...box.querySelectorAll("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled);
+        if (!all.length) { e.preventDefault(); return; }
+        const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
+        if (e.shiftKey && (now === first || !box.contains(now))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (now === last || !box.contains(now))) { e.preventDefault(); first.focus(); }
+      });
     } else {
       f = this._window(T("⏱ Timers")); close = () => this._to();
     }
@@ -3509,7 +3530,8 @@ class AppleFooodieCard extends HTMLElement {
       this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
       this._message(T`⏱ ${r.timer.label} started`);
-      if (o.started) o.started(r.timers || [], asked);  // cooking mode: shown and rung at once this._load();
+      if (o.started) o.started(r.timers || [], asked, { added: r.timer });   // cooking mode: shown and rung at once
+      this._load();
       if (f.isConnected) close();                        // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
@@ -3550,7 +3572,7 @@ class AppleFooodieCard extends HTMLElement {
             const open = new Set((r.timers || []).map((x) => x.id));
             this._tw.list = this._tw.list.filter((x) => open.has(x.id));
           }
-          if (o.started) o.started(r.timers || [], askedStop);   // cooking mode stops ringing it at once too
+          if (o.started) o.started(r.timers || [], askedStop, { stopped: t.id });   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
         }, "button small"));
         z.lastChild.dataset.timer = String(t.id);
@@ -5907,7 +5929,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   overflow:hidden; text-overflow:ellipsis; }
 .timer-pill.alarm { background: rgba(255,59,48,.95); animation: puls 1s infinite; }
 .cook-sheet { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background: rgba(0,0,0,.35); }
-.cook-sheet-box { max-height:90%; overflow:auto; padding:18px; box-sizing:border-box; }
+.dialog.cook-sheet-box { max-height:90%; overflow:auto; padding:18px; box-sizing:border-box; }
 .cook-sheet-box > .row { justify-content:space-between; align-items:center; }
 .cook-sheet-body { display:flex; flex-direction:column; gap:10px; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
