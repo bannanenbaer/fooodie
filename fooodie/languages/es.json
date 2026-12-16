@@ -1,4 +1,9 @@
 {
+"More settings ({0})": "Más ajustes ({0})",
+"Fewer settings": "Menos ajustes",
+"‹ All settings": "‹ Todos los ajustes",
+"Greyed out: no phone chosen for them under “Phones for reminders” yet.": "En gris: aún no tienen móvil en «Móviles para recordatorios».",
+"Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Idioma de Home Assistant: {0}. Hay seis idiomas incluidos; la IA puede traducir Fooodie a cualquier otro.",
 "(not reachable in Home Assistant right now)": "(ahora no disponible en Home Assistant)",
 "not reachable now: {0}": "ahora no disponible: {0}",
 "A repeating timer needs at least 1 minute.": "Un temporizador que se repite necesita al menos 1 minuto.",
@@ -40,7 +45,6 @@
 "No speakers found in Home Assistant.": "No se encontraron altavoces en Home Assistant.",
 "Nobody may plan yet.": "Aún nadie puede planificar.",
 "Volume for {0}": "Volumen para {0}",
-"(no phone under “Phones for reminders”)": "(sin móvil en «Móviles para recordatorios»)",
 "🔊 Try the timer announcement": "🔊 Probar el aviso del temporizador",
 "Announced on: {0}": "Anunciado en: {0}",
 "“%s” is not a valid number.": "«%s» no es un número válido.",
@@ -412,7 +416,6 @@
 "Hold the package in front of the camera …": "Pon el paquete delante de la cámara …",
 "Home Assistant did not accept the automation: %s": "Home Assistant no ha aceptado la automatización: %s",
 "Home Assistant has no AI that can create images": "Home Assistant no tiene ninguna IA que pueda crear imágenes",
-"Home Assistant language: {0}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.": "Idioma de Home Assistant: {0}. Inglés, alemán, español, francés, neerlandés e italiano vienen incluidos; la IA configurada en «IA» puede traducir Fooodie a cualquier otro idioma – después puedes corregir cada texto.",
 "Homemade fish fingers": "Palitos de pescado caseros",
 "How do I set it up?": "¿Cómo lo configuro?",
 "How often the AI suggests it": "Con qué frecuencia lo propone la IA",
@@ -1423,7 +1426,5 @@
 "“What's for dinner today?”, cooking step by step, shopping list": "«¿Qué hay de cena hoy?», cocinar paso a paso, lista de la compra",
 "For recipes without a photo": "Para recetas sin foto",
 "e.g. http://imageserver.local:7860": "p. ej. http://imageserver.local:7860",
-"Reminders & timers": "Recordatorios y temporizadores",
-"Advanced": "Avanzado",
-"Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie": "Mostrar ajustes poco usados: red doméstica, almacenamiento en red, impresora, TV, reglas finas del plan IA, Mealie"
+"Reminders & timers": "Recordatorios y temporizadores"
 }

@@ -1,4 +1,9 @@
 {
+"More settings ({0})": "Meer instellingen ({0})",
+"Fewer settings": "Minder instellingen",
+"‹ All settings": "‹ Alle instellingen",
+"Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Grijs: nog geen telefoon gekozen onder ‘Telefoons voor herinneringen’.",
+"Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Taal van Home Assistant: {0}. Zes talen zijn ingebouwd – de AI kan Fooodie in elke andere vertalen.",
 "(not reachable in Home Assistant right now)": "(nu niet bereikbaar in Home Assistant)",
 "not reachable now: {0}": "nu niet bereikbaar: {0}",
 "A repeating timer needs at least 1 minute.": "Een herhalende wekker heeft minstens 1 minuut nodig.",
@@ -40,7 +45,6 @@
 "No speakers found in Home Assistant.": "Geen speakers gevonden in Home Assistant.",
 "Nobody may plan yet.": "Nog niemand mag plannen.",
 "Volume for {0}": "Volume voor {0}",
-"(no phone under “Phones for reminders”)": "(geen telefoon onder „Telefoons voor herinneringen”)",
 "🔊 Try the timer announcement": "🔊 Aankondiging van de wekker proberen",
 "Announced on: {0}": "Aangekondigd op: {0}",
 "“%s” is not a valid number.": "„%s” is geen geldig getal.",
@@ -412,7 +416,6 @@
 "Hold the package in front of the camera …": "Houd de verpakking voor de camera …",
 "Home Assistant did not accept the automation: %s": "Home Assistant heeft de automatisering niet geaccepteerd: %s",
 "Home Assistant has no AI that can create images": "Home Assistant heeft geen AI die afbeeldingen kan maken",
-"Home Assistant language: {0}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.": "Taal van Home Assistant: {0}. Engels, Duits, Spaans, Frans, Nederlands en Italiaans zijn ingebouwd; de AI die onder „AI” is ingesteld, kan Fooodie in elke andere taal vertalen – daarna kun je elke tekst corrigeren.",
 "Homemade fish fingers": "Zelfgemaakte vissticks",
 "How do I set it up?": "Hoe stel ik het in?",
 "How often the AI suggests it": "Hoe vaak de AI het voorstelt",
@@ -1423,7 +1426,5 @@
 "“What's for dinner today?”, cooking step by step, shopping list": "‘Wat eten we vandaag?’, stap voor stap koken, boodschappenlijst",
 "For recipes without a photo": "Voor recepten zonder foto",
 "e.g. http://imageserver.local:7860": "bijv. http://imageserver.local:7860",
-"Reminders & timers": "Herinneringen & timers",
-"Advanced": "Geavanceerd",
-"Show rarely needed settings: home network, network storage, printer, TV, fine rules for the AI plan, Mealie": "Zelden gebruikte instellingen tonen: thuisnetwerk, netwerkopslag, printer, tv, fijne regels voor het AI-plan, Mealie"
+"Reminders & timers": "Herinneringen & timers"
 }
