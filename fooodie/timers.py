@@ -125,10 +125,17 @@ def _number(x):
     return n
 
 
-def stop(who, tid):
-    """Answered (or cancelled): gone from every card. -> the timers still open."""
+def stop(who, tid, series=False):
+    """Answered (or cancelled): gone from every card. series: the whole repeating timer ends (its next times too).
+    -> the timers still open."""
     _may(who)
-    db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", time.time(), _number(tid))
+    tid, now = _number(tid), time.time()
+    if series:
+        r = db.one("SELECT id, series FROM timers WHERE id=?", tid)
+        first = (r.get("series") or r["id"]) if r else tid
+        db.run("UPDATE timers SET stopped=? WHERE (id=? OR series=?) AND stopped IS NULL", now, first, first)
+    else:
+        db.run("UPDATE timers SET stopped=? WHERE id=? AND stopped IS NULL", now, tid)
     return running()
 
 

@@ -138,6 +138,17 @@ class Timers(unittest.TestCase):
         self.assertEqual(len([x for x in timers.running(end + 501) if x["ringing"]]), 1)   # rang once, nothing late after it
         self.assertEqual(timers.check(end + 502), 0)
 
+    def test_stopping_a_series_ends_its_next_times_too(self):
+        t = timers.start(A, 60, "Rühren", every=60, times=3)
+        end = t["rest"] + db.one("SELECT created FROM timers")["created"]
+        timers.check(end + 1)                                                                 # rang, the next one stored
+        self.assertEqual(len(timers.running(end + 2)), 2)
+        self.assertEqual(timers.stop(A, t["id"], series=True), [])                          # the shown one: all of it
+        self.assertEqual(timers.stop(A, 999, series=True), [])                              # unknown: nothing happens
+        me = api.Caller(safe_who=A)
+        u = timers.start(A, 60, "x")
+        self.assertEqual(api.handle(me, "POST", "/timers/%d/stop" % u["id"], {}, {"series": True})[1], {"timers": []})
+
     def test_an_old_table_gets_the_new_columns(self):
         db.con().executescript("DROP TABLE timers; CREATE TABLE timers (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT, "
                                "recipe_id INTEGER, step INTEGER, who TEXT, seconds REAL, end_ts REAL NOT NULL, rang REAL, "

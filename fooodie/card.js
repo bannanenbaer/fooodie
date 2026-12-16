@@ -3453,15 +3453,18 @@ class AppleFooodieCard extends HTMLElement {
         Object.assign(body, { seconds: secs }, kind.value === "repeat" && n > 1 ? { every: secs, times: n - 1 } : {});
       }
       const asked = Date.now();                          // the rest is counted from the question (the answer may wait)
-      const r = await this._run(() => this._api("timers", body));
+      const r = await this._run(() => this._api("timers", body), false);   // shown at once, the plan after
       if (!r) return;
       this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
-      this._message(T`⏱ ${r.timer.label} started`);
+      this._message(T`⏱ ${r.timer.label} started`); this._load();
       if (f.isConnected) this._to();                     // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
-    if ((data.people || []).length) f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
+    // only someone who may plan can remind others (a kiosk tablet sets timers without)
+    if ((data.people || []).length && (data.people || []).includes(this._who)) {
+      f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
+    }
     f.append(go);
     // running timers: stopping the next one of a repeating timer ends it
     const list = this._el("div", "list");
@@ -3471,7 +3474,9 @@ class AppleFooodieCard extends HTMLElement {
       const when = this._timerClock(rest);
       const more = t.every && t.times && !t.ringing ? " · " + T`${t.times} more` : "";
       z.append(this._el("div", "text", `${t.ringing ? "⏰" : "⏱"} ${t.label} · ${when}${more}`), this._button(T("Stop"), async () => {
-        if (await this._run(() => this._api(`timers/${t.id}/stop`, {}))) { this._timerAnswered(t.id); z.remove(); }
+        // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
+        const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
+        if (r) { this._timerAnswered(t.id); z.remove(); }
       }, "button small"));
       list.append(z);
     }
