@@ -874,7 +874,7 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookCleanup?.(); this._awakeOff();
+      this._cookCleanup?.(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -2940,7 +2940,7 @@ class AppleFooodieCard extends HTMLElement {
         // at most 4 digits, not inside a longer number (no lookbehind: old Safari): linear on any step text
         // minutes or hours in the six languages (“10–15 Minuten”, “bake 20 minutes”, “1 heure”, “2 uur”)
         // a whole number (“1,5 Stunden” gets no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
-        const m = steps[i].match(/(?:^|[^\d.,])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
+        const m = steps[i].match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
         if (m) {
           const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
           const min = Number(m[1]) * (hours ? 60 : 1);      // “10–15 Minuten”: the lower value (look early)
@@ -3499,8 +3499,10 @@ class AppleFooodieCard extends HTMLElement {
     };
     fill(data.timers || [], Date.now());
     let ticks = 0;
-    const tick = setInterval(() => {
+    clearInterval(this._timerDialogTick);
+    const tick = this._timerDialogTick = setInterval(() => {
       if (!this.shadowRoot.contains(f)) { clearInterval(tick); return; }   // closed: stop counting (not when the card is away a moment)
+      if (!this.isConnected) return;                       // away a moment: no requests meanwhile
       list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
       if (++ticks % 5) return;
       const asked = Date.now();                          // new timers, answered ones, the next time of a series
