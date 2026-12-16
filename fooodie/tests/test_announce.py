@@ -70,7 +70,7 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls[2][2]["volume_level"], 0.2)                  # as it was before
 
     def test_a_slow_speaker_is_waited_for_before_the_volume_goes_back(self):
-        states = iter([{"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
+        states = iter([{"state": "idle"}, {"state": "idle", "attributes": {"volume_level": 0.2}}, {"state": "idle"}, {"state": "playing"},
                        {"state": "playing"}, {"state": "idle"}])
         clock = iter([0, 1, 2, 3, 4, 5, 6])
         with mock.patch("ha.state", side_effect=lambda e: next(states)):
@@ -80,6 +80,12 @@ class Announce(unittest.TestCase):
         with mock.patch("ha.state", return_value={"state": "idle", "attributes": {"volume_level": 0.2}}):
             announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
         self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)
+
+    def test_a_speaker_home_assistant_cannot_reach_is_left_alone(self):
+        self.states["media_player.ipad"] = {"state": "unavailable", "attributes": {"volume_level": 0.2}}
+        announce.speak("media_player.ipad", 0.6, "Pasta", "tts.google", sleep=lambda s: None)
+        announce.speak("media_player.gone", 0.6, "Pasta", "tts.google", sleep=lambda s: None)   # not there at all
+        self.assertEqual(self.calls, [])                                     # no volume set, nothing spoken
 
     def test_two_timers_on_one_speaker_queue_up(self):
         self.assertIs(announce._lock("media_player.kitchen"), announce._lock("media_player.kitchen"))
@@ -118,6 +124,7 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls, [("volume_set", 0.5), ("speak", None), ("volume_set", 0.3)])
 
     def test_speaker_without_known_volume_and_a_failed_speak(self):
+        self.states["media_player.off"] = {"state": "off"}           # switched off: reachable, but no volume
         def fake(_domain, service, _data=None, answer=False):
             self.calls.append(service)
             if service == "speak":
@@ -175,7 +182,13 @@ class Announce(unittest.TestCase):
             self.assertEqual(code, 400)                                          # switched off: says what to do
             settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
             with mock.patch.object(announce._POOL, "submit"):
-                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"]})
+                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"], "unreachable": []})
+            settings.current.update({"timer_speakers": ["media_player.kitchen=40", "media_player.ipad=40"]})
+            self.states["media_player.kitchen"] = {"state": "idle"}
+            self.states["media_player.ipad"] = {"state": "unavailable"}
+            with mock.patch.object(announce._POOL, "submit"), mock.patch.object(announce._SPEAKERS, "submit"):
+                r = api.handle(me, "POST", "/timers/announce", {}, {})[1]
+            self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"]})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
 
     def test_settings_check_and_form(self):
@@ -188,6 +201,11 @@ class Announce(unittest.TestCase):
                 mock.patch("ha_users.people", return_value=[]):
             fields = {f["key"]: f for f in settings.form()["fields"]}
         self.assertEqual(fields["timer_speakers"]["classify"], [["media_player.kitchen", "media_player.kitchen"]])
+        self.assertEqual(fields["timer_speakers"]["away"], [])
+        with mock.patch("ha.call", return_value=[{"entity_id": "media_player.ipad", "state": "unavailable"}]):
+            self.assertEqual(settings._unreachable_players(), ["media_player.ipad"])
+            with mock.patch("ha.available", return_value=False):
+                self.assertEqual(settings._unreachable_players(), [])
         self.assertEqual((fields["timer_push"]["classify"], fields["timer_push"]["phones"]), ([[A, A]], [A]))
         self.assertEqual((fields["timer_tts"]["requires"], fields["timer_tts"]["advanced"]), ("timer_announce", True))
         self.assertFalse(fields["timer_announce"]["advanced"])

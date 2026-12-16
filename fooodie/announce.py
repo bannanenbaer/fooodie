@@ -82,12 +82,19 @@ def _lock(entity):
         return _speaker_locks.setdefault(entity, threading.Lock())
 
 
+def reachable(entity):
+    """A speaker Home Assistant can play on right now – the media player of a phone or tablet only exists while its
+    Home Assistant app is open (otherwise Home Assistant skips it without a word)."""
+    z = ha.state(entity)
+    return bool(z) and z.get("state") != "unavailable"
+
+
 def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monotonic):
     """One speaker: remember its volume, set ours, speak, wait until it is done, set the old volume back.
     Two timers at once on one speaker queue up: the second one would otherwise remember the raised volume."""
     with _lock(entity):
         tts = tts or engine()                            # asked here, in this thread: never holds up the timers
-        if not tts:
+        if not tts or not reachable(entity):            # nothing to speak with, or the speaker is away: left alone
             return
         before = _volume(entity)
         if before is not None:                           # a speaker that is off has no volume: it keeps its own

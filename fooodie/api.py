@@ -1724,7 +1724,9 @@ def route(c, method, p, q, d, own=None):
         done = announce.rung({"id": 0, "label": _("Test"), "late": False})
         if not done:
             raise plan.Error(_('Nothing to announce: switch it on and choose speakers, a script or people.'))
-        return {"announced": done}
+        # a speaker Home Assistant cannot reach now (a phone's or tablet's player while its app is closed) is named
+        unreachable = [e for e in done if e.startswith("media_player.") and not announce.reachable(e)]
+        return {"announced": [e for e in done if e not in unreachable], "unreachable": unreachable}
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
         return {"timers": timers.stop(who, m.group(1), bool(d.get("series")))}
