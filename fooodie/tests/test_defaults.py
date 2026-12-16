@@ -21,6 +21,7 @@ class Defaults(unittest.TestCase):
         db.reconnect(":memory:")
         self.old = dict(settings.current)
         settings.current.clear()
+        settings._unsaved.clear()
         self.saved = {}
         p = mock.patch("options.save", side_effect=lambda new: self.saved.update(new) or True)
         p.start()
