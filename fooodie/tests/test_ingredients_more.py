@@ -238,6 +238,7 @@ class TipsAndWishes(unittest.TestCase):
                       ["Watch the video above, fold the dough until smooth.", "Bake."],            # a second clause
                       ["Watch the dough rise (video above).", "Bake."],                             # the dough is watched
                       ["Watch the video above while kneading the dough.", "Serve."],                # more than a pointer
+                      ["Watch the 10min-video above.", "Serve."],                                   # a time in it
                       ["Watch the video + the photos + the photos + the photos + the photos + the photos + the photos above.", "Go."],
                       [hint]):                                                                       # the only step
             with self.subTest(stays=stays[0]):
