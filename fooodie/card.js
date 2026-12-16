@@ -3464,7 +3464,7 @@ class AppleFooodieCard extends HTMLElement {
       const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("×", () => close(), "button small"));
       f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
       this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
-      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.focus();   // keys go to the sheet at once
+      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", T("⏱ Timers")); box.focus();   // keys go to the sheet at once
       sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
       sheet.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { e.stopPropagation(); close(); return; }
@@ -3472,7 +3472,7 @@ class AppleFooodieCard extends HTMLElement {
         const all = [...box.querySelectorAll("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled);
         if (!all.length) { e.preventDefault(); return; }
         const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
-        if (e.shiftKey && (now === first || !box.contains(now))) { e.preventDefault(); last.focus(); }
+        if (e.shiftKey && (now === first || now === box || !box.contains(now))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && (now === last || !box.contains(now))) { e.preventDefault(); first.focus(); }
       });
     } else {
@@ -3584,6 +3584,8 @@ class AppleFooodieCard extends HTMLElement {
         list.append(z);
         if (focused === String(t.id)) z.lastChild.focus();
       }
+      // its timer is gone (stopped here or elsewhere): the keyboard stays in the window, on Start
+      if (focused && !shown.some((t) => String(t.id) === focused)) go.focus();
     };
     fill(data.timers || [], firstAsked);
     let ticks = 0;

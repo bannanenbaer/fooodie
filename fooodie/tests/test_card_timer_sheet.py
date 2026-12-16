@@ -60,19 +60,23 @@ const { k, back, step } = cooking();
 const c = timers({ _api: async () => ({ timers: [], people: [] }) });
 await c._f_timers({ within: k });
 const sheet = k.querySelector(".cook-sheet"), box = sheet.children[0];
-const open = { inert: [back.inert, step.inert, sheet.inert], role: box.attrs.role, modal: box.attrs["aria-modal"], focus: root.activeElement === box };
+const open = { inert: [back.inert, step.inert, sheet.inert], role: box.attrs.role, modal: box.attrs["aria-modal"],
+               name: box.attrs["aria-label"], focus: root.activeElement === box };
 // Tab from the last field goes round to the first; Shift+Tab from the first to the last
 const fields = box.querySelectorAll("button, input");
+const fromBox = key("Tab", true); sheet.on.keydown(fromBox.e);      // Shift+Tab on the sheet itself: its last field
+const boxBack = fromBox.prevented && root.activeElement === fields[fields.length - 1];
 fields[fields.length - 1].focus(); const tab = key("Tab"); sheet.on.keydown(tab.e);
 const toFirst = tab.prevented && root.activeElement === fields[0];
 const shiftTab = key("Tab", true); sheet.on.keydown(shiftTab.e);
 const toLast = shiftTab.prevented && root.activeElement === fields[fields.length - 1];
 const esc = key("Escape"); sheet.on.keydown(esc.e);
 clearInterval(c._timerDialogTick);
-console.log(JSON.stringify({ open, toFirst, toLast, stopped: esc.stopped, gone: !k.querySelector(".cook-sheet"),
+console.log(JSON.stringify({ open, boxBack, toFirst, toLast, stopped: esc.stopped, gone: !k.querySelector(".cook-sheet"),
   cooking: top.contains(k), after: [back.inert, step.inert], focusBack: root.activeElement === back }));
 """)
-        self.assertEqual(r["open"], {"inert": [True, True, False], "role": "dialog", "modal": "true", "focus": True})
+        self.assertEqual(r["open"], {"inert": [True, True, False], "role": "dialog", "modal": "true", "name": "⏱ Timers", "focus": True})
+        self.assertTrue(r["boxBack"])
         self.assertTrue(r["toFirst"])
         self.assertTrue(r["toLast"])
         self.assertTrue(r["stopped"])                                   # Escape does not reach cooking mode
@@ -107,10 +111,12 @@ const c = timers({ _api: (p, body) => body ? new Promise((ok) => { release = ok;
                                            : Promise.resolve({ timers: [{ id: 3, label: "Nudeln", rest: 60 }], people: [] }),
                    _timersFresh: (l) => l, _timerClock: (s) => String(s) });
 await c._f_timers({ within: k, started: (list, asked, change) => told.push(change) });
-const stop = k.querySelector(".list").querySelector("button").act();
+const button = k.querySelector(".list").querySelector("button"); button.focus();   // the keyboard on Stop
+const stop = button.act();
 release({ timers: [] }); await stop;
 clearInterval(c._timerDialogTick);
-console.log(JSON.stringify({ told, left: k.querySelector(".list").children.length }));
+console.log(JSON.stringify({ told, left: k.querySelector(".list").children.length, onStart: root.activeElement === k.querySelector(".blue") }));
 """)
         self.assertEqual(r["told"], [{"stopped": 3}])
         self.assertEqual(r["left"], 0)
+        self.assertTrue(r["onStart"])                                   # the keyboard stays in the sheet
