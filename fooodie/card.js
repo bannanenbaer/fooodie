@@ -3467,39 +3467,41 @@ class AppleFooodieCard extends HTMLElement {
       f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
     }
     f.append(go);
-    // running timers: stopping the next one of a repeating timer ends it
+    // running timers (drawn again from the server every 5 s): stopping a repeating timer here ends it as a whole
+    const head = this._el("h4", null, T("Running timers"));
     const list = this._el("div", "list");
-    const lines = new Map(), opened = Date.now();
-    const texts = [];                                     // counting down while the window is open
-    const showLine = (t, el) => {
-      const rest = Math.max(0, Math.round(t.rest - (Date.now() - opened) / 1000));
+    f.append(head, list);
+    let shown = [], listAt = Date.now();                      // the list and when it was asked for
+    const line = (t) => {
+      const rest = Math.max(0, Math.round(t.rest - (Date.now() - listAt) / 1000));
       const more = t.every && t.times && rest > 0 ? " · " + T`${t.times} more` : "";
-      el.textContent = `${rest <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(rest)}${more}`;
+      return `${rest <= 0 ? "⏰" : "⏱"} ${t.label} · ${this._timerClock(rest)}${more}`;
     };
-    for (const t of data.timers || []) {
-      const z = this._el("div", "line"); lines.set(t.id, z);
-      const text = this._el("div", "text"); showLine(t, text); texts.push([t, text]);
-      z.append(text, this._button(T("Stop"), async () => {
-        // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
-        const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
-        if (!r) return;
-        const still = new Set((r.timers || []).map((x) => x.id));
-        for (const x of data.timers || []) if (!still.has(x.id)) { this._timerAnswered(x.id); (lines.get(x.id) || { remove() {} }).remove(); }
-        this._timerAnswered(t.id); z.remove();
-      }, "button small"));
-      list.append(z);
-    }
-    if (list.children.length) f.append(this._el("h4", null, T("Running timers")), list);
+    const fill = (timers, asked) => {
+      shown = this._timersFresh(timers); listAt = asked;
+      list.replaceChildren(); head.hidden = !shown.length;
+      for (const t of shown) {
+        const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
+        z.append(text, this._button(T("Stop"), async () => {
+          // a repeating timer ends as a whole here (its next times too); the bar and cooking mode answer one ringing
+          const askedStop = Date.now();
+          const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
+          if (!r) return;
+          const still = new Set((r.timers || []).map((x) => x.id));
+          for (const x of shown) if (!still.has(x.id)) this._timerAnswered(x.id);
+          fill(r.timers || [], askedStop);
+        }, "button small"));
+        list.append(z);
+      }
+    };
+    fill(data.timers || [], Date.now());
     let ticks = 0;
     const tick = setInterval(() => {
       if (!f.isConnected) { clearInterval(tick); return; }   // closed: stop counting
-      for (const [t, el] of texts) if (el.isConnected) showLine(t, el);
+      list.querySelectorAll(".text").forEach((el) => { const t = shown.find((x) => String(x.id) === el.dataset.id); if (t) el.textContent = line(t); });
       if (++ticks % 5) return;
-      // every 5 s: what was answered meanwhile (another device, the bar) leaves the list
-      this._api("timers").then((x) => {
-        const open = new Set((x.timers || []).map((t) => t.id));
-        for (const [t] of texts) if (!open.has(t.id)) (lines.get(t.id) || { remove() {} }).remove();
-      }).catch(() => { /* offline a moment: the next round */ });
+      const asked = Date.now();                          // new timers, answered ones, the next time of a series
+      this._api("timers").then((x) => { if (f.isConnected) fill(x.timers || [], asked); }).catch(() => { /* offline a moment */ });
     }, 1000);
   }
 
