@@ -1158,11 +1158,24 @@ class AppleFooodieCard extends HTMLElement {
   }
   // the last plan on this device (per person, days and start): shown at once on the next start. Kept a week; a full
   // storage just keeps nothing. snapshot() -> the stored state or null; snapshot(state) stores it.
-  _snapKey() { return `fooodie_snapshot:${this._who || ""}:${this._days()}:${this._start || ""}`; }
+  // per person, data source, period and – for the default period – today's date (yesterday's plan is no “today”)
+  _snapKey() {
+    const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    return `fooodie_snapshot:${this._who || ""}:${(this._c && this._c.base) || ""}:${this._days()}:${this._start || today}`;
+  }
   _snapshot(key, state) {
     try {
       if (state === null) { localStorage.removeItem(key); return null; }
-      if (state !== undefined) { localStorage.setItem(key, JSON.stringify({ at: Date.now(), state })); return null; }
+      if (state !== undefined) {
+        // only this person's plans stay on this device (a shared browser: another person's is removed)
+        const mine = `fooodie_snapshot:${this._who || ""}:`;
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("fooodie_snapshot:") && !k.startsWith(mine)) localStorage.removeItem(k);
+        }
+        localStorage.setItem(key, JSON.stringify({ at: Date.now(), state }));
+        return null;
+      }
       const x = JSON.parse(localStorage.getItem(key) || "null");
       if (!x || Date.now() - x.at >= 7 * 864e5) return null;
       const v = JSON.parse(x.state);                    // only a complete plan is shown – anything else is left out
