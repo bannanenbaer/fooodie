@@ -231,6 +231,7 @@ class TipsAndWishes(unittest.TestCase):
                       ["Soße wie oben zubereiten (siehe oben).", "Servieren."],                     # no pointer to the page
                       ["Verteile den Teig wie auf dem Foto oben.", "Backen."],                      # “Verteile” is no “ver”
                       ["Watch the video and knead the dough.", "Bake."],                            # no place on the page
+                      ["Watch the video above and knead the dough until smooth.", "Bake."],         # something joined on
                       [hint]):                                                                       # the only step
             with self.subTest(stays=stays[0]):
                 self.assertEqual(Z.view_info(stays), [])

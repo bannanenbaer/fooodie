@@ -991,10 +991,14 @@ _SOURCE_WHAT = re.compile(r"(?:video|fotos?\b|photos?\b|bilder\b|blog|beitrag\b|
                           r"art[íi]culo\b)", re.I)
 
 
+# … and nothing joined on (“Watch the video above and knead the dough” is cooking text) – in doubt it stays a step
+_SOURCE_AND = re.compile(r"\b(?:und|and|et|y|e|en|dann|then|sowie|anschließend|puis|luego|poi|daarna)\b", re.I)
+
+
 def _source_hint(s):
     """Only a pointer to the recipe page: it looks at the video/photos/post, and has nothing to do in it."""
     return len(s) <= _WISH_MAX and bool(_SOURCE_LOOK.search(s) and _SOURCE_WHAT.search(s) and _SOURCE_WHERE.search(s)) \
-        and not _TO_DO.search(s) \
+        and not _TO_DO.search(s) and not _SOURCE_AND.search(s) \
         and not _WISH_AND_MORE.search(_TIP.sub("", s, count=1))
 
 
