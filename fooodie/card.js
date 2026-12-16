@@ -875,6 +875,7 @@ class AppleFooodieCard extends HTMLElement {
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
       this._cookCleanup?.(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+      if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
   }
@@ -3410,7 +3411,9 @@ class AppleFooodieCard extends HTMLElement {
   async _f_timers() {
     const f = this._window(T("⏱ Timers"));
     let data;
+    this._timerDialog = f;
     try { data = await this._api("timers"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
+    if (this._timerDialog !== f || !this.shadowRoot.contains(f)) return;   // closed (or another one opened) meanwhile
     const num = (max, v, name) => {
       const i = this._el("input", "input timer-num"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v);
       i.inputMode = "numeric"; i.setAttribute("aria-label", name); return i;
