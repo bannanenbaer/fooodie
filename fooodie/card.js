@@ -1199,7 +1199,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
-    const snapKey = this._snapKey();              // the period of this request (not of a later click)
+    const snapKey = this._snapKey(), snapSource = this._snapSource();   // of this request (not of a later click or setting)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
     if (!this._plan && !this._snapTried) {
@@ -1216,7 +1216,7 @@ class AppleFooodieCard extends HTMLElement {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
       let [p, s, v] = await Promise.all([this._api(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), this._api("status"),
         this._status && this._status.pantry === false ? null : this._api("stock").catch(() => { stockFailed = true; return null; })]);   // pantry off: not asked
-      if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
+      if (s && s.pantry === false) { v = null; stockFailed = false; }   // no pantry at all: nothing is missing      // pantry switched off in the app settings
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(() => { stockFailed = true; return null; });   // switched on meanwhile
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
@@ -1241,7 +1241,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) {
       this._error = String(e.message || e); this._dataState = null;
       if ([401, 403].includes(Number(e && e.status))) {   // no access (any more): every saved period of it goes too
-        this._snapshot(this._snapSource(), null);
+        this._snapshot(snapSource, null);
         if (this._fromSnap) { this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; }
       }
     }
