@@ -4872,8 +4872,9 @@ AppleFooodieCard.prototype._settSaver = function (values, status) {
     else if (r && shout && (!status || status._seq === mine)) this._message(r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"));   // the line below is often out of view
     if (r && status) setTimeout(() => { if (status._seq === mine) status.textContent = ""; }, 4000);   // only this save's line, not a newer one
     for (const [k, v] of Object.entries(fresh)) {
-      const before = failed.get(k);
-      if (r || (before && k in retry && !(k in pending))) failed.delete(k); else failed.set(k, { v });
+      // the same value refused a second time: dropped; a newer value gets its own retry
+      const again = k in retry && JSON.stringify(retry[k]) === JSON.stringify(v);
+      if (r || again) failed.delete(k); else failed.set(k, { v });
     }
     return !!r;
   };
