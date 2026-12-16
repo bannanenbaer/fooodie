@@ -694,7 +694,7 @@ class AppleFooodieCard extends HTMLElement {
       // a browser plays sound only after a tap: every tap while timers run (or in cooking mode) unlocks the ring of the
       // bar outside cooking mode – the tap that starts a timer and the one that closes cooking mode included
       this.shadowRoot.addEventListener("pointerdown", () => {
-        if (this._twWanted || this.shadowRoot.querySelector(".cook")) this._timerSound().unlock();
+        this._timerSound().unlock();                       // any tap: a timer started later on another device rings too
       }, { capture: true });
     }
     // remember pictures (https: as data: URL via HA) for all Fooodie cards on the device together – do not fetch again when switching pages
@@ -3507,6 +3507,7 @@ class AppleFooodieCard extends HTMLElement {
         this._twSeed = [...(this._twSeed || []), ...shown.map((t) => ({ id: t.id, key: `${t.recipe_id}|${t.step}`, label: t.label, end: asked + t.rest * 1000 }))];
         this._twWanted = true; this._timersWatch();
       }
+      const focused = this.shadowRoot.activeElement && this.shadowRoot.activeElement.dataset.timer;   // keyboard: stay on it
       list.replaceChildren(); head.hidden = !shown.length;
       for (const t of shown) {
         const z = this._el("div", "line"); const text = this._el("div", "text", line(t)); text.dataset.id = t.id;
@@ -3522,7 +3523,9 @@ class AppleFooodieCard extends HTMLElement {
           }
           fill(r.timers || [], askedStop);
         }, "button small"));
+        z.lastChild.dataset.timer = String(t.id);
         list.append(z);
+        if (focused === String(t.id)) z.lastChild.focus();
       }
     };
     fill(data.timers || [], firstAsked);
