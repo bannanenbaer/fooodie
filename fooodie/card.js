@@ -4854,7 +4854,10 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
     if (!Object.keys(fresh).length) {
       if (stale && onRefused) {                          // read back what is stored now (the network may be back)
-        try { Object.assign(values, (await this._api("settings")).values || {}); stale = false; onRefused(); } catch (x) { /* still away */ }
+        try {
+          for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
+          stale = false; onRefused();
+        } catch (x) { /* still away */ }
       }
       return !stale;
     }
