@@ -4847,12 +4847,12 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   const pending = {};
   let clock = null, loud = false;
-  let running = Promise.resolve(true);
+  let running = Promise.resolve(true), stale = false;   // stale: a save failed and the stored values could not be read back
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
   const sendNow = async () => {
     clearTimeout(clock); clock = null;
     const fresh = { ...pending }; for (const k of Object.keys(pending)) delete pending[k];
-    if (!Object.keys(fresh).length) return true;
+    if (!Object.keys(fresh).length) return !stale;
     // a message only for a tap (switch, choice) – not at every pause while typing; the line below shows each save
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
@@ -4860,6 +4860,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     if (r) {
+      stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
@@ -4871,7 +4872,8 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (!r && onRefused) {                               // refused (the message says why) or offline: show what applies
       try {
         for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
-      } catch (x) { /* offline: as it was */ }
+        stale = false;
+      } catch (x) { stale = true; }                       // offline: the dialog may show what is not stored – “Try” waits
       onRefused();
     }
     return !!r;
