@@ -1161,7 +1161,7 @@ class AppleFooodieCard extends HTMLElement {
   // per person, data source, period and – for the default period – today's date (yesterday's plan is no “today”)
   _snapSource() {                                  // this person on this API (app or integration, its addresses)
     const c = this._c || {};
-    return `fooodie_snapshot:${this._who || ""}:${[c.integration ? "integration" : "app", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
+    return `fooodie_snapshot:${this._who || ""}:${[this._int ? "integration" : "app", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
   }
   _snapKey() {
     const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -1175,10 +1175,14 @@ class AppleFooodieCard extends HTMLElement {
       }
       // only this person's plans stay on this device (a shared browser: another person's is removed at once,
       // also when this person's own load then fails)
+      // and none older than a week (the default period's key changes daily: old days do not pile up)
       const mine = `fooodie_snapshot:${this._who || ""}:`;
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && k.startsWith("fooodie_snapshot:") && !k.startsWith(mine)) localStorage.removeItem(k);
+        if (!k || !k.startsWith("fooodie_snapshot:")) continue;
+        let old = true;
+        try { old = !(Date.now() - JSON.parse(localStorage.getItem(k)).at < 7 * 864e5); } catch (e) { /* unreadable: goes */ }
+        if (!k.startsWith(mine) || old) localStorage.removeItem(k);
       }
       if (state !== undefined) {
         localStorage.setItem(key, JSON.stringify({ at: Date.now(), state }));
