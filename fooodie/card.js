@@ -4794,6 +4794,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     Mon: T("Mon"), Tue: T("Tue"), Wed: T("Wed"), Thu: T("Thu"), Fri: T("Fri"), Sat: T("Sat"), Sun: T("Sun") };
   // a list of several controls is no label: a click on a name would switch the first control of the list
   const z = this._el(["phones", "speakers", "push_people"].includes(fd.field_type) ? "div" : "label", "sett-row");
+  z.dataset.key = fd.key;                            // the settings dialog finds the line again after drawing it anew
   const label = this._el("span", "sett-text", fd.text);
   if (fd.note) label.append(this._el("small", "sett-note", fd.note));   // short label, the details in small type below
   z.append(label);
@@ -5189,7 +5190,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     const scroll = again ? f.scrollTop : 0;
     // the keyboard stays on the control it was on (its name), not lost with the old drawing
     const was = again && this.shadowRoot.activeElement && content.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
-    const wasName = was && (was.getAttribute("aria-label") || was.textContent);
+    const FOCUSABLE = "button, input, select, textarea";
+    const wasRow = was && was.closest(".sett-row[data-key]");   // a setting: its key and which of its controls
+    const wasKey = wasRow && wasRow.dataset.key, wasAt = wasRow ? [...wasRow.querySelectorAll(FOCUSABLE)].indexOf(was) : -1;
+    const wasName = was && !wasRow && (was.getAttribute("aria-label") || was.textContent);   // anything else: by its name
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -5228,10 +5232,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     content.append(status);
     f.scrollTop = scroll;
-    if (wasName) {
-      const back = [...content.querySelectorAll("button, input, select, textarea")].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
-      if (back) back.focus({ preventScroll: true });
-    }
+    const row = wasKey && [...content.querySelectorAll(".sett-row[data-key]")].find((x) => x.dataset.key === wasKey);
+    const back = row ? [...row.querySelectorAll(FOCUSABLE)][Math.max(0, wasAt)]
+      : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
+    if (back) back.focus({ preventScroll: true });
   };
   const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
   for (const [g, icon, name] of areas) {
