@@ -5801,24 +5801,34 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   let data;
   // drawn again (a switch above): what the old editor still has to send goes first, then its saves are waited for –
   // the list read now is never older than a change already made
+  const gen = this._actGen = (this._actGen || 0) + 1;   // only the newest editor takes over the save queue
   if (this._actFlush) this._actFlush();
   try { await this._actPending; } catch (e) { /* that save reported its own error */ }
   try { data = await this._api("activities"); } catch (e) { box.append(this._el("div", "small", T("Could not load activities."))); return; }
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
+  if (gen !== this._actGen) return;               // drawn again meanwhile: this editor is gone
   const items = data.activities.map((x) => ({ ...x }));
-  const save = this._button(T("Save activities"), async () => {
-    clearTimeout(clock); clock = null;
-    const p = this._run(() => this._api("activities", { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
+  let clock = null, dirty = false;
+  // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
+  const send = () => {
+    clearTimeout(clock); clock = null; dirty = false;
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => this._run(() => this._api("activities",
+      { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false));
     this._actPending = p;
-    const r = await p;
-    if (r) { r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); }); save.disabled = true;   /* do not rebuild: whoever is typing keeps the cursor */ this._message(T("Activities saved")); }
-  }, "button blue");
+    return p.then((r) => {
+      if (!r) return;
+      r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); });
+      if (!dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
+      this._message(T("Activities saved"));
+    });
+  };
+  const save = this._button(T("Save activities"), () => send(), "button blue");
   save.disabled = true;
-  let clock = null;
-  this._actFlush = () => { if (clock) { clearTimeout(clock); clock = null; if (items.every((x) => (x.name || "").trim())) save.click(); } };
+  const valid = () => items.every((x) => (x.name || "").trim());
+  this._actFlush = () => { if (clock && valid()) send(); };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
-    save.disabled = false; clearTimeout(clock);
-    clock = setTimeout(() => { clock = null; if (items.every((x) => (x.name || "").trim())) save.click(); }, 1200);
+    save.disabled = false; dirty = true; clearTimeout(clock);
+    clock = setTimeout(() => { clock = null; if (valid()) send(); }, 1200);
   };
   const draw = () => {
     box.replaceChildren();
