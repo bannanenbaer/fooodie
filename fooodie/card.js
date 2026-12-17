@@ -734,6 +734,17 @@ class AppleFooodieCard extends HTMLElement {
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
+    // a refusal in another card (this tab: an event; another tab: its stamp in localStorage) takes this card's saved plan
+    // of the same person and source off the screen too
+    this._onRefused = this._onRefused || ((e) => {
+      const key = e.type === "storage" ? e.key || "" : "fooodie_refused:" + e.detail;
+      if (key === "fooodie_refused:" + this._snapSource()) this._snapForget();
+    });
+    window.addEventListener("fooodie-refused", this._onRefused); window.addEventListener("storage", this._onRefused);
+    // a refusal while this card was away (Home Assistant rearranging the view): the saved plan on screen goes too
+    let refused = 0;
+    try { refused = Number(localStorage.getItem("fooodie_refused:" + this._snapSource())) || 0; } catch (x) { /* none */ }
+    if (this._fromSnap && refused >= this._fromSnap) this._snapForget();
     // back after a while away (another dashboard view): pictures let go meanwhile are waited for again
     const w = window.__fooodieSeen;
     if (w && this.shadowRoot) this.shadowRoot.querySelectorAll("img").forEach((x) => { if (x.__fooodieSeen && !w.watched.has(x)) this._whenSeen(x, x.__fooodieSeen); });
@@ -888,6 +899,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
+    window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
     this._timersUnwatch();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
@@ -1159,19 +1171,103 @@ class AppleFooodieCard extends HTMLElement {
       localStorage.removeItem("fooodie_device");
     } catch (e) { /* no storage */ }
   }
+  // the last plan on this device (per person, days and start): shown at once on the next start. Kept a week; a full
+  // storage just keeps nothing. snapshot() -> the stored state or null; snapshot(state) stores it.
+  // per person, data source, period and – for the default period – today's date (yesterday's plan is no “today”)
+  _snapSource() {                                  // this person on this API (app or integration, its addresses)
+    const c = this._c || {};
+    return `fooodie_snapshot:${this._who || ""}:${[this._int ? "integration" : "app", c.ingress === false ? "no-ingress" : "", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|")}:`;
+  }
+  _snapKey() {
+    const d = new Date(), today = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    return `${this._snapSource()}${this._days()}:${this._start || today}:${FOOODIE_LANGUAGE}`;   // texts in that language
+  }
+  _snapshot(key, state, began = Date.now()) {
+    try {
+      if (state === null) {                               // key: one period, or a source prefix (all its periods)
+        for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(key)) localStorage.removeItem(k); }
+        return null;
+      }
+      // only this person's plans stay on this device (a shared browser: another person's is removed at once,
+      // also when this person's own load then fails)
+      // and none older than a week (the default period's key changes daily: old days do not pile up)
+      const mine = `fooodie_snapshot:${this._who || ""}:`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith("fooodie_snapshot:")) continue;
+        let old = true;
+        try { old = !(Date.now() - JSON.parse(localStorage.getItem(k)).at < 7 * 864e5); } catch (e) { /* unreadable: goes */ }
+        if (!k.startsWith(mine) || old) localStorage.removeItem(k);
+      }
+      if (state !== undefined) {
+        // a load that began before the one already saved (another card or tab finished later) keeps the newer plan
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { /* unreadable: replaced */ }
+        if (saved && Number(saved.began) > began) return null;
+        localStorage.setItem(key, JSON.stringify({ at: Date.now(), began, state }));
+        return null;
+      }
+      const x = JSON.parse(localStorage.getItem(key) || "null");
+      if (!x || Date.now() - x.at >= 7 * 864e5) return null;
+      // a plan whose load began before a refusal of its source (written back by another tab meanwhile) is never shown
+      const refused = Number(localStorage.getItem("fooodie_refused:" + this._snapSource())) || 0;
+      if (!(Number(x.began) > refused)) return null;
+      const v = JSON.parse(x.state);                    // only a complete plan is shown – anything else is left out
+      return Array.isArray(v) && v.length === 3 && v[0] && Array.isArray(v[0].days) ? x.state : null;
+    } catch (e) { return null; }                  // no storage (private window), full or broken: as before
+  }
+  // the saved plan on screen: away at once (also when the load was over before)
+  _snapForget() {
+    if (!this._fromSnap) return;
+    this._plan = null; this._status = null; this._pantry = null; this._fromSnap = false; this._dataState = null; this._render();
+  }
   async _load() {
     if (!this._h) return;
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
+    // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
+    const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();   // of this request (not of a later click or setting)
+    const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
+    let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
+    // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
+    // no access (any more): every saved period of this source goes – at once for each request (a refusal is never
+    // hidden behind another request failing first)
+    const refusal = (e) => {
+      if (![401, 403].includes(Number(e && e.status))) return false;
+      this._snapshot(snapSource, null);
+      try { localStorage.setItem("fooodie_refused:" + snapSource, String(Date.now())); } catch (x) { /* as before */ }
+      this._snapForget();
+      window.dispatchEvent(new CustomEvent("fooodie-refused", { detail: snapSource }));   // other cards of this tab
+      return true;
+    };
+    const ask = (path) => this._api(path).catch((e) => { refusal(e); throw e; });
+    const stockMissing = (e) => { if (refusal(e)) throw e; stockFailed = true; return null; };
+    if (!this._plan && !this._snapTried) {
+      this._snapTried = true;
+      const snap = this._snapshot(snapKey);
+      if (snap) {
+        try { [this._plan, this._status, this._pantry] = JSON.parse(snap); this._dataState = snap; this._fromSnap = Date.now(); this._render(); }   // when it was put on screen
+        catch (e) {                                       // a saved plan this version cannot show: forgotten, loaded fresh
+          this._plan = this._status = this._pantry = null; this._dataState = null; this._fromSnap = false; this._snapshot(snapKey, null);
+        }
+      }
+    }
     try {
       await this._deviceConfirm();               // device keys of earlier versions are removed before the first request
-      let [p, s, v] = await Promise.all([this._api(`plan?days=${this._days()}${this._start ? "&start=" + this._start : ""}${this._who ? "&who=" + encodeURIComponent(this._who) : ""}`), this._api("status"),
-        this._status && this._status.pantry === false ? null : this._api("stock").catch(() => null)]);   // pantry off: not asked
-      if (s && s.pantry === false) v = null;      // pantry switched off in the app settings
-      else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(() => null);   // switched on meanwhile
+      let [p, s, v] = await Promise.all([ask(`plan?days=${days}${start ? "&start=" + start : ""}${who ? "&who=" + encodeURIComponent(who) : ""}`), ask("status"),
+        this._status && this._status.pantry === false ? null : this._api("stock").catch(stockMissing)]);   // pantry off: not asked
+      if (s && s.pantry === false) { v = null; stockFailed = false; }   // no pantry at all: nothing is missing      // pantry switched off in the app settings
+      else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
+      // a refusal of this source that came later than this load began (another card's answer): this answer may be from
+      // before access ended – neither shown nor saved; the next load asks again
+      let refused = 0;
+      try { refused = Number(localStorage.getItem("fooodie_refused:" + snapSource)) || 0; } catch (x) { /* none */ }
+      if (refused >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
+      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();
@@ -1188,7 +1284,10 @@ class AppleFooodieCard extends HTMLElement {
       this._swipeCheck();
       this._loadSoon();                          // a refresh asked for meanwhile: now that this one is through
       return;
-    } catch (e) { this._error = String(e.message || e); this._dataState = null; }
+    } catch (e) {
+      this._error = String(e.message || e); this._dataState = null;
+      refusal(e);                                // also when it came from elsewhere (the device check)
+    }
     this._loading = false; this._loadSoon();
     this._render();
     this._searchSoon();                          // a failed look while the AI searches: try again soon all the same
