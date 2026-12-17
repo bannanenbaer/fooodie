@@ -31,10 +31,10 @@ const a = make(api("a")), b = make(api("b"));
 a._timersWatch();
 b._twSeed = [{ id: 7, key: "1|0", label: "Pasta", end: Date.now() + 60e3 }];
 b._timersWatch();                                     // the second card: no own bar, its timer goes to the first
-const r = { owner: window.__fooodieTimerCard === a, bOwn: !!b._tw, aHas: a._tw.list.map((t) => t.id), asked: [...asked] };
+const r = { owner: a._timerPage().owner === a, bOwn: !!b._tw, aHas: a._tw.list.map((t) => t.id), asked: [...asked] };
 b._timerAnswered(7);                                  // answered in the second card: gone from the page's bar too
 r.afterAnswer = a._tw.list.map((t) => t.id);
-a._timersUnwatch(); r.released = window.__fooodieTimerCard === null;
+a._twWanted = false; a._timersUnwatch(); r.released = a._timerPage().owner === null;
 console.log(JSON.stringify(r));
 """)
         self.assertEqual(r, {"owner": True, "bOwn": False, "aHas": [7], "asked": ["a"], "afterAnswer": [], "released": True})
@@ -57,20 +57,63 @@ console.log(JSON.stringify({ calls, before, after }));
 
     def test_a_timer_of_another_device_is_found_by_one_card(self):
         r = go(r"""
-window.__fooodieTimerCard = null; window.__fooodieTimerLook = 0;
+window.__fooodieTimerPages = {};
 const calls = { a: 0, b: 0 };
 const api = (who) => async () => { calls[who]++; return { timers: [{ id: 3, label: "Brot", rest: 600 }] }; };
 const a = make(api("a")), b = make(api("b"));
 a._timersLook(); b._timersLook();                     // the second card of the page does not ask as well
 await wait(10);
-const r = { calls: { ...calls }, watching: !!a._tw, owner: window.__fooodieTimerCard === a };
+const r = { calls: { ...calls }, watching: !!a._tw, owner: a._timerPage().owner === a };
 b._timersLook();                                      // later: the first card watches – the second still does not ask
-document.hidden = true; window.__fooodieTimerLook = 0; a._timersUnwatch(); a._timersLook();   // hidden: no question
+document.hidden = true; a._timerPage().look = 0; a._twWanted = false; a._timersUnwatch(); a._timersLook();   // hidden: no question
 r.later = calls;
 console.log(JSON.stringify(r));
 """)
         # a: the look and the watcher's first question; b: none
         self.assertEqual(r, {"calls": {"a": 2, "b": 0}, "watching": True, "owner": True, "later": {"a": 2, "b": 0}})
+
+    def test_the_other_card_goes_on_when_the_watching_one_is_taken_out(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+const a = make(async () => { throw new Error("offline"); }), b = make(async () => { throw new Error("offline"); });
+b._timerPage().cards.add(b);
+a._twSeed = [{ id: 4, key: "1|2", label: "Reis", end: Date.now() + 300e3 }];
+a._timersWatch();
+a.isConnected = false; a._timersUnwatch();            // taken out while offline: what it knows goes to the other card
+const r = { owner: b._timerPage().owner === b, bHas: b._tw ? b._tw.list.map((t) => t.id) : null, aSeed: a._twSeed };
+b._twWanted = false; b._timersUnwatch();
+console.log(JSON.stringify(r));
+""")
+        self.assertEqual(r, {"owner": True, "bHas": [4], "aSeed": None})
+
+    def test_cards_of_another_fooodie_keep_their_own_bar(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+const api = async () => ({ timers: [] });
+const a = make(api, { _c: { direct: "http://one" } }), b = make(api, { _c: { direct: "http://two" } });
+a._timersWatch(); b._timersWatch();
+const r = { a: !!a._tw, b: !!b._tw };
+a._twWanted = b._twWanted = false; a._timersUnwatch(); b._timersUnwatch();
+console.log(JSON.stringify(r));
+""")
+        self.assertEqual(r, {"a": True, "b": True})
+
+    def test_a_stop_on_its_way_in_another_card_keeps_the_timer_hidden_in_the_bar(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let release;
+const a = make(async () => ({ timers: [] }));
+const b = make((p) => (p.endsWith("/stop") ? new Promise((ok) => { release = ok; }) : Promise.resolve({ timers: [] })));
+a._timersWatch();
+const p = b._timerStop(9, "1|0");                     // B's stop hangs
+a._answered.set(9, Date.now() - 120e3);               // long past the minute an answered timer is hidden
+const hidden = a._timersFresh([{ id: 9 }]).length === 0;
+release({}); await p;
+const after = a._stopping.has(9);
+a._twWanted = false; a._timersUnwatch();
+console.log(JSON.stringify({ hidden, after }));
+""")
+        self.assertEqual(r, {"hidden": True, "after": False})
 
 
 if __name__ == "__main__":
