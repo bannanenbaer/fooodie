@@ -5317,7 +5317,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         const r = await this._run(() => this._api("timers/announce", {}), false);
         res.textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
           + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
-          + ((r.failed || []).length ? " · " + T`did not get through: ${r.failed.join(", ")}` : "");
+          + ((r.not_through || []).length ? " · " + T`did not get through: ${r.not_through.join(", ")}` : "");
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));

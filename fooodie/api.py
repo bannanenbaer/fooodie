@@ -1727,7 +1727,7 @@ def route(c, method, p, q, d, own=None):
         done = announce.rung({"id": 0, "label": _("Test"), "late": False}, skipped=unreachable, failed=failed)
         if not done and not unreachable and not failed:
             raise plan.Error(_('Nothing to announce: switch it on and choose speakers, a script or people.'))
-        return {"announced": done, "unreachable": unreachable, "failed": failed}
+        return {"announced": done, "unreachable": unreachable, "not_through": failed}   # not “failed”: the rest_command transport reads that as an API error
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
         gone: list[int] = []

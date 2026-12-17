@@ -218,13 +218,13 @@ class Announce(unittest.TestCase):
             self.assertEqual(code, 400)                                          # switched off: says what to do
             settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
             with mock.patch.object(announce._POOL, "submit"):
-                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"], "unreachable": [], "failed": []})
+                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"], "unreachable": [], "not_through": []})
             settings.current.update({"timer_speakers": ["media_player.kitchen=40", "media_player.ipad=40"]})
             self.states["media_player.kitchen"] = {"state": "idle"}
             self.states["media_player.ipad"] = {"state": "unavailable"}
             with mock.patch.object(announce._POOL, "submit"), mock.patch.object(announce._SPEAKERS, "submit"):
                 r = api.handle(me, "POST", "/timers/announce", {}, {})[1]
-            self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"], "failed": []})
+            self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"], "not_through": []})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
 
     def test_settings_check_and_form(self):
