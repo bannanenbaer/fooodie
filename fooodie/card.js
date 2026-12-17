@@ -5836,7 +5836,12 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const save = this._button(T("Save activities"), () => send(), "button blue");
   save.disabled = !draft;
   const valid = () => items.every((x) => (x.name || "").trim());
-  this._actFlush = () => { if (clock && valid()) send(); };
+  // drawn again: changes not sent yet go out now – or, while a name is still empty, stay as this opening's draft
+  this._actFlush = () => {
+    if (!dirty) return;
+    if (valid()) send();
+    else if (opening === this._settOpening) { clearTimeout(clock); clock = null; this._actDraft = items; }
+  };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
     save.disabled = false; dirty = true; clearTimeout(clock);
     clock = setTimeout(() => { clock = null; if (valid()) send(); }, 1200);
