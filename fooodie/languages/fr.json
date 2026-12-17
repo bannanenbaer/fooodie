@@ -1427,5 +1427,6 @@
 "“What's for dinner today?”, cooking step by step, shopping list": "« Qu’est-ce qu’on mange ce soir ? », cuisine pas à pas, liste de courses",
 "For recipes without a photo": "Pour les recettes sans photo",
 "e.g. http://imageserver.local:7860": "p. ex. http://imageserver.local:7860",
-"Reminders & timers": "Rappels et minuteurs"
+"Reminders & timers": "Rappels et minuteurs",
+"did not get through: {0}": "n'est pas passé : {0}"
 }

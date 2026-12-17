@@ -1723,10 +1723,11 @@ def route(c, method, p, q, d, own=None):
         configure_check(c)
         # a speaker Home Assistant cannot reach now (a phone's or tablet's player while its app is closed) is named
         unreachable: list[str] = []
-        done = announce.rung({"id": 0, "label": _("Test"), "late": False}, skipped=unreachable)
-        if not done and not unreachable:
+        failed: list[str] = []                         # tried, but it did not get through (the log has why)
+        done = announce.rung({"id": 0, "label": _("Test"), "late": False}, skipped=unreachable, failed=failed)
+        if not done and not unreachable and not failed:
             raise plan.Error(_('Nothing to announce: switch it on and choose speakers, a script or people.'))
-        return {"announced": done, "unreachable": unreachable}
+        return {"announced": done, "unreachable": unreachable, "failed": failed}
     m = re.match(r"^/timers/(\d+)/stop$", p)
     if m and method == "POST":
         gone: list[int] = []
