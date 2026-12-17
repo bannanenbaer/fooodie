@@ -1268,8 +1268,9 @@ class AppleFooodieCard extends HTMLElement {
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
-      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) { this._snapshot(snapKey, state, loadStart); this._fromSnap = false; }   // an incomplete load keeps the saved copy
+      if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
       this.classList.toggle("no-ai", !!s && s.ai === false);   // no AI set up: its buttons (suggest, translate) are hidden
       this._loading = false;
       if (!same) this._render();

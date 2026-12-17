@@ -127,6 +127,21 @@ console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(
 """)
         self.assertEqual(r, {"plan": None, "saved": None, "loading": False, "again": True})   # asked again at once
 
+    def test_a_fresh_plan_without_the_pantry_is_no_longer_the_saved_copy(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _plan: { days: ["saved"] }, _fromSnap: 1000, _snapTried: true,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => { if (p === "stock") throw new Error("offline"); return p === "status" ? {} : { days: ["fresh"] }; } });
+await c._load();
+const flag = c._fromSnap;
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: src }));     // a refusal elsewhere afterwards
+console.log(JSON.stringify({ flag, plan: c._plan && c._plan.days[0], saved: localStorage.getItem(src + "days") }));
+""")
+        self.assertEqual(r, {"flag": False, "plan": "fresh", "saved": None})   # shown, kept, but not saved (incomplete)
+
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""
 globalThis.document = { hidden: true };
