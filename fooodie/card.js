@@ -3275,7 +3275,7 @@ class AppleFooodieCard extends HTMLElement {
     const t = g.earliest;
     k.style.setProperty("--vf", this._vColor(t));
     const top = this._el("div", "vr-ktop");
-    top.append(this._el("div", "vr-kname", g.display));
+    top.append(this._el("div", "vr-kname" + (/\S{14,}/.test(g.display) ? " vr-long" : ""), g.display));
     if (g.low) top.append(this._el("span", "vr-brand", T("low")));
     const amount = this._el("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : T("empty"));
     if (g.packages.length > 1) amount.append(this._el("small", null, T` · ${g.packages.length} packages`));
@@ -6665,8 +6665,8 @@ li .brand { font-size:12px; font-weight:500; }
 /* room for the − and ⚑ buttons only beside the first line: a long name moves below them instead of breaking mid-word */
 .vr-ktop::before { content:""; float:right; width:62px; height:30px; }
 .vr-ktop .vr-brand { display:inline-block; margin-top:4px; }
-/* its own box: if its longest word does not fit beside the buttons it moves below them whole; only a word too long for the tile breaks */
-.vr-kname { display:flow-root; font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; overflow-wrap:break-word; -webkit-hyphens:auto; hyphens:auto; }
+.vr-kname { font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; -webkit-hyphens:auto; hyphens:auto; }
+.vr-kname.vr-long { overflow-wrap:break-word; }   /* a word too long even for the whole tile may break; a shorter one moves below the buttons */
 .vr-brand { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:#FF453A; color:#fff; white-space:nowrap; }
 .vr-amount { font-size:20px; font-weight:750; letter-spacing:-.01em; } .vr-amount small { font-size:12px; font-weight:500; color: var(--ef-muted); }
 .vr-keep { height:6px; border-radius:3px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); overflow:hidden; }
