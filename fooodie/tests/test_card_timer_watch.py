@@ -111,6 +111,23 @@ globalThis.setTimeout = later; a._twWanted = false; a._timersUnwatch();
 """)
         self.assertEqual(r, {"hidden": [10], "back": [9, 10], "bOwn": False})
 
+    def test_a_failed_stop_of_a_card_taken_out_goes_to_another_card_of_the_page(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+const later = setTimeout;
+globalThis.setTimeout = (f, ms) => later(f, ms === 5000 ? 0 : ms);
+const a = make(async () => { throw new Error("offline"); }), b = make(async () => { throw new Error("offline"); });
+b._timerPage().cards.add(b);
+a._twSeed = [{ id: 5, key: "1|0", label: "Ei", end: Date.now() + 300e3 }];
+a._timersWatch();                                     // a watches its only timer
+const stopped = a._timerStop(5, "1|0");               // tapped: hidden – then a is taken out
+a.isConnected = false; a._twWanted = false; a._timersUnwatch();
+await stopped;                                        // the stop never got through: b shows it again
+console.log(JSON.stringify({ b: b._tw ? b._tw.list.map((t) => t.id) : null, owner: b._timerPage().owner === b }));
+globalThis.setTimeout = later; b._twWanted = false; b._timersUnwatch();
+""")
+        self.assertEqual(r, {"b": [5], "owner": True})
+
     def test_the_other_card_goes_on_when_the_watching_one_is_taken_out(self):
         r = go(r"""
 window.__fooodieTimerPages = {};

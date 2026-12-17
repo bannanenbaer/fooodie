@@ -904,9 +904,12 @@ class AppleFooodieCard extends HTMLElement {
       stopping.delete(id);
       if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
       page.answered.delete(id);                         // never got through: still running there – shown and asked again
-      const to = page.owner && page.owner._tw ? page.owner : this;
+      // to the card that watches; none (this card taken out meanwhile): another card of the page that is still shown
+      const owner = page.owner && page.owner._tw ? page.owner : null;
+      const to = owner || (this.isConnected ? this : [...page.cards].find((c) => c !== this && c.isConnected)) || this;
       if (back) to._twSeed = [...(to._twSeed || []), back];
       if (page.owner && page.owner !== this) page.owner._timersWatch();
+      if (to !== this && to !== page.owner) to._timersWatch();
       this._twWanted = true;
       if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
     });
