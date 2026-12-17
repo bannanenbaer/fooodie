@@ -247,6 +247,10 @@ class TipsAndWishes(unittest.TestCase):
         steps = ["Watch the video above.", "Tip: Serve warm.", "Cook."]                      # the tip has no step before it
         self.assertEqual([t for t, _i in Z.view_steps(steps)], ["Tip: Serve warm.", "Cook."])
         self.assertEqual(len(Z.view_steps([hint, "Watch the video above."])), 2)           # nothing else: both stay
+        # a pointer after the closing wish: the wish is still found (the pass back from the end skips the pointer)
+        steps = ["Linsen 8 Minuten kochen.", "Guten Appetit!", "Watch the video above."]
+        self.assertEqual([t for t, _i in Z.view_steps(steps)], ["Linsen 8 Minuten kochen."])
+        self.assertEqual(Z.view_info(steps), ["Guten Appetit!", "Watch the video above."])
 
     def test_what_stays_a_step(self):
         self.assertEqual(len(Z.view_steps(["Tipp: zuerst den Ofen vorheizen.", "Backen."])), 2)    # nothing before it
