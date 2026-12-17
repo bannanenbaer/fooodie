@@ -891,6 +891,8 @@ class AppleFooodieCard extends HTMLElement {
     page.look = now;
     // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
     this._api("timers").then((x) => {
+      if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
+      page.lookSeen = now;
       const found = this._timersFresh(x.timers);
       if (!found.length || !this.isConnected) return;
       this._twSeed = [...(this._twSeed || []), ...found.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: now + t.rest * 1000 }))];
@@ -909,8 +911,10 @@ class AppleFooodieCard extends HTMLElement {
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   _timerStop(id, key) {
+    const page = this._timerPage(), pending = page.stopping.get(id);
+    if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
     // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
-    const page = this._timerPage(), w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
+    const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
     const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
     const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {

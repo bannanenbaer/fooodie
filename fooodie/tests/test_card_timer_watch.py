@@ -128,6 +128,32 @@ globalThis.setTimeout = later; b._twWanted = false; b._timersUnwatch();
 """)
         self.assertEqual(r, {"b": [5], "owner": True})
 
+    def test_an_older_look_answering_late_does_not_bring_a_timer_back(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let slow;
+const a = make(() => new Promise((ok) => { slow = ok; }));
+a._timersLook();                                      // the first look: its answer is late
+const page = a._timerPage(); page.look = 0; await wait(5);
+const b = make(async () => ({ timers: [] }));
+b._timersLook(); await wait(10);                      // a newer look: no timer runs
+slow({ timers: [{ id: 9, label: "Ei", rest: 10 }] }); await wait(10);
+console.log(JSON.stringify({ a: !!a._tw, b: !!b._tw }));
+for (const c of [a, b]) { c._twWanted = false; c._timersUnwatch(); }
+""")
+        self.assertEqual(r, {"a": False, "b": False})
+
+    def test_a_second_stop_of_the_same_timer_waits_for_the_first(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let calls = 0;
+const a = make(async (p) => { if (p !== "timers") { calls++; await wait(20); } return { timers: [] }; });
+const one = a._timerStop(4, "1|0"), two = a._timerStop(4, "1|0");
+await one;
+console.log(JSON.stringify({ same: one === two, calls }));
+""")
+        self.assertEqual(r, {"same": True, "calls": 1})
+
     def test_the_other_card_goes_on_when_the_watching_one_is_taken_out(self):
         r = go(r"""
 window.__fooodieTimerPages = {};
