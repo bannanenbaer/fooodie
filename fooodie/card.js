@@ -5812,12 +5812,16 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
   const send = () => {
     clearTimeout(clock); clock = null; dirty = false;
-    const p = Promise.resolve(this._actPending).catch(() => null).then(() => this._run(() => this._api("activities",
-      { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false));
+    let sent = [];                                  // the activities as sent: the ids that come back belong to them, even if one is removed meanwhile
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => {
+      sent = items.slice();
+      return this._run(() => this._api("activities",
+        { activities: sent.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
+    });
     this._actPending = p;
     return p.then((r) => {
       if (!r) return;
-      r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); });
+      r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
       if (!dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
       this._message(T("Activities saved"));
     });
