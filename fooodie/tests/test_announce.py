@@ -193,6 +193,17 @@ class Announce(unittest.TestCase):
             go.set()
         self.assertEqual((done, failed), (["media_player.kitchen"], []))
 
+    def test_try_does_not_count_a_script_still_running_as_announced(self):
+        settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        go = threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool, mock.patch("ha.call_service", side_effect=lambda *a: go.wait(5)):
+            failed: list[str] = []
+            done = announce.rung({"label": "x"}, start=pool.submit, skipped=[], failed=failed, wait=0.05)
+            go.set()
+        self.assertEqual((done, failed), ([], ["script.timer"]))
+
     def test_a_push_reaches_the_person_if_one_phone_takes_it(self):
         calls = []
 

@@ -164,8 +164,8 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
     given (“Try”), a speaker Home Assistant cannot reach right now gets no job and is named there – the decision reported.
     Without it, speak() leaves such a speaker alone in its own thread: the timer loop never waits for Home Assistant.
     With `failed` given (“Try”), each announcement is waited for up to `wait` seconds in all: one that failed (an error,
-    no text-to-speech engine, no phone took the push) is named there and not counted as announced; one still busy
-    (a speaker speaking) counts as announced."""
+    no text-to-speech engine, no phone took the push) is named there and not counted as announced; a speaker still busy
+    (speaking) counts as announced, a script or push not done in time does not."""
     pools = {True: _SPEAKERS.submit, False: _POOL.submit}
     done, running = [], []
     for name, job in jobs(timer):
@@ -189,7 +189,10 @@ def rung(timer, start=None, skipped=None, failed=None, wait=TRY_WAIT):
         if future is not None:
             try:
                 future.result(timeout=max(0.0, end - time.monotonic()))
-            except Busy:                                 # still speaking: it started
+            except Busy:
+                if name.startswith("media_player."):     # a speaker still speaking: it started
+                    continue
+                failed.append(name)                      # a script or push not done in time: not known to have arrived
                 continue
         if result.get("ok") is False:
             failed.append(name)
