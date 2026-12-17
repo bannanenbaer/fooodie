@@ -46,6 +46,7 @@ console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem
 const out = [];
 for (const status of [403, 500]) {
   for (const k of Object.keys(store)) delete store[k];
+  window.__fooodieRefused = {};                // the page forgets too (a new page)
   const src = "fooodie_snapshot:Anna:src:";
   localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
   const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
@@ -123,6 +124,19 @@ await c._load();
 console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading, again: c._loadAgain }));
 """)
         self.assertEqual(r, {"plan": None, "saved": None, "loading": False, "again": True})   # asked again at once
+
+    def test_a_refusal_counts_on_the_page_when_local_storage_is_refused(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  // another card's 403 arrives while this load is under way – and this browser refuses localStorage
+  _api: async (p) => { fooodieRefusedNow(src); return p === "status" ? {} : { days: [] }; } });
+localStorage.getItem = () => { throw new Error("denied"); }; localStorage.setItem = () => { throw new Error("denied"); };
+await c._load();
+console.log(JSON.stringify({ plan: c._plan || null, again: c._loadAgain, at: fooodieRefusedAt(src) > 0 }));
+""")
+        self.assertEqual(r, {"plan": None, "again": True, "at": True})   # the answer is discarded, asked again
 
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""
