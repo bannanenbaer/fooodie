@@ -4,6 +4,7 @@
 "‹ All settings": "‹ Tutte le impostazioni",
 "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "In grigio: nessun telefono ancora in «Telefoni per i promemoria».",
 "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Lingua di Home Assistant: {0}. Sei lingue sono integrate – l’IA può tradurre Fooodie in qualsiasi altra.",
+"⏱ Timer": "⏱ Timer",
 "(not reachable in Home Assistant right now)": "(ora non raggiungibile in Home Assistant)",
 "not reachable now: {0}": "ora non raggiungibile: {0}",
 "A repeating timer needs at least 1 minute.": "Un timer che si ripete ha bisogno di almeno 1 minuto.",

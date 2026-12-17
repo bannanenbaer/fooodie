@@ -351,6 +351,7 @@ const FOOODIE_DE = {
 "tap to stop": "antippen zum Beenden",
 "Timers": "Timer",
 "⏱ Timers": "⏱ Timer",
+"⏱ Timer": "⏱ Timer",
 "What for? e.g. Turn the roast": "Wofür? z. B. Braten umdrehen",
 "What for?": "Wofür?",
 "Hours": "Stunden",
@@ -1425,7 +1426,7 @@ class AppleFooodieCard extends HTMLElement {
       if (i === active) { list.setAttribute("aria-activedescendant", e.id); e.scrollIntoView({ block: "nearest" }); }
     });
     const close = (focus) => {
-      if (!list.isConnected) return;
+      if (!list.isConnected) { if (closer) { closer(); closer = null; } return; }   // gone with its window: listeners too
       list.remove(); btn.setAttribute("aria-expanded", "false"); w.classList.remove("open");
       if (closer) { closer(); closer = null; }
       if (focus) btn.focus();
@@ -1453,13 +1454,23 @@ class AppleFooodieCard extends HTMLElement {
         e.addEventListener("click", () => pick(i));
         list.append(e);
       });
-      (w.closest(".hg") || this.shadowRoot).append(list);
-      const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
+      // in a window or the timer sheet: goes with it when that closes (also by voice or a late answer)
+      (w.closest(".hg, .cook-sheet") || this.shadowRoot).append(list);
+      // cooking mode turned to landscape: the list lives in its turned frame – measured there, not on the screen
+      const frame = w.closest(".cook.rotated");
+      let r = btn.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+      if (frame) {
+        let x = 0, y = 0;
+        for (let e = btn; e && e !== frame; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+        for (let e = btn.parentElement; e && e !== frame; e = e.parentElement) { x -= e.scrollLeft; y -= e.scrollTop; }
+        r = { left: x, top: y, width: btn.offsetWidth, bottom: y + btn.offsetHeight }; vw = frame.clientWidth; vh = frame.clientHeight;
+      }
+      const below = vh - r.bottom - 12, above = r.top - 12;
       const up = below < 180 && above > below;
-      const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      Object.assign(list.style, { left: `${left}px`, width: `${width}px`, minWidth: "0", maxWidth: `${window.innerWidth - 16}px`,
-        top: up ? "" : `${Math.max(8, r.bottom + 6)}px`, bottom: up ? `${Math.max(8, window.innerHeight - r.top + 6)}px` : "", maxHeight: `${Math.max(96, Math.min(320, up ? above : below))}px` });
+      const width = Math.min(Math.max(r.width, 260), vw - 16);
+      const left = Math.max(8, Math.min(r.left, vw - width - 8));
+      Object.assign(list.style, { left: `${left}px`, width: `${width}px`, minWidth: "0", maxWidth: `${vw - 16}px`,
+        top: up ? "" : `${Math.max(8, r.bottom + 6)}px`, bottom: up ? `${Math.max(8, vh - r.top + 6)}px` : "", maxHeight: `${Math.max(96, Math.min(320, up ? above : below))}px` });
       btn.setAttribute("aria-expanded", "true"); w.classList.add("open");
       active = Math.max(0, model.selectedIndex); mark(); list.focus({ preventScroll: true });
       const outside = (x) => { if (!x.composedPath().includes(list) && !x.composedPath().includes(btn)) close(false); };
@@ -1483,7 +1494,7 @@ class AppleFooodieCard extends HTMLElement {
       else if (x.key === "End") active = n - 1;
       else if (x.key === "Enter" || x.key === " ") { x.preventDefault(); pick(active); return; }
       else if (x.key === "Escape") { x.preventDefault(); x.stopPropagation(); close(true); return; }
-      else if (x.key === "Tab") { close(false); return; }
+      else if (x.key === "Tab") { x.preventDefault(); close(true); return; }   // back on its button (also inside a sheet)
       else if (x.key.length === 1 && /\S/.test(x.key)) { const i = jump(x.key); if (i >= 0) active = i; }
       else return;
       x.preventDefault(); mark();
@@ -1772,8 +1783,6 @@ class AppleFooodieCard extends HTMLElement {
       if (this._status && this._status.configure && this._c.direct) g3.append(this._wk("gear", "", () => { this._show("settings"); }, null, T("Settings")));
       strip.append(bar);
     } else strip.append(this._el("span", "read-only", T("view only")));
-    // own kitchen timers (h/m/s, repeating, daily): everyone who sees the plan, the kiosk tablet too
-    if (!compact) strip.prepend(this._wk("timer", "", () => { this._show("timers"); }, null, T("Timers")));
     // wall tablet (Kiosk Satellite): scan an empty package -> shopping list (also for the kiosk user, who otherwise only views)
     const scan = this._scanButton();
     if (scan) strip.prepend(scan);
@@ -2735,6 +2744,7 @@ class AppleFooodieCard extends HTMLElement {
     const keyBtn = (ev) => {
       const target = (ev.composedPath && ev.composedPath()[0]) || ev.target;
       if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) return;      // do not page while typing a note
+      if (k.querySelector(".cook-sheet")) return;        // the timer sheet is open: its keys stay in it
       if (ev.key === "ArrowRight" || ev.key === "PageDown") { ev.preventDefault(); go_to(1); }
       if (ev.key === "ArrowLeft" || ev.key === "PageUp") { ev.preventDefault(); go_to(-1); }
       if (ev.key === "Escape") { ev.preventDefault(); end_date(); }
@@ -2818,6 +2828,23 @@ class AppleFooodieCard extends HTMLElement {
       if (timers.length && !clock) clock = setInterval(tickTimers, 1000);
       paintTimers();
     };
+    // a start or stop in the timer sheet: its list as any other – and the timer it changed for sure, even when a newer
+    // list was applied meanwhile (that list may not know it yet); other timers keep what was seen last
+    const acknowledged = (list, asked, change = {}) => {
+      if (!sessionOpen) return;
+      fromServer(list, asked);
+      for (const id of change.stopped || []) { const t = timers.find((x) => x.id === id); if (t) drop(t); }   // also when the list was older
+      // a new timer: not one answered meanwhile (a late answer to its start); a list asked before this answer cannot know it
+      const a = change.added;
+      const had = a && timers.find((x) => x.id === a.id);
+      if (had) had.idAt = Date.now();                   // also when its list brought it: an older list keeps it
+      else if (a && this._timersFresh([a]).length) {
+        timers.push({ id: a.id, idAt: Date.now(), key: "null|null", step: null, label: a.label,
+                      min: Math.round((a.seconds || a.rest) / 60), end: asked + a.rest * 1000, alarm: false });
+        if (!clock) clock = setInterval(tickTimers, 1000);
+      }
+      paintTimers();
+    };
     const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
     if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
       const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
@@ -2896,7 +2923,10 @@ class AppleFooodieCard extends HTMLElement {
     };
     const draw = () => {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
+      const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
+      const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
       k.replaceChildren();
+      if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
       header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
@@ -2908,6 +2938,12 @@ class AppleFooodieCard extends HTMLElement {
         bk.title = T("Show or hide recipe and step pictures");
         header.append(bk);
       }
+      // own timers (h/m/s, repeating, daily) – only here in cooking mode; they keep running when it closes
+      // this tap allows the ring of cooking mode too; a timer set there shows at once (not at the next sync)
+      header.append(this._button(T("⏱ Timer"), () => {
+        unlock();
+        if (!k.querySelector(".cook-sheet")) this._f_timers({ within: k, started: acknowledged });   // one sheet
+      }, "button cook-timer"));
       // turn to landscape without turning the phone (for locked screen rotation) – only visible on narrow screens
       const landscape = this._remembered("cook_landscape", false);
       k.classList.toggle("rotated", landscape);
@@ -3423,8 +3459,34 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
-  async _f_timers() {
-    const f = this._window(T("⏱ Timers"));
+  // the timer window: opened from cooking mode (its ⏱ button), as a sheet on top of it – closing it keeps cooking mode
+  // everything in cooking mode but the timer sheet: out of reach (inert) while the sheet is open
+  _sheetInert(k, on) { for (const c of k.children) if (!c.classList.contains("cook-sheet")) c.inert = on; }
+  async _f_timers(o = {}) {
+    let f, close;
+    if (o.within) {
+      const sheet = this._el("div", "cook-sheet"); const box = this._el("div", "dialog cook-sheet-box");
+      close = () => {                                   // cooking mode usable again, the keyboard back on its ⏱ button
+        sheet.remove(); this._sheetInert(o.within, false);
+        const back = o.within.querySelector(".cook-timer"); if (back) back.focus();
+      };
+      const head = this._el("div", "row"); head.append(this._el("h3", null, T("⏱ Timers")), this._button("✕", () => close(), "button small"));
+      f = this._el("div", "cook-sheet-body"); box.append(head, f); sheet.append(box); o.within.append(sheet);
+      this._sheetInert(o.within, true);                 // Tab stays in the sheet: cooking mode below cannot be reached
+      box.tabIndex = -1; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", T("⏱ Timers")); box.focus();   // keys go to the sheet at once
+      sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
+      sheet.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.stopPropagation(); close(); return; }
+        if (e.key !== "Tab") return;                      // Tab and Shift+Tab go round inside the sheet
+        const all = [...box.querySelectorAll("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled);
+        if (!all.length) { e.preventDefault(); return; }
+        const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
+        if (e.shiftKey && (now === first || now === box || !box.contains(now))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (now === last || !box.contains(now))) { e.preventDefault(); first.focus(); }
+      });
+    } else {
+      f = this._window(T("⏱ Timers")); close = () => this._to();
+    }
     let data;
     this._timerDialog = f;
     const firstAsked = Date.now();                       // the rest the answer reports counts from here
@@ -3481,10 +3543,13 @@ class AppleFooodieCard extends HTMLElement {
       if (!r) return;
       this._twSeed = [...(this._twSeed || []), { id: r.timer.id, key: "null|null", label: r.timer.label, end: asked + r.timer.rest * 1000 }];
       this._twWanted = true; this._timersWatch();   // shown in the bar at once
-      this._message(T`⏱ ${r.timer.label} started`); this._load();
-      if (f.isConnected) this._to();                     // only this window – not one opened meanwhile
+      this._message(T`⏱ ${r.timer.label} started`);
+      if (o.started) o.started(r.timers || [], asked, { added: r.timer });   // cooking mode: shown and rung at once
+      this._load();
+      if (f.isConnected) close();                        // only this window – not one opened meanwhile
     }, "button blue wide");
     f.append(label, this._el("div", "small", T("How long")), duration, kind, at, timesRow);
+    if (o.within) setTimeout(() => label.focus(), 0);   // the keyboard starts in the sheet
     // only someone who may plan can remind others (a kiosk tablet sets timers without)
     if ((data.people || []).length && (data.people || []).includes(this._who)) {
       f.append(this._el("div", "small", T("Remind by push (on their phones)")), people);
@@ -3516,17 +3581,20 @@ class AppleFooodieCard extends HTMLElement {
           const askedStop = Date.now();
           const r = await this._run(() => this._api(`timers/${t.id}/stop`, { series: !!t.every }), false);
           if (!r) return;
-          this._timerAnswered(t.id);                      // its other times go with the list below (not hidden here)
+          for (const id of new Set([t.id, ...(r.stopped || [])])) this._timerAnswered(id);   // every time this stop ended: a late list cannot bring one back
           if (this._tw && this._tw.at <= askedStop) {     // the bar: what the server no longer has stops ringing at once
             const open = new Set((r.timers || []).map((x) => x.id));
             this._tw.list = this._tw.list.filter((x) => open.has(x.id));
           }
+          if (o.started) o.started(r.timers || [], askedStop, { stopped: r.stopped || [t.id] });   // a series: all its times   // cooking mode stops ringing it at once too
           fill(r.timers || [], askedStop);
         }, "button small"));
         z.lastChild.dataset.timer = String(t.id);
         list.append(z);
         if (focused === String(t.id)) z.lastChild.focus();
       }
+      // its timer is gone (stopped here or elsewhere): the keyboard stays in the window, on Start
+      if (focused && !shown.some((t) => String(t.id) === focused)) go.focus();
     };
     fill(data.timers || [], firstAsked);
     let ticks = 0;
@@ -5951,6 +6019,10 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   color:#fff; background: rgba(40,40,42,.92); box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width:90vw; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; }
 .timer-pill.alarm { background: rgba(255,59,48,.95); animation: puls 1s infinite; }
+.cook-sheet { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background: rgba(0,0,0,.35); }
+.dialog.cook-sheet-box { max-height:90%; overflow:auto; padding:18px; box-sizing:border-box; }
+.cook-sheet-box > .row { justify-content:space-between; align-items:center; }
+.cook-sheet-body { display:flex; flex-direction:column; gap:10px; }
 .cook.alarming { box-shadow: inset 0 0 0 6px rgba(255,59,48,.9), inset 0 0 140px rgba(255,59,48,.35); animation: fooodie-alarm 1.2s ease-in-out infinite; }
 @keyframes fooodie-alarm { 50% { box-shadow: inset 0 0 0 3px rgba(255,59,48,.45), inset 0 0 60px rgba(255,59,48,.15); } }
 @media (prefers-reduced-motion: reduce) { .cook.alarming { animation:none; } }

@@ -4,6 +4,7 @@
 "‹ All settings": "‹ Alle instellingen",
 "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Grijs: nog geen telefoon gekozen onder ‘Telefoons voor herinneringen’.",
 "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Taal van Home Assistant: {0}. Zes talen zijn ingebouwd – de AI kan Fooodie in elke andere vertalen.",
+"⏱ Timer": "⏱ Wekker",
 "(not reachable in Home Assistant right now)": "(nu niet bereikbaar in Home Assistant)",
 "not reachable now: {0}": "nu niet bereikbaar: {0}",
 "A repeating timer needs at least 1 minute.": "Een herhalende wekker heeft minstens 1 minuut nodig.",
