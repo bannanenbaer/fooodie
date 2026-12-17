@@ -1427,5 +1427,8 @@
 "“What's for dinner today?”, cooking step by step, shopping list": "‘Wat eten we vandaag?’, stap voor stap koken, boodschappenlijst",
 "For recipes without a photo": "Voor recepten zonder foto",
 "e.g. http://imageserver.local:7860": "bijv. http://imageserver.local:7860",
-"Reminders & timers": "Herinneringen & timers"
+"Reminders & timers": "Herinneringen & timers",
+"low": "bijna op",
+"min. {0}": "min. {0}",
+"One package used up": "Eén verpakking op"
 }
