@@ -122,7 +122,8 @@ def save(entries):
         if name.lower() in names:
             raise ValueError(_("“%s” appears twice.") % name)
         names.add(name.lower())
-        wd, aid = e.get("weekdays") or [], e.get("id")
+        wd, aid = e.get("weekdays"), e.get("id")
+        wd = [] if wd is None else wd  # only a missing list means "every day"; false, 0, "" or {} are refused below
         if not isinstance(wd, list) or (aid is not None and (isinstance(aid, bool) or not isinstance(aid, int))):
             raise ValueError(_("Invalid activity."))
         days = [t for t in DAYS if t in wd] or list(DAYS)
