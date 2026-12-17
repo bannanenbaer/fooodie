@@ -140,6 +140,15 @@ class SettingsLabels(unittest.TestCase):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "de.json"), encoding="utf-8") as f:
             german = json.load(f)
         self.assertEqual([x[4] for x in settings.LIST if x[4] not in german], [])
+        self.assertEqual([v for v in settings.NOTES.values() if v not in german], [])     # the notes below them too
+
+    def test_details_and_notes_belong_to_real_settings(self):
+        """Every “shown only while …” points at a setting that exists, every note belongs to one."""
+        import settings
+        keys = {x[0] for x in settings.LIST}
+        self.assertEqual({k for k in settings.REQUIRES if k not in keys}, set())
+        self.assertEqual({v.split("=")[0] for v in settings.REQUIRES.values()} - keys, set())
+        self.assertEqual((set(settings.NOTES) | settings.ADVANCED) - keys, set())
 
 
 if __name__ == "__main__":

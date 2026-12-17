@@ -59,6 +59,10 @@ class Activities(unittest.TestCase):
             activities.save([{"name": ""}])
         with self.assertRaises(ValueError):
             activities.save([{"name": "A"}, {"name": "a"}])
+        # an invalid entry after a new one: nothing stored, not even the new one
+        with self.assertRaises(ValueError):
+            activities.save(res + [{"name": "Sushi"}, {"name": " "}])
+        self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
 
     def test_ai_plan_distributed(self):
         for i in range(30):

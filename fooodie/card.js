@@ -377,11 +377,9 @@ const FOOODIE_DE = {
 "No speakers found in Home Assistant.": "Keine Lautsprecher in Home Assistant gefunden.",
 "Nobody may plan yet.": "Noch darf niemand planen.",
 "Volume for {0}": "Lautstärke für {0}",
-"(no phone under “Phones for reminders”)": "(kein Handy unter „Handys für Erinnerungen“)",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Show advanced settings": "Erweiterte Einstellungen anzeigen",
-"not reachable now: {0}": "gerade nicht erreichbar: {0}",
+"Reminders & timers": "Erinnerungen & Timer", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
@@ -536,7 +534,7 @@ Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "F
 Object.assign(FOOODIE_DE, {"No cooking on this day – nothing to buy.": "Heute wird nicht gekocht – nichts einzukaufen.", "No cooking on this day": "Kein Kochen an diesem Tag", "Activities": "Aktivitäten", "Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.": "Tage ohne Kochen, z. B. Reste oder Essen gehen. Die KI plant sie so oft ein wie hier eingestellt – nur an den gewählten Tagen und nie zwei direkt hintereinander. Selbst eintragen geht immer über „Etwas anderes vorschlagen“.", "Could not load activities.": "Aktivitäten nicht abrufbar.", "Save activities": "Aktivitäten speichern", "Activities saved": "Aktivitäten gespeichert", "Icon": "Symbol", "e.g. Order pizza": "z. B. Pizza bestellen", "Name": "Name", "Remove?": "Entfernen?", "Remove activity – days already planned stay": "Aktivität entfernen – schon geplante Tage bleiben", "How often the AI suggests it": "Wie oft die KI sie vorschlägt", "AI plans:": "KI plant:", "on": "an", "No activities – the AI plans dishes only.": "Keine Aktivitäten – die KI plant nur Gerichte.", "＋ Activity": "＋ Aktivität", "Mon": "Mo", "Tue": "Di", "Wed": "Mi", "Thu": "Do", "Fri": "Fr", "Sat": "Sa", "Sun": "So"});
 Object.assign(FOOODIE_DE, {"✨ AI image": "✨ KI-Bild", "✨ Painting image …": "✨ Bild wird gemalt …", "AI image saved": "KI-Bild gespeichert", "AI image saved (free service Pollinations)": "KI-Bild gespeichert (kostenloser Dienst Pollinations)", "The AI paints a matching photo of the dish (takes about 10–60 seconds)": "Die KI malt ein passendes Foto zum Gericht (dauert etwa 10–60 Sekunden)"});
 Object.assign(FOOODIE_DE, {"Automatic": "Automatisch", "Free (Pollinations)": "Kostenlos (Pollinations)", "Off": "Aus"});
-Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste –", "– no to-do list in Home Assistant yet –": "– noch keine To-do-Liste in Home Assistant –", "Saving …": "Speichere …", "✓ Saved – applies immediately": "✓ Gespeichert – gilt sofort", "✓ Applied (not saved permanently)": "✓ Übernommen (nicht dauerhaft gespeichert)", "Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.": "Namen wie in Home Assistant. Diese Einstellungen können nur Administratoren von Home Assistant öffnen.", "nobody": "niemand", "everything there": "alles da", "nothing": "nichts", " · last backup: {0}": " · letzte Sicherung: {0}", "🧭 Run the setup again": "🧭 Einrichtung nochmal starten", "Bookmarklet “To Fooodie”": "Lesezeichen „Zu Fooodie“", "How do I set it up?": "Wie richte ich es ein?", "Translation": "Übersetzung", "Home Assistant language: {0}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.": "Sprache von Home Assistant: {0}. Englisch, Deutsch, Spanisch, Französisch, Niederländisch und Italienisch sind eingebaut; die unter „KI“ eingerichtete KI kann Fooodie in jede andere Sprache übersetzen – jeden Text kannst du danach korrigieren.", "{0}: {1} of {2} texts translated": "{0}: {1} von {2} Texten übersetzt", "{0} of {1} texts translated": "{0} von {1} Texten übersetzt", "✨ Translate missing texts": "✨ Fehlende Texte übersetzen", "✨ Translate Fooodie into {0}": "✨ Fooodie auf {0} übersetzen", "✏️ Edit translation": "✏️ Übersetzung bearbeiten", "Language code, e.g. fr": "Sprachcode, z. B. fr", "✨ Translate": "✨ Übersetzen", "Please enter a two-letter language code, e.g. fr, es, it, nl.": "Bitte einen zweibuchstabigen Sprachcode eingeben, z. B. fr, es, it, nl.", "Another language:": "Weitere Sprache:", "Edit translation": "Übersetzung bearbeiten", "change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.": "Texte ändern und speichern. Deine Änderungen bleiben, auch wenn die KI neu übersetzt. Platzhalter in geschweiften Klammern oder mit % unverändert lassen.", "Search …": "Suchen …", "Only untranslated": "Nur Unübersetztes", "Translation saved": "Übersetzung gespeichert", "… {0} more – narrow it down with the search.": "… {0} weitere – mit der Suche eingrenzen.", "Welcome to Fooodie": "Willkommen bei Fooodie", "👥 People": "👥 Personen", "Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.": "Fooodie plant das Essen gemeinsam: alle stimmen ab, die KI macht Vorschläge, die Einkaufsliste füllt sich von selbst. Ein paar Fragen, dann geht's los – alles lässt sich später unter ⚙ Einstellungen ändern.", "Who plans and votes?": "Wer plant und stimmt ab?", "May fix dishes without a vote and clear days": "Darf Gerichte ohne Abstimmung festlegen und Tage leeren", "📌 decides": "📌 entscheidet", "No people found in Home Assistant.": "Keine Personen in Home Assistant gefunden.", "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 entscheidet“ darf Gerichte ohne Abstimmung festlegen und Tage leeren. Die Einstellungen bleiben bei den Administratoren von Home Assistant.", "✨ AI": "✨ KI", "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "Die KI liest Rezepte aus Text und Fotos, plant abwechslungsreiche Wochen, sortiert die Einkaufsliste und kann Fooodie übersetzen. Wähle eine – am einfachsten eine, die schon in Home Assistant eingerichtet ist (Fooodie sieht ihren Schlüssel nie).", "Test the AI": "KI testen", "Asking the AI …": "Frage die KI …", "✓ The AI answers ({0}).": "✓ Die KI antwortet ({0}).", "✗ No answer: {0}": "✗ Keine Antwort: {0}", "no AI set up": "keine KI eingerichtet", "Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.": "Ohne KI geht Fooodie trotzdem – Rezepte von Seiten mit Rezeptdaten, selbst geschrieben, planen und abstimmen.", "🛒 Shopping list": "🛒 Einkaufsliste", "Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.": "Fooodie setzt die Zutaten der geplanten Gerichte auf eine To-do-Liste in Home Assistant – die eingebaute Einkaufsliste, Bring!, Todoist … Gleiche Zutaten werden zusammengerechnet und nach Abteilungen sortiert.", "📥 Recipes": "📥 Rezepte", "Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).": "Bring deine Rezepte mit: aus Mealie in einem Rutsch oder später mit ＋ Rezept (Link, Text, Foto, PDF oder selbst geschrieben).", "💾 Storage": "💾 Speicher", "Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.": "Rezeptbilder brauchen Platz. Läuft Home Assistant auf einer kleinen Platte, kann Fooodie sie auf einen Netzwerkspeicher (NAS) auslagern. Den legst du in Home Assistant unter Einstellungen → System → Speicher → „Netzwerkspeicher hinzufügen“ an (Verwendung „Share“) und wählst ihn hier aus.", "🌍 Language": "🌍 Sprache", "✅ Done": "✅ Fertig", "Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.": "Fooodie ist bereit. Als Nächstes ein paar Rezepte mit ＋ Rezept hinzufügen, dann die ✨ KI die Woche planen lassen oder selbst Gerichte vorschlagen. Alles hier Eingestellte lässt sich unter ⚙ Einstellungen ändern.", "← Back": "← Zurück", "Skip": "Überspringen", "Next →": "Weiter →", "Start with Fooodie": "Mit Fooodie loslegen", "Fooodie is set up – have fun!": "Fooodie ist eingerichtet – viel Spaß!", "Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.": "Manche Seiten sperren automatische Abrufe: Rezept im eigenen Browser öffnen, mit dem Lesezeichen kopieren (⚙ Einstellungen → Import) und unten einfügen.", "With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Import.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Für Seiten, die Importe sperren, gibt es unter ⚙ Einstellungen → Import ein Lesezeichen.", "recipe": "Rezept", "No recipes yet": "Noch keine Rezepte", "Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.": "Füge die ersten Rezepte hinzu: Link, Rezepttext oder Foto einfügen – oder selbst schreiben.", "Google": "Google"});
+Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste –", "– no to-do list in Home Assistant yet –": "– noch keine To-do-Liste in Home Assistant –", "Saving …": "Speichere …", "✓ Saved – applies immediately": "✓ Gespeichert – gilt sofort", "✓ Applied (not saved permanently)": "✓ Übernommen (nicht dauerhaft gespeichert)", "Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.": "Namen wie in Home Assistant. Diese Einstellungen können nur Administratoren von Home Assistant öffnen.", "nobody": "niemand", "everything there": "alles da", "nothing": "nichts", " · last backup: {0}": " · letzte Sicherung: {0}", "🧭 Run the setup again": "🧭 Einrichtung nochmal starten", "Bookmarklet “To Fooodie”": "Lesezeichen „Zu Fooodie“", "How do I set it up?": "Wie richte ich es ein?", "Translation": "Übersetzung", "{0}: {1} of {2} texts translated": "{0}: {1} von {2} Texten übersetzt", "{0} of {1} texts translated": "{0} von {1} Texten übersetzt", "✨ Translate missing texts": "✨ Fehlende Texte übersetzen", "✨ Translate Fooodie into {0}": "✨ Fooodie auf {0} übersetzen", "✏️ Edit translation": "✏️ Übersetzung bearbeiten", "Language code, e.g. fr": "Sprachcode, z. B. fr", "✨ Translate": "✨ Übersetzen", "Please enter a two-letter language code, e.g. fr, es, it, nl.": "Bitte einen zweibuchstabigen Sprachcode eingeben, z. B. fr, es, it, nl.", "Another language:": "Weitere Sprache:", "Edit translation": "Übersetzung bearbeiten", "change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.": "Texte ändern und speichern. Deine Änderungen bleiben, auch wenn die KI neu übersetzt. Platzhalter in geschweiften Klammern oder mit % unverändert lassen.", "Search …": "Suchen …", "Only untranslated": "Nur Unübersetztes", "Translation saved": "Übersetzung gespeichert", "… {0} more – narrow it down with the search.": "… {0} weitere – mit der Suche eingrenzen.", "Welcome to Fooodie": "Willkommen bei Fooodie", "👥 People": "👥 Personen", "Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.": "Fooodie plant das Essen gemeinsam: alle stimmen ab, die KI macht Vorschläge, die Einkaufsliste füllt sich von selbst. Ein paar Fragen, dann geht's los – alles lässt sich später unter ⚙ Einstellungen ändern.", "Who plans and votes?": "Wer plant und stimmt ab?", "May fix dishes without a vote and clear days": "Darf Gerichte ohne Abstimmung festlegen und Tage leeren", "📌 decides": "📌 entscheidet", "No people found in Home Assistant.": "Keine Personen in Home Assistant gefunden.", "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 entscheidet“ darf Gerichte ohne Abstimmung festlegen und Tage leeren. Die Einstellungen bleiben bei den Administratoren von Home Assistant.", "✨ AI": "✨ KI", "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "Die KI liest Rezepte aus Text und Fotos, plant abwechslungsreiche Wochen, sortiert die Einkaufsliste und kann Fooodie übersetzen. Wähle eine – am einfachsten eine, die schon in Home Assistant eingerichtet ist (Fooodie sieht ihren Schlüssel nie).", "Test the AI": "KI testen", "Asking the AI …": "Frage die KI …", "✓ The AI answers ({0}).": "✓ Die KI antwortet ({0}).", "✗ No answer: {0}": "✗ Keine Antwort: {0}", "no AI set up": "keine KI eingerichtet", "Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.": "Ohne KI geht Fooodie trotzdem – Rezepte von Seiten mit Rezeptdaten, selbst geschrieben, planen und abstimmen.", "🛒 Shopping list": "🛒 Einkaufsliste", "Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.": "Fooodie setzt die Zutaten der geplanten Gerichte auf eine To-do-Liste in Home Assistant – die eingebaute Einkaufsliste, Bring!, Todoist … Gleiche Zutaten werden zusammengerechnet und nach Abteilungen sortiert.", "📥 Recipes": "📥 Rezepte", "Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).": "Bring deine Rezepte mit: aus Mealie in einem Rutsch oder später mit ＋ Rezept (Link, Text, Foto, PDF oder selbst geschrieben).", "💾 Storage": "💾 Speicher", "Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.": "Rezeptbilder brauchen Platz. Läuft Home Assistant auf einer kleinen Platte, kann Fooodie sie auf einen Netzwerkspeicher (NAS) auslagern. Den legst du in Home Assistant unter Einstellungen → System → Speicher → „Netzwerkspeicher hinzufügen“ an (Verwendung „Share“) und wählst ihn hier aus.", "🌍 Language": "🌍 Sprache", "✅ Done": "✅ Fertig", "Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.": "Fooodie ist bereit. Als Nächstes ein paar Rezepte mit ＋ Rezept hinzufügen, dann die ✨ KI die Woche planen lassen oder selbst Gerichte vorschlagen. Alles hier Eingestellte lässt sich unter ⚙ Einstellungen ändern.", "← Back": "← Zurück", "Skip": "Überspringen", "Next →": "Weiter →", "Start with Fooodie": "Mit Fooodie loslegen", "Fooodie is set up – have fun!": "Fooodie ist eingerichtet – viel Spaß!", "Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Planning) and paste it below.": "Manche Seiten sperren automatische Abrufe: Rezept im eigenen Browser öffnen, mit dem Lesezeichen kopieren (⚙ Einstellungen → Planen) und unten einfügen.", "With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Planning.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Für Seiten, die Importe sperren, gibt es unter ⚙ Einstellungen → Planen ein Lesezeichen.", "recipe": "Rezept", "No recipes yet": "Noch keine Rezepte", "Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.": "Füge die ersten Rezepte hinzu: Link, Rezepttext oder Foto einfügen – oder selbst schreiben.", "Google": "Google"});
 Object.assign(FOOODIE_DE, {"Found in Home Assistant: {0} – pick one to use it.": "In Home Assistant gefunden: {0} – zum Benutzen eine auswählen.", "AI provider": "KI-Anbieter", "Own server": "Eigener Server", "OpenAI-compatible": "OpenAI-kompatibel", "Ask earlier": "Früher fragen", "Ask later": "Später fragen", "Remove provider": "Anbieter entfernen", "Address, e.g. ": "Adresse, z. B. ", "Model, e.g. ": "Modell, z. B. ", "Model name": "Modellname", "API key": "API-Schlüssel", "API key (if needed)": "API-Schlüssel (falls nötig)", "No own providers – Fooodie uses the AI from Home Assistant above.": "Keine eigenen Anbieter – Fooodie nutzt die KI aus Home Assistant oben.", "＋ Add provider": "＋ Anbieter hinzufügen", "Ollama": "Ollama", "Google Gemini": "Google Gemini", "Anthropic Claude": "Anthropic Claude", "OpenAI": "OpenAI", "OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)": "OpenAI-kompatibel (OpenRouter, LM Studio, LocalAI …)"});
 Object.assign(FOOODIE_DE, {"Close": "Schließen", "Minimize": "Minimieren", "Help": "Hilfe", "{0} plans and votes": "{0} plant und stimmt ab"});
 Object.assign(FOOODIE_DE, {"Less": "Weniger", "More": "Mehr", "Earlier": "Früher", "– none –": "– keine –", "Other entity (type in) …": "Andere Entität (eintippen) …", "Loading …": "Wird geladen …"});
@@ -552,7 +550,7 @@ Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "C
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.": "Fooodie druckt Rezepte und die Einkaufsliste selbst auf einem Netzwerkdrucker (AirPrint/IPP, in Farbe und beidseitig, wenn er es kann). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
 Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
-Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "Planning & AI": "Planung & KI", "Shopping & import": "Einkauf & Import", "System": "System"});
+Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h, has) {
   // 1. what this person picked with the EN/DE button (remembered per person), 2. app option, 3. HA user language
@@ -3854,7 +3852,7 @@ class AppleFooodieCard extends HTMLElement {
     self.append(this._el("span", "small", T("No link, no photo? Family recipe or from memory:")),
       this._button(T("✍️ Write it yourself"), () => this._show("self"), "button"));
     const lz = this._el("div", "row");
-    lz.append(this._el("span", "small", T("Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Import) and paste it below.")));
+    lz.append(this._el("span", "small", T("Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Planning) and paste it below.")));
     f.append(lz);
     if (this._status && this._status.variant === "integration") {
       f.append(this._el("div", "small hint", T("Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.")));
@@ -4514,7 +4512,8 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T("No printer found"));
     f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
     if (this._status && this._status.configure) {
-      f.append(this._button(T("🖨 Printer settings"), () => { this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
+      // the printer is one of the rarely needed settings: shown right away from here
+      f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
     } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.")));
   }
 
@@ -4745,7 +4744,7 @@ AppleFooodieCard.prototype._f_admin = async function () {
   part(T("Plan"), T("“AI plan” fills free days (no meat or the same side dish twice in a row). Tap a day to suggest something yourself ")
     + T("– with “AI: suggest a dish” the AI looks for something for exactly that day. With “Send for vote” everyone gets a phone notification and votes by swiping (right 👍, left 👎, up ⭐). On a PC you move a dish by dragging it to another day, otherwise use “📅 Move to another day” inside the day."));
   part(T("Import recipes"), T("Via “Recipe” (＋): link (expand ▾ for several, one per line), recipe text/bookmarklet, photo/PDF – or “✍️ Write it yourself”. ")
-    + T("With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Import."));
+    + T("With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Planning."));
   part(T("Cooking"), T("In a recipe, “👩‍🍳 Cooking mode”: step by step with the ingredients of each step; adjust servings with − / +. Notes stay with the recipe, ✏️ Edit corrects it."));
   part(T("Shopping list"), T("Filled via “Shopping” (you choose what goes on it). Items you add yourself are sorted into sections after a minute."));
   // shopping at retailers: only where it is offered (for now Germany) – the notes the maintainer asked for, in short
@@ -4963,7 +4962,10 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     Mon: T("Mon"), Tue: T("Tue"), Wed: T("Wed"), Thu: T("Thu"), Fri: T("Fri"), Sat: T("Sat"), Sun: T("Sun") };
   // a list of several controls is no label: a click on a name would switch the first control of the list
   const z = this._el(["phones", "speakers", "push_people"].includes(fd.field_type) ? "div" : "label", "sett-row");
-  z.append(this._el("span", "sett-text", fd.text));
+  z.dataset.key = fd.key;                            // the settings dialog finds the line again after drawing it anew
+  const label = this._el("span", "sett-text", fd.text);
+  if (fd.note) label.append(this._el("small", "sett-note", fd.note));   // short label, the details in small type below
+  z.append(label);
   let el;
   const selectionField = (pairs, empty) => {
     const sel = this._gselect("input select-field");
@@ -5030,35 +5032,51 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
     for (const n of chosen.keys()) if (!items.some(([g]) => g === n)) items.push([n, n]);
     el = this._el("div", "phone-list");
     const write = () => mem(fd.key, [...chosen].map(([n, v]) => `${n}=${v}`), true);
+    let lacking = false;
     if (!items.length) {
       el.append(this._el("div", "small", fd.field_type === "speakers" ? T("No speakers found in Home Assistant.") : T("Nobody may plan yet.")));
     }
     for (const [id, name] of items) {
-      const line = this._el("div", "phone-row");
+      const line = this._el("div", "phone-row vol-row");   // name and switch in one line, the volume below
       const on = this._el("input"); on.type = "checkbox"; on.className = "switch"; on.checked = chosen.has(id);
       on.setAttribute("aria-label", name);
       const vol = this._el("input"); vol.type = "range"; vol.min = "1"; vol.max = "100"; vol.step = "1";
-      vol.value = String(chosen.get(id) || 50); vol.disabled = !on.checked;
+      vol.value = String(chosen.get(id) || 50); vol.hidden = !on.checked;      // the volume only for a chosen one
       vol.setAttribute("aria-label", T`Volume for ${name}`);
       const shown = this._el("span", "small", `${vol.value} %`);
-      on.addEventListener("change", () => { if (on.checked) chosen.set(id, Number(vol.value)); else chosen.delete(id); vol.disabled = !on.checked; write(); });
+      on.addEventListener("change", () => {
+        if (on.checked) chosen.set(id, Number(vol.value)); else chosen.delete(id);
+        vol.hidden = shown.hidden = !on.checked;
+        if (noPhone && !on.checked) on.disabled = true;   // taken off without a phone: not chosen again until it has one
+        write();
+      });
       vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
-      const noPhone = fd.field_type === "push_people" && !(fd.phones || []).includes(id);
+      shown.hidden = !on.checked;
+      // who has a phone: as the server knows it (also phones only in the app options) – once “Phones for reminders”
+      // was changed in this dialog, as chosen there (what will apply from now on)
+      const withPhone = this._settNotifyEdited && values && Array.isArray(values.notify)
+        ? values.notify.map((x) => String(x).split("=")[0].trim()) : fd.phones || [];
+      const noPhone = fd.field_type === "push_people" && !withPhone.includes(id);
       const away = (fd.away || []).includes(id);        // Home Assistant cannot play on it right now
-      line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name + (noPhone ? " " + T("(no phone under “Phones for reminders”)") : "")
+      // no phone yet: greyed out, one note below the list says why (not the reason in every line)
+      if (noPhone) { lacking = true; line.classList.add("off"); if (!on.checked) on.disabled = true; }
+      line.append(this._el("span", null, (fd.field_type === "speakers" ? "🔊 " : "📱 ") + name
         + (away ? " " + T("(not reachable in Home Assistant right now)") : "")), on, vol, shown);
       el.append(line);
     }
+    if (lacking) el.append(this._el("div", "small", T("Greyed out: no phone chosen for them under “Phones for reminders” yet.")));
     if (fd.field_type === "push_people") {
       el.append(this._el("div", "small", T("iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.")));
     }
     z.classList.add("wide");
   } else if (fd.field_type === "bool") {
     el = this._el("input"); el.type = "checkbox"; el.checked = !!w; el.className = "switch";
+    z.classList.add("inline");                      // a switch: in the label's line at the right edge (also on a phone)
     el.addEventListener("change", () => mem(fd.key, el.checked, true));
   } else if (fd.field_type === "number") {
     el = this._stepper(w, fd.limits ? fd.limits[0] : null, fd.limits ? fd.limits[1] : null, (n) => mem(fd.key, n), fd.text);
+    z.classList.add("inline");
   } else if (fd.field_type === "clock") {
     el = this._clockField(w, (v) => mem(fd.key, v, true), fd.text);
   } else if (fd.field_type === "entity") {
@@ -5242,6 +5260,9 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
 
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
+  this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
+  this._actDraft = null;                         // an unsaved activity change belongs to this opening of the dialog only
+  this._settOpening = (this._settOpening || 0) + 1;   // (a save of an earlier opening that answers late leaves it alone)
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
@@ -5251,13 +5272,13 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       this._el("div", null, T("A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.")));
     f.before(box);
   }
-  const ICON = { People: "👥", Planning: "🗓", Voting: "🗳", Reminders: "🔔", Shopping: "🛒", AI: "✨", Import: "📥", Language: "🌍", "Storage & security": "💾", Tools: "🧰" };
   const kats = [...(e.categories || []), ["Tools", T("Tools")]];
-  // four groups instead of ten tabs (0.9.2) – a category the server adds later goes to “System”
-  const GROUPS = [["family", "👪", T("Family"), ["People", "Voting", "Reminders"]], ["planning", "🗓", T("Planning & AI"), ["Planning", "AI"]],
-    ["shopping", "🛒", T("Shopping & import"), ["Shopping", "Import"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
+  // six tabs (0.9.3.4) – a category the server adds later goes to “System”
+  const GROUPS = [["family", "👪", T("Family"), ["People", "Voting"]], ["planning", "🗓", T("Planning"), ["Planning", "Import"]],
+    ["reminders", "🔔", T("Reminders & timers"), ["Reminders"]], ["shopping", "🛒", T("Shopping"), ["Shopping"]],
+    ["ai", "✨", T("AI"), ["AI"]], ["system", "⚙️", T("System"), ["Language", "Storage & security", "Tools"]]];
   const known = new Set(GROUPS.flatMap((g) => g[3]));
-  for (const [k] of kats) if (!known.has(k)) GROUPS[3][3].push(k);
+  for (const [k] of kats) if (!known.has(k)) GROUPS.find((x) => x[0] === "system")[3].push(k);
   const groupOf = (k) => (GROUPS.find((g) => g[0] === k || g[3].includes(k)) || GROUPS[0])[0];
   const nav = this._el("div", "sett-nav");
   const content = this._el("div", "sett-content");
@@ -5266,16 +5287,25 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
   // a switch that has details (fields that “require” it): show or hide them at once when it changes
-  const switches = new Set(e.fields.map((fd) => fd.requires).filter(Boolean));
+  // requires: "switch" (on, or a list that is not empty) or "key=value" (that setting has this value)
+  const reqKey = (r) => String(r).split("=")[0];
+  const shown = (r) => {
+    if (!r) return true;
+    const [k, want] = String(r).split("="), x = e.values[k];
+    return want !== undefined ? String(x) === want : Array.isArray(x) ? x.length > 0 : !!x;
+  };
+  const switches = new Set(e.fields.map((fd) => fd.requires).filter(Boolean).map(reqKey));
   const advanced = () => this._remembered("sett_advanced", false);
   const renderCat = (k, content) => {
     const fields = e.fields.filter((fd) => fd.category === k)
-      .filter((fd) => (!fd.requires || e.values[fd.requires]) && (!fd.advanced || advanced()));
+      .filter((fd) => shown(fd.requires) && (!fd.advanced || advanced()));
     if (fields.length) {
       const box = this._el("div", "sett-group");
       const save = (key, v, instant) => {
         mem(key, v, instant); e.values[key] = v;
-        if (switches.has(key)) setTimeout(() => render_view(this._settCat), 0);
+        // a switch with details, or a phone given to someone (the push list below greys out who has none): drawn again
+        if (key === "notify") this._settNotifyEdited = true;
+        if (switches.has(key) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
@@ -5301,7 +5331,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         preview.textContent = T`Vote open: ${pending} · Thaw tomorrow: ${r.thaw ? r.thaw.title + " (" + r.thaw.ingredients.join(", ") + ")" : T("nothing")} · Shopping (checked: ${r.days.join(", ")}): ${onEl}`;
       }, "button"), preview);
     }
-    if (k === "Import") { this._bookmarkBox(content, true); this._mealieBox(content); }
+    if (k === "Import") { this._bookmarkBox(content, true); if (advanced()) this._mealieBox(content); }   // Mealie: rarely needed
     if (k === "AI") {
       const res = this._el("div", "small");
       content.append(this._button(T("Test the AI"), async () => {
@@ -5332,39 +5362,88 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     if (mem) mem.now();                         // still typing? save before switching
     const again = g === this._settCat && content.isConnected;   // the same tab drawn again (a switch): stay where you were
     const scroll = again ? f.scrollTop : 0;
+    // the keyboard stays on the control it was on (its name), not lost with the old drawing
+    const was = again && this.shadowRoot.activeElement && content.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
+    const FOCUSABLE = "button, input, select, textarea";
+    const wasRow = was && was.closest(".sett-row[data-key]");   // a setting: its key and which of its controls
+    const wasKey = wasRow && wasRow.dataset.key, wasAt = wasRow ? [...wasRow.querySelectorAll(FOCUSABLE)].indexOf(was) : -1;
+    const wasMark = was && !wasRow && was.dataset.focus;   // a button whose text changes (“More settings”): by its mark
+    const wasName = was && !wasRow && !wasMark && (was.getAttribute("aria-label") || was.textContent);   // anything else: by its name
+    const act = this.shadowRoot.activeElement;
+    const fromList = !again && !!act && content.contains(act);   // opened from the list of areas (a phone): the keyboard goes to “‹ All settings”
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
     f.scrollTop = 0;
     content.replaceChildren();
     status.textContent = "";
-    mem = mem || this._settSaver(e.values, status, () => render_view(this._settCat));   // one save queue for the whole dialog: saves never overtake
-    const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
-    for (const k of group[3]) {
-      const name = (kats.find(([x]) => x === k) || [])[1];
-      if (!name) continue;
-      const part = this._el("section", "sett-part");
-      part.append(this._el("h3", "sett-part-head", `${ICON[k] || ""} ${name}`.trim()));
-      renderCat(k, part);
-      if (part.children.length > 1) content.append(part);
+    // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
+    // (the phones read back are what is stored: an earlier change saved in this dialog stays what applies)
+    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
+    if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
+      const head = this._el("div", "sett-back-row");
+      const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
+      const gr = GROUPS.find((x) => x[0] === g) || GROUPS[0];
+      head.append(back, this._el("h3", "sett-area-head", `${gr[1]} ${gr[2]}`));
+      content.append(head);
     }
-    // rarely needed details (e.g. the text-to-speech engine): only with this switch – remembered on this device
-    if (e.fields.some((fd) => fd.advanced)) {
-      const row = this._el("label", "sett-row sett-advanced");
-      const sw = this._el("input"); sw.type = "checkbox"; sw.className = "switch"; sw.checked = advanced();
-      sw.addEventListener("change", () => { this._mem("sett_advanced", sw.checked); render_view(this._settCat); });
-      row.append(this._el("span", "sett-text", T("Show advanced settings")), sw);
-      content.append(row);
+    const group = GROUPS.find((x) => x[0] === g) || GROUPS[0];
+    const parts = group[3].filter((k) => kats.some(([x]) => x === k));
+    for (const k of parts) {
+      const name = (kats.find(([x]) => x === k) || [])[1];
+      const part = this._el("section", "sett-part");
+      // a tab with one part: its name is the tab's already (emojis only on the tabs)
+      if (parts.length > 1) part.append(this._el("h3", "sett-part-head", name));
+      renderCat(k, part);
+      if (part.children.length > (parts.length > 1 ? 1 : 0)) content.append(part);
+    }
+    // rarely needed settings (home network, network storage, printer, TV, fine rules, Mealie): at the end of the tab,
+    // one line with how many there are – remembered on this device
+    const rare = e.fields.filter((fd) => fd.advanced && group[3].includes(fd.category) && shown(fd.requires)).length
+      + (group[3].includes("Import") ? 1 : 0);                                // Mealie
+    if (rare) {
+      const more = this._button(advanced() ? T("Fewer settings") : T`More settings (${rare})`, () => {
+        this._mem("sett_advanced", !advanced()); render_view(this._settCat);
+      }, "button sett-more-toggle");
+      more.type = "button"; more.setAttribute("aria-expanded", String(advanced())); more.dataset.focus = "more";
+      content.append(more);
     }
     content.append(status);
     f.scrollTop = scroll;
+    const row = wasKey && [...content.querySelectorAll(".sett-row[data-key]")].find((x) => x.dataset.key === wasKey);
+    const back = row ? [...row.querySelectorAll(FOCUSABLE)][Math.max(0, wasAt)]
+      : wasMark ? [...content.querySelectorAll("[data-focus]")].find((x) => x.dataset.focus === wasMark)
+      : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
+    const to = back || (fromList && content.querySelector(".sett-back"));
+    if (to) to.focus({ preventScroll: true });
   };
-  for (const [g, icon, name, members] of GROUPS) {
-    if (!members.some((k) => kats.some(([x]) => x === k))) continue;
+  const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
+  for (const [g, icon, name] of areas) {
     const b = this._button(`${icon} ${name}`, () => render_view(g), "sett-cat"); b.dataset.k = g; b.type = "button"; b.setAttribute("role", "tab");
     nav.append(b);
   }
-  render_view(groupOf(o.category || this._settCat || "People"));
+  // a phone: six tabs do not fit side by side – first the list of areas (as the phone's own settings), one tap opens one
+  const render_list = (from) => {
+    if (mem) mem.now();
+    const keys = this.shadowRoot.activeElement && content.contains(this.shadowRoot.activeElement);   // the keyboard was in there
+    this._settCat = null; f.scrollTop = 0;
+    content.replaceChildren();
+    const list = this._el("div", "sett-group sett-areas");
+    let open = null;
+    for (const [g, icon, name] of areas) {
+      const b = this._button("", () => render_view(g), "sett-area"); b.type = "button";
+      b.append(this._el("span", "sett-area-icon", icon), this._el("span", "sett-area-name", name), this._el("span", "sett-area-go", "›"));
+      b.lastChild.setAttribute("aria-hidden", "true");
+      list.append(b);
+      if (g === from) open = b;
+    }
+    content.append(list);
+    if (keys && open) open.focus({ preventScroll: true });   // the keyboard back on the area that was open
+  };
+  const narrow = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+  nav.hidden = narrow;
+  if (narrow && !o.category) render_list();
+  else render_view(groupOf(o.category || this._settCat || "People"));
 };
 
 // ---------- AI providers: list with kind, address, model, key; order = order asked
@@ -5426,7 +5505,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   return box;
 };
 
-// ---------- Bookmarklet: for sites that block imports (setup and Settings → Import)
+// ---------- Bookmarklet: for sites that block imports (setup and Settings → Planning)
 AppleFooodieCard.prototype._bookmarkBox = function (f, withTitle) {
   if (withTitle) f.append(this._el("h4", null, T("Bookmarklet “To Fooodie”")));
   f.append(this._el("div", "small", T("Use it to get recipes from sites that block automatic downloads: open the recipe in your browser as usual, tap the bookmark – it copies the recipe data (with picture and source) – and paste it here under “＋ Recipe → Paste recipe text”. Works on any recipe page.")));
@@ -5455,7 +5534,7 @@ AppleFooodieCard.prototype._bookmarkBox = function (f, withTitle) {
   f.append(openEl);
 };
 
-// ---------- Switch from Mealie (setup and Settings → Import)
+// ---------- Switch from Mealie (setup and Settings → Planning)
 AppleFooodieCard.prototype._mealieBox = function (f) {
   f.append(this._el("h4", null, T("Switch from Mealie")));
   const mz = this._el("div", "mealie");
@@ -5490,7 +5569,7 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   try { s = await this._api("languages"); } catch (x) { box.append(this._el("div", "small", String(x.message || x))); return; }
   const name = (c) => fooodieLanguageName(c);
   const ha = String(s.ha || "").slice(0, 2).toLowerCase();
-  box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. English, German, Spanish, French, Dutch and Italian are built in; the AI set up under “AI” can translate Fooodie into any other language – you can correct every text afterwards.`));
+  box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. Six languages are built in – the AI can translate Fooodie into any other.`));
   const launch = async (code, button, line, fresh = false) => {
     button.disabled = true;
     const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), fresh }), false);
@@ -5722,18 +5801,50 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   f.append(this._el("div", "small editor-help", T("Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.")));
   const box = this._el("div", "act-list"); f.append(box);
   let data;
+  // drawn again (a switch above): what the old editor still has to send goes first, then its saves are waited for –
+  // the list read now is never older than a change already made
+  const gen = this._actGen = (this._actGen || 0) + 1;   // only the newest editor takes over the save queue
+  if (this._actFlush) this._actFlush();
+  try { await this._actPending; } catch (e) { /* that save reported its own error */ }
   try { data = await this._api("activities"); } catch (e) { box.append(this._el("div", "small", T("Could not load activities."))); return; }
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
-  const items = data.activities.map((x) => ({ ...x }));
-  const save = this._button(T("Save activities"), async () => {
-    const r = await this._run(() => this._api("activities", { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
-    if (r) { r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); }); save.disabled = true;   /* do not rebuild: whoever is typing keeps the cursor */ this._message(T("Activities saved")); }
-  }, "button blue");
-  save.disabled = true;
-  let clock = null;
+  if (gen !== this._actGen) return;               // drawn again meanwhile: this editor is gone
+  // a change whose save failed is not lost by drawing again: it comes back unsaved, “Save” ready
+  const draft = this._actDraft, opening = this._settOpening;
+  const items = (draft || data.activities).map((x) => ({ ...x }));
+  let clock = null, dirty = false, round = 0;
+  // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
+  const send = () => {
+    clearTimeout(clock); clock = null; dirty = false;
+    const mine = ++round;                           // only the newest save decides whether “Save” is needed again
+    let sent = [];                                  // the activities as sent: the ids that come back belong to them, even if one is removed meanwhile
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => {
+      sent = items.slice();
+      return this._run(() => this._api("activities",
+        { activities: sent.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
+    });
+    this._actPending = p;
+    return p.then((r) => {
+      const ours = mine === round && opening === this._settOpening;
+      if (!r) { if (mine === round) save.disabled = false; if (ours) this._actDraft = items; return; }   // not saved: “Save” stays for trying again
+      r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
+      if (ours && !dirty) this._actDraft = null;   // edited since (a draft kept by a redraw): it stays
+      if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
+      this._message(T("Activities saved"));
+    });
+  };
+  const save = this._button(T("Save activities"), () => send(), "button blue");
+  save.disabled = !draft;
+  const valid = () => items.every((x) => (x.name || "").trim());
+  // drawn again: changes not sent yet go out now – or, while a name is still empty, stay as this opening's draft
+  this._actFlush = () => {
+    if (!dirty) return;
+    if (valid()) send();
+    else if (opening === this._settOpening) { clearTimeout(clock); clock = null; this._actDraft = items; }
+  };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
-    save.disabled = false; clearTimeout(clock);
-    clock = setTimeout(() => { if (items.every((x) => (x.name || "").trim())) save.click(); }, 1200);
+    save.disabled = false; dirty = true; clearTimeout(clock);
+    clock = setTimeout(() => { clock = null; if (valid()) send(); }, 1200);
   };
   const draw = () => {
     box.replaceChildren();
@@ -6374,6 +6485,25 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .entity-field { display:flex; flex-direction:column; gap:6px; } .entity-field > * { flex:none; } .entity-field > [hidden] { display:none !important; }
 .ha-ai-box > * { flex:none; }
 .sett-text { flex:1 1 220px; min-width:200px; font-size:14px; }
+.sett-note { display:block; margin-top:2px; font-size:13px; line-height:1.35; opacity:.72; }
+/* settings as grouped boxes: one box per part, a fine line between two settings, the same height for every line */
+.sett-dialog .sett-group { background: rgba(127,127,127,.10); border-radius:14px; padding:0 14px; gap:0; }
+.sett-dialog .sett-group > .sett-row { padding:11px 0; }
+.sett-dialog .sett-group > .sett-row + .sett-row { border-top:1px solid rgba(127,127,127,.2); }
+/* a switch or a number: in the label's line at the right edge – on a phone too */
+.sett-row.inline, .sett-row.inline:has(> .stepper) { grid-template-columns: minmax(0, 1fr) auto; }
+.sett-row.inline > :not(.sett-text) { grid-column:2; justify-self:end; }
+.sett-part { margin-bottom:18px; } .sett-part-head { margin:4px 0 8px 4px; font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; opacity:.7; }
+.sett-dialog [hidden] { display:none !important; }
+.phone-row.off > span:first-child { opacity:.5; }
+.sett-more-toggle { display:block; margin:4px auto 10px; }
+.sett-back-row { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin:0 0 14px; } .sett-area-head { margin:0; font-size:20px; }
+.phone-row.vol-row { grid-template-columns: minmax(0, 1fr) auto; row-gap:4px; padding:6px 0; }
+.phone-row.vol-row > .switch { justify-self:end; } .phone-row.vol-row > input[type=range] { grid-column:1; width:100%; } .phone-row.vol-row > .small { grid-column:2; justify-self:end; }
+.sett-areas { padding:0; } .sett-area { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:0 14px; border:0; background:none;
+  color:inherit; font:inherit; font-size:16px; text-align:left; cursor:pointer; }
+.sett-area + .sett-area { border-top:1px solid rgba(127,127,127,.2); }
+.sett-area-icon { width:26px; text-align:center; font-size:18px; } .sett-area-name { flex:1; } .sett-area-go { opacity:.5; font-size:20px; }
 .sett-row .input { flex:none; }
 .sett-list { min-height:3em !important; }
 .switch { width:46px; height:26px; accent-color: var(--ef-accent); }
@@ -6562,7 +6692,7 @@ li .brand { font-size:12px; font-weight:500; }
 .sett-nav .sett-cat { flex:none; white-space:nowrap; }
 .hint.sett-variant { margin:0 18px 10px; padding:8px 14px; flex:none; }   /* integration only: lined up with the tabs below, not edge to edge */
 .sett-variant > summary { cursor:pointer; } .sett-variant > div { margin-top:6px; line-height:1.45; }
-.dialog.sett-dialog { width:min(880px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
+.dialog.sett-dialog { width:min(720px, calc(100vw - 32px)); min-width:0; height:min(80vh, 720px); max-height:min(80vh, 720px); align-self:start; margin-top:max(4vh, 12px); }
 .sett-dialog .sett-nav, .sett-dialog .f-content { min-width:0; }
 .sett-dialog .f-content { overflow-x:hidden; }
 .sett-dialog .sett-content, .sett-dialog .sett-group, .sett-dialog .sett-row, .sett-dialog .provider-list, .sett-dialog .provider-fields { min-width:0; max-width:100%; box-sizing:border-box; }
