@@ -658,10 +658,10 @@ function _ingressState() {
 // “1 heure”, “2 uur”, “1 hour and 30 minutes”, “1 h 30 min”) -> minutes, or 0 when the step has no clear time.
 // A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
 function fooodieStepMinutes(text) {
-  const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
-  // a fraction (“1 / 2 hour”) or the end of a range whose start was no whole number (“1.5–2 hours”): no timer
+  const m = String(text || "").match(/(?:^|[^\d.,/⁄∕])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
+  // a fraction (“1 / 2 hour”, also with the fraction slash “1⁄2”) or the end of a range whose start was no whole number (“1.5–2 hours”): no timer
   const before = String(text).slice(0, m ? m.index + m[0].indexOf(m[1]) : 0);
-  if (!m || /\/\s*$/.test(before) || /[\d½¼¾⅓⅔⅛]\s*(?:-|–|bis|to|à|a|tot)\s*$/i.test(before)) return 0;
+  if (!m || /[/⁄∕]\s*$/.test(before) || /[\d½¼¾⅓⅔⅛]\s*(?:-|–|bis|to|à|a|tot)\s*$/i.test(before)) return 0;
   const hours = /^(?:st|h|ore|ora|uur|uren)/i.test(m[3]);
   // the minutes after the hours count too; a full stop only after an abbreviation (“1 hr. 30 min.”) – “1 hour. 10 minutes
   // before the end …” is a new sentence
