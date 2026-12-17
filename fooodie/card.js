@@ -3506,8 +3506,9 @@ class AppleFooodieCard extends HTMLElement {
   }
   _window(title, o = {}) {
     const e = this.shadowRoot.querySelector(".level");
-    const now = this._launch && this._launch.isConnected ? this._launch : this.shadowRoot.activeElement; this._launch = null;
+    const now = this.shadowRoot.activeElement;
     if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
+    this._windows = (this._windows || 0) + 1;
     e.replaceChildren();
     const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
     this._scrollLock(hg);
@@ -3606,11 +3607,13 @@ class AppleFooodieCard extends HTMLElement {
 
   async _show(kind, o = {}) {
     // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
-    // not become the dialog's opener
+    // not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for meanwhile
+    // (that one's dialog is the one open then) and this call did open a dialog where none was open before
     const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
-    this._launch = level && !level.children.length && now && !level.contains(now) ? now : null;
+    const from = level && !level.children.length && now && !level.contains(now) ? now : null;
+    const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
-    finally { this._launch = null; }
+    if (from && from.isConnected && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
