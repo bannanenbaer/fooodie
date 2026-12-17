@@ -94,7 +94,7 @@ console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days")
     def test_a_refusal_takes_the_saved_plan_off_every_card_of_that_person_and_source(self):
         r = run(r"""
 globalThis.document = { hidden: true };
-const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _plan: { days: [] },
+const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _snapRefusals: 0, _plan: { days: [] },
   _render() { this.drawn = true; }, _searchSoon() {}, _timersWatch() {}, shadowRoot: null });
 const same = make("Anna", "s:Anna:"), other = make("Ben", "s:Ben:"), elsewhere = make("Anna", "s:Anna:");
 for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); }
@@ -169,11 +169,26 @@ console.log(JSON.stringify({ kept, plan: c._plan || null, again: c._loadAgain })
 """)
         self.assertEqual(r, {"kept": True, "plan": None, "again": True})
 
+    def test_a_fresh_plan_without_the_pantry_is_no_longer_the_saved_copy(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _plan: { days: ["saved"] }, _fromSnap: 1000, _snapTried: true,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => { if (p === "stock") throw new Error("offline"); return p === "status" ? {} : { days: ["fresh"] }; } });
+await c._load();
+const flag = c._fromSnap;
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: src }));     // a refusal elsewhere afterwards
+console.log(JSON.stringify({ flag, plan: c._plan && c._plan.days[0], saved: localStorage.getItem(src + "days") }));
+""")
+        self.assertEqual(r, {"flag": False, "plan": "fresh", "saved": None})   # shown, kept, but not saved (incomplete)
+
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""
 globalThis.document = { hidden: true };
 const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: 1000,
-  _render() {}, _searchSoon() {}, shadowRoot: null });
+  _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
 localStorage.setItem("fooodie_refused:s:Anna:", "500");                     // refused before it was shown: stays
 c.connectedCallback(); clearInterval(c._clock);
 const kept = !!c._plan;
@@ -182,3 +197,21 @@ c.connectedCallback(); clearInterval(c._clock);
 console.log(JSON.stringify({ kept, gone: c._plan === null }));
 """)
         self.assertEqual(r, {"kept": True, "gone": True})
+
+    def test_a_card_coming_back_drops_its_saved_plan_after_a_refusal_on_the_page_whatever_the_clock_did(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+window.__fooodieRefused = {}; window.__fooodieRefusals = {};
+const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: Date.now(),
+  _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
+c.connectedCallback(); clearInterval(c._clock);
+const kept = !!c._plan;
+// another card is refused while this one is away; then the clock goes back an hour: the stamps lie ahead and no longer count
+fooodieRefusedNow("s:Anna:");
+const now = Date.now; Date.now = () => now() - 3600e3;
+c.connectedCallback(); clearInterval(c._clock);
+const stamp = fooodieRefusedAt("s:Anna:");
+Date.now = now;
+console.log(JSON.stringify({ kept, stamp, gone: c._plan === null }));
+""")
+        self.assertEqual(r, {"kept": True, "stamp": 0, "gone": True})
