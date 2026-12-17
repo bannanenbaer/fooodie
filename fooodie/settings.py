@@ -388,6 +388,9 @@ def _form():
         if t == "secret":                       # keys never leave the app – only whether one is stored
             f["is_set"] = bool(value(k))
             values[k] = ""
+        elif k == "ai_images":                   # the value in force: AI_IMAGES of the app's environment wins over the stored one
+            import image_ai
+            values[k] = image_ai.away()
         else:
             values[k] = value(k)
         fields.append(f)

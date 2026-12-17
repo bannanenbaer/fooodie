@@ -33,6 +33,14 @@ class Providers(unittest.TestCase):
         f = next(x for x in a["fields"] if x["key"] == "ai_providers")
         self.assertIn("openai", f["kinds"])
 
+    def test_the_form_shows_ai_images_in_force(self):
+        with mock.patch("ha.available", return_value=False), mock.patch("ha_users.people", return_value=[]):
+            with mock.patch.dict(os.environ, {"AI_IMAGES": "auto"}):        # set only in the app's environment
+                self.assertEqual(settings.form()["values"]["ai_images"], "auto")
+            settings.current["ai_images"] = "off"
+            with mock.patch.dict(os.environ, {"AI_IMAGES": ""}):            # not in the environment: the stored one
+                self.assertEqual(settings.form()["values"]["ai_images"], "off")
+
     def test_the_form_asks_home_assistant_once_per_list(self):
         asked = []
 
