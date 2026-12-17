@@ -2804,8 +2804,10 @@ class AppleFooodieCard extends HTMLElement {
     if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
+    const back = this.shadowRoot.activeElement;      // the cooking button: focus goes back there afterwards
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
+    k.tabIndex = -1; k.focus({ preventScroll: true });
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
     let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
@@ -2833,12 +2835,14 @@ class AppleFooodieCard extends HTMLElement {
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
+      const keys = k.contains(this.shadowRoot.activeElement);
       k.remove();
       hidden.forEach(([x, d]) => {
         if (!x.isConnected) return;
         x.querySelectorAll("[data-servings]").forEach((u) => u._refreshServings && u._refreshServings());
         x.style.display = d;
       });
+      if (keys && back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
     };
     this._cookCleanup = end_date;
     const keyBtn = (ev) => {
@@ -3267,7 +3271,6 @@ class AppleFooodieCard extends HTMLElement {
   }
   _vTile(g) {
     const k = this._el("div", "vr-k" + (g.low ? " low" : "") + (!g.total ? " empty" : ""));
-    k.lang = FOOODIE_LANGUAGE;          // hyphenates a long name in the language it is written in
     k.dataset.q = `${g.display} ${g.ingredient || ""}`.toLowerCase();
     const t = g.earliest;
     k.style.setProperty("--vf", this._vColor(t));
@@ -3467,6 +3470,7 @@ class AppleFooodieCard extends HTMLElement {
     this._swipeOpen = false;
     const level = this.shadowRoot.querySelector(".level");
     const inside = level.contains(this.shadowRoot.activeElement);
+    this._cookCleanup?.();                            // a cooking mode in here ends properly (keys, wake lock, scrolling)
     level.replaceChildren(); clearInterval(this._poll);
     if (!this._back) { clearInterval(this._ipoll); this._ipoll = null; this._importSession = null; }   // late answers of a closed import change nothing
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
@@ -3479,19 +3483,21 @@ class AppleFooodieCard extends HTMLElement {
     f.setAttribute("role", "dialog"); f.setAttribute("aria-modal", "true"); f.tabIndex = -1;
     title.id = `fooodie-dialog-${this._dialogs = (this._dialogs || 0) + 1}`; f.setAttribute("aria-labelledby", title.id);
     f.addEventListener("keydown", (e) => {
+      if (!f.getClientRects().length) return;        // hidden under the cooking mode: its keys are not ours
       const at = (e.composedPath && e.composedPath()[0]) || e.target;
       if (e.key === "Escape") {
         // a text field with something typed in keeps it: Escape there does not throw the input away
-        if (e.defaultPrevented || (/^(TEXTAREA|INPUT)$/.test(at.tagName) && at.value)) return;
+        const typing = at.tagName === "TEXTAREA" || (at.tagName === "INPUT" && /^(text|search|url|email|number|tel|password)$/.test(at.type));
+        if (e.defaultPrevented || (typing && at.value && !at.readOnly)) return;
         e.preventDefault(); e.stopPropagation(); close(); return;
       }
       if (e.key !== "Tab") return;
-      const all = [...f.querySelectorAll("button, input, select, textarea, a[href], [tabindex]:not([tabindex='-1'])")]
+      const all = [...f.querySelectorAll("button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex='-1'])")]
         .filter((x) => !x.disabled && x.getClientRects().length);
       if (!all.length) { e.preventDefault(); return; }
-      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1];
-      if (e.shiftKey && (now === first || now === f)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && now === last) { e.preventDefault(); first.focus(); }
+      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1], known = all.includes(now);
+      if (e.shiftKey && (now === first || !known)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (now === last || !known)) { e.preventDefault(); first.focus(); }
     });
   }
   _window(title, o = {}) {
@@ -3539,6 +3545,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // minimise a dialog (import): it keeps running, bottom right as a pill with progress; tapping brings it back
   _minimize(hg, title) {
+    const had = hg.contains(this.shadowRoot.activeElement);
     const h = this.shadowRoot.querySelector(".back");
     h.replaceChildren();
     this.shadowRoot.querySelector(".level").replaceChildren();
@@ -3549,6 +3556,7 @@ class AppleFooodieCard extends HTMLElement {
     pill.append(this._el("b", null, title), b.el);
     pill.addEventListener("click", () => this._restore());
     h.append(pill);
+    if (had) pill.focus({ preventScroll: true });
     this._back = hg;
   }
   _restore() {
@@ -3556,6 +3564,7 @@ class AppleFooodieCard extends HTMLElement {
     this._back = null; this._miniBar = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
+    const d = hg.querySelector(".dialog"); if (d) d.focus({ preventScroll: true });
   }
   // the import window was closed by the user (not minimised, not just taken out while the dashboard is rearranged):
   // its late answers must not touch a newer import
@@ -6348,7 +6357,7 @@ textarea.input.link-field::placeholder { white-space:nowrap; overflow:hidden; te
 /* dialog */
 .level .hg { position:fixed; inset:0; z-index:10; background: rgba(0,0,0,.5); display:grid; place-items:center; padding:16px;
   overscroll-behavior:contain; }
-.dialog:focus { outline:none; }
+.dialog:focus, .cook:focus { outline:none; }
 .dialog { width:min(620px, 100%); max-height:90vh; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
   background: var(--card-background-color, #1c1c1e); color: var(--ef-text); box-shadow: 0 20px 60px rgba(0,0,0,.5); font-family: var(--ef-font); }
 .f-head { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:.5px solid var(--ef-line); font-size:17px; }
@@ -6656,7 +6665,8 @@ li .brand { font-size:12px; font-weight:500; }
 /* room for the − and ⚑ buttons only beside the first line: a long name moves below them instead of breaking mid-word */
 .vr-ktop::before { content:""; float:right; width:62px; height:30px; }
 .vr-ktop .vr-brand { display:inline-block; margin-top:4px; }
-.vr-kname { font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; -webkit-hyphens:auto; hyphens:auto; }
+/* its own box: if its longest word does not fit beside the buttons it moves below them whole; only a word too long for the tile breaks */
+.vr-kname { display:flow-root; font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; overflow-wrap:break-word; -webkit-hyphens:auto; hyphens:auto; }
 .vr-brand { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:#FF453A; color:#fff; white-space:nowrap; }
 .vr-amount { font-size:20px; font-weight:750; letter-spacing:-.01em; } .vr-amount small { font-size:12px; font-weight:500; color: var(--ef-muted); }
 .vr-keep { height:6px; border-radius:3px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); overflow:hidden; }
