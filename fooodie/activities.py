@@ -111,7 +111,9 @@ def save(entries):
     present = {a["id"]: a for a in db.rows("SELECT * FROM activities")}
     keep = set()
     names = set()
-    for i, e in enumerate(entries):
+    # all checked first: a list with an invalid entry changes nothing (no half-saved list, no new rows without their ids)
+    clean = []
+    for e in entries:
         if not isinstance(e, dict):
             raise ValueError(_("Invalid activity."))
         name = re.sub(r"\s+", " ", str(e.get("name") or "")).strip()[:60]
@@ -120,9 +122,10 @@ def save(entries):
         if name.lower() in names:
             raise ValueError(_("“%s” appears twice.") % name)
         names.add(name.lower())
+        clean.append((e, name, _frequency(e.get("frequency", 0))))
+    for i, (e, name, h) in enumerate(clean):
         emoji = str(e.get("emoji") or "").strip()[:8]
         days = [t for t in DAYS if t in (e.get("weekdays") or [])] or list(DAYS)
-        h = _frequency(e.get("frequency", 0))
         aid = e.get("id")
         if aid in present:
             a = present[aid]

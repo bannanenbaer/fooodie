@@ -5808,10 +5808,11 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
   if (gen !== this._actGen) return;               // drawn again meanwhile: this editor is gone
   const items = data.activities.map((x) => ({ ...x }));
-  let clock = null, dirty = false;
+  let clock = null, dirty = false, round = 0;
   // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
   const send = () => {
     clearTimeout(clock); clock = null; dirty = false;
+    const mine = ++round;                           // only the newest save decides whether “Save” is needed again
     let sent = [];                                  // the activities as sent: the ids that come back belong to them, even if one is removed meanwhile
     const p = Promise.resolve(this._actPending).catch(() => null).then(() => {
       sent = items.slice();
@@ -5820,9 +5821,9 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
     });
     this._actPending = p;
     return p.then((r) => {
-      if (!r) return;
+      if (!r) { if (mine === round) save.disabled = false; return; }   // not saved: “Save” stays for trying again
       r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
-      if (!dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
+      if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
       this._message(T("Activities saved"));
     });
   };
