@@ -179,7 +179,7 @@
 "1× taken out of the pantry": "1× retiré du garde-manger",
 "3 times a week": "3 fois par semaine",
 "500 g potatoes\n1 onion\n2 tbsp oil\nsalt, pepper\n## For the sauce   ← subheading (or “For the sauce:”)\n200 g cream": "500 g de pommes de terre\n1 oignon\n2 c. à soupe d'huile\nsel, poivre\n## Pour la sauce   ← sous-titre (ou « Pour la sauce : »)\n200 g de crème",
-"A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Un administrateur Home Assistant peut régler l'imprimante dans ⚙ Réglages → Courses.",
+"A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.": "Un administrateur Home Assistant peut régler l'imprimante dans ⚙ Réglages → Courses → Plus de réglages.",
 "A day fixed by an admin can only be moved by an admin.": "Un jour fixé par un admin ne peut être déplacé que par un admin.",
 "A dish is decided when …": "Un plat est décidé quand …",
 "A filter “%s” already exists.": "Un filtre « %s » existe déjà.",
@@ -1428,5 +1428,8 @@
 "For recipes without a photo": "Pour les recettes sans photo",
 "e.g. http://imageserver.local:7860": "p. ex. http://imageserver.local:7860",
 "Reminders & timers": "Rappels et minuteurs",
-"did not get through: {0}": "n'est pas passé : {0}"
+"did not get through: {0}": "n'est pas passé : {0}",
+"low": "bientôt vide",
+"min. {0}": "min. {0}",
+"One package used up": "Un paquet utilisé"
 }
