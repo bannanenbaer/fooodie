@@ -122,11 +122,12 @@ def save(entries):
         if name.lower() in names:
             raise ValueError(_("“%s” appears twice.") % name)
         names.add(name.lower())
-        clean.append((e, name, _frequency(e.get("frequency", 0))))
-    for i, (e, name, h) in enumerate(clean):
-        emoji = str(e.get("emoji") or "").strip()[:8]
-        days = [t for t in DAYS if t in (e.get("weekdays") or [])] or list(DAYS)
-        aid = e.get("id")
+        wd, aid = e.get("weekdays") or [], e.get("id")
+        if not isinstance(wd, list) or (aid is not None and (isinstance(aid, bool) or not isinstance(aid, int))):
+            raise ValueError(_("Invalid activity."))
+        days = [t for t in DAYS if t in wd] or list(DAYS)
+        clean.append((aid, name, str(e.get("emoji") or "").strip()[:8], days, _frequency(e.get("frequency", 0))))
+    for i, (aid, name, emoji, days, h) in enumerate(clean):
         if aid in present:
             a = present[aid]
             rid = _placeholder(name, a["recipe_id"] if db.one("SELECT 1 FROM recipes WHERE id=?", a["recipe_id"]) else None)

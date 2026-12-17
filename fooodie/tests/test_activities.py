@@ -63,6 +63,11 @@ class Activities(unittest.TestCase):
         with self.assertRaises(ValueError):
             activities.save(res + [{"name": "Sushi"}, {"name": " "}])
         self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
+        # wrong types (weekdays not a list, id not a number) are refused before anything is written
+        for bad in ({"name": "Grill", "weekdays": 1}, {"name": "Grill", "id": []}, {"name": "Grill", "id": True}, {"name": "Grill", "id": "3"}):
+            with self.assertRaises(ValueError):
+                activities.save(res + [{"name": "Sushi"}, bad])
+            self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
 
     def test_ai_plan_distributed(self):
         for i in range(30):
