@@ -5902,12 +5902,13 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const send = () => {
     clearTimeout(clock); clock = null; dirty = false;
     const mine = ++round;                           // only the newest save decides whether “Save” is needed again
-    let sent = [];                                  // the activities as sent: the ids that come back belong to them, even if one is removed meanwhile
-    const p = Promise.resolve(this._actPending).catch(() => null).then(() => {
-      sent = items.slice();
-      return this._run(() => this._api("activities",
-        { activities: sent.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
-    });
+    // the values as they are now, when this save was asked for: an edit made while an earlier save is still under way
+    // (e.g. a new activity without a name yet) goes out with its own save, not with this one
+    const asked = items.map((x) => ({ x, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: [...(x.weekdays || [])] }));
+    const sent = asked.map((a) => a.x);             // the ids that come back belong to these, even if one is removed meanwhile
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => this._run(() => this._api("activities",
+      // the id only now: a new activity gets it from the save before this one
+      { activities: asked.map((a) => ({ id: a.x.id, name: a.name, emoji: a.emoji, frequency: a.frequency, weekdays: a.weekdays })) }), false));
     this._actPending = p;
     return p.then((r) => {
       const ours = mine === round && opening === this._settOpening;
