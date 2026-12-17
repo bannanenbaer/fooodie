@@ -5367,6 +5367,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     const wasKey = wasRow && wasRow.dataset.key, wasAt = wasRow ? [...wasRow.querySelectorAll(FOCUSABLE)].indexOf(was) : -1;
     const wasMark = was && !wasRow && was.dataset.focus;   // a button whose text changes (“More settings”): by its mark
     const wasName = was && !wasRow && !wasMark && (was.getAttribute("aria-label") || was.textContent);   // anything else: by its name
+    const act = this.shadowRoot.activeElement;
+    const fromList = !again && !!act && content.contains(act);   // opened from the list of areas (a phone): the keyboard goes to “‹ All settings”
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -5378,7 +5380,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
-      const back = this._button(T("‹ All settings"), () => render_list(), "button small sett-back"); back.type = "button";
+      const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
       const gr = GROUPS.find((x) => x[0] === g) || GROUPS[0];
       head.append(back, this._el("h3", "sett-area-head", `${gr[1]} ${gr[2]}`));
       content.append(head);
@@ -5410,7 +5412,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     const back = row ? [...row.querySelectorAll(FOCUSABLE)][Math.max(0, wasAt)]
       : wasMark ? [...content.querySelectorAll("[data-focus]")].find((x) => x.dataset.focus === wasMark)
       : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
-    if (back) back.focus({ preventScroll: true });
+    const to = back || (fromList && content.querySelector(".sett-back"));
+    if (to) to.focus({ preventScroll: true });
   };
   const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
   for (const [g, icon, name] of areas) {
@@ -5418,18 +5421,22 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     nav.append(b);
   }
   // a phone: six tabs do not fit side by side – first the list of areas (as the phone's own settings), one tap opens one
-  const render_list = () => {
+  const render_list = (from) => {
     if (mem) mem.now();
+    const keys = this.shadowRoot.activeElement && content.contains(this.shadowRoot.activeElement);   // the keyboard was in there
     this._settCat = null; f.scrollTop = 0;
     content.replaceChildren();
     const list = this._el("div", "sett-group sett-areas");
+    let open = null;
     for (const [g, icon, name] of areas) {
       const b = this._button("", () => render_view(g), "sett-area"); b.type = "button";
       b.append(this._el("span", "sett-area-icon", icon), this._el("span", "sett-area-name", name), this._el("span", "sett-area-go", "›"));
       b.lastChild.setAttribute("aria-hidden", "true");
       list.append(b);
+      if (g === from) open = b;
     }
     content.append(list);
+    if (keys && open) open.focus({ preventScroll: true });   // the keyboard back on the area that was open
   };
   const narrow = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
   nav.hidden = narrow;
@@ -5792,18 +5799,26 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   f.append(this._el("div", "small editor-help", T("Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.")));
   const box = this._el("div", "act-list"); f.append(box);
   let data;
+  // drawn again (a switch above): what the old editor still has to send goes first, then its saves are waited for –
+  // the list read now is never older than a change already made
+  if (this._actFlush) this._actFlush();
+  try { await this._actPending; } catch (e) { /* that save reported its own error */ }
   try { data = await this._api("activities"); } catch (e) { box.append(this._el("div", "small", T("Could not load activities."))); return; }
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
   const items = data.activities.map((x) => ({ ...x }));
   const save = this._button(T("Save activities"), async () => {
-    const r = await this._run(() => this._api("activities", { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
+    clearTimeout(clock); clock = null;
+    const p = this._run(() => this._api("activities", { activities: items.map((x) => ({ id: x.id, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: x.weekdays })) }), false);
+    this._actPending = p;
+    const r = await p;
     if (r) { r.activities.forEach((x, i) => { if (items[i]) Object.assign(items[i], { id: x.id, recipe_id: x.recipe_id }); }); save.disabled = true;   /* do not rebuild: whoever is typing keeps the cursor */ this._message(T("Activities saved")); }
   }, "button blue");
   save.disabled = true;
   let clock = null;
+  this._actFlush = () => { if (clock) { clearTimeout(clock); clock = null; if (items.every((x) => (x.name || "").trim())) save.click(); } };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
     save.disabled = false; clearTimeout(clock);
-    clock = setTimeout(() => { if (items.every((x) => (x.name || "").trim())) save.click(); }, 1200);
+    clock = setTimeout(() => { clock = null; if (items.every((x) => (x.name || "").trim())) save.click(); }, 1200);
   };
   const draw = () => {
     box.replaceChildren();
