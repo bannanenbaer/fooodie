@@ -5198,7 +5198,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     const FOCUSABLE = "button, input, select, textarea";
     const wasRow = was && was.closest(".sett-row[data-key]");   // a setting: its key and which of its controls
     const wasKey = wasRow && wasRow.dataset.key, wasAt = wasRow ? [...wasRow.querySelectorAll(FOCUSABLE)].indexOf(was) : -1;
-    const wasName = was && !wasRow && (was.getAttribute("aria-label") || was.textContent);   // anything else: by its name
+    const wasMark = was && !wasRow && was.dataset.focus;   // a button whose text changes (“More settings”): by its mark
+    const wasName = was && !wasRow && !wasMark && (was.getAttribute("aria-label") || was.textContent);   // anything else: by its name
     this._settCat = g;
     nav.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.k === g); b.setAttribute("aria-selected", String(b.dataset.k === g)); });
     const on = nav.querySelector("button.on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -5206,10 +5207,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     content.replaceChildren();
     status.textContent = "";
     // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
-    mem = mem || this._settSaver(e.values, status, () => {
-      this._settNotifyEdited = false;            // back to what the server holds: its phone list applies again
-      if (this._settCat) render_view(this._settCat); else render_list();
-    });   // one save queue for the whole dialog: saves never overtake
+    // (the phones read back are what is stored: an earlier change saved in this dialog stays what applies)
+    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(), "button small sett-back"); back.type = "button";
@@ -5235,13 +5234,14 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       const more = this._button(advanced() ? T("Fewer settings") : T`More settings (${rare})`, () => {
         this._mem("sett_advanced", !advanced()); render_view(this._settCat);
       }, "button sett-more-toggle");
-      more.type = "button"; more.setAttribute("aria-expanded", String(advanced()));
+      more.type = "button"; more.setAttribute("aria-expanded", String(advanced())); more.dataset.focus = "more";
       content.append(more);
     }
     content.append(status);
     f.scrollTop = scroll;
     const row = wasKey && [...content.querySelectorAll(".sett-row[data-key]")].find((x) => x.dataset.key === wasKey);
     const back = row ? [...row.querySelectorAll(FOCUSABLE)][Math.max(0, wasAt)]
+      : wasMark ? [...content.querySelectorAll("[data-focus]")].find((x) => x.dataset.focus === wasMark)
       : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
     if (back) back.focus({ preventScroll: true });
   };
