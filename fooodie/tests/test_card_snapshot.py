@@ -1,0 +1,139 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""card.js: the plan kept on this device for an offline start (run in node with a stand-in localStorage)."""
+import unittest
+
+from tests.test_card_startup import NODE
+from tests.test_card_startup import run as run_card
+
+# the window's events (node has EventTarget and CustomEvent, the window of the stand-in has none)
+EVENTS = r"""
+const events = new EventTarget();
+globalThis.addEventListener = events.addEventListener.bind(events);
+globalThis.removeEventListener = events.removeEventListener.bind(events);
+globalThis.dispatchEvent = events.dispatchEvent.bind(events);
+globalThis.CustomEvent = globalThis.CustomEvent || class extends Event {   // node 18 has it only behind a flag
+  constructor(type, o = {}) { super(type); this.detail = o.detail; }
+};
+"""
+
+
+def run(script):
+    return run_card(EVENTS + script)
+
+
+@unittest.skipUnless(NODE, "node not installed")
+class Snapshot(unittest.TestCase):
+    def test_an_older_load_finishing_later_keeps_the_newer_plan(self):
+        r = run(r"""
+const c = card({ _h: { user: { name: "Anna" } } });
+const key = "fooodie_snapshot:Anna:x:days";
+c._snapshot(key, "new", 200);                 // the newer load is saved first …
+c._snapshot(key, "old", 100);                 // … the older one finishing later does not replace it
+const kept = JSON.parse(localStorage.getItem(key)).state;
+c._snapshot(key, "newest", 300);              // a newer one still does
+const after = JSON.parse(localStorage.getItem(key)).state;
+localStorage.setItem(key, "{");               // an unreadable entry is replaced
+c._snapshot(key, "fixed", 50);
+console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem(key)).state }));
+""")
+        self.assertEqual(r, {"kept": "new", "after": "newest", "fixed": "fixed"})
+
+    def test_a_refused_pantry_forgets_the_saved_plans_like_a_refused_plan(self):
+        r = run(r"""
+const out = [];
+for (const status of [403, 500]) {
+  for (const k of Object.keys(store)) delete store[k];
+  const src = "fooodie_snapshot:Anna:src:";
+  localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
+  const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+    _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+    _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+    _api: async (p) => { if (p === "stock") throw Object.assign(new Error("no"), { status }); return p === "status" ? {} : { days: [] }; } });
+  await c._load();
+  out.push({ status, kept: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error });
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(r[0], {"status": 403, "kept": False, "refused": True, "error": "no"})   # no access: gone
+        self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None})   # pantry away a moment: kept
+
+    def test_a_language_changed_while_loading_saves_nothing(self):
+        r = run(r"""
+let lang = "en";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => "fooodie_snapshot:Anna:src:" + lang, _snapSource: () => "fooodie_snapshot:Anna:src:",
+  _days: () => 7, _plan: {}, _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {}, _trLoad: async () => {},
+  _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
+  _api: async (p) => { lang = "de"; return p === "status" ? {} : { days: [] }; } });
+await c._load();
+console.log(JSON.stringify({ en: localStorage.getItem("fooodie_snapshot:Anna:src:en"), de: localStorage.getItem("fooodie_snapshot:Anna:src:de") }));
+""")
+        self.assertEqual(r, {"en": None, "de": None})
+
+    def test_a_refusal_after_another_request_failed_still_forgets_the_saved_plans(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
+let refuse; const renders = [];
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {},
+  _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
+    : p === "stock" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
+c._fromSnap = true;                                // the saved plan is shown
+await c._load();                                   // the plan failed first: the load is over …
+const before = !!localStorage.getItem(src + "days");
+refuse(); await new Promise((ok) => setTimeout(ok, 0));   // … then the pantry is refused
+console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src),
+  shown: renders[renders.length - 1] }));
+""")
+        self.assertEqual(r, {"before": True, "after": False, "refused": True, "shown": None})   # drawn again without it
+
+    def test_a_refusal_takes_the_saved_plan_off_every_card_of_that_person_and_source(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _plan: { days: [] },
+  _render() { this.drawn = true; }, _searchSoon() {}, _timersWatch() {}, shadowRoot: null });
+const same = make("Anna", "s:Anna:"), other = make("Ben", "s:Ben:"), elsewhere = make("Anna", "s:Anna:");
+for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); }
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: "s:Anna:" }));           // a card of this tab
+const tab = { gone: same._plan === null, other: !!other._plan };
+same._fromSnap = true; same._plan = {};
+const storage = new Event("storage"); storage.key = "fooodie_refused:s:Anna:";      // another tab
+dispatchEvent(storage);
+const afterTab = same._plan === null;
+same.disconnectedCallback(); clearTimeout(same._goneTimer);
+same._fromSnap = true; same._plan = {};
+dispatchEvent(new CustomEvent("fooodie-refused", { detail: "s:Anna:" }));
+console.log(JSON.stringify({ tab, afterTab, away: !!same._plan, elsewhere: elsewhere._plan === null }));
+""")
+        self.assertEqual(r["tab"], {"gone": True, "other": True})      # only this person and source
+        self.assertTrue(r["afterTab"])
+        self.assertTrue(r["away"])                                     # a card taken away listens no more
+        self.assertTrue(r["elsewhere"])
+
+    def test_an_answer_asked_before_a_refusal_elsewhere_is_not_shown(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _api: async (p) => { localStorage.setItem("fooodie_refused:" + src, String(Date.now() + 1)); return p === "status" ? {} : { days: [] }; } });
+await c._load();
+console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(src + "days"), loading: c._loading, again: c._loadAgain }));
+""")
+        self.assertEqual(r, {"plan": None, "saved": None, "loading": False, "again": True})   # asked again at once
+
+    def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: 1000,
+  _render() {}, _searchSoon() {}, shadowRoot: null });
+localStorage.setItem("fooodie_refused:s:Anna:", "500");                     // refused before it was shown: stays
+c.connectedCallback(); clearInterval(c._clock);
+const kept = !!c._plan;
+localStorage.setItem("fooodie_refused:s:Anna:", "2000");                    // refused while it was away: goes
+c.connectedCallback(); clearInterval(c._clock);
+console.log(JSON.stringify({ kept, gone: c._plan === null }));
+""")
+        self.assertEqual(r, {"kept": True, "gone": True})
