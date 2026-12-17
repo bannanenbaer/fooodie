@@ -2780,6 +2780,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // phone: the recipe is loaded first – the cooking mode already counts as opening (no welcome/news dialog in between)
   async _cookFromPlan(id, date) {
+    const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
     let rz;
     try {
@@ -2787,10 +2788,11 @@ class AppleFooodieCard extends HTMLElement {
     } finally {
       this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
     }
-    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date); else if (rz) this._message(T("This recipe has no steps."));
+    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
   }
 
-  async _cooking_mode(r0, date) {
+  // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
+  async _cooking_mode(r0, date, from = this.shadowRoot.activeElement) {
     this._cookCleanup?.();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     const e = this.shadowRoot.querySelector(".level");
@@ -2804,7 +2806,7 @@ class AppleFooodieCard extends HTMLElement {
     if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
-    const back = this.shadowRoot.activeElement;      // the cooking button: focus goes back there afterwards
+    const back = from;                               // the cooking button: focus goes back there afterwards
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
     k.tabIndex = -1; k.focus({ preventScroll: true });
@@ -3029,7 +3031,9 @@ class AppleFooodieCard extends HTMLElement {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
       const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
       const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
+      const inside = k.contains(this.shadowRoot.activeElement);   // e.g. on “Next”, which is drawn anew
       k.replaceChildren();
+      if (inside && !focused && !typing) k.focus({ preventScroll: true });   // the keys stay in cooking mode (Escape, arrows)
       if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
@@ -3502,7 +3506,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   _window(title, o = {}) {
     const e = this.shadowRoot.querySelector(".level");
-    const now = this.shadowRoot.activeElement;
+    const now = this._launch && this._launch.isConnected ? this._launch : this.shadowRoot.activeElement; this._launch = null;
     if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
     e.replaceChildren();
     const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
@@ -3601,7 +3605,12 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _show(kind, o = {}) {
+    // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
+    // not become the dialog's opener
+    const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
+    this._launch = level && !level.children.length && now && !level.contains(now) ? now : null;
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
+    finally { this._launch = null; }
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
@@ -4448,10 +4457,10 @@ class AppleFooodieCard extends HTMLElement {
   }
   // look at a recipe briefly above the cards (the swipe dialog stays underneath)
   async _recipeShort(id) {
+    const from = this.shadowRoot.activeElement;      // before loading: Tab pressed meanwhile does not change it
     const r = await this._api(`recipe/${id}`);
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
     const name = this._el("b", null, r.title);
-    const from = this.shadowRoot.activeElement;
     const shut = () => { h.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
     const x = this._button("✕", shut, "closed"); x.setAttribute("aria-label", T("Close"));
     const k = this._el("div", "f-head"); k.append(name, x);
