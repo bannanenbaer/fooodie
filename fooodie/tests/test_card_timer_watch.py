@@ -106,14 +106,31 @@ const a = make(async () => ({ timers: [] }));
 const b = make((p) => (p.endsWith("/stop") ? new Promise((ok) => { release = ok; }) : Promise.resolve({ timers: [] })));
 a._timersWatch();
 const p = b._timerStop(9, "1|0");                     // B's stop hangs
-a._answered.set(9, Date.now() - 120e3);               // long past the minute an answered timer is hidden
+a._timerPage().answered.set(9, Date.now() - 120e3);               // long past the minute an answered timer is hidden
 const hidden = a._timersFresh([{ id: 9 }]).length === 0;
 release({}); await p;
-const after = a._stopping.has(9);
+const after = a._timerPage().stopping.has(9);
 a._twWanted = false; a._timersUnwatch();
 console.log(JSON.stringify({ hidden, after }));
 """)
         self.assertEqual(r, {"hidden": True, "after": False})
+
+    def test_the_card_taking_over_knows_a_stop_still_on_its_way(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let release;
+const a = make((p) => (p.endsWith("/stop") ? new Promise((ok) => { release = ok; }) : Promise.resolve({ timers: [] })));
+const b = make(async () => ({ timers: [] }));
+b._timerPage().cards.add(b);
+a._timersWatch();
+const p = a._timerStop(7, "1|0");                     // A stops timer 7 – the stop hangs – then A is taken out
+a.isConnected = false; a._timersUnwatch();
+b._timerPage().answered.set(7, Date.now() - 120e3);   // long past the minute
+const hidden = b._timersFresh([{ id: 7 }]).length === 0;   // B still hides it: the stop is on its way
+release({}); await p;
+console.log(JSON.stringify({ hidden, done: !b._timerPage().stopping.has(7) }));
+""")
+        self.assertEqual(r, {"hidden": True, "done": True})
 
 
 if __name__ == "__main__":
