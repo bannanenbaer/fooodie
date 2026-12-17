@@ -148,6 +148,27 @@ console.log(JSON.stringify({ future, past: fooodieRefusedAt("s:") > 0 }));
 """)
         self.assertEqual(r, {"future": 0, "past": True})
 
+    def test_a_refusal_on_this_page_counts_whatever_the_clock_did(self):
+        r = run(r"""
+window.__fooodieRefused = {}; window.__fooodieRefusals = {};
+// a broken stamp in storage that lies an hour ahead; writing refused: the refusal now is kept on the page only
+localStorage.setItem("fooodie_refused:s:", String(Date.now() + 3600e3));
+const write = localStorage.setItem; localStorage.setItem = () => { throw new Error("full"); };
+fooodieRefusedNow("s:");
+const kept = fooodieRefusedAt("s:") > 0;             // the page's stamp still counts
+localStorage.setItem = write;
+const src = "fooodie_snapshot:Anna:src:";
+const realNow = Date.now;
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  // another card's 403 while this load is under way – and the clock is set back an hour meanwhile
+  _api: async (p) => { if (p === "status") { fooodieRefusedNow(src); Date.now = () => realNow() - 3600e3; } return p === "status" ? {} : { days: [] }; } });
+await c._load();
+Date.now = realNow;
+console.log(JSON.stringify({ kept, plan: c._plan || null, again: c._loadAgain }));
+""")
+        self.assertEqual(r, {"kept": True, "plan": None, "again": True})
+
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""
 globalThis.document = { hidden: true };

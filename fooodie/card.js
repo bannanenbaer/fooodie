@@ -654,24 +654,28 @@ function _ingressState() {
   return window.__fooodieIngress = window.__fooodieIngress || { base: null, session: null, checked: 0, failed: 0, pending: null };
 }
 
-// the timer of a cooking step: minutes or hours in the six languages (“10–15 Minuten”: the lower value, “bake 20 minutes”,
-// “1 heure”, “2 uur”, “1 hour and 30 minutes”, “1 h 30 min”) -> minutes, or 0 when the step has no clear time.
-// A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
 // when a source refused this person (401/403): kept in localStorage for other tabs, and on the page as well, so that
-// a load begun before the refusal is still discarded where localStorage is refused (private window, full, blocked)
+// a load begun before the refusal is still discarded where localStorage is refused (private window, full, blocked).
+// Each stamp on its own: one after now (the device clock was set back since) would refuse every load from now on –
+// it no longer counts, the other one still does.
 function fooodieRefusedAt(source) {
+  const fair = (at) => (at > Date.now() + 60e3 ? 0 : at);
   let stored = 0;
   try { stored = Number(localStorage.getItem("fooodie_refused:" + source)) || 0; } catch (x) { /* none */ }
-  const at = Math.max(stored, ((window.__fooodieRefused || {})[source]) || 0);
-  // a stamp after now: the device clock was set back since – it would refuse every load from now on (and the card
-  // would ask again and again); it no longer counts
-  return at > Date.now() + 60e3 ? 0 : at;
+  return Math.max(fair(stored), fair(((window.__fooodieRefused || {})[source]) || 0));
 }
+// refusals on this page, counted: a load that began before one is discarded whatever the clock did meanwhile
+function fooodieRefusals(source) { return ((window.__fooodieRefusals || {})[source]) || 0; }
 function fooodieRefusedNow(source) {
   const at = Date.now();
   (window.__fooodieRefused = window.__fooodieRefused || {})[source] = at;
+  (window.__fooodieRefusals = window.__fooodieRefusals || {})[source] = fooodieRefusals(source) + 1;
   try { localStorage.setItem("fooodie_refused:" + source, String(at)); } catch (x) { /* kept on the page only */ }
 }
+
+// the timer of a cooking step: minutes or hours in the six languages (“10–15 Minuten”: the lower value, “bake 20 minutes”,
+// “1 heure”, “2 uur”, “1 hour and 30 minutes”, “1 h 30 min”) -> minutes, or 0 when the step has no clear time.
+// A whole number only (“1,5 Stunden”, “1/2 hora”: no timer rather than a wrong one), the unit as a whole word (“2 oranges”)
 function fooodieStepMinutes(text) {
   const m = String(text || "").match(/(?:^|[^\d.,/])(\d{1,4})(?:\s*(?:-|–|bis|to|à|a|tot)\s*(\d{1,4}))?\s*(Minuten|minutes?|minutos?|minuti|minuto|minuut|mins?|Min\.?|Stunden?|Std\.?|hours?|hrs?|h|heures?|horas?|ore|ora|uur|uren)(?![a-zà-ÿ])/i);
   // a fraction (“1 / 2 hour”) or the end of a range whose start was no whole number (“1.5–2 hours”): no timer
@@ -1236,7 +1240,8 @@ class AppleFooodieCard extends HTMLElement {
     if (this._loading) { this._loadAgain = true; return; }    // asked while loading: once more afterwards (it may have changed meanwhile)
     this._loading = true; this._ts = Date.now();
     // the first look: the plan as this device saw it last time, at once – the fresh one follows a moment later
-    const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();   // of this request (not of a later click or setting)
+    const snapKey = this._snapKey(), snapSource = this._snapSource(), loadStart = Date.now();
+    const refusals = fooodieRefusals(snapSource);  // refusals on this page so far (does not depend on the clock)   // of this request (not of a later click or setting)
     const days = this._days(), start = this._start, who = this._who;   // asked for exactly this period below
     let stockFailed = false;                       // the pantry could not be read: this load is not saved as the last one
     // a refusal is no missing pantry: no access (any more) – handled below like a refused plan
@@ -1270,7 +1275,7 @@ class AppleFooodieCard extends HTMLElement {
       else if (v === null && this._status && this._status.pantry === false) v = await this._api("stock").catch(stockMissing);   // switched on meanwhile
       // a refusal of this source that came later than this load began (another card's answer): this answer may be from
       // before access ended – neither shown nor saved; the next load asks again
-      if (fooodieRefusedAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
+      if (fooodieRefusals(snapSource) !== refusals || fooodieRefusedAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
       this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
