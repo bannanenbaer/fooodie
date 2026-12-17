@@ -204,12 +204,12 @@ globalThis.document = { hidden: true };
 window.__fooodieRefused = {}; window.__fooodieRefusals = {};
 const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: Date.now(),
   _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 const kept = !!c._plan;
 // another card is refused while this one is away; then the clock goes back an hour: the stamps lie ahead and no longer count
 fooodieRefusedNow("s:Anna:");
 const now = Date.now; Date.now = () => now() - 3600e3;
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 const stamp = fooodieRefusedAt("s:Anna:");
 Date.now = now;
 console.log(JSON.stringify({ kept, stamp, gone: c._plan === null }));
