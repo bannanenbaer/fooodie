@@ -143,6 +143,22 @@ for (const c of [a, b]) { c._twWanted = false; c._timersUnwatch(); }
 """)
         self.assertEqual(r, {"a": False, "b": False})
 
+    def test_a_look_older_than_the_bar_list_does_not_bring_a_timer_back(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let slow;
+const a = make(() => new Promise((ok) => { slow = ok; }));
+a._timersLook();                                      // a look: its answer is late
+await wait(5);
+const b = make(async () => ({ timers: [{ id: 2, label: "Tee", rest: 100 }] }));
+b._twSeed = [{ id: 2, key: "1|0", label: "Tee", end: Date.now() + 100e3 }];
+b._timersWatch(); await wait(10);                     // meanwhile a bar watches: its list is newer
+slow({ timers: [{ id: 9, label: "Ei", rest: 10 }] }); await wait(10);
+console.log(JSON.stringify({ list: b._tw.list.map((t) => t.id), aOwn: !!a._tw }));
+b._twWanted = false; b._timersUnwatch();
+""")
+        self.assertEqual(r, {"list": [2], "aOwn": False})
+
     def test_a_second_stop_of_the_same_timer_waits_for_the_first(self):
         r = go(r"""
 window.__fooodieTimerPages = {};

@@ -892,6 +892,8 @@ class AppleFooodieCard extends HTMLElement {
     // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
     this._api("timers").then((x) => {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
+      const watching = page.owner && page.owner._tw;
+      if (watching && now < watching.at) return;              // the bar's own list is newer (and says what still runs)
       page.lookSeen = now;
       const found = this._timersFresh(x.timers);
       if (!found.length || !this.isConnected) return;
