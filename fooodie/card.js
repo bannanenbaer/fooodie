@@ -729,6 +729,7 @@ class AppleFooodieCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: this.getCardSize(), min_rows: 3 }; }
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
+    this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
@@ -762,6 +763,14 @@ class AppleFooodieCard extends HTMLElement {
     if (this._tw) { this._timersSeed(this._tw); return; }   // already shown: add what cooking mode handed over
     if (!this.isConnected) return;
     this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
+    // one watcher per page: two cards on one dashboard would show two bars, ask twice and ring twice. Another card
+    // that watches already gets what this one knows (and this one takes over if that card goes away – see _timersLook)
+    const owner = window.__fooodieTimerCard;
+    if (owner && owner !== this && owner.isConnected && owner._tw) {
+      if (this._twSeed) { owner._twSeed = [...(owner._twSeed || []), ...this._twSeed]; this._twSeed = null; owner._timersSeed(owner._tw); }
+      return;
+    }
+    window.__fooodieTimerCard = this;
     const w = this._tw = { list: [], at: Date.now(), lastRing: 0, emptySince: null, failed: 0 };
     this._timersSeed(w);
     const bar = w.bar = this._el("button", "timer-pill");
@@ -784,7 +793,10 @@ class AppleFooodieCard extends HTMLElement {
       w.list = w.list.filter((t) => !ringing.includes(t));
       this._timerSound().silence(); paint();
     });
-    const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
+    const ask = () => {
+      if (w.asking) return;                             // the last answer is not back yet (slow network): no second one
+      w.asking = true;
+      const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
       w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
@@ -797,7 +809,8 @@ class AppleFooodieCard extends HTMLElement {
     }).catch(() => {                                    // offline a moment – or not allowed: then stop asking
       // known timers: asked again (the countdown runs here meanwhile); none known (not allowed?): stop asking
       if (this._tw === w && !w.list.length && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
-    }); };
+    }).finally(() => { w.asking = false; });
+    };
     ask();
     w.ask = setInterval(ask, 5000);
     w.tick = setInterval(() => {
@@ -823,12 +836,26 @@ class AppleFooodieCard extends HTMLElement {
     if (this._twWanted) this._twSeed = w.list.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: w.at + t.rest * 1000 }));
     clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
     this._tw = null;
+    if (window.__fooodieTimerCard === this) window.__fooodieTimerCard = null;
+  }
+  // every 20 s while shown and no card on this page watches: one card asks whether a timer runs (started on another
+  // device, by voice, by an automation) – the status read every 2 minutes would see it only then
+  _timersLook() {
+    if (document.hidden || this._tw || !this._h || !this._status || this.shadowRoot.querySelector(".cook")) return;
+    const owner = window.__fooodieTimerCard;
+    if (owner && owner.isConnected && owner._tw) return;      // another card watches already
+    const now = Date.now();
+    if (now - (window.__fooodieTimerLook || 0) < 15e3) return;   // another card of this page asked just now
+    window.__fooodieTimerLook = now;
+    this._api("timers").then((x) => { if ((x.timers || []).length && this.isConnected) this._timersWatch(); }).catch(() => { /* next round */ });
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
   _timerAnswered(id) {
     (this._answered = this._answered || new Map()).set(id, Date.now());
     if (this._tw) this._tw.list = this._tw.list.filter((t) => t.id !== id);   // the bar outside rings it no more
     if (this._twSeed) this._twSeed = this._twSeed.filter((t) => t.id !== id);
+    const owner = window.__fooodieTimerCard;             // answered in this card's cooking mode: the page's bar (another card) knows too
+    if (owner && owner !== this) owner._timerAnswered(id);
   }
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
@@ -898,6 +925,7 @@ class AppleFooodieCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
+    clearInterval(this._tlook);
     this._timersUnwatch();
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
@@ -2944,9 +2972,12 @@ class AppleFooodieCard extends HTMLElement {
       }
       paintTimers();
     };
-    const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
-    if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
-      const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
+    let syncing = null;                                // one question at a time: a slow answer is not asked for again
+    const sync = () => syncing || (syncing = (() => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); })()
+      .finally(() => { syncing = null; }));
+    const bar = this._tw || (window.__fooodieTimerCard && window.__fooodieTimerCard._tw);   // the page's bar (maybe in another card)
+    if (bar && bar.list.length) {                      // timers the bar knows: shown at once (also if the network is away)
+      const w = bar, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
       Promise.resolve().then(() => fromServer(known, at));   // after this setup: the painting below is defined by then
     }
     sync();
