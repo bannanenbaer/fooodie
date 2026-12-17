@@ -5828,7 +5828,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
       const ours = mine === round && opening === this._settOpening;
       if (!r) { if (mine === round) save.disabled = false; if (ours) this._actDraft = items; return; }   // not saved: “Save” stays for trying again
       r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
-      if (ours) this._actDraft = null;
+      if (ours && !dirty) this._actDraft = null;   // edited since (a draft kept by a redraw): it stays
       if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
       this._message(T("Activities saved"));
     });
