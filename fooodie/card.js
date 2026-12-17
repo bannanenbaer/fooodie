@@ -5261,6 +5261,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
   this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
+  this._actDraft = null;                         // an unsaved activity change belongs to this opening of the dialog only
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
@@ -5807,7 +5808,9 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   try { data = await this._api("activities"); } catch (e) { box.append(this._el("div", "small", T("Could not load activities."))); return; }
   const H = Object.entries(data.frequency).map(([k, v]) => [Number(k), v]).sort((x, y) => x[0] - y[0]);
   if (gen !== this._actGen) return;               // drawn again meanwhile: this editor is gone
-  const items = data.activities.map((x) => ({ ...x }));
+  // a change whose save failed is not lost by drawing again: it comes back unsaved, “Save” ready
+  const draft = this._actDraft;
+  const items = (draft || data.activities).map((x) => ({ ...x }));
   let clock = null, dirty = false, round = 0;
   // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
   const send = () => {
@@ -5821,14 +5824,15 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
     });
     this._actPending = p;
     return p.then((r) => {
-      if (!r) { if (mine === round) save.disabled = false; return; }   // not saved: “Save” stays for trying again
+      if (!r) { if (mine === round) { save.disabled = false; this._actDraft = items; } return; }   // not saved: “Save” stays for trying again
       r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
+      if (mine === round) this._actDraft = null;
       if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
       this._message(T("Activities saved"));
     });
   };
   const save = this._button(T("Save activities"), () => send(), "button blue");
-  save.disabled = true;
+  save.disabled = !draft;
   const valid = () => items.every((x) => (x.name || "").trim());
   this._actFlush = () => { if (clock && valid()) send(); };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
