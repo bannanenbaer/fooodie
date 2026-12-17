@@ -1427,5 +1427,8 @@
 "“What's for dinner today?”, cooking step by step, shopping list": "«¿Qué hay de cena hoy?», cocinar paso a paso, lista de la compra",
 "For recipes without a photo": "Para recetas sin foto",
 "e.g. http://imageserver.local:7860": "p. ej. http://imageserver.local:7860",
-"Reminders & timers": "Recordatorios y temporizadores"
+"Reminders & timers": "Recordatorios y temporizadores",
+"low": "escaso",
+"min. {0}": "mín. {0}",
+"One package used up": "Un paquete gastado"
 }
