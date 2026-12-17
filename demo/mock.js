@@ -220,7 +220,8 @@
         if (method === "GET") {
           if (p === "me") return [200, { who }];
           if (p === "status") return [200, Object.assign(clone(rec.status), { language: "auto", configure: true, setup: false, ai_images: false, tv: false, pantry: true,
-            recipes: rec.recipes.length, without_source: 0, preview: 0, languages: Object.keys(this.texts).sort(), demo: true })];
+            recipes: rec.recipes.length, without_source: 0, preview: 0, languages: Object.keys(this.texts).sort(), demo: true,
+            timers: this.timerList().length })];       // like the app: how many run now (the card shows the bar from it)
           if (p === "plan") return [200, this.plan(lang, q)];
           if (p === "recipes") {
             if ((q.get("status") || "").includes("preview")) return [200, { recipes: [] }];
@@ -259,9 +260,11 @@
         } else {
           if (p === "device") return [200, {}];
           if (p === "timers") {             // kitchen timers: kept in memory like the app keeps them in its database
+            const seconds = Number(d.seconds);   // like the app: at least 1 second, at most a week
+            if (!(seconds >= 1 && seconds <= 7 * 86400)) return fail("A timer runs at least 1 second and at most a week.");
             const same = this.timers.find((t) => !t.stopped && t.recipe_id === d.recipe_id && t.step === d.step && d.step !== undefined);
-            const t = same || { id: this.next++, label: String(d.label || ""), recipe_id: d.recipe_id, step: d.step, seconds: Number(d.seconds),
-              end: Date.now() + Number(d.seconds) * 1000, stopped: false };
+            const t = same || { id: this.next++, label: String(d.label || ""), recipe_id: d.recipe_id, step: d.step, seconds,
+              end: Date.now() + seconds * 1000, stopped: false };
             if (!same) this.timers.push(t);
             return [200, { timer: this.timerShown(t), timers: this.timerList() }];
           }

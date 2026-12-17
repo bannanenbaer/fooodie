@@ -107,6 +107,16 @@ console.log(JSON.stringify({same: again.timer.id === a.timer.id, n: list.length,
         self.assertEqual((r["same"], r["n"], r["label"], r["stopped"]), (True, 1, "Pizza", []))
         self.assertTrue(598 <= r["rest"] <= 600)
 
+    def test_kitchen_timers_counted_in_the_status_and_checked_like_the_app(self):
+        r = self.run_js("""
+const count = () => d.handle('GET', 'status', null, 'en')[1].timers;
+const none = count();
+d.handle('POST', 'timers', {seconds: 60, label: 'Tee'}, 'en');
+const one = count();
+const bad = [0, -5, 'x', undefined, 8 * 86400].map((seconds) => d.handle('POST', 'timers', {seconds, label: 'X'}, 'en')[0]);
+console.log(JSON.stringify({none, one, bad, still: count()}));""")
+        self.assertEqual(r, {"none": 0, "one": 1, "bad": [400, 400, 400, 400, 400], "still": 1})
+
     def test_ai_and_import_not_available(self):
         r = self.run_js("""
 console.log(JSON.stringify(['plan/ai', 'import', 'recipe/3/translate', 'setup', 'key'].map((p) => d.handle('POST', p, {}, 'de'))

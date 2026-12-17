@@ -46,6 +46,7 @@ console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem
 const out = [];
 for (const status of [403, 500]) {
   for (const k of Object.keys(store)) delete store[k];
+  window.__fooodieRefused = {};                // the page forgets too (a new page)
   const src = "fooodie_snapshot:Anna:src:";
   localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: "[]" }));
   const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
@@ -96,7 +97,7 @@ console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days")
     def test_a_refusal_takes_the_saved_plan_off_every_card_of_that_person_and_source(self):
         r = run(r"""
 globalThis.document = { hidden: true };
-const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _plan: { days: [] },
+const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _snapRefusals: 0, _plan: { days: [] },
   _render() { this.drawn = true; }, _searchSoon() {}, _timersWatch() {}, shadowRoot: null });
 const same = make("Anna", "s:Anna:"), other = make("Ben", "s:Ben:"), elsewhere = make("Anna", "s:Anna:");
 for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); }
@@ -127,6 +128,50 @@ console.log(JSON.stringify({ plan: c._plan || null, saved: localStorage.getItem(
 """)
         self.assertEqual(r, {"plan": None, "saved": None, "loading": False, "again": True})   # asked again at once
 
+    def test_a_refusal_counts_on_the_page_when_local_storage_is_refused(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  // another card's 403 arrives while this load is under way – and this browser refuses localStorage
+  _api: async (p) => { fooodieRefusedNow(src); return p === "status" ? {} : { days: [] }; } });
+localStorage.getItem = () => { throw new Error("denied"); }; localStorage.setItem = () => { throw new Error("denied"); };
+await c._load();
+console.log(JSON.stringify({ plan: c._plan || null, again: c._loadAgain, at: fooodieRefusedAt(src) > 0 }));
+""")
+        self.assertEqual(r, {"plan": None, "again": True, "at": True})   # the answer is discarded, asked again
+
+    def test_a_refusal_stamp_after_now_does_not_count(self):
+        r = run(r"""
+window.__fooodieRefused = {};
+localStorage.setItem("fooodie_refused:s:", String(Date.now() + 3600e3));   // the clock was set back an hour since
+const future = fooodieRefusedAt("s:");
+localStorage.setItem("fooodie_refused:s:", String(Date.now() - 1000));
+console.log(JSON.stringify({ future, past: fooodieRefusedAt("s:") > 0 }));
+""")
+        self.assertEqual(r, {"future": 0, "past": True})
+
+    def test_a_refusal_on_this_page_counts_whatever_the_clock_did(self):
+        r = run(r"""
+window.__fooodieRefused = {}; window.__fooodieRefusals = {};
+// a broken stamp in storage that lies an hour ahead; writing refused: the refusal now is kept on the page only
+localStorage.setItem("fooodie_refused:s:", String(Date.now() + 3600e3));
+const write = localStorage.setItem; localStorage.setItem = () => { throw new Error("full"); };
+fooodieRefusedNow("s:");
+const kept = fooodieRefusedAt("s:") > 0;             // the page's stamp still counts
+localStorage.setItem = write;
+const src = "fooodie_snapshot:Anna:src:";
+const realNow = Date.now;
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  // another card's 403 while this load is under way – and the clock is set back an hour meanwhile
+  _api: async (p) => { if (p === "status") { fooodieRefusedNow(src); Date.now = () => realNow() - 3600e3; } return p === "status" ? {} : { days: [] }; } });
+await c._load();
+Date.now = realNow;
+console.log(JSON.stringify({ kept, plan: c._plan || null, again: c._loadAgain }));
+""")
+        self.assertEqual(r, {"kept": True, "plan": None, "again": True})
+
     def test_a_fresh_plan_without_the_pantry_is_no_longer_the_saved_copy(self):
         r = run(r"""
 const src = "fooodie_snapshot:Anna:src:";
@@ -146,7 +191,7 @@ console.log(JSON.stringify({ flag, plan: c._plan && c._plan.days[0], saved: loca
         r = run(r"""
 globalThis.document = { hidden: true };
 const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: 1000,
-  _render() {}, _searchSoon() {}, shadowRoot: null });
+  _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
 localStorage.setItem("fooodie_refused:s:Anna:", "500");                     // refused before it was shown: stays
 c.connectedCallback(); clearInterval(c._clock);
 const kept = !!c._plan;
@@ -155,3 +200,21 @@ c.connectedCallback(); clearInterval(c._clock);
 console.log(JSON.stringify({ kept, gone: c._plan === null }));
 """)
         self.assertEqual(r, {"kept": True, "gone": True})
+
+    def test_a_card_coming_back_drops_its_saved_plan_after_a_refusal_on_the_page_whatever_the_clock_did(self):
+        r = run(r"""
+globalThis.document = { hidden: true };
+window.__fooodieRefused = {}; window.__fooodieRefusals = {};
+const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: Date.now(),
+  _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
+c.connectedCallback(); clearInterval(c._clock);
+const kept = !!c._plan;
+// another card is refused while this one is away; then the clock goes back an hour: the stamps lie ahead and no longer count
+fooodieRefusedNow("s:Anna:");
+const now = Date.now; Date.now = () => now() - 3600e3;
+c.connectedCallback(); clearInterval(c._clock);
+const stamp = fooodieRefusedAt("s:Anna:");
+Date.now = now;
+console.log(JSON.stringify({ kept, stamp, gone: c._plan === null }));
+""")
+        self.assertEqual(r, {"kept": True, "stamp": 0, "gone": True})
