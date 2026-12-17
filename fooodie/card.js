@@ -3557,6 +3557,7 @@ class AppleFooodieCard extends HTMLElement {
     pill.addEventListener("click", () => this._restore());
     h.append(pill);
     if (had) pill.focus({ preventScroll: true });
+    hg._opener = this._opener; this._opener = null;     // kept with the dialog: another dialog meanwhile has its own
     this._back = hg;
   }
   _restore() {
@@ -3564,6 +3565,7 @@ class AppleFooodieCard extends HTMLElement {
     this._back = null; this._miniBar = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
+    if (hg._opener) this._opener = hg._opener;
     const d = hg.querySelector(".dialog"); if (d) d.focus({ preventScroll: true });
   }
   // the import window was closed by the user (not minimised, not just taken out while the dashboard is rearranged):
