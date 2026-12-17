@@ -41,19 +41,23 @@ console.log(JSON.stringify(r));
 
     def test_a_slow_answer_is_not_asked_for_twice(self):
         r = go(r"""
-let calls = 0;
+let calls = 0, poll = null;
+const every = setInterval;
+globalThis.setInterval = (f, ms) => (ms === 5000 ? (poll = f, 0) : every(f, ms));   // the 5-second question, run by hand
 const a = make(async () => { calls++; await wait(50); return { timers: [{ id: 1, label: "Tee", rest: 100 }] }; });
 a._timersWatch();                                     // asks at once
-const w = a._tw; clearInterval(w.ask);
+globalThis.setInterval = every;
 await wait(10);
-const again = () => { const asking = w.asking; return asking; };
-const before = again();
+poll();                                               // the next round while the answer is not back: not asked
+const during = calls;
 await wait(80);
-const after = again();
+poll();                                               // answered: the next round asks again
+const after = calls;
+await wait(80);
 a._timersUnwatch();
-console.log(JSON.stringify({ calls, before, after }));
+console.log(JSON.stringify({ during, after }));
 """)
-        self.assertEqual(r, {"calls": 1, "before": True, "after": False})
+        self.assertEqual(r, {"during": 1, "after": 2})
 
     def test_a_timer_of_another_device_is_found_by_one_card(self):
         r = go(r"""
@@ -71,6 +75,41 @@ console.log(JSON.stringify(r));
 """)
         # a: the look and the watcher's first question; b: none
         self.assertEqual(r, {"calls": {"a": 2, "b": 0}, "watching": True, "owner": True, "later": {"a": 2, "b": 0}})
+
+    def test_a_found_timer_stays_shown_when_the_next_questions_fail(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let n = 0, poll = null;
+const every = setInterval;
+globalThis.setInterval = (f, ms) => (ms === 5000 ? (poll = f, 0) : every(f, ms));
+const a = make(async () => { if (n++) throw new Error("offline"); return { timers: [{ id: 3, label: "Brot", rest: 600 }] }; });
+a._timersLook();                                      // found: the watcher starts – and its questions fail from now on
+await wait(10);
+globalThis.setInterval = every;
+for (let i = 0; i < 3; i++) { poll(); await wait(0); }   // more failed questions: still shown (known), still asked
+console.log(JSON.stringify({ watching: !!a._tw, list: a._tw.list.map((t) => [t.id, t.label, t.rest > 590]), calls: n }));
+a._twWanted = false; a._timersUnwatch();
+""")
+        self.assertEqual(r, {"watching": True, "list": [[3, "Brot", True]], "calls": 5})
+
+    def test_a_stop_that_never_gets_through_shows_the_timer_again_in_the_watching_card(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+const later = setTimeout;
+globalThis.setTimeout = (f, ms) => later(f, ms === 5000 ? 0 : ms);   // the retries of the stop without the 5-second waits
+const a = make(async (p) => ({ timers: [{ id: 9, label: "Ei", rest: 300 }, { id: 10, label: "Reis", rest: 900 }] }));
+a._timersWatch();
+await wait(10);
+const b = make(async (p) => { throw new Error("offline"); });
+b._timerPage().cards.add(b);
+b.shadowRoot = { querySelector: () => ({}) };           // b shows cooking mode: no bar of its own
+const stopped = b._timerStop(9, "1|0");
+const hidden = a._tw.list.map((t) => t.id);
+await stopped;
+console.log(JSON.stringify({ hidden, back: a._tw.list.map((t) => t.id).sort((x, y) => x - y), bOwn: !!b._tw }));
+globalThis.setTimeout = later; a._twWanted = false; a._timersUnwatch();
+""")
+        self.assertEqual(r, {"hidden": [10], "back": [9, 10], "bOwn": False})
 
     def test_the_other_card_goes_on_when_the_watching_one_is_taken_out(self):
         r = go(r"""

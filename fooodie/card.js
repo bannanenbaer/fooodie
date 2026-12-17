@@ -870,7 +870,13 @@ class AppleFooodieCard extends HTMLElement {
     const now = Date.now();
     if (now - page.look < 15e3) return;                       // another card of this page asked just now
     page.look = now;
-    this._api("timers").then((x) => { if ((x.timers || []).length && this.isConnected) this._timersWatch(); }).catch(() => { /* next round */ });
+    // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
+    this._api("timers").then((x) => {
+      const found = this._timersFresh(x.timers);
+      if (!found.length || !this.isConnected) return;
+      this._twSeed = [...(this._twSeed || []), ...found.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: now + t.rest * 1000 }))];
+      this._timersWatch();
+    }).catch(() => { /* next round */ });
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
   _timerAnswered(id) {
@@ -884,17 +890,22 @@ class AppleFooodieCard extends HTMLElement {
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   _timerStop(id, key) {
+    // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
+    const page = this._timerPage(), w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
+    const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
     const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
       if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
-    const page = this._timerPage(), stopping = page.stopping;   // the page's: the watching card knows it too
+    const stopping = page.stopping;                     // the page's: the watching card knows it too
     const p = go(5).then((done) => {
       if (stopping.get(id)?.p !== p) return;
       stopping.delete(id);
       if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
       page.answered.delete(id);                         // never got through: still running there – shown and asked again
+      const to = page.owner && page.owner._tw ? page.owner : this;
+      if (back) to._twSeed = [...(to._twSeed || []), back];
       if (page.owner && page.owner !== this) page.owner._timersWatch();
       this._twWanted = true;
       if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
