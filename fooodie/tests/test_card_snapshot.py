@@ -41,7 +41,7 @@ console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem
 """)
         self.assertEqual(r, {"kept": "new", "after": "newest", "fixed": "fixed"})
 
-    def test_a_refused_pantry_forgets_the_saved_plans_like_a_refused_plan(self):
+    def test_a_pantry_refused_to_this_device_is_no_refusal_of_the_plan(self):
         r = run(r"""
 const out = [];
 for (const status of [403, 500]) {
@@ -53,12 +53,15 @@ for (const status of [403, 500]) {
     _welcomeCheck: async () => {}, _newsCheck() {}, _swipeCheck() {}, classList: { toggle() {} },
     _api: async (p) => { if (p === "stock") throw Object.assign(new Error("no"), { status }); return p === "status" ? {} : { days: [] }; } });
   await c._load();
-  out.push({ status, kept: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error });
+  out.push({ status, kept: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src), error: c._error,
+             plan: !!(c._plan && c._plan.days), pantry: c._pantry });
 }
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(r[0], {"status": 403, "kept": False, "refused": True, "error": "no"})   # no access: gone
-        self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None})   # pantry away a moment: kept
+        # not allowed for this device (“listed users only”, not confirmed yet): the plan is shown, without pantry, and saved
+        self.assertEqual(r[0], {"status": 403, "kept": True, "refused": False, "error": None, "plan": True, "pantry": None})
+        # pantry away a moment: the plan is shown, the saved copy kept as it was (this load is incomplete)
+        self.assertEqual(r[1], {"status": 500, "kept": True, "refused": False, "error": None, "plan": True, "pantry": None})
 
     def test_a_language_changed_while_loading_saves_nothing(self):
         r = run(r"""
@@ -80,11 +83,11 @@ let refuse; const renders = [];
 const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
   _plan: {}, _deviceConfirm: async () => {}, _render() { renders.push(this._plan); }, _searchSoon() {}, _loadSoon() {},
   _api: (p) => p === "plan?days=7&who=Anna" ? Promise.reject(new Error("offline"))
-    : p === "stock" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
+    : p === "status" ? new Promise((ok, no) => { refuse = () => no(Object.assign(new Error("no"), { status: 403 })); }) : Promise.resolve({}) });
 c._fromSnap = true;                                // the saved plan is shown
 await c._load();                                   // the plan failed first: the load is over …
 const before = !!localStorage.getItem(src + "days");
-refuse(); await new Promise((ok) => setTimeout(ok, 0));   // … then the pantry is refused
+refuse(); await new Promise((ok) => setTimeout(ok, 0));   // … then the status is refused
 console.log(JSON.stringify({ before, after: !!localStorage.getItem(src + "days"), refused: !!localStorage.getItem("fooodie_refused:" + src),
   shown: renders[renders.length - 1] }));
 """)
