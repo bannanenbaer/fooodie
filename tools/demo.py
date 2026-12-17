@@ -138,6 +138,9 @@ def demo_settings(d):
             mock.patch.object(settings, "_entities", lambda ds: sorted((e for x in ds for e in entities.get(x, [])), key=lambda e: e[1])):
         s = settings.form()
     s["values"].update(voters=people, admins=list(d["admins"]), notify=["%s=mobile_app_%s" % (p, p.lower()) for p in people[:2]])
+    for f in s["fields"]:                  # the push list knows who has a phone, as the app does from the stored setting
+        if f.get("field_type") == "push_people":
+            f["phones"] = sorted(people[:2])
     return s
 
 

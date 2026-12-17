@@ -4886,9 +4886,10 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       vol.addEventListener("input", () => { shown.textContent = `${vol.value} %`; });
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
       shown.hidden = !on.checked;
-      // a phone as chosen in this dialog right now (“Phones for reminders” above may have changed a moment ago)
-      // (and the ones the server knows – also phones from the app options, which the dialog does not list)
-      const withPhone = [...(fd.phones || []), ...(values && Array.isArray(values.notify) ? values.notify.map((x) => String(x).split("=")[0].trim()) : [])];
+      // who has a phone: as the server knows it (also phones only in the app options) – once “Phones for reminders”
+      // was changed in this dialog, as chosen there (what will apply from now on)
+      const withPhone = this._settNotifyEdited && values && Array.isArray(values.notify)
+        ? values.notify.map((x) => String(x).split("=")[0].trim()) : fd.phones || [];
       const noPhone = fd.field_type === "push_people" && !withPhone.includes(id);
       const away = (fd.away || []).includes(id);        // Home Assistant cannot play on it right now
       // no phone yet: greyed out, one note below the list says why (not the reason in every line)
@@ -5092,6 +5093,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
 
 AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   const f = this._window(T("Settings"));
+  this._settNotifyEdited = false;                // phones changed in this dialog (see the push list)
   f.classList.add("sett-window"); (f.closest(".dialog") || f).classList.add("wide-dialog", "sett-dialog");
   let e;
   try { e = await this._api("settings"); } catch (x) { f.append(this._el("div", "none-yet", String(x.message || x))); return; }
@@ -5133,6 +5135,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       const save = (key, v, instant) => {
         mem(key, v, instant); e.values[key] = v;
         // a switch with details, or a phone given to someone (the push list below greys out who has none): drawn again
+        if (key === "notify") this._settNotifyEdited = true;
         if (switches.has(key) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
@@ -5203,7 +5206,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     content.replaceChildren();
     status.textContent = "";
     // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
-    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
+    mem = mem || this._settSaver(e.values, status, () => {
+      this._settNotifyEdited = false;            // back to what the server holds: its phone list applies again
+      if (this._settCat) render_view(this._settCat); else render_list();
+    });   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(), "button small sett-back"); back.type = "button";
