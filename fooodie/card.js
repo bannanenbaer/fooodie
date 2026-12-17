@@ -549,7 +549,8 @@ Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Spr
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "HTML differs": "HTML anders als im Original", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.": "Fooodie druckt Rezepte und die Einkaufsliste selbst auf einem Netzwerkdrucker (AirPrint/IPP, in Farbe und beidseitig, wenn er es kann). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
-Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
+Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf → Weitere Einstellungen eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
+Object.assign(FOOODIE_DE, {"low": "knapp", "min. {0}": "mind. {0}", "One package used up": "Eine Packung verbraucht"});
 Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h, has) {
@@ -1490,8 +1491,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   _stepImage(r, i, fallback) {
     const v = (r.step_images || [])[i];
-    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
-    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
+    if (v) { const b = this._el("div", "s-image"); const img = this._el("img"); img.alt = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(`${r.id}_s${i}`, img, true, v); b.append(img); return b; }
+    if (fallback && r.image) { const b = this._el("div", "s-image recipe-photo"); const img = this._el("img"); img.alt = ""; img.loading = "lazy"; img.onerror = () => b.remove(); this._image(r.id, img, true, r.image); b.append(img); return b; }
     return null;
   }
   // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)
@@ -1511,7 +1512,7 @@ class AppleFooodieCard extends HTMLElement {
   _imageBox(r, cls = "image", large = false) {
     const b = this._el("div", cls);
     b.append(this._el("span", "placeholder", (r && r.emoji) || "🍽"));
-    if (r && r.image) { const img = this._el("img"); img.old = ""; img.loading = "lazy"; img.onerror = () => img.remove(); this._image(r.recipe_id || r.id, img, large, r.image); b.append(img); }
+    if (r && r.image) { const img = this._el("img"); img.alt = ""; img.loading = "lazy"; img.onerror = () => img.remove(); this._image(r.recipe_id || r.id, img, large, r.image); b.append(img); }
     return b;
   }
 
@@ -1850,7 +1851,7 @@ class AppleFooodieCard extends HTMLElement {
       z.append(head_line);
       z.append(g ? this._imageBox(g, "c-image") : this._el("div", "c-image empty-image", "–"));
       const chars = { fixed: "📌", majority: "✓", most: "✓", drawn: "🎲", pending: "⏳", listed: "" }[t.status] || "";
-      z.append(this._el("div", "kname", g ? g.title : "free"));
+      z.append(this._el("div", "kname", g ? g.title : T("still free")));
       if (chars) z.append(this._el("div", "c-status", chars));
       z.addEventListener("click", () => {
         if (g && g.recipe_id) return this._show("recipe", { id: g.recipe_id });
@@ -2794,6 +2795,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // phone: the recipe is loaded first – the cooking mode already counts as opening (no welcome/news dialog in between)
   async _cookFromPlan(id, date) {
+    const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
     let rz;
     try {
@@ -2801,10 +2803,11 @@ class AppleFooodieCard extends HTMLElement {
     } finally {
       this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
     }
-    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date); else if (rz) this._message(T("This recipe has no steps."));
+    if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
   }
 
-  async _cooking_mode(r0, date) {
+  // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
+  async _cooking_mode(r0, date, from = this.shadowRoot.activeElement) {
     this._cookCleanup?.();
     const run = this._cookRun = (this._cookRun || 0) + 1;      // a double tap must not open two cooking modes
     const e = this.shadowRoot.querySelector(".level");
@@ -2818,8 +2821,10 @@ class AppleFooodieCard extends HTMLElement {
     if (run !== this._cookRun) return;
     const k = this._el("div", "cook");
     const hidden = under.filter((x) => x.isConnected).map((x) => [x, x.style.display]);
+    const back = from;                               // the cooking button: focus goes back there afterwards
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
+    k.tabIndex = -1; k.focus({ preventScroll: true });
     let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
     let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
@@ -2847,12 +2852,14 @@ class AppleFooodieCard extends HTMLElement {
       roots.forEach((w, j) => { w.style.overflow = previous[j]; });
       stopCooking();
       if (this._cookCleanup === end_date) this._cookCleanup = null;
+      const keys = k.contains(this.shadowRoot.activeElement);
       k.remove();
       hidden.forEach(([x, d]) => {
         if (!x.isConnected) return;
         x.querySelectorAll("[data-servings]").forEach((u) => u._refreshServings && u._refreshServings());
         x.style.display = d;
       });
+      if (keys && back && back.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
     };
     this._cookCleanup = end_date;
     const keyBtn = (ev) => {
@@ -3039,7 +3046,9 @@ class AppleFooodieCard extends HTMLElement {
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
       const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
       const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
+      const inside = k.contains(this.shadowRoot.activeElement);   // e.g. on “Next”, which is drawn anew
       k.replaceChildren();
+      if (inside && !focused && !typing) k.focus({ preventScroll: true });   // the keys stay in cooking mode (Escape, arrows)
       if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
@@ -3281,14 +3290,13 @@ class AppleFooodieCard extends HTMLElement {
   }
   _vTile(g) {
     const k = this._el("div", "vr-k" + (g.low ? " low" : "") + (!g.total ? " empty" : ""));
-    k.lang = "de";
     k.dataset.q = `${g.display} ${g.ingredient || ""}`.toLowerCase();
     const t = g.earliest;
     k.style.setProperty("--vf", this._vColor(t));
     const top = this._el("div", "vr-ktop");
-    top.append(this._el("div", "vr-kname", g.display));
-    if (g.low) top.append(this._el("span", "vr-brand", "low"));
-    const amount = this._el("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : "empty");
+    top.append(this._el("div", "vr-kname" + (/\S{14,}/.test(g.display) ? " vr-long" : ""), g.display));
+    if (g.low) top.append(this._el("span", "vr-brand", T("low")));
+    const amount = this._el("div", "vr-amount", g.total ? this._amount(g.total.amount, g.total.unit) : T("empty"));
     if (g.packages.length > 1) amount.append(this._el("small", null, T` · ${g.packages.length} packages`));
     // shelf life: the bar empties in 14 days, colour from green to red
     const halt = this._el("div", "vr-keep");
@@ -3296,11 +3304,14 @@ class AppleFooodieCard extends HTMLElement {
     halt.append(bal);
     const bottom = this._el("div", "vr-kbottom");
     bottom.append(this._el("span", "small", t === null ? T("no expiry date") : t < 0 ? T("expired!") : t === 0 ? T("expires today") : t === 1 ? T("1 day left") : T`${t} days left`));
-    if (g.min) bottom.append(this._el("span", "small", `mind. ${this._amount(g.min.amount, g.min.unit)}`));
+    if (g.min) bottom.append(this._el("span", "small", T`min. ${this._amount(g.min.amount, g.min.unit)}`));
     k.append(top, amount, halt, bottom);
     if (this._may) {
       const kn = this._el("div", "vr-kn");
-      if (g.packages.length) kn.append(this._button("−", () => this._run(async () => { await this._api("stock/out", { id: g.packages[0].id }); }), "vr-round"));
+      if (g.packages.length) {
+        kn.append(this._button("−", () => this._run(async () => { await this._api("stock/out", { id: g.packages[0].id }); }), "vr-round"));
+        kn.lastChild.title = T("One package used up");
+      }
       kn.append(this._button("⚑", () => this._show("min", { g }), "vr-round vr-min"));
       kn.lastChild.title = T("Minimum stock");
       k.append(kn);
@@ -3429,7 +3440,7 @@ class AppleFooodieCard extends HTMLElement {
       const g = t.suggestions.find((v) => v.id === t.winner);
       const z = this._el("button", "line");
       const tx = this._el("div", "text");
-      tx.append(this._el("div", "v-name", `${n}, ${dat}`), this._el("div", "meta", g ? T`swap with: ${g.title}` : "free"));
+      tx.append(this._el("div", "v-name", `${n}, ${dat}`), this._el("div", "meta", g ? T`swap with: ${g.title}` : T("still free")));
       z.append(g ? this._imageBox(g, "mini") : this._el("div", "mini empty-image", "–"), tx);
       z.addEventListener("click", () => this._move(date, t.date, !!t.suggestions.length));
       items.append(z);
@@ -3476,21 +3487,57 @@ class AppleFooodieCard extends HTMLElement {
   }
   _to() {
     this._swipeOpen = false;
-    this.shadowRoot.querySelector(".level").replaceChildren(); clearInterval(this._poll);
+    const level = this.shadowRoot.querySelector(".level");
+    const inside = level.contains(this.shadowRoot.activeElement);
+    this._cookCleanup?.();                            // a cooking mode in here ends properly (keys, wake lock, scrolling)
+    level.replaceChildren(); clearInterval(this._poll);
     if (!this._back) { clearInterval(this._ipoll); this._ipoll = null; this._importSession = null; }   // late answers of a closed import change nothing
     if (this._roundActive && this._status.round.recipe_id) this._focus({ recipe_id: null });
+    // keyboard and screen reader: back to the button that opened the dialog, if it is still there
+    const from = this._opener; this._opener = null;
+    if (inside && from && from.isConnected) from.focus({ preventScroll: true });
+  }
+  // a dialog for keyboard and screen reader: named by its title, Escape closes it, Tab stays inside
+  _dialogRole(f, title, close) {
+    f.setAttribute("role", "dialog"); f.setAttribute("aria-modal", "true"); f.tabIndex = -1;
+    title.id = `fooodie-dialog-${this._dialogs = (this._dialogs || 0) + 1}`; f.setAttribute("aria-labelledby", title.id);
+    f.addEventListener("keydown", (e) => {
+      if (!f.getClientRects().length) return;        // hidden under the cooking mode: its keys are not ours
+      const at = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (e.key === "Escape") {
+        // a text field with something typed in keeps it: Escape there does not throw the input away
+        const typing = at.tagName === "TEXTAREA" || (at.tagName === "INPUT" && /^(text|search|url|email|number|tel|password)$/.test(at.type));
+        if (e.defaultPrevented || (typing && at.value && !at.readOnly)) return;
+        e.preventDefault(); e.stopPropagation(); close(); return;
+      }
+      if (e.key !== "Tab") return;
+      const all = [...f.querySelectorAll("button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex='-1'])")]
+        .filter((x) => !x.disabled && x.getClientRects().length);
+      if (!all.length) { e.preventDefault(); return; }
+      const now = this.shadowRoot.activeElement, first = all[0], last = all[all.length - 1], known = all.includes(now);
+      if (e.shiftKey && (now === first || !known)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (now === last || !known)) { e.preventDefault(); first.focus(); }
+    });
   }
   _window(title, o = {}) {
-    const e = this.shadowRoot.querySelector(".level"); e.replaceChildren();
+    const e = this.shadowRoot.querySelector(".level");
+    const now = this.shadowRoot.activeElement;
+    if (!e.children.length && now && !e.contains(now)) this._opener = now;     // a dialog that follows another keeps the first opener
+    this._windows = (this._windows || 0) + 1;
+    e.replaceChildren();
     const hg = this._el("div", "hg"); hg.addEventListener("click", (x) => { if (x.target === hg) this._to(); });
     this._scrollLock(hg);
     const f = this._el("div", "dialog");
-    const k = this._el("div", "f-head"); k.append(this._el("b", null, title));
+    const name = this._el("b", null, title);
+    const k = this._el("div", "f-head"); k.append(name);
     const kn = this._el("div", "row f-buttons");
-    if (o.minimize) kn.append(this._button("–", () => this._minimize(hg, title), "closed"));
-    kn.append(this._button("✕", () => this._to(), "closed")); k.append(kn);
+    if (o.minimize) { const m = this._button("–", () => this._minimize(hg, title), "closed"); m.setAttribute("aria-label", T("Minimize")); kn.append(m); }
+    const x = this._button("✕", () => this._to(), "closed"); x.setAttribute("aria-label", T("Close"));
+    kn.append(x); k.append(kn);
     const content = this._el("div", "f-content");
     f.append(k, content); hg.append(f); e.append(hg);
+    this._dialogRole(f, name, () => this._to());
+    f.focus({ preventScroll: true });
     return content;
   }
   // iPad/iPhone: never pass swiping in a dialog on to the page behind. Only an area that still has room in the
@@ -3518,6 +3565,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // minimise a dialog (import): it keeps running, bottom right as a pill with progress; tapping brings it back
   _minimize(hg, title) {
+    const had = hg.contains(this.shadowRoot.activeElement);
     const h = this.shadowRoot.querySelector(".back");
     h.replaceChildren();
     this.shadowRoot.querySelector(".level").replaceChildren();
@@ -3528,6 +3576,8 @@ class AppleFooodieCard extends HTMLElement {
     pill.append(this._el("b", null, title), b.el);
     pill.addEventListener("click", () => this._restore());
     h.append(pill);
+    if (had) pill.focus({ preventScroll: true });
+    hg._opener = this._opener; this._opener = null;     // kept with the dialog: another dialog meanwhile has its own
     this._back = hg;
   }
   _restore() {
@@ -3535,6 +3585,8 @@ class AppleFooodieCard extends HTMLElement {
     this._back = null; this._miniBar = null;
     this.shadowRoot.querySelector(".back").replaceChildren();
     const e = this.shadowRoot.querySelector(".level"); clearInterval(this._poll); e.replaceChildren(hg); hg.hidden = false;
+    if (hg._opener) this._opener = hg._opener;
+    const d = hg.querySelector(".dialog"); if (d) d.focus({ preventScroll: true });
   }
   // the import window was closed by the user (not minimised, not just taken out while the dashboard is rearranged):
   // its late answers must not touch a newer import
@@ -3569,7 +3621,14 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   async _show(kind, o = {}) {
+    // the control that asked for this view – taken before the view loads anything, so Tab pressed while it loads does
+    // not become the dialog's opener. Each call keeps its own; it counts only if no newer view was asked for meanwhile
+    // (that one's dialog is the one open then) and this call did open a dialog where none was open before
+    const level = this.shadowRoot.querySelector(".level"), now = this.shadowRoot.activeElement;
+    const from = level && !level.children.length && now && !level.contains(now) ? now : null;
+    const call = this._showCall = (this._showCall || 0) + 1, windows = this._windows || 0;
     try { await this["_f_" + kind](o); } catch (e) { this._message(String(e.message || e), true); }
+    if (from && from.isConnected && call === this._showCall && (this._windows || 0) > windows && level.children.length) this._opener = from;
   }
 
   // ---------- own kitchen timers: once, “every 30 min, 4 times” or “daily at 18:00, 3 days”; chosen people get a push
@@ -3796,7 +3855,7 @@ class AppleFooodieCard extends HTMLElement {
       const z = this._el("button", "entry manual-row" + (fresh ? " active" : ""));
       z.append(fresh ? this._imageBox(fresh, "mini") : g ? this._imageBox(g, "mini") : this._el("div", "mini empty-image", "＋"));
       const tx = this._el("div", "text");
-      tx.append(this._el("div", "meta", `${name}, ${date}`), this._el("div", "v-name", fresh ? fresh.title : g ? g.title : "free"));
+      tx.append(this._el("div", "meta", `${name}, ${date}`), this._el("div", "v-name", fresh ? fresh.title : g ? g.title : T("still free")));
       if (!fresh && g) tx.append(this._el("div", "meta", T("stays as planned")));
       if (fresh) tx.append(this._el("div", "meta", T("newly chosen")));
       z.append(tx, this._el("div", "arrow", "›"));
@@ -4148,6 +4207,8 @@ class AppleFooodieCard extends HTMLElement {
     for (const k of ["kind", "effort", "cost"]) {
       const s = this._el("select", "input");
       s.title = T("For the AI plan – once set by hand, the AI won't change it");
+      // not classified yet: say so instead of showing an empty box (the dash cannot be chosen back)
+      if (!r[k]) { const o = this._el("option", null, `${BEFORE[k] || T("Dish") + ": "}–`); o.value = ""; o.disabled = true; o.hidden = true; s.append(o); }
       for (const [w, n] of Object.entries(NAMES_E[k])) { const o = this._el("option", null, BEFORE[k] + n); o.value = w; s.append(o); }
       s.value = r[k] || "";
       s.addEventListener("change", async () => {
@@ -4414,12 +4475,18 @@ class AppleFooodieCard extends HTMLElement {
   }
   // look at a recipe briefly above the cards (the swipe dialog stays underneath)
   async _recipeShort(id) {
+    const from = this.shadowRoot.activeElement;      // before loading: Tab pressed meanwhile does not change it
     const r = await this._api(`recipe/${id}`);
     const h = this._el("div", "hg top"); const f = this._el("div", "dialog");
-    const k = this._el("div", "f-head"); k.append(this._el("b", null, r.title), this._button("✕", () => h.remove(), "closed"));
+    const name = this._el("b", null, r.title);
+    const shut = () => { h.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
+    const x = this._button("✕", shut, "closed"); x.setAttribute("aria-label", T("Close"));
+    const k = this._el("div", "f-head"); k.append(name, x);
     const content = this._el("div", "f-content"); f.append(k, content); h.append(f);
-    h.addEventListener("click", (e) => { if (e.target === h) h.remove(); });
+    h.addEventListener("click", (e) => { if (e.target === h) shut(); });
     this.shadowRoot.querySelector(".level").append(h);
+    this._dialogRole(f, name, shut);
+    f.focus({ preventScroll: true });
     this._recipeView(content, r);
   }
 
@@ -4529,7 +4596,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._status && this._status.configure) {
       // the printer is one of the rarely needed settings: shown right away from here
       f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
-    } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.")));
+    } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.")));
   }
 
   async _f_recipe({ id }) {
@@ -4576,7 +4643,7 @@ class AppleFooodieCard extends HTMLElement {
       const cb = this._el("input"); cb.type = "checkbox"; cb.checked = isOn;
       cb.addEventListener("change", () => { apply(cb.checked); paint(); });
       const [name, dat] = this._dayName(t.date);
-      z.append(cb, this._el("span", "choice-text", t.title), this._el("span", "small", `${name}, ${dat}`));
+      z.append(cb, this._el("span", "choice-text", t.title), this._el("span", "small choice-date", `${name}, ${dat}`));
       return z;
     };
     const paint = () => {
@@ -5357,7 +5424,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "Language") this._languageConfigure(content);
     if (k === "Storage & security") {
-      const sp = this._el("div", "small", T("Loading …")); content.append(this._el("h4", null, T("Storage")), sp);   // filled when the numbers arrive
+      const sp = this._el("div", "small", T("Loading …")); content.append(sp);   // filled when the numbers arrive (the area is called “Storage & security” already)
       this._api("db").then((x) => {
         const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
           : T("Offload storage: not set up");
@@ -6120,7 +6187,7 @@ button:focus-visible, .input:focus-visible { outline:3px solid var(--ef-accent);
 .votes { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .vote { padding:7px 13px; border-radius:999px; background: var(--ef-surface2); font-size:15px; min-width:28px; text-align:center; }
 .vote.on { background: var(--ef-accent); color:#fff; }
-.link { font-size:12.5px; color: var(--ef-muted); text-decoration:underline; }
+.link { font-size:12.5px; color: var(--ef-muted); text-decoration:underline; min-height:24px; padding:4px 2px; }
 .head-left { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .toggle { display:inline-flex; padding:3px; border-radius:999px; background: var(--ef-surface); }
 .seg { padding:6px 14px; border-radius:999px; font-size:13.5px; font-weight:600; color: var(--ef-muted); }
@@ -6319,6 +6386,7 @@ textarea.input.link-field::placeholder { white-space:nowrap; overflow:hidden; te
 /* dialog */
 .level .hg { position:fixed; inset:0; z-index:10; background: rgba(0,0,0,.5); display:grid; place-items:center; padding:16px;
   overscroll-behavior:contain; }
+.dialog:focus, .cook:focus { outline:none; }
 .dialog { width:min(620px, 100%); max-height:90vh; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
   background: var(--card-background-color, #1c1c1e); color: var(--ef-text); box-shadow: 0 20px 60px rgba(0,0,0,.5); font-family: var(--ef-font); }
 .f-head { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:.5px solid var(--ef-line); font-size:17px; }
@@ -6503,6 +6571,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .sett-note { display:block; margin-top:2px; font-size:13px; line-height:1.35; opacity:.72; }
 /* settings as grouped boxes: one box per part, a fine line between two settings, the same height for every line */
 .sett-dialog .sett-group { background: rgba(127,127,127,.10); border-radius:14px; padding:0 14px; gap:0; }
+.sett-dialog .f-content h4 { font-size:15px; font-weight:700; margin:20px 2px 4px; }   /* below a part heading, not above it (beats the general .f-content h4 further down) */
 .sett-dialog .sett-group > .sett-row { padding:11px 0; }
 .sett-dialog .sett-group > .sett-row + .sett-row { border-top:1px solid rgba(127,127,127,.2); }
 /* a switch or a number: in the label's line at the right edge – on a phone too */
@@ -6622,8 +6691,12 @@ li .brand { font-size:12px; font-weight:500; }
   background-color: var(--ef-glass); background-image: var(--ef-sheen); border:.5px solid var(--ef-glass-edge); box-shadow: var(--ef-gloss), 0 1px 3px rgba(0,0,0,.12); }
 .vr-k.low { border-color: rgba(255,69,58,.6); box-shadow: var(--ef-gloss), 0 0 0 1px rgba(255,69,58,.35); }
 .vr-k.empty { opacity:.6; }
-.vr-ktop { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding-right:62px; min-height:22px; }
-.vr-kname { font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; overflow-wrap:break-word; -webkit-hyphens:auto; hyphens:auto; }
+.vr-ktop { display:block; min-height:22px; }
+/* room for the − and ⚑ buttons only beside the first line: a long name moves below them instead of breaking mid-word */
+.vr-ktop::before { content:""; float:right; width:62px; height:30px; }
+.vr-ktop .vr-brand { display:inline-block; margin-top:4px; }
+.vr-kname { font-size:14.5px; font-weight:650; line-height:1.25; min-width:0; max-width:100%; -webkit-hyphens:auto; hyphens:auto; }
+.vr-kname.vr-long { overflow-wrap:break-word; }   /* a word too long even for the whole tile may break; a shorter one moves below the buttons */
 .vr-brand { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:#FF453A; color:#fff; white-space:nowrap; }
 .vr-amount { font-size:20px; font-weight:750; letter-spacing:-.01em; } .vr-amount small { font-size:12px; font-weight:500; color: var(--ef-muted); }
 .vr-keep { height:6px; border-radius:3px; background: color-mix(in srgb, var(--ef-text) 12%, transparent); overflow:hidden; }
@@ -6891,6 +6964,8 @@ li .brand { font-size:12px; font-weight:500; }
 .choice-row input:checked { background: var(--ef-accent); border-color: var(--ef-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--ef-accent) 45%, transparent); }
 .choice-row input:checked::after { content:""; width:6px; height:11px; border:solid #fff; border-width:0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
 .choice-text { font-weight:600; flex:1; min-width:0; }
+.choice-date { text-align:right; }
+@media (max-width: 520px) { .choice-row { flex-wrap:wrap; row-gap:2px; } .choice-date { flex-basis:100%; text-align:left; padding-left:36px; } }
 .button.wide.blue { background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 55%), var(--ef-accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px color-mix(in srgb, var(--ef-accent) 40%, transparent); }
 .servings { padding:3px; border-radius:999px; background-color: color-mix(in srgb, var(--ef-text) 8%, transparent); }
 select { appearance:none; -webkit-appearance:none; font:inherit; font-size:14px; color: var(--ef-text); padding:9px 34px 9px 14px; border-radius:12px; cursor:pointer;
