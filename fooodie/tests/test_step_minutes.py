@@ -28,6 +28,8 @@ CASES = {
     "Add 2 oranges.": 0,                               # no unit as part of a word
     "Dejar reposar 1/2 hora.": 0,                      # a fraction: no timer rather than a wrong one
     "Simmer for 1 / 2 hour.": 0,
+    "Simmer for 1⁄2 hour.": 0,
+    "Simmer for 1∕2 hour.": 0,
     "Bake for 1.5–2 hours.": 0,                        # a range with a fraction
     "Leave for 1½–2 hours.": 0,
     "Rest 1–2 hours.": 60,
