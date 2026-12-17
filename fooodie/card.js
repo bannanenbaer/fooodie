@@ -549,7 +549,7 @@ Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Spr
 Object.assign(FOOODIE_DE, {"Check: everything fits": "Prüfung: alles passt", "Check: {0} hints": "Prüfung: {0} Hinweise", "Only with hints": "Nur mit Hinweis", "✨ Retranslate flagged texts ({0})": "✨ Texte mit Hinweis neu übersetzen ({0})", "Texts you changed by hand or that come with Fooodie are not translated again – correct them here.": "Von Hand geänderte und mitgelieferte Texte werden nicht neu übersetzt – korrigiere sie hier.", "empty": "leer", "placeholders differ": "Platzhalter fehlen oder sind anders", "HTML differs": "HTML anders als im Original", "wrong script": "falsche Schrift", "not translated": "nicht übersetzt", "formal address": "förmliche Anrede", "emoji missing": "Emoji fehlt", "line breaks differ": "Zeilenumbrüche anders", "much longer than the original": "viel länger als das Original"});
 Object.assign(FOOODIE_DE, {"Open Einkaufsliste in HACS ↗": "Einkaufsliste in HACS öffnen ↗"});
 Object.assign(FOOODIE_DE, {"🖨 Printer": "🖨 Drucker", "Fooodie prints recipes and the shopping list itself on a network printer (AirPrint/IPP, in colour and on both sides if it can). Search the home network or type the printer's IP address.": "Fooodie druckt Rezepte und die Einkaufsliste selbst auf einem Netzwerkdrucker (AirPrint/IPP, in Farbe und beidseitig, wenn er es kann). Lass das Heimnetz durchsuchen oder gib die IP-Adresse des Druckers ein.", "IP address, e.g. 192.168.1.20": "IP-Adresse, z. B. 192.168.1.20", "🔎 Find printer": "🔎 Drucker suchen", "Searching the home network …": "Suche im Heimnetz …", "Tap your printer:": "Tippe auf deinen Drucker:", "No printer found – type its IP address.": "Kein Drucker gefunden – gib seine IP-Adresse ein.", "Printer": "Drucker", "✓ {0} chosen.": "✓ {0} gewählt.", "Print a test page": "Testseite drucken", "✓ Sent – is the page coming out?": "✓ Gesendet – kommt die Seite heraus?"});
-Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
+Object.assign(FOOODIE_DE, {"Making the PDF …": "PDF wird erstellt …", "✓ PDF saved": "✓ PDF gespeichert", "✓ Printed on {0}": "✓ Gedruckt auf {0}", "✓ Printed": "✓ Gedruckt", "Printing failed": "Drucken fehlgeschlagen", "Which printer?": "Welcher Drucker?", "Fooodie found several printers in the home network. The one you pick is kept for next time.": "Fooodie hat mehrere Drucker im Heimnetz gefunden. Der gewählte wird fürs nächste Mal gemerkt.", "No printer found": "Kein Drucker gefunden", "Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.": "Fooodie hat keinen Drucker im Heimnetz gefunden. Ist er eingeschaltet und im selben Netz? Du kannst seine IP-Adresse auch in den Einstellungen eintragen.", "🖨 Printer settings": "🖨 Druckereinstellungen", "A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.": "Ein Home-Assistant-Administrator kann den Drucker unter ⚙ Einstellungen → Einkauf → Weitere Einstellungen eintragen.", "📄 Save as PDF": "📄 Als PDF speichern"});
 Object.assign(FOOODIE_DE, {"Alphabetical": "Alphabetisch", "Rarely": "Selten", "Often": "Oft", "Newest first": "Neueste zuerst", "Suggest “{0}” for the plan": "„{0}“ für den Plan vorschlagen", "⚠︎ 1 hint": "⚠︎ 1 Hinweis", "⚠︎ {0} hints": "⚠︎ {0} Hinweise", "Family": "Familie", "System": "System"});
 let FOOODIE_LANGUAGE = "en";
 function fooodieLanguage(h, has) {
@@ -4514,7 +4514,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._status && this._status.configure) {
       // the printer is one of the rarely needed settings: shown right away from here
       f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
-    } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.")));
+    } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.")));
   }
 
   async _f_recipe({ id }) {
@@ -5342,7 +5342,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     }
     if (k === "Language") this._languageConfigure(content);
     if (k === "Storage & security") {
-      const sp = this._el("div", "small", T("Loading …")); content.append(this._el("h4", null, T("Storage")), sp);   // filled when the numbers arrive
+      const sp = this._el("div", "small", T("Loading …")); content.append(sp);   // filled when the numbers arrive (the area is called “Storage & security” already)
       this._api("db").then((x) => {
         const nas = x.nas ? T`Offload storage: ${x.nas_folder}` + ` (${({ never: T("never use"), if_full: T`when less than ${x.from_mb} MB is free`, always: T("Always") })[x.mode] || x.mode}${x.nas_active ? T(", currently active") : ""})`
           : T("Offload storage: not set up");
@@ -6488,6 +6488,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .sett-note { display:block; margin-top:2px; font-size:13px; line-height:1.35; opacity:.72; }
 /* settings as grouped boxes: one box per part, a fine line between two settings, the same height for every line */
 .sett-dialog .sett-group { background: rgba(127,127,127,.10); border-radius:14px; padding:0 14px; gap:0; }
+.sett-dialog .f-content h4 { font-size:15px; font-weight:700; margin:20px 2px 4px; }   /* below a part heading, not above it (beats the general .f-content h4 further down) */
 .sett-dialog .sett-group > .sett-row { padding:11px 0; }
 .sett-dialog .sett-group > .sett-row + .sett-row { border-top:1px solid rgba(127,127,127,.2); }
 /* a switch or a number: in the label's line at the right edge – on a phone too */

@@ -179,7 +179,7 @@
 "1× taken out of the pantry": "1× uit de voorraad gehaald",
 "3 times a week": "3 keer per week",
 "500 g potatoes\n1 onion\n2 tbsp oil\nsalt, pepper\n## For the sauce   ← subheading (or “For the sauce:”)\n200 g cream": "500 g aardappelen\n1 ui\n2 el olie\nzout, peper\n## Voor de saus   ← tussenkop (of „Voor de saus:”)\n200 g room",
-"A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.": "Een Home Assistant-beheerder kan de printer instellen bij ⚙ Instellingen → Boodschappen.",
+"A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.": "Een Home Assistant-beheerder kan de printer instellen bij ⚙ Instellingen → Boodschappen → Meer instellingen.",
 "A day fixed by an admin can only be moved by an admin.": "Een dag die een admin heeft vastgelegd, kan alleen een admin verplaatsen.",
 "A dish is decided when …": "Een gerecht staat vast als …",
 "A filter “%s” already exists.": "Er bestaat al een filter „%s”.",
