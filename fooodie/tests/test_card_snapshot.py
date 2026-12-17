@@ -138,6 +138,16 @@ console.log(JSON.stringify({ plan: c._plan || null, again: c._loadAgain, at: foo
 """)
         self.assertEqual(r, {"plan": None, "again": True, "at": True})   # the answer is discarded, asked again
 
+    def test_a_refusal_stamp_after_now_does_not_count(self):
+        r = run(r"""
+window.__fooodieRefused = {};
+localStorage.setItem("fooodie_refused:s:", String(Date.now() + 3600e3));   // the clock was set back an hour since
+const future = fooodieRefusedAt("s:");
+localStorage.setItem("fooodie_refused:s:", String(Date.now() - 1000));
+console.log(JSON.stringify({ future, past: fooodieRefusedAt("s:") > 0 }));
+""")
+        self.assertEqual(r, {"future": 0, "past": True})
+
     def test_a_card_coming_back_after_a_refusal_drops_its_saved_plan(self):
         r = run(r"""
 globalThis.document = { hidden: true };

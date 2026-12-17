@@ -662,7 +662,10 @@ function _ingressState() {
 function fooodieRefusedAt(source) {
   let stored = 0;
   try { stored = Number(localStorage.getItem("fooodie_refused:" + source)) || 0; } catch (x) { /* none */ }
-  return Math.max(stored, ((window.__fooodieRefused || {})[source]) || 0);
+  const at = Math.max(stored, ((window.__fooodieRefused || {})[source]) || 0);
+  // a stamp after now: the device clock was set back since – it would refuse every load from now on (and the card
+  // would ask again and again); it no longer counts
+  return at > Date.now() + 60e3 ? 0 : at;
 }
 function fooodieRefusedNow(source) {
   const at = Date.now();
