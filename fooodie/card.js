@@ -4345,7 +4345,8 @@ class AppleFooodieCard extends HTMLElement {
     const f = this._window(T("No printer found"));
     f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
     if (this._status && this._status.configure) {
-      f.append(this._button(T("🖨 Printer settings"), () => { this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
+      // the printer is one of the rarely needed settings: shown right away from here
+      f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
     } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping.")));
   }
 
@@ -4886,7 +4887,8 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
       vol.addEventListener("change", () => { if (on.checked) { chosen.set(id, Number(vol.value)); write(); } });
       shown.hidden = !on.checked;
       // a phone as chosen in this dialog right now (“Phones for reminders” above may have changed a moment ago)
-      const withPhone = values && Array.isArray(values.notify) ? values.notify.map((x) => String(x).split("=")[0].trim()) : fd.phones || [];
+      // (and the ones the server knows – also phones from the app options, which the dialog does not list)
+      const withPhone = [...(fd.phones || []), ...(values && Array.isArray(values.notify) ? values.notify.map((x) => String(x).split("=")[0].trim()) : [])];
       const noPhone = fd.field_type === "push_people" && !withPhone.includes(id);
       const away = (fd.away || []).includes(id);        // Home Assistant cannot play on it right now
       // no phone yet: greyed out, one note below the list says why (not the reason in every line)
