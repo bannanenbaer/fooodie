@@ -15,6 +15,7 @@ import time
 
 import db as db
 import ingredients
+import ingredients_ai
 import plan
 import prep
 import runtime
@@ -22,6 +23,8 @@ import runtime
 LASTING_DAYS = 60
 LASTING = {"Backen & Gewürze", "Nudeln, Reis & Konserven", "Getränke", "Tiefkühl", "Drogerie & Haushalt"}
 WATCH_MINUTES = 5                   # how often the list is looked at for ticked-off lines
+LOOKED = "\x00looked"              # a row of list_done: the list was looked at once (no line has this text)
+SCAN_HOURS = 48                     # a row of the list watch this young is the package a scan checks in
 
 
 def _remembered():
@@ -67,12 +70,14 @@ def _to_pantry(t, expiry):
 
 def _used_by(name, day):
     """Does the meal planned on `day` need the ingredient – its main dish or a course of its menu (recipe or text)?"""
-    lines: list[str] = []
+    # read as the shopping list reads them (a line rewritten by the AI for another language has its own name)
+    lines: list[tuple[str, str]] = []
     for rid in [plan.winner_recipe(day.isoformat())] + [g["recipe_id"] for g in plan.courses(day.isoformat())]:
         r = db.recipe(rid) if rid else None
-        lines += prep.to_buy(r["ingredients"]) if r else []
-    lines += [g["text"] for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]]
-    return any(t["name"] == name for z in lines for t in ingredients.split(z))
+        if r:
+            lines += [(z, ingredients_ai.recipe_scope(rid)) for z in prep.to_buy(r["ingredients"])]
+    lines += [(g["text"], "") for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]]
+    return any(t["name"] == name for z, scope in lines for t in ingredients_ai.split(z, scope))
 
 
 def have(name, meal_day):
@@ -88,17 +93,22 @@ def have(name, meal_day):
 
 
 def watch(now, ticked, open_list):
-    """Every few minutes: lines that were open last time and are ticked off now count as bought.
-    ticked(): texts ticked off on the list; open_list(): texts still open. The first look only learns what is open."""
+    """Every few minutes: lines ticked off since the last look count as bought – also one added and ticked off in
+    between. ticked(): texts ticked off on the list; open_list(): texts still open. The first look only learns what is
+    ticked off already (that is from before)."""
     if now.minute % WATCH_MINUTES:
         return
     still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
     done = set(ticked()) - still         # the same text open again (a new line): not bought yet
     with db.transaction():               # noted and the new picture together – never noted twice
         skip = {r["text"] for r in db.rows("SELECT text FROM list_skip")}     # ticked off by a scan meanwhile
-        for r in db.rows("SELECT text FROM list_open"):
-            if r["text"] in done and r["text"] not in skip:
-                note(r["text"], now.date())
+        before = {r["text"] for r in db.rows("SELECT text FROM list_done")}
+        if LOOKED in before:             # not the first look: whatever is ticked off now and was not before is new
+            for t in sorted(done - before - skip):
+                note(t, now.date())
+        db.run("DELETE FROM list_done")
+        for t in done | {LOOKED}:
+            db.run("INSERT OR IGNORE INTO list_done VALUES (?)", t)
         db.run("DELETE FROM list_open")
         for t in still - skip:           # a picture read before the scan does not bring its line back
             db.run("INSERT OR IGNORE INTO list_open VALUES (?)", t)
@@ -114,11 +124,13 @@ def forget(text):
         db.run("INSERT OR IGNORE INTO list_skip VALUES (?)", text)
 
 
-def scanned(ingredient):
-    """A package checked in by a scan: a row the list watch added for the same ingredient (ticked off before the scan)
-    goes, so one package is one row."""
-    db.run("""DELETE FROM stock WHERE id = (SELECT id FROM stock WHERE ingredient=? AND who='shopping list'
-              ORDER BY ts LIMIT 1)""", ingredient)
+def scanned(ingredient, now=None):
+    """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
+    one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
+    package and stays."""
+    since = (now if now is not None else time.time()) - SCAN_HOURS * 3600
+    db.run("""DELETE FROM stock WHERE id = (SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=?
+              ORDER BY ts DESC LIMIT 1)""", ingredient, since)
 
 
 def left_out(date, key, name):

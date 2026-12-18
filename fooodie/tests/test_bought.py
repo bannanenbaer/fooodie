@@ -5,6 +5,7 @@
 """Ticked off on the shopping list or “I still have it”: no reminder for it, not on the next list."""
 import datetime as dt
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -100,11 +101,19 @@ class Ticked(Base):
         self.assertIsNone(db.one("SELECT * FROM bought"))
         # ticked off first (the watch put it in the pantry), then scanned: one package, one row
         db.run("INSERT INTO stock (ingredient, name, amount, unit, ts, who) VALUES ('reis', 'Reis', 500, 'g', 1, 'shopping list')")
+        db.run("INSERT INTO stock (ingredient, name, amount, unit, ts, who) VALUES ('reis', 'Reis', 500, 'g', ?, 'shopping list')",
+               time.time())
         with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
                 mock.patch("pantry.check_in", return_value={"ingredient": "reis", "count": 1}), \
                 mock.patch.object(api, "shopping_tick_off", return_value=None):
             api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis"})
-        self.assertIsNone(db.one("SELECT * FROM stock WHERE who='shopping list'"))
+        # the row of the tick shortly before goes; an older purchase of rice is another package and stays
+        self.assertEqual([r["ts"] for r in db.rows("SELECT ts FROM stock WHERE who='shopping list'")], [1])
+
+    def test_added_and_ticked_off_between_two_looks(self):
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), [], ["Altes"])                    # first look: from before
+        self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["Altes", "500 g Reis"])      # new and ticked off in between
+        self.assertEqual([r["name"] for r in db.rows("SELECT name FROM bought")], ["reis"])
 
     def test_a_scan_while_the_list_is_read(self):
         # the open list is read, then a scan ticks the line off and forgets it, then the ticked list is read
