@@ -24,11 +24,21 @@ updates:
   - package-ecosystem: pip
     directories:
       - /fooodie
-      - /tools
       - /fuzz
     schedule:
       interval: weekly
     groups:
       python:
+        patterns: ["*"]
+    labels: ["dependencies"]
+
+  # CI and test tools, daily: the integration tests always run against the newest Home Assistant, so a new
+  # pytest-homeassistant-custom-component (it pins the Home Assistant version) comes as a pull request the next morning.
+  - package-ecosystem: pip
+    directory: /tools
+    schedule:
+      interval: daily
+    groups:
+      tools:
         patterns: ["*"]
     labels: ["dependencies"]

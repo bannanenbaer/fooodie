@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: HA newest version
+
+# Early warning: the integration tests against the newest Home Assistant on PyPI, every day, even while
+# pytest-homeassistant-custom-component still pins an older one. A failure is a warning sign, not a merge blocker:
+# this workflow is no required check and runs on pull requests only when it changes itself.
+# The lock is made fresh each run, with hashes (uv), from tools/requirements-integration.in: the plugin and the other
+# pins stay as they are, Home Assistant and every exact version it pins itself are lifted with overrides (they win over
+# the plugin's copies of the same pins), and the overrides of tools/requirements-integration-overrides.txt still apply.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ha-newest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: HA neueste Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Lock with the newest Home Assistant
+        run: |
+          curl -fsS https://pypi.org/pypi/homeassistant/json > "$RUNNER_TEMP/ha.json"
+          python - "$RUNNER_TEMP/ha.json" tools/requirements-integration-overrides.txt "$RUNNER_TEMP/overrides.txt" <<'EOF'
+          import json, re, sys
+          info = json.load(open(sys.argv[1], encoding="utf-8"))["info"]
+          version = info["version"]
+          if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", version):
+              sys.exit(f"unexpected Home Assistant version: {version!r}")
+          name = lambda line: re.split(r"[=<>!~ ;\[]", line, maxsplit=1)[0].lower()
+          own = [l for l in open(sys.argv[2], encoding="utf-8").read().splitlines() if l.strip() and not l.startswith("#")]
+          mine = {name(l) for l in own}
+          pins = [r for r in info["requires_dist"] or [] if "==" in r and "extra ==" not in r and name(r) not in mine]
+          open(sys.argv[3], "w", encoding="utf-8").write("\n".join(own + [f"homeassistant=={version}"] + pins) + "\n")
+          print(f"Newest Home Assistant: {version}")
+          EOF
+          sed -E 's/^(home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
+            tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
+          uv pip compile -q --python-version 3.14 --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
+            "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
+          grep -E '^(homeassistant|pytest-homeassistant-custom-component)==' "$RUNNER_TEMP/newest.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Dependencies
+        run: pip install --require-hashes --no-deps -r "$RUNNER_TEMP/newest.txt"
+      - name: Bundle the core
+        run: python tools/integration_build.py
+      - name: Type check against Home Assistant's own types (mypy)
+        run: mypy --python-version 3.14 custom_components/fooodie
+      - name: Tests (incl. no blocking call in the event loop)
+        run: python -m pytest -q
