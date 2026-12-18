@@ -91,13 +91,35 @@ def open_folder(path, child=None, readable=False):
         os.close(fd)
 
 
+def open_nas(child):
+    """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
+    the NAS folder's own path is resolved once (links the admin set up count), then every part of it and the child
+    are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
+    (OSError) instead of followed (F18). None where the system cannot do this (Windows: tests)."""
+    if not DIR_FD:
+        return None
+    real = pathlib.PurePath(os.path.realpath((runtime.get("FOOODIE_NAS") or "").strip()))
+    parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
+    handle = getattr(os, "O_PATH", os.O_RDONLY)
+    fd = os.open(real.anchor, handle | os.O_DIRECTORY)
+    try:
+        for part in parts:
+            nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
 def target_folder(target):
-    """The folder to write pictures into, opened once: the picture folder on the NAS without following a link at its
-    name “images” (someone on the share could swap it for one after nas_images() looked, F18), any other as it is.
+    """The folder to write pictures into, opened once: the picture folder on the NAS without following a link on the
+    way to it (someone on the share could swap a part for one after nas_images() looked, F18), any other as it is.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
     nas = (runtime.get("FOOODIE_NAS") or "").strip()
     if nas and os.path.normpath(target) == os.path.normpath(os.path.join(nas, "images")):
-        return open_folder(nas, "images")
+        return open_nas("images")
     return open_folder(target)
 
 
@@ -585,8 +607,8 @@ def step_images_save(rid, images):
         version = None                          # broken picture: the step just goes without
         with runtime.keep_going():
             with _IMAGE_LOCK:
-                in_ = image_small(data, 1600)
-            if min(in_.size) >= 120:
+                in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
+            if in_ is not None:
                 in_.thumbnail((1200, 1200))
                 _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
                 version = v
@@ -1158,11 +1180,13 @@ def image_open(data, size=2400):
     return in_
 
 
-def image_small(data, size):
+def image_small(data, size, min_side=0):
     """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
-    one (not the full size two times over, F6)."""
+    one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
     from PIL import ImageOps
     in_ = image_open(data, size)
+    if min(in_.size) < min_side:
+        return None
     in_.thumbnail((size, size))
     return ImageOps.exif_transpose(in_).convert("RGB")
 

@@ -261,3 +261,24 @@ class Backup(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NasPath(Base):
+    """F18 (scan of 2026-12-18): no part of the way to the NAS picture folder may be a link swapped in later."""
+
+    def test_every_part_is_opened_without_following_a_link(self):
+        nas = os.path.join(self.tmp, "nas")
+        os.makedirs(os.path.join(nas, "images"))
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}):
+            fd = recipe_import.open_nas("images")
+            self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.realpath(os.path.join(nas, "images"))))
+            os.close(fd)
+            self.assertEqual(self.fs.folders, {})
+            self.fs.links.add(os.path.realpath(nas))                              # the NAS folder swapped for a link
+            self.assertRaises(OSError, recipe_import.open_nas, "images")
+            self.assertEqual(self.fs.folders, {})                                    # nothing left open
+            other = recipe_import.target_folder(self.tmp)                            # any other folder: as it is
+            self.assertEqual(self.fs.folders[other], self.tmp)
+            os.close(other)
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            self.assertIsNone(recipe_import.open_nas("images"))

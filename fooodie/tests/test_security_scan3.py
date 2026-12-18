@@ -41,6 +41,9 @@ class Pictures(unittest.TestCase):
         small = recipe_import.image_small(out.getvalue(), 200)
         self.assertEqual((small.size, small.mode), ((50, 200), "RGB"))
         self.assertEqual(recipe_import.image_small(picture("PNG", (300, 300), "RGBA"), 100).size, (100, 100))
+        # a step picture is judged by its size as sent: a wide one (3200 x 200) stays, a tiny one goes
+        self.assertEqual(recipe_import.image_small(picture("PNG", (3200, 200)), 1600, min_side=120).size, (1600, 100))
+        self.assertIsNone(recipe_import.image_small(picture("PNG", (300, 100)), 1600, min_side=120))
 
 
 class HomeNetwork(unittest.TestCase):
@@ -67,10 +70,11 @@ class NasFolder(unittest.TestCase):
 
     def test_target_folder(self):
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": "/media/nas"}), \
-                mock.patch.object(recipe_import, "open_folder", return_value=7) as opened:
+                mock.patch.object(recipe_import, "open_nas", return_value=7) as nas, \
+                mock.patch.object(recipe_import, "open_folder", return_value=8) as opened:
             self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
-            self.assertEqual(opened.call_args[0], ("/media/nas", "images"))
-            recipe_import.target_folder("/data/images")
+            self.assertEqual(nas.call_args[0], ("images",))
+            self.assertEqual(recipe_import.target_folder("/data/images"), 8)
             self.assertEqual(opened.call_args[0], ("/data/images",))
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}), mock.patch.object(recipe_import, "open_folder", return_value=None) as opened:
             recipe_import.target_folder("/media/nas/images")
