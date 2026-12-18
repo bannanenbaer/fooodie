@@ -91,6 +91,16 @@ def open_folder(path, child=None, readable=False):
         os.close(fd)
 
 
+def target_folder(target):
+    """The folder to write pictures into, opened once: the picture folder on the NAS without following a link at its
+    name “images” (someone on the share could swap it for one after nas_images() looked, F18), any other as it is.
+    Close it with os.close; None where the system cannot do this (Windows: tests)."""
+    nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    if nas and os.path.normpath(target) == os.path.normpath(os.path.join(nas, "images")):
+        return open_folder(nas, "images")
+    return open_folder(target)
+
+
 def write_safely(path, data, mode=0o644, folder=None):
     """Write bytes without following a link at the target name: new file next to it, then rename over it. The folder is
     looked up once (open_folder) – both steps happen in it, even if its name is swapped for a link meanwhile.
@@ -165,7 +175,12 @@ def _save(in_, name, **kw):
     in_ = in_.copy()
     in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
-    write_safely(os.path.join(target, name), b.getvalue())
+    folder = target_folder(target)
+    try:
+        write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
     for d in (IMAGES, nas_images()):
         if d and d != target and os.path.lexists(os.path.join(d, name)):
             try:
@@ -561,7 +576,6 @@ def _step_images_load(ctx, urls, referer, until=None):
 
 def step_images_save(rid, images):
     """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
-    from PIL import ImageOps
     v = int(time.time()) % 100000
     res: list[int | None] = []
     for i, data in enumerate(images or []):
@@ -571,7 +585,7 @@ def step_images_save(rid, images):
         version = None                          # broken picture: the step just goes without
         with runtime.keep_going():
             with _IMAGE_LOCK:
-                in_ = ImageOps.exif_transpose(image_open(data, 1600)).convert("RGB")
+                in_ = image_small(data, 1600)
             if min(in_.size) >= 120:
                 in_.thumbnail((1200, 1200))
                 _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
@@ -725,6 +739,9 @@ def _main_frame_navigation(req, moved):
         return req.is_navigation_request() and req.frame.parent_frame is None and (own is None or req.frame.page is own)
     except PlaywrightError:              # a request without a frame (service worker): no page of its own
         return False
+
+
+NOWHERE = "http://127.0.0.1:9"       # the import browser's proxy: nothing listens there, so nothing gets through
 
 
 def _awake(route, until=None, moved=None):
@@ -887,8 +904,12 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
         until = time.monotonic() + IMPORT_TIME      # from now on, not while waiting for the browser: page and pictures
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
+        # Every connection Chromium would make itself goes to a proxy that is not there (loopback included): what the
+        # page loads is answered by _awake (ctx.route), which fetches checked public addresses itself – so a WebSocket or
+        # WebTransport from a worker (the init scripts and route_web_socket do not reach workers, F5) goes nowhere
         kw = {"args": ["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-              "env": {k: v for k, v in os.environ.items() if k not in without}}
+              "env": {k: v for k, v in os.environ.items() if k not in without},
+              "proxy": {"server": NOWHERE, "bypass": "<-loopback>"}}
         if os.name == "posix" and os.geteuid() != 0:
             import sys
             try:
@@ -1126,21 +1147,31 @@ _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
 def image_open(data, size=2400):
-    """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down)."""
+    """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
+    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6)."""
     from PIL import Image
+    import read
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
-    if in_.width * in_.height > 60_000_000:
+    if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
     return in_
+
+
+def image_small(data, size):
+    """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
+    one (not the full size two times over, F6)."""
+    from PIL import ImageOps
+    in_ = image_open(data, size)
+    in_.thumbnail((size, size))
+    return ImageOps.exif_transpose(in_).convert("RGB")
 
 
 def image_save(rid, data):
     """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
     with _IMAGE_LOCK:
-        in_ = ImageOps.exif_transpose(image_open(data)).convert("RGB")
-        in_.thumbnail((1600, 1600))
+        in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
         _save(large, "%d.jpg" % rid, quality=85)
