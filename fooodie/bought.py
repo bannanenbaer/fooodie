@@ -59,9 +59,15 @@ def note(text, day, kept=False):
 
 
 def _to_pantry(t, expiry):
-    """Into the pantry, in its base units (only an amount it can count: “Salz” stays out)."""
+    """Into the pantry, in its base units (only an amount it can count: “Salz” stays out). A package a scan checked in
+    shortly before (the line ticked off first, scanned before the watch looked) is in the pantry already."""
     dim, value = ingredients.in_base(t)
     if dim is None or value is None:
+        return
+    scan = db.one("SELECT rowid FROM scan_recent WHERE ingredient=? AND ts>=? ORDER BY ts LIMIT 1", t["name"],
+                  time.time() - SCAN_HOURS * 3600)
+    if scan:
+        db.run("DELETE FROM scan_recent WHERE rowid=?", scan["rowid"])
         return
     db.run("INSERT INTO stock (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
            t["name"], None, t["display"], value, "stk" if dim.startswith("stk") else dim, expiry.isoformat(), time.time(),
@@ -128,9 +134,14 @@ def scanned(ingredient, now=None):
     """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
     one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
     package and stays."""
-    since = (now if now is not None else time.time()) - SCAN_HOURS * 3600
-    db.run("""DELETE FROM stock WHERE id = (SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=?
-              ORDER BY ts DESC LIMIT 1)""", ingredient, since)
+    now = now if now is not None else time.time()
+    row = db.one("""SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=? ORDER BY ts DESC LIMIT 1""",
+                 ingredient, now - SCAN_HOURS * 3600)
+    if row:
+        db.run("DELETE FROM stock WHERE id=?", row["id"])
+    else:                                # the watch has not seen the tick yet: it will skip this package
+        db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
+        db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now)
 
 
 def left_out(date, key, name):

@@ -110,6 +110,21 @@ class Ticked(Base):
         # the row of the tick shortly before goes; an older purchase of rice is another package and stays
         self.assertEqual([r["ts"] for r in db.rows("SELECT ts FROM stock WHERE who='shopping list'")], [1])
 
+    def test_ticked_off_then_scanned_before_the_watch_looked(self):
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), ["400 ml Kokosmilch"], [])
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):
+            bought.scanned("kokosmilch")                                   # the scan checked the package in (its own row)
+            self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["400 ml Kokosmilch"])
+            self.assertIsNone(db.one("SELECT * FROM stock"))                # the watch adds no second row
+            self.assertIsNone(db.one("SELECT * FROM scan_recent"))          # and the scan counted once
+            self.assertEqual(db.one("SELECT name FROM bought")["name"], "kokosmilch")   # still bought for the reminder
+
+    def test_no_list_in_the_answer_keeps_what_was_known(self):
+        entity = {"FOOODIE_LIST": "todo.einkaufsliste"}
+        with mock.patch.dict(os.environ, entity), mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(ha, "call_service", return_value={"service_response": {}}):
+            self.assertRaises(ValueError, api.ticked_shopping_list)
+
     def test_added_and_ticked_off_between_two_looks(self):
         self.watch(dt.datetime(2026, 12, 11, 9, 0), [], ["Altes"])                    # first look: from before
         self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["Altes", "500 g Reis"])      # new and ticked off in between

@@ -785,7 +785,11 @@ def ticked_shopping_list():
     if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
         return []
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "completed"}, answer=True)
-    return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
+        # no list in the answer is not an empty list: the watch keeps what it knew (else every old tick would be new)
+        raise ValueError("shopping list: no ticked items in the answer")
+    return [str(e.get("summary") or "") for e in found["items"] if isinstance(e, dict)]
 
 
 def poll_send(who, start, days, test=False):

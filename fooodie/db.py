@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT
 CREATE TABLE IF NOT EXISTS list_open (text TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS list_skip (text TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS list_done (text TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS scan_recent (ingredient TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS left_out (date TEXT, recipe_id INTEGER, name TEXT, PRIMARY KEY (date, recipe_id, name));
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
