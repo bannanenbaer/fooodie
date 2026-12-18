@@ -135,6 +135,8 @@ class Headings(unittest.TestCase):
         self.assertEqual(ingredients.groups_insert(["1 – 2 Eier", "12 Eier"], page, same=True)[0], "## Teig")
         self.assertEqual(ingredients.groups_insert(["12 Eier", "1—2 Eier"], ["## Teig", "1—2 Eier", "## Guss", "12 Eier"],
                                                    same=True), ["12 Eier", "1—2 Eier"])
+        self.assertNotEqual(ingredients._same_key("1~2 Eier"), ingredients._same_key("1—2 Eier"))   # a typed tilde is no range
+        self.assertEqual(ingredients._same_key("1\ue0002 Eier"), ingredients._same_key("12 Eier"))   # nor the mark itself
         page = ["## क", "1 कप चना", "## ख", "1 कप चीनी"]                      # vowel marks count
         self.assertEqual(ingredients.groups_insert(["1 कप चीनी", "1 कप चना"], page, same=True), ["1 कप चीनी", "1 कप चना"])
         self.assertEqual(ingredients.groups_insert(["▢ 1 कप चना", "1 कप चीनी"], page, same=True)[0], "## क")
