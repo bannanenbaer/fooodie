@@ -5458,6 +5458,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
   nav.setAttribute("role", "tablist");
   f.before(nav); f.append(content);           // the tab bar stays above the scrolling content
   let mem = null;
+  let trying = false;                           // an announcement being tried: also for a Try button drawn again meanwhile
   // a switch that has details (fields that “require” it): show or hide them at once when it changes
   // requires: "switch" (on, or a list that is not empty) or "key=value" (that setting has this value)
   const reqKey = (r) => String(r).split("=")[0];
@@ -5490,11 +5491,15 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       // the line of the dialog as drawn now: a save (failed, or one after a failure) draws the dialog again meanwhile
       const line = () => f.querySelector(".try-announce") || res;
       content.append(this._button(T("🔊 Try the timer announcement"), async () => {
-        if (!(await mem.now())) { line().textContent = T("The last change is not saved yet – not tried."); return; }   // not with old settings
-        const r = await this._run(() => this._api("timers/announce", {}), false);
-        line().textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
-          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
-          + ((r.not_through || []).length ? " · " + T`did not get through: ${r.not_through.join(", ")}` : "");
+        if (trying) return;
+        trying = true;
+        try {
+          if (!(await mem.now())) { line().textContent = T("The last change is not saved yet – not tried."); return; }   // not with old settings
+          const r = await this._run(() => this._api("timers/announce", {}), false);
+          line().textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
+            + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
+            + ((r.not_through || []).length ? " · " + T`did not get through: ${r.not_through.join(", ")}` : "");
+        } finally { trying = false; }
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
