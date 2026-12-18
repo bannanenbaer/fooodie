@@ -1429,6 +1429,7 @@
 "e.g. http://imageserver.local:7860": "p. ex. http://imageserver.local:7860",
 "Reminders & timers": "Rappels et minuteurs",
 "did not get through: {0}": "n'est pas passé : {0}",
+"The last change is not saved yet – not tried.": "La dernière modification n'est pas encore enregistrée – pas d'essai.",
 "low": "bientôt vide",
 "min. {0}": "min. {0}",
 "One package used up": "Un paquet utilisé"
