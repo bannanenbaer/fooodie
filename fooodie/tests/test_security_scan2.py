@@ -112,15 +112,26 @@ class NetGuard(unittest.TestCase):
     def test_own_addresses_are_looked_up_again_after_a_while(self):
         reset_own()
         self.addCleanup(reset_own)
+        # a busy machine (tests in parallel) must not run out of the 2-second wait: the lookups here answer at once anyway
+        wait = mock.patch.object(net, "OWN_WAIT", 30)
+        wait.start()
+        self.addCleanup(wait.stop)
+
+        def internal(address):
+            """The check, and the lookup it started done before the stand-ins go (no thread outlives its mock)."""
+            found = net._ip_internal(address)
+            if net._own_job is not None:
+                net._own_job.join(5)
+            return found
         with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.14"])), \
                 no_lists():
-            self.assertFalse(net._ip_internal("93.184.215.20"))
+            self.assertFalse(internal("93.184.215.20"))
         with mock.patch("socket.gethostbyname_ex", return_value=("app", [], ["93.184.215.20"])), \
                 no_lists():
-            self.assertFalse(net._ip_internal("93.184.215.20"))         # still the earlier lookup
+            self.assertFalse(internal("93.184.215.20"))                 # still the earlier lookup
             with mock.patch("time.monotonic", return_value=time.monotonic() + net.OWN_S):
-                self.assertTrue(net._ip_internal("93.184.215.20"))      # the address it got later counts now
-                self.assertTrue(net._ip_internal("93.184.215.14"))      # and the one found before still does
+                self.assertTrue(internal("93.184.215.20"))              # the address it got later counts now
+                self.assertTrue(internal("93.184.215.14"))              # and the one found before still does
         with mock.patch("socket.gethostbyname_ex", side_effect=OSError("no name")), \
                 mock.patch("socket.socket", side_effect=OSError("no network")), \
                 no_lists(), \
