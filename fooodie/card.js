@@ -379,7 +379,7 @@ const FOOODIE_DE = {
 "Volume for {0}": "Lautstärke für {0}",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Reminders & timers": "Erinnerungen & Timer", "did not get through: {0}": "nicht angekommen: {0}", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
+"Reminders & timers": "Erinnerungen & Timer", "did not get through: {0}": "nicht angekommen: {0}", "The last change is not saved yet – not tried.": "Die letzte Änderung ist noch nicht gespeichert – nicht ausprobiert.", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
@@ -5398,10 +5398,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (status) status.textContent = T("Saving …");
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
+    const wasStale = stale;
     if (r) {
       stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
+    if (r && wasStale && onRefused) onRefused();          // shown before was perhaps not what is stored (an earlier save failed): drawn again
     if (r && ["ai_providers", "ai_ha", "ai_images"].some((k) => k in fresh)) { this._ts = 0; this._load(); }   // AI buttons show at once
     if (r && ("retailer_todo" in fresh || "retailer_script" in fresh)) {   // a retailer may be ready now
       this.shadowRoot.querySelectorAll(".retailer-choice").forEach((e) => e._refresh && e._refresh());
@@ -5471,11 +5473,14 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       .filter((fd) => shown(fd.requires) && (!fd.advanced || advanced()));
     if (fields.length) {
       const box = this._el("div", "sett-group");
+      // what the details of a switch show: drawn again only when that changes (typing in a free field: not per keystroke)
+      const opens = (key) => e.fields.filter((fd) => fd.requires && reqKey(fd.requires) === key).map((fd) => shown(fd.requires)).join();
       const save = (key, v, instant) => {
+        const before = switches.has(key) ? opens(key) : null;
         mem(key, v, instant); e.values[key] = v;
-        // a switch with details, or a phone given to someone (the push list below greys out who has none): drawn again
+        // a switch whose details appear or go, or a phone given to someone (the push list below greys out who has none)
         if (key === "notify") this._settNotifyEdited = true;
-        if (switches.has(key) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
+        if ((switches.has(key) && opens(key) !== before) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
@@ -5483,7 +5488,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     if (k === "Reminders" && e.values.timer_announce) {
       const res = this._el("div", "small");
       content.append(this._button(T("🔊 Try the timer announcement"), async () => {
-        if (!(await mem.now())) return;               // the last change did not save: not tried with old settings
+        if (!(await mem.now())) { res.textContent = T("The last change is not saved yet – not tried."); return; }   // not with old settings
         const r = await this._run(() => this._api("timers/announce", {}), false);
         res.textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
           + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
