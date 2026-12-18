@@ -1451,5 +1451,11 @@
 "%s on %s: %s today.": "%s el %s: %s hoy.",
 "Thaw reminder": "Recordatorio para descongelar",
 "In the evening, when meat or fish is planned for the next day": "Por la tarde, si hay carne o pescado al día siguiente",
-"The upload took too long.": "La subida ha tardado demasiado."
+"The upload took too long.": "La subida ha tardado demasiado.",
+"Please name what you still have.": "Indica qué te queda todavía.",
+"Still to buy": "Falta comprar",
+"What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Lo que nombra el recordatorio. «Aún me queda» lo omite a partir de ahora: especias y conservas dos meses, lo fresco hasta el domingo.",
+"Nothing missing for the next days.": "No falta nada para los próximos días.",
+"I still have it": "Aún me queda",
+"To the shopping list": "A la lista de la compra"
 }
