@@ -1428,6 +1428,7 @@
 "For recipes without a photo": "Pour les recettes sans photo",
 "e.g. http://imageserver.local:7860": "p. ex. http://imageserver.local:7860",
 "Reminders & timers": "Rappels et minuteurs",
+"did not get through: {0}": "n'est pas passé : {0}",
 "low": "bientôt vide",
 "min. {0}": "min. {0}",
 "One package used up": "Un paquet utilisé"

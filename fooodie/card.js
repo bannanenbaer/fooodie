@@ -379,7 +379,7 @@ const FOOODIE_DE = {
 "Volume for {0}": "Lautstärke für {0}",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Reminders & timers": "Erinnerungen & Timer", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
+"Reminders & timers": "Erinnerungen & Timer", "did not get through: {0}": "nicht angekommen: {0}", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
@@ -5401,7 +5401,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         if (!(await mem.now())) return;               // the last change did not save: not tried with old settings
         const r = await this._run(() => this._api("timers/announce", {}), false);
         res.textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
-          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "");
+          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
+          + ((r.not_through || []).length ? " · " + T`did not get through: ${r.not_through.join(", ")}` : "");
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));
