@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Security scan of 2026-12-18 (CLAUDE-SECURITY-20261218-155104): bodies and keys at Home Assistant's address."""
+import json
+import re
 import socket
 import time
 import unittest
@@ -11,20 +13,39 @@ from unittest import mock
 import keys
 from tests.test_http_api import A, LOCAL, Base, new_key
 
-BIG = b'{"text": "' + b"x" * (5 * 1024 * 1024) + b'"}'          # more than 4 MB
+BIG = 5 * 1024 * 1024                                         # more than 4 MB
 
 
 class HaCoreBodies(Base):
     """F19: Home Assistant's address without a key is an unknown caller: 4 MB at most, few bodies at a time."""
 
+    def announced(self, path, length, headers=None):
+        """Only the request head with a large Content-Length: the server answers before any body (sending 5 MB to a
+        server that refused them breaks the pipe on Linux). -> (status, JSON answer)."""
+        s = socket.create_connection((LOCAL, self.srv.server_address[1]), timeout=10)
+        self.addCleanup(s.close)
+        extra = "".join("%s: %s\r\n" % kv for kv in (headers or {}).items())
+        s.sendall(("POST %s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%s\r\n"
+                   % (path, length, extra)).encode())
+        data = b""
+        while b"\r\n\r\n" not in data or len(data.split(b"\r\n\r\n", 1)[1]) < int(
+                re.search(rb"Content-Length: (\d+)", data, re.I).group(1) if re.search(rb"Content-Length: (\d+)", data, re.I) else 0):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+        head, body = data.split(b"\r\n\r\n", 1)
+        return int(head.split()[1]), json.loads(body.decode() or "{}")
+
     def test_large_upload_needs_a_card_that_may_plan(self):
         with mock.patch.object(self.server, "HA_CORE", LOCAL):
-            self.assertEqual(self.call("/api/import", raw=BIG)[0], 413)                     # no key: 4 MB
+            self.assertEqual(self.announced("/api/import", BIG)[0], 413)                    # no key: 4 MB
             k = new_key(A)
-            body = self.call("/api/import", raw=BIG, headers={"X-Fooodie-Key": k})[1]       # a card of a planner
+            raw = b'{"text": "' + b"x" * BIG + b'"}'
+            body = self.call("/api/import", raw=raw, headers={"X-Fooodie-Key": k})[1]       # a card of a planner: read
             self.assertNotEqual(body.get("failed"), 413)
             # a card's errors come back as 200 with "failed" (rest_command keeps quiet about them): a wrong key, 4 MB
-            body = self.call("/api/import", raw=BIG, headers={"X-Fooodie-Key": "fp_" + "z" * 40})[1]
+            body = self.announced("/api/import", BIG, {"X-Fooodie-Key": "fp_" + "z" * 40})[1]
             self.assertEqual(body["failed"], 413)
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(keys, "lookup", side_effect=keys.Throttled()):
             self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 429)
