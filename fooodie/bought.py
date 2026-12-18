@@ -135,13 +135,14 @@ def scanned(ingredient, now=None):
     one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
     package and stays."""
     now = now if now is not None else time.time()
-    row = db.one("""SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=? ORDER BY ts DESC LIMIT 1""",
-                 ingredient, now - SCAN_HOURS * 3600)
-    if row:
-        db.run("DELETE FROM stock WHERE id=?", row["id"])
-    else:                                # the watch has not seen the tick yet: it will skip this package
-        db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
-        db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now)
+    with db.transaction():               # one unit: a look of the watch cannot come in between (it is one too)
+        row = db.one("""SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=? ORDER BY ts DESC LIMIT 1""",
+                     ingredient, now - SCAN_HOURS * 3600)
+        if row:
+            db.run("DELETE FROM stock WHERE id=?", row["id"])
+        else:                            # the watch has not seen the tick yet: it will skip this package
+            db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
+            db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now)
 
 
 def left_out(date, key, name):
