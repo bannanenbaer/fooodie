@@ -41,6 +41,22 @@ console.log(JSON.stringify({ kept, after, fixed: JSON.parse(localStorage.getItem
 """)
         self.assertEqual(r, {"kept": "new", "after": "newest", "fixed": "fixed"})
 
+    def test_a_refused_pantry_leaves_the_screen_and_the_saved_copy_even_when_the_plan_fails(self):
+        r = run(r"""
+const src = "fooodie_snapshot:Anna:src:";
+localStorage.setItem(src + "days", JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) }));
+const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _snapSource: () => src, _days: () => 7,
+  _deviceConfirm: async () => {}, _render() {}, _searchSoon() {}, _loadSoon() {},
+  _api: async (p) => {
+    if (p === "stock") throw Object.assign(new Error("no"), { status: 403 });
+    if (p === "status") return {};
+    throw Object.assign(new Error("away"), { status: 500 });        // the plan fails this time
+  } });
+await c._load();
+console.log(JSON.stringify({ pantry: c._pantry, plan: !!c._plan, saved: !!localStorage.getItem(src + "days") }));
+""")
+        self.assertEqual(r, {"pantry": None, "plan": True, "saved": False})
+
     def test_a_pantry_refused_to_this_device_is_no_refusal_of_the_plan(self):
         r = run(r"""
 const out = [];
