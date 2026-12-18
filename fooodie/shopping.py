@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 import ai
+import bought
 import plan
 import db as db
 import ingredients
@@ -110,6 +111,10 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                     x["recipe"] = g["title"]
                     if ingredients.staple(x["name"], pantry):
                         left_out.append(x["display"])
+                    elif bought.have(x["name"], dt.date.fromisoformat(d)):
+                        left_out.append(x["display"])
+                        if remember:
+                            bought.left_out(d, key, x["name"])
                     else:
                         parts.append(x)
             if remember:
@@ -128,8 +133,13 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
+                # always at home, or bought already (ticked off, “I still have it”) and not used up before this day
                 if ingredients.staple(x["name"], pantry):
                     left_out.append(x["display"])
+                elif bought.have(x["name"], dt.date.fromisoformat(d)):
+                    left_out.append(x["display"])
+                    if remember:             # used up later by an earlier meal: the reminder asks for it again
+                        bought.left_out(d, rid, x["name"])
                 else:
                     parts.append(x)
         if remember:
@@ -187,6 +197,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
         db.run("DELETE FROM shopped WHERE date=?", d)
+        db.run("DELETE FROM left_out WHERE date=?", d)
     stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
     return compute(stays, start=start, days=days, classify=classify, days_choice=days_choice)
 
