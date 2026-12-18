@@ -45,6 +45,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
+API_WORKERS = 6                  # API requests answered at once (Fooodie's own threads, not Home Assistant's)
+API_QUEUE = 24                   # requests running or waiting; more: 503
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
                 "reminders", "settings", "timers", "announce")
 
@@ -66,6 +68,10 @@ class Fooodie:
         self.ready = asyncio.Event()
         self.pool: ThreadPoolExecutor | None = None
         self.timer_pool: ThreadPoolExecutor | None = None      # kitchen timers: never behind an import or the AI
+        # API requests in a pool of their own: a request that waits (a lock, the AI) never holds Home Assistant's shared
+        # executor threads (F10); more than API_QUEUE waiting: 503
+        self.api_pool: ThreadPoolExecutor | None = None
+        self.api_open = 0
         self.timings: dict[str, float] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._running: set[str] = set()
@@ -86,6 +92,7 @@ class Fooodie:
         start = time.perf_counter()
         self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fooodie")
         self.timer_pool = ThreadPoolExecutor(1, thread_name_prefix="fooodie-timers")
+        self.api_pool = ThreadPoolExecutor(API_WORKERS, thread_name_prefix="fooodie-api")
         self.core = await self.hass.async_add_executor_job(self._load)
         self.timings["load_ms"] = round((time.perf_counter() - start) * 1000, 1)
 
@@ -229,7 +236,15 @@ class Fooodie:
                 await asyncio.wait_for(self.ready.wait(), 20)
             except TimeoutError:
                 return 503, json.dumps({"error": "Fooodie is still starting – try again in a moment."}).encode(), "json"
-        code, body, kind = await self.hass.async_add_executor_job(self._api, user, method, path, q, data, language)
+        pool = self.api_pool
+        if pool is None or self.api_open >= API_QUEUE:
+            return 503, json.dumps({"error": "Fooodie is busy – try again in a moment."}).encode(), "json"
+        self.api_open += 1
+        try:
+            code, body, kind = await asyncio.get_running_loop().run_in_executor(pool, self._api, user, method, path, q,
+                                                                                data, language)
+        finally:
+            self.api_open -= 1
         if method == "POST" and code == 200 and (path.startswith("/import") or path.endswith("/new_import")):
             self._tick_imports()            # start the import right away instead of on the next timer round
         return code, body, kind
@@ -248,6 +263,10 @@ class Fooodie:
             except OSError:
                 return 404, json.dumps({"error": "not found"}).encode(), "json"
         return code, json.dumps(res, ensure_ascii=False).encode(), "json"
+
+    def may_plan(self, name: str | None) -> bool:
+        """Executor: may this Home Assistant user plan in Fooodie (large uploads, F9)?"""
+        return bool(name) and self.core is not None and self.core.plan.access(name) == "full"
 
     def assist_answer(self, d: dict[str, Any], user_id: str | None) -> str:
         """Voice assistant (worker thread): answer a recognised sentence. Who speaks comes from the conversation."""
@@ -275,6 +294,9 @@ class Fooodie:
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.timer_pool is not None:
             pool, self.timer_pool = self.timer_pool, None
+            await self.hass.async_add_executor_job(_shutdown, pool)
+        if self.api_pool is not None:
+            pool, self.api_pool = self.api_pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.core is not None:
             self.core.ha.bridge = None

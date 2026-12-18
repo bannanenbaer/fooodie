@@ -1448,5 +1448,8 @@
 "{0}–{1} days ahead": "{0}–{1} jours avant",
 "for {0}: {1}": "pour {0} : {1}",
 "for {0}: from {1}, at the latest {2}": "pour {0} : dès {1}, au plus tard {2}",
-"%s on %s: %s today.": "%s le %s : %s aujourd'hui."
+"%s on %s: %s today.": "%s le %s : %s aujourd'hui.",
+"Thaw reminder": "Rappel de décongélation",
+"In the evening, when meat or fish is planned for the next day": "Le soir, quand de la viande ou du poisson est prévu le lendemain",
+"The upload took too long.": "Le téléversement a pris trop de temps."
 }

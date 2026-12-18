@@ -1448,5 +1448,8 @@
 "{0}–{1} days ahead": "{0}–{1} dagen van tevoren",
 "for {0}: {1}": "voor {0}: {1}",
 "for {0}: from {1}, at the latest {2}": "voor {0}: vanaf {1}, uiterlijk {2}",
-"%s on %s: %s today.": "%s op %s: vandaag %s."
+"%s on %s: %s today.": "%s op %s: vandaag %s.",
+"Thaw reminder": "Herinnering om te ontdooien",
+"In the evening, when meat or fish is planned for the next day": "’s Avonds, als er voor de volgende dag vlees of vis gepland is",
+"The upload took too long.": "Het uploaden duurde te lang."
 }

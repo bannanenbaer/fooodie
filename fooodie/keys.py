@@ -442,7 +442,14 @@ def _failed(address):
                 _fails.pop(a, None)
 
 
+SHARED = {"172.30.32.1"}           # Home Assistant itself: every card through rest_command comes from this one address
+
+
 def _throttled(address):
+    """Too many unknown keys from this address? Not for HA's shared address: a few wrong keys there would lock every
+    card's old key out (F17) – there only the two slow-hash slots (_slow, 10 s at most) limit the work."""
+    if address in SHARED:
+        return False
     now = time.time()
     with _lock:
         return len([x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW]) >= MAX_FAILS

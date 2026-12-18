@@ -218,3 +218,62 @@ async def test_large_upload_slot_outlives_a_cancelled_request(hass: HomeAssistan
         release.set()
         await hass.async_block_till_done(wait_background_tasks=True)
     assert not views._LARGE
+
+
+async def test_uploads_only_for_someone_who_may_plan(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    """F9: a large upload is read only for a Home Assistant user whose Fooodie person may plan."""
+    c = await hass_client()
+    large = b"{}" + b" " * (5 * 1024 * 1024)
+    fooodie = hass.data[DOMAIN]
+    with patch.object(fooodie, "may_plan", return_value=False):
+        assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status == 413
+    assert fooodie.may_plan(None) is False
+    assert fooodie.may_plan(ADMIN) is True
+    assert fooodie.may_plan("Nobody Here") is False
+
+
+async def test_json_as_text_is_parsed_outside_the_loop(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    """F7: JSON sent as a JSON string (rest_command) is parsed in the executor when it is large, as the outer one."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    inner = json.dumps({"x": "y" * (views.PARSE_IN_EXECUTOR + 10)})
+    seen = []
+
+    async def answered(user, method, path, q, data, language):
+        seen.append(data)
+        return 200, b"{}", "json"
+
+    fooodie = hass.data[DOMAIN]
+    with patch.object(hass, "async_add_executor_job", wraps=hass.async_add_executor_job) as job, \
+            patch.object(fooodie, "async_api", new=answered):
+        r = await c.post("/api/fooodie/vote", data=json.dumps(inner).encode(), headers={"Content-Type": "application/json"})
+        assert r.status == 200
+        assert sum(1 for x in job.call_args_list if x.args and x.args[0] is json.loads) == 2
+    assert seen == [json.loads(inner)]
+    assert (await c.post("/api/fooodie/vote", data=json.dumps("not json").encode())).status == 400
+
+
+async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
+                                                hass_admin_user) -> None:
+    """F10: at most MAX_PER_USER requests of one user at once; API calls run in Fooodie's own pool, a full queue is 503."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    views._BUSY[hass_admin_user.id] = views.MAX_PER_USER
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 429
+    finally:
+        views._BUSY.pop(hass_admin_user.id, None)
+    assert (await c.get("/api/fooodie/status")).status == 200
+    assert not views._BUSY                                   # counted down again
+    fooodie = hass.data[DOMAIN]
+    from custom_components.fooodie import runner
+    fooodie.api_open = runner.API_QUEUE
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 503
+    finally:
+        fooodie.api_open = 0
+    pool, fooodie.api_pool = fooodie.api_pool, None
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 503
+    finally:
+        fooodie.api_pool = pool
