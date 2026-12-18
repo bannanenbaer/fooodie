@@ -1788,6 +1788,11 @@ class AppleFooodieCard extends HTMLElement {
     const k = this.shadowRoot.querySelector(".card");
     const oldRight = k.querySelector(".column.right"), memTop = k.scrollTop;
     const memRight = oldRight && oldRight.dataset.date === String(this._pending) ? oldRight.scrollTop : 0;
+    // while it is drawn anew the card keeps its height: an empty card for a moment let the page jump to the top
+    if (!this._wide && k.offsetHeight) {
+      k.style.minHeight = k.offsetHeight + "px";
+      requestAnimationFrame(() => { k.style.minHeight = ""; });
+    }
     k.replaceChildren();
     k.className = `card g-${this._c.size}${this._wide ? " wide" : ""}`;
     if (this._error && !this._plan && /^Kein Zugriff/.test(this._error)) {
@@ -2130,13 +2135,34 @@ class AppleFooodieCard extends HTMLElement {
     if (!t.suggestions.length && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
+    // on a phone the whole list is drawn anew: the tapped day stays where it was on the screen (iOS jumped to the top)
+    const box = !this._wide && this._dayBox(t.date), before = box ? box.getBoundingClientRect().top : null;
     this._render();
+    const now = before !== null && this._dayBox(t.date);
+    if (now) this._scrollBy(now.getBoundingClientRect().top - before);
+  }
+  _dayBox(date) {
+    return this.shadowRoot ? this.shadowRoot.querySelector(`.day[data-date="${date}"]`) : null;
+  }
+  // scroll whatever scrolls the card: the card itself, a scrolling element of the dashboard around it, or the page
+  _scrollBy(dy) {
+    if (!dy) return;
+    let el = this.shadowRoot && this.shadowRoot.querySelector(".card");
+    while (el) {
+      if (el.nodeType === 1) {
+        const s = getComputedStyle(el);
+        if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight) { el.scrollTop += dy; return; }
+      }
+      el = el.parentNode || el.host;
+    }
+    window.scrollBy(0, dy);
   }
 
   // large picture for the first day (mostly today)
   _hero(t, active) {
     const [name, date] = this._dayName(t.date);
     const box = this._el("div", "day");
+    box.dataset.date = t.date;
     const g = t.suggestions.find((v) => v.id === t.winner);
     const h = this._el("button", "hero" + (active ? " active" : "") + (g ? "" : " free"));
     if (g) h.append(this._imageBox(g, "hero-image", true));
@@ -2165,6 +2191,7 @@ class AppleFooodieCard extends HTMLElement {
 
   _day(t, active) {
     const box = this._el("div", "day");
+    box.dataset.date = t.date;
     const g = t.suggestions.find((v) => v.id === t.winner);
     const pending = !this._wide && this._pending === t.date;
     const z = this._el("button", "entry new" + (g ? "" : " free") + (active ? " active" : ""));
