@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS ratings (recipe_id INTEGER, who TEXT, date TEXT, star
                                         PRIMARY KEY (recipe_id, who, date));
 CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind TEXT, value TEXT, ts REAL);   -- value encrypted
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
+CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT, day TEXT, until TEXT);
+CREATE TABLE IF NOT EXISTS list_open (text TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,

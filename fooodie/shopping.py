@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 import ai
+import bought
 import plan
 import db as db
 import ingredients
@@ -108,7 +109,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
-                    if ingredients.staple(x["name"], pantry):
+                    if ingredients.staple(x["name"], pantry) or bought.have(x["name"], dt.date.fromisoformat(d)):
                         left_out.append(x["display"])
                     else:
                         parts.append(x)
@@ -128,7 +129,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
-                if ingredients.staple(x["name"], pantry):
+                # always at home, or bought already (ticked off, “I still have it”) and not used up before this day
+                if ingredients.staple(x["name"], pantry) or bought.have(x["name"], dt.date.fromisoformat(d)):
                     left_out.append(x["display"])
                 else:
                     parts.append(x)

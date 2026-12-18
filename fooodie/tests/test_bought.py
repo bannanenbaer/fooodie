@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Ticked off on the shopping list or “I still have it”: no reminder for it, not on the next list."""
+import datetime as dt
+import os
+import unittest
+from unittest import mock
+
+import ai
+import api
+import bought
+import db as db
+import ha
+import plan
+import reminders
+import settings
+import shopping
+
+B = "Alex Example"
+THURSDAY = dt.date(2026, 12, 10)          # the week before: the curry was bought and ticked off
+FRIDAY = dt.date(2026, 12, 18)            # the reminder for Saturday
+
+
+def recipe(title, ingr):
+    return db.save_recipe({"title": title, "ingredients": ingr, "steps": ["Kochen."]})
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);"
+                               "CREATE TABLE IF NOT EXISTS stock (id INTEGER PRIMARY KEY, ingredient TEXT NOT NULL, ean TEXT, "
+                               "name TEXT, amount REAL, unit TEXT, expiry TEXT, ts REAL, who TEXT);")
+        settings.current.clear()
+
+    def tearDown(self):
+        settings.current.clear()
+
+    def watch(self, at, open_now, ticked_now):
+        bought.watch(at, lambda: ticked_now, lambda: open_now)
+
+
+class Ticked(Base):
+    def test_curry_ticked_off_seven_days_before_brings_no_reminder(self):
+        rid = recipe("Curry", ["2 EL Currypaste", "1 TL Curry"])
+        plan.suggest("2026-12-19", rid, B)
+        # last week: on the list, then ticked off
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), ["1 Glas Currypaste", "Curry"], [])
+        self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["1 Glas Currypaste", "Curry"])
+        self.assertEqual(reminders.missing_shopping(FRIDAY, []), [])
+        db.run("DELETE FROM bought")
+        self.assertEqual(reminders.missing_shopping(FRIDAY, [])[0]["names"], ["curry", "currypaste"])
+
+    def test_fresh_counts_until_sunday_and_is_used_up_by_the_first_meal(self):
+        bought.note("Hähnchenbrust: 600 g", THURSDAY)
+        self.assertTrue(bought.have("hähnchenbrust", dt.date(2026, 12, 13)))         # Sunday
+        self.assertFalse(bought.have("hähnchenbrust", dt.date(2026, 12, 14)))        # the week after
+        plan.suggest("2026-12-11", recipe("Curry", ["600 g Hähnchenbrust"]), B)
+        self.assertTrue(bought.have("hähnchenbrust", dt.date(2026, 12, 11)))         # for the first meal
+        self.assertFalse(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))        # used up by it
+        bought.note("Hähnchenbrust", THURSDAY, kept=True)                             # “I still have it”: no amount
+        self.assertTrue(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))
+        self.assertFalse(bought.have("lachs", THURSDAY))
+
+    def test_lasting_things(self):
+        for line in ("1 Dose Kokosmilch (je 400 ml)", "Currypulver", "1 Glas Currypaste"):
+            name = bought.note(line, THURSDAY)[0]
+            self.assertEqual(db.one("SELECT until FROM bought WHERE name=?", name)["until"], "2027-02-08", line)
+
+    def test_the_first_look_learns_only_and_a_line_counts_once(self):
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), [], ["Mais"])                    # ticked before Fooodie looked
+        self.assertIsNone(db.one("SELECT * FROM bought"))
+        self.watch(dt.datetime(2026, 12, 11, 9, 3), ["Mais"], [])                    # not a look: every 5 minutes
+        self.watch(dt.datetime(2026, 12, 11, 9, 5), ["Mais", "Salz"], [])
+        self.watch(dt.datetime(2026, 12, 11, 9, 10), ["Salz"], ["Mais"])          # Salz still open: not bought
+        self.assertEqual(db.one("SELECT day FROM bought WHERE name='mais'")["day"], "2026-12-11")
+        self.assertIsNone(db.one("SELECT * FROM bought WHERE name='salz'"))
+        db.run("DELETE FROM bought")
+        self.watch(dt.datetime(2026, 12, 11, 9, 15), [], ["Mais"])                   # still ticked: not again
+        self.assertIsNone(db.one("SELECT * FROM bought"))
+
+    def test_into_the_pantry_when_it_is_on(self):
+        bought.note("400 ml Kokosmilch", THURSDAY)
+        self.assertIsNone(db.one("SELECT * FROM stock"))
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}):
+            bought.note("400 ml Kokosmilch", THURSDAY)
+            bought.note("Salz", THURSDAY)                                            # no amount to count
+        rows = db.rows("SELECT ingredient, amount, unit, expiry, who FROM stock")
+        self.assertEqual([(r["ingredient"], r["amount"], r["unit"], r["expiry"], r["who"]) for r in rows],
+                         [("kokosmilch", 400.0, "ml", "2027-02-08", "shopping list")])
+
+    def test_shopping_list_leaves_it_out(self):
+        rid = recipe("Curry", ["2 EL Currypaste", "400 ml Kokosmilch"])
+        bought.note("1 Glas Currypaste", THURSDAY)
+        with mock.patch.object(plan, "today", return_value=FRIDAY), \
+                mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")):
+            plan.suggest("2026-12-19", rid, B)
+            r = shopping.compute([], start="2026-12-19", days=2, remember=False)
+        self.assertEqual(len(r["items"]), 1, r["items"])
+        self.assertTrue(r["left_out"])
+
+
+class Api(Base):
+    def test_routes(self):
+        rid = recipe("Curry", ["2 EL Currypaste"])
+        plan.suggest((plan.today() + dt.timedelta(days=1)).isoformat(), rid, B)
+        with mock.patch.object(ha, "available", return_value=False):
+            self.assertEqual(api.route(api.Caller(None, None, B), "GET", "/shopping/missing", {}, {})["missing"][0]["names"], ["currypaste"])
+            self.assertEqual(api.route(api.Caller(None, None, B), "POST", "/bought", {}, {"names": ["Currypaste"]}), {"names": ["currypaste"]})
+            self.assertEqual(api.route(api.Caller(None, None, B), "GET", "/shopping/missing", {}, {}), {"missing": []})
+            for wrong in ({}, {"names": "Curry"}, {"names": []}, {"names": ["x"] * 51}):
+                with self.assertRaises(plan.Error):
+                    api.route(api.Caller(None, None, B), "POST", "/bought", {}, wrong)
+        with mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(api, "open_shopping_list", side_effect=RuntimeError("HA busy")):
+            self.assertEqual(api.route(api.Caller(None, None, B), "GET", "/shopping/missing", {}, {}), {"missing": []})     # without the list
+
+    def test_ticked_list_from_home_assistant(self):
+        answer = {"service_response": {"todo.einkaufsliste": {"items": [{"summary": "Mais"}]}}}
+        with mock.patch.dict(os.environ, {"FOOODIE_LIST": "todo.einkaufsliste"}), \
+                mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(ha, "call_service", return_value=answer) as call:
+            self.assertEqual(api.ticked_shopping_list(), ["Mais"])
+        self.assertEqual(call.call_args[0][2]["status"], "completed")
+        for env, up in (({"FOOODIE_LIST": ""}, True), ({"FOOODIE_LIST": ha.EINKAUFSLISTE}, True),
+                        ({"FOOODIE_LIST": "todo.einkaufsliste"}, False)):
+            with mock.patch.dict(os.environ, env), mock.patch.object(ha, "available", return_value=up):
+                self.assertEqual(api.ticked_shopping_list(), [])
+
+    def test_shopping_reminder_opens_what_is_missing(self):
+        sent = []
+        with mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(api, "_phones", return_value={B: ["mobile_app_x"]}), \
+                mock.patch.object(ha, "call_service", side_effect=lambda *a, **k: sent.append(a[2]["data"]["url"])):
+            api.message([B], "t", "x", "shopping")
+            api.message([B], "t", "x", "vote")
+        self.assertEqual(sent, [api.POLL_PATH + "?fooodie=missing", api.POLL_PATH])
+
+    def test_reminder_round_looks_at_the_list(self):
+        seen = []
+        reminders.check(dt.datetime(2026, 12, 11, 9, 5), lambda *a: None, lambda: seen.append("open") or [],
+                        lambda: seen.append("ticked") or [])
+        reminders.check(dt.datetime(2026, 12, 11, 9, 5), lambda *a: None, list)      # without: as before
+        with mock.patch.object(bought, "watch", side_effect=RuntimeError("HA gone")):
+            reminders.check(dt.datetime(2026, 12, 11, 9, 5), lambda *a: None, list, list)   # a failure stops nothing
+        self.assertEqual(seen, ["ticked", "open"])
+
+
+if __name__ == "__main__":
+    unittest.main()

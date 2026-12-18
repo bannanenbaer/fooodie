@@ -1448,5 +1448,11 @@
 "{0}–{1} days ahead": "{0}–{1} dagen van tevoren",
 "for {0}: {1}": "voor {0}: {1}",
 "for {0}: from {1}, at the latest {2}": "voor {0}: vanaf {1}, uiterlijk {2}",
-"%s on %s: %s today.": "%s op %s: vandaag %s."
+"%s on %s: %s today.": "%s op %s: vandaag %s.",
+"Please name what you still have.": "Geef aan wat je nog hebt.",
+"Still to buy": "Nog te kopen",
+"What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Wat de herinnering noemt. „Heb ik nog” laat het voortaan weg – kruiden en blikken twee maanden, vers tot zondag.",
+"Nothing missing for the next days.": "Voor de komende dagen ontbreekt niets.",
+"I still have it": "Heb ik nog",
+"To the shopping list": "Naar de boodschappenlijst"
 }
