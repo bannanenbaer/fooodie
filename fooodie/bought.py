@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""What was bought or is at home anyway: ticked off on the shopping list, or marked “I still have it”.
+
+The shopping reminder and the shopping list leave it out while it counts: lasting things (spices, rice, pasta, tins,
+drinks) 60 days, fresh ones until the end of the week. A bought amount is used up by the first planned meal that
+needs the ingredient; a mark without an amount (“I still have it”, salt) lasts its whole time.
+With the pantry switched on, a ticked-off line also goes into the pantry (with its date), where cooking takes it out.
+"""
+import datetime as dt
+import re
+import time
+
+import db as db
+import ingredients
+import ingredients_ai
+import plan
+import prep
+import runtime
+
+LASTING_DAYS = 60
+LASTING = {"Backen & Gewürze", "Nudeln, Reis & Konserven", "Getränke", "Tiefkühl", "Drogerie & Haushalt"}
+WATCH_MINUTES = 5                   # how often the list is looked at for ticked-off lines
+LOOKED = "\x00looked"              # a row of list_done: the list was looked at once (no line has this text)
+SCAN_HOURS = 48                     # a row of the list watch this young is the package a scan checks in
+
+
+def _remembered():
+    return {r["name"]: r["section"] for r in db.rows("SELECT name, section FROM section_memory")}
+
+
+# lasting by its name when no section is known (“Currypaste” in a jar, “Gemüsebrühe”)
+_LASTING_NAME = re.compile(r"(?:paste|pulver|würze|gewürz|brühe|fond|sauce|soße|essig|öl|senf|honig|sirup|zucker|"
+                           r"mehl|reis|nudeln|pasta|konserve|paste|powder|stock|vinegar|oil|sauce)$", re.I)
+
+
+def until(name, day):
+    """Until when a line bought on `day` counts as at home."""
+    section = ingredients.section(name, _remembered())
+    if section in LASTING or (section is None and _LASTING_NAME.search(name)):
+        return day + dt.timedelta(days=LASTING_DAYS)
+    return day + dt.timedelta(days=6 - day.weekday())         # fresh: until Sunday
+
+
+def note(text, day, kept=False):
+    """A shopping list line (“400 ml Kokosmilch”) as bought on `day`. kept: “I still have it” – no amount, so no meal
+    uses it up. -> names noted."""
+    names = []
+    for t in ingredients.split(str(text or "")):
+        amount = None if kept else t.get("amount")
+        db.run("INSERT OR REPLACE INTO bought (name, amount, unit, day, until) VALUES (?,?,?,?,?)", t["name"], amount,
+               None if kept else t.get("unit"), day.isoformat(), until(t["name"], day).isoformat())
+        names.append(t["name"])
+        if not kept and runtime.get("FOOODIE_PANTRY") == "true":     # the pantry switched on: there too
+            _to_pantry(t, until(t["name"], day))
+    return names
+
+
+def _to_pantry(t, expiry):
+    """Into the pantry, in its base units (only an amount it can count: “Salz” stays out). A package a scan checked in
+    shortly before (the line ticked off first, scanned before the watch looked) is in the pantry already."""
+    dim, value = ingredients.in_base(t)
+    if dim is None or value is None:
+        return
+    scan = db.one("SELECT rowid FROM scan_recent WHERE ingredient=? AND ts>=? ORDER BY ts LIMIT 1", t["name"],
+                  time.time() - SCAN_HOURS * 3600)
+    if scan:
+        db.run("DELETE FROM scan_recent WHERE rowid=?", scan["rowid"])
+        return
+    db.run("INSERT INTO stock (ingredient, ean, name, amount, unit, expiry, ts, who) VALUES (?,?,?,?,?,?,?,?)",
+           t["name"], None, t["display"], value, "stk" if dim.startswith("stk") else dim, expiry.isoformat(), time.time(),
+           "shopping list")
+
+
+def _used_by(name, day):
+    """Does the meal planned on `day` need the ingredient – its main dish or a course of its menu (recipe or text)?"""
+    # read as the shopping list reads them (a line rewritten by the AI for another language has its own name)
+    lines: list[tuple[str, str]] = []
+    for rid in [plan.winner_recipe(day.isoformat())] + [g["recipe_id"] for g in plan.courses(day.isoformat())]:
+        r = db.recipe(rid) if rid else None
+        if r:
+            lines += [(z, ingredients_ai.recipe_scope(rid)) for z in prep.to_buy(r["ingredients"])]
+    lines += [(g["text"], "") for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]]
+    return any(t["name"] == name for z, scope in lines for t in ingredients_ai.split(z, scope))
+
+
+def have(name, meal_day):
+    """Is the ingredient at home for the meal on `meal_day`?"""
+    r = db.one("SELECT * FROM bought WHERE name=?", name)
+    if not r or r["until"] < meal_day.isoformat():
+        return False
+    if r["amount"] is None:
+        return True
+    start = dt.date.fromisoformat(r["day"])
+    # a bought amount: the first meal from the day of buying on that needs it uses it up
+    return not any(_used_by(name, start + dt.timedelta(days=i)) for i in range((meal_day - start).days))
+
+
+def watch(now, ticked, open_list):
+    """Every few minutes: lines ticked off since the last look count as bought – also one added and ticked off in
+    between. ticked(): texts ticked off on the list; open_list(): texts still open. The first look only learns what is
+    ticked off already (that is from before)."""
+    if now.minute % WATCH_MINUTES:
+        return
+    still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
+    done = set(ticked()) - still         # the same text open again (a new line): not bought yet
+    with db.transaction():               # noted and the new picture together – never noted twice
+        skip = {r["text"] for r in db.rows("SELECT text FROM list_skip")}     # ticked off by a scan meanwhile
+        before = {r["text"] for r in db.rows("SELECT text FROM list_done")}
+        if LOOKED in before:             # not the first look: whatever is ticked off now and was not before is new
+            for t in sorted(done - before - skip):
+                note(t, now.date())
+        db.run("DELETE FROM list_done")
+        for t in done | {LOOKED}:
+            db.run("INSERT OR IGNORE INTO list_done VALUES (?)", t)
+        db.run("DELETE FROM list_open")
+        for t in still - skip:           # a picture read before the scan does not bring its line back
+            db.run("INSERT OR IGNORE INTO list_open VALUES (?)", t)
+        for t in skip - still:           # once the scanned line is off the open list, it needs no more care
+            db.run("DELETE FROM list_skip WHERE text=?", t)
+
+
+def forget(text):
+    """A line ticked off by Fooodie itself (a scan that checked the product in): already in the pantry, not noted again –
+    also by a look at the list that began before the scan (list_skip)."""
+    with db.transaction():
+        db.run("DELETE FROM list_open WHERE text=?", text)
+        db.run("INSERT OR IGNORE INTO list_skip VALUES (?)", text)
+
+
+def scanned(ingredient, now=None):
+    """A package checked in by a scan: the row the list watch added for it (ticked off shortly before the scan) goes, so
+    one package is one row. Only a row of the last SCAN_HOURS – an older purchase of the same ingredient is another
+    package and stays."""
+    now = now if now is not None else time.time()
+    with db.transaction():               # one unit: a look of the watch cannot come in between (it is one too)
+        row = db.one("""SELECT id FROM stock WHERE ingredient=? AND who='shopping list' AND ts>=? ORDER BY ts DESC LIMIT 1""",
+                     ingredient, now - SCAN_HOURS * 3600)
+        if row:
+            db.run("DELETE FROM stock WHERE id=?", row["id"])
+        else:                            # the watch has not seen the tick yet: it will skip this package
+            db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
+            db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now)
+
+
+def left_out(date, key, name):
+    """Remember that a meal's ingredient was left off the list as at home – the reminder asks again once it is used up."""
+    db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", date, key, name)

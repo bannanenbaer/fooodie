@@ -29,6 +29,7 @@ from typing import Any, TypedDict
 import activities
 import ai
 import assist
+import bought
 import brands
 import classify
 import db as db
@@ -602,8 +603,10 @@ def message(names, title, text, target="vote"):
     for name in names:
         for call_service in phones.get(name, []):
             with runtime.keep_going():
+                # the shopping reminder opens what is still missing (“I still have it”), the others the voting cards
+                path = POLL_PATH + "?fooodie=missing" if target == "shopping" else POLL_PATH
                 ha.call_service("notify", call_service, {"title": title, "message": text,
-                                             "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
+                                             "data": {"url": path, "clickAction": path, "group": "fooodie",
                                                       "tag": "fooodie-" + target}})
                 reached.append(name)
     return sorted(set(reached))
@@ -778,6 +781,20 @@ def open_shopping_list():
         return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+
+
+def ticked_shopping_list():
+    """Texts ticked off on the HA to-do list (it keeps them until it is cleared). The Einkaufsliste integration and no
+    list: none – nothing is learned from them."""
+    entity = _items()
+    if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
+        return []
+    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "completed"}, answer=True)
+    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
+        # no list in the answer is not an empty list: the watch keeps what it knew (else every old tick would be new)
+        raise ValueError("shopping list: no ticked items in the answer")
+    return [str(e.get("summary") or "") for e in found["items"] if isinstance(e, dict)]
 
 
 def poll_send(who, start, days, test=False):
@@ -1795,6 +1812,9 @@ def route(c, method, p, q, d, own=None):
             plan.check_who(who)
             res = pantry.check_in(d, who)
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
+            if res["struck"]:
+                bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
+            bought.scanned(res["ingredient"])        # ticked off earlier (a row from the list watch): one package, one row
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":
@@ -1837,6 +1857,18 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":
         return shopping.for_remembered()       # for the print script: entry -> “for …”
+    if p == "/shopping/missing":
+        # what the shopping reminder would name now, to mark “I still have it” (the notification opens it)
+        with runtime.keep_going():
+            return {"missing": reminders.missing_shopping(plan.today(), open_shopping_list() if ha.available() else [])}
+        return {"missing": reminders.missing_shopping(plan.today(), [])}       # the list not reachable: without it
+    if p == "/bought" and method == "POST":
+        # “I still have it”: the ingredients count as at home (lasting ones 60 days, fresh ones until Sunday)
+        plan.check_who(who)
+        names = d.get("names")
+        if not isinstance(names, list) or not names or len(names) > 50:
+            raise plan.Error(_('Please name what you still have.'))
+        return {"names": [n for x in names for n in bought.note(str(x)[:80], plan.today(), kept=True)]}
     if p == "/shopping/preview" and method == "POST":
         # preview in the background with progress (the AI classification can take a while) -> {job}
         tw = d.get("days_choice")

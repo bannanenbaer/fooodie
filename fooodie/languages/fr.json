@@ -1452,5 +1452,11 @@
 "Thaw reminder": "Rappel de décongélation",
 "In the evening, when meat or fish is planned for the next day": "Le soir, quand de la viande ou du poisson est prévu le lendemain",
 "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Aucune imprimante définie – un administrateur Home Assistant la choisit dans ⚙ Réglages → Courses → Plus de réglages.",
-"No printer set": "Aucune imprimante définie"
+"No printer set": "Aucune imprimante définie",
+"Please name what you still have.": "Indique ce qu'il te reste.",
+"Still to buy": "Encore à acheter",
+"What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Ce que cite le rappel. « J'en ai encore » l'omet désormais : épices et conserves deux mois, le frais jusqu'à dimanche.",
+"Nothing missing for the next days.": "Rien ne manque pour les prochains jours.",
+"I still have it": "J'en ai encore",
+"To the shopping list": "Vers la liste de courses"
 }
