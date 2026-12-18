@@ -25,7 +25,8 @@ from .const import API_URL, DOMAIN, MAX_BODY, MAX_UPLOAD, PARSE_IN_EXECUTOR, UPL
 _LARGE: set[str] = set()               # HA users with a large upload in memory right now
 MAX_LARGE = 3                          # large uploads at the same time; one per user, so one user cannot block the others
 _BUSY: dict[str, int] = {}              # requests of each HA user being answered right now
-MAX_PER_USER = 6                       # more at once from one user: 429 (one user cannot hold every worker, F10)
+MAX_PER_USER = 4                       # more at once from one user: 429 – fewer than the pool's 6 threads, so one user
+#                                        never holds every worker (F10)
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 

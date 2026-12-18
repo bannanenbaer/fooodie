@@ -560,6 +560,8 @@ class Handler(BaseHTTPRequestHandler):
             if ip == HA_CORE and not k and header_key:
                 try:
                     device = _in_use(keys.lookup(header_key, ip), header_key, person_only=True, renew=False)
+                    if device and device["permission"] != "person":
+                        device = None       # only a card's device key names a person here (as the later identity step)
                 except keys.Throttled:
                     return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
                 except (OSError, sqlite3.Error):

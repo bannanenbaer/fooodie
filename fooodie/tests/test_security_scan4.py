@@ -47,6 +47,8 @@ class HaCoreBodies(Base):
             # a card's errors come back as 200 with "failed" (rest_command keeps quiet about them): a wrong key, 4 MB
             body = self.announced("/api/import", BIG, {"X-Fooodie-Key": "fp_" + "z" * 40})[1]
             self.assertEqual(body["failed"], 413)
+            body = self.announced("/api/import", BIG, {"X-Fooodie-Key": new_key(A, "shopping")})[1]   # no device key
+            self.assertEqual(body["failed"], 413)
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(keys, "lookup", side_effect=keys.Throttled()):
             self.assertEqual(self.call("/api/import", raw=b"{}", headers={"X-Fooodie-Key": "fp_" + "z" * 40})[1]["failed"], 429)
         with mock.patch.object(self.server, "HA_CORE", LOCAL), mock.patch.object(keys, "lookup", side_effect=OSError()):
