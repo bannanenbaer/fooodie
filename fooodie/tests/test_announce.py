@@ -81,6 +81,43 @@ class Announce(unittest.TestCase):
             announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=lambda s: None, clock=lambda: next(clock))
         self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)
 
+    def test_music_playing_before_is_not_taken_for_the_announcement(self):
+        music = {"state": "playing", "attributes": {"volume_level": 0.2, "media_content_id": "radio"}}
+        speaking = {"state": "playing", "attributes": {"media_content_id": "tts-pasta"}}
+        # reachable, before; then still the music (not started yet), the announcement, the announcement, the music again
+        states = iter([music, music, music, speaking, speaking, music])
+        clock = iter([0, 1, 2, 3, 4, 5, 6, 7])
+        sleeps = []
+        with mock.patch("ha.state", side_effect=lambda e: next(states)):
+            announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=sleeps.append, clock=lambda: next(clock))
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
+        self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)          # back as soon as the music is
+        self.assertEqual(len(sleeps), 2)                                   # waited for the start, and while it spoke
+
+    def test_each_speaker_has_a_worker_of_its_own(self):
+        kitchen = announce._speaker_pool("media_player.kitchen")
+        self.assertIs(announce._speaker_pool("media_player.kitchen"), kitchen)
+        self.assertIsNot(announce._speaker_pool("media_player.living"), kitchen)
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40", "media_player.living=40"]})
+        go = threading.Event()
+        order = []
+
+        def slow(entity, *a, **k):
+            order.append(entity)
+            if entity == "media_player.kitchen":
+                go.wait(5)                                # the kitchen speaks for a long time …
+            return True
+        with mock.patch.object(announce, "reachable", return_value=True), mock.patch.object(announce, "speak", side_effect=slow):
+            announce.rung({"label": "x"})
+            announce.rung({"label": "y"})                 # a second timer on the same speakers
+            deadline = time.monotonic() + 5
+            while order.count("media_player.living") < 2 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            living = order.count("media_player.living")   # … the other speaker is not held up by it
+            go.set()
+            announce._speaker_pool("media_player.kitchen").submit(lambda: None).result(5)
+        self.assertEqual((living, order.count("media_player.kitchen")), (2, 2))
+
     def test_a_speaker_home_assistant_cannot_reach_is_left_alone(self):
         self.states["media_player.ipad"] = {"state": "unavailable", "attributes": {"volume_level": 0.2}}
         announce.speak("media_player.ipad", 0.6, "Pasta", "tts.google", sleep=lambda s: None)
@@ -233,7 +270,7 @@ class Announce(unittest.TestCase):
             settings.current.update({"timer_speakers": ["media_player.kitchen=40", "media_player.ipad=40"]})
             self.states["media_player.kitchen"] = {"state": "idle"}
             self.states["media_player.ipad"] = {"state": "unavailable"}
-            with mock.patch.object(announce._POOL, "submit"), mock.patch.object(announce._SPEAKERS, "submit"):
+            with mock.patch.object(announce._POOL, "submit"), mock.patch.object(announce, "_speaker_pool"):
                 r = api.handle(me, "POST", "/timers/announce", {}, {})[1]
             self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"], "not_through": []})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
