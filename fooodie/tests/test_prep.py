@@ -48,6 +48,9 @@ class Lead(unittest.TestCase):
         self.assertEqual(prep.lead(["Den Teig 24 Stunden im Kühlschrank ruhen lassen."])["max"], 1)
         self.assertEqual(prep.lead(["Marinate the chicken for 2-3 days."]), {"min": 2, "max": 3, "what": "marinate", "step": 0})
         self.assertEqual(prep.lead(["Rest for 48 hours."])["max"], 2)
+        self.assertEqual(prep.lead(["24 bis 48 Stunden marinieren."]), {"min": 1, "max": 2, "what": "marinate", "step": 0})
+        # the time in the sentence after the one that says what it is for
+        self.assertEqual(prep.lead(["Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten."])["max"], 5)
         self.assertEqual(prep.lead(["Im Kühlschrank 5 bis 3 Tage ziehen lassen."])["min"], 3)      # order of the numbers
 
     def test_no_lead(self):
@@ -84,6 +87,7 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["## Marinade", "200 ml fertige Marinade", "## 1.", "Wasser"]),
                          ["200 ml fertige Marinade", "Wasser"])
         self.assertTrue(prep.made_here("reserved pasta water"))
+        self.assertFalse(prep.made_here("200 ml Marinade aus dem Glas"))          # bought ready-made
         self.assertFalse(prep.made_here("Rinderfond aus dem Glas", ["## Für die Marinade"]))
         self.assertFalse(prep.made_here("Wasser", ["## Für den Teig"]))
 
@@ -100,6 +104,8 @@ class Headings(unittest.TestCase):
         self.assertEqual(ingredients.groups_insert(changed, self.PAGE, same=True), changed)
         self.assertEqual(ingredients.groups_insert(changed, self.PAGE)[0], "## FÜR DIE MARINADE")    # a new import: positions
         self.assertEqual(ingredients.groups_insert([], self.PAGE, same=True), [])
+        resorted = [ingr[2], ingr[3], ingr[0], ingr[1]]          # the same lines sorted anew by hand: no headings by position
+        self.assertEqual(ingredients.groups_insert(resorted, self.PAGE, same=True), resorted)
 
 
 class Shopping(unittest.TestCase):

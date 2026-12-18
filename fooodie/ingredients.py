@@ -415,8 +415,12 @@ def groups_insert(ingr, page, same=False):
     if not page or any(is_heading(z) for z in ingr or []):
         return ingr
     if same:
-        lines = {_cmp(z) for z in page if not is_heading(z)}
-        if not ingr or sum(1 for z in ingr if _cmp(z) in lines) < SAME_SHARE * len(ingr):
+        lines = [_cmp(z) for z in page if not is_heading(z)]
+        mine = [c for c in (_cmp(z) for z in ingr or []) if c in set(lines)]
+        if not ingr or len(mine) < SAME_SHARE * len(ingr):
+            return ingr
+        rest = iter(lines)                  # in the page's order too – a list sorted anew by hand stays as it is
+        if not all(c in rest for c in mine):
             return ingr
     header = [(i, z) for i, z in enumerate(page) if is_heading(z)]
     if len(header) < 2 or len({z for _, z in header}) < len(header):

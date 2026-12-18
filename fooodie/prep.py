@@ -57,10 +57,10 @@ def _sentence_lead(s):
         return (lo, hi) if 1 <= lo and hi <= DAYS_MAX else None
     m = _HOURS.search(s)
     if m:
-        hours = _n(m.group(2) or m.group(1))
-        if hours >= HOURS_FOR_A_DAY:
-            days = max(1, round(hours / 24))
-            return days, days
+        hours = sorted([_n(m.group(1)), _n(m.group(2) or m.group(1))])      # “24 bis 48 Stunden”: 1 to 2 days
+        if hours[1] >= HOURS_FOR_A_DAY:
+            lo, hi = (max(1, round(h / 24)) for h in hours)
+            return lo, hi
         return None
     return (1, 1) if _NIGHT.search(s) else None
 
@@ -73,11 +73,11 @@ def lead(steps, ingredient_lines=()):
     texts += [(i, str(s)) for i, s in enumerate(steps or [])]
     best = None
     for i, text in texts:
+        # what it is for, from the whole step: “Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten.”
+        what = next((w for w, p in _WHAT if p.search(text)), None)
+        if not what:
+            continue
         for s in _SENTENCE.split(text):
-            if not any(p.search(s) for _w, p in _WHAT):
-                continue
-            # what it is for, from the whole step: “… gießt die Marinade darüber. … 3 bis 5 Tage in den Kühlschrank.”
-            what = next(w for w, p in _WHAT if p.search(text))
             days = _sentence_lead(s)
             if days and (best is None or days[1] > best["max"] or (days[1] == best["max"] and days[0] > best["min"])):
                 best = {"min": days[0], "max": days[1], "what": what, "step": i}
@@ -95,6 +95,9 @@ _MADE = re.compile(r"\b(?:sud|kochsud|kochwasser|nudelwasser|einweichwasser|brat
                    r"cooking liquid|pasta water|soaking liquid|pan juices|marinade)\b", re.I)
 _FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|aus dem|from the|of the|reserved|restliche[nrs]?|übrige[nrs]?|"
                    r"aufgefangene[nrs]?|beiseite gestellte[nrs]?|zurückbehaltene[nrs]?)\b", re.I)
+# bought ready-made (“200 ml Marinade aus dem Glas”): no part the recipe makes
+_BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|fertige[nrs]?|gekaufte[nrs]?|"
+                     r"store-bought|ready-made|bottled|from a jar|jarred)\b", re.I)
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
 
 
@@ -107,6 +110,8 @@ def _heading_word(heading):
 def made_here(line, headings=()):
     """Is this ingredient line something the recipe makes itself? headings: the headings above the line."""
     t = str(line or "").lower()
+    if _BOUGHT.search(t):
+        return False
     if _MADE.search(t) and _FROM.search(t):
         return True
     for h in headings:
