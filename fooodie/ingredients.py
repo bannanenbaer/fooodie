@@ -1020,7 +1020,7 @@ def _kinds(steps, keep=()):
     if "step" not in kinds:                         # only pointers (and tips): they stay steps – something to show
         return ["step" for _ in steps]
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
-        if kinds[i] == "tip":
+        if kinds[i] == "tip" or i in pointers:      # a page pointer after the wish (“Recipe: example.org”) is no cooking
             continue
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", steps[i].strip()) if x]     # only wishes in it, no cooking
         wishes = sentences and all(_WISH.search(x) and _WISH_END.search(x) and not _WISH_AND_MORE.search(x) for x in sentences)
