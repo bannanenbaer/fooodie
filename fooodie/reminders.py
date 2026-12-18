@@ -125,6 +125,9 @@ def missing_shopping(today, open_entries):
                             "prep": start.isoformat() if lead else None})
             continue
         missing = sorted({open_names[t["name"]] for t in needed if t["name"] in open_names})
+        # left off the list as at home, and used up since by an earlier meal: to buy after all
+        gone = {r["name"] for r in db.rows("SELECT name FROM left_out WHERE date=? AND recipe_id=?", d.isoformat(), key)}
+        missing += sorted({t["display"] for t in needed if t["name"] in gone and t["name"] not in open_names})
         if missing:
             res.append({"date": d.isoformat(), "title": r["title"], "kind": "pending", "ingredients": missing,
                         "prep": start.isoformat() if lead else None})

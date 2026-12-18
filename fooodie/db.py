@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY, who TEXT, kind T
 CREATE TABLE IF NOT EXISTS reminded (kind TEXT, date TEXT, PRIMARY KEY (kind, date));
 CREATE TABLE IF NOT EXISTS bought (name TEXT PRIMARY KEY, amount REAL, unit TEXT, day TEXT, until TEXT);
 CREATE TABLE IF NOT EXISTS list_open (text TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS list_skip (text TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS left_out (date TEXT, recipe_id INTEGER, name TEXT, PRIMARY KEY (date, recipe_id, name));
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, recipe_id INTEGER,
                                    text TEXT, who TEXT, ts REAL);   -- menu: starter, side, dessert for the day's dish
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, name TEXT NOT NULL, emoji TEXT, recipe_id INTEGER,

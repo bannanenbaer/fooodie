@@ -1803,6 +1803,7 @@ def route(c, method, p, q, d, own=None):
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
             if res["struck"]:
                 bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
+            bought.scanned(res["ingredient"])        # ticked off earlier (a row from the list watch): one package, one row
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":

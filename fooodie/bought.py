@@ -95,14 +95,32 @@ def watch(now, ticked, open_list):
     still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
     done = set(ticked()) - still         # the same text open again (a new line): not bought yet
     with db.transaction():               # noted and the new picture together – never noted twice
+        skip = {r["text"] for r in db.rows("SELECT text FROM list_skip")}     # ticked off by a scan meanwhile
         for r in db.rows("SELECT text FROM list_open"):
-            if r["text"] in done:
+            if r["text"] in done and r["text"] not in skip:
                 note(r["text"], now.date())
         db.run("DELETE FROM list_open")
-        for t in still:
+        for t in still - skip:           # a picture read before the scan does not bring its line back
             db.run("INSERT OR IGNORE INTO list_open VALUES (?)", t)
+        for t in skip - still:           # once the scanned line is off the open list, it needs no more care
+            db.run("DELETE FROM list_skip WHERE text=?", t)
 
 
 def forget(text):
-    """A line ticked off by Fooodie itself (a scan that checked the product in): already in the pantry, not noted again."""
-    db.run("DELETE FROM list_open WHERE text=?", text)
+    """A line ticked off by Fooodie itself (a scan that checked the product in): already in the pantry, not noted again –
+    also by a look at the list that began before the scan (list_skip)."""
+    with db.transaction():
+        db.run("DELETE FROM list_open WHERE text=?", text)
+        db.run("INSERT OR IGNORE INTO list_skip VALUES (?)", text)
+
+
+def scanned(ingredient):
+    """A package checked in by a scan: a row the list watch added for the same ingredient (ticked off before the scan)
+    goes, so one package is one row."""
+    db.run("""DELETE FROM stock WHERE id = (SELECT id FROM stock WHERE ingredient=? AND who='shopping list'
+              ORDER BY ts LIMIT 1)""", ingredient)
+
+
+def left_out(date, key, name):
+    """Remember that a meal's ingredient was left off the list as at home – the reminder asks again once it is used up."""
+    db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", date, key, name)

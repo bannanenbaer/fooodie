@@ -98,6 +98,53 @@ class Ticked(Base):
         self.assertIsNone(db.one("SELECT * FROM list_open"))
         self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["500 g Reis"])
         self.assertIsNone(db.one("SELECT * FROM bought"))
+        # ticked off first (the watch put it in the pantry), then scanned: one package, one row
+        db.run("INSERT INTO stock (ingredient, name, amount, unit, ts, who) VALUES ('reis', 'Reis', 500, 'g', 1, 'shopping list')")
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                mock.patch("pantry.check_in", return_value={"ingredient": "reis", "count": 1}), \
+                mock.patch.object(api, "shopping_tick_off", return_value=None):
+            api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis"})
+        self.assertIsNone(db.one("SELECT * FROM stock WHERE who='shopping list'"))
+
+    def test_a_scan_while_the_list_is_read(self):
+        # the open list is read, then a scan ticks the line off and forgets it, then the ticked list is read
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), ["1 l Milch"], [])
+
+        def open_then_scan():
+            bought.forget("1 l Milch")
+            return ["1 l Milch"]
+        bought.watch(dt.datetime(2026, 12, 11, 9, 5), lambda: ["1 l Milch"], open_then_scan)
+        self.assertIsNone(db.one("SELECT * FROM list_open"))                         # not brought back
+        self.watch(dt.datetime(2026, 12, 11, 9, 10), [], ["1 l Milch"])
+        self.assertIsNone(db.one("SELECT * FROM bought"))                            # never noted
+        self.assertIsNone(db.one("SELECT * FROM list_skip"))                         # and no more care needed
+
+    def test_used_up_after_it_was_left_off_the_list(self):
+        # the list for Saturday left the chicken out (bought Thursday); then a Friday meal using it was planned
+        bought.note("Hähnchenbrust: 600 g", THURSDAY)
+        saturday = recipe("Curry", ["600 g Hähnchenbrust", "1 Dose Kokosmilch"])
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 11)), \
+                mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")):
+            plan.suggest("2026-12-12", saturday, B)
+            items = shopping.compute([], start="2026-12-12", days=1)["items"]
+        self.assertFalse([x for x in items if "hnchen" in x])
+        plan.suggest("2026-12-11", recipe("Spieße", ["600 g Hähnchenbrust"]), B)
+        f = reminders.missing_shopping(dt.date(2026, 12, 11), ["1 Dose Kokosmilch"])
+        self.assertEqual((f[0]["kind"], f[0]["ingredients"]), ("pending", ["1 Dose Kokosmilch", "Hähnchenbrust"]))
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 11)), \
+                mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")):
+            items = shopping.new_compute([], start="2026-12-12", days=1)["items"]     # computed anew: on the list now
+        self.assertTrue([x for x in items if "hnchen" in x])
+        self.assertIsNone(db.one("SELECT * FROM left_out WHERE date='2026-12-12'"))
+        course = plan.course_add("2026-12-13", "dessert", B, text="1 TL Zimt")         # a course: its own key
+        bought.note("Zimt", THURSDAY)
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 11)), \
+                mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")):
+            shopping.compute([], start="2026-12-13", days=1, remember=False)          # a preview: nothing remembered
+            self.assertIsNone(db.one("SELECT * FROM left_out WHERE date='2026-12-13'"))
+            shopping.compute([], start="2026-12-13", days=1)
+        cid = course["id"] if isinstance(course, dict) else db.one("SELECT id FROM courses")["id"]
+        self.assertEqual(db.one("SELECT recipe_id FROM left_out WHERE date='2026-12-13'")["recipe_id"], -cid)
 
     def test_lasting_things(self):
         for line in ("1 Dose Kokosmilch (je 400 ml)", "Currypulver", "1 Glas Currypaste"):
