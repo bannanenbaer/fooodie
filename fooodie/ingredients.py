@@ -408,7 +408,9 @@ def _cmp(z):
 def _same_key(z):
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
     Rotwein”), the amount kept."""
-    return re.sub(r"[^\w,./½¼¾⅓⅔⅛]", "", str(z).lower())       # any script's letters; “1,5 kg” is not “15 kg”
+    import unicodedata
+    # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
+    return "".join(c for c in unicodedata.normalize("NFC", str(z).lower()) if unicodedata.category(c)[0] in "LMN" or c in ",./")
 
 
 def groups_insert(ingr, page, same=False):
