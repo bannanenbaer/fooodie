@@ -411,7 +411,7 @@ def _same_key(z):
     import unicodedata
     # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
     # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
-    t = re.sub(r"(?<=\d)\s*[-–‑‒−]\s*(?=\d)", "~", unicodedata.normalize("NFC", str(z).lower()))
+    t = re.sub(r"(?<=\d)\s*[-–—‑‒−]\s*(?=\d)", "~", unicodedata.normalize("NFC", str(z).lower()))
     return "".join(c for c in t if unicodedata.category(c)[0] in "LMN" or c in ",./~")
 
 
