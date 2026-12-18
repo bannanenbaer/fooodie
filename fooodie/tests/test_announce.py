@@ -94,6 +94,15 @@ class Announce(unittest.TestCase):
         self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)          # back as soon as the music is
         self.assertEqual(len(sleeps), 2)                                   # waited for the start, and while it spoke
 
+    def test_an_announcement_over_the_music_without_new_content_is_not_cut_short(self):
+        music = {"state": "playing", "attributes": {"volume_level": 0.2, "media_content_id": "radio"}}
+        with mock.patch("ha.state", return_value=music):             # the content never changes (an overlay)
+            clock = iter([0, 4, 8, 12, 12, 20, 50])
+            sleeps = []
+            announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=sleeps.append, clock=lambda: next(clock))
+        self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
+        self.assertEqual(len(sleeps), 3)          # two while no start was seen, then while it plays – the full time
+
     def test_each_speaker_has_a_worker_of_its_own(self):
         kitchen = announce._speaker_pool("media_player.kitchen")
         self.assertIs(announce._speaker_pool("media_player.kitchen"), kitchen)

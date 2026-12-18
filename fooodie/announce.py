@@ -119,8 +119,16 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
                 z = ha.state(entity) or {}
                 return z.get("state") in _PLAYING and (music is None or (z.get("attributes") or {}).get("media_content_id") != music)
             start = clock() + STARTING_AT_MOST           # a speaker may take a while to start: the volume waits for it
-            while clock() < start and not playing():
+            started = False
+            while clock() < start:
+                if playing():
+                    started = True
+                    break
                 sleep(_WAIT)
+            if not started:
+                # no new content seen: a speaker that speaks over the music without saying so (an overlay) – waited for
+                # while it plays, as for any speaker (louder music for a moment rather than an announcement cut short)
+                music = None
             end = clock() + SPEAKING_AT_MOST
             while clock() < end and playing():
                 sleep(_WAIT)
