@@ -1448,5 +1448,11 @@
 "{0}–{1} days ahead": "{0}–{1} jours avant",
 "for {0}: {1}": "pour {0} : {1}",
 "for {0}: from {1}, at the latest {2}": "pour {0} : dès {1}, au plus tard {2}",
-"%s on %s: %s today.": "%s le %s : %s aujourd'hui."
+"%s on %s: %s today.": "%s le %s : %s aujourd'hui.",
+"Please name what you still have.": "Indique ce qu'il te reste.",
+"Still to buy": "Encore à acheter",
+"What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Ce que cite le rappel. « J'en ai encore » l'omet désormais : épices et conserves deux mois, le frais jusqu'à dimanche.",
+"Nothing missing for the next days.": "Rien ne manque pour les prochains jours.",
+"I still have it": "J'en ai encore",
+"To the shopping list": "Vers la liste de courses"
 }
