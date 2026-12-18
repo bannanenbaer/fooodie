@@ -51,6 +51,10 @@ class Lead(unittest.TestCase):
         self.assertEqual(prep.lead(["24 bis 48 Stunden marinieren."]), {"min": 1, "max": 2, "what": "marinate", "step": 0})
         # the time in the sentence after the one that says what it is for
         self.assertEqual(prep.lead(["Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten."])["max"], 5)
+        self.assertEqual(prep.lead(["1 Tag im Kühlschrank ruhen lassen."])["max"], 1)          # “Tag”, one day
+        self.assertEqual(prep.lead(["Einen Tag marinieren."])["max"], 1)
+        # a time that belongs to something else in the next sentence
+        self.assertIsNone(prep.lead(["Die Marinade darüber gießen. Den Braten 3 Tage vorher kaufen."]))
         self.assertEqual(prep.lead(["Im Kühlschrank 5 bis 3 Tage ziehen lassen."])["min"], 3)      # order of the numbers
 
     def test_no_lead(self):
@@ -65,6 +69,11 @@ class Lead(unittest.TestCase):
         steps = ["Über Nacht marinieren.", "Bohnen 2 bis 3 Tage einweichen.", "Dann 1 bis 3 Tage ruhen lassen.",
                  "Danach 1 Tag ruhen lassen."]
         self.assertEqual(prep.lead(steps), {"min": 2, "max": 3, "what": "soak", "step": 1})
+
+    def test_two_preparations_give_the_stricter_latest_day(self):
+        self.assertEqual(prep.lead(["3 bis 5 Tage marinieren.", "Die Bohnen 4 Tage einweichen."]),
+                         {"min": 4, "max": 5, "what": "marinate", "step": 0})
+        self.assertEqual(prep.lead(["2 Tage marinieren.", "Die Bohnen 4 bis 6 Tage einweichen."])["min"], 4)
 
     def test_start_days(self):
         lead = {"min": 3, "max": 5}
@@ -88,6 +97,7 @@ class Made(unittest.TestCase):
                          ["200 ml fertige Marinade", "Wasser"])
         self.assertTrue(prep.made_here("reserved pasta water"))
         self.assertFalse(prep.made_here("200 ml Marinade aus dem Glas"))          # bought ready-made
+        self.assertFalse(prep.made_here("200 ml Marinade aus dem Supermarkt"))
         self.assertFalse(prep.made_here("Rinderfond aus dem Glas", ["## Für die Marinade"]))
         self.assertFalse(prep.made_here("Wasser", ["## Für den Teig"]))
 
@@ -106,6 +116,12 @@ class Headings(unittest.TestCase):
         self.assertEqual(ingredients.groups_insert([], self.PAGE, same=True), [])
         resorted = [ingr[2], ingr[3], ingr[0], ingr[1]]          # the same lines sorted anew by hand: no headings by position
         self.assertEqual(ingredients.groups_insert(resorted, self.PAGE, same=True), resorted)
+        page = ["## Teig", "100 g Zucker", "200 g Mehl", "## Guss", "50 g Zucker", "2 Eier"]
+        swapped = ["50 g Zucker", "200 g Mehl", "100 g Zucker", "2 Eier"]            # amounts count
+        self.assertEqual(ingredients.groups_insert(swapped, page, same=True), swapped)
+        page = ["## Teig", "Mehl", "Eier", "## Belag", "Milch", "Salz", "Butter"]
+        shifted = ["Eier", "Milch", "Salz", "Butter", "Zucker"]                       # same number, other lines
+        self.assertEqual(ingredients.groups_insert(shifted, page, same=True), shifted)
 
 
 class Shopping(unittest.TestCase):
@@ -162,6 +178,26 @@ class Remind(unittest.TestCase):
         self.assertEqual(reminders.prepare(dt.date(2026, 12, 22))[0]["kind"], "latest")
         db.run("INSERT INTO reminded VALUES (?,?)", "prep 2026-12-25 %d latest" % self.rid, "2026-12-22")
         self.assertEqual(reminders.prepare(dt.date(2026, 12, 22)), [])
+
+    def test_a_dessert_of_the_menu_and_its_own_notification(self):
+        dessert = recipe("Tiramisu", ["250 g Mascarpone"], ["Über Nacht im Kühlschrank ruhen lassen."])
+        plan.course_add("2026-12-26", "dessert", B, recipe_id=dessert)
+        plan.course_add("2026-12-26", "starter", B, text="Brot")          # a course without a recipe: nothing to prepare
+        targets = []
+        settings.current.update(thaw_remind=True)
+        reminders.check(dt.datetime(2026, 12, 25, 19, 5), lambda n, t, x, z: targets.append((x, z)), list)
+        self.assertEqual(targets, [("Tiramisu am Samstag 26.12.: heute vorbereiten.",
+                                    "prep-2026-12-26-%d" % dessert)])
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 25)):
+            self.assertEqual(api._lead_shown(db.recipe(dessert))["date"], "2026-12-26")
+
+    def test_nobody_reached_is_told_again(self):
+        settings.current.update(thaw_remind=True)
+        reached = []
+        reminders.check(dt.datetime(2026, 12, 20, 19, 5), lambda n, t, x, z: reached.append(x) or [], list)
+        reminders.check(dt.datetime(2026, 12, 21, 19, 5), lambda n, t, x, z: reached.append(x) or [B], list)
+        reminders.check(dt.datetime(2026, 12, 21, 19, 6), lambda n, t, x, z: reached.append(x) or [B], list)
+        self.assertEqual(len(reached), 2)
 
     def test_one_day_lead_is_one_reminder(self):
         rid = recipe("Kichererbsen-Curry", ["250 g Kichererbsen"], ["Kichererbsen über Nacht einweichen."])

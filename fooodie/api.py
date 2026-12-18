@@ -1176,7 +1176,8 @@ def _lead_shown(r):
     today = plan.today()
     for i in range(prep.DAYS_MAX + 1):
         d = today + dt.timedelta(days=i)
-        if plan.winner_recipe(d.isoformat()) == r["id"]:
+        # the main dish of the day, or a course of its menu (a dessert that rests overnight)
+        if r["id"] in [plan.winner_recipe(d.isoformat())] + [g["recipe_id"] for g in plan.courses(d.isoformat())]:
             first, latest = prep.start_days(d, lead)
             if latest >= today:            # still to be done (a meal whose preparation is past: no date)
                 return {**lead, "date": d.isoformat(), "start": max(first, today).isoformat(), "latest": latest.isoformat()}

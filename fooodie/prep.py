@@ -20,9 +20,9 @@ _NUMBER_WORDS = {"ein": 1, "eine": 1, "einen": 1, "einem": 1, "zwei": 2, "drei":
                  "sieben": 7, "one": 1, "a": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
 _N = r"(\d{1,2}|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
 _TO = r"\s*(?:bis|-|–|to|or|oder)\s*"
-_DAYS = re.compile(rf"\b{_N}(?:{_TO}{_N})?\s*(?:tagen?|tage|days?)\b", re.I)
-_MORE = re.compile(rf"(?:gerne auch|besser(?: noch)?|ideal(?:erweise)?|bis zu|up to|ideally|better)\s+{_N}\s*(?:tagen?|tage|days?)\b",
-                   re.I)
+_DAY = r"(?:tag(?:e|en)?|days?)\b"
+_DAYS = re.compile(rf"\b{_N}(?:{_TO}{_N})?\s*{_DAY}", re.I)
+_MORE = re.compile(rf"(?:gerne auch|besser(?: noch)?|ideal(?:erweise)?|bis zu|up to|ideally|better)\s+{_N}\s*{_DAY}", re.I)
 _HOURS = re.compile(rf"\b{_N}(?:{_TO}{_N})?\s*(?:stunden|std\.?|hours?|hrs?)(?![a-z])", re.I)
 _NIGHT = re.compile(r"über nacht|overnight|am vortag|am vorabend|the day before|the night before", re.I)
 # what the time is for – only these count (a dough that rises 2 hours, a cake that cools: no lead time)
@@ -30,6 +30,8 @@ _WHAT = (("marinate", re.compile(r"marinier|marinade|beize|einlegen|eingelegt|ma
          ("soak", re.compile(r"einweich|quellen lassen|wässern|soak", re.I)),
          ("rest", re.compile(r"ruhen|durchziehen|ziehen lassen|reifen|kühl(?:schrank|stellen)|kalt stellen|"
                              r"\brest\b|refrigerat|fridge|chill", re.I)))
+# a sentence that only says how long (“3 bis 5 Tage warten.”) belongs to the preparation named just before it
+_WAIT = re.compile(r"warten|lassen|stehen|liegen|ruhen|ziehen|kühl|kalt|wait|leave|let\b|rest|chill|fridge", re.I)
 # storage, not preparation (“hält sich 3 Tage im Kühlschrank”)
 _KEEPS = re.compile(r"hält sich|haltbar|aufbewahr|lager|einfrier|tiefkühl|keeps?\b|stores?\b|freez", re.I)
 _SENTENCE = re.compile(r"(?<=[.!?;])\s+")
@@ -66,21 +68,30 @@ def _sentence_lead(s):
 
 
 def lead(steps, ingredient_lines=()):
-    """The longest lead time of a recipe -> {"min", "max" (days before the meal), "what" (marinate|soak|rest),
-    "step" (index of the stored step, None for a heading of the ingredients)} or None."""
+    """The lead time of a recipe -> {"min", "max" (days before the meal), "what" (marinate|soak|rest),
+    "step" (index of the stored step, None for a heading of the ingredients)} or None.
+    max and what: of the longest preparation; min: the latest a start can be so that every preparation gets its
+    shortest time (3 to 5 days marinating and 4 days soaking: from 5 days before, at the latest 4 days before)."""
     texts: list[tuple[int | None, str]] = [(None, str(z)[len(ingredients.ABOUT):])
                                            for z in ingredient_lines or [] if ingredients.is_heading(z)]
     texts += [(i, str(s)) for i, s in enumerate(steps or [])]
-    best = None
+    best, shortest = None, 0
     for i, text in texts:
-        # what it is for, from the whole step: “Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten.”
-        what = next((w for w, p in _WHAT if p.search(text)), None)
-        if not what:
-            continue
+        what, before = None, False
         for s in _SENTENCE.split(text):
-            days = _sentence_lead(s)
-            if days and (best is None or days[1] > best["max"] or (days[1] == best["max"] and days[0] > best["min"])):
-                best = {"min": days[0], "max": days[1], "what": what, "step": i}
+            here = next((w for w, p in _WHAT if p.search(s)), None)
+            # a time counts in the sentence naming the preparation, or in the next one if it only says how long to wait
+            # (“Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten.” – not “Den Braten 3 Tage vorher kaufen.”)
+            if here or (before and _WAIT.search(s)):
+                what = what or here              # the first one named: “Marinade darüber … 3 bis 5 Tage in den Kühlschrank”
+                days = _sentence_lead(s)
+                if days:
+                    shortest = max(shortest, days[0])
+                    if best is None or days[1] > best["max"]:
+                        best = {"min": days[0], "max": days[1], "what": what, "step": i}
+            before = bool(here)
+    if best:
+        best["min"] = min(best["max"], shortest)
     return best
 
 
@@ -93,11 +104,11 @@ def start_days(date, prep):
 # ---------------------------------------------------------------- parts made in the recipe itself
 _MADE = re.compile(r"\b(?:sud|kochsud|kochwasser|nudelwasser|einweichwasser|bratensaft|bratenfond|marinade|beize|"
                    r"cooking liquid|pasta water|soaking liquid|pan juices|marinade)\b", re.I)
-_FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|aus dem|from the|of the|reserved|restliche[nrs]?|übrige[nrs]?|"
+_FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|of the|reserved|restliche[nrs]?|übrige[nrs]?|"
                    r"aufgefangene[nrs]?|beiseite gestellte[nrs]?|zurückbehaltene[nrs]?)\b", re.I)
 # bought ready-made (“200 ml Marinade aus dem Glas”): no part the recipe makes
-_BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|fertige[nrs]?|gekaufte[nrs]?|"
-                     r"store-bought|ready-made|bottled|from a jar|jarred)\b", re.I)
+_BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|aus dem supermarkt|aus dem laden|"
+                     r"fertige[nrs]?|gekaufte[nrs]?|store-bought|ready-made|bottled|from a jar|jarred|from the store)\b", re.I)
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
 
 
