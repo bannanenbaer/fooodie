@@ -831,7 +831,7 @@ class AppleFooodieCard extends HTMLElement {
       w.asking = true;
       const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
-      w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
+      w.list = this._timersFresh(x.timers); w.at = w.listAt = asked;   // counted from the question: never later than the server
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
       for (const t of this._timersFresh(w.seeds)) {
         if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
@@ -893,7 +893,7 @@ class AppleFooodieCard extends HTMLElement {
     this._api("timers").then((x) => {
       if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
       const watching = page.owner && page.owner._tw;
-      if (watching && now < watching.at) return;              // the bar's own list is newer (and says what still runs)
+      if (watching && now < (watching.listAt || 0)) return;   // the bar's own list is newer (and says what still runs)
       page.lookSeen = now;
       const found = this._timersFresh(x.timers);
       if (!found.length || !this.isConnected) return;

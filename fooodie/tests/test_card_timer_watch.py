@@ -159,6 +159,22 @@ b._twWanted = false; b._timersUnwatch();
 """)
         self.assertEqual(r, {"list": [2], "aOwn": False})
 
+    def test_a_look_still_counts_while_the_bar_has_no_list_of_its_own_yet(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let slow;
+const a = make(() => new Promise((ok) => { slow = ok; }));
+a._timersLook();                                      // a look: its answer is late
+await wait(5);
+const b = make(async () => { throw new Error("offline"); });
+b._twSeed = [{ id: 2, key: "1|0", label: "Tee", end: Date.now() + 100e3 }];
+b._timersWatch(); await wait(10);                     // a bar started meanwhile – its questions do not get through
+slow({ timers: [{ id: 9, label: "Ei", rest: 600 }] }); await wait(10);
+console.log(JSON.stringify({ list: b._tw.list.map((t) => t.id).sort((x, y) => x - y) }));
+b._twWanted = false; b._timersUnwatch();
+""")
+        self.assertEqual(r, {"list": [2, 9]})
+
     def test_a_second_stop_of_the_same_timer_waits_for_the_first(self):
         r = go(r"""
 window.__fooodieTimerPages = {};
