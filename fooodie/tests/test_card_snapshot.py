@@ -69,10 +69,11 @@ const c = card({ _h: { user: { name: "Anna" } }, _snapKey: () => src + "days", _
     if (p === "status") return {};
     throw Object.assign(new Error("away"), { status: 500 });
   } });
+localStorage.setItem(src + "3days", JSON.stringify({ at: Date.now(), began: 1, state: JSON.stringify([{ days: [] }, {}, { items: [1] }]) }));
 await c._load();
-console.log(JSON.stringify({ saved: !!localStorage.getItem(src + "days") }));
+console.log(JSON.stringify({ saved: !!localStorage.getItem(src + "days"), other: !!localStorage.getItem(src + "3days") }));
 """)
-        self.assertEqual(r, {"saved": False})
+        self.assertEqual(r, {"saved": False, "other": False})   # the saved copies of the other periods go too
 
     def test_a_pantry_refused_to_this_device_is_no_refusal_of_the_plan(self):
         r = run(r"""
