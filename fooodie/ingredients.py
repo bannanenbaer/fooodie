@@ -408,7 +408,7 @@ def _cmp(z):
 def _same_key(z):
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
     Rotwein”), the amount kept."""
-    return re.sub(r"[^a-zäöüß0-9,./½¼¾⅓⅔⅛]", "", str(z).lower())       # “1,5 kg” is not “15 kg”
+    return re.sub(r"[^\w,./½¼¾⅓⅔⅛]", "", str(z).lower())       # any script's letters; “1,5 kg” is not “15 kg”
 
 
 def groups_insert(ingr, page, same=False):

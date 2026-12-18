@@ -127,6 +127,9 @@ class Headings(unittest.TestCase):
         page = ["## Teig", "100 g Zucker", "200 g Mehl", "## Guss", "50 g Zucker", "2 Eier"]
         added = ["75 g Zucker", "100 g Zucker", "200 g Mehl", "50 g Zucker", "2 Eier"]   # a line added by hand
         self.assertEqual(ingredients.groups_insert(added, page, same=True), added)
+        page = ["## 酱", "1 EL 豆瓣酱", "## 菜", "1 EL 豆豉酱"]
+        self.assertEqual(ingredients.groups_insert(["1 EL 豆豉酱", "1 EL 豆瓣酱"], page, same=True), ["1 EL 豆豉酱", "1 EL 豆瓣酱"])
+        self.assertEqual(ingredients.groups_insert(["1 EL 豆瓣酱", "1 EL 豆豉酱"], page, same=True), page)
 
 
 class Shopping(unittest.TestCase):
