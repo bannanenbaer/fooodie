@@ -117,7 +117,8 @@ def speak(entity, volume, message, tts=None, sleep=time.sleep, clock=time.monoto
             ha.call_service("tts", "speak", {"entity_id": tts, "media_player_entity_id": entity, "message": message})
             def playing():
                 z = ha.state(entity) or {}
-                return z.get("state") in _PLAYING and (music is None or (z.get("attributes") or {}).get("media_content_id") != music)
+                content = (z.get("attributes") or {}).get("media_content_id")   # optional: only a new one counts as a start
+                return z.get("state") in _PLAYING and (music is None or (content is not None and content != music))
             start = clock() + STARTING_AT_MOST           # a speaker may take a while to start: the volume waits for it
             started = False
             while clock() < start:

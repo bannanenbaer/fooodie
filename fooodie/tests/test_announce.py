@@ -84,15 +84,16 @@ class Announce(unittest.TestCase):
     def test_music_playing_before_is_not_taken_for_the_announcement(self):
         music = {"state": "playing", "attributes": {"volume_level": 0.2, "media_content_id": "radio"}}
         speaking = {"state": "playing", "attributes": {"media_content_id": "tts-pasta"}}
-        # reachable, before; then still the music (not started yet), the announcement, the announcement, the music again
-        states = iter([music, music, music, speaking, speaking, music])
+        buffering = {"state": "buffering", "attributes": {}}              # no content named: not the start yet
+        # reachable, before; buffering, the music again, then the announcement, then the music back
+        states = iter([music, music, buffering, music, speaking, speaking, music])
         clock = iter([0, 1, 2, 3, 4, 5, 6, 7])
         sleeps = []
         with mock.patch("ha.state", side_effect=lambda e: next(states)):
             announce.speak("media_player.kitchen", 0.6, "Pasta", "tts.google", sleep=sleeps.append, clock=lambda: next(clock))
         self.assertEqual([c[1] for c in self.calls], ["volume_set", "speak", "volume_set"])
         self.assertEqual(self.calls[-1][2]["volume_level"], 0.2)          # back as soon as the music is
-        self.assertEqual(len(sleeps), 2)                                   # waited for the start, and while it spoke
+        self.assertEqual(len(sleeps), 3)                                   # waited for the start (twice), and while it spoke
 
     def test_an_announcement_over_the_music_without_new_content_is_not_cut_short(self):
         music = {"state": "playing", "attributes": {"volume_level": 0.2, "media_content_id": "radio"}}
