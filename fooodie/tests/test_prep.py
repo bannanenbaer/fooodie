@@ -130,6 +130,9 @@ class Headings(unittest.TestCase):
         page = ["## 酱", "1 EL 豆瓣酱", "## 菜", "1 EL 豆豉酱"]
         self.assertEqual(ingredients.groups_insert(["1 EL 豆豉酱", "1 EL 豆瓣酱"], page, same=True), ["1 EL 豆豉酱", "1 EL 豆瓣酱"])
         self.assertEqual(ingredients.groups_insert(["1 EL 豆瓣酱", "1 EL 豆豉酱"], page, same=True), page)
+        page = ["## Teig", "1-2 Eier", "## Guss", "12 Eier"]                     # a range is not a number
+        self.assertEqual(ingredients.groups_insert(["12 Eier", "1-2 Eier"], page, same=True), ["12 Eier", "1-2 Eier"])
+        self.assertEqual(ingredients.groups_insert(["1 – 2 Eier", "12 Eier"], page, same=True)[0], "## Teig")
         page = ["## क", "1 कप चना", "## ख", "1 कप चीनी"]                      # vowel marks count
         self.assertEqual(ingredients.groups_insert(["1 कप चीनी", "1 कप चना"], page, same=True), ["1 कप चीनी", "1 कप चना"])
         self.assertEqual(ingredients.groups_insert(["▢ 1 कप चना", "1 कप चीनी"], page, same=True)[0], "## क")
