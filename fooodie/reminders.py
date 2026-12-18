@@ -14,6 +14,7 @@ import time
 import settings
 import plan
 import db as db
+import bought
 import ingredients
 import prep
 from i18n import _
@@ -113,14 +114,20 @@ def missing_shopping(today, open_entries):
         needed = []
         for z in prep.to_buy(r["ingredients"]):           # nothing the recipe makes itself (“Sud der Marinade”)
             for t in ingredients.split(z):
-                if not ingredients.staple(t["name"], pantry):
+                # always at home, or ticked off on the list / “I still have it” – and not used up by a meal before
+                if not ingredients.staple(t["name"], pantry) and not bought.have(t["name"], d):
                     needed.append(t)
         if not db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d.isoformat(), key):
             if needed:
+                pairs = sorted({(t["display"], t["name"]) for t in needed})       # names: for “I still have it”
                 res.append({"date": d.isoformat(), "title": r["title"], "kind": "not_on_list",
-                            "ingredients": sorted({t["display"] for t in needed}), "prep": start.isoformat() if lead else None})
+                            "ingredients": [x for x, _n in pairs], "names": [n for _x, n in pairs],
+                            "prep": start.isoformat() if lead else None})
             continue
         missing = sorted({open_names[t["name"]] for t in needed if t["name"] in open_names})
+        # left off the list as at home, and used up since by an earlier meal: to buy after all
+        gone = {r["name"] for r in db.rows("SELECT name FROM left_out WHERE date=? AND recipe_id=?", d.isoformat(), key)}
+        missing += sorted({t["display"] for t in needed if t["name"] in gone and t["name"] not in open_names})
         if missing:
             res.append({"date": d.isoformat(), "title": r["title"], "kind": "pending", "ingredients": missing,
                         "prep": start.isoformat() if lead else None})
@@ -156,9 +163,13 @@ def _day_text(iso):
 
 
 # ---------------------------------------------------------------- sending
-def check(now, send, open_list):
-    """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list."""
+def check(now, send, open_list, ticked=None):
+    """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list,
+    ticked() -> texts ticked off on it (lines ticked off since the last look count as bought)."""
     today = now.date()
+    if ticked is not None:
+        with runtime.keep_going():
+            bought.watch(now, ticked, open_list)
     if _due("vote", now):
         for w, n in open_poll().items():
             send([w], _('🍽 Still to vote'), (_('Your vote is still missing for 1 dish – tap and swipe.') if n == 1 else
@@ -201,8 +212,8 @@ def check(now, send, open_list):
         _made("shopping", today.isoformat())
 
 
-def run(send, open_list):
+def run(send, open_list, ticked=None):
     while True:
         with runtime.keep_going():
-            check(dt.datetime.now(), send, open_list)
+            check(dt.datetime.now(), send, open_list, ticked)
         time.sleep(60)
