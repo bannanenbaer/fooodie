@@ -982,7 +982,7 @@ _TIP = re.compile(r"^\W{0,3}(?:tipp?s?|hinweis|consejos?|astuces?|consigli[oi]?|
 _WISH = re.compile(r"^\W*(?:(?:ich|wir) wünsche|viel (?:spaß|freude)|lass(?:t)? (?:es )?(?:dir|euch)\b.*\bschmecken|(?:i|we) hope you (?:enjoy|like)|"
                    # short wishes only as the whole sentence (“Happy cooking, and remove the bay leaf …” is cooking text)
                    r"(?:enjoy(?:\s+(?:your meal|it))?|happy cooking|guten appetit|bon appétit|bonne dégustation|buen provecho|"
-                   r"buon appetito|eet smakelijk|smakelijk eten)\s*[.!]?\s*$)", re.I)
+                   r"buon appetito|eet smakelijk|smakelijk eten)\s*(?:[.!]\s*)?$)", re.I)       # no nested spaces to backtrack (F4)
 _WISH_MAX = 250          # a longer step is still cooking text, even if it ends with a wish
 
 
@@ -1043,10 +1043,11 @@ def _kinds(steps, keep=()):
     for i in range(len(steps) - 1, 0, -1):          # wishes only at the end, and never the only step
         if kinds[i] == "tip" or i in pointers:      # a page pointer after the wish (“Recipe: example.org”) is no cooking
             continue
+        if kinds[i] != "step" or len(steps[i]) > _WISH_MAX:      # long: cooking text – the patterns never see it (F4)
+            break
         sentences = [x for x in re.split(r"(?<=[.!?])\s+", steps[i].strip()) if x]     # only wishes in it, no cooking
         wishes = sentences and all(_WISH.search(x) and _WISH_END.search(x) and not _WISH_AND_MORE.search(x) for x in sentences)
-        if kinds[i] == "step" and len(steps[i]) <= _WISH_MAX and wishes \
-                and not _TO_DO.search(steps[i]) and "step" in kinds[:i] and i not in keep:
+        if wishes and not _TO_DO.search(steps[i]) and "step" in kinds[:i] and i not in keep:
             kinds[i] = "wish"
             continue
         break

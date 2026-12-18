@@ -328,6 +328,19 @@ class _Pages:
             self.new()
         return self.list[n][1]
 
+    @staticmethod
+    def _cut(line, font, width):
+        """How many characters of a too long word fit: searched in halves, and never among more characters than the
+        narrowest glyph allows – one word of 20000 letters took hours one character at a time (F2)."""
+        lo, hi = 1, min(len(line) - 1, int(width / max(font.getlength("."), 1.0)) + 1)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if font.getlength(line[:mid]) <= width:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
     def wrap(self, text, font, width):
         lines = []
         for para in str(text).split("\n"):
@@ -337,9 +350,7 @@ class _Pages:
                 if font.getlength(probe) <= width or not line:
                     line = probe
                     while font.getlength(line) > width and len(line) > 1:      # one very long word: cut it
-                        cut = len(line) - 1
-                        while cut > 1 and font.getlength(line[:cut]) > width:
-                            cut -= 1
+                        cut = self._cut(line, font, width)
                         lines.append(line[:cut])
                         line = line[cut:]
                 else:
