@@ -379,7 +379,7 @@ const FOOODIE_DE = {
 "Volume for {0}": "Lautstärke für {0}",
 "🔊 Try the timer announcement": "🔊 Timer-Ansage ausprobieren",
 "Announced on: {0}": "Angesagt auf: {0}",
-"Reminders & timers": "Erinnerungen & Timer", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
+"Reminders & timers": "Erinnerungen & Timer", "did not get through: {0}": "nicht angekommen: {0}", "More settings ({0})": "Weitere Einstellungen ({0})", "Fewer settings": "Weniger Einstellungen", "‹ All settings": "‹ Alle Einstellungen", "Greyed out: no phone chosen for them under “Phones for reminders” yet.": "Ausgegraut: unter „Handys für Erinnerungen“ ist noch kein Handy zugeordnet.", "Home Assistant language: {0}. Six languages are built in – the AI can translate Fooodie into any other.": "Sprache von Home Assistant: {0}. Sechs Sprachen sind eingebaut – die KI kann Fooodie in jede andere übersetzen.", "Planning": "Planen", "AI": "KI", "not reachable now: {0}": "gerade nicht erreichbar: {0}",
 "(not reachable in Home Assistant right now)": "(in Home Assistant gerade nicht erreichbar)",
 "iPhone/iPad: allow critical alerts once – Settings → Notifications → Home Assistant → Critical Alerts.": "iPhone/iPad: kritische Mitteilungen einmal erlauben – Einstellungen → Mitteilungen → Home Assistant → Kritische Hinweise.",
 "Step {0}": "Schritt {0}",
@@ -749,6 +749,8 @@ class AppleFooodieCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: this.getCardSize(), min_rows: 3 }; }
   connectedCallback() {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
+    this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
+    this._timerPage().cards.add(this);
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
@@ -776,17 +778,37 @@ class AppleFooodieCard extends HTMLElement {
       else this._load();
     }, 15e3);
   }
+  // the cards of this page that talk to the same Fooodie (app or integration, same addresses): they share one timer
+  // watcher. Cards of another Fooodie keep their own – their timer ids mean other timers.
+  _timerPage() {
+    const c = this._c || {};
+    const src = [this._int ? "integration" : "app", c.ingress === false ? "no-ingress" : "", c.direct, c.get, c.post, c.base].map((x) => x || "").join("|");
+    const pages = window.__fooodieTimerPages = window.__fooodieTimerPages || {};
+    // answered: timers answered on this page (an older list does not bring them back); stopping: stops on their way –
+    // kept for the page, so the card that watches (or takes over) knows what another card answered or is stopping
+    return pages[src] = pages[src] || { owner: null, cards: new Set(), look: 0, answered: new Map(), stopping: new Map() };
+  }
   // ---------- kitchen timers outside cooking mode: a small bar at the bottom while any runs; when one rings it turns red
   // and rings here too, until it is tapped (answered on every device). Asked every 5 s only while timers run.
   _timersWatch() {
     if (this._tw) { this._timersSeed(this._tw); return; }   // already shown: add what cooking mode handed over
     if (!this.isConnected) return;
     this._twWanted = true;                              // taken out for a moment (rearranged dashboard): back on reconnect
+    // one watcher per page: two cards on one dashboard would show two bars, ask twice and ring twice. Another card
+    // that watches already gets what this one knows (and this one takes over if that card goes away – see _timersLook)
+    const page = this._timerPage(); page.cards.add(this);
+    const owner = page.owner;
+    if (owner && owner !== this && owner.isConnected && owner._tw) {
+      if (this._twSeed) { owner._twSeed = [...(owner._twSeed || []), ...this._twSeed]; this._twSeed = null; owner._timersSeed(owner._tw); }
+      return;
+    }
+    page.owner = this;
     const w = this._tw = { list: [], at: Date.now(), lastRing: 0, emptySince: null, failed: 0 };
     this._timersSeed(w);
     const bar = w.bar = this._el("button", "timer-pill");
     const paint = () => {
-      const cooking = !!this.shadowRoot.querySelector(".cook");      // cooking mode shows its own timers
+      // cooking mode (in any card of this page) shows and rings its own timers
+      const cooking = [this, ...page.cards].some((c) => c.isConnected && c.shadowRoot && c.shadowRoot.querySelector(".cook"));
       if (!w.list.length || cooking || !this.isConnected) bar.remove();
       else if (!bar.isConnected) this.shadowRoot.append(bar);
       const ringing = w.list.some((t) => this._timerRest(t, w) <= 0);
@@ -804,9 +826,12 @@ class AppleFooodieCard extends HTMLElement {
       w.list = w.list.filter((t) => !ringing.includes(t));
       this._timerSound().silence(); paint();
     });
-    const ask = () => { const asked = Date.now(); return this._api("timers").then((x) => {
+    const ask = () => {
+      if (w.asking) return;                             // the last answer is not back yet (slow network): no second one
+      w.asking = true;
+      const asked = Date.now(); return this._api("timers").then((x) => {
       if (this._tw !== w || asked < w.at) return;       // stopped/replaced meanwhile, or older than the list shown
-      w.list = this._timersFresh(x.timers); w.at = asked;   // counted from the question: never later than the server
+      w.list = this._timersFresh(x.timers); w.at = page.listAt = asked;   // counted from the question: never later than the server (page: kept on handover)
       w.seeds = (w.seeds || []).filter((t) => t.at > asked);   // handed over after this list was asked for: kept
       for (const t of this._timersFresh(w.seeds)) {
         if (!w.list.some((o) => o.id === t.id)) w.list.push({ id: t.id, key: t.key, label: t.label, rest: Math.max(0, Math.ceil((t.end - asked) / 1000)) });
@@ -817,7 +842,8 @@ class AppleFooodieCard extends HTMLElement {
     }).catch(() => {                                    // offline a moment – or not allowed: then stop asking
       // known timers: asked again (the countdown runs here meanwhile); none known (not allowed?): stop asking
       if (this._tw === w && !w.list.length && ++w.failed >= 3) { this._twWanted = false; this._timersUnwatch(); }
-    }); };
+    }).finally(() => { w.asking = false; });
+    };
     ask();
     w.ask = setInterval(ask, 5000);
     w.tick = setInterval(() => {
@@ -827,7 +853,7 @@ class AppleFooodieCard extends HTMLElement {
   }
   // timers known before (cooking mode, or this card before it was taken out): counted from their end
   _timersSeed(w) {
-    const gone = this._answered || new Map();
+    const gone = this._timerPage().answered;
     for (const t of this._twSeed || []) {
       if (gone.has(t.id)) continue;                     // answered here meanwhile (another cooking mode)
       w.seeds = [...(w.seeds || []), { ...t, at: Date.now() }];   // a list asked before this does not know it
@@ -843,28 +869,71 @@ class AppleFooodieCard extends HTMLElement {
     if (this._twWanted) this._twSeed = w.list.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: w.at + t.rest * 1000 }));
     clearInterval(this._tw.ask); clearInterval(this._tw.tick); this._tw.bar.remove(); this._timerSound().silence();
     this._tw = null;
+    const page = this._timerPage();
+    if (page.owner !== this) return;
+    page.owner = null;
+    // taken out while timers run (also offline): another card of this page goes on with what is known
+    const next = [...page.cards].find((c) => c !== this && c.isConnected);
+    if (next && this._twWanted && this._twSeed && this._twSeed.length) {
+      next._twSeed = [...(next._twSeed || []), ...this._twSeed]; this._twSeed = null;
+      next._timersWatch();
+    }
+  }
+  // every 20 s while shown and no card on this page watches: one card asks whether a timer runs (started on another
+  // device, by voice, by an automation) – the status read every 2 minutes would see it only then
+  _timersLook() {
+    if (document.hidden || this._tw || !this._h || !this._status || this.shadowRoot.querySelector(".cook")) return;
+    const page = this._timerPage(); page.cards.add(this);
+    const owner = page.owner;
+    if (owner && owner.isConnected && owner._tw) return;      // another card watches already
+    const now = Date.now();
+    if (now - page.look < 15e3) return;                       // another card of this page asked just now
+    page.look = now;
+    // what was found is handed to the watcher: shown at once, and kept if its next question does not get through
+    this._api("timers").then((x) => {
+      if (now < (page.lookSeen || 0)) return;                 // a newer look answered first: this older list is out of date
+      if (now < (page.listAt || 0)) return;                   // a bar's list of this page is newer (and says what still runs)
+      page.lookSeen = now;
+      const found = this._timersFresh(x.timers);
+      if (!found.length || !this.isConnected) return;
+      this._twSeed = [...(this._twSeed || []), ...found.map((t) => ({ id: t.id, key: this._timerKey(t), label: t.label, end: now + t.rest * 1000 }))];
+      this._timersWatch();
+    }).catch(() => { /* next round */ });
   }
   // answered here: an older list still on its way does not bring it back (kept a minute, then the server knows)
   _timerAnswered(id) {
-    (this._answered = this._answered || new Map()).set(id, Date.now());
+    this._timerPage().answered.set(id, Date.now());
     if (this._tw) this._tw.list = this._tw.list.filter((t) => t.id !== id);   // the bar outside rings it no more
     if (this._twSeed) this._twSeed = this._twSeed.filter((t) => t.id !== id);
+    const owner = this._timerPage().owner;              // answered in this card's cooking mode: the page's bar (another card) knows too
+    if (owner && owner !== this) owner._timerAnswered(id);
   }
   // stop on the server; tried again (every 5 s, a few times) when the network was away – kept hidden here meanwhile.
   // A new start waits for stops still on their way: the server would otherwise hand back the timer being stopped.
   _timerKey(t) { return t.key || `${t.recipe_id}|${t.step}`; }   // recipe|step: from the server, or handed over
   _timerStop(id, key) {
+    const page = this._timerPage(), pending = page.stopping.get(id);
+    if (pending) return pending.p;                      // already on its way (another card): that stop and what it keeps
+    // as the page's bar knows it, before it is hidden: shown again at once if the stop never gets through
+    const w = page.owner && page.owner._tw, known = w && w.list.find((t) => t.id === id);
+    const back = known && { id, key: this._timerKey(known), label: known.label, end: w.at + known.rest * 1000 };
     this._timerAnswered(id);
     const go = (tries) => this._api(`timers/${id}/stop`, {}).then(() => true, () => {
       if (tries <= 1) return false;                     // never got through: shown again with the next list
       return new Promise((ok) => setTimeout(ok, 5000)).then(() => { this._timerAnswered(id); return go(tries - 1); });
     });
-    const stopping = this._stopping = this._stopping || new Map();
+    const stopping = page.stopping;                     // the page's: the watching card knows it too
     const p = go(5).then((done) => {
       if (stopping.get(id)?.p !== p) return;
       stopping.delete(id);
       if (done) { this._timerAnswered(id); return; }   // stopped: hidden the usual minute
-      this._answered.delete(id);                        // never got through: still running there – shown and asked again
+      page.answered.delete(id);                         // never got through: still running there – shown and asked again
+      // to the card that watches; none (this card taken out meanwhile): another card of the page that is still shown
+      const owner = page.owner && page.owner._tw ? page.owner : null;
+      const to = owner || (this.isConnected ? this : [...page.cards].find((c) => c !== this && c.isConnected)) || this;
+      if (back) to._twSeed = [...(to._twSeed || []), back];
+      if (page.owner && page.owner !== this) page.owner._timersWatch();
+      if (to !== this && to !== page.owner) to._timersWatch();
       this._twWanted = true;
       if (this.isConnected && !this.shadowRoot.querySelector(".cook")) this._timersWatch();
     });
@@ -872,8 +941,8 @@ class AppleFooodieCard extends HTMLElement {
     return p;
   }
   _timersFresh(list) {
-    const now = Date.now(), gone = this._answered || new Map();
-    const stopping = this._stopping || new Map();     // a stop still on its way: hidden however long it takes
+    const page = this._timerPage(), now = Date.now(), gone = page.answered;
+    const stopping = page.stopping;                    // a stop still on its way: hidden however long it takes
     for (const [id, at] of gone) if (now - at > 60e3 && !stopping.has(id)) gone.delete(id);
     return (list || []).filter((t) => !gone.has(t.id));
   }
@@ -918,7 +987,9 @@ class AppleFooodieCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
+    clearInterval(this._tlook);
     this._timersUnwatch();
+    this._timerPage().cards.delete(this);
     // Home Assistant takes cards out and puts them right back when it rearranges the view (rotating, column change,
     // sidebar): cooking mode must survive that – otherwise the screen goes dark on an iPad. Only a card that is really gone ends it.
     clearTimeout(this._goneTimer);
@@ -2979,9 +3050,13 @@ class AppleFooodieCard extends HTMLElement {
       }
       paintTimers();
     };
-    const sync = () => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); };
-    if (this._tw && this._tw.list.length) {            // timers the bar knows: shown at once (also if the network is away)
-      const w = this._tw, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
+    let syncing = null;                                // one question at a time: a slow answer is not asked for again
+    const sync = () => syncing || (syncing = (() => { const asked = Date.now(); return this._api("timers").then((x) => fromServer(x.timers, asked)).catch(() => { /* offline a moment: next round */ }); })()
+      .finally(() => { syncing = null; }));
+    const pageOwner = this._timerPage().owner;
+    const bar = this._tw || (pageOwner && pageOwner._tw);   // the page's bar (maybe in another card)
+    if (bar && bar.list.length) {                      // timers the bar knows: shown at once (also if the network is away)
+      const w = bar, known = w.list.map((t) => ({ seconds: t.rest, ...t })), at = w.at;
       Promise.resolve().then(() => fromServer(known, at));   // after this setup: the painting below is defined by then
     }
     sync();
@@ -3024,7 +3099,7 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
       let asked = Date.now();                           // the list in the answer is as old as this question
       // a stop of this same step still on its way first (the server would hand back that timer); other stops don't hold it
-      return Promise.all([...(this._stopping || new Map()).values()].filter((x) => x.key === t.key).map((x) => x.p))
+      return Promise.all([...this._timerPage().stopping.values()].filter((x) => x.key === t.key).map((x) => x.p))
         .then(() => { asked = Date.now(); return this._api("timers", { seconds: min * 60, label: t.label, recipe_id: r.id, step }); })
         .then((x) => {
           if (t.stopped) {                              // stopped before the answer came
@@ -3037,7 +3112,7 @@ class AppleFooodieCard extends HTMLElement {
           if (twin) drop(twin);
           t.id = x.timer.id; t.idAt = Date.now();
           // started here on purpose: shown – unless someone answered it after this start was sent
-          if (!t.stopped && this._answered && this._answered.get(t.id) < asked) this._answered.delete(t.id);
+          if (!t.stopped && this._timerPage().answered.get(t.id) < asked) this._timerPage().answered.delete(t.id);
           t.end = asked + x.timer.rest * 1000;          // the server's (another device may have started this step first)
           if (t.end > Date.now()) t.alarm = false;      // rang here while waiting to be sent: its real end is still ahead
           if (!sessionOpen) {                           // cooking mode closed meanwhile: the bar outside shows it
@@ -5411,7 +5486,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         if (!(await mem.now())) return;               // the last change did not save: not tried with old settings
         const r = await this._run(() => this._api("timers/announce", {}), false);
         res.textContent = !r ? "" : T`Announced on: ${r.announced.join(", ") || "–"}`
-          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "");
+          + ((r.unreachable || []).length ? " · " + T`not reachable now: ${r.unreachable.join(", ")}` : "")
+          + ((r.not_through || []).length ? " · " + T`did not get through: ${r.not_through.join(", ")}` : "");
       }, "button"), res);
     }
     if (k === "People") content.append(this._el("div", "small editor-help", T("Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.")));

@@ -169,6 +169,53 @@ class Announce(unittest.TestCase):
         with mock.patch.object(announce, "speak", side_effect=OSError("away")):
             announce.rung({"label": "x"}, start=lambda f: f())                   # logged, not raised
 
+    def test_try_names_what_did_not_get_through(self):
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"], "timer_script": "script.timer",
+                                 "timer_push": ["%s=80" % A]})
+        with mock.patch.dict(os.environ, {"FOOODIE_VOTERS": A, "FOOODIE_PHONES": "%s=mobile_app_a" % A}), \
+                mock.patch.object(announce, "reachable", return_value=True), \
+                mock.patch.object(announce, "speak", return_value=False), \
+                mock.patch("ha.call_service", side_effect=OSError("away")):
+            failed: list[str] = []
+            done = announce.rung({"label": "x"}, start=lambda f: f(), skipped=[], failed=failed)
+        # no engine on the speaker, the script call failed, no phone took the push
+        self.assertEqual((done, failed), ([], ["media_player.kitchen", "script.timer", A]))
+
+    def test_try_counts_a_speaker_still_speaking_as_announced(self):
+        settings.current.update({"timer_announce": True, "timer_speakers": ["media_player.kitchen=40"]})
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        go = threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool, mock.patch.object(announce, "reachable", return_value=True), \
+                mock.patch.object(announce, "speak", side_effect=lambda *a, **k: go.wait(5)):
+            failed: list[str] = []
+            done = announce.rung({"label": "x"}, start=pool.submit, skipped=[], failed=failed, wait=0.05)
+            go.set()
+        self.assertEqual((done, failed), (["media_player.kitchen"], []))
+
+    def test_try_does_not_count_a_script_still_running_as_announced(self):
+        settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        go = threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool, mock.patch("ha.call_service", side_effect=lambda *a: go.wait(5)):
+            failed: list[str] = []
+            done = announce.rung({"label": "x"}, start=pool.submit, skipped=[], failed=failed, wait=0.05)
+            go.set()
+        self.assertEqual((done, failed), ([], ["script.timer"]))
+
+    def test_a_push_reaches_the_person_if_one_phone_takes_it(self):
+        calls = []
+
+        def call(domain, service, data):
+            calls.append(service)
+            if service == "mobile_app_old":
+                raise OSError("gone")
+        with mock.patch.dict(os.environ, {"FOOODIE_PHONES": "%s=mobile_app_old,%s=mobile_app_new" % (A, A)}), \
+                mock.patch("ha.call_service", side_effect=call):
+            self.assertTrue(announce.push(A, 0.8, "x", {"id": 1}))
+        self.assertEqual(calls, ["mobile_app_old", "mobile_app_new"])
+
     def test_default_start_is_a_thread(self):
         settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
         with mock.patch.object(announce._POOL, "submit") as submit:
@@ -182,13 +229,13 @@ class Announce(unittest.TestCase):
             self.assertEqual(code, 400)                                          # switched off: says what to do
             settings.current.update({"timer_announce": True, "timer_script": "script.timer"})
             with mock.patch.object(announce._POOL, "submit"):
-                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"], "unreachable": []})
+                self.assertEqual(api.handle(me, "POST", "/timers/announce", {}, {})[1], {"announced": ["script.timer"], "unreachable": [], "not_through": []})
             settings.current.update({"timer_speakers": ["media_player.kitchen=40", "media_player.ipad=40"]})
             self.states["media_player.kitchen"] = {"state": "idle"}
             self.states["media_player.ipad"] = {"state": "unavailable"}
             with mock.patch.object(announce._POOL, "submit"), mock.patch.object(announce._SPEAKERS, "submit"):
                 r = api.handle(me, "POST", "/timers/announce", {}, {})[1]
-            self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"]})
+            self.assertEqual(r, {"announced": ["media_player.kitchen", "script.timer"], "unreachable": ["media_player.ipad"], "not_through": []})
             self.assertEqual(api.handle(api.Caller(safe_who="Sam"), "POST", "/timers/announce", {}, {})[0], 400)
 
     def test_settings_check_and_form(self):
