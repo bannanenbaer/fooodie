@@ -66,12 +66,13 @@ def _to_pantry(t, expiry):
 
 
 def _used_by(name, day):
-    """Does the meal planned on `day` need the ingredient?"""
-    rid = plan.winner_recipe(day.isoformat())
-    r = db.recipe(rid) if rid else None
-    if not r:
-        return False
-    return any(t["name"] == name for z in prep.to_buy(r["ingredients"]) for t in ingredients.split(z))
+    """Does the meal planned on `day` need the ingredient – its main dish or a course of its menu (recipe or text)?"""
+    lines: list[str] = []
+    for rid in [plan.winner_recipe(day.isoformat())] + [g["recipe_id"] for g in plan.courses(day.isoformat())]:
+        r = db.recipe(rid) if rid else None
+        lines += prep.to_buy(r["ingredients"]) if r else []
+    lines += [g["text"] for g in plan.courses(day.isoformat()) if not g["recipe_id"] and g["text"]]
+    return any(t["name"] == name for z in lines for t in ingredients.split(z))
 
 
 def have(name, meal_day):
@@ -91,10 +92,17 @@ def watch(now, ticked, open_list):
     ticked(): texts ticked off on the list; open_list(): texts still open. The first look only learns what is open."""
     if now.minute % WATCH_MINUTES:
         return
-    done = set(ticked())
-    for r in db.rows("SELECT text FROM list_open"):
-        if r["text"] in done:
-            note(r["text"], now.date())
-    db.run("DELETE FROM list_open")
-    for t in set(open_list()):
-        db.run("INSERT OR IGNORE INTO list_open VALUES (?)", t)
+    still = set(open_list())             # read first: a failed read changes nothing (and loses no tick)
+    done = set(ticked()) - still         # the same text open again (a new line): not bought yet
+    with db.transaction():               # noted and the new picture together – never noted twice
+        for r in db.rows("SELECT text FROM list_open"):
+            if r["text"] in done:
+                note(r["text"], now.date())
+        db.run("DELETE FROM list_open")
+        for t in still:
+            db.run("INSERT OR IGNORE INTO list_open VALUES (?)", t)
+
+
+def forget(text):
+    """A line ticked off by Fooodie itself (a scan that checked the product in): already in the pantry, not noted again."""
+    db.run("DELETE FROM list_open WHERE text=?", text)

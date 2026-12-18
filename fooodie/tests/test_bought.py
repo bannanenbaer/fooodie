@@ -64,6 +64,41 @@ class Ticked(Base):
         self.assertTrue(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))
         self.assertFalse(bought.have("lachs", THURSDAY))
 
+    def test_a_course_uses_it_up_too(self):
+        bought.note("Hähnchenbrust: 600 g", THURSDAY)
+        plan.course_add("2026-12-11", "side", B, text="600 g Hähnchenbrust")          # a course as text
+        self.assertFalse(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))
+        db.run("DELETE FROM courses")
+        side = recipe("Hähnchenspieße", ["600 g Hähnchenbrust"])
+        plan.course_add("2026-12-11", "starter", B, recipe_id=side)                   # a course with a recipe
+        self.assertFalse(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))
+        db.run("DELETE FROM courses")
+        self.assertTrue(bought.have("hähnchenbrust", dt.date(2026, 12, 12)))
+
+    def test_open_again_and_a_failed_look(self):
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), ["500 g Reis"], [])
+        self.watch(dt.datetime(2026, 12, 11, 9, 5), ["500 g Reis"], ["500 g Reis"])  # an old ticked one, a new open one
+        self.assertIsNone(db.one("SELECT * FROM bought"))
+
+        def gone():
+            raise RuntimeError("HA gone")
+        with self.assertRaises(RuntimeError):
+            bought.watch(dt.datetime(2026, 12, 11, 9, 10), lambda: ["500 g Reis"], gone)
+        self.assertEqual([r["text"] for r in db.rows("SELECT text FROM list_open")], ["500 g Reis"])   # kept
+        self.watch(dt.datetime(2026, 12, 11, 9, 15), [], ["500 g Reis"])
+        self.assertEqual(db.one("SELECT name FROM bought")["name"], "reis")
+
+    def test_a_scan_ticks_off_without_a_second_pantry_row(self):
+        self.watch(dt.datetime(2026, 12, 11, 9, 0), ["500 g Reis"], [])
+        with mock.patch.dict(os.environ, {"FOOODIE_PANTRY": "true"}), \
+                mock.patch("pantry.check_in", return_value={"ingredient": "reis", "count": 1}), \
+                mock.patch.object(api, "shopping_tick_off", side_effect=["500 g Reis", None]):
+            api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis"})
+            api.route(api.Caller(None, None, B), "POST", "/stock", {}, {"name": "Reis"})
+        self.assertIsNone(db.one("SELECT * FROM list_open"))
+        self.watch(dt.datetime(2026, 12, 11, 9, 5), [], ["500 g Reis"])
+        self.assertIsNone(db.one("SELECT * FROM bought"))
+
     def test_lasting_things(self):
         for line in ("1 Dose Kokosmilch (je 400 ml)", "Currypulver", "1 Glas Currypaste"):
             name = bought.note(line, THURSDAY)[0]
@@ -145,7 +180,7 @@ class Api(Base):
         reminders.check(dt.datetime(2026, 12, 11, 9, 5), lambda *a: None, list)      # without: as before
         with mock.patch.object(bought, "watch", side_effect=RuntimeError("HA gone")):
             reminders.check(dt.datetime(2026, 12, 11, 9, 5), lambda *a: None, list, list)   # a failure stops nothing
-        self.assertEqual(seen, ["ticked", "open"])
+        self.assertEqual(seen, ["open", "ticked"])
 
 
 if __name__ == "__main__":

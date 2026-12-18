@@ -1801,6 +1801,8 @@ def route(c, method, p, q, d, own=None):
             plan.check_who(who)
             res = pantry.check_in(d, who)
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
+            if res["struck"]:
+                bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":

@@ -1423,7 +1423,7 @@ class AppleFooodieCard extends HTMLElement {
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
     // opened from the shopping reminder (“?fooodie=missing”): what is still missing, to mark “I still have it”
-    if (fooodieTakeParam("missing") && !this.shadowRoot.querySelector(".level").children.length) { this._show("missing"); return; }
+    if (!this.shadowRoot.querySelector(".level").children.length && fooodieTakeParam("missing")) { this._show("missing"); return; }
     if (this.shadowRoot.querySelector(".level").children.length) return;   // a dialog or the cooking mode is open – do not interfere
     let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
     if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // something else was opened in the meantime
