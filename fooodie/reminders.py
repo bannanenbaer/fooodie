@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Reminders on the phone: open vote, thawing the evening before, things for the next day not bought yet.
+"""Reminders on the phone: open vote, thawing the evening before, preparing ahead (marinating days before),
+things for the next day not bought yet.
 
 Runs as its own thread and looks at the clock every minute. What was already sent on a day is in the table
 “reminded” – so nothing comes twice after a restart.
@@ -14,6 +15,7 @@ import settings
 import plan
 import db as db
 import ingredients
+import prep
 from i18n import _
 import runtime
 
@@ -77,33 +79,80 @@ def to_to_check_days(today):
     return days
 
 
+def _meals(today, days):
+    """(date, recipe, key in “shopped”) of the planned meals from tomorrow on, `days` days – leftovers, eating out …:
+    none. With the recipes of the menu (a dessert that rests overnight; key: minus the course id, as in
+    shopping.compute)."""
+    for i in range(1, days + 1):
+        d = today + dt.timedelta(days=i)
+        found = [(plan.winner_recipe(d.isoformat()), None)]
+        found += [(g["recipe_id"], -g["id"]) for g in plan.courses(d.isoformat()) if g["recipe_id"]]
+        for rid, key in found:
+            if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
+                continue                 # nothing to buy or prepare (as in shopping.compute)
+            yield d, db.recipe(rid), rid if key is None else key
+
+
 def missing_shopping(today, open_entries):
-    """-> list {date, title, kind: 'not_on_list'|'pending', ingredients:[…]} for the days to check."""
+    """-> list {date, title, kind: 'not_on_list'|'pending', ingredients:[…], prep: start date or None} for the days to
+    check – and for a meal with a lead time (marinating 3 to 5 days) already when its preparation begins on one of them."""
     pantry = {r["name"]: r["staple"] for r in db.rows("SELECT name, staple FROM pantry")}
     open_names = {}
     for e in open_entries:
         for t in ingredients.split(e):
             open_names[t["name"]] = e
+    check = to_to_check_days(today)
     res = []
-    for d in to_to_check_days(today):
-        rid = plan.winner_recipe(d.isoformat())
-        if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
-            continue                     # leftovers, eating out …: nothing to buy (as in shopping.compute)
-        r = db.recipe(rid)
+    for d, r, key in _meals(today, check[-1].toordinal() - today.toordinal() + prep.DAYS_MAX):
+        lead = prep.lead(r["steps"], r["ingredients"])
+        start = prep.start_days(d, lead)[0] if lead else d
+        if not any(start <= c <= d for c in check):     # neither the meal nor its preparation falls on a day to check
+            continue
+        if key != r["id"] and not lead:
+            continue                     # a course without a lead time: as before, only the main dish is checked
         needed = []
-        for z in r["ingredients"]:
+        for z in prep.to_buy(r["ingredients"]):           # nothing the recipe makes itself (“Sud der Marinade”)
             for t in ingredients.split(z):
                 if not ingredients.staple(t["name"], pantry):
                     needed.append(t)
-        if not db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d.isoformat(), rid):
+        if not db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d.isoformat(), key):
             if needed:
                 res.append({"date": d.isoformat(), "title": r["title"], "kind": "not_on_list",
-                            "ingredients": sorted({t["display"] for t in needed})})
+                            "ingredients": sorted({t["display"] for t in needed}), "prep": start.isoformat() if lead else None})
             continue
         missing = sorted({open_names[t["name"]] for t in needed if t["name"] in open_names})
         if missing:
-            res.append({"date": d.isoformat(), "title": r["title"], "kind": "pending", "ingredients": missing})
+            res.append({"date": d.isoformat(), "title": r["title"], "kind": "pending", "ingredients": missing,
+                        "prep": start.isoformat() if lead else None})
     return res
+
+
+def prepare(today):
+    """Meals whose lead time begins or ends today -> list {date, title, what, min, max, kind: 'start'|'latest', key}.
+    'start': the first day of it (or a later one, if it was planned late); 'latest': the last day it can still begin.
+    Each comes once (key in the table “reminded”)."""
+    res = []
+    for d, r, _key in _meals(today - dt.timedelta(days=1), prep.DAYS_MAX + 1):
+        lead = prep.lead(r["steps"], r["ingredients"])
+        if not lead:
+            continue
+        first, latest = prep.start_days(d, lead)
+        if not first <= today <= latest:
+            continue
+        kind = "latest" if today == latest and first != latest else "start"
+        key = "prep %s %d %s" % (d.isoformat(), r["id"], kind)
+        if kind == "start" and db.one("SELECT 1 FROM reminded WHERE kind=?", key):
+            continue                     # already told on an earlier day of the window
+        if kind == "latest" and _already(key, today.isoformat()):
+            continue
+        res.append({"date": d.isoformat(), "title": r["title"], "what": lead["what"], "min": lead["min"],
+                    "max": lead["max"], "kind": kind, "key": key, "id": r["id"]})
+    return res
+
+
+def _day_text(iso):
+    d = dt.date.fromisoformat(iso)
+    return "%s %d.%d." % (_(_DAYS[d.weekday()]), d.day, d.month)
 
 
 # ---------------------------------------------------------------- sending
@@ -120,6 +169,19 @@ def check(now, send, open_list):
         if a:
             send(plan.voters(), _("🧊 Remember to thaw"), _("Tomorrow it's %s – take %s out of the freezer if frozen.")
                    % (a["title"], ", ".join(a["ingredients"])), "plan")
+        what = {"marinate": _("marinate"), "soak": _("soak"), "rest": _("prepare")}
+        for p in prepare(today):
+            days = str(p["max"]) if p["min"] == p["max"] else "%d–%d" % (p["min"], p["max"])
+            if p["kind"] == "latest":
+                text = _("%s on %s: %s today at the latest.") % (p["title"], _day_text(p["date"]), what[p["what"]])
+            elif p["max"] == 1:          # the day before: no “(1 days ahead)”
+                text = _("%s on %s: %s today.") % (p["title"], _day_text(p["date"]), what[p["what"]])
+            else:
+                text = _("%s on %s: %s today (%s days ahead).") % (p["title"], _day_text(p["date"]), what[p["what"]], days)
+            # a notification of its own per meal (one tag would replace the thawing and each other)
+            reached = send(plan.voters(), _("⏳ Prepare ahead"), text, "prep-%s-%d" % (p["date"], p["id"]))
+            if reached != []:            # nobody reached (no phone answered): told again in the next evening round
+                _made(p["key"], today.isoformat())
         _made("thaw", today.isoformat())
     if _due("shopping", now):
         missing = missing_shopping(today, open_list())
@@ -129,6 +191,8 @@ def check(now, send, open_list):
             lines = []
             for f in missing:
                 day = _(_DAYS[dt.date.fromisoformat(f["date"]).weekday()])
+                if f.get("prep"):              # a lead time: what it needs is bought before it begins
+                    day += _(", prepared from %s") % _day_text(f["prep"])
                 if f["kind"] == "not_on_list":
                     lines.append(_('%s (%s): not on the shopping list yet') % (f["title"], day))
                 else:

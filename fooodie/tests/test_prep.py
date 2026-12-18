@@ -1,0 +1,284 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Lead time (marinating days ahead) and parts made in the recipe itself (“Sud der Marinade”)."""
+import datetime as dt
+import unittest
+from unittest import mock
+
+import ai
+import api
+import db as db
+import ingredients
+import plan
+import prep
+import reminders
+import settings
+import shopping
+
+B = "Alex Example"
+# the recipe from the report, with the headings of its page (emmikochteinfach.de/sauerbraten)
+SAUERBRATEN = ["## FÜR DIE MARINADE", "250 ml Rotwein", "250 ml Wasser", "125 ml Rotweinessig", "120 g Zwiebel",
+               "5 Pfefferkörner", "5 Wacholderbeeren", "3 Nelken", "1 Lorbeerblatt", "## FÜR DEN SAUERBRATEN",
+               "1-1,2 kg magerer Rinderbraten (z. B. Rolle, Nuss)", "400 ml Sud der Marinade",
+               "400 ml Rinderfond aus dem Glas (Alternativ Rinderbrühe)", "200 g Möhren", "130 g Zwiebeln",
+               "10 Pfefferkörner", "5 Wacholderbeeren", "1 Lorbeerblatt"]
+STEPS = ["Die 120 g Zwiebeln schälst du und schneidest sie in Ringe.",
+         "Das Fleisch legst du in eine Schüssel und gießt die Marinade darüber. Die Schüssel stellst du für 3 bis 5 Tage "
+         "in den Kühlschrank. Außerdem solltest du 1 mal täglich den Braten wenden.",
+         "Am Tag der Zubereitung nimmst du den Sauerbraten mindestens 1 Stunde vorher aus dem Kühlschrank."]
+CHRISTMAS = dt.date(2026, 12, 25)
+
+
+def recipe(title, ingr, steps=("Kochen.",)):
+    return db.save_recipe({"title": title, "ingredients": ingr, "steps": list(steps)})
+
+
+class Lead(unittest.TestCase):
+    def test_sauerbraten(self):
+        self.assertEqual(prep.lead(STEPS, SAUERBRATEN), {"min": 3, "max": 5, "what": "marinate", "step": 1})
+
+    def test_heading_of_the_ingredients(self):
+        self.assertEqual(prep.lead([], ["## Der Sauerbraten muss mindestens drei Tage marinieren, gerne auch 5 Tage",
+                                        "250 ml Rotwein"]), {"min": 3, "max": 5, "what": "marinate", "step": None})
+
+    def test_kinds_and_units(self):
+        self.assertEqual(prep.lead(["Kichererbsen über Nacht einweichen."]), {"min": 1, "max": 1, "what": "soak", "step": 0})
+        self.assertEqual(prep.lead(["Den Teig 24 Stunden im Kühlschrank ruhen lassen."])["max"], 1)
+        self.assertEqual(prep.lead(["Marinate the chicken for 2-3 days."]), {"min": 2, "max": 3, "what": "marinate", "step": 0})
+        self.assertEqual(prep.lead(["Rest for 48 hours."])["max"], 2)
+        self.assertEqual(prep.lead(["24 bis 48 Stunden marinieren."]), {"min": 1, "max": 2, "what": "marinate", "step": 0})
+        # the time in the sentence after the one that says what it is for
+        self.assertEqual(prep.lead(["Das Fleisch in der Marinade einlegen. 3 bis 5 Tage warten."])["max"], 5)
+        self.assertEqual(prep.lead(["1 Tag im Kühlschrank ruhen lassen."])["max"], 1)          # “Tag”, one day
+        self.assertEqual(prep.lead(["Einen Tag marinieren."])["max"], 1)
+        # a time that belongs to something else in the next sentence
+        self.assertIsNone(prep.lead(["Die Marinade darüber gießen. Den Braten 3 Tage vorher kaufen."]))
+        self.assertEqual(prep.lead(["Im Kühlschrank 5 bis 3 Tage ziehen lassen."])["min"], 3)      # order of the numbers
+
+    def test_no_lead(self):
+        for steps in (["Den Teig 2 Stunden ruhen lassen."],            # the same day
+                      ["Hält sich 3 Tage im Kühlschrank."],               # keeping, not preparing
+                      ["Den Braten 3 Tage vorher kaufen."],               # a time without anything to prepare
+                      ["0 Tage marinieren."], ["30 Tage im Kühlschrank reifen lassen."],    # no real lead
+                      ["Die Marinade darüber gießen."], [], None):
+            self.assertIsNone(prep.lead(steps), steps)
+
+    def test_the_longest_counts(self):
+        steps = ["Über Nacht marinieren.", "Bohnen 2 bis 3 Tage einweichen.", "Dann 1 bis 3 Tage ruhen lassen.",
+                 "Danach 1 Tag ruhen lassen."]
+        self.assertEqual(prep.lead(steps), {"min": 2, "max": 3, "what": "soak", "step": 1})
+
+    def test_two_preparations_give_the_stricter_latest_day(self):
+        self.assertEqual(prep.lead(["3 bis 5 Tage marinieren.", "Die Bohnen 4 Tage einweichen."]),
+                         {"min": 4, "max": 5, "what": "marinate", "step": 0})
+        self.assertEqual(prep.lead(["2 Tage marinieren.", "Die Bohnen 4 bis 6 Tage einweichen."])["min"], 4)
+
+    def test_start_days(self):
+        lead = {"min": 3, "max": 5}
+        self.assertEqual(prep.start_days(CHRISTMAS, lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
+        self.assertEqual(prep.start_days("2026-12-25", lead), (dt.date(2026, 12, 20), dt.date(2026, 12, 22)))
+
+
+class Made(unittest.TestCase):
+    def test_sud_of_the_marinade(self):
+        bought = prep.to_buy(SAUERBRATEN)
+        self.assertNotIn("400 ml Sud der Marinade", bought)
+        self.assertIn("400 ml Rinderfond aus dem Glas (Alternativ Rinderbrühe)", bought)
+        self.assertFalse(any(ingredients.is_heading(z) for z in bought))
+        self.assertEqual(len(bought), len(SAUERBRATEN) - 3)
+
+    def test_an_earlier_part_by_its_heading(self):
+        self.assertEqual(prep.to_buy(["## Für die Beize", "1 l Wasser", "## Braten", "1 kg Rind", "Beize", "Salz"]),
+                         ["1 l Wasser", "1 kg Rind", "Salz"])
+        # a bought marinade in its own group is bought; a heading without a word to go by names nothing
+        self.assertEqual(prep.to_buy(["## Marinade", "200 ml fertige Marinade", "## 1.", "Wasser"]),
+                         ["200 ml fertige Marinade", "Wasser"])
+        self.assertTrue(prep.made_here("reserved pasta water"))
+        self.assertFalse(prep.made_here("200 ml Marinade aus dem Glas"))          # bought ready-made
+        self.assertFalse(prep.made_here("200 ml Marinade aus dem Supermarkt"))
+        self.assertFalse(prep.made_here("Rinderfond aus dem Glas", ["## Für die Marinade"]))
+        self.assertFalse(prep.made_here("Wasser", ["## Für den Teig"]))
+
+
+class Headings(unittest.TestCase):
+    PAGE = ["## FÜR DIE MARINADE", "250 ml Rotwein", "120 g Zwiebel", "## FÜR DEN SAUERBRATEN",
+            "1-1,2 kg magerer Rinderbraten - z. B. Rolle, Nuss", "400 ml Sud der Marinade"]
+
+    def test_only_into_the_page_s_own_lines(self):
+        ingr = ["250 ml Rotwein", "120 g Zwiebel", "1-1,2 kg magerer Rinderbraten (z. B. Rolle, Nuss)", "400 ml Sud der Marinade"]
+        self.assertEqual(ingredients.groups_insert(ingr, self.PAGE, same=True),
+                         ["## FÜR DIE MARINADE"] + ingr[:2] + ["## FÜR DEN SAUERBRATEN"] + ingr[2:])
+        changed = ["300 ml Weißwein", "2 Schalotten", "1 kg Schweinebraten", "400 ml Sud der Marinade"]   # changed by hand
+        self.assertEqual(ingredients.groups_insert(changed, self.PAGE, same=True), changed)
+        self.assertEqual(ingredients.groups_insert(changed, self.PAGE)[0], "## FÜR DIE MARINADE")    # a new import: positions
+        self.assertEqual(ingredients.groups_insert([], self.PAGE, same=True), [])
+        resorted = [ingr[2], ingr[3], ingr[0], ingr[1]]          # the same lines sorted anew by hand: no headings by position
+        self.assertEqual(ingredients.groups_insert(resorted, self.PAGE, same=True), resorted)
+        page = ["## Teig", "100 g Zucker", "200 g Mehl", "## Guss", "50 g Zucker", "2 Eier"]
+        swapped = ["50 g Zucker", "200 g Mehl", "100 g Zucker", "2 Eier"]            # amounts count
+        self.assertEqual(ingredients.groups_insert(swapped, page, same=True), swapped)
+        page = ["## Teig", "Mehl", "Eier", "## Belag", "Milch", "Salz", "Butter"]
+        shifted = ["Eier", "Milch", "Salz", "Butter", "Zucker"]                       # same number, other lines
+        self.assertEqual(ingredients.groups_insert(shifted, page, same=True), shifted)
+        page = ["## Teig", "1,5 kg Mehl", "## Guss", "15 kg Mehl"]
+        self.assertEqual(ingredients.groups_insert(["15 kg Mehl", "1,5 kg Mehl"], page, same=True), ["15 kg Mehl", "1,5 kg Mehl"])
+        page = ["## Teig", "100 g Zucker", "200 g Mehl", "## Guss", "50 g Zucker", "2 Eier"]
+        added = ["75 g Zucker", "100 g Zucker", "200 g Mehl", "50 g Zucker", "2 Eier"]   # a line added by hand
+        self.assertEqual(ingredients.groups_insert(added, page, same=True), added)
+        page = ["## 酱", "1 EL 豆瓣酱", "## 菜", "1 EL 豆豉酱"]
+        self.assertEqual(ingredients.groups_insert(["1 EL 豆豉酱", "1 EL 豆瓣酱"], page, same=True), ["1 EL 豆豉酱", "1 EL 豆瓣酱"])
+        self.assertEqual(ingredients.groups_insert(["1 EL 豆瓣酱", "1 EL 豆豉酱"], page, same=True), page)
+        page = ["## Teig", "1-2 Eier", "## Guss", "12 Eier"]                     # a range is not a number
+        self.assertEqual(ingredients.groups_insert(["12 Eier", "1-2 Eier"], page, same=True), ["12 Eier", "1-2 Eier"])
+        self.assertEqual(ingredients.groups_insert(["1 – 2 Eier", "12 Eier"], page, same=True)[0], "## Teig")
+        self.assertEqual(ingredients.groups_insert(["12 Eier", "1—2 Eier"], ["## Teig", "1—2 Eier", "## Guss", "12 Eier"],
+                                                   same=True), ["12 Eier", "1—2 Eier"])
+        self.assertNotEqual(ingredients._same_key("1~2 Eier"), ingredients._same_key("1—2 Eier"))   # a typed tilde is no range
+        self.assertNotEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("12 Eier"))   # every dash (U+2010 …)
+        self.assertEqual(ingredients._same_key("1\u20102 Eier"), ingredients._same_key("1 - 2 Eier"))
+        self.assertEqual(ingredients._same_key("1/2 Tasse"), ingredients._same_key("1 / 2 Tasse"))        # no dash: kept as it is
+        long_line = "1 Prise Salz " + "x" * 400                                     # stored cut to 300 characters
+        self.assertEqual(ingredients.groups_insert([long_line[:300], "2 Eier"], ["## A", long_line, "## B", "2 Eier"], same=True),
+                         ["## A", long_line[:300], "## B", "2 Eier"])
+        self.assertEqual(ingredients._same_key("1\ue0002 Eier"), ingredients._same_key("12 Eier"))   # nor the mark itself
+        page = ["## क", "1 कप चना", "## ख", "1 कप चीनी"]                      # vowel marks count
+        self.assertEqual(ingredients.groups_insert(["1 कप चीनी", "1 कप चना"], page, same=True), ["1 कप चीनी", "1 कप चना"])
+        self.assertEqual(ingredients.groups_insert(["▢ 1 कप चना", "1 कप चीनी"], page, same=True)[0], "## क")
+
+
+class Shopping(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
+        settings.current.clear()
+
+    def tearDown(self):
+        settings.current.clear()
+
+    def test_list_without_the_sud_and_once_per_ingredient(self):
+        rid = recipe("Sauerbraten", SAUERBRATEN, STEPS)
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 19)), \
+                mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI")):
+            plan.suggest(CHRISTMAS.isoformat(), rid, B)
+            items = shopping.compute([], start="2026-12-19", days=7, remember=False)["items"]
+        self.assertFalse([x for x in items if "Sud" in x], items)
+        self.assertEqual(len([x for x in items if "Pfefferkörner" in x]), 1, items)
+        self.assertEqual(len([x for x in items if "wiebel" in x]), 1, items)
+
+
+class Remind(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        db.con().executescript("CREATE TABLE IF NOT EXISTS pantry (name TEXT PRIMARY KEY, staple INTEGER, used_up INTEGER DEFAULT 0);")
+        settings.current.clear()
+        self.rid = recipe("Sauerbraten", SAUERBRATEN, STEPS)
+        plan.suggest(CHRISTMAS.isoformat(), self.rid, B)
+
+    def tearDown(self):
+        settings.current.clear()
+
+    def sent(self, day, hour=19, **switches):
+        settings.current.update(switches)
+        out = []
+        reminders.check(dt.datetime.combine(day, dt.time(hour, 5)), lambda n, t, x, z: out.append((t, x)), list)
+        return out
+
+    def test_marinade_reminder_on_the_first_and_the_last_day(self):
+        self.assertEqual(self.sent(dt.date(2026, 12, 19), thaw_remind=True), [])
+        self.assertEqual(self.sent(dt.date(2026, 12, 20), thaw_remind=True),
+                         [("⏳ Rechtzeitig vorbereiten", "Sauerbraten am Freitag 25.12.: heute marinieren (3–5 Tage vorher).")])
+        self.assertEqual(self.sent(dt.date(2026, 12, 20), thaw_remind=True), [])          # once a day
+        self.assertEqual(self.sent(dt.date(2026, 12, 21), thaw_remind=True), [])          # once for the start
+        self.assertEqual(self.sent(dt.date(2026, 12, 22), thaw_remind=True),
+                         [("⏳ Rechtzeitig vorbereiten", "Sauerbraten am Freitag 25.12.: spätestens heute marinieren.")])
+        self.assertEqual(self.sent(dt.date(2026, 12, 23), thaw_remind=True), [])
+
+    def test_planned_late_and_switched_off(self):
+        self.assertEqual(self.sent(dt.date(2026, 12, 20)), [])                         # reminder off: nothing
+        self.assertEqual(self.sent(dt.date(2026, 12, 21), thaw_remind=True)[0][1],
+                         "Sauerbraten am Freitag 25.12.: heute marinieren (3–5 Tage vorher).")
+        self.assertEqual(reminders.prepare(dt.date(2026, 12, 22))[0]["kind"], "latest")
+        db.run("INSERT INTO reminded VALUES (?,?)", "prep 2026-12-25 %d latest" % self.rid, "2026-12-22")
+        self.assertEqual(reminders.prepare(dt.date(2026, 12, 22)), [])
+
+    def test_a_dessert_of_the_menu_and_its_own_notification(self):
+        dessert = recipe("Tiramisu", ["250 g Mascarpone"], ["Über Nacht im Kühlschrank ruhen lassen."])
+        plan.course_add("2026-12-26", "dessert", B, recipe_id=dessert)
+        plan.course_add("2026-12-26", "starter", B, text="Brot")          # a course without a recipe: nothing to prepare
+        targets = []
+        settings.current.update(thaw_remind=True)
+        reminders.check(dt.datetime(2026, 12, 25, 19, 5), lambda n, t, x, z: targets.append((x, z)), list)
+        self.assertEqual(targets, [("Tiramisu am Samstag 26.12.: heute vorbereiten.",
+                                    "prep-2026-12-26-%d" % dessert)])
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 25)):
+            self.assertEqual(api._lead_shown(db.recipe(dessert))["date"], "2026-12-26")
+
+    def test_a_course_with_a_lead_time_is_bought_in_time(self):
+        dessert = recipe("Tiramisu", ["250 g Mascarpone"], ["Über Nacht im Kühlschrank ruhen lassen."])
+        course = plan.course_add("2026-12-26", "dessert", B, recipe_id=dessert)
+        plan.course_add("2026-12-25", "side", B, recipe_id=recipe("Salat", ["1 Gurke"]))     # no lead: as before
+        f = [x for x in reminders.missing_shopping(dt.date(2026, 12, 24), []) if x["title"] != "Sauerbraten"]
+        self.assertEqual([(x["title"], x["prep"]) for x in f], [("Tiramisu", "2026-12-25")])
+        cid = course["id"] if isinstance(course, dict) else db.one("SELECT id FROM courses WHERE recipe_id=?", dessert)["id"]
+        db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-26", -cid, 0)
+        self.assertEqual([x for x in reminders.missing_shopping(dt.date(2026, 12, 24), []) if x["title"] == "Tiramisu"], [])
+
+    def test_nobody_reached_is_told_again(self):
+        settings.current.update(thaw_remind=True)
+        reached = []
+        reminders.check(dt.datetime(2026, 12, 20, 19, 5), lambda n, t, x, z: reached.append(x) or [], list)
+        reminders.check(dt.datetime(2026, 12, 21, 19, 5), lambda n, t, x, z: reached.append(x) or [B], list)
+        reminders.check(dt.datetime(2026, 12, 21, 19, 6), lambda n, t, x, z: reached.append(x) or [B], list)
+        self.assertEqual(len(reached), 2)
+
+    def test_one_day_lead_is_one_reminder(self):
+        rid = recipe("Kichererbsen-Curry", ["250 g Kichererbsen"], ["Kichererbsen über Nacht einweichen."])
+        plan.suggest("2026-12-27", rid, B)
+        self.assertEqual([p["kind"] for p in reminders.prepare(dt.date(2026, 12, 26))], ["start"])
+        recipe("Ohne Vorlauf", ["1 Zwiebel"])
+        self.assertEqual(reminders.prepare(dt.date(2026, 12, 27)), [])
+
+    def test_shopping_reminder_comes_before_the_marinade(self):
+        # the evening before the first day of marinating: what it needs is still to buy
+        f = reminders.missing_shopping(dt.date(2026, 12, 19), [])
+        self.assertEqual((f[0]["title"], f[0]["kind"], f[0]["prep"]), ("Sauerbraten", "not_on_list", "2026-12-20"))
+        self.assertNotIn("400 ml Sud der Marinade", f[0]["ingredients"])
+        self.assertEqual(reminders.missing_shopping(dt.date(2026, 12, 18), []), [])     # too early
+        out = self.sent(dt.date(2026, 12, 19), hour=17, shopping_check=True)
+        self.assertEqual(out[0][1], "Sauerbraten (Freitag, Vorbereitung ab Sonntag 20.12.): steht noch nicht auf der Einkaufsliste")
+        db.run("INSERT INTO shopped VALUES (?,?,?)", CHRISTMAS.isoformat(), self.rid, 0)
+        f = reminders.missing_shopping(dt.date(2026, 12, 20), ["1,2 kg magerer Rinderbraten"])
+        self.assertEqual((f[0]["kind"], f[0]["prep"]), ("pending", "2026-12-20"))
+        self.assertEqual(reminders.missing_shopping(dt.date(2026, 12, 20), []), [])
+
+    def test_meal_without_lead_on_the_usual_day(self):
+        rid = recipe("Suppe", ["1 Zwiebel"])
+        plan.suggest("2026-12-21", rid, B)
+        f = reminders.missing_shopping(dt.date(2026, 12, 20), [])
+        self.assertEqual([(x["title"], x["prep"]) for x in f], [("Suppe", None), ("Sauerbraten", "2026-12-20")])
+
+
+class RecipeView(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        settings.current.clear()
+
+    def test_lead_with_the_next_planned_day(self):
+        rid = recipe("Sauerbraten", SAUERBRATEN, STEPS)
+        r = db.recipe(rid)
+        self.assertEqual(api._lead_shown(r), {"min": 3, "max": 5, "what": "marinate", "step": 1})     # not planned
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 21)):
+            plan.suggest(CHRISTMAS.isoformat(), rid, B)
+            self.assertEqual(api._lead_shown(r)["start"], "2026-12-21")          # planned late: from today
+            self.assertEqual((api._lead_shown(r)["date"], api._lead_shown(r)["latest"]), ("2026-12-25", "2026-12-22"))
+        with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 23)):
+            self.assertEqual(api._lead_shown(r)["max"], 5)                        # too late to begin: no dates
+            self.assertNotIn("date", api._lead_shown(r))
+        self.assertIsNone(api._lead_shown(db.recipe(recipe("Suppe", ["1 Zwiebel"]))))
+        self.assertEqual(api._lead_shown({"steps": ["Über Nacht einweichen."], "ingredients": []})["max"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

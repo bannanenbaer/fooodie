@@ -296,7 +296,7 @@ class Jobs(Base):
             with self.assertRaises(Stop):
                 api.groups_catch_up()
         self.assertEqual(sleep.calls[:4], [120, 15, 5, 3600])     # then the loop's own error pause
-        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", rid)["groups_checked"], 2)
+        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", rid)["groups_checked"], 3)
 
     def test_import_next_skips_vanished_jobs(self):
         q = queue.Queue()

@@ -427,7 +427,9 @@ HTML_RECIPE_JS = r"""() => {
       continue;
     }
     if (tag === "UL" || tag === "OL") {
-      const li = [...e.querySelectorAll(":scope > li")].map((x) => x.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
+      // a box or bullet in front of each line (“▢ 250 ml Rotwein”, WP Recipe Maker) is no part of it
+      const li = [...e.querySelectorAll(":scope > li")]
+        .map((x) => x.innerText.replace(/\s+/g, " ").trim().replace(/^[^\p{L}\p{N}½¼¾⅓⅔⅛]+/u, "")).filter(Boolean);
       if (li.length >= 2 && li.filter(ingredient).length >= 0.6 * li.length) {
         if (part && part !== title && part !== last) { parts++; ingredients.push("§" + part); last = part; }
         ingredients.push(...li); seen = true; continue;
@@ -582,7 +584,8 @@ def groups_by_page(url, ingr):
     """Insert the ingredient subheadings from the source into a stored list (for catching up)."""
     import ingredients
     s = page_load(url, still=True, only_page=True)
-    return ingredients.groups_insert(ingr, [plain_text(z) for z in (s["page"].get("ingredients") or []) if plain_text(z)])
+    return ingredients.groups_insert(ingr, [plain_text(z) for z in (s["page"].get("ingredients") or []) if plain_text(z)],
+                                     same=True)
 
 
 def step_images_by_page(url, steps, main_image_present=False):

@@ -8,6 +8,7 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 " (change)": " (Änderung)",
 " (plan)": " (Plan)",
 " ({0} servings)": " ({0} Portionen)",
@@ -2424,6 +2425,19 @@ class AppleFooodieCard extends HTMLElement {
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") free.click(); });
     render_view(); search.focus();
   }
+  _leadText(lead) {
+    // “⏳ Marinate 3–5 days ahead – for Friday, 25.12.: from Sunday, 20.12., at the latest Tuesday, 22.12.”
+    const what = { marinate: T("Marinate"), soak: T("Soak"), rest: T("Prepare") }[lead.what] || T("Prepare");
+    const days = lead.max === 1 ? T("the day before") : lead.min === lead.max ? T("{0} days ahead", lead.max)
+      : T("{0}–{1} days ahead", lead.min, lead.max);
+    let text = "⏳ " + what + " " + days;
+    if (lead.date) {
+      const when = (iso) => this._courseDay(iso);
+      text += lead.start === lead.latest ? " – " + T("for {0}: {1}", when(lead.date), when(lead.start))
+        : " – " + T("for {0}: from {1}, at the latest {2}", when(lead.date), when(lead.start), when(lead.latest));
+    }
+    return text;
+  }
   _courseDay(iso) {         // “today” or “Tuesday, 2.12.” for the title of the course dialog (not _dayName: that returns [name, date])
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
     return iso === h ? T("today") : d.toLocaleDateString(fooodieLocale(), { weekday: "long", day: "numeric", month: "numeric" });
@@ -4236,6 +4250,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     const meta = [r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
     if (meta) target.append(this._el("div", "small", meta));
+    if (r.lead) target.append(this._el("div", "small lead", this._leadText(r.lead)));
     if (r.id && r.status !== "preview") target.append(this._classification(r));
     if (r.id && r.status !== "preview" && this._admin) target.append(this._filterTags(r));
     if (r.hint) target.append(this._el("div", "hint", r.hint));
