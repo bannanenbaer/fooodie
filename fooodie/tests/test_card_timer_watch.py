@@ -159,6 +159,24 @@ b._twWanted = false; b._timersUnwatch();
 """)
         self.assertEqual(r, {"list": [2], "aOwn": False})
 
+    def test_a_look_older_than_a_handed_over_list_does_not_bring_a_timer_back(self):
+        r = go(r"""
+window.__fooodieTimerPages = {};
+let slow;
+const a = make(() => (slow ? new Promise(() => {}) : new Promise((ok) => { slow = ok; })));   // only the look answers (late)
+a._timersLook(); await wait(5);                       // a look: its answer is late
+const b = make(async () => ({ timers: [{ id: 2, label: "Tee", rest: 100 }] }));
+const c = make(async () => { throw new Error("offline"); });
+b._timersWatch(); await wait(10);                     // b's newer list: only timer 2
+c._timerPage().cards.add(c);
+b.isConnected = false; b._timersUnwatch();            // b taken out: c goes on – and gets no list of its own
+slow({ timers: [{ id: 9, label: "Ei", rest: 10 }] }); await wait(10);
+const o = c._timerPage().owner;                         // the card that goes on (a or c)
+console.log(JSON.stringify({ list: o._tw.list.map((t) => t.id) }));
+o._twWanted = false; o._timersUnwatch();
+""")
+        self.assertEqual(r, {"list": [2]})
+
     def test_a_look_still_counts_while_the_bar_has_no_list_of_its_own_yet(self):
         r = go(r"""
 window.__fooodieTimerPages = {};
