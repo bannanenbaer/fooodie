@@ -97,7 +97,7 @@ globalThis.document = { hidden: true };
 const make = (who, source) => card({ _h: { user: { name: who } }, _snapSource: () => source, _fromSnap: true, _snapRefusals: 0, _plan: { days: [] },
   _render() { this.drawn = true; }, _searchSoon() {}, _timersWatch() {}, shadowRoot: null });
 const same = make("Anna", "s:Anna:"), other = make("Ben", "s:Ben:"), elsewhere = make("Anna", "s:Anna:");
-for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); }
+for (const c of [same, other, elsewhere]) { c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook); }
 dispatchEvent(new CustomEvent("fooodie-refused", { detail: "s:Anna:" }));           // a card of this tab
 const tab = { gone: same._plan === null, other: !!other._plan };
 same._fromSnap = true; same._plan = {};
@@ -190,10 +190,10 @@ globalThis.document = { hidden: true };
 const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: 1000,
   _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
 localStorage.setItem("fooodie_refused:s:Anna:", "500");                     // refused before it was shown: stays
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 const kept = !!c._plan;
 localStorage.setItem("fooodie_refused:s:Anna:", "2000");                    // refused while it was away: goes
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 console.log(JSON.stringify({ kept, gone: c._plan === null }));
 """)
         self.assertEqual(r, {"kept": True, "gone": True})
@@ -204,12 +204,12 @@ globalThis.document = { hidden: true };
 window.__fooodieRefused = {}; window.__fooodieRefusals = {};
 const c = card({ _h: { user: { name: "Anna" } }, _snapSource: () => "s:Anna:", _plan: { days: [] }, _fromSnap: Date.now(),
   _snapRefusals: 0, _render() {}, _searchSoon() {}, shadowRoot: null });
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 const kept = !!c._plan;
 // another card is refused while this one is away; then the clock goes back an hour: the stamps lie ahead and no longer count
 fooodieRefusedNow("s:Anna:");
 const now = Date.now; Date.now = () => now() - 3600e3;
-c.connectedCallback(); clearInterval(c._clock);
+c.connectedCallback(); clearInterval(c._clock); clearInterval(c._tlook);
 const stamp = fooodieRefusedAt("s:Anna:");
 Date.now = now;
 console.log(JSON.stringify({ kept, stamp, gone: c._plan === null }));
