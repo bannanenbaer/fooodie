@@ -49,7 +49,7 @@ jobs:
           EOF
           sed -E 's/^(home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
             tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
-          uv pip compile -q --python-version 3.14 --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
+          uv pip compile -q --python-version "$(python -c 'import platform; print(platform.python_version())')" --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
             "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
           grep -E '^(homeassistant|pytest-homeassistant-custom-component)==' "$RUNNER_TEMP/newest.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Dependencies
