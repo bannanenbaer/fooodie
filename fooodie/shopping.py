@@ -13,6 +13,7 @@ import plan
 import db as db
 import ingredients
 import ingredients_ai
+import prep
 from i18n import _
 
 
@@ -104,7 +105,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
-            for z in lines:
+            for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
                     if ingredients.staple(x["name"], pantry):
@@ -124,7 +125,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             continue
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
-        for z in r["ingredients"]:
+        for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
                 if ingredients.staple(x["name"], pantry):

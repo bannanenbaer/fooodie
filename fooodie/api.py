@@ -45,6 +45,7 @@ import news
 import pantry
 import pathlib
 import plan
+import prep
 import printer
 import preferences
 import recipe_import
@@ -913,7 +914,8 @@ def step_images_catch_up():
 def groups_catch_up():
     """In the background, once per recipe: fetch the subheadings of the ingredients (“For the rösti”) from the source.
     Imports come first; only changed if the ingredients clearly match the page. Needs the import browser (app only).
-    groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase)."""
+    groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase),
+    3 = fetched with list lines behind a box (“▢ 250 ml Rotwein”, WP Recipe Maker) read too."""
     # 1.17.0 took over headings in CSS uppercase (“HEFETEIG”): fetch these once more
     for r in db.rows("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
         ingr = json.loads(r["ingredients"] or "[]")
@@ -921,6 +923,10 @@ def groups_catch_up():
         if header and all(k.isupper() for k in header):
             db.run("UPDATE recipes SET ingredients=?, groups_checked=NULL WHERE id=? AND ingredients=?",
                   json.dumps([z for z in ingr if not ingredients.is_heading(z)], ensure_ascii=False), r["id"], r["ingredients"])
+    # lines behind a box were not read before 0.9.3.4: a recipe left without headings is fetched once more (a recipe
+    # somebody changed by hand stays as it is – groups_insert(same=True))
+    db.run("""UPDATE recipes SET groups_checked=NULL WHERE groups_checked IN (1, 2) AND ingredients NOT LIKE ?""",
+           '%"' + ingredients.ABOUT + '%')
     time.sleep(120)
     while True:
         done = False
@@ -932,7 +938,7 @@ def groups_catch_up():
                 continue
             ingr = json.loads(r["ingredients"] or "[]")
             if any(g in r["source"] for g in LOCKED) or len(ingr) < 4 or any(ingredients.is_heading(z) for z in ingr):
-                db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
+                db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", r["id"])
                 continue
             while _imports_busy():
                 time.sleep(15)
@@ -944,10 +950,10 @@ def groups_catch_up():
                     print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
             # only insert if nothing changed since reading (e.g. being edited right now)
             if new != ingr:
-                db.run("UPDATE recipes SET ingredients=?, groups_checked=2 WHERE id=? AND ingredients=?",
+                db.run("UPDATE recipes SET ingredients=?, groups_checked=3 WHERE id=? AND ingredients=?",
                       json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"])
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
-            db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
+            db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", r["id"])
             time.sleep(5)
             done = True
         if not done:
@@ -1161,6 +1167,22 @@ def assist_answer(d, speaker=None, c=None):
     return res
 
 
+def _lead_shown(r):
+    """Lead time of a recipe (marinating 3 to 5 days …) and, for its next planned day within two weeks, from when and
+    until when it has to begin -> {min, max, what, step, date, start, latest} or None."""
+    lead = prep.lead(r.get("steps"), r.get("ingredients"))
+    if not lead or not r.get("id"):
+        return lead
+    today = plan.today()
+    for i in range(prep.DAYS_MAX + 1):
+        d = today + dt.timedelta(days=i)
+        if plan.winner_recipe(d.isoformat()) == r["id"]:
+            first, latest = prep.start_days(d, lead)
+            if latest >= today:            # still to be done (a meal whose preparation is past: no date)
+                return {**lead, "date": d.isoformat(), "start": max(first, today).isoformat(), "latest": latest.isoformat()}
+    return lead
+
+
 def _recipe_shown(r):
     """A recipe as the card shows it: classification, filters, steps as shown with their ingredients, notes.
     The edit answer is the same, so a saved recipe looks as it does when opened again."""
@@ -1169,6 +1191,7 @@ def _recipe_shown(r):
         r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
         r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
     r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
+    r["lead"] = _lead_shown(r)
     # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
     # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])

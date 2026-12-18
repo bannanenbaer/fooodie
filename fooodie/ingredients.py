@@ -405,11 +405,19 @@ def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 
 
-def groups_insert(ingr, page):
+SAME_SHARE = 0.8
+
+
+def groups_insert(ingr, page, same=False):
     """Take the headings from the page (page: list with “## …”) over into the ingredients from the recipe data,
-    which know no groups themselves. If it does not work out unambiguously, the list stays as it is."""
+    which know no groups themselves. If it does not work out unambiguously, the list stays as it is.
+    same: only if (nearly) every line is the page's – a stored recipe somebody changed by hand stays as it is."""
     if not page or any(is_heading(z) for z in ingr or []):
         return ingr
+    if same:
+        lines = {_cmp(z) for z in page if not is_heading(z)}
+        if not ingr or sum(1 for z in ingr if _cmp(z) in lines) < SAME_SHARE * len(ingr):
+            return ingr
     header = [(i, z) for i, z in enumerate(page) if is_heading(z)]
     if len(header) < 2 or len({z for _, z in header}) < len(header):
         return ingr

@@ -299,6 +299,22 @@ class Pictures(Base):
             with self.assertRaises(Stop):
                 server.api.groups_catch_up()
 
+    def test_groups_fetched_once_more_where_none_were_found(self):
+        # before 0.9.3.4 lines behind a box (“▢ 250 ml Rotwein”) were not read: such recipes are fetched once more
+        ingr = ["250 ml Rotwein", "1 Lorbeerblatt", "1 kg Rinderbraten", "400 ml Rinderfond"]
+        none = self.recipe("Sauerbraten", source="https://www.example.org/s", ingredients=ingr)
+        kept = self.recipe("Gulasch", source="https://www.example.org/g", ingredients=["## Teig"] + ingr)
+        db.run("UPDATE recipes SET groups_checked=2")
+        grouped = ["## Marinade"] + ingr[:2] + ["## Braten"] + ingr[2:]
+        with mock.patch("time.sleep", side_effect=sleeps(2)), \
+                mock.patch("recipe_import.groups_by_page", side_effect=[grouped]) as fetch:
+            with self.assertRaises(Stop):
+                server.api.groups_catch_up()
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(db.recipe(none)["ingredients"], grouped)
+        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", none)["groups_checked"], 3)
+        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", kept)["groups_checked"], 2)
+
 
 class Nas(Base):
     def test_moves_pictures_and_keeps_seven_backups(self):
