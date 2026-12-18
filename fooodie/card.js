@@ -9,6 +9,7 @@
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
+"No printer set": "Kein Drucker eingestellt", 
 " (change)": " (Änderung)",
 " (plan)": " (Plan)",
 " ({0} servings)": " ({0} Portionen)",
@@ -4694,9 +4695,11 @@ class AppleFooodieCard extends HTMLElement {
     f.append(box);
   }
   _noPrinter() {
-    const f = this._window(T("No printer found"));
-    f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
-    if (this._status && this._status.configure) {
+    // only an administrator's print searches the home network – for anyone else no printer is set yet (F12)
+    const admin = this._status && this._status.configure;
+    const f = this._window(admin ? T("No printer found") : T("No printer set"));
+    if (admin) f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
+    if (admin) {
       // the printer is one of the rarely needed settings: shown right away from here
       f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
     } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.")));

@@ -166,13 +166,21 @@ def _site(source):
     return host.removeprefix("www.") or "?" + text
 
 
+def _group(r):
+    """The AI request a recipe may share: its web site – if Fooodie loaded that page itself. Without an address only
+    the family's own recipes go together; pasted text, a photo or a PDF (whatever address it names) goes alone (F20)."""
+    if r["origin"] == "pasted":
+        return "#%d" % r["id"]
+    return _site(r["source"]) or ("" if r["origin"] == "self" else "#%d" % r["id"])
+
+
 def batches(rids, size):
     """Recipes for one AI request together only if they come from the same web site (F32): the prompt says the recipes
     are data, but a model may still follow a title written as an order – then it only touches recipes of that site."""
     sites: dict[str, list[int]] = {}
     wanted = set(rids)
-    for r in (x for x in db.rows("SELECT id, source FROM recipes ORDER BY id") if x["id"] in wanted):
-        sites.setdefault(_site(r["source"]), []).append(r["id"])
+    for r in (x for x in db.rows("SELECT id, source, origin FROM recipes ORDER BY id") if x["id"] in wanted):
+        sites.setdefault(_group(r), []).append(r["id"])
     return [ids[i:i + size] for ids in sites.values() for i in range(0, len(ids), size)]
 
 

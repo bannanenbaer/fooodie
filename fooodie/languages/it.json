@@ -1448,5 +1448,9 @@
 "{0}–{1} days ahead": "{0}–{1} giorni prima",
 "for {0}: {1}": "per {0}: {1}",
 "for {0}: from {1}, at the latest {2}": "per {0}: da {1}, al più tardi {2}",
-"%s on %s: %s today.": "%s il %s: %s oggi."
+"%s on %s: %s today.": "%s il %s: %s oggi.",
+"Thaw reminder": "Promemoria per scongelare",
+"In the evening, when meat or fish is planned for the next day": "La sera, se il giorno dopo è prevista carne o pesce",
+"No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Nessuna stampante impostata – un amministratore di Home Assistant la sceglie in ⚙ Impostazioni → Spesa → Altre impostazioni.",
+"No printer set": "Nessuna stampante impostata"
 }

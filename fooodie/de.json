@@ -599,5 +599,8 @@
  "Asked in this order": "In dieser Reihenfolge gefragt",
  "“What's for dinner today?”, cooking step by step, shopping list": "„Was gibt es heute?“, Kochen Schritt für Schritt, Einkaufsliste",
  "For recipes without a photo": "Für Rezepte ohne Foto",
- "e.g. http://imageserver.local:7860": "z. B. http://imageserver.local:7860"
+ "e.g. http://imageserver.local:7860": "z. B. http://imageserver.local:7860",
+ "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Noch kein Drucker eingestellt – ein Home-Assistant-Admin wählt ihn unter ⚙ Einstellungen → Einkauf → Weitere Einstellungen.",
+ "Thaw reminder": "Erinnerung zum Auftauen",
+ "In the evening, when meat or fish is planned for the next day": "Abends, wenn für den nächsten Tag Fleisch oder Fisch geplant ist"
 }

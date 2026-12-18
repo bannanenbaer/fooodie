@@ -217,30 +217,78 @@ def _aad(who, kind):
     return b"fooodie-preference\0" + str(who).encode() + b"\0" + str(kind).encode()
 
 
+PAD = 256                         # every text is encrypted as a multiple of this many bytes: its length tells nothing (F15)
+_PADDED = b"\x01"                 # first byte of a padded text (a text typed in never starts with it)
+
+
+def _pad(text):
+    """The text, then 0x80 and zeros up to a multiple of PAD (ISO/IEC 7816-4), behind the mark _PADDED."""
+    b = text.encode()
+    size = -(-(len(b) + 2) // PAD) * PAD
+    return _PADDED + b + b"\x80" + b"\x00" * (size - len(b) - 2)
+
+
+def _unpad(raw):
+    """-> (text, padded). An entry from before 0.9.3.4 is its text as it is."""
+    if raw[:1] != _PADDED:
+        return raw.decode(), False
+    body = raw[1:].rstrip(b"\x00")
+    if not body.endswith(b"\x80"):
+        raise ValueError("entry not readable")
+    return body[:-1].decode(), True
+
+
 def _encrypt(ciphers, who, kind, text):
     """Always with a key that is on disk: enter checks for _NOT_ON_DISK first, conversions have their key."""
     prefix, cipher = next(iter(ciphers.items()))
     nonce = os.urandom(12)
-    return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, text.encode(), _aad(who, kind))).decode()
+    return prefix + base64.b64encode(nonce + cipher.encrypt(nonce, _pad(text), _aad(who, kind))).decode()
 
 
-def _decrypt(ciphers, who, kind, stored):
-    """The text of an entry; ValueError if it is not readable (wrong key, changed, moved to someone else)."""
+def _open(ciphers, who, kind, stored):
+    """-> (text, padded) of an entry; ValueError if it is not readable (wrong key, changed, moved to someone else)."""
     from cryptography.exceptions import InvalidTag
     cipher = ciphers.get(str(stored)[:4])
     if cipher is None and _LEGACY in ciphers:       # not converted yet (the conversion failed this time)
         from cryptography.fernet import InvalidToken
         try:
-            return ciphers[_LEGACY].decrypt(str(stored).encode()).decode()
+            return ciphers[_LEGACY].decrypt(str(stored).encode()).decode(), False
         except InvalidToken:
             raise ValueError("entry not readable") from None
     if cipher is None:
         raise ValueError("unknown form")
     raw = base64.b64decode(str(stored)[4:], validate=True)
     try:
-        return cipher.decrypt(raw[:12], raw[12:], _aad(who, kind)).decode()
+        return _unpad(cipher.decrypt(raw[:12], raw[12:], _aad(who, kind)))
     except InvalidTag:
         raise ValueError("entry not readable") from None
+
+
+def _decrypt(ciphers, who, kind, stored):
+    """The text of an entry; ValueError if it is not readable (wrong key, changed, moved to someone else)."""
+    return _open(ciphers, who, kind, stored)[0]
+
+
+def _pad_all(ciphers):
+    """Entries from before 0.9.3.4 told their exact length: encrypted once more, padded (one transaction). True when
+    done; unreadable ones stay as they are."""
+    import sqlite3
+    n = 0
+    try:
+        with db.transaction():
+            for r in db.rows("SELECT id, who, kind, value FROM preferences"):
+                try:
+                    text, padded = _open(ciphers, r["who"], r["kind"], r["value"])
+                except ValueError:     # changed, moved or another key: stays as it is
+                    continue
+                if not padded:
+                    db.run("UPDATE preferences SET value=? WHERE id=?", _encrypt(ciphers, r["who"], r["kind"], text), r["id"])
+                    n += 1
+    except (sqlite3.Error, OSError):   # e.g. locked or disk full: rolled back, tried again later (readable meanwhile)
+        return False
+    if n:
+        print("Preferences entries padded to a fixed length: %d" % n, flush=True)
+    return True
 
 
 def _cipher():
@@ -265,6 +313,8 @@ def _cipher():
             _state["moved"] = _move(ciphers, _state["durable"] == SYNCED)
         if not _state.get("siv") and _state["durable"] != FAILED:    # converting writes: not before the key is on disk
             _state["siv"] = _from_siv(ciphers)
+        if _state.get("siv") and _state["moved"] and not _state.get("padded") and _state["durable"] != FAILED:
+            _state["padded"] = _pad_all(ciphers)
         elif not _state.get("siv") and not _state.get("siv_told") and _SIV in ciphers \
                 and db.one("SELECT 1 FROM preferences WHERE value LIKE 'v2s:%' LIMIT 1"):
             print("GCM-SIV preferences entries wait until the key's folder can be synced – tried again later "

@@ -276,8 +276,28 @@ class Endpoints(Base):
         self.assertEqual(doc.pdf(), b"%PDF-sheet")
         self.assertTrue(doc.pages(30))
 
-    def post_print(self, rid, data=None):
-        return self.as_device(A, "/api/recipe/%d/print" % rid, dict({"servings": 2}, **(data or {})))
+    def post_print(self, rid, data=None, admin=True):
+        """Print as a Home Assistant administrator (only an administrator's print searches and keeps a printer, F12)."""
+        with mock.patch("api.may_configure", return_value=admin):
+            return self.as_device(A, "/api/recipe/%d/print" % rid, dict({"servings": 2}, **(data or {})))
+
+    def test_someone_who_may_only_plan_neither_searches_nor_keeps(self):
+        # F12: no scan of the home network and no change of the setting by someone who is no administrator
+        rid = self.recipe()
+        self.api._FOUND.update(ts=0.0, printers=[{"address": "192.168.1.21", "name": "Brother", "ports": [631]}])
+        with mock.patch("printer.find") as find, mock.patch("printer.send") as send:
+            r = self.post_print(rid, admin=False)[1]
+            self.assertTrue(r["no_printer"] and r["failed"] and "Admin" in r["error"])
+            r = self.post_print(rid, {"printer": "192.168.1.21"}, admin=False)[1]       # a printer of an earlier search
+            self.assertTrue(r["no_printer"])
+        find.assert_not_called()
+        send.assert_not_called()
+        self.assertEqual(os.environ["FOOODIE_PRINTER"], "")                             # not kept
+        os.environ["FOOODIE_PRINTER"] = "192.168.1.20"                                    # set by an administrator
+        with mock.patch("printer.send", return_value="ipp-pdf") as send:
+            r = self.post_print(rid, {"printer": "192.168.1.21"}, admin=False)[1]
+        self.assertEqual(r["printer"], "192.168.1.20")                                    # the setting prints
+        self.assertEqual(os.environ["FOOODIE_PRINTER"], "192.168.1.20")
 
     def test_print_choice(self):
         rid = self.recipe()
