@@ -414,7 +414,10 @@ def _same_key(z):
     import unicodedata
     # letters, their marks and digits of every script (“चना” is not “चीनी”), and , . / (“1,5 kg” is not “15 kg”)
     # and a range of amounts (“1-2 Eier” is not “12 Eier”); a dash in the text (“- z. B. Rolle”) does not count
-    t = re.sub(r"(?<=\d)\s*[-–—‑‒−]\s*(?=\d)", _RANGE, unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower()))
+    t = unicodedata.normalize("NFC", str(z).replace(_RANGE, "").lower())
+    # any dash between two numbers (Unicode “Pd”, and the minus sign) marks a range
+    t = re.sub(r"(?<=\d)\s*([^\w\s])\s*(?=\d)",
+               lambda m: _RANGE if unicodedata.category(m.group(1)) == "Pd" or m.group(1) == "−" else m.group(0), t)
     return "".join(c for c in t if unicodedata.category(c)[0] in "LMN" or c in ",./" + _RANGE)
 
 
@@ -425,7 +428,8 @@ def groups_insert(ingr, page, same=False):
     if not page or any(is_heading(z) for z in ingr or []):
         return ingr
     # a stored recipe: exactly the page's lines, amounts included (a line added, changed or moved by hand: unchanged)
-    if same and [_same_key(z) for z in ingr or []] != [_same_key(z) for z in page if not is_heading(z)]:
+    # the page's lines as they would be stored (LINE_MAX characters, as save_recipe keeps them)
+    if same and [_same_key(z) for z in ingr or []] != [_same_key(str(z)[:LINE_MAX]) for z in page if not is_heading(z)]:
         return ingr
     header = [(i, z) for i, z in enumerate(page) if is_heading(z)]
     if len(header) < 2 or len({z for _, z in header}) < len(header):
