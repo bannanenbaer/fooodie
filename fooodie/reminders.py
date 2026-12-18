@@ -79,18 +79,18 @@ def to_to_check_days(today):
     return days
 
 
-def _meals(today, days, courses=False):
-    """(date, recipe) of the planned meals from tomorrow on, `days` days – leftovers, eating out …: none.
-    courses: also the recipes of the menu (a dessert that rests overnight)."""
+def _meals(today, days):
+    """(date, recipe, key in “shopped”) of the planned meals from tomorrow on, `days` days – leftovers, eating out …:
+    none. With the recipes of the menu (a dessert that rests overnight; key: minus the course id, as in
+    shopping.compute)."""
     for i in range(1, days + 1):
         d = today + dt.timedelta(days=i)
-        rids = [plan.winner_recipe(d.isoformat())]
-        if courses:
-            rids += [g["recipe_id"] for g in plan.courses(d.isoformat()) if g["recipe_id"]]
-        for rid in rids:
+        found = [(plan.winner_recipe(d.isoformat()), None)]
+        found += [(g["recipe_id"], -g["id"]) for g in plan.courses(d.isoformat()) if g["recipe_id"]]
+        for rid, key in found:
             if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
                 continue                 # nothing to buy or prepare (as in shopping.compute)
-            yield d, db.recipe(rid)
+            yield d, db.recipe(rid), rid if key is None else key
 
 
 def missing_shopping(today, open_entries):
@@ -103,18 +103,19 @@ def missing_shopping(today, open_entries):
             open_names[t["name"]] = e
     check = to_to_check_days(today)
     res = []
-    for d, r in _meals(today, check[-1].toordinal() - today.toordinal() + prep.DAYS_MAX):
-        rid = r["id"]
+    for d, r, key in _meals(today, check[-1].toordinal() - today.toordinal() + prep.DAYS_MAX):
         lead = prep.lead(r["steps"], r["ingredients"])
         start = prep.start_days(d, lead)[0] if lead else d
         if not any(start <= c <= d for c in check):     # neither the meal nor its preparation falls on a day to check
             continue
+        if key != r["id"] and not lead:
+            continue                     # a course without a lead time: as before, only the main dish is checked
         needed = []
         for z in prep.to_buy(r["ingredients"]):           # nothing the recipe makes itself (“Sud der Marinade”)
             for t in ingredients.split(z):
                 if not ingredients.staple(t["name"], pantry):
                     needed.append(t)
-        if not db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d.isoformat(), rid):
+        if not db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d.isoformat(), key):
             if needed:
                 res.append({"date": d.isoformat(), "title": r["title"], "kind": "not_on_list",
                             "ingredients": sorted({t["display"] for t in needed}), "prep": start.isoformat() if lead else None})
@@ -131,7 +132,7 @@ def prepare(today):
     'start': the first day of it (or a later one, if it was planned late); 'latest': the last day it can still begin.
     Each comes once (key in the table “reminded”)."""
     res = []
-    for d, r in _meals(today - dt.timedelta(days=1), prep.DAYS_MAX + 1, courses=True):
+    for d, r, _key in _meals(today - dt.timedelta(days=1), prep.DAYS_MAX + 1):
         lead = prep.lead(r["steps"], r["ingredients"])
         if not lead:
             continue

@@ -122,6 +122,11 @@ class Headings(unittest.TestCase):
         page = ["## Teig", "Mehl", "Eier", "## Belag", "Milch", "Salz", "Butter"]
         shifted = ["Eier", "Milch", "Salz", "Butter", "Zucker"]                       # same number, other lines
         self.assertEqual(ingredients.groups_insert(shifted, page, same=True), shifted)
+        page = ["## Teig", "1,5 kg Mehl", "## Guss", "15 kg Mehl"]
+        self.assertEqual(ingredients.groups_insert(["15 kg Mehl", "1,5 kg Mehl"], page, same=True), ["15 kg Mehl", "1,5 kg Mehl"])
+        page = ["## Teig", "100 g Zucker", "200 g Mehl", "## Guss", "50 g Zucker", "2 Eier"]
+        added = ["75 g Zucker", "100 g Zucker", "200 g Mehl", "50 g Zucker", "2 Eier"]   # a line added by hand
+        self.assertEqual(ingredients.groups_insert(added, page, same=True), added)
 
 
 class Shopping(unittest.TestCase):
@@ -190,6 +195,16 @@ class Remind(unittest.TestCase):
                                     "prep-2026-12-26-%d" % dessert)])
         with mock.patch.object(plan, "today", return_value=dt.date(2026, 12, 25)):
             self.assertEqual(api._lead_shown(db.recipe(dessert))["date"], "2026-12-26")
+
+    def test_a_course_with_a_lead_time_is_bought_in_time(self):
+        dessert = recipe("Tiramisu", ["250 g Mascarpone"], ["Über Nacht im Kühlschrank ruhen lassen."])
+        course = plan.course_add("2026-12-26", "dessert", B, recipe_id=dessert)
+        plan.course_add("2026-12-25", "side", B, recipe_id=recipe("Salat", ["1 Gurke"]))     # no lead: as before
+        f = [x for x in reminders.missing_shopping(dt.date(2026, 12, 24), []) if x["title"] != "Sauerbraten"]
+        self.assertEqual([(x["title"], x["prep"]) for x in f], [("Tiramisu", "2026-12-25")])
+        cid = course["id"] if isinstance(course, dict) else db.one("SELECT id FROM courses WHERE recipe_id=?", dessert)["id"]
+        db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-26", -cid, 0)
+        self.assertEqual([x for x in reminders.missing_shopping(dt.date(2026, 12, 24), []) if x["title"] == "Tiramisu"], [])
 
     def test_nobody_reached_is_told_again(self):
         settings.current.update(thaw_remind=True)

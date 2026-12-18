@@ -405,32 +405,21 @@ def _cmp(z):
     return re.sub(r"[^a-zäöüß]", "", str(z).lower())
 
 
-SAME_SHARE = 0.8
-
-
 def _same_key(z):
     """A line as the page and the stored recipe both write it: letters and digits only (“▢ 250 ml Rotwein”, “250 ml
     Rotwein”), the amount kept."""
-    return re.sub(r"[^a-zäöüß0-9]", "", str(z).lower())
+    return re.sub(r"[^a-zäöüß0-9,./½¼¾⅓⅔⅛]", "", str(z).lower())       # “1,5 kg” is not “15 kg”
 
 
 def groups_insert(ingr, page, same=False):
     """Take the headings from the page (page: list with “## …”) over into the ingredients from the recipe data,
     which know no groups themselves. If it does not work out unambiguously, the list stays as it is.
-    same: only if (nearly) every line is the page's – a stored recipe somebody changed by hand stays as it is."""
+    same: only if every line is the page's, in its order – a stored recipe somebody changed by hand stays as it is."""
     if not page or any(is_heading(z) for z in ingr or []):
         return ingr
-    if same:
-        # a stored recipe: amounts count too (two lines of Zucker swapped by hand are a change)
-        lines = [_same_key(z) for z in page if not is_heading(z)]
-        mine = [c for c in (_same_key(z) for z in ingr or []) if c in set(lines)]
-        if not ingr or len(mine) < SAME_SHARE * len(ingr):
-            return ingr
-        rest = iter(lines)                  # in the page's order too – a list sorted anew by hand stays as it is
-        if not all(c in rest for c in mine):
-            return ingr
-        if len(lines) == len(ingr) and [_same_key(z) for z in ingr] != lines:
-            return ingr                     # the same number of lines but not the same lines: no headings by position
+    # a stored recipe: exactly the page's lines, amounts included (a line added, changed or moved by hand: unchanged)
+    if same and [_same_key(z) for z in ingr or []] != [_same_key(z) for z in page if not is_heading(z)]:
+        return ingr
     header = [(i, z) for i, z in enumerate(page) if is_heading(z)]
     if len(header) < 2 or len({z for _, z in header}) < len(header):
         return ingr
