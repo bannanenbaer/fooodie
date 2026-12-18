@@ -1330,7 +1330,17 @@ class AppleFooodieCard extends HTMLElement {
       return true;
     };
     const ask = (path) => this._api(path).catch((e) => { refusal(e); throw e; });
-    const stockMissing = (e) => { if (refusal(e)) throw e; stockFailed = true; return null; };
+    // the pantry refused (401/403) while the plan is allowed: a device not confirmed yet may read the plan but not
+    // the pantry (“listed users only”) – no pantry for it, not a refusal of the plan. A plan whose access ended is
+    // refused itself (handled in ask). Any other failure: the pantry is away a moment – this load is not saved.
+    // A pantry on screen goes at once, and so do the saved copies of every period of this source (they may hold the
+    // pantry from an earlier load) – also when the plan fails this time; a complete load saves it again without the pantry
+    const stockMissing = (e) => {
+      if (![401, 403].includes(Number(e && e.status))) { stockFailed = true; return null; }
+      this._snapshot(snapSource, null);
+      if (this._pantry) { this._pantry = null; this._render(); }
+      return null;
+    };
     if (!this._plan && !this._snapTried) {
       this._snapTried = true;
       const snap = this._snapshot(snapKey);
