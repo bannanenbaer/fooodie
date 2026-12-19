@@ -5,6 +5,7 @@
 """Security scan of 2026-12-18 (CLAUDE-SECURITY-20261218-155104): import pictures, the home network, the NAS."""
 import io
 import os
+import posixpath
 import tempfile
 import unittest
 from unittest import mock
@@ -71,21 +72,25 @@ class NasFolder(unittest.TestCase):
     def test_target_folder(self):
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": "/media/nas"}), \
                 mock.patch.object(recipe_import, "IMAGES", "/data/images"), \
+                mock.patch("os.path.join", posixpath.join), mock.patch("os.path.dirname", posixpath.dirname), \
+                mock.patch("os.path.basename", posixpath.basename), \
                 mock.patch.object(recipe_import, "open_nas", return_value=7) as nas, \
                 mock.patch.object(recipe_import, "open_folder", return_value=8) as opened:
             self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
-            self.assertEqual(nas.call_args[0], ("images", os.path.normpath("/media/nas")))
+            self.assertEqual(nas.call_args[0], ("images", "/media/nas"))
             self.assertEqual(recipe_import.target_folder("/data/images"), 8)
-            self.assertEqual(opened.call_args[0], ("/data/images",))               # as configured
+            self.assertEqual(opened.call_args[0], ("/data", "images"))             # as configured, no link at its name
             with mock.patch.object(recipe_import, "IMAGES", "/media/nas/images"):   # the same folder: the NAS way
                 self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
             # CodeRabbit on #175: the admin changed the NAS setting while a picture was being saved – the write stays in
             # the NAS folder it was chosen in, opened without following a link (not as a plain folder, not in the new one)
             os.environ["FOOODIE_NAS"] = "/media/other"
             self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
-            self.assertEqual(nas.call_args[0], ("images", os.path.normpath("/media/nas")))
+            self.assertEqual(nas.call_args[0], ("images", "/media/nas"))
             os.environ["FOOODIE_NAS"] = ""
-            self.assertEqual(recipe_import.target_folder("/media/nas/images/"), 7)
+            self.assertEqual(recipe_import.target_folder("/media/nas /images"), 7)               # a name ending in a space
+            self.assertEqual(nas.call_args[0], ("images", "/media/nas "))
+            self.assertEqual(recipe_import.target_folder("/data/x/../images"), 7)   # not the local folder by its text
             os.environ["FOOODIE_NAS"] = " /media/nas "                             # spaces around: the same folder
             self.assertEqual(recipe_import.trust_nas(), recipe_import.trust_nas(nas="/media/nas"))
             self.assertEqual(opened.call_count, 1)

@@ -293,10 +293,14 @@ class NasPath(Base):
             self.fs.links.add(os.path.realpath(nas))                              # the NAS folder swapped for a link
             self.assertRaises(OSError, recipe_import.open_nas, "images")
             self.assertEqual(self.fs.folders, {})                                    # nothing left open
-            with mock.patch.object(recipe_import, "IMAGES", self.tmp):
-                other = recipe_import.target_folder(self.tmp)                        # the local folder: as it is
-            self.assertEqual(self.fs.folders[other], os.path.normpath(self.tmp))
-            os.close(other)
+            local = os.path.join(self.tmp, "local")
+            os.mkdir(local)
+            with mock.patch.object(recipe_import, "IMAGES", local):
+                other = recipe_import.target_folder(local)                           # the local folder: as it is
+                self.assertEqual(os.path.normpath(self.fs.folders[other]), os.path.normpath(local))
+                os.close(other)
+                self.fs.links.add(local)                                             # … but never through a link
+                self.assertRaises(OSError, recipe_import.target_folder, local)
             os.environ["FOOODIE_NAS"] = os.path.join(self.tmp, "new")               # the admin changed the setting
             self.assertRaises(OSError, recipe_import.target_folder, os.path.join(nas, "images"))   # still no link followed
             self.fs.links.clear()
