@@ -171,11 +171,14 @@ def people():
 
 RUN_AGE = 120                  # a voice run counts only shortly after it started …
 _used_runs: dict[str, float] = {}      # … and only once (F8): run id -> time
+# … and never one that began before this Fooodie started: the used ones above are only in memory, so after a restart a
+# run of the last two minutes could be used a second time (F21)
+STARTED = time.time()
 _runs_lock = threading.Lock()
 
 
 def _run_fresh(trace):
-    """True if the run started at most RUN_AGE seconds ago."""
+    """True if the run started at most RUN_AGE seconds ago – and not before this Fooodie started (F21)."""
     import datetime as dt
     try:
         start = dt.datetime.fromisoformat(str((trace.get("timestamp") or {}).get("start") or "").replace("Z", "+00:00"))
@@ -183,7 +186,7 @@ def _run_fresh(trace):
         return False
     if start.tzinfo is None:
         start = start.replace(tzinfo=dt.timezone.utc)
-    return abs(time.time() - start.timestamp()) <= RUN_AGE
+    return abs(time.time() - start.timestamp()) <= RUN_AGE and start.timestamp() >= STARTED
 
 
 def _use_run(run_id):

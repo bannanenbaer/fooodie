@@ -199,7 +199,8 @@ def recipe(rid, full=True):
     import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
-        r["ingredients"] = json.loads(r["ingredients"] or "[]")
+        # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
+        r["ingredients"] = [str(x)[:300] for x in json.loads(r["ingredients"] or "[]")][:200]
         r["steps"] = json.loads(r["steps"] or "[]")
         language = brands.language_of(r["ingredients"])        # unsure: product brands stay (shop names still go)
         r["ingredients"] = [brands.plain(x, language) if isinstance(x, str) else x for x in r["ingredients"]]

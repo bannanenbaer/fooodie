@@ -1457,5 +1457,7 @@
 "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Wat de herinnering noemt. „Heb ik nog” laat het voortaan weg – kruiden en blikken twee maanden, vers tot zondag.",
 "Nothing missing for the next days.": "Voor de komende dagen ontbreekt niets.",
 "I still have it": "Heb ik nog",
-"To the shopping list": "Naar de boodschappenlijst"
+"To the shopping list": "Naar de boodschappenlijst",
+"No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Nog geen printer ingesteld – een Home Assistant-beheerder kiest er een bij ⚙ Instellingen → Boodschappen → Meer instellingen.",
+"No printer set": "Geen printer ingesteld"
 }
