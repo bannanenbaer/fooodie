@@ -285,6 +285,7 @@ def _number(t, small=True):
 
 
 _PATTERN: dict[str, list[tuple[int, str, str, re.Pattern[str], re.Pattern[str] | None]]] = {}
+_INDEX: dict[str, tuple[dict[str, list[int]], list[int]]] = {}          # per language: first three letters -> patterns
 WORD_TO_KEY: dict[str, str] = {}
 
 
@@ -311,8 +312,16 @@ def _pattern():
                 whole = re.compile(r"(?:^|[\s\-])(" + re.escape(w) + (r"(?:e?n|s|e)?" if not e.get("whole") else r"(?:s|es)?")
                                   + r")(?=[\s\-])")
                 end_date = re.compile(r"(" + re.escape(w) + r"(?:e?n|s)?)(?=[\s])") if len(w) >= 5 and not e.get("whole") else None
-                m.append((len(w), 0 if entry_language(e) == german else 1, key, k, whole, end_date))
-        _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in sorted(m, key=lambda x: (-x[0], x[1]))]
+                m.append((len(w), 0 if entry_language(e) == german else 1, key, k, whole, end_date, w))
+        m.sort(key=lambda x: (-x[0], x[1]))
+        _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in m]
+        # a pattern can only match where its word stands in the text, so where the word's first three letters are: a
+        # text is searched by the few patterns whose letters it holds, not by all 2,500 (scan 2026-12-19 F5, F27)
+        index: dict[str, list[int]] = {}
+        short: list[int] = []
+        for i, x in enumerate(m):
+            (index.setdefault(x[6][:3], []) if len(x[6]) >= 3 else short).append(i)
+        _INDEX[german] = (index, short)
     return _PATTERN[german]
 
 
@@ -326,7 +335,12 @@ def _catalog_hits(name, _german):
     """Longest catalogue word in the text -> (group name, catalogue entry, word form in the text) or None.
     Whole word or word ending ("Knoblauchzehen", "Hähnchenbrustfilets", "Bio-Eier")."""
     n = re.sub(r"\s+", " ", " " + re.sub(r"[^a-zäöüßàâáãçéèêëíìîïñóòôõúùûœæ\- ]", " ", name.lower()) + " ")
-    for _, key, canon, whole, end_date in _pattern():
+    patterns = _pattern()
+    index, short = _INDEX[_german]
+    near = set(short)
+    for i in range(len(n) - 2):
+        near.update(index.get(n[i:i + 3], ()))
+    for _, key, canon, whole, end_date in (patterns[i] for i in sorted(near)):   # in the catalogue's order, as before
         t = whole.search(n) or (end_date.search(n) if end_date else None)
         if t:
             return canon, key, t.group(1)
@@ -1008,7 +1022,10 @@ _WISH_END = re.compile(r"(?:guten appetit|viel (?:spaß|freude)(?:\s+beim\s+\w+)
 _SRC_LOOK = r"(?:schau(?:e|t|en)?|sieh(?:e|t)?|guck(?:e|t)?|watch|see|check\s+out|regarde[sz]?|voir|mira|guarda|bekijk|kijk)"
 _SRC_FILL = (r"(?:dir|euch|sie|das|die|den|dem|the|our|my|this|these|those|le|la|les|el|los|las|il|lo|gli|de|het|"
              r"unser\w*|mein\w*|nuestr\w*|notre|nos|nostr\w*|onze|mijn|auch|also|gerne|unbedingt|mal|einfach)")
-_SRC_MEDIA = r"[\w-]*(?:video|fotos?|photos?|bilder|blog|beitrag|post|artikel|article|articolo|art[íi]culo)[\w-]*"
+# one whole word holding a media word – matched one way only (a lookahead, then the word taken whole): "fotofotofoto"
+# could otherwise match in as many ways as it holds media words, and a row of them in exponentially many (scan
+# 2026-12-19 F2)
+_SRC_MEDIA = r"(?=[\w-]*?(?:video|fotos?|photos?|bilder|blog|beitrag|post|artikel|article|articolo|art[íi]culo))[\w-]++"
 _SRC_PLACE = (r"(?:(?:oben|unten|above|below|ci-dessus|ci-dessous|arriba|abajo|sopra|sotto|hierboven|hieronder)"
               r"(?:\s+(?:im|in the|on the|on my|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")?|"
               r"(?:im|in the|on the|on my|auf dem|auf meinem|dans l'|en el|nel|in het|op de|op mijn)\s*" + _SRC_MEDIA + r")")
@@ -1023,7 +1040,7 @@ def _source_hint(s):
     text = _TIP.sub("", s, count=1).strip()
     sentences = [x.strip().lstrip("*-• ") for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
     return 0 < len(s) <= _WISH_MAX and not _TO_DO.search(s) and not re.search(r"\d", s) and all(   # no amount, time, temperature
-        _SOURCE_POINTER.fullmatch(x) and len(re.findall(r"\w+", x)) <= 14 for x in sentences)
+        len(re.findall(r"\w+", x)) <= 14 and _SOURCE_POINTER.fullmatch(x) for x in sentences)
 
 
 def _kinds(steps, keep=()):
@@ -1180,6 +1197,8 @@ def _without_dish_name(text, name):
 
 
 MAPPING_WORK = 200_000             # fits() calls one step mapping may make
+COMPONENTS_TEXT = 60_000           # characters of all steps step_components reads (a real recipe: some 10,000)
+MIXTURE_WORDS = 500                # different “…-Teig”/“…-Masse” words one step mapping searches the list for
 
 
 def step_mapping(ingredients_list, steps, title=""):
@@ -1246,8 +1265,15 @@ def step_mapping(ingredients_list, steps, title=""):
 
     listed = " ".join(str(z).lower()[:500] for z in ingredients_list if not is_heading(z))
 
+    looked: dict[str, bool] = {}
+
     def mixture(m):                    # “Nuss-Nougat-Creme” as a listed ingredient stays
-        return m.group(0) if m.group(0) in listed else " "
+        # each word searched in the list once, and only so many different ones per recipe: every search reads the whole
+        # list (scan 2026-12-19 F9) – one past them counts as not listed
+        w = m.group(0)
+        if w not in looked:
+            looked[w] = len(looked) < MIXTURE_WORDS and w in listed
+        return w if looked[w] else " "
 
     res = []
     for s in steps:
@@ -1272,6 +1298,10 @@ _MADE = ("marinade", "soße", "sosse", "sauce", "dressing", "teig", "füllung", 
          "composto", "pastella", "marinada", "masa", "relleno", "glaseado", "mezcla", "aliño", "saus", "deeg", "vulling",
          "glazuur", "mengsel", "beslag")
 # a mixture is made again and again (“die Eier-Mischung”, later “die Mischung”): the last one is meant, not the first
+_MADE_ENDS: dict[int, dict[str, tuple[int, str, str]]] = {}     # length -> ending -> (rank, component, inflection)
+for _r, (_m, _end) in enumerate((m, e) for m in _MADE for e in ("", "s", "n", "en")):
+    _MADE_ENDS.setdefault(len(_m + _end), {}).setdefault(_m + _end, (_r, _m, _end))
+_MADE_LENGTHS = sorted(_MADE_ENDS)
 _MIXES = {"mischung", "mixture", "mélange", "mezcla", "mengsel", "composto"}
 # words in front that are no part of a name (“Fleisch und Marinade”, “in der Sauce”)
 _NO_NAME = {"und", "oder", "mit", "von", "vom", "zum", "zur", "für", "der", "die", "das", "den", "dem", "des", "ein", "eine",
@@ -1292,11 +1322,13 @@ def _made_in(word):
     (“marinade”, “joghurtmarinade”) for a compound – “Tomatensauce” and “Käsesauce” are two sauces. None if none."""
     if _NOT_MADE.search(word):
         return None
-    for m in _MADE:
-        for end in ("", "s", "n", "en"):                 # “Joghurtmarinaden” is the “Joghurtmarinade”
-            if word.endswith(m + end):
-                return m, word[:len(word) - len(end)]
-    return None
+    # “Joghurtmarinaden” is the “Joghurtmarinade”: the word's last letters looked up – a few look-ups a word instead of
+    # 180 comparisons, the first of _MADE winning as before (scan 2026-12-19 F10)
+    best = min((_MADE_ENDS[n][word[-n:]] for n in _MADE_LENGTHS if word[-n:] in _MADE_ENDS[n]), default=None)
+    if best is None:
+        return None
+    _rank, m, end = best
+    return m, word[:len(word) - len(end)]
 
 
 def _components_of(text, starts):
@@ -1340,8 +1372,16 @@ def step_components(ingredients_list, steps):
     first: dict[str, tuple[int, str]] = {}
     kinds: dict[str, list[str]] = {}
     out: list[list[dict]] = []
+    budget = COMPONENTS_TEXT
     for j, text in enumerate(steps or []):
-        here, seen = [], set()
+        here: list[dict] = []
+        seen: set[str] = set()
+        # all steps together are read up to a limit: split into many short parts a long step would multiply the
+        # 5,000-character limit of one part (scan 2026-12-19 F10)
+        budget -= min(len(str(text)), 5000)
+        if budget < 0:
+            out.append(here)
+            continue
         for kind, key, name in _components_of(text, starts):
             if key in bought:
                 used_bought.add(kind)
