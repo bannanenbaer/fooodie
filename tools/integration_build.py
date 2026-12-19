@@ -17,7 +17,8 @@ Both folders are generated (see .gitignore) – never edit them. Usage:
   python tools/integration_build.py            build in place (for the tests and hassfest)
   python tools/integration_build.py --zip F    build and pack the integration as HACS release asset F (fooodie.zip)
   python tools/integration_build.py --check    only check: same version in config.yaml and manifest.json,
-                                               a translation for every language of the app, hacs.json fits fooodie.zip
+                                               a translation for every language of the app, hacs.json fits fooodie.zip,
+                                               manifest.json's requirements as pinned in tools/requirements-integration.in
   python tools/integration_build.py --check --tag v1.2.3
                                                also check that the release tag is the version in manifest.json
   python tools/integration_build.py --repo D   build and lay out the content of the integration's own repository
@@ -116,6 +117,53 @@ def app_version():
     return m.group(1) if m else None
 
 
+TEST_PINS = os.path.join(ROOT, "tools", "requirements-integration.in")
+
+
+def _name(req):
+    """The normalised package name of a requirement (PEP 503): "PyPDF_x[extra]" -> "pypdf-x"."""
+    return re.sub(r"[-_.]+", "-", req.split("[")[0].strip().lower())
+
+
+# one version in PEP 440's grammar (the regular expression of its appendix): "7.4.0", "v7.4.0", "1.0_rc1" – never
+# "7.*", "7.4,<8" or "7_4_0"
+_EXACT = re.compile(r"""
+    v?
+    (?:[0-9]+!)?                                          # epoch
+    [0-9]+(?:\.[0-9]+)*                                   # release
+    (?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?[0-9]*)?     # pre-release
+    (?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?          # post-release
+    (?:[-_.]?dev[-_.]?[0-9]*)?                             # development release
+    (?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?                    # local version
+""", re.VERBOSE | re.IGNORECASE)
+
+
+def pin_problems(requirements, pinned):
+    """manifest.json's requirements, each pinned exactly as in tools/requirements-integration.in. Dependabot keeps that
+    file up to date but does not read manifest.json: a new version there makes this check fail (in Dependabot's own
+    pull request) until the manifest follows. -> list of problems."""
+    pins = {}
+    for line in pinned.splitlines():
+        name, sep, version = line.split("#")[0].partition("==")
+        if sep:
+            pins[_name(name)] = version.strip()
+    problems = []
+    exact = _EXACT
+    for req in requirements:
+        name, sep, version = req.partition("==")
+        if not sep or not exact.fullmatch(version.strip()):
+            problems.append("manifest.json: %s has no fixed version (name==version)" % req)
+        elif _name(name) not in pins:
+            problems.append("manifest.json: %s is missing in tools/requirements-integration.in, so Dependabot does not "
+                            "watch it" % req)
+        elif not exact.fullmatch(pins[_name(name)]):
+            problems.append("tools/requirements-integration.in: %s has no fixed version (name==version)" % _name(name))
+        elif pins[_name(name)] != version.strip():
+            problems.append("manifest.json: %s, but tools/requirements-integration.in has %s – lift manifest.json"
+                            % (req, pins[_name(name)]))
+    return problems
+
+
 ZIP_NAME = "fooodie.zip"          # the release asset HACS downloads (hacs.json: zip_release, filename)
 
 
@@ -150,6 +198,8 @@ def check(tag=None):
             other = json.load(f)
         if keys(other) != keys(en):
             problems.append("translations/%s.json: keys differ from en.json: %s" % (c, sorted(keys(other) ^ keys(en))))
+    with open(TEST_PINS, encoding="utf-8") as f:
+        problems += pin_problems(manifest.get("requirements", []), f.read())
     if not os.path.exists(os.path.join(INTEGRATION, "brand", "icon.png")):
         problems.append("Brand icon missing: custom_components/fooodie/brand/icon.png")
     return problems
