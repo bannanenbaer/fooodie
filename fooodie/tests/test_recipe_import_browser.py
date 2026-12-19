@@ -330,6 +330,13 @@ class DirectBrowser(Base):
             recipe_import.page_load_direct("https://www.example.org/dal")
         self.assertEqual(page.url, "https://www.example.org/dal")               # never opened
 
+    def test_the_browser_itself_reaches_nothing(self):
+        # F5: what the page loads is answered through ctx.route; anything Chromium would open itself (a WebSocket from a
+        # worker) goes to a proxy where nothing listens – loopback included (<-loopback>)
+        _r, _b, calls = self.load(FakePage(blocks=[], status=0))
+        self.assertEqual(calls[0]["proxy"], {"server": "http://127.0.0.1:9", "bypass": "<-loopback>"})
+        self.assertIn("--disable-quic", calls[0]["args"])
+
     def test_without_root_uses_the_sandbox(self):
         with mock.patch("os.name", "posix"), mock.patch("os.geteuid", create=True, return_value=1000):
             _r, _b, calls = self.load(FakePage(blocks=[], status=0))
