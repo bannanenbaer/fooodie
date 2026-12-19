@@ -25,7 +25,10 @@ import runtime
 
 A4_PT = (595.28, 841.89)
 MARGIN_PT = (42.5, 45.4)            # 15 mm left/right, 16 mm top/bottom – as the @page rule of the sheet
-MAX_PAGES = 30                      # drawn pages at 150 dpi; fewer at more dpi – a real sheet has a few (scan 2026-12-19 F1)
+MAX_PAGES = 30                      # drawn pages at most – a real sheet has a few (scan 2026-12-19 F1)
+# bytes of the drawn pages of one sheet: 15 A4 pages in colour at 300 dpi (26 MB each; a recipe of 20 step photos
+# fits), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.42 GB). api._RENDER draws two sheets at once: about 0.8 GB at most
+PAGE_MEMORY = 400_000_000
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn (F38)
 
 
@@ -319,7 +322,7 @@ class _Pages:
         self.left, self.top = self.px(MARGIN_PT[0]), self.px(MARGIN_PT[1])
         self.right, self.bottom = self.size[0] - self.left, self.size[1] - self.top
         self.list = []
-        self.most = max(4, min(MAX_PAGES, int(MAX_PAGES * (150 / dpi) ** 2)))
+        self.most = max(4, min(MAX_PAGES, PAGE_MEMORY // (self.size[0] * self.size[1] * 3)))     # RGB: 3 bytes a pixel
         self.cut = False
         self.new()
 
@@ -454,9 +457,13 @@ def pages(s, dpi=150):
             box = (width, min(p.px(198), round(width * pic.height / max(1, pic.width))))      # at most 70 mm high
             pic = ImageOps.fit(pic, box)
             at, top = (page + 1, p.top) if y + box[1] > p.bottom else (page, y)
-            p.draw(at)                           # past the page limit: the sheet goes on without the picture
-            p.list[at][0].paste(pic, (p.left, top + p.px(4)))
-            page, y = at, top + box[1] + p.px(14)
+            try:
+                p.draw(at)
+            except _Full:                        # past the page limit: the sheet goes on without the picture (no traceback)
+                pass
+            else:
+                p.list[at][0].paste(pic, (p.left, top + p.px(4)))
+                page, y = at, top + box[1] + p.px(14)
     gap = p.px(14)
     left_w = round((width - gap) * 0.34)
     right_x, right_w = p.left + left_w + gap, width - left_w - gap

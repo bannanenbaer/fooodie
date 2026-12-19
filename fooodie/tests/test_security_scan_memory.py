@@ -5,6 +5,7 @@
 """Security scan of 2026-12-19, memory: drawn print pages have a limit (F1, F38), pictures are decoded only as large
 as the limits allow (F16, F19, F26), pypdf gets tighter limits (F12), JSON bodies cannot make millions of objects (F7)
 and request headers are capped in bytes (F30)."""
+import base64
 import http.client
 import io
 import os
@@ -30,9 +31,9 @@ def _jpeg(size, mode="RGB"):
     return b.getvalue()
 
 
-def _png(size):
+def _png(size, mode="RGB"):
     b = io.BytesIO()
-    Image.new("RGB", size, "red").save(b, "PNG")
+    Image.new(mode, size, "red" if mode == "RGB" else 1).save(b, "PNG")
     return b.getvalue()
 
 
@@ -48,12 +49,20 @@ class PrintPages(unittest.TestCase):
         pages = recipe_print.pages(self.sheet(steps, [("item", "y\n z" * 5000)]), 40)
         self.assertEqual(len(pages), recipe_print.MAX_PAGES)
         self.assertEqual(len(recipe_print.pages(self.sheet(["a" + "\n x" * 20000]), 600)), 4)   # fewer at more dpi
-        self.assertEqual(recipe_print._Pages(300).most, 7)
+        self.assertEqual(recipe_print._Pages(300).most, 15)                  # a recipe of 20 step photos fits
+
+    def test_the_pages_stay_in_their_memory_budget(self):
+        for dpi in (150, 200, 300, 360):
+            p = recipe_print._Pages(dpi)
+            self.assertLessEqual(p.most * p.size[0] * p.size[1] * 3, recipe_print.PAGE_MEMORY)
+        self.assertEqual(recipe_print._Pages(150).most, recipe_print.MAX_PAGES)
 
     def test_a_title_past_the_limit_leaves_no_room_for_the_rest(self):
         s = self.sheet(["Kochen."], title="T" + "\n x" * 20000)
         s["image"] = _jpeg((800, 600))
-        self.assertEqual(len(recipe_print.pages(s, 40)), recipe_print.MAX_PAGES)
+        with mock.patch("runtime.traceback.print_exc") as printed:
+            self.assertEqual(len(recipe_print.pages(s, 40)), recipe_print.MAX_PAGES)
+        printed.assert_not_called()                                            # the picture left out is no error
 
     def test_a_real_recipe_is_not_cut(self):
         p = recipe_print._Pages(150)
@@ -92,18 +101,35 @@ class Pictures(unittest.TestCase):
     """scan 2026-12-19 F16, F19: draft() does not make a thin JPEG smaller; a PNG for OCR was decoded at 60 MP."""
 
     def test_a_thin_jpeg_is_refused(self):
-        with mock.patch.object(read, "FULL_DECODE_PIXELS", 3_000_000):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        files = {}
+        for name, size in (("thin", (30000, 120)), ("square", (3200, 3200)), ("wide", (12000, 300))):
+            files[name] = os.path.join(d, name + ".jpg")
+            with open(files[name], "wb") as f:
+                f.write(_jpeg(size))
+        with mock.patch.object(read, "FULL_DECODE_PIXELS", 20_000):          # 30000 x 120 / 8: still 56250 pixels
             self.assertRaisesRegex(ValueError, "too large", recipe_import.image_open, _jpeg((30000, 120)), 1600)
+            self.assertRaisesRegex(ValueError, "too large", read.jpeg_b64, files["thin"])
+        with mock.patch.object(read, "FULL_DECODE_PIXELS", 3_000_000):
             self.assertEqual(recipe_import.image_open(_jpeg((3200, 3200)), 1600).size, (1600, 1600))   # draft halves it
+            self.assertTrue(read.jpeg_b64(files["square"]))
+
+    def test_a_wide_photo_is_made_smaller_too(self):
+        # review of #183: draft((size, size)) kept a 12000 x 300 panorama (3.6 MP) whole – now a quarter of each side
+        with mock.patch.object(read, "FULL_DECODE_PIXELS", 3_000_000):
+            self.assertEqual(recipe_import.image_open(_jpeg((12000, 300)), 1600).size, (3000, 75))
             d = tempfile.mkdtemp()
             self.addCleanup(shutil.rmtree, d, True)
-            thin, square = os.path.join(d, "t.jpg"), os.path.join(d, "s.jpg")
-            with open(thin, "wb") as f:
-                f.write(_jpeg((30000, 120)))
-            with open(square, "wb") as f:
-                f.write(_jpeg((3200, 3200)))
-            self.assertRaisesRegex(ValueError, "too large", read.jpeg_b64, thin)
-            self.assertTrue(read.jpeg_b64(square))
+            wide = os.path.join(d, "w.jpg")
+            with open(wide, "wb") as f:
+                f.write(_jpeg((12000, 300)))
+            with Image.open(io.BytesIO(base64.b64decode(read.jpeg_b64(wide)))) as im:
+                self.assertEqual(im.size, (1600, 40))
+        # the shorter side is judged as sent: draft() does not shrink it below min_side
+        self.assertIsNotNone(recipe_import.image_small(_jpeg((16000, 200)), 1600, min_side=120))
+        self.assertIsNone(recipe_import.image_small(_jpeg((16000, 100)), 1600, min_side=120))
+        self.assertEqual(read.draft_size(Image.new("L", (100, 50)), 1600, 120), (1600, 800))
 
     def test_ocr_decodes_only_gray_jpeg_large(self):
         d = tempfile.mkdtemp()
@@ -121,6 +147,20 @@ class Pictures(unittest.TestCase):
             read._prepare(files["g.jpg"], out)                                 # read as gray: one byte a pixel
         with Image.open(out) as im:
             self.assertEqual((im.mode, im.size), ("L", (1800, 1800)))
+
+    def test_ocr_takes_large_scans_of_one_byte_a_pixel(self):
+        # review of #183: a 1-bit scan (and a palette picture) is one byte a pixel as gray is – the gray limit holds
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        out = os.path.join(d, "out.png")
+        for mode in ("1", "P"):
+            src = os.path.join(d, mode + ".png")
+            with open(src, "wb") as f:
+                f.write(_png((1000, 1000), mode))
+            with mock.patch.object(read, "FULL_DECODE_PIXELS", 500_000):
+                read._prepare(src, out)
+            with Image.open(out) as im:
+                self.assertEqual((im.mode, im.size), ("L", (1800, 1800)))
 
     def test_ocr_still_turns_the_photo(self):
         d = tempfile.mkdtemp()
@@ -169,6 +209,34 @@ class PypdfLimits(unittest.TestCase):
                                 "in", "read", "out"])
 
 
+class PypdfPages(unittest.TestCase):
+    """review of #183: one page past the limits leaves out that page, not the whole PDF."""
+
+    def test_a_page_past_the_limits_is_skipped(self):
+        class LimitReachedError(Exception):
+            pass
+
+        def heavy():
+            raise LimitReachedError("stream_parsing_work_maximum_count")
+
+        pages = [types.SimpleNamespace(extract_text=lambda: "Zutaten " * 30),
+                 types.SimpleNamespace(extract_text=heavy),
+                 types.SimpleNamespace(extract_text=lambda: None)]
+        pypdf = types.ModuleType("pypdf")
+        pypdf.__path__ = []                                                    # a package: pypdf.errors can be imported
+        pypdf.PdfReader = lambda path: types.SimpleNamespace(pages=pages)
+        errors = types.ModuleType("pypdf.errors")
+        errors.LimitReachedError = LimitReachedError
+        with mock.patch.dict(sys.modules, {"pypdf": pypdf, "pypdf.errors": errors}), \
+                mock.patch("runtime.traceback.print_exc") as printed:
+            text, images = read._pdf_text_pure("x.pdf")
+        self.assertEqual((text.strip(), images), (("Zutaten " * 30).strip(), []))
+        printed.assert_not_called()
+        other = types.SimpleNamespace(extract_text=lambda: (_ for _ in ()).throw(KeyError("broken")))
+        with mock.patch.dict(sys.modules, {"pypdf": pypdf, "pypdf.errors": errors}):
+            self.assertRaises(KeyError, read._page_text, other)               # other errors: as before
+
+
 class JsonBodies(Base):
     """scan 2026-12-19 F7: "[{},{},...]" turned a 4 MB body into about 100 MB of objects before any check."""
 
@@ -188,6 +256,12 @@ class JsonBodies(Base):
         self.assertEqual(self.ingress(A, "/api/remember", raw=raw)[0], 400)
         small = ('"' + '{"name": "view", "value": "list"}'.replace('"', '\\"') + '"').encode()
         self.assertEqual(self.ingress(A, "/api/remember", raw=small)[0], 200)   # text-wrapped JSON: as before
+
+    def test_json_nested_too_deep_is_invalid(self):
+        # review of #183: few values but nested deeper than the parser goes – 400, not a dropped connection
+        deep = "[" * 100_000 + "]" * 100_000
+        self.assertEqual(self.ingress(A, "/api/remember", raw=deep.encode())[0], 400)
+        self.assertEqual(self.ingress(A, "/api/remember", raw=('"' + deep + '"').encode())[0], 400)
 
 
 class HeaderBytes(Base):

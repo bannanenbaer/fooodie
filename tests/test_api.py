@@ -283,18 +283,33 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
 
 async def test_users_together_leave_a_worker_free(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
                                                   hass_admin_user) -> None:
-    """scan 2026-12-19 F18: two users with slow requests cannot hold all six workers; someone new still gets one."""
+    """scan 2026-12-19 F18: two users with slow POSTs cannot hold all six workers; someone new still gets one. The
+    panel's parallel GETs are never refused for what others do (review of #183)."""
     from custom_components.fooodie import views
     c = await hass_client()
-    views._BUSY["someone-else"] = views.MAX_PER_USER
-    views._BUSY[hass_admin_user.id] = views.SHARED - views.MAX_PER_USER
+    me = hass_admin_user.id
+
+    async def answered(user, method, path, q, data, language):
+        await asyncio.sleep(0)
+        return 200, b"{}", "json"
+
+    others = {"someone-else": views.MAX_PER_USER, "a-third": views.SHARED - views.MAX_PER_USER}
+    views._BUSY.update(others)
+    views._POSTS.update(others)
     try:
-        assert (await c.get("/api/fooodie/status")).status == 429           # a further one of a user already waiting
-        views._BUSY.pop(hass_admin_user.id)
-        assert (await c.get("/api/fooodie/status")).status == 200           # the first one of a user is let in
+        with patch.object(hass.data[DOMAIN], "async_api", new=answered):
+            loads = await asyncio.gather(*(c.get("/api/fooodie/status") for _ in range(views.MAX_PER_USER)))
+            assert [r.status for r in loads] == [200] * views.MAX_PER_USER          # a panel load at the same time
+            assert (await c.post("/api/fooodie/vote", json={})).status == 200        # the first POST of a user is let in
+            views._BUSY[me] = views._POSTS[me] = 1
+            assert (await c.post("/api/fooodie/vote", json={})).status == 429        # a further one of a user already waiting
+            assert (await c.get("/api/fooodie/status")).status == 200               # a GET of that user still goes
+            assert views._BUSY[me] == views._POSTS[me] == 1                         # counted down again
     finally:
-        views._BUSY.pop(hass_admin_user.id, None)
-        views._BUSY.pop("someone-else", None)
+        for user in (me, *others):
+            views._BUSY.pop(user, None)
+            views._POSTS.pop(user, None)
+    assert not views._BUSY and not views._POSTS
 
 
 async def test_json_with_too_many_values_is_not_built(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
@@ -310,6 +325,11 @@ async def test_json_with_too_many_values_is_not_built(hass: HomeAssistant, setup
                 views._loads(raw)
     loads.assert_not_called()                    # refused before the parser built anything
     assert views._loads('{"a": [1, 2]}') == {"a": [1, 2]}
+    # nested deeper than the parser goes, with few values: invalid JSON (400), not an error escaping the view
+    deep = b"[" * 100_000 + b"]" * 100_000
+    assert (await c.post("/api/fooodie/vote", data=deep, headers={"Content-Type": "application/json"})).status == 400
+    with pytest.raises(ValueError, match="nested too deep"):
+        views._loads(deep)
     assert views._loads(b'{"a": [1, 2]}') == {"a": [1, 2]}
 
 

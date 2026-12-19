@@ -27,8 +27,11 @@ MAX_LARGE = 3                          # large uploads at the same time; one per
 _BUSY: dict[str, int] = {}              # requests of each HA user being answered right now
 MAX_PER_USER = 4                       # more at once from one user: 429 – fewer than the pool's 6 threads, so one user
 #                                        never holds every worker (F10)
-SHARED = 5                             # all users together: a further request of someone who already has one waiting is
-#                                        429 from here on – a worker of the 6 stays for someone else (scan 2026-12-19 F18)
+_POSTS: dict[str, int] = {}             # POST requests of each HA user being answered right now
+SHARED = 5                             # POSTs of all users together: a further POST of someone who already has one waiting
+#                                        is 429 from here on – a worker of the 6 stays for someone else (scan 2026-12-19
+#                                        F18). Only POSTs (AI, imports, printers: the slow ones) – the panel's parallel
+#                                        GETs are quick reads and never refused for what others do
 JSON_ITEMS = 200_000                   # commas, brackets and braces of one body: "[{},{},…]" made 24 times its size in
 #                                        objects inside Home Assistant (F4); far more than any real request has
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
@@ -57,7 +60,10 @@ def _loads(raw: bytes | str) -> Any:
         raw.count(b",") + raw.count(b"[") + raw.count(b"{")
     if items > JSON_ITEMS:
         raise ValueError("too many JSON values")
-    return json.loads(raw)
+    try:
+        return json.loads(raw)
+    except RecursionError:                # "[[[[...]]]]" nested deeper than the parser goes: invalid JSON, not a 500
+        raise ValueError("JSON nested too deep") from None
 
 
 async def _parse(hass: Any, raw: bytes | str) -> Any:
@@ -72,11 +78,12 @@ def _done(task: asyncio.Task, user_id: str) -> None:
         task.exception()
 
 
-def _free(task: asyncio.Task, user_id: str) -> None:
-    """A request is answered (or failed): its user's slot is free; an error of an abandoned request is retrieved."""
-    _BUSY[user_id] -= 1
-    if not _BUSY[user_id]:
-        del _BUSY[user_id]
+def _free(task: asyncio.Task, user_id: str, counts: tuple[dict[str, int], ...]) -> None:
+    """A request is answered (or failed): its user's slots are free; an error of an abandoned request is retrieved."""
+    for count in counts:
+        count[user_id] -= 1
+        if not count[user_id]:
+            del count[user_id]
     task.cancelled() or task.exception()
 
 
@@ -101,15 +108,17 @@ class FooodieApiView(HomeAssistantView):
             return _error("Fooodie is not set up.", 503)
         user = request.get(KEY_HASS_USER)
         user_id = getattr(user, "id", None) or ""
-        busy = _BUSY.get(user_id, 0)
-        if busy >= MAX_PER_USER or (busy and sum(_BUSY.values()) >= SHARED):
+        posts = _POSTS.get(user_id, 0) if method == "POST" else 0
+        if _BUSY.get(user_id, 0) >= MAX_PER_USER or (posts and sum(_POSTS.values()) >= SHARED):
             return _error("Too many requests at once – please try again in a moment.", 429)
-        _BUSY[user_id] = _BUSY.get(user_id, 0) + 1
+        counts = (_BUSY, _POSTS) if method == "POST" else (_BUSY,)
+        for count in counts:
+            count[user_id] = count.get(user_id, 0) + 1
         # the slot stays taken until the work is done, also when the client goes away meanwhile: the work runs as its
         # own task, shielded from the request's cancellation, and frees the slot at its end (F10)
         task = hass.async_create_background_task(self._go_counted(request, hass, fooodie, method, path, user, user_id),
                                                  "fooodie request")
-        task.add_done_callback(lambda t: _free(t, user_id))
+        task.add_done_callback(lambda t: _free(t, user_id, counts))
         return await asyncio.shield(task)
 
     async def _go_counted(self, request: web.Request, hass: Any, fooodie: Any, method: str, path: str, user: Any,

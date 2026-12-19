@@ -630,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
                     if json_items(body) > JSON_ITEMS:  # far more values than any request has: never built (F7)
                         raise ValueError("too many JSON values")
                     data = json.loads(body.decode() or "{}")
-                except ValueError:
+                except (ValueError, RecursionError):  # RecursionError: "[[[[...]]]]" nested deeper than the parser goes
                     return self._json({"error": _('Not valid JSON.')}, 400)
                 finally:
                     if gate is not None:
@@ -641,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
                     if json_items(data.encode()) > JSON_ITEMS:
                         raise ValueError("too many JSON values")
                     data = json.loads(data or "{}")
-            except ValueError:
+            except (ValueError, RecursionError):    # nested too deep, as above
                 return self._json({"error": _('Not valid JSON.')}, 400)
             if not isinstance(data, dict):     # every POST sends an object: anything else is refused before the key counts
                 return self._json({"error": _('Not valid JSON.')}, 400)

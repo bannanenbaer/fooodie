@@ -77,10 +77,10 @@ def _prepare(path, target):
     if in_.width * in_.height > 60_000_000:
         in_.close()
         raise ValueError("image too large")
-    in_.draft("L", (4000, 4000))
-    # what is decoded in full: gray at one byte a pixel up to 60 MP, anything else (PNG, CMYK, ...) only up to
-    # FULL_DECODE_PIXELS – a 60 MP PNG was half a GB (scan 2026-12-19 F19)
-    if in_.width * in_.height > (60_000_000 if in_.mode == "L" else FULL_DECODE_PIXELS):
+    in_.draft("L", draft_size(in_, 4000))
+    # what is decoded in full: one byte a pixel ("1" and "P" too, and convert("L") stays at one) up to 60 MP, anything
+    # else (RGB PNG, CMYK, ...) only up to FULL_DECODE_PIXELS – a 60 MP PNG was half a GB (scan 2026-12-19 F19)
+    if in_.width * in_.height > (60_000_000 if in_.mode in ("1", "L", "P") else FULL_DECODE_PIXELS):
         in_.close()
         raise ValueError("image too large")
     ImageOps.exif_transpose(in_, in_place=True)      # turned in place: no second full copy (F19)
@@ -175,6 +175,13 @@ def _pdf_image(path, folder, Image):
 FULL_DECODE_PIXELS = 20_000_000    # pictures decoded at full size (not JPEG): 80 MB as RGBA at most
 
 
+def draft_size(in_, size, least=0):
+    """What to ask a JPEG's draft() for: its own shape at most `size` px long. draft() scales by the side that shrinks
+    least, so (size, size) left a 12000 x 3000 panorama at full size. No side below `least` (a caller's own minimum)."""
+    r = size / max(in_.size)
+    return max(1, least, int(in_.width * r)), max(1, least, int(in_.height * r))
+
+
 def jpeg_b64(path, size=1600):
     """Image for the image model: JPEG, max. 1600 px, base64."""
     from PIL import Image, ImageOps
@@ -184,8 +191,8 @@ def jpeg_b64(path, size=1600):
     if in_.width * in_.height > limit:
         in_.close()
         raise ValueError("image too large")
-    in_.draft("RGB", (size, size))
-    if in_.width * in_.height > FULL_DECODE_PIXELS:        # a thin JPEG is not made smaller by draft (F16)
+    in_.draft("RGB", draft_size(in_, size))
+    if in_.width * in_.height > FULL_DECODE_PIXELS:        # draft() makes a JPEG at most 8 times smaller (F16)
         in_.close()
         raise ValueError("image too large")
     if in_.mode in ("1", "P"):
@@ -229,6 +236,20 @@ def _pypdf_limited(fn):
     return run
 
 
+def _page_text(page):
+    """A page's text; "" for a page past _PYPDF_LIMITS – the other pages are still read (an expected limit: no traceback)."""
+    try:
+        from pypdf.errors import LimitReachedError
+    except ImportError:              # an older pypdf: its own limits, raised as errors of the whole PDF
+        skip: tuple[type[Exception], ...] = ()
+    else:
+        skip = (LimitReachedError,)
+    try:
+        return page.extract_text() or ""
+    except skip:
+        return ""
+
+
 @_pypdf_limited
 def _pdf_text_pure(path):
     """Without poppler: text with pypdf; for scans (hardly any text) the embedded page images – the caller deletes them."""
@@ -237,7 +258,7 @@ def _pdf_text_pure(path):
     from PIL import Image
     from pypdf import PdfReader
     reader = PdfReader(path)
-    text = "\n\n".join((p.extract_text() or "") for p in reader.pages[:MAX_PAGES])
+    text = "\n\n".join(_page_text(p) for p in reader.pages[:MAX_PAGES])
     if len(text.strip()) >= 120:
         return text, []
     folder = tempfile.mkdtemp(prefix="pdf_")
