@@ -17,8 +17,11 @@ def rules(part):
 
 class Browser(unittest.TestCase):
     def test_no_ip_sockets(self):
-        # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network
+        # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network.
+        # abstractions/nameservice, included above, allows inet and inet6: only a deny rule takes them away again
         self.assertFalse([r for r in rules(BROWSER) if r.startswith("network inet")])
+        for rule in ("deny network inet,", "deny network inet6,"):
+            self.assertIn(rule, rules(BROWSER))
         self.assertIn("network unix,", rules(BROWSER))
 
     def test_no_file_may_be_mapped_executable_from_tmp_or_shm(self):
