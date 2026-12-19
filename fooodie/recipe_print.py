@@ -329,10 +329,17 @@ class _Pages:
         return self.list[n][1]
 
     @staticmethod
-    def _cut(line, font, width):
-        """How many characters of a too long word fit: searched in halves, and never among more characters than the
-        narrowest glyph allows – one word of 20000 letters took hours one character at a time (F2)."""
-        lo, hi = 1, min(len(line) - 1, int(width / max(font.getlength("."), 1.0)) + 1)
+    def _most(line, font, width):
+        """More characters of this line than can ever fit the width: its narrowest character decides, with room
+        for kerning, so that a check never has to measure the whole rest of a very long word (F2)."""
+        narrow = min(font.getlength(c) for c in set(line))
+        return int(width / max(narrow, 1.0) * 1.25) + 2
+
+    @staticmethod
+    def _cut(line, font, width, most):
+        """How many characters of a too long word fit: searched in halves, and never among more than `most`
+        characters – one word of 20000 letters took hours one character at a time (F2)."""
+        lo, hi = 1, min(len(line) - 1, most)
         while lo < hi:
             mid = (lo + hi + 1) // 2
             if font.getlength(line[:mid]) <= width:
@@ -349,8 +356,10 @@ class _Pages:
                 probe = (line + " " + word) if line else word
                 if font.getlength(probe) <= width or not line:
                     line = probe
-                    while font.getlength(line) > width and len(line) > 1:      # one very long word: cut it
-                        cut = self._cut(line, font, width)
+                    most = 0                    # once known: only a piece of the rest is measured, never all of it
+                    while len(line) > 1 and font.getlength(line[:most + 1] if most else line) > width:
+                        most = most or self._most(line, font, width)          # one very long word: cut it
+                        cut = self._cut(line, font, width, most)
                         lines.append(line[:cut])
                         line = line[cut:]
                 else:

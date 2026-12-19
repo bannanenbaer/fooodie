@@ -37,6 +37,15 @@ class Wrap(unittest.TestCase):
         self.assertLess(font.measured, 3_000_000)
         self.assertEqual(pages.wrap("ab", Font(), 6), ["a", "b"])            # narrower than two letters
 
+    def test_a_long_word_in_a_narrow_column_is_not_measured_again_and_again(self):
+        # the ingredient column holds about 25 letters: each cut measures a piece, not the whole rest of the word
+        pages = recipe_print._Pages.__new__(recipe_print._Pages)
+        font = Font()
+        lines = pages.wrap("a" * 20000, font, 150)
+        self.assertEqual("".join(lines), "a" * 20000)
+        self.assertTrue(all(len(x) == 25 for x in lines))
+        self.assertLess(font.measured, 300_000)
+
 
 class Patterns(unittest.TestCase):
     def test_closing_wish_with_a_long_run_of_spaces(self):

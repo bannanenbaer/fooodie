@@ -966,7 +966,9 @@ def groups_catch_up():
                 except RuntimeError as e:       # page gone/blocked: remember as done
                     print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
             # only insert if nothing changed since reading (e.g. being edited right now)
-            new = [str(z)[:ingredients.LINE_MAX] for z in new][:200]     # a heading of the page as long as a line may be (F8)
+            new = [str(z)[:ingredients.LINE_MAX] for z in new]     # a heading of the page as long as a line may be (F8)
+            if len(new) > 200:                  # more than 200 lines with the headings: no line of the recipe may go
+                new = ingr
             if new != ingr:
                 db.run("UPDATE recipes SET ingredients=?, groups_checked=3 WHERE id=? AND ingredients=?",
                       json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"])
