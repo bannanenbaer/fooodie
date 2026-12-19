@@ -325,18 +325,22 @@ async def test_a_users_slot_stays_taken_until_the_work_is_done(hass: HomeAssista
     request.app = {KEY_HASS: hass}
     request.get = lambda key, default=None: hass_admin_user if key == KEY_HASS_USER else default
     view = views.FooodieApiView()
-    with patch.object(view, "_go_counted", side_effect=work):
-        call = asyncio.ensure_future(view._go(request, "GET", "status"))
-        await asyncio.sleep(0)
-        await asyncio.sleep(0)
-        assert views._BUSY[hass_admin_user.id] == 1
-        call.cancel()
-        try:
-            await call
-        except asyncio.CancelledError:
-            pass
-        assert views._BUSY[hass_admin_user.id] == 1     # the work goes on: the slot stays taken
-        go_on.set()
-        await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass_admin_user.id not in views._BUSY
+    views._BUSY[hass_admin_user.id] = 1                  # another request of the same user is running
+    try:
+        with patch.object(view, "_go_counted", side_effect=work):
+            call = asyncio.ensure_future(view._go(request, "GET", "status"))
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert views._BUSY[hass_admin_user.id] == 2
+            call.cancel()
+            try:
+                await call
+            except asyncio.CancelledError:
+                pass
+            assert views._BUSY[hass_admin_user.id] == 2  # the work goes on: the slot stays taken
+            go_on.set()
+            await hass.async_block_till_done(wait_background_tasks=True)
+        assert views._BUSY[hass_admin_user.id] == 1      # this one's slot is free, the other's still taken
+    finally:
+        views._BUSY.pop(hass_admin_user.id, None)
 
