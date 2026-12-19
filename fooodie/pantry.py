@@ -9,6 +9,7 @@ Amounts in stock are in base units (g, ml or stk), assigned to an ingredient fro
 Product data come from Open Food Facts (only the barcode is queried) and are remembered.
 """
 import datetime as dt
+import functools
 import http.client
 import json
 import re
@@ -354,12 +355,19 @@ def names(line, spice=False):
     return [_paprika(t["name"], line, spice) for t in _parts(line)[1]]
 
 
+@functools.lru_cache(maxsize=2048)
+def _recipe_names(stored, _language):
+    """All pantry names of a recipe's stored ingredient list – read once per list and language, not on every look-up
+    of every recipe (scan 2026-12-19 F36)."""
+    lines = json.loads(stored or "[]")
+    spice = spice_paprika(lines)
+    return frozenset(n for z in lines for n in names(z, spice))
+
+
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
-        lines = json.loads(r["ingredients"] or "[]")
-        spice = spice_paprika(lines)
-        if any(ingredient in names(z, spice) for z in lines):
+        if ingredient in _recipe_names(r["ingredients"], ingredients.list_language()):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res
