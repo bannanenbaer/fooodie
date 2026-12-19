@@ -138,7 +138,8 @@ def target_folder(target):
     # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text
     if target == IMAGES and not (nas and target == os.path.join(nas, "images")):
         # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
-        return open_folder(os.path.dirname(target) or ".", os.path.basename(target))
+        bare = target.rstrip("/" + os.sep) or target           # “/x/images/” – the name is “images”, not “”
+        return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
     return open_nas(os.path.basename(target), os.path.dirname(target))
 
 

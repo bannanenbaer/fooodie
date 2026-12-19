@@ -80,6 +80,9 @@ class NasFolder(unittest.TestCase):
             self.assertEqual(nas.call_args[0], ("images", "/media/nas"))
             self.assertEqual(recipe_import.target_folder("/data/images"), 8)
             self.assertEqual(opened.call_args[0], ("/data", "images"))             # as configured, no link at its name
+            with mock.patch.object(recipe_import, "IMAGES", "/data/images/"):       # a slash at the end: still its name
+                recipe_import.target_folder("/data/images/")
+                self.assertEqual(opened.call_args[0], ("/data", "images"))
             with mock.patch.object(recipe_import, "IMAGES", "/media/nas/images"):   # the same folder: the NAS way
                 self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
             # CodeRabbit on #175: the admin changed the NAS setting while a picture was being saved – the write stays in
@@ -93,7 +96,7 @@ class NasFolder(unittest.TestCase):
             self.assertEqual(recipe_import.target_folder("/data/x/../images"), 7)   # not the local folder by its text
             os.environ["FOOODIE_NAS"] = " /media/nas "                             # spaces around: the same folder
             self.assertEqual(recipe_import.trust_nas(), recipe_import.trust_nas(nas="/media/nas"))
-            self.assertEqual(opened.call_count, 1)
+            self.assertEqual(opened.call_count, 2)                                  # only the two local folders
 
     def test_save_and_move_write_into_the_opened_folder(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(recipe_import, "write_folder", return_value=d), \
