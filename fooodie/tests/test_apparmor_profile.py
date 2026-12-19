@@ -25,15 +25,26 @@ class Browser(unittest.TestCase):
         self.assertIn("network unix,", rules(BROWSER))
 
     def test_no_file_may_be_mapped_executable_from_tmp_or_shm(self):
-        # F25: a file written to /tmp or /dev/shm must not be loaded as code
+        # F25: a file written to /tmp or /dev/shm must not be loaded as code – nor through a broader glob or alternation
+        # (“/** m”, “/{tmp,dev/shm}/** m”), so every allowing file rule with m must name a fixed, read-only place
+        mappable = []
         for r in rules(BROWSER):
             path, _space, perms = r.rstrip(",").rpartition(" ")
-            if path.split()[-1:] and path.split()[-1].startswith(("/tmp", "/dev/shm")) and not r.startswith("deny"):
-                self.assertNotIn("m", perms, r)
+            words = path.split()
+            if r.startswith(("deny", "audit deny")) or not words or not words[-1].startswith("/") or "m" not in perms:
+                continue
+            mappable.append(words[-1])
+            self.assertNotIn("tmp", words[-1], r)
+            self.assertNotIn("shm", words[-1], r)
+            self.assertNotIn("home", words[-1], r)
+            self.assertFalse(words[-1].startswith(("/**", "/*", "/{")), r)
+        self.assertTrue(mappable)
 
     def test_no_nss_module_can_be_planted(self):
         # F25: NSS loads every module listed in $HOME/.pki/nssdb/pkcs11.txt at each start
-        for rule in ("deny /home/pwuser/.pki/** wl,", "deny /home/pwuser/.pki wl,"):
+        # the folder itself needs its own rule with a trailing slash, or a prepared folder could be renamed to .pki
+        for rule in ("deny /home/pwuser/.pki/** wl,", "deny /home/pwuser/.pki/ wl,", "deny /home/pwuser/.pki wl,",
+                     "deny /home/pwuser/.node_modules/ wl,", "deny /home/pwuser/.node_libraries/ wl,"):
             self.assertIn(rule, rules(BROWSER))
 
     def test_what_chromium_asks_for_but_never_needs_is_denied_quietly(self):

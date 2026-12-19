@@ -143,9 +143,13 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
     deny /home/pwuser/.node_libraries/** wl,
     deny /home/pwuser/.node_modules wl,
     deny /home/pwuser/.node_libraries wl,
+    # the directory itself (trailing slash): renaming a prepared folder to this name must not work either
+    deny /home/pwuser/.node_modules/ wl,
+    deny /home/pwuser/.node_libraries/ wl,
     # NSS loads every module listed in $HOME/.pki/nssdb/pkcs11.txt at each start: a compromised browser must not
     # register a library there for all later runs (scan 2026-12-19 F25)
     deny /home/pwuser/.pki/** wl,
+    deny /home/pwuser/.pki/ wl,
     deny /home/pwuser/.pki wl,
 
     # Never the app data, keys or shares
