@@ -36,15 +36,19 @@ console.log(JSON.stringify({ pending: c._pending, scrolled }));
     def test_scroll_by_finds_what_scrolls(self):
         r = run(r"""
 const moved = [];
-const scroller = { nodeType: 1, scrollHeight: 900, clientHeight: 400, scrollTop: 10 };
+let top = 10;
+const scroller = { nodeType: 1, scrollHeight: 900, clientHeight: 400,
+  get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(500, v)); } };
 const plain = { nodeType: 1, scrollHeight: 100, clientHeight: 100, parentNode: scroller };
 global.getComputedStyle = (el) => ({ overflowY: el === scroller ? "auto" : "visible" });
 global.window = Object.assign(global.window || {}, { scrollBy: (x, y) => moved.push(y) });
 let start = plain;
 const c = card({ shadowRoot: { querySelector: () => start } });
 c._scrollBy(50); c._scrollBy(0);
+const after = top;
+c._scrollBy(-100);              // only 60 to the top: the other 40 go on to the page (CodeRabbit on #174)
 start = { nodeType: 1, scrollHeight: 1, clientHeight: 1, parentNode: null };      // nothing scrolls: the page
 c._scrollBy(30);
-console.log(JSON.stringify({ top: scroller.scrollTop, page: moved }));
+console.log(JSON.stringify({ after, top, page: moved }));
 """)
-        self.assertEqual(r, {"top": 60, "page": [30]})
+        self.assertEqual(r, {"after": 60, "top": 0, "page": [-40, 30]})

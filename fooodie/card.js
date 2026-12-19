@@ -2159,16 +2159,20 @@ class AppleFooodieCard extends HTMLElement {
   }
   // scroll whatever scrolls the card: the card itself, a scrolling element of the dashboard around it, or the page
   _scrollBy(dy) {
-    if (!dy) return;
     let el = this.shadowRoot && this.shadowRoot.querySelector(".card");
-    while (el) {
+    while (el && dy) {
       if (el.nodeType === 1) {
         const s = getComputedStyle(el);
-        if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight) { el.scrollTop += dy; return; }
+        if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight) {
+          const was = el.scrollTop;
+          el.scrollTop = was + dy;
+          // the browser keeps it between top and bottom: what this one could not take goes on outward
+          dy -= el.scrollTop - was;
+        }
       }
       el = el.parentNode || el.host;
     }
-    window.scrollBy(0, dy);
+    if (dy) window.scrollBy(0, dy);
   }
 
   // large picture for the first day (mostly today)
