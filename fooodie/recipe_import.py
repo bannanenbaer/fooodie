@@ -94,25 +94,26 @@ def open_folder(path, child=None, readable=False):
 _TRUSTED: dict[str, str] = {}        # NAS folder as configured -> its real path, resolved once when the setting is taken in
 
 
-def trust_nas(again=False):
+def trust_nas(again=False, nas=None):
     """The NAS folder's real path, resolved once per configured value – when the setting is taken in (start, admin
     saves it): links the admin set up count. Later checks and openings use this path and never resolve the configured
     one again, so a part of it swapped for a link on the share afterwards is not followed (F18). again: the admin saved
-    it (perhaps the same path, after moving the share): resolve it anew."""
-    n = (runtime.get("FOOODIE_NAS") or "").strip()
+    it (perhaps the same path, after moving the share): resolve it anew. nas: a NAS folder chosen earlier (a write that
+    began before the admin changed the setting) instead of the one set now."""
+    n = os.path.normpath((runtime.get("FOOODIE_NAS") if nas is None else nas) or ".")
     if again or n not in _TRUSTED:
         _TRUSTED[n] = os.path.realpath(n)
     return _TRUSTED[n]
 
 
-def open_nas(child):
+def open_nas(child, nas=None):
     """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
-    (OSError) instead of followed (F18). None where the system cannot do this (Windows: tests)."""
+    (OSError) instead of followed (F18). nas: see trust_nas. None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
-    real = pathlib.PurePath(trust_nas())
+    real = pathlib.PurePath(trust_nas(nas=nas))
     parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
     handle = getattr(os, "O_PATH", os.O_RDONLY)
     fd = os.open(real.anchor, handle | os.O_DIRECTORY)
@@ -128,13 +129,15 @@ def open_nas(child):
 
 
 def target_folder(target):
-    """The folder to write pictures into, opened once: the picture folder on the NAS without following a link on the
-    way to it (someone on the share could swap a part for one after nas_images() looked, F18), any other as it is.
+    """The folder to write pictures into, opened once. The local picture folder as it is; any other is a picture folder
+    on the NAS (write_folder, nas_care) – opened from the NAS folder it was chosen in, as trusted then, without following
+    a link on the way (someone on the share could swap a part for one after nas_images() looked, F18). The setting is not
+    read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
-    nas = (runtime.get("FOOODIE_NAS") or "").strip()
-    if nas and os.path.normpath(target) == os.path.normpath(os.path.join(nas, "images")):
-        return open_nas("images")
-    return open_folder(target)
+    target = os.path.normpath(target)
+    if target == os.path.normpath(IMAGES):
+        return open_folder(target)
+    return open_nas(os.path.basename(target), os.path.dirname(target))
 
 
 def write_safely(path, data, mode=0o644, folder=None):
