@@ -24,6 +24,9 @@ from .const import API_URL, DOMAIN, MAX_BODY, MAX_UPLOAD, PARSE_IN_EXECUTOR, UPL
 
 _LARGE: set[str] = set()               # HA users with a large upload in memory right now
 MAX_LARGE = 3                          # large uploads at the same time; one per user, so one user cannot block the others
+_BUSY: dict[str, int] = {}              # requests of each HA user being answered right now
+MAX_PER_USER = 4                       # more at once from one user: 429 – fewer than the pool's 6 threads, so one user
+#                                        never holds every worker (F10)
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 
@@ -43,11 +46,24 @@ async def _read(request: web.Request, limit: int) -> bytes | None:
     return b"".join(parts)
 
 
+async def _parse(hass: Any, raw: bytes | str) -> Any:
+    """JSON, parsed outside the event loop when it is large."""
+    return (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
+
+
 def _done(task: asyncio.Task, user_id: str) -> None:
     """A large upload is processed (or failed): free its slot; an error of an abandoned request is retrieved, not lost."""
     _LARGE.discard(user_id)
     if not task.cancelled():
         task.exception()
+
+
+def _free(task: asyncio.Task, user_id: str) -> None:
+    """A request is answered (or failed): its user's slot is free; an error of an abandoned request is retrieved."""
+    _BUSY[user_id] -= 1
+    if not _BUSY[user_id]:
+        del _BUSY[user_id]
+    task.cancelled() or task.exception()
 
 
 class FooodieApiView(HomeAssistantView):
@@ -69,15 +85,31 @@ class FooodieApiView(HomeAssistantView):
         fooodie = hass.data.get(DOMAIN)
         if fooodie is None:
             return _error("Fooodie is not set up.", 503)
+        user = request.get(KEY_HASS_USER)
+        user_id = getattr(user, "id", None) or ""
+        if _BUSY.get(user_id, 0) >= MAX_PER_USER:
+            return _error("Too many requests at once – please try again in a moment.", 429)
+        _BUSY[user_id] = _BUSY.get(user_id, 0) + 1
+        # the slot stays taken until the work is done, also when the client goes away meanwhile: the work runs as its
+        # own task, shielded from the request's cancellation, and frees the slot at its end (F10)
+        task = hass.async_create_background_task(self._go_counted(request, hass, fooodie, method, path, user, user_id),
+                                                 "fooodie request")
+        task.add_done_callback(lambda t: _free(t, user_id))
+        return await asyncio.shield(task)
+
+    async def _go_counted(self, request: web.Request, hass: Any, fooodie: Any, method: str, path: str, user: Any,
+                          user_id: str) -> web.StreamResponse:
         p = "/" + path.strip("/")
-        limit, large, user_id = MAX_BODY, False, ""
+        limit, large = MAX_BODY, False
         if method == "POST":
-            limit = MAX_UPLOAD if UPLOAD_PATH.match(p) else MAX_BODY
+            # large uploads only for someone who may plan: read before the core checks the rights, a body of 64 MB
+            # from any logged-in user (even one without Fooodie) took memory and the parser first (F9)
+            may = UPLOAD_PATH.match(p) and await hass.async_add_executor_job(fooodie.may_plan, getattr(user, "name", None))
+            limit = MAX_UPLOAD if may else MAX_BODY
             if (request.content_length or 0) > limit:
                 return _error("Request too large.", 413)
             # large by the declared size, not by the path: a small URL import never waits for a photo upload
             large = limit > MAX_BODY and (request.content_length is None or request.content_length > MAX_BODY)
-            user_id = getattr(request.get(KEY_HASS_USER), "id", None) or ""
             if large:
                 if user_id in _LARGE or len(_LARGE) >= MAX_LARGE:
                     return _error("A large upload is already running – please try again in a moment.", 503)
@@ -102,9 +134,9 @@ class FooodieApiView(HomeAssistantView):
                 return _error("Request too large.", 413)
             if raw:
                 try:
-                    data = (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
+                    data = await _parse(hass, raw)
                     if isinstance(data, str):            # rest_command sometimes sends JSON as text
-                        data = json.loads(data or "{}")
+                        data = await _parse(hass, data or "{}")     # outside the event loop too when large (F7)
                 except ValueError:
                     return _error("Not valid JSON.", 400)
             if not isinstance(data, dict):
