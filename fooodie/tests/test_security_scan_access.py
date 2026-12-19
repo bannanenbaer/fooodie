@@ -117,9 +117,29 @@ class Connections(Base):
                 self.assertRaises(RuntimeError):
             srv.process_request(request, ("10.0.0.1", 1))
         self.assertTrue(srv._slots.acquire(blocking=False))           # the slot came back
+        srv._slots.release()
+        self.assertTrue(srv._take("10.0.0.1"))                          # as process_request does before the thread
         with mock.patch.object(srv, "finish_request"), mock.patch.object(srv, "shutdown_request"):
             srv.process_request_thread(request, ("10.0.0.1", 1))
         self.assertTrue(srv._slots.acquire(blocking=False))           # released after the connection
+        self.assertEqual(srv._per_address, {})
+
+    def test_one_address_cannot_take_every_slot(self):
+        # F1: at most PER_ADDRESS connections from one address, and a reserve only the sidebar (Supervisor) may use
+        srv = self.server.Server((LOCAL, 0), self.server.Handler)
+        self.addCleanup(srv.server_close)
+        taken = [srv._take("172.30.33.5") for _ in range(self.server.PER_ADDRESS + 1)]
+        self.assertEqual(taken.count(True), self.server.PER_ADDRESS)
+        others = 0
+        while srv._take("10.0.%d.%d" % divmod(others, 250)):
+            others += 1
+        self.assertEqual(others + self.server.PER_ADDRESS, self.server.MAX_CONNECTIONS - self.server.SUPERVISOR_RESERVE)
+        for _ in range(self.server.SUPERVISOR_RESERVE):
+            self.assertTrue(srv._take(self.server.SUPERVISOR))      # the sidebar still gets in
+        self.assertFalse(srv._take(self.server.SUPERVISOR))         # all slots in use
+        srv._give("172.30.33.5")
+        self.assertTrue(srv._take(self.server.SUPERVISOR))
+        self.assertEqual(srv._per_address[self.server.SUPERVISOR], self.server.SUPERVISOR_RESERVE + 1)
 
 
 class SharedAddressLockout(unittest.TestCase):
