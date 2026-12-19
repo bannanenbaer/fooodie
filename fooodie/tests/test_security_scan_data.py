@@ -65,6 +65,24 @@ class RemindersGoOn(Base):
         for kind in ("vote", "thaw", "shopping"):
             self.assertTrue(reminders._already(kind, plan.today().isoformat()))
 
+    def test_preparing_ahead_is_told_for_a_meal_planned_after_the_thaw_time(self):
+        # the thaw round of the day is done; a meal planned later whose marinating starts today is still told
+        settings.current.update(vote_remind=False, shopping_check=False)
+        reminders._made("thaw", plan.today().isoformat())
+        sent = []
+        meal = [{"date": day_in(1), "title": "Bulgogi", "what": "marinate", "min": 1, "max": 1, "kind": "start",
+                 "key": "prep x", "id": 7}]
+        with mock.patch.object(reminders, "prepare", return_value=meal) as prepare:
+            reminders.check(self.now + dt.timedelta(minutes=1), lambda n, t, x, z: sent.append(z), list)   # 19:01
+            self.assertEqual(sent, [])                                                                     # not yet
+            reminders.check(self.now + dt.timedelta(minutes=15), lambda n, t, x, z: sent.append(z), list)  # 19:15
+        self.assertEqual(sent, ["prep-%s-7" % day_in(1)])
+        self.assertEqual(prepare.call_count, 1)
+        settings.current.update(thaw_remind=False)
+        with mock.patch.object(reminders, "prepare") as off:
+            reminders.check(self.now + dt.timedelta(minutes=30), lambda *a: None, list)
+        off.assert_not_called()                                                        # switched off: never
+
     def test_a_shopping_list_out_of_reach_is_tried_again(self):
         settings.current.update(vote_remind=False, thaw_remind=False)
         with mock.patch.object(reminders, "missing_shopping", return_value=[]):
@@ -87,6 +105,15 @@ class CoursesOfDeletedRecipes(Base):
         with self.assertRaises(plan.Error):
             plan.course_add(day_in(1), "dessert", A, recipe_id=preview)
         plan.course_add(day_in(1), "dessert", A, recipe_id=self.curry)        # an accepted recipe: as before
+
+    def test_sides_whose_recipe_is_gone_do_not_count_against_the_limit(self):
+        for _i in range(plan.SIDES_MAX):
+            db.run("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,?,?,?,?)", day_in(1), "side", 999, A, 0)
+        plan.course_add(day_in(1), "side", A, text="Salat")                     # the gone ones are no sides
+        for _i in range(plan.SIDES_MAX - 1):
+            plan.course_add(day_in(1), "side", A, text="Brot")
+        with self.assertRaises(plan.Error):
+            plan.course_add(day_in(1), "side", A, text="Noch eins")             # five real ones: the limit as before
 
     def test_readers_skip_a_course_whose_recipe_is_gone(self):
         self.course(999)

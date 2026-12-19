@@ -362,7 +362,10 @@ def course_add(date, kind, who, recipe_id=None, text=None):
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
     with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
-        if kind == "side" and db.one("SELECT COUNT(*) n FROM courses WHERE date=? AND kind='side'", date)["n"] >= SIDES_MAX:
+        # a side whose recipe is gone is no side (as in courses()): it does not count against the limit either
+        if kind == "side" and db.one("""SELECT COUNT(*) n FROM courses g LEFT JOIN recipes r ON r.id=g.recipe_id
+                                         WHERE g.date=? AND g.kind='side' AND (g.recipe_id IS NULL OR r.id IS NOT NULL)""",
+                                      date)["n"] >= SIDES_MAX:
             raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
         if kind != "side":
             db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced

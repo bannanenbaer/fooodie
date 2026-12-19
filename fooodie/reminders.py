@@ -31,15 +31,17 @@ def _made(kind, date):
     db.run("INSERT OR IGNORE INTO reminded VALUES (?,?)", kind, date)
 
 
-def _due(kind, now):
-    """True exactly once a day, as soon as the set time is reached (and the reminder is on)."""
+def _time_reached(kind, now):
+    """The reminder is on and its time today has come."""
     if not settings.value(kind + ("_remind" if kind != "shopping" else "_check")):
         return False
     h, m = (int(x) for x in settings.value(kind + "_time").split(":"))
-    today = now.date().isoformat()
-    if (now.hour, now.minute) < (h, m) or _already(kind, today):
-        return False
-    return True
+    return (now.hour, now.minute) >= (h, m)
+
+
+def _due(kind, now):
+    """True exactly once a day, as soon as the set time is reached (and the reminder is on)."""
+    return _time_reached(kind, now) and not _already(kind, now.date().isoformat())
 
 
 # ---------------------------------------------------------------- the three checks (without sending – easy to test)
@@ -179,15 +181,19 @@ def check(now, send, open_list, ticked=None):
                 send([w], _('🍽 Still to vote'), (_('Your vote is still missing for 1 dish – tap and swipe.') if n == 1 else
                                                      _('Your vote is still missing for %d dishes – tap and swipe.') % n), "vote")
         _made("vote", today.isoformat())
-    if _due("thaw", now):
+    thaw_due = _due("thaw", now)
+    if thaw_due:
         with runtime.keep_going():
             a = thaw(today + dt.timedelta(days=1))
             if a:
                 send(plan.voters(), _("🧊 Remember to thaw"), _("Tomorrow it's %s – take %s out of the freezer if frozen.")
                        % (a["title"], ", ".join(a["ingredients"])), "plan")
+        _made("thaw", today.isoformat())
+    # preparing ahead: at the thaw time and every quarter of an hour after it – a meal planned later that evening whose
+    # preparation must begin today is still told; each meal only once (its own marker in prepare())
+    if thaw_due or (now.minute % 15 == 0 and _time_reached("thaw", now)):
         with runtime.keep_going():
             _prepare_send(today, send)
-        _made("thaw", today.isoformat())
     if _due("shopping", now):
         entries = open_list()            # Home Assistant not reachable: tried again in a minute (nothing sent yet)
         with runtime.keep_going():

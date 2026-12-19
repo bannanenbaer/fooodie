@@ -1539,13 +1539,15 @@ def route(c, method, p, q, d, own=None):
             else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
-                planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM courses "
-                                 "WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()), rid, str(plan.today()))
-                if planned:              # a course of a menu, too (scan 2026-12-19 F24)
-                    raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
-                for t in ("ratings", "comments", "shopped", "courses"):
-                    db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-                db.run("DELETE FROM recipes WHERE id=?", rid)
+                with db.transaction():   # check and delete as one: a course added meanwhile is never deleted with it
+                    planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM "
+                                     "courses WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1",
+                                     rid, str(plan.today()), rid, str(plan.today()))
+                    if planned:          # a course of a menu, too (scan 2026-12-19 F24)
+                        raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
+                    for t in ("ratings", "comments", "shopped", "courses"):
+                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
+                    db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
             for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
                     [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
