@@ -314,14 +314,14 @@ def _pattern():
                 end_date = re.compile(r"(" + re.escape(w) + r"(?:e?n|s)?)(?=[\s])") if len(w) >= 5 and not e.get("whole") else None
                 m.append((len(w), 0 if entry_language(e) == german else 1, key, k, whole, end_date, w))
         m.sort(key=lambda x: (-x[0], x[1]))
-        _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in m]
         # a pattern can only match where its word stands in the text, so where the word's first three letters are: a
         # text is searched by the few patterns whose letters it holds, not by all 2,500 (scan 2026-12-19 F5, F27)
         index: dict[str, list[int]] = {}
         short: list[int] = []
         for i, x in enumerate(m):
             (index.setdefault(x[6][:3], []) if len(x[6]) >= 3 else short).append(i)
-        _INDEX[german] = (index, short)
+        _INDEX[german] = (index, short)                 # first: whoever finds the patterns finds their index too
+        _PATTERN[german] = [(x[0], x[2], x[3], x[4], x[5]) for x in m]
     return _PATTERN[german]
 
 

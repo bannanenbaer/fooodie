@@ -114,7 +114,7 @@ class Imports(unittest.TestCase):
         # F11: thousands of imported lines each went through the catalogue before the 200-line limit
         import server
         found = {"title": "Viel", "ingredients": ["%d g Zutat" % i for i in range(1, 1001)], "image": None,
-                 "steps": ["Schritt %d." % i for i in range(400)], "source": "https://www.example.org/v"}
+                 "steps": ["", None, " "] + ["Schritt %d." % i for i in range(400)], "source": "https://www.example.org/v"}
         jid = db.run("INSERT INTO imports (url, who, status, ts, auto) VALUES (?,?,?,?,?)", found["source"], "Anna", "open", 0, 0)
         with mock.patch("recipe_import.import_recipe", return_value=found), mock.patch("classify.trigger"), \
                 mock.patch("filters.trigger"), mock.patch("brands.kept", return_value=frozenset()) as kept, \
@@ -127,6 +127,7 @@ class Imports(unittest.TestCase):
         self.assertNotIn("201 g Zutat", texts)
         rid = db.one("SELECT recipe_id FROM imports WHERE id=?", jid)["recipe_id"]
         self.assertEqual(len(json.loads(db.one("SELECT ingredients FROM recipes WHERE id=?", rid)["ingredients"])), 200)
+        self.assertEqual(len(json.loads(db.one("SELECT steps FROM recipes WHERE id=?", rid)["steps"])), 150)   # empty ones first out
 
 
 class Pantry(unittest.TestCase):
