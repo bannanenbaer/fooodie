@@ -41,7 +41,7 @@ def nas_images():
     if not n or not os.path.isdir(n) or os.path.islink(n):
         return None
     d = os.path.join(n, "images")
-    if os.path.islink(d) or (os.path.exists(d) and os.path.realpath(d) != os.path.join(os.path.realpath(n), "images")):
+    if os.path.islink(d) or (os.path.exists(d) and os.path.realpath(d) != os.path.join(trust_nas(), "images")):
         return None
     return d
 
@@ -89,6 +89,60 @@ def open_folder(path, child=None, readable=False):
         return os.open(child or ".", (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
     finally:
         os.close(fd)
+
+
+_TRUSTED: dict[str, str] = {}        # NAS folder as configured -> its real path, resolved once when the setting is taken in
+
+
+def trust_nas(again=False, nas=None):
+    """The NAS folder's real path, resolved once per configured value – when the setting is taken in (start, admin
+    saves it): links the admin set up count. Later checks and openings use this path and never resolve the configured
+    one again, so a part of it swapped for a link on the share afterwards is not followed (F18). again: the admin saved
+    it (perhaps the same path, after moving the share): resolve it anew. nas: a NAS folder chosen earlier (a write that
+    began before the admin changed the setting) instead of the one set now."""
+    n = ((runtime.get("FOOODIE_NAS") or "").strip() if nas is None else nas) or "."
+    drive, rest = os.path.splitdrive(n)      # “/a/” and the “/a” a picture folder in it names: one folder, one key;
+    n = drive + (rest.rstrip("/" + os.sep) or rest)   # a root (“/”, “C:\\”) stays one
+    if again or n not in _TRUSTED:           # otherwise as written: a “..” after a link must be resolved, not cut
+        _TRUSTED[n] = os.path.realpath(n)
+    return _TRUSTED[n]
+
+
+def open_nas(child, nas=None):
+    """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
+    the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
+    are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
+    (OSError) instead of followed (F18). nas: see trust_nas. None where the system cannot do this (Windows: tests)."""
+    if not DIR_FD:
+        return None
+    real = pathlib.PurePath(trust_nas(nas=nas))
+    parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
+    handle = getattr(os, "O_PATH", os.O_RDONLY)
+    fd = os.open(real.anchor, handle | os.O_DIRECTORY)
+    try:
+        for part in parts:
+            nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def target_folder(target):
+    """The folder to write pictures into, opened once. The local picture folder as it is; any other is a picture folder
+    on the NAS (write_folder, nas_care) – opened from the NAS folder it was chosen in, as trusted then, without following
+    a link on the way (someone on the share could swap a part for one after nas_images() looked, F18). The setting is not
+    read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
+    Close it with os.close; None where the system cannot do this (Windows: tests)."""
+    nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text
+    if target == IMAGES and not (nas and target == os.path.join(nas, "images")):
+        # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
+        bare = target.rstrip("/" + os.sep) or target           # “/x/images/” – the name is “images”, not “”
+        return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
+    return open_nas(os.path.basename(target), os.path.dirname(target))
 
 
 def write_safely(path, data, mode=0o644, folder=None):
@@ -165,7 +219,12 @@ def _save(in_, name, **kw):
     in_ = in_.copy()
     in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
-    write_safely(os.path.join(target, name), b.getvalue())
+    folder = target_folder(target)
+    try:
+        write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
     for d in (IMAGES, nas_images()):
         if d and d != target and os.path.lexists(os.path.join(d, name)):
             try:
@@ -561,7 +620,6 @@ def _step_images_load(ctx, urls, referer, until=None):
 
 def step_images_save(rid, images):
     """List (bytes|None) per step -> files <rid>_s<i>.jpg; returns a list with the picture version or None (for the DB)."""
-    from PIL import ImageOps
     v = int(time.time()) % 100000
     res: list[int | None] = []
     for i, data in enumerate(images or []):
@@ -571,8 +629,8 @@ def step_images_save(rid, images):
         version = None                          # broken picture: the step just goes without
         with runtime.keep_going():
             with _IMAGE_LOCK:
-                in_ = ImageOps.exif_transpose(image_open(data, 1600)).convert("RGB")
-            if min(in_.size) >= 120:
+                in_ = image_small(data, 1600, min_side=120)     # judged by its size as sent, not as made smaller
+            if in_ is not None:
                 in_.thumbnail((1200, 1200))
                 _save(in_, "%d_s%d.jpg" % (rid, i), quality=84)
                 version = v
@@ -725,6 +783,9 @@ def _main_frame_navigation(req, moved):
         return req.is_navigation_request() and req.frame.parent_frame is None and (own is None or req.frame.page is own)
     except PlaywrightError:              # a request without a frame (service worker): no page of its own
         return False
+
+
+NOWHERE = "http://127.0.0.1:9"       # the import browser's proxy: nothing listens there, so nothing gets through
 
 
 def _awake(route, until=None, moved=None):
@@ -887,8 +948,12 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
         until = time.monotonic() + IMPORT_TIME      # from now on, not while waiting for the browser: page and pictures
         # The browser gets no credentials (HA token, AI key) – in case a page ever breaks out of it
         without = ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "GEMINI_KEY", "CLAUDE_KEY", "FOOODIE_PREFERENCES_KEY")
+        # Every connection Chromium would make itself goes to a proxy that is not there (loopback included): what the
+        # page loads is answered by _awake (ctx.route), which fetches checked public addresses itself – so a WebSocket or
+        # WebTransport from a worker (the init scripts and route_web_socket do not reach workers, F5) goes nowhere
         kw = {"args": ["--disable-gpu", "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-              "env": {k: v for k, v in os.environ.items() if k not in without}}
+              "env": {k: v for k, v in os.environ.items() if k not in without},
+              "proxy": {"server": NOWHERE, "bypass": "<-loopback>"}}
         if os.name == "posix" and os.geteuid() != 0:
             import sys
             try:
@@ -1126,21 +1191,33 @@ _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
 def image_open(data, size=2400):
-    """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down)."""
+    """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
+    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6)."""
     from PIL import Image
+    import read
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
-    if in_.width * in_.height > 60_000_000:
+    if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
     return in_
+
+
+def image_small(data, size, min_side=0):
+    """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
+    one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
+    from PIL import ImageOps
+    in_ = image_open(data, size)
+    if min(in_.size) < min_side:
+        return None
+    in_.thumbnail((size, size))
+    return ImageOps.exif_transpose(in_).convert("RGB")
 
 
 def image_save(rid, data):
     """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
     with _IMAGE_LOCK:
-        in_ = ImageOps.exif_transpose(image_open(data)).convert("RGB")
-        in_.thumbnail((1600, 1600))
+        in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
         _save(large, "%d.jpg" % rid, quality=85)

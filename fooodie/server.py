@@ -296,13 +296,20 @@ def nas_care():
                 if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
                     target = recipe_import.write_folder()
                     n = 0
-                    for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                        if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
-                            continue
-                        # never shutil.move: its copy follows a link planted at the target name on the share
-                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes())
-                        os.remove(f)
-                        n += 1
+                    # the NAS folder opened once without following a link at its name (F18): every picture goes into it
+                    folder = None if target == recipe_import.IMAGES else recipe_import.target_folder(target)
+                    try:
+                        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
+                            if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
+                                continue
+                            # never shutil.move: its copy follows a link planted at the target name on the share
+                            recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes(),
+                                                       folder=folder)
+                            os.remove(f)             # only after it is written into that very folder
+                            n += 1
+                    finally:
+                        if folder is not None:
+                            os.close(folder)
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
                 backup_dir = os.path.join(nas, "backup")
@@ -793,6 +800,7 @@ def main():
         api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     retire_device_keys()
+    recipe_import.trust_nas()                    # the NAS folder's real path, taken in at start (F18)
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
