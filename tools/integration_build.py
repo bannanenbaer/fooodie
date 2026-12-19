@@ -135,13 +135,16 @@ def pin_problems(requirements, pinned):
         if sep:
             pins[_name(name)] = version.strip()
     problems = []
+    exact = re.compile(r"[0-9][0-9A-Za-z.+!-]*")          # "7.4.0", not "7.*" or "7.4,<8": one version only
     for req in requirements:
         name, sep, version = req.partition("==")
-        if not sep:
+        if not sep or not exact.fullmatch(version.strip()):
             problems.append("manifest.json: %s has no fixed version (name==version)" % req)
         elif _name(name) not in pins:
             problems.append("manifest.json: %s is missing in tools/requirements-integration.in, so Dependabot does not "
                             "watch it" % req)
+        elif not exact.fullmatch(pins[_name(name)]):
+            problems.append("tools/requirements-integration.in: %s has no fixed version (name==version)" % _name(name))
         elif pins[_name(name)] != version.strip():
             problems.append("manifest.json: %s, but tools/requirements-integration.in has %s – lift manifest.json"
                             % (req, pins[_name(name)]))

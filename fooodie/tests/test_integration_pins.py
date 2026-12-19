@@ -32,6 +32,13 @@ class Pins(unittest.TestCase):
         self.assertIn("lxml==6.0.0 is missing in tools/requirements-integration.in", problems[0])
         self.assertEqual(problems[1], "manifest.json: pypdf>=7 has no fixed version (name==version)")
 
+    def test_wildcards_are_no_fixed_version(self):
+        # "==7.*" allows many versions: neither file may pin like that, even when both say the same
+        self.assertIn("no fixed version", ib.pin_problems(["pypdf==7.*"], "pypdf==7.*\n")[0])
+        self.assertEqual(ib.pin_problems(["pypdf==7.4.0"], "pypdf==7.*\n"),
+                         ["tools/requirements-integration.in: pypdf has no fixed version (name==version)"])
+        self.assertIn("no fixed version", ib.pin_problems(["pypdf==7.4,<8"], PINNED)[0])
+
     def test_the_repository_fits(self):
         self.assertEqual([p for p in ib.check() if "requirements-integration.in" in p or "fixed version" in p], [])
 
