@@ -3,14 +3,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Codecov: coverage report and two statuses on every pull request (uploaded by .github/workflows/check.yml).
-# Both statuses can fail (no "informational"):
-# project (codecov/project): the whole app stays at 100 % – the same limit as the coverage step in check.yml.
-#   Codecov only sends this status on plans with project coverage; on the Team plan it is never posted
-#   (https://docs.codecov.com/docs/common-recipe-list). The required check for the total is therefore our own job
-#   "Coverage 100 % (whole app)" in check.yml.
+# Both statuses are informational only – they never block a merge. The required checks are our own jobs in check.yml:
+# "Coverage 100 % (whole app)" for the total and "Patch coverage 100 %" for every changed line (tools/patch_coverage.py).
+# project (codecov/project): the whole app at 100 %; Codecov only sends it on plans with project coverage
+#   (https://docs.codecov.com/docs/common-recipe-list).
 # patch (codecov/patch): every changed line of a pull request is covered by tests.
-# Statuses come right after the single upload from tests-and-languages instead of waiting for every other check
-# (CodeRabbit, image builds, ...); tests-and-languages is itself a required check, so nothing gets merged untested.
+# Statuses come right after the single upload from tests-and-languages instead of waiting for every other check.
 codecov:
   require_ci_to_pass: false
   notify:
@@ -24,10 +22,12 @@ coverage:
       default:
         target: 100%
         threshold: 0%
+        informational: true
     patch:
       default:
         target: 100%
         threshold: 0%
+        informational: true
 
 comment:
   layout: "condensed_header, diff, flags, files"
