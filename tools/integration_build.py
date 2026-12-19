@@ -125,6 +125,19 @@ def _name(req):
     return re.sub(r"[-_.]+", "-", req.split("[")[0].strip().lower())
 
 
+# one version in PEP 440's grammar (the regular expression of its appendix): "7.4.0", "v7.4.0", "1.0_rc1" – never
+# "7.*", "7.4,<8" or "7_4_0"
+_EXACT = re.compile(r"""
+    v?
+    (?:[0-9]+!)?                                          # epoch
+    [0-9]+(?:\.[0-9]+)*                                   # release
+    (?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?[0-9]*)?     # pre-release
+    (?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?          # post-release
+    (?:[-_.]?dev[-_.]?[0-9]*)?                             # development release
+    (?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?                    # local version
+""", re.VERBOSE | re.IGNORECASE)
+
+
 def pin_problems(requirements, pinned):
     """manifest.json's requirements, each pinned exactly as in tools/requirements-integration.in. Dependabot keeps that
     file up to date but does not read manifest.json: a new version there makes this check fail (in Dependabot's own
@@ -135,8 +148,7 @@ def pin_problems(requirements, pinned):
         if sep:
             pins[_name(name)] = version.strip()
     problems = []
-    # one version only: "7.4.0", "v7.4.0" or "1.0_rc1" (PEP 440 spellings) – never "7.*" or "7.4,<8"
-    exact = re.compile(r"[vV]?[0-9][0-9A-Za-z._+!-]*")
+    exact = _EXACT
     for req in requirements:
         name, sep, version = req.partition("==")
         if not sep or not exact.fullmatch(version.strip()):
