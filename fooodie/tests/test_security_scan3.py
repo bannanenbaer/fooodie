@@ -5,6 +5,7 @@
 """Security scan of 2026-12-18 (CLAUDE-SECURITY-20261218-155104): import pictures, the home network, the NAS."""
 import io
 import os
+import ntpath
 import posixpath
 import tempfile
 import unittest
@@ -102,6 +103,8 @@ class NasFolder(unittest.TestCase):
         with mock.patch("os.path.realpath", side_effect=lambda p: "resolved:" + p):
             self.assertEqual(recipe_import.trust_nas(nas="/cfg/link/../recipes"), "resolved:/cfg/link/../recipes")
             self.assertEqual(recipe_import.trust_nas(nas="/"), "resolved:/")
+            with mock.patch("os.path.splitdrive", ntpath.splitdrive), mock.patch("os.sep", "\\"):
+                self.assertEqual(recipe_import.trust_nas(nas="C:\\"), "resolved:C:\\")        # a drive's root stays one
             self.assertEqual(opened.call_count, 2)                                  # only the two local folders
 
     def test_save_and_move_write_into_the_opened_folder(self):

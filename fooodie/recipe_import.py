@@ -101,8 +101,9 @@ def trust_nas(again=False, nas=None):
     it (perhaps the same path, after moving the share): resolve it anew. nas: a NAS folder chosen earlier (a write that
     began before the admin changed the setting) instead of the one set now."""
     n = ((runtime.get("FOOODIE_NAS") or "").strip() if nas is None else nas) or "."
-    n = n.rstrip("/" + os.sep) or n          # “/a/” and the “/a” a picture folder in it names: one folder, one key;
-    if again or n not in _TRUSTED:           # otherwise as written – a “..” after a link must be resolved, not cut
+    drive, rest = os.path.splitdrive(n)      # “/a/” and the “/a” a picture folder in it names: one folder, one key;
+    n = drive + (rest.rstrip("/" + os.sep) or rest)   # a root (“/”, “C:\\”) stays one
+    if again or n not in _TRUSTED:           # otherwise as written: a “..” after a link must be resolved, not cut
         _TRUSTED[n] = os.path.realpath(n)
     return _TRUSTED[n]
 
