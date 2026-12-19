@@ -735,6 +735,7 @@ def main():
         api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     retire_device_keys()
+    recipe_import.trust_nas()                    # the NAS folder's real path, taken in at start (F18)
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()

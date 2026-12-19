@@ -41,7 +41,7 @@ def nas_images():
     if not n or not os.path.isdir(n) or os.path.islink(n):
         return None
     d = os.path.join(n, "images")
-    if os.path.islink(d) or (os.path.exists(d) and os.path.realpath(d) != os.path.join(os.path.realpath(n), "images")):
+    if os.path.islink(d) or (os.path.exists(d) and os.path.realpath(d) != os.path.join(trust_nas(), "images")):
         return None
     return d
 
@@ -91,14 +91,27 @@ def open_folder(path, child=None, readable=False):
         os.close(fd)
 
 
+_TRUSTED: dict[str, str] = {}        # NAS folder as configured -> its real path, resolved once when the setting is taken in
+
+
+def trust_nas():
+    """The NAS folder's real path, resolved once per configured value – when the setting is taken in (start, admin
+    saves it): links the admin set up count. Later checks and openings use this path and never resolve the configured
+    one again, so a part of it swapped for a link on the share afterwards is not followed (F18)."""
+    n = (runtime.get("FOOODIE_NAS") or "").strip()
+    if n not in _TRUSTED:
+        _TRUSTED[n] = os.path.realpath(n)
+    return _TRUSTED[n]
+
+
 def open_nas(child):
     """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
-    the NAS folder's own path is resolved once (links the admin set up count), then every part of it and the child
+    the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
     (OSError) instead of followed (F18). None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
-    real = pathlib.PurePath(os.path.realpath((runtime.get("FOOODIE_NAS") or "").strip()))
+    real = pathlib.PurePath(trust_nas())
     parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
     handle = getattr(os, "O_PATH", os.O_RDONLY)
     fd = os.open(real.anchor, handle | os.O_DIRECTORY)

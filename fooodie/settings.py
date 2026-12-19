@@ -143,6 +143,9 @@ def _set_env(key, value):
         runtime.put(e, ",".join(value))
     else:
         runtime.put(e, value)
+    if e == "FOOODIE_NAS":                   # the NAS folder's real path is taken in now, not when first used (F18)
+        import recipe_import
+        recipe_import.trust_nas()
 
 
 def _names(x):
