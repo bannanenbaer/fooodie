@@ -32,7 +32,9 @@ def changed(diff):
     path = None
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            name = line[4:]
+            name = line[4:].rstrip("\t")                            # git ends a name with a space in it with a tab
+            if name.startswith('"'):                                # a quoted name (tab, quote, backslash in it)
+                raise SystemExit("File name git had to quote, not checked: " + name)
             path = name[2:] if name.startswith("b/") else None      # +++ /dev/null: the file was deleted
         elif path and (m := HUNK.match(line)):
             start, count = int(m.group(1)), int(m.group(2) or 1)    # ",0": lines only removed here
@@ -77,6 +79,9 @@ def main(argv=None):
         return 0 if args.missing_base_ok else 1
     with open(args.report, encoding="utf-8") as f:
         report = json.load(f)
+    if not report.get("meta", {}).get("branch_coverage"):
+        print("The report has no branch coverage (coverage run --branch).", file=sys.stderr)
+        return 1
     measured, bad = uncovered(report, changed(git_diff(args.base, args.prefix)), args.prefix)
     print("Changed lines measured: %d" % measured)
     for path, miss, arcs in bad:

@@ -25,6 +25,9 @@ class Diff(unittest.TestCase):
                 "@@ -3 +3 @@\n-a\n+b\n@@ -10,0 +11,2 @@\n+c\n+d\n@@ -20,2 +22,0 @@\n-e\n-f\n"
                 "diff --git a/app/old.py b/app/old.py\n--- a/app/old.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n")
         self.assertEqual(pc.changed(diff), {"app/x.py": {3, 11, 12}})
+        self.assertEqual(pc.changed("+++ b/app/my module.py\t\n@@ -1 +1 @@\n"), {"app/my module.py": {1}})
+        with self.assertRaises(SystemExit):
+            pc.changed('+++ "b/app/a\\"b.py"\n@@ -1 +1 @@\n')
 
 
 class Gate(unittest.TestCase):
@@ -51,9 +54,9 @@ class Gate(unittest.TestCase):
         with open(os.path.join("app", "x.py"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
 
-    def run_gate(self, *extra, missing=(), branches=(), base=None):
+    def run_gate(self, *extra, missing=(), branches=(), base=None, branch=True):
         with open("coverage.json", "w", encoding="utf-8") as f:
-            json.dump({"files": {"x.py": {"executed_lines": [n for n in (1, 2, 3, 4) if n not in missing],
+            json.dump({"meta": {"branch_coverage": branch}, "files": {"x.py": {"executed_lines": [n for n in (1, 2, 3, 4) if n not in missing],
                                           "missing_lines": list(missing), "missing_branches": list(branches)},
                                  "other.py": {"executed_lines": [1], "missing_lines": [2]}}}, f)
         out = io.StringIO()
@@ -66,6 +69,20 @@ class Gate(unittest.TestCase):
         code, out = self.run_gate()
         self.assertEqual(code, 0)
         self.assertIn("Changed lines measured: 2", out)        # lines 2–3 are new; the others stayed, other.py too
+
+    def test_a_report_without_branches_is_refused(self):
+        self.assertEqual(self.run_gate(branch=False)[0], 1)
+
+    def test_a_name_with_a_space_is_checked(self):
+        os.rename(os.path.join("app", "x.py"), os.path.join("app", "my x.py"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "renamed")
+        with open("coverage.json", "w", encoding="utf-8") as f:
+            json.dump({"meta": {"branch_coverage": True},
+                       "files": {"my x.py": {"executed_lines": [1, 2, 4], "missing_lines": [3]}}}, f)
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(pc.main(["coverage.json", "--base=" + self.base, "--prefix", "app/"]), 1)
+        self.assertIn("app/my x.py – lines not run: 3", out.getvalue())
 
     def test_a_changed_line_not_run_fails(self):
         code, out = self.run_gate(missing=[3])
