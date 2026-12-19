@@ -84,3 +84,34 @@ jobs:
         run: |
           set -o pipefail
           python tools/coverage_check.py fooodie/coverage.json --lines 100 --branches 100 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Every changed line of a pull request covered, as a check of its own: the required check for new code (Codecov's
+  # codecov/patch only reports now). The same report as above, compared with git's diff against the base of the pull
+  # request. On a push without a base (a new or rewritten branch) there is nothing to compare: it passes with a note.
+  patch-coverage:
+    name: Patch coverage 100 %
+    needs: tests-and-languages
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Coverage report of the test run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-report
+          path: fooodie
+      - name: Every changed line and every branch on it covered
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -o pipefail
+          if [ -n "$PR_BASE" ]; then base=$PR_BASE; lenient=(); else base=$PUSH_BEFORE; lenient=(--missing-base-ok); fi
+          python tools/patch_coverage.py fooodie/coverage.json --base="$base" --prefix fooodie/ "${lenient[@]}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
