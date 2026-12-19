@@ -78,12 +78,16 @@ def _private(host):
     return out
 
 
-def _connect(addrs, port, timeout):
-    """A socket to the first checked address that answers – as a name's own lookup tries one after another."""
+def _connect(addrs, port, timeout, deadline=None):
+    """A socket to the first checked address that answers – as a name's own lookup tries one after another; with a
+    deadline (time.monotonic) no attempt runs past it."""
     error = OSError("printer has no address")
     for addr in addrs:
+        left = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if left <= 0:
+            raise TimeoutError("printer answer too slow")
         try:
-            return socket.create_connection((addr, port), timeout)
+            return socket.create_connection((addr, port), left)
         except OSError as e:
             error = e
     raise error
@@ -234,7 +238,7 @@ class _WatchedConnection(http.client.HTTPConnection):
         holder = getattr(_watched, "holder", None)
         addrs = holder.get("addrs") if holder is not None else None
         if addrs:                               # the addresses _private checked, not a new lookup of the name (F33)
-            self.sock = _connect(addrs, self.port, self.timeout)
+            self.sock = _connect(addrs, self.port, self.timeout, holder["deadline"] if holder else None)
         else:
             super().connect()
         if holder is not None:
@@ -278,7 +282,7 @@ def _ipp(host, port, path, data, timeout=20, addrs=None):
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
     # one deadline for the whole answer: a printer that drips one byte at a time is cut off (F27)
-    holder: dict = {"addrs": addrs}
+    holder: dict = {"addrs": addrs, "deadline": deadline}
     _watched.holder = holder
     watch = threading.Timer(timeout * 2, _cut, (holder,))
     watch.daemon = True

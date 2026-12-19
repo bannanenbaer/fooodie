@@ -129,6 +129,14 @@ class MappedAddresses(unittest.TestCase):
                 self.assertRaisesRegex(OSError, "refused"):
             printer._connect(["192.168.1.20"], 9100, 5)
 
+    def test_the_deadline_bounds_every_attempt(self):
+        # three addresses that each wait their full timeout must not take three times the time (scan review)
+        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("timed out")) as cc, \
+                mock.patch.object(printer.time, "monotonic", side_effect=[100.0, 103.0, 107.0]):
+            with self.assertRaises(TimeoutError):
+                printer._connect(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 631, 4, deadline=106.0)
+        self.assertEqual([c.args[1] for c in cc.call_args_list], [4, 3.0])      # the second only gets what is left
+
     def test_no_proxy_for_printers(self):
         with mock.patch("urllib.request.getproxies", return_value={"http": "http://proxy:3128"}):
             opener = printer._opener()
