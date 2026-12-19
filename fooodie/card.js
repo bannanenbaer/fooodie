@@ -10,6 +10,7 @@
 const FOOODIE_DE = {
 "Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
+"No printer set": "Kein Drucker eingestellt", 
 " (change)": " (Änderung)",
 " (plan)": " (Plan)",
 " ({0} servings)": " ({0} Portionen)",
@@ -2798,7 +2799,9 @@ class AppleFooodieCard extends HTMLElement {
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
       if (cut > 0 && /(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(two[3])) return all;              // “1000 g / 2.205 lb”: ambiguous
-      const lead = whole.slice(0, at + before.length);
+      // only the text right before the amount: every check looks at its end, and a whole long step before each amount
+      // let the patterns with spaces backtrack for seconds (F16)
+      const lead = whole.slice(Math.max(0, at + before.length - 200), at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if (new RegExp(`\\d\\s*${unit}\\.?\\s+$`, "iu").test(lead)) return all;           // “1 lb 8 oz”: the second part of one amount
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”
@@ -4738,9 +4741,11 @@ class AppleFooodieCard extends HTMLElement {
     f.append(box);
   }
   _noPrinter() {
-    const f = this._window(T("No printer found"));
-    f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
-    if (this._status && this._status.configure) {
+    // only an administrator's print searches the home network – for anyone else no printer is set yet (F12)
+    const admin = this._status && this._status.configure;
+    const f = this._window(admin ? T("No printer found") : T("No printer set"));
+    if (admin) f.append(this._el("p", null, T("Fooodie found no printer in the home network. Is it switched on and in the same network? You can also type its IP address in the settings.")));
+    if (admin) {
       // the printer is one of the rarely needed settings: shown right away from here
       f.append(this._button(T("🖨 Printer settings"), () => { this._mem("sett_advanced", true); this._to(); this._show("settings", { category: "Shopping" }); }, "button blue"));
     } else f.append(this._el("p", "small", T("A Home Assistant administrator can set the printer in ⚙ Settings → Shopping → More settings.")));

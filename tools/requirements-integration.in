@@ -8,12 +8,12 @@
 # (the overrides lift versions that Home Assistant pins lower, e.g. Pillow)
 pytest-homeassistant-custom-component==0.13.375
 # what the frontend and conversation components of this Home Assistant version need in the tests
-home-assistant-frontend==20261125.1
-hassil==3.13.0
-home-assistant-intents==2026.11.25
+home-assistant-frontend==20261125.6
+hassil==3.13.1
+home-assistant-intents==2026.12.1
 gazetteer-matcher==1.2.0
 # the integration's own requirement (manifest.json): tools/integration_build.py --check fails until manifest.json
 # has the same version, so a Dependabot update here is carried over to the manifest in the same pull request
-pypdf==7.2.0
+pypdf==7.4.0
 # type check of the integration against Home Assistant's own types
 mypy==2.4.1
