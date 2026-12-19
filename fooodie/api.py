@@ -29,6 +29,7 @@ from typing import Any, TypedDict
 import activities
 import ai
 import assist
+import bought
 import brands
 import classify
 import db as db
@@ -45,6 +46,7 @@ import news
 import pantry
 import pathlib
 import plan
+import prep
 import printer
 import preferences
 import recipe_import
@@ -601,8 +603,10 @@ def message(names, title, text, target="vote"):
     for name in names:
         for call_service in phones.get(name, []):
             with runtime.keep_going():
+                # the shopping reminder opens what is still missing (“I still have it”), the others the voting cards
+                path = POLL_PATH + "?fooodie=missing" if target == "shopping" else POLL_PATH
                 ha.call_service("notify", call_service, {"title": title, "message": text,
-                                             "data": {"url": POLL_PATH, "clickAction": POLL_PATH, "group": "fooodie",
+                                             "data": {"url": path, "clickAction": path, "group": "fooodie",
                                                       "tag": "fooodie-" + target}})
                 reached.append(name)
     return sorted(set(reached))
@@ -774,6 +778,20 @@ def open_shopping_list():
     return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
 
 
+def ticked_shopping_list():
+    """Texts ticked off on the HA to-do list (it keeps them until it is cleared). The Einkaufsliste integration and no
+    list: none – nothing is learned from them."""
+    entity = _items()
+    if not entity or entity == ha.EINKAUFSLISTE or not ha.available():
+        return []
+    r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "completed"}, answer=True)
+    found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
+    if not isinstance(found, dict) or not isinstance(found.get("items"), list):
+        # no list in the answer is not an empty list: the watch keeps what it knew (else every old tick would be new)
+        raise ValueError("shopping list: no ticked items in the answer")
+    return [str(e.get("summary") or "") for e in found["items"] if isinstance(e, dict)]
+
+
 def poll_send(who, start, days, test=False):
     """Send the plan for voting: everyone else gets a phone notification; tapping opens “Fooodie” with the swipe cards."""
     a = plan.poll_create(who, start, days, only=who if test else None)   # test: only you see and get it
@@ -913,7 +931,8 @@ def step_images_catch_up():
 def groups_catch_up():
     """In the background, once per recipe: fetch the subheadings of the ingredients (“For the rösti”) from the source.
     Imports come first; only changed if the ingredients clearly match the page. Needs the import browser (app only).
-    groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase)."""
+    groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase),
+    3 = fetched with list lines behind a box (“▢ 250 ml Rotwein”, WP Recipe Maker) read too."""
     # 1.17.0 took over headings in CSS uppercase (“HEFETEIG”): fetch these once more
     for r in db.rows("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
         ingr = json.loads(r["ingredients"] or "[]")
@@ -921,6 +940,10 @@ def groups_catch_up():
         if header and all(k.isupper() for k in header):
             db.run("UPDATE recipes SET ingredients=?, groups_checked=NULL WHERE id=? AND ingredients=?",
                   json.dumps([z for z in ingr if not ingredients.is_heading(z)], ensure_ascii=False), r["id"], r["ingredients"])
+    # lines behind a box were not read before 0.9.3.4: a recipe left without headings is fetched once more (a recipe
+    # somebody changed by hand stays as it is – groups_insert(same=True))
+    db.run("""UPDATE recipes SET groups_checked=NULL WHERE groups_checked IN (1, 2) AND ingredients NOT LIKE ?""",
+           '%"' + ingredients.ABOUT + '%')
     time.sleep(120)
     while True:
         done = False
@@ -932,7 +955,7 @@ def groups_catch_up():
                 continue
             ingr = json.loads(r["ingredients"] or "[]")
             if any(g in r["source"] for g in LOCKED) or len(ingr) < 4 or any(ingredients.is_heading(z) for z in ingr):
-                db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
+                db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", r["id"])
                 continue
             while _imports_busy():
                 time.sleep(15)
@@ -944,10 +967,10 @@ def groups_catch_up():
                     print(_('Headings for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
             # only insert if nothing changed since reading (e.g. being edited right now)
             if new != ingr:
-                db.run("UPDATE recipes SET ingredients=?, groups_checked=2 WHERE id=? AND ingredients=?",
+                db.run("UPDATE recipes SET ingredients=?, groups_checked=3 WHERE id=? AND ingredients=?",
                       json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"])
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
-            db.run("UPDATE recipes SET groups_checked=2 WHERE id=?", r["id"])
+            db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", r["id"])
             time.sleep(5)
             done = True
         if not done:
@@ -1161,6 +1184,23 @@ def assist_answer(d, speaker=None, c=None):
     return res
 
 
+def _lead_shown(r):
+    """Lead time of a recipe (marinating 3 to 5 days …) and, for its next planned day within two weeks, from when and
+    until when it has to begin -> {min, max, what, step, date, start, latest} or None."""
+    lead = prep.lead(r.get("steps"), r.get("ingredients"))
+    if not lead or not r.get("id"):
+        return lead
+    today = plan.today()
+    for i in range(prep.DAYS_MAX + 1):
+        d = today + dt.timedelta(days=i)
+        # the main dish of the day, or a course of its menu (a dessert that rests overnight)
+        if r["id"] in [plan.winner_recipe(d.isoformat())] + [g["recipe_id"] for g in plan.courses(d.isoformat())]:
+            first, latest = prep.start_days(d, lead)
+            if latest >= today:            # still to be done (a meal whose preparation is past: no date)
+                return {**lead, "date": d.isoformat(), "start": max(first, today).isoformat(), "latest": latest.isoformat()}
+    return lead
+
+
 def _recipe_shown(r):
     """A recipe as the card shows it: classification, filters, steps as shown with their ingredients, notes.
     The edit answer is the same, so a saved recipe looks as it does when opened again."""
@@ -1169,6 +1209,7 @@ def _recipe_shown(r):
         r["filter_tags"] = {str(k): v["fits"] for k, v in filters.tags_by(r["id"]).items()}
         r["filter_manual"] = [str(k) for k, v in filters.tags_by(r["id"]).items() if v["source"] == "manual"]
     r["step_ingredients"] = ingredients.step_mapping(r["ingredients"], r["steps"], r["title"])
+    r["lead"] = _lead_shown(r)
     # as shown: long steps split (stored steps and the editor stay as they are) – ingredients per part,
     # view_origin = index of the stored step (step pictures and notes belong to it)
     r["comments"] = db.rows("SELECT id, who, text, step, ts FROM comments WHERE recipe_id=? ORDER BY ts", r["id"])
@@ -1764,6 +1805,9 @@ def route(c, method, p, q, d, own=None):
             plan.check_who(who)
             res = pantry.check_in(d, who)
             res["struck"] = shopping_tick_off(res["ingredient"], d.get("name"))
+            if res["struck"]:
+                bought.forget(res["struck"])         # in the pantry already: the list watch must not add it again
+            bought.scanned(res["ingredient"])        # ticked off earlier (a row from the list watch): one package, one row
             return res
         return dict(pantry.overview(), unknown=scanner.unknown())
     if p == "/stock/out" and method == "POST":
@@ -1806,6 +1850,18 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":
         return shopping.for_remembered()       # for the print script: entry -> “for …”
+    if p == "/shopping/missing":
+        # what the shopping reminder would name now, to mark “I still have it” (the notification opens it)
+        with runtime.keep_going():
+            return {"missing": reminders.missing_shopping(plan.today(), open_shopping_list() if ha.available() else [])}
+        return {"missing": reminders.missing_shopping(plan.today(), [])}       # the list not reachable: without it
+    if p == "/bought" and method == "POST":
+        # “I still have it”: the ingredients count as at home (lasting ones 60 days, fresh ones until Sunday)
+        plan.check_who(who)
+        names = d.get("names")
+        if not isinstance(names, list) or not names or len(names) > 50:
+            raise plan.Error(_('Please name what you still have.'))
+        return {"names": [n for x in names for n in bought.note(str(x)[:80], plan.today(), kept=True)]}
     if p == "/shopping/preview" and method == "POST":
         # preview in the background with progress (the AI classification can take a while) -> {job}
         tw = d.get("days_choice")

@@ -41,7 +41,7 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("draw_days_before", "number", 1, 'Voting', 'Draw lots without a decision', (0, 7), None),
     ("vote_remind", "bool", False, 'Reminders', 'Remind about open votes', None, None),
     ("vote_time", "clock", "18:00", 'Reminders', "… at", None, None),
-    ("thaw_remind", "bool", False, 'Reminders', 'Thaw reminder', None, None),
+    ("thaw_remind", "bool", False, 'Reminders', 'Thaw and prepare-ahead reminder', None, None),
     ("thaw_time", "clock", "19:00", 'Reminders', "… at", None, None),
     ("shopping_check", "bool", False, 'Reminders', 'Missing groceries reminder', None, None),
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
@@ -92,7 +92,7 @@ NOTES = {
     "weekday_cost": 'AI plan',
     "search_recipes": 'Imports the best-rated matching recipe',
     "draw_days_before": 'This many days before',
-    "thaw_remind": 'In the evening, when meat or fish is planned for the next day',
+    "thaw_remind": 'In the evening: thawing for the next day, marinating or soaking days ahead',
     "shopping_check": "When something for the next day hasn't been bought yet",
     "shopping_list": 'Ingredients are added there',
     "notify": 'Found in Home Assistant',
@@ -143,6 +143,9 @@ def _set_env(key, value):
         runtime.put(e, ",".join(value))
     else:
         runtime.put(e, value)
+    if e == "FOOODIE_NAS":                   # the NAS folder's real path is taken in now, not when first used (F18)
+        import recipe_import
+        recipe_import.trust_nas()            # a reload (export) keeps a path trusted before; only a save resolves anew
 
 
 def _names(x):
@@ -488,6 +491,9 @@ def apply(new):
         current.update(checked)
         for k, v in checked.items():
             _set_env(k, v)
+        if "nas_folder" in checked:          # the admin saved it (perhaps the same path, after moving the share)
+            import recipe_import
+            recipe_import.trust_nas(again=True)
     return {"ok": True, "saved": saved, "values": form()["values"]}
 
 

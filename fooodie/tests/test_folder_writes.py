@@ -18,6 +18,7 @@ from unittest import mock
 import db as db
 import recipe_import
 import server
+import settings
 
 O_DIRECTORY, O_NOFOLLOW = 0x1000000, 0x2000000
 
@@ -97,6 +98,21 @@ class Platform(unittest.TestCase):
         recipe_import.write_safely(os.path.join(folder, "1.jpg"), b"x")
         os.chmod(folder, 0o700)
         self.assertEqual(os.listdir(folder), ["1.jpg"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "real links and dir_fd: Linux")
+    def test_a_real_link_swapped_in_after_the_check_is_refused(self):
+        """Not mocked: the NAS folder is replaced by a link to another folder after the setting was taken in."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        nas, data = os.path.join(tmp, "share", "recipes"), os.path.join(tmp, "data")
+        os.makedirs(os.path.join(nas, "images"))
+        os.makedirs(os.path.join(data, "images"))
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}):
+            recipe_import.trust_nas()
+            os.rename(nas, nas + ".old")
+            os.symlink(data, nas)
+            self.assertIsNone(recipe_import.nas_images())
+            self.assertRaises(OSError, recipe_import.open_nas, "images")
 
 
 class WriteSafely(Base):
@@ -261,3 +277,58 @@ class Backup(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NasPath(Base):
+    """F18 (scan of 2026-12-18): no part of the way to the NAS picture folder may be a link swapped in later."""
+
+    def test_every_part_is_opened_without_following_a_link(self):
+        nas = os.path.join(self.tmp, "nas")
+        os.makedirs(os.path.join(nas, "images"))
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}):
+            fd = recipe_import.open_nas("images")
+            self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.realpath(os.path.join(nas, "images"))))
+            os.close(fd)
+            self.assertEqual(self.fs.folders, {})
+            self.fs.links.add(os.path.realpath(nas))                              # the NAS folder swapped for a link
+            self.assertRaises(OSError, recipe_import.open_nas, "images")
+            self.assertEqual(self.fs.folders, {})                                    # nothing left open
+            local = os.path.join(self.tmp, "local")
+            os.mkdir(local)
+            with mock.patch.object(recipe_import, "IMAGES", local):
+                other = recipe_import.target_folder(local)                           # the local folder: as it is
+                self.assertEqual(os.path.normpath(self.fs.folders[other]), os.path.normpath(local))
+                os.close(other)
+                self.fs.links.add(local)                                             # … but never through a link
+                self.assertRaises(OSError, recipe_import.target_folder, local)
+            os.environ["FOOODIE_NAS"] = os.path.join(self.tmp, "new")               # the admin changed the setting
+            self.assertRaises(OSError, recipe_import.target_folder, os.path.join(nas, "images"))   # still no link followed
+            self.fs.links.clear()
+            fd = recipe_import.target_folder(os.path.join(nas, "images"))            # … and the old NAS folder it is
+            self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.realpath(os.path.join(nas, "images"))))
+            os.close(fd)
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            self.assertIsNone(recipe_import.open_nas("images"))
+
+    def test_the_nas_path_is_resolved_once_when_the_setting_is_taken_in(self):
+        """CodeRabbit on #175: the configured path is not resolved again later – a part of it swapped for a link
+        afterwards (here: realpath now leads elsewhere) does not redirect the opening."""
+        nas, elsewhere = os.path.join(self.tmp, "nas2"), os.path.join(self.tmp, "elsewhere")
+        for d in (nas, elsewhere):
+            os.makedirs(os.path.join(d, "images"))
+        with mock.patch.dict(os.environ):
+            settings._set_env("nas_folder", nas)                                  # the admin saves the setting
+            with mock.patch("os.path.realpath", return_value=elsewhere):          # later: the path leads elsewhere
+                fd = recipe_import.open_nas("images")
+            self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.join(os.path.realpath(nas), "images")))
+            os.close(fd)
+            settings._set_env("nas_mode", "always")                               # another setting: nothing taken in
+            trusted = recipe_import.trust_nas()
+            old = dict(settings.current)
+            self.addCleanup(lambda: (settings.current.clear(), settings.current.update(old)))
+            with mock.patch("os.path.realpath", return_value=elsewhere):
+                settings._set_env("nas_folder", nas)                              # a reload (export) sets it again
+                self.assertEqual(recipe_import.trust_nas(), trusted)              # … and keeps the trusted path
+                with mock.patch("options.save", return_value=True):
+                    settings.apply({"nas_folder": nas})                           # the admin saves it: resolved anew
+                self.assertEqual(recipe_import.trust_nas(), elsewhere)

@@ -9,10 +9,12 @@ import time
 from typing import Any
 
 import ai
+import bought
 import plan
 import db as db
 import ingredients
 import ingredients_ai
+import prep
 from i18n import _
 
 
@@ -104,11 +106,15 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
-            for z in lines:
+            for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
                     if ingredients.staple(x["name"], pantry):
                         left_out.append(x["display"])
+                    elif bought.have(x["name"], dt.date.fromisoformat(d)):
+                        left_out.append(x["display"])
+                        if remember:
+                            bought.left_out(d, key, x["name"])
                     else:
                         parts.append(x)
             if remember:
@@ -124,11 +130,16 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             continue
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
-        for z in r["ingredients"]:
+        for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
+                # always at home, or bought already (ticked off, “I still have it”) and not used up before this day
                 if ingredients.staple(x["name"], pantry):
                     left_out.append(x["display"])
+                elif bought.have(x["name"], dt.date.fromisoformat(d)):
+                    left_out.append(x["display"])
+                    if remember:             # used up later by an earlier meal: the reminder asks for it again
+                        bought.left_out(d, rid, x["name"])
                 else:
                     parts.append(x)
         if remember:
@@ -186,6 +197,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
         db.run("DELETE FROM shopped WHERE date=?", d)
+        db.run("DELETE FROM left_out WHERE date=?", d)
     stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
     return compute(stays, start=start, days=days, classify=classify, days_choice=days_choice)
 
