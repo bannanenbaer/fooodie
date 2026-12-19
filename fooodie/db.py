@@ -129,6 +129,10 @@ def _upgrade(c):
             c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
     if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+    # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
+    # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23)
+    c.execute("""UPDATE recipes SET origin='pasted' WHERE origin='import' AND id IN
+                 (SELECT recipe_id FROM imports WHERE recipe_id IS NOT NULL AND COALESCE(text, '')<>'')""")
     if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
         c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")

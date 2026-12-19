@@ -748,6 +748,7 @@ def merge(keep, away):
     if not a or not b:
         raise ValueError(_('Recipe does not exist.'))
     db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
+    db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
     db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
     db.run("UPDATE OR IGNORE ratings SET recipe_id=? WHERE recipe_id=?", keep, away)
     db.run("UPDATE OR IGNORE shopped SET recipe_id=? WHERE recipe_id=?", keep, away)

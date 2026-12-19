@@ -310,7 +310,9 @@ def ui_cooking(who, data):
     return {"ok": True}
 
 
-def cook(device, dish, day, code, person=None):
+def cook(device, dish, day, code, person=None, only_own=False):
+    """only_own: a speaker who may only view does not replace another person's voice session on the same speaker
+    (as in step, scan 2026-12-19 F28)."""
     r = _as_shown(_recipe_off(dish, day, code))
     if not r.get("steps"):
         return _("No steps are saved for %s.") % _speakable(r["title"])
@@ -318,6 +320,8 @@ def cook(device, dish, day, code, person=None):
         now = time.time()
         for k in [k for k, v in _cook.items() if now - v["ts"] > COOK_APPLIES]:
             _cook.pop(k, None)                     # old sessions of devices that never came back
+        if only_own and device in _cook and _cook[device].get("who") != person:
+            raise Error(_("You can only look things up in Fooodie, not change them."))
         while len(_cook) >= 50:                   # a household has a few speakers, not thousands
             _cook.pop(min(_cook, key=lambda k: _cook[k]["ts"]), None)
         _cook[device] = {"recipe_id": r["id"], "step": 0, "ts": now, "who": person}
@@ -555,7 +559,7 @@ def answer(d, fill, speaker=None, changed=None):
         elif a == "ingredients":
             s = ingredients(dish, day, code)
         elif a == "cook":
-            s = cook(device, dish, day, code, own)
+            s = cook(device, dish, day, code, own, only_own=kind == "read")
         elif a in ("next", "back", "retry", "end"):
             s = step(device, a, own, only_own=kind == "read")
         elif a == "shopping":

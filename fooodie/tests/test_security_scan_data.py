@@ -1,0 +1,171 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Security scan of 2026-12-19, data and logic: look-alike number words (F14), ratings (F15), old pasted recipes in AI
+batches (F23), menu courses of a deleted recipe (F24), a read-only speaker's “let's cook” (F28)."""
+import datetime as dt
+import re
+import time
+from unittest import mock
+
+import api
+import assist as A_
+import classify
+import db
+import plan
+import prep
+import preferences
+import reminders
+import settings
+import shopping
+from tests.test_plan_more import A, B, Base, day_in
+
+
+class LookAlikeNumbers(Base):
+    """scan 2026-12-19 F14: “zweı Tage” (dotless i) matched the pattern but was no key of the number words."""
+
+    def test_every_letter_re_takes_for_a_number_words_letter_is_read(self):
+        for c in range(0x80, 0x30000):
+            ch = chr(c)
+            for word, value in prep._NUMBER_WORDS.items():
+                for i, x in enumerate(word):
+                    if x != ch and re.fullmatch(re.escape(x), ch, re.I):
+                        self.assertEqual(prep._n(word[:i] + ch + word[i + 1:]), value, (word, hex(c)))
+
+    def test_lead_and_the_recipe_page(self):
+        self.assertEqual(prep.lead(["Das Rindfleisch zweı Tage in der Marinade ruhen lassen."]),
+                         {"min": 2, "max": 2, "what": "marinate", "step": 0})
+        self.assertEqual(prep.lead(["Marinate fıve to ſix days in the fridge."])["max"], 6)
+
+
+class RemindersGoOn(Base):
+    """scan 2026-12-19 F14/F24: one reminder that fails neither stops the others nor comes again every minute."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(settings.current, {"vote_remind": True, "thaw_remind": True, "shopping_check": True,
+                                               "vote_time": "18:00", "thaw_time": "18:00", "shopping_time": "18:00"})
+        p.start()
+        self.addCleanup(p.stop)
+        self.now = dt.datetime.combine(plan.today(), dt.time(19, 0))
+
+    def test_a_failing_preparation_does_not_repeat_the_thaw_push(self):
+        sent = []
+        with mock.patch.object(reminders, "thaw", return_value={"title": "Gulasch", "ingredients": ["Rind"]}), \
+                mock.patch.object(reminders, "prepare", side_effect=KeyError("zweı")), \
+                mock.patch.object(reminders, "missing_shopping", return_value=[
+                    {"date": day_in(1), "title": "Gulasch", "kind": "not_on_list"}]), \
+                mock.patch.object(reminders, "open_poll", side_effect=RuntimeError("broken")), \
+                mock.patch("traceback.print_exc"):
+            for minute in range(3):
+                reminders.check(self.now + dt.timedelta(minutes=minute), lambda n, t, x, z: sent.append(z), list)
+        self.assertEqual(sent, ["plan", "shopping"])                 # once each, the shopping one all the same
+        for kind in ("vote", "thaw", "shopping"):
+            self.assertTrue(reminders._already(kind, plan.today().isoformat()))
+
+    def test_a_shopping_list_out_of_reach_is_tried_again(self):
+        settings.current.update(vote_remind=False, thaw_remind=False)
+        with mock.patch.object(reminders, "missing_shopping", return_value=[]):
+            with self.assertRaises(OSError):
+                reminders.check(self.now, lambda *a: None, mock.Mock(side_effect=OSError("HA away")))
+            self.assertFalse(reminders._already("shopping", plan.today().isoformat()))       # nothing sent: next minute
+            reminders.check(self.now, lambda *a: None, list)
+        self.assertTrue(reminders._already("shopping", plan.today().isoformat()))
+
+
+class CoursesOfDeletedRecipes(Base):
+    """scan 2026-12-19 F24: a course must never point at a recipe that is gone."""
+
+    def course(self, rid, date=None):
+        return db.run("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,?,?,?,?)",
+                      date or day_in(1), "dessert", rid, A, time.time())
+
+    def test_a_preview_is_no_course(self):
+        preview = db.save_recipe({"title": "Neu", "ingredients": ["1 Ei"], "steps": ["x"], "status": "preview"})
+        with self.assertRaises(plan.Error):
+            plan.course_add(day_in(1), "dessert", A, recipe_id=preview)
+        plan.course_add(day_in(1), "dessert", A, recipe_id=self.curry)        # an accepted recipe: as before
+
+    def test_readers_skip_a_course_whose_recipe_is_gone(self):
+        self.course(999)
+        plan.course_add(day_in(1), "side", A, text="Salat")
+        self.assertEqual([g["title"] for g in plan.courses(day_in(1))], ["Salat"])
+        self.assertEqual(list(reminders._meals(plan.today(), 3)), [])
+        r = shopping.compute([], plan.today().isoformat(), 3, remember=False)
+        self.assertEqual([d["title"] for d in r["days"]], ["+ Salat"])
+
+    def test_discard_delete_and_merge_clean_up(self):
+        preview = db.save_recipe({"title": "Neu", "ingredients": ["1 Ei"], "steps": ["x"], "status": "preview"})
+        self.course(preview)
+        api.route(api.Caller(B, "u2"), "POST", "/recipe/%d/discard" % preview, {}, {})
+        self.assertIsNone(db.one("SELECT 1 FROM courses WHERE recipe_id=?", preview))
+        old = self.course(self.dal)
+        with self.assertRaises(plan.Error):                                    # still a course ahead: not deleted
+            api.route(api.Caller(A, "u1"), "POST", "/recipe/%d/delete" % self.dal, {}, {})
+        db.run("UPDATE courses SET date=? WHERE id=?", day_in(-3), old)
+        api.route(api.Caller(A, "u1"), "POST", "/recipe/%d/delete" % self.dal, {}, {})
+        self.assertIsNone(db.one("SELECT 1 FROM courses WHERE recipe_id=?", self.dal))
+        away = db.save_recipe({"title": "Curry 2", "ingredients": ["1 Zucchini"], "steps": ["x"]})
+        g = self.course(away)
+        preferences.merge(self.curry, away)
+        self.assertEqual(db.one("SELECT recipe_id FROM courses WHERE id=?", g)["recipe_id"], self.curry)
+
+
+class Ratings(Base):
+    """scan 2026-12-19 F15: a rating is for a real day, near today, of a recipe that exists – one row per day."""
+
+    def rate(self, **d):
+        return api.route(api.Caller(B, "u2"), "POST", "/rating", {}, dict({"recipe_id": self.dal, "stars": 4}, **d))
+
+    def test_date_and_recipe_are_checked(self):
+        for bad in ("x" * 5000, day_in(api.RATING_AHEAD + 1), day_in(-400)):
+            with self.assertRaises(plan.Error):
+                self.rate(date=bad)
+        with self.assertRaises(plan.Error):
+            self.rate(recipe_id=999, date=day_in(0))
+        self.assertEqual(self.rate(date=day_in(-1))["count"], 1)
+        week = dt.date.fromisoformat(day_in(-1)).isocalendar()
+        self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5), {"average": 5.0, "count": 1})   # the same day
+        self.assertEqual(self.rate()["count"], 2)                                                      # without: today
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 2)
+
+
+class OldPastedRecipes(Base):
+    """scan 2026-12-19 F23: text pasted or sent by the bookmarklet before origin “pasted” existed goes alone, too."""
+
+    def test_marked_once_when_the_database_opens(self):
+        pasted = db.save_recipe({"title": "P", "ingredients": ["1"], "steps": ["x"], "origin": "import",
+                                 "source": "https://www.chefkoch.de/rezepte/1"})
+        loaded = db.save_recipe({"title": "L", "ingredients": ["1"], "steps": ["x"], "origin": "import",
+                                 "source": "https://www.chefkoch.de/rezepte/2"})
+        db.run("INSERT INTO imports (url, status, recipe_id, text) VALUES ('https://www.chefkoch.de/rezepte/1', 'done', ?, ?)",
+               pasted, '{"@type": "Recipe"}')
+        db.run("INSERT INTO imports (url, status, recipe_id, text) VALUES ('https://www.chefkoch.de/rezepte/2', 'done', ?, NULL)",
+               loaded)
+        db.run("INSERT INTO imports (url, status, recipe_id, text) VALUES ('x', 'error', NULL, 'text')")
+        db._upgrade(db.con())
+        self.assertEqual(db.one("SELECT origin FROM recipes WHERE id=?", pasted)["origin"], "pasted")
+        self.assertEqual(db.one("SELECT origin FROM recipes WHERE id=?", loaded)["origin"], "import")
+        self.assertEqual(sorted(classify.batches([pasted, loaded], 12)), [[pasted], [loaded]])   # no longer together
+
+
+class ReadOnlyCook(Base):
+    """scan 2026-12-19 F28: a speaker who may only view does not replace another person's voice session."""
+
+    def setUp(self):
+        super().setUp()
+        A_._cook.clear()
+        self.addCleanup(A_._cook.clear)
+
+    def test_cook(self):
+        A_._cook["phone"] = {"recipe_id": self.dal, "step": 3, "ts": time.time(), "who": A}
+        with mock.patch.object(A_, "_cooking_event"):
+            with self.assertRaises(A_.Error):
+                A_.cook("phone", "Curry", "", "de", "Guest", only_own=True)
+            self.assertEqual((A_._cook["phone"]["recipe_id"], A_._cook["phone"]["step"]), (self.dal, 3))
+            A_.cook("kitchen", "Curry", "", "de", "Guest", only_own=True)              # a free speaker: as before
+            A_.cook("kitchen", "Dal", "", "de", "Guest", only_own=True)                # one's own session: replaced
+            self.assertEqual(A_._cook["kitchen"]["recipe_id"], self.dal)
+            A_.cook("phone", "Curry", "", "de", B)                                    # who may plan: as before
+        self.assertEqual(A_._cook["phone"]["who"], B)

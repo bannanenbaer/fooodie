@@ -340,8 +340,9 @@ COURSES = ("starter", "side", "dessert")
 
 def courses(date):
     """Menu of a day: starter, sides, dessert (recipe or free text)."""
+    # a course whose recipe is gone (older versions left such rows behind) is no course (scan 2026-12-19 F24)
     rows = db.rows("""SELECT g.*, r.title, r.image FROM courses g LEFT JOIN recipes r ON r.id=g.recipe_id
-                      WHERE g.date=? ORDER BY g.ts, g.id""", date)
+                      WHERE g.date=? AND (g.recipe_id IS NULL OR r.id IS NOT NULL) ORDER BY g.ts, g.id""", date)
     for g in rows:
         g["title"] = g["title"] or g["text"]
     return sorted(rows, key=lambda g: COURSES.index(g["kind"]) if g["kind"] in COURSES else 9)
@@ -353,7 +354,8 @@ def course_add(date, kind, who, recipe_id=None, text=None):
         raise Error(_("Course must be starter, side or dessert."))
     text = str(text or "").strip()[:80] or None
     if recipe_id:
-        if not db.one("SELECT 1 FROM recipes WHERE id=?", int(recipe_id)):
+        # a preview can still be discarded – a course must not point at it then (as suggest, scan 2026-12-19 F24)
+        if not db.one("SELECT 1 FROM recipes WHERE id=? AND status<>'preview'", int(recipe_id)):
             raise Error(_("Recipe %s does not exist.") % recipe_id)
         text = None
     elif not text:

@@ -39,8 +39,12 @@ HOURS_FOR_A_DAY = 8                 # from this many hours on it is done the day
 DAYS_MAX = 14
 
 
+# letters re.I takes for an ASCII one, but whose lower() is no key of _NUMBER_WORDS (“zweı Tage”: KeyError, scan 2026-12-19 F14)
+_LOOK_ALIKES = str.maketrans({"\u0131": "i", "\u0130": "i", "\u017f": "s"})
+
+
 def _n(word):
-    w = str(word).lower()
+    w = str(word).translate(_LOOK_ALIKES).lower()
     return int(w) if w.isdigit() else _NUMBER_WORDS[w]
 
 

@@ -71,6 +71,7 @@ _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
+RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
@@ -1392,7 +1393,14 @@ def route(c, method, p, q, d, own=None):
     if p == "/rating" and method == "POST":
         plan.check_who(who)
         try:
-            return preferences.rate(int(d["recipe_id"]), who, str(d.get("date") or dt.date.today().isoformat()), d.get("stars") or 0)
+            # a real day (one form, so one row per person, dish and day) of a recipe that exists: not any text (F15)
+            day = plan.date_near(d.get("date") or dt.date.today().isoformat())
+            if (day - plan.today()).days > RATING_AHEAD:
+                raise plan.Error(_('Date is too far away.'))
+            rid = int(d["recipe_id"])
+            if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+                raise plan.Error(_('Recipe does not exist.'))
+            return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0)
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p.startswith("/preferences"):
@@ -1527,13 +1535,15 @@ def route(c, method, p, q, d, own=None):
                 # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
                 if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
                     raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+                db.run("DELETE FROM courses WHERE recipe_id=?", rid)         # no course points at it (scan 2026-12-19 F24)
             else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
-                planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()))
-                if planned:
+                planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM courses "
+                                 "WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()), rid, str(plan.today()))
+                if planned:              # a course of a menu, too (scan 2026-12-19 F24)
                     raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
-                for t in ("ratings", "comments", "shopped"):
+                for t in ("ratings", "comments", "shopped", "courses"):
                     db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
                 db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]

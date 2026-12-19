@@ -135,7 +135,7 @@ class DbUpgrade(unittest.TestCase):
         con = sqlite3.connect(":memory:")
         self.addCleanup(con.close)
         con.executescript(db.SCHEMA)
-        con.executescript("DROP TABLE imports; CREATE TABLE imports (id INTEGER PRIMARY KEY, url TEXT);")
+        con.executescript("DROP TABLE imports; CREATE TABLE imports (id INTEGER PRIMARY KEY, url TEXT, recipe_id INTEGER);")
         db._upgrade(con)
         self.assertIn("text", {r[1] for r in con.execute("PRAGMA table_info(imports)")})
 
