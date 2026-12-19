@@ -119,7 +119,7 @@ def ingredient_by(text):
 
 def _amount_off(text):
     """“500 g”, “1,5 l”, “6 x 0,33 l” -> (amount, unit) in g/ml/stk."""
-    t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
+    t = str(text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
     m = re.search(r"(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
     factor = 1.0
     if m:
@@ -145,16 +145,23 @@ def product(ean):
         req = urllib.request.Request(OFF % ean, headers={"User-Agent": _('fooodie/1.3 (Home Assistant app)')})
         with urllib.request.urlopen(req, timeout=12) as r:
             d = json.loads(r.read().decode())
-        if d.get("status") == 1:
-            pr = d.get("product") or {}
-            name = (pr.get("product_name_de") or pr.get("product_name") or "").strip()
-            brand = (pr.get("brands") or "").split(",")[0].strip()
+        if isinstance(d, dict) and d.get("status") == 1:
+            # anyone can edit Open Food Facts: a field may come as a number or a list – taken as text, never a 500
+            pr = d.get("product")
+            pr = pr if isinstance(pr, dict) else {}
+            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()
+            brands = pr.get("brands") or ""
+            brand = (",".join(map(str, brands)) if isinstance(brands, list) else str(brands)).split(",")[0].strip()
             if pr.get("product_quantity") and pr.get("product_quantity_unit") in ("g", "ml"):
                 amount, unit = float(pr["product_quantity"]), pr["product_quantity_unit"]
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
+            try:
+                _amount_check(amount)
+            except plan.Error:         # “inf”, “nan” or 1e400 from anyone's edit there: not cached, no Infinity in JSON (F35)
+                amount, unit = 1.0, "stk"
             source = "openfoodfacts"
-    except (OSError, ValueError, http.client.HTTPException):     # without network / unreadable answer: enter by hand
+    except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException):    # no network / odd answer: by hand
         pass
     ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"

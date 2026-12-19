@@ -432,27 +432,35 @@ _slow = threading.BoundedSemaphore(2)          # requests that wait for a slow h
 _PLAUSIBLE = __import__("re").compile(r"[A-Za-z0-9_\-.~+/=]{8,200}")
 
 
-def _failed(address):
+def _failed(address, slow=False):
+    """slow: the key was looked for with the slow old hash. HA's shared address counts only those: junk keys and
+    fast misses cost nothing there, and must not lock every card's old key out (scan review)."""
+    if address in SHARED and not slow:
+        return
     now = time.time()
     with _lock:
         t = [x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW] + [now]
-        _fails[address] = t[-MAX_FAILS:]
+        _fails[address] = t[-_limit(address):]
         if len(_fails) > 4096:                 # many addresses: forget the oldest
             for a in list(_fails)[:1024]:
                 _fails.pop(a, None)
 
 
 SHARED = {"172.30.32.1"}           # Home Assistant itself: every card through rest_command comes from this one address
+SHARED_MAX_FAILS = 200             # its own, larger budget: shared by every card and by host-network apps
+
+
+def _limit(address):
+    return SHARED_MAX_FAILS if address in SHARED else MAX_FAILS
 
 
 def _throttled(address):
-    """Too many unknown keys from this address? Not for HA's shared address: a few wrong keys there would lock every
-    card's old key out (F17) – there only the two slow-hash slots (_slow, 10 s at most) limit the work."""
-    if address in SHARED:
-        return False
+    """Too many unknown keys from this address? HA's shared address gets a larger budget: a few wrong keys there must
+    not lock every card's old key out, but endless ones (any host-network app) must not keep both slow-hash slots
+    busy forever either (F17, scan 2026-12-19 F17). Known keys are found by their fast hash and never asked here."""
     now = time.time()
     with _lock:
-        return len([x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW]) >= MAX_FAILS
+        return len([x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW]) >= _limit(address)
 
 
 def lookup(key, address=""):
@@ -487,7 +495,7 @@ def lookup(key, address=""):
             row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", old)
         row = row or db.one("SELECT * FROM api_keys WHERE fast=?", f)    # upgraded by another request meanwhile
         if not row:
-            _failed(address)
+            _failed(address, slow=bool(legacy))     # with legacy keys every miss here ran the slow hash
             return None
     from cryptography.exceptions import InternalError
     try:

@@ -256,17 +256,20 @@ def _backup_copy(sqlite3, publish):
 
 
 def _backup(nas, backup_dir, sqlite3):
-    """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is opened once,
-    without following a link, directly in the NAS folder: the copy and the cleanup stay in it, even if someone swaps
-    the folder for a link meanwhile (F37). Where the system cannot open folders (Windows: tests) its path is checked."""
+    """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is made and opened
+    once, without following a link anywhere on the way, in the NAS folder as trusted when the setting was taken in:
+    the copy and the cleanup stay in it, even if someone swaps the backup folder or the NAS folder itself for a link
+    (F37, scan 2026-12-19 F31). Where the system cannot open folders (Windows: tests) its path is checked."""
     name = "fooodie-%s.db" % dt.date.today().isoformat()
     try:
-        folder = recipe_import.open_folder(nas, "backup", readable=True)
-    except OSError:                  # the backup folder is a link (or gone): no backup
+        folder = recipe_import.open_nas("backup", nas, readable=True, make=True)
+    except OSError:                  # a part of the way is a link (or gone): no backup
         return
     try:
-        if folder is None and not _backup_folder_ok(nas, backup_dir):
-            return
+        if folder is None:
+            os.makedirs(backup_dir, exist_ok=True)
+            if not _backup_folder_ok(nas, backup_dir):
+                return
         names = os.listdir(backup_dir if folder is None else folder)
         target = os.path.join(backup_dir, name)
         if name in names and recipe_import.regular_file(target, folder):
@@ -312,9 +315,7 @@ def nas_care():
                             os.close(folder)
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
-                backup_dir = os.path.join(nas, "backup")
-                os.makedirs(backup_dir, exist_ok=True)
-                _backup(nas, backup_dir, sqlite3)
+                _backup(nas, os.path.join(nas, "backup"), sqlite3)
         time.sleep(3600)
 
 
