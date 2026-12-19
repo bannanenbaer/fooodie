@@ -94,12 +94,13 @@ def open_folder(path, child=None, readable=False):
 _TRUSTED: dict[str, str] = {}        # NAS folder as configured -> its real path, resolved once when the setting is taken in
 
 
-def trust_nas():
+def trust_nas(again=False):
     """The NAS folder's real path, resolved once per configured value – when the setting is taken in (start, admin
     saves it): links the admin set up count. Later checks and openings use this path and never resolve the configured
-    one again, so a part of it swapped for a link on the share afterwards is not followed (F18)."""
+    one again, so a part of it swapped for a link on the share afterwards is not followed (F18). again: the admin saved
+    it (perhaps the same path, after moving the share): resolve it anew."""
     n = (runtime.get("FOOODIE_NAS") or "").strip()
-    if n not in _TRUSTED:
+    if again or n not in _TRUSTED:
         _TRUSTED[n] = os.path.realpath(n)
     return _TRUSTED[n]
 
