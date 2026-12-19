@@ -52,32 +52,49 @@ class PrinterAddress(unittest.TestCase):
         return mock.patch("socket.getaddrinfo", side_effect=lambda *a, **k: next(answers, [(2, 1, 6, "", ("172.30.32.2", 0))]))
 
     def test_ipp_connects_to_the_checked_address(self):
-        sent = []
+        seen = []
 
-        def opened(req, timeout):
-            sent.append(req)
-            if len(sent) == 1:
-                return _Reply(_answer((0x49, "document-format-supported", "application/pdf")))
-            return _Reply(_answer())
+        def ipp(host, port, path, data, timeout=20, addr=None):
+            seen.append((host, addr))
+            return (0, {"document-format-supported": ["application/pdf"]}) if len(seen) == 1 else (0, {})
         doc = printer.Document(lambda: b"%PDF-1.4", lambda dpi: [])
-        with self.rebinding() as resolve, mock.patch.object(printer._OPENER, "open", side_effect=opened):
+        with self.rebinding() as resolve, mock.patch.object(printer, "_ipp", side_effect=ipp):
             self.assertEqual(printer.send("drucker.local", doc), "ipp-pdf")
         self.assertEqual(resolve.call_count, 1)
-        for req in sent:
-            self.assertEqual(req.host, "192.168.1.20:631")
-            self.assertEqual(req.get_header("Host"), "drucker.local:631")     # the printer still sees its name
-            self.assertIn(b"ipp://drucker.local:631/ipp/print", req.data)
+        self.assertEqual(seen[-1], ("drucker.local", "192.168.1.20"))
+        self.assertTrue(all(addr == "192.168.1.20" for _host, addr in seen))
 
     def test_raw_connects_to_the_checked_address(self):
         with self.rebinding(), mock.patch.object(printer.socket, "create_connection", return_value=mock.MagicMock()) as cc:
             self.assertEqual(printer.send("drucker.local:9100", printer.Document(lambda: b"%PDF-1.4", None)), "raw-pdf")
         self.assertEqual(cc.call_args[0][0], ("192.168.1.20", 9100))
 
-    def test_ipv6_host_in_brackets(self):
-        with mock.patch.object(printer._OPENER, "open", return_value=_Reply(_answer())) as op:
-            printer._ipp("drucker.local", 631, "/", b"", addr="fe80::1")
-        req = op.call_args[0][0]
-        self.assertEqual((req.host, req.get_header("Host")), ("[fe80::1]:631", "drucker.local:631"))
+    def test_the_connection_goes_to_the_address_not_the_name(self):
+        # a real connection: the name cannot be resolved at all, the checked address answers – the URL keeps the name
+        import http.server
+        import threading
+        hosts = []
+
+        class Printer(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                hosts.append(self.headers["Host"])
+                body = _answer()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Printer)
+        threading.Thread(target=srv.handle_request, daemon=True).start()
+        try:
+            status, _attrs = printer._ipp("drucker.invalid", srv.server_port, "/ipp/print", b"x", addr="127.0.0.1")
+        finally:
+            srv.server_close()
+        self.assertEqual(status, 0)
+        self.assertEqual(hosts, ["drucker.invalid:%d" % srv.server_port])
 
 
 class MappedAddresses(unittest.TestCase):

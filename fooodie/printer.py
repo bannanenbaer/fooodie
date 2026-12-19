@@ -211,8 +211,12 @@ class _WatchedConnection(http.client.HTTPConnection):
     """Hands its socket to _ipp's watchdog as soon as it is connected. urllib lets go of the connection's socket once
     the headers are in, but the answer goes on reading from it – so the watchdog keeps the socket itself."""
     def connect(self):
-        super().connect()
         holder = getattr(_watched, "holder", None)
+        addr = holder.get("addr") if holder is not None else None
+        if addr:                                # the address _private checked, a link-local zone (“fe80::1%eth0”) too
+            self.sock = socket.create_connection((addr, self.port), self.timeout)
+        else:
+            super().connect()
         if holder is not None:
             holder["sock"] = self.sock
             if holder.get("cut"):               # the deadline passed while connecting
@@ -242,13 +246,13 @@ def _bracket(host):
 
 
 def _ipp(host, port, path, data, timeout=20, addr=None):
-    """addr: the address _private checked – connected to instead of resolving host again; host stays in the Host header."""
-    url = "http://%s:%d%s" % (_bracket(addr or host), port, path)
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp",
-                                                          "Host": "%s:%d" % (_bracket(host), port)}, method="POST")
+    """addr: the address _private checked – the connection goes there instead of resolving host again (F33); the URL
+    and its Host header keep the printer's name."""
+    url = "http://%s:%d%s" % (_bracket(host), port, path)
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
     # one deadline for the whole answer: a printer that drips one byte at a time is cut off (F27)
-    holder: dict = {}
+    holder: dict = {"addr": addr}
     _watched.holder = holder
     watch = threading.Timer(timeout * 2, _cut, (holder,))
     watch.daemon = True
