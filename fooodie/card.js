@@ -2798,7 +2798,9 @@ class AppleFooodieCard extends HTMLElement {
       const two = dual.match(/^(\S+?)(\s*\/\s*)(.+)$/s), cut = two && isUnit.test(two[1].replace(/\.$/, "")) ? 1 : -1;   // “g / 3.5 oz”
       const word = cut > 0 ? two[1] : dual, low = word.toLowerCase().replace(/\.$/, "");     // “tbsp.”: the unit
       if (cut > 0 && /(?:^|\D)[1-9]\d{0,2}[.,]\d{3}(?!\d)/.test(two[3])) return all;              // “1000 g / 2.205 lb”: ambiguous
-      const lead = whole.slice(0, at + before.length);
+      // only the text right before the amount: every check looks at its end, and a whole long step before each amount
+      // let the patterns with spaces backtrack for seconds (F16)
+      const lead = whole.slice(Math.max(0, at + before.length - 200), at + before.length);
       if (/\d\s$/.test(lead)) return all;                                          // “1 500 g”: part of a bigger number
       if (new RegExp(`\\d\\s*${unit}\\.?\\s+$`, "iu").test(lead)) return all;           // “1 lb 8 oz”: the second part of one amount
       if (/\d\s*[:⁄/]\s*$/.test(lead) || /^\s*[:⁄]\s*\d/.test(whole.slice(at + before.length + amount.length))) return all;   // “2 : 1”

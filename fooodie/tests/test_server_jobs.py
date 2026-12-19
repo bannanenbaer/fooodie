@@ -315,6 +315,18 @@ class Pictures(Base):
         self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", none)["groups_checked"], 3)
         self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", kept)["groups_checked"], 2)
 
+    def test_headings_never_push_lines_of_the_recipe_out(self):
+        # with the page's headings more than 200 lines: the recipe stays as it is instead of losing its last lines
+        ingr = ["%d g Zutat %d" % (i, i) for i in range(1, 200)]
+        r = self.recipe("Viel", source="https://www.example.org/v", ingredients=ingr)
+        grouped = ["## Teig"] + ingr[:100] + ["## Belag"] + ingr[100:]
+        with mock.patch("time.sleep", side_effect=sleeps(2)), \
+                mock.patch("recipe_import.groups_by_page", side_effect=[grouped]):
+            with self.assertRaises(Stop):
+                server.api.groups_catch_up()
+        self.assertEqual(db.recipe(r)["ingredients"], ingr)
+        self.assertEqual(db.one("SELECT groups_checked FROM recipes WHERE id=?", r)["groups_checked"], 3)
+
 
 class Nas(Base):
     def test_moves_pictures_and_keeps_seven_backups(self):
