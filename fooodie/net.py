@@ -180,7 +180,12 @@ def resolve(host):
             _cache[host] = (now, addresses)
     if not addresses or any(_ip_internal(a) for a in addresses):
         raise Internal(host)                       # not resolvable counts as internal (Chromium resolves e.g. *.localhost itself)
-    return addresses
+    # IPv4 only: in a home network with native IPv6 every device has a worldwide address of the home's prefix, which
+    # looks public (F11) – recipe pages are reached over IPv4; a name with IPv6 addresses only is not fetched
+    v4 = [a for a in addresses if ":" not in a]
+    if not v4:
+        raise Internal(host)
+    return v4
 
 
 def _host_internal(host):
