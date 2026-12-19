@@ -29,16 +29,21 @@ def git(*args):
 def changed(diff):
     """{path: set of line numbers in the new file} from a unified diff made with -U0."""
     out: dict[str, set[int]] = {}
-    path = None
+    path, header = None, False
     for line in diff.splitlines():
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            path, header = None, True                               # a file's header lines up to its first hunk
+        elif header and line.startswith("+++ "):
             name = line[4:].rstrip("\t")                            # git ends a name with a space in it with a tab
             if name.startswith('"'):                                # a quoted name (tab, quote, backslash in it)
                 raise SystemExit("File name git had to quote, not checked: " + name)
             path = name[2:] if name.startswith("b/") else None      # +++ /dev/null: the file was deleted
-        elif path and (m := HUNK.match(line)):
-            start, count = int(m.group(1)), int(m.group(2) or 1)    # ",0": lines only removed here
-            out.setdefault(path, set()).update(range(start, start + count))
+        elif line.startswith("@@"):
+            header = False                    # inside a hunk "+++ x" is an added line "++ x", never a file name
+            m = HUNK.match(line)
+            if path and m:
+                start, count = int(m.group(1)), int(m.group(2) or 1)    # ",0": lines only removed here
+                out.setdefault(path, set()).update(range(start, start + count))
     return out
 
 

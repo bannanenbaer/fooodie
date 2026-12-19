@@ -25,9 +25,18 @@ class Diff(unittest.TestCase):
                 "@@ -3 +3 @@\n-a\n+b\n@@ -10,0 +11,2 @@\n+c\n+d\n@@ -20,2 +22,0 @@\n-e\n-f\n"
                 "diff --git a/app/old.py b/app/old.py\n--- a/app/old.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n")
         self.assertEqual(pc.changed(diff), {"app/x.py": {3, 11, 12}})
-        self.assertEqual(pc.changed("+++ b/app/my module.py\t\n@@ -1 +1 @@\n"), {"app/my module.py": {1}})
+        self.assertEqual(pc.changed("diff --git a/x b/x\n+++ b/app/my module.py\t\n@@ -1 +1 @@\n"),
+                         {"app/my module.py": {1}})
         with self.assertRaises(SystemExit):
-            pc.changed('+++ "b/app/a\\"b.py"\n@@ -1 +1 @@\n')
+            pc.changed('diff --git a/x b/x\n+++ "b/app/a\\"b.py"\n@@ -1 +1 @@\n')
+
+    def test_an_added_line_that_looks_like_a_header_stays_in_its_file(self):
+        # "++ value" added: git shows "+++ value" inside the hunk – later hunks still belong to the same file
+        diff = ("diff --git a/app/x.py b/app/x.py\n--- a/app/x.py\n+++ b/app/x.py\n@@ -1 +1 @@\n-a\n+++ value\n"
+                "@@ -9,0 +10 @@\n+--- other\n@@ -20 +21 @@\n-b\n+c\n")
+        self.assertEqual(pc.changed(diff), {"app/x.py": {1, 10, 21}})
+        binary = "diff --git a/app/i.png b/app/i.png\nBinary files a/app/i.png and b/app/i.png differ\n@@ -1 +1 @@\n"
+        self.assertEqual(pc.changed(diff + binary), {"app/x.py": {1, 10, 21}})   # no name of its own: not x.py's
 
 
 class Gate(unittest.TestCase):
