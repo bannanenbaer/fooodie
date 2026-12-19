@@ -152,8 +152,12 @@ def product(ean):
                 amount, unit = float(pr["product_quantity"]), pr["product_quantity_unit"]
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
+            try:
+                _amount_check(amount)
+            except plan.Error:         # “inf”, “nan” or 1e400 from anyone's edit there: not cached, no Infinity in JSON (F35)
+                amount, unit = 1.0, "stk"
             source = "openfoodfacts"
-    except (OSError, ValueError, http.client.HTTPException):     # without network / unreadable answer: enter by hand
+    except (OSError, ValueError, TypeError, http.client.HTTPException):     # without network / unreadable answer: by hand
         pass
     ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"

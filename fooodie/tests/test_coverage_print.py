@@ -409,7 +409,7 @@ class Ipp(unittest.TestCase):
     def test_info_tries_next_path_after_error_status(self):
         seen = []
 
-        def ipp(host, port, path, data, timeout):
+        def ipp(host, port, path, data, timeout, addr=None):
             seen.append(path)
             return (0x0400, {}) if path == "/ipp/print" else (0, {"printer-name": ["Drucker"]})
         with mock.patch.object(printer, "_ipp", ipp):

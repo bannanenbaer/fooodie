@@ -89,7 +89,7 @@ class Ipp(unittest.TestCase):
     def test_info_tries_the_usual_paths(self):
         calls = []
 
-        def ipp(host, port, path, data, timeout=20):
+        def ipp(host, port, path, data, timeout=20, addr=None):
             calls.append(path)
             if path != "/ipp":
                 raise OSError()
@@ -114,7 +114,7 @@ class PrintList(unittest.TestCase):
             self.addCleanup(x.stop)
         self.info, self.status = None, 0
 
-    def ipp(self, host, port, path, data, timeout=20):
+    def ipp(self, host, port, path, data, timeout=20, addr=None):
         if data[2:4] == b"\x00\x0b":                    # Get-Printer-Attributes
             if self.info is None:
                 raise OSError()

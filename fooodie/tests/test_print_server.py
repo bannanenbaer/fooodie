@@ -190,7 +190,7 @@ class Send(unittest.TestCase):
         self.info, self.status = {}, 0
         self.doc = printer.Document(lambda: b"%PDF-recipe", lambda dpi: [page()])
 
-    def ipp(self, host, port, path, data, timeout=20):
+    def ipp(self, host, port, path, data, timeout=20, addr=None):
         if data[2:4] == b"\x00\x0b":
             if self.info is None:
                 raise OSError()

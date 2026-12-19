@@ -59,10 +59,14 @@ def _private(host):
         raise Error("printer not found: %s" % host, "address") from e
     for info in infos:
         ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        if ip.version == 6 and ip.ipv4_mapped:       # ::ffff:172.30.32.2 reaches 172.30.32.2: check that (F34)
+            ip = ip.ipv4_mapped
         # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
         if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
             raise Error("only printers in the home network", "address")
-    return infos[0][4][0]
+    first = ipaddress.ip_address(str(infos[0][4][0]).split("%")[0])
+    # the checked address itself, to connect to: a name is never resolved a second time (F33)
+    return str(first.ipv4_mapped) if first.version == 6 and first.ipv4_mapped else infos[0][4][0]
 
 
 # ---------------------------------------------------------------- documents
@@ -233,9 +237,15 @@ _OPENER = urllib.request.build_opener(_NoRedirect, _Watched)
 MAX_ANSWER = 256 * 1024
 
 
-def _ipp(host, port, path, data, timeout=20):
-    url = "http://%s:%d%s" % (host if ":" not in host else "[%s]" % host, port, path)
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
+def _bracket(host):
+    return host if ":" not in host else "[%s]" % host
+
+
+def _ipp(host, port, path, data, timeout=20, addr=None):
+    """addr: the address _private checked – connected to instead of resolving host again; host stays in the Host header."""
+    url = "http://%s:%d%s" % (_bracket(addr or host), port, path)
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp",
+                                                          "Host": "%s:%d" % (_bracket(host), port)}, method="POST")
     deadline = time.monotonic() + timeout * 2
     # one deadline for the whole answer: a printer that drips one byte at a time is cut off (F27)
     holder: dict = {}
@@ -274,15 +284,15 @@ _ASKED = ("document-format-supported", "printer-name", "pwg-raster-document-reso
           "pwg-raster-document-sheet-back")
 
 
-def ipp_info(host, port=IPP_PORT, path=None, timeout=4):
+def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addr=None):
     """Name and accepted formats of an IPP printer -> {"name", "formats", "path", "pwg_resolutions", "pwg_types", "urf"}
-    or None."""
+    or None. addr: see _ipp."""
     want = _attr(0x44, "requested-attributes", "printer-make-and-model")
     for extra in _ASKED:
         want += struct.pack(">BH", 0x44, 0) + struct.pack(">H", len(extra)) + extra.encode()
     for p in _ipp_paths(path):
         try:
-            status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout)
+            status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout, addr)
         except (Error, OSError, http.client.HTTPException, struct.error, ValueError):  # next path
             continue
         if status < 0x0100:
@@ -449,15 +459,15 @@ class Document:
 def send(address, doc):
     """Print doc on the printer at address -> how it was sent ("ipp-pdf", "ipp-ps", "ipp-pwg", "ipp-urf", "raw-ps", "raw-pdf")."""
     host, port, path = parse(address)
-    _private(host)
+    addr = _private(host)                    # every connection goes to this checked address (F33)
     if port == RAW_PORT:                     # the address names port 9100: its printer understands PostScript or PDF
         try:
-            _send_raw(host, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
+            _send_raw(addr, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
         except OSError as e:
             raise Error("printer does not answer on port 9100", "off") from e
         return "raw-ps" if doc.ps else "raw-pdf"
     port = port or IPP_PORT
-    info = ipp_info(host, port, path)
+    info = ipp_info(host, port, path, addr=addr)
     if not info:
         raise Error("no answer on IPP port %d" % port, "off")
     fmt, how = choose_format(info, bool(doc.ps))
@@ -482,7 +492,7 @@ def send(address, doc):
         way = "ipp-pwg" if fmt == "image/pwg-raster" else "ipp-urf"
     p = info["path"]
     try:
-        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60)
+        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60, addr=addr)
     except OSError as e:                     # switched off or gone while sending (URLError, timeout, reset)
         raise Error("no answer while sending: %s" % e, "off") from e
     if status >= 0x0100:
