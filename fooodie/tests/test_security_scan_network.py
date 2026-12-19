@@ -303,6 +303,11 @@ class NasBackupFolder(fw.Base):
             server._backup(self.nas, os.path.join(self.nas, "backup"), sqlite3)
         self.assertEqual(len(os.listdir(os.path.join(self.nas, "backup"))), 1)
 
+    def test_a_folder_handle_needs_dir_fd(self):
+        # the backup goes through open_nas now: open_folder's own answer without dir_fd (Windows) is checked here
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            self.assertIsNone(recipe_import.open_folder(self.nas, "backup", readable=True))
+
 
 class OpenFoodFactsQuantity(unittest.TestCase):
     """scan 2026-12-19 F35: a quantity that is no finite number is not taken from Open Food Facts."""
