@@ -375,4 +375,6 @@ def md_text(t, length=120):
     """Put foreign text (e.g. a recipe title from the web) safely into an HA notification (HA shows it as Markdown):
     no links, images, HTML or emphasis."""
     t = re.sub(r"[<>\[\]()!*_`#|\\~{}%]", " ", str(t or ""))     # {} %: HA renders it as a template
+    # bare URLs and e-mail addresses: GFM makes them links by itself (scan 2026-12-19 F21)
+    t = re.sub(r"(?i)\bwww\.", "www ", re.sub(r"://|@", " ", t))
     return re.sub(r"\s+", " ", t).strip()[:length]

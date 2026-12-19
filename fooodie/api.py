@@ -507,11 +507,17 @@ def import_trigger(url, who, auto=False, text=None, files=None):
 _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
+BATCH_MAX = 100            # links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32)
+
+
 def batch_import(urls, who, report=True, review=False):
     plan.check_who(who)
     urls = [u.strip() for u in (urls if isinstance(urls, list) else str(urls or "").split()) if str(u).strip()]
+    urls = list(dict.fromkeys(urls))          # the same link only once (scan 2026-12-19 F32)
     if not urls:
         raise plan.Error(_("No links given."))
+    if len(urls) > BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % BATCH_MAX)
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not re.match(r"^https?://", u):

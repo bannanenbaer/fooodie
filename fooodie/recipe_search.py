@@ -62,7 +62,8 @@ def _kind(b):
 
 
 def ideas(b, n=4):
-    """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out."""
+    """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out (titles from web pages only through
+    ai.page_text, so one page cannot steer the next search, scan 2026-12-19 F22)."""
     title = [r["title"] for r in db.rows("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
     if b.get("weekday"):
@@ -77,7 +78,7 @@ def ideas(b, n=4):
         a, _x = ai.question_json(
             _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
               '{"dishes": ["..."]}') % (
-                n, "; ".join(wish), "; ".join(title[:150])))
+                n, "; ".join(wish), "; ".join([x for x in (ai.page_text(t, 120) for t in title) if x][:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
