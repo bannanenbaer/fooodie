@@ -137,6 +137,38 @@ class MappedAddresses(unittest.TestCase):
                 printer._connect(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 631, 4, deadline=106.0)
         self.assertEqual([c.args[1] for c in cc.call_args_list], [4, 3.0])      # the second only gets what is left
 
+    def test_raw_printing_has_one_deadline_for_all_addresses(self):
+        # scan review: each address must not get the full timeout of its own
+        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("timed out")) as cc, \
+                mock.patch.object(printer.time, "monotonic", side_effect=[100.0, 100.0, 104.0, 107.0]):
+            with self.assertRaises(TimeoutError):
+                printer._send_raw(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 9100, b"x", timeout=6)
+        self.assertEqual([c.args[1] for c in cc.call_args_list], [6, 2.0])
+
+    def test_dual_stack_printer_keeps_its_home_address(self):
+        def resolve(*addrs):
+            answers = [(10 if ":" in a else 2, 1, 6, "", (a, 0, 0, 0) if ":" in a else (a, 0)) for a in addrs]
+            with mock.patch("socket.getaddrinfo", return_value=answers):
+                return printer._private("drucker.local")
+        self.assertEqual(resolve("192.168.1.20", "2003:e1::20", "2a00:1450::1"), ["192.168.1.20"])
+        for bad in (("2a00:1450::1",), ("8.8.8.8", "2a00:1450::1"), ("192.168.1.20", "127.0.0.1"),
+                    ("192.168.1.20", "2a00:1450::1", "172.30.32.2"), ("192.168.1.20", "::"), ("fd00::20", "::1")):
+            with self.subTest(bad), self.assertRaises(printer.Error):
+                resolve(*bad)
+
+    def test_ipp_connection_keeps_nodelay(self):
+        sock = mock.MagicMock()
+        printer._watched.holder = {"addrs": ["192.168.1.20"], "deadline": None}
+        self.addCleanup(setattr, printer._watched, "holder", None)
+        with mock.patch.object(printer, "_connect", return_value=sock):
+            printer._WatchedConnection("drucker.local", 631, timeout=4).connect()
+        sock.setsockopt.assert_called_once_with(printer.socket.IPPROTO_TCP, printer.socket.TCP_NODELAY, 1)
+        sock.setsockopt.side_effect = OSError("not TCP")
+        with mock.patch.object(printer, "_connect", return_value=sock):
+            conn = printer._WatchedConnection("drucker.local", 631, timeout=4)
+            conn.connect()                                  # only slower: still connected
+        self.assertIs(conn.sock, sock)
+
     def test_no_proxy_for_printers(self):
         with mock.patch("urllib.request.getproxies", return_value={"http": "http://proxy:3128"}):
             opener = printer._opener()
@@ -154,9 +186,9 @@ class SharedAddressBudget(unittest.TestCase):
 
     def test_shared_address_is_throttled_after_its_own_budget(self):
         for _ in range(keys.SHARED_MAX_FAILS - 1):
-            keys._failed("172.30.32.1")
+            keys._failed("172.30.32.1", slow=True)
         self.assertFalse(keys._throttled("172.30.32.1"))                        # far more than one address may
-        keys._failed("172.30.32.1")
+        keys._failed("172.30.32.1", slow=True)
         self.assertTrue(keys._throttled("172.30.32.1"))
         self.assertEqual(len(keys._fails["172.30.32.1"]), keys.SHARED_MAX_FAILS)
 
@@ -165,10 +197,30 @@ class SharedAddressBudget(unittest.TestCase):
         self.addCleanup(db.reconnect, ":memory:")
         db.run("INSERT INTO api_keys (name, hash) VALUES (?, ?)", "old", "ab" * keys.LENGTH)    # a key from before 0.9.2
         for _ in range(keys.SHARED_MAX_FAILS):
-            keys._failed("172.30.32.1")
+            keys._failed("172.30.32.1", slow=True)
         with mock.patch.object(keys, "_old_hash") as slow, self.assertRaises(keys.Throttled):
             keys.lookup("fp_unknown" + "k" * 30, "172.30.32.1")
         slow.assert_not_called()
+
+    def test_junk_keys_do_not_throttle_the_shared_address(self):
+        # scan review: implausible keys and fast misses cost nothing – any host-network app could send them endlessly
+        # and lock every card's old key out
+        db.reconnect(":memory:")
+        self.addCleanup(db.reconnect, ":memory:")
+        for _ in range(keys.SHARED_MAX_FAILS + 50):
+            self.assertIsNone(keys.lookup("x", "172.30.32.1"))                  # implausible
+            self.assertIsNone(keys.lookup("fp_unknown" + "k" * 30, "172.30.32.1"))   # no old keys: a fast miss
+        self.assertFalse(keys._throttled("172.30.32.1"))
+        db.run("INSERT INTO api_keys (name, hash) VALUES (?, ?)", "old", keys._old_hash("fe_oldkey123"))
+        db.run("INSERT INTO api_keys (name, hash) VALUES (?, ?)", "other", "ab" * keys.LENGTH)   # stays an old key
+        for _ in range(keys.SHARED_MAX_FAILS + 50):
+            keys.lookup("x", "172.30.32.1")
+        self.assertEqual(keys.lookup("fe_oldkey123", "172.30.32.1")["name"], "old")
+        self.assertNotIn("172.30.32.1", keys._fails)
+        keys.lookup("fe_oldkey999", "172.30.32.1")        # a miss that ran the slow hash: counted there
+        self.assertEqual(len(keys._fails["172.30.32.1"]), 1)
+        keys.lookup("x", "192.168.1.5")                   # any other address counts every unknown key
+        self.assertEqual(len(keys._fails["192.168.1.5"]), 1)
 
 
 class NasPicture(unittest.TestCase):
@@ -185,9 +237,21 @@ class NasPicture(unittest.TestCase):
         def opener(p, fl, *a, **k):
             flags.append(fl)
             return real(p, fl & ~0x40000000, *a, **k)
-        with mock.patch("os.O_NONBLOCK", 0x40000000, create=True), mock.patch("os.open", opener):
+        with mock.patch("os.O_NONBLOCK", 0x40000000, create=True), mock.patch("os.open", opener), \
+                mock.patch("os.set_blocking") as blocking:
             self.assertEqual(recipe_import.read_regular(path), b"jpeg")
         self.assertTrue(flags[0] & 0x40000000)
+        self.assertIs(blocking.call_args[0][1], True)      # the real file reads blocking again: no short read (FUSE)
+
+    def test_without_nonblock_nothing_to_undo(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, True))
+        path = os.path.join(tmp, "1.jpg")
+        with open(path, "wb") as f:
+            f.write(b"jpeg")
+        with mock.patch("os.O_NONBLOCK", 0, create=True), mock.patch("os.set_blocking") as blocking:
+            self.assertEqual(recipe_import.read_regular(path), b"jpeg")
+        blocking.assert_not_called()
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "named pipes: Linux")
     def test_a_named_pipe_is_refused_at_once(self):
@@ -262,6 +326,21 @@ class OpenFoodFactsQuantity(unittest.TestCase):
         self.assertEqual((p["amount"], p["unit"]), (500.0, "g"))
         p = self.lookup({"product_quantity": {"x": 1}, "product_quantity_unit": "g"})   # not a number at all: by hand
         self.assertEqual(p["source"], None)
+
+    def test_odd_fields_are_taken_as_text(self):
+        # scan review: anyone can edit Open Food Facts – a number or a list where text belongs is no 500
+        p = self.lookup({"quantity": 500, "brands": ["Hof", "Markt"]})
+        self.assertEqual((p["name"], p["brand"], p["amount"], p["unit"], p["source"]),
+                         ("Milch", "Hof", 1.0, "stk", "openfoodfacts"))
+        p = self.lookup({"quantity": ["500 g"], "brands": 7})
+        self.assertEqual((p["brand"], p["amount"], p["unit"]), ("7", 500.0, "g"))
+        body = json.dumps({"status": 1, "product": {"product_name": 1}}).encode()
+        with mock.patch("urllib.request.urlopen", return_value=fw_answer(body)):
+            self.assertEqual(pantry.product("4006381333931")["name"], "1")
+        for answer in ({"status": 1, "product": "Milch"}, ["status", 1], {"status": 1, "product": {"brands": {"a": 1}}}):
+            with self.subTest(answer), mock.patch("urllib.request.urlopen", return_value=fw_answer(json.dumps(answer).encode())):
+                p = pantry.product("4006381333931")
+                self.assertEqual((p["name"], p["amount"], p["unit"]), ("", 1.0, "stk"))
 
 
 def fw_answer(body):

@@ -432,7 +432,11 @@ _slow = threading.BoundedSemaphore(2)          # requests that wait for a slow h
 _PLAUSIBLE = __import__("re").compile(r"[A-Za-z0-9_\-.~+/=]{8,200}")
 
 
-def _failed(address):
+def _failed(address, slow=False):
+    """slow: the key was looked for with the slow old hash. HA's shared address counts only those: junk keys and
+    fast misses cost nothing there, and must not lock every card's old key out (scan review)."""
+    if address in SHARED and not slow:
+        return
     now = time.time()
     with _lock:
         t = [x for x in _fails.get(address, ()) if now - x < FAIL_WINDOW] + [now]
@@ -491,7 +495,7 @@ def lookup(key, address=""):
             row = db.one("SELECT * FROM api_keys WHERE hash=? AND fast IS NULL", old)
         row = row or db.one("SELECT * FROM api_keys WHERE fast=?", f)    # upgraded by another request meanwhile
         if not row:
-            _failed(address)
+            _failed(address, slow=bool(legacy))     # with legacy keys every miss here ran the slow hash
             return None
     from cryptography.exceptions import InternalError
     try:

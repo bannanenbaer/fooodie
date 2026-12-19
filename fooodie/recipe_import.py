@@ -63,12 +63,15 @@ def read_regular(path, limit=60 * 1024 * 1024):
     A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
     swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
     import stat
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0)
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
                  | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
             raise OSError("not a regular picture file")
+        if nonblock:                   # a real file: blocking again, so a FUSE share (SMB, NFS) gives no short read
+            os.set_blocking(f.fileno(), True)
         return f.read(limit + 1)[:limit]
 
 

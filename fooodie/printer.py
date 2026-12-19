@@ -52,8 +52,9 @@ _HASSIO = ipaddress.ip_network("172.30.32.0/23")
 
 
 def _private(host):
-    """Only printers in the home network: every address the name resolves to must be private or link-local.
-    -> the checked addresses in the resolver's order, each as it is connected to (an IPv4-mapped one as IPv4, a
+    """Only printers in the home network: the addresses the name resolves to that are private or link-local; public ones
+    are skipped (a dual-stack printer with a global IPv6 address), an internal one (loopback, 0.0.0.0, the HA app
+    network) refuses the name outright. -> the checked addresses in the resolver's order, each as it is connected to (an IPv4-mapped one as IPv4, a
     link-local IPv6 one with its zone): every connection goes to one of them, the name is never resolved again (F33)."""
     try:
         infos = socket.getaddrinfo(host, None)
@@ -66,8 +67,10 @@ def _private(host):
         if ip.version == 6 and ip.ipv4_mapped:       # ::ffff:172.30.32.2 reaches 172.30.32.2: check that (F34)
             ip = ip.ipv4_mapped
         # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
-        if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
+        if ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
             raise Error("only printers in the home network", "address")
+        if not (ip.is_private or ip.is_link_local):  # public: never connected to – only the checked addresses are
+            continue
         addr = str(ip)
         if ip.version == 6 and "%" in raw:           # the zone as the resolver wrote it (“fe80::1%eth0”)
             addr = raw
@@ -75,6 +78,8 @@ def _private(host):
             addr = "%s%%%d" % (ip, info[4][3])       # the zone as a number (“fe80::1%2”): needed to reach link-local
         if addr not in out:
             out.append(addr)
+    if not out:                                      # only public addresses: not a printer in the home network
+        raise Error("only printers in the home network", "address")
     return out
 
 
@@ -239,6 +244,10 @@ class _WatchedConnection(http.client.HTTPConnection):
         addrs = holder.get("addrs") if holder is not None else None
         if addrs:                               # the addresses _private checked, not a new lookup of the name (F33)
             self.sock = _connect(addrs, self.port, self.timeout, holder["deadline"] if holder else None)
+            try:                                # as super().connect() does: IPP requests are small writes
+                self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:                     # not TCP (or not supported): only slower
+                pass
         else:
             super().connect()
         if holder is not None:
@@ -347,7 +356,7 @@ def _send_raw(addrs, port, data, timeout=20):
     # would end the document and run what follows as PJL/PostScript (F8)
     if UEL in data:
         raise Error("document contains printer commands", "format")
-    with _connect(addrs, port, timeout) as s:
+    with _connect(addrs, port, timeout, deadline=time.monotonic() + timeout) as s:   # all addresses together: one timeout
         s.sendall(data)
 
 
