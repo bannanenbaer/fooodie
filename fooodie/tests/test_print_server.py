@@ -287,7 +287,7 @@ class Endpoints(Base):
         self.api._FOUND.update(ts=0.0, printers=[{"address": "192.168.1.21", "name": "Brother", "ports": [631]}])
         with mock.patch("printer.find") as find, mock.patch("printer.send") as send:
             r = self.post_print(rid, admin=False)[1]
-            self.assertTrue(r["no_printer"] and r["failed"] and "Admin" in r["error"])
+            self.assertTrue(r["no_printer"] and r["failed"] and r["error"])            # the text depends on the language
             r = self.post_print(rid, {"printer": "192.168.1.21"}, admin=False)[1]       # a printer of an earlier search
             self.assertTrue(r["no_printer"])
         find.assert_not_called()

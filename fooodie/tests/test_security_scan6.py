@@ -95,8 +95,9 @@ class AiBatches(unittest.TestCase):
         self.assertIn([own1, own2], batches)
         for alone in (photo, claimed, loaded, other):
             self.assertIn([alone], batches)
-        book1, book2 = recipe("A", "Omas Kochbuch", "import"), recipe("B", "Omas Kochbuch", "import")   # no address: its text
-        self.assertIn([book1, book2], classify.batches([book1, book2], 8))
+        book1, book2 = recipe("A", "Omas Kochbuch", "import"), recipe("B", "Omas Kochbuch", "import")   # a label, no site
+        own3 = recipe("C", "Omas Kochbuch", "self")                     # the family's own: with the own recipes
+        self.assertEqual(sorted(classify.batches([book1, book2, own1, own3], 8)), sorted([[book1], [book2], [own1, own3]]))
 
 
 class VoiceRuns(unittest.TestCase):
