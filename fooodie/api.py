@@ -693,19 +693,24 @@ def _rendered(make):
         _RENDER.release()
 
 
-def _printer_for(d):
+def _printer_for(d, admin=False):
     """Which printer prints (recipe and shopping list alike) -> (address, None) or (None, answer for the card).
-    The printer of the settings; none set: search the home network – exactly one found: take it and keep it;
-    several: the card shows them (d["printer"] = the picked one, kept); none: a hint with the way to the settings."""
+    The printer of the settings; none set: an administrator's print searches the home network – exactly one found:
+    take it and keep it; several: the card shows them (d["printer"] = the picked one, kept); none: a hint with the way
+    to the settings. Someone who may only plan neither searches the home network nor changes the setting (F12)."""
     picked = str(d.get("printer") or "").strip()
-    if picked:
+    saved = (runtime.get("FOOODIE_PRINTER") or "").strip()
+    if picked and admin:
         if picked not in [x["address"] for x in _FOUND["printers"]]:
             raise plan.Error(_("Please search for printers again."))
         settings.apply({"printer": picked})
         return picked, None
-    saved = (runtime.get("FOOODIE_PRINTER") or "").strip()
     if saved:
         return saved, None
+    if not admin:
+        return None, {"failed": True, "no_printer": True,
+                      "error": _("No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → "
+                                 "More settings.")}
     found = _find_printers()
     if len(found) == 1:
         settings.apply({"printer": found[0]["address"]})
@@ -1068,7 +1073,9 @@ def _import_job(jid, j):
         r = recipe_import.import_recipe(j["url"])
     _state[jid] = (95, _('Saving …'))
     target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
-    data = dict(r, status="ok" if j["auto"] else "preview", origin="import")
+    # pasted text, a photo or a PDF: its address (if any) is what the text or the bookmarklet says, not a page Fooodie
+    # loaded itself – the AI never asks about it together with other recipes (F20)
+    data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         data["ingredients"] = ingredients.lines_join(data["ingredients"])
@@ -1473,7 +1480,7 @@ def route(c, method, p, q, d, own=None):
             return {"name": _pdf_name(s["title"]), "pdf": base64.b64encode(doc.pdf()).decode()}
         if act == "print" and method == "POST":      # print on the network printer (the HA app on iPhone/iPad cannot print a page)
             plan.check_who(who)
-            address, answer = _printer_for(d)
+            address, answer = _printer_for(d, may_configure(c))
             if answer:
                 return answer
             s, doc = _recipe_document(rid, d.get("servings"))
@@ -1751,7 +1758,7 @@ def route(c, method, p, q, d, own=None):
         if not items:                                # no blank sheet: say which list was empty
             return {"failed": True, "empty": True,
                     "error": _("The shopping list %s is empty – nothing printed.") % (_items() or "–")}
-        address, answer = _printer_for(d)            # the same printer choice as for recipes
+        address, answer = _printer_for(d, may_configure(c))      # the same printer choice as for recipes
         if answer:
             return answer
         notes = shopping.for_remembered()

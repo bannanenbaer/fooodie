@@ -66,7 +66,8 @@ class SiteBatches(unittest.TestCase):
         ids = [db.save_recipe({"title": "R%d" % i, "ingredients": ["Mehl"], "steps": ["x"], "source": src})
                for i, src in enumerate(["https://www.evil.example/a", "https://good.example/b", "https://evil.example/c",
                                         None, "http://[broken", "https://good.example/d", None])]
-        self.assertEqual(classify.batches(ids, 8), [[ids[0], ids[2]], [ids[1], ids[5]], [ids[3], ids[6]], [ids[4]]])
+        # without an address and not the family's own (origin "self"): each alone (F20 of the scan of 2026-12-18)
+        self.assertEqual(classify.batches(ids, 8), [[ids[0], ids[2]], [ids[1], ids[5]], [ids[3]], [ids[4]], [ids[6]]])
         self.assertEqual(classify.batches(ids[:3] + [ids[5]], 1), [[ids[0]], [ids[2]], [ids[1]], [ids[5]]])
         self.assertEqual(classify.batches([], 8), [])
         self.assertEqual(classify._site("evil.example/recipe"), "evil.example")          # no scheme: the same site
