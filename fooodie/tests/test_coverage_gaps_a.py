@@ -122,7 +122,8 @@ class Classify(unittest.TestCase):
     def test_once_runs_through_all_packages(self):
         rid = recipe("Linsensuppe", ["250 g rote Linsen"], 30)
         answer = {"recipes": [{"id": rid, "kind": "main", "effort": "simple", "cost": "cheap"}]}
-        with mock.patch("ai.question_json", return_value=(answer, "ollama")) as q, mock.patch("time.sleep") as sleep:
+        with mock.patch("ai.question_json", return_value=(answer, "ollama")) as q, mock.patch("time.sleep") as sleep, \
+                mock.patch("ai.configured", return_value=True):
             classify.once(pause=0)
         q.assert_called_once()
         sleep.assert_called_once_with(0)

@@ -7,6 +7,7 @@ batches (F23), menu courses of a deleted recipe (F24), a read-only speaker's “
 import datetime as dt
 import re
 import time
+import unittest
 from unittest import mock
 
 import api
@@ -169,3 +170,18 @@ class ReadOnlyCook(Base):
             self.assertEqual(A_._cook["kitchen"]["recipe_id"], self.dal)
             A_.cook("phone", "Curry", "", "de", B)                                    # who may plan: as before
         self.assertEqual(A_._cook["phone"]["who"], B)
+
+
+class NoAiNoNoise(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+
+    def test_without_an_ai_the_round_ends_after_the_rules(self):
+        # seen on Home Assistant: every import logged "No AI set up" with its traceback
+        db.save_recipe({"title": "Dal", "ingredients": ["250 g Linsen"], "steps": ["Kochen."]})
+        with mock.patch("ai.configured", return_value=False), mock.patch("ai.question_json") as q, \
+                mock.patch("traceback.print_exc") as tb:
+            classify.once(pause=0)
+        q.assert_not_called()
+        tb.assert_not_called()
+        self.assertEqual(db.one("SELECT classification FROM recipes")["classification"], "rule")

@@ -89,7 +89,7 @@ class SiteBatches(unittest.TestCase):
         def question(prompt):
             seen.append([x["id"] for x in json.loads(prompt.split("Recipes (JSON):\n", 1)[1])])
             return {"recipes": []}, "test"
-        with mock.patch("ai.question_json", side_effect=question):
+        with mock.patch("ai.question_json", side_effect=question), mock.patch("ai.configured", return_value=True):
             classify.once(pause=0)
         self.assertEqual(seen, [[a], [b]])
 
