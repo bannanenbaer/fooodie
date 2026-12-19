@@ -52,21 +52,41 @@ _HASSIO = ipaddress.ip_network("172.30.32.0/23")
 
 
 def _private(host):
-    """Only printers in the home network: the address must resolve to a private or link-local address."""
+    """Only printers in the home network: every address the name resolves to must be private or link-local.
+    -> the checked addresses in the resolver's order, each as it is connected to (an IPv4-mapped one as IPv4, a
+    link-local IPv6 one with its zone): every connection goes to one of them, the name is never resolved again (F33)."""
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError as e:
         raise Error("printer not found: %s" % host, "address") from e
+    out: list[str] = []
     for info in infos:
-        ip = ipaddress.ip_address(str(info[4][0]).split("%")[0])
+        raw = str(info[4][0])
+        ip = ipaddress.ip_address(raw.split("%")[0])
         if ip.version == 6 and ip.ipv4_mapped:       # ::ffff:172.30.32.2 reaches 172.30.32.2: check that (F34)
             ip = ip.ipv4_mapped
         # never 0.0.0.0 (reaches the own container) and never the HA-internal app network (Supervisor, HA, other apps)
         if not (ip.is_private or ip.is_link_local) or ip.is_loopback or ip.is_unspecified or ip in _HASSIO:
             raise Error("only printers in the home network", "address")
-    first = ipaddress.ip_address(str(infos[0][4][0]).split("%")[0])
-    # the checked address itself, to connect to: a name is never resolved a second time (F33)
-    return str(first.ipv4_mapped) if first.version == 6 and first.ipv4_mapped else infos[0][4][0]
+        addr = str(ip)
+        if ip.version == 6 and "%" in raw:           # the zone as the resolver wrote it (“fe80::1%eth0”)
+            addr = raw
+        elif ip.version == 6 and len(info[4]) > 3 and info[4][3]:
+            addr = "%s%%%d" % (ip, info[4][3])       # the zone as a number (“fe80::1%2”): needed to reach link-local
+        if addr not in out:
+            out.append(addr)
+    return out
+
+
+def _connect(addrs, port, timeout):
+    """A socket to the first checked address that answers – as a name's own lookup tries one after another."""
+    error = OSError("printer has no address")
+    for addr in addrs:
+        try:
+            return socket.create_connection((addr, port), timeout)
+        except OSError as e:
+            error = e
+    raise error
 
 
 # ---------------------------------------------------------------- documents
@@ -212,9 +232,9 @@ class _WatchedConnection(http.client.HTTPConnection):
     the headers are in, but the answer goes on reading from it – so the watchdog keeps the socket itself."""
     def connect(self):
         holder = getattr(_watched, "holder", None)
-        addr = holder.get("addr") if holder is not None else None
-        if addr:                                # the address _private checked, a link-local zone (“fe80::1%eth0”) too
-            self.sock = socket.create_connection((addr, self.port), self.timeout)
+        addrs = holder.get("addrs") if holder is not None else None
+        if addrs:                               # the addresses _private checked, not a new lookup of the name (F33)
+            self.sock = _connect(addrs, self.port, self.timeout)
         else:
             super().connect()
         if holder is not None:
@@ -237,7 +257,13 @@ def _cut(holder):
         pass
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect, _Watched)
+def _opener():
+    """No proxy, whatever the environment says: the printer is in the home network, and the connection must reach the
+    checked address itself."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _Watched)
+
+
+_OPENER = _opener()
 MAX_ANSWER = 256 * 1024
 
 
@@ -245,14 +271,14 @@ def _bracket(host):
     return host if ":" not in host else "[%s]" % host
 
 
-def _ipp(host, port, path, data, timeout=20, addr=None):
-    """addr: the address _private checked – the connection goes there instead of resolving host again (F33); the URL
-    and its Host header keep the printer's name."""
+def _ipp(host, port, path, data, timeout=20, addrs=None):
+    """addrs: the addresses _private checked – the connection goes there instead of resolving host again (F33); the
+    URL and its Host header keep the printer's name."""
     url = "http://%s:%d%s" % (_bracket(host), port, path)
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/ipp"}, method="POST")
     deadline = time.monotonic() + timeout * 2
     # one deadline for the whole answer: a printer that drips one byte at a time is cut off (F27)
-    holder: dict = {"addr": addr}
+    holder: dict = {"addrs": addrs}
     _watched.holder = holder
     watch = threading.Timer(timeout * 2, _cut, (holder,))
     watch.daemon = True
@@ -288,15 +314,15 @@ _ASKED = ("document-format-supported", "printer-name", "pwg-raster-document-reso
           "pwg-raster-document-sheet-back")
 
 
-def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addr=None):
+def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addrs=None):
     """Name and accepted formats of an IPP printer -> {"name", "formats", "path", "pwg_resolutions", "pwg_types", "urf"}
-    or None. addr: see _ipp."""
+    or None. addrs: see _ipp."""
     want = _attr(0x44, "requested-attributes", "printer-make-and-model")
     for extra in _ASKED:
         want += struct.pack(">BH", 0x44, 0) + struct.pack(">H", len(extra)) + extra.encode()
     for p in _ipp_paths(path):
         try:
-            status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout, addr)
+            status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout, addrs)
         except (Error, OSError, http.client.HTTPException, struct.error, ValueError):  # next path
             continue
         if status < 0x0100:
@@ -312,12 +338,12 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addr=None):
 UEL = b"\x1b%-12345X"            # PJL "universal exit language": what follows runs as printer commands
 
 
-def _send_raw(host, port, data, timeout=20):
+def _send_raw(addrs, port, data, timeout=20):
     # on port 9100 the printer reads the document as a byte stream: a UEL inside (e.g. in a picture's comment)
     # would end the document and run what follows as PJL/PostScript (F8)
     if UEL in data:
         raise Error("document contains printer commands", "format")
-    with socket.create_connection((host, port), timeout=timeout) as s:
+    with _connect(addrs, port, timeout) as s:
         s.sendall(data)
 
 
@@ -463,15 +489,15 @@ class Document:
 def send(address, doc):
     """Print doc on the printer at address -> how it was sent ("ipp-pdf", "ipp-ps", "ipp-pwg", "ipp-urf", "raw-ps", "raw-pdf")."""
     host, port, path = parse(address)
-    addr = _private(host)                    # every connection goes to this checked address (F33)
+    addrs = _private(host)                   # every connection goes to one of these checked addresses (F33)
     if port == RAW_PORT:                     # the address names port 9100: its printer understands PostScript or PDF
         try:
-            _send_raw(addr, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
+            _send_raw(addrs, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
         except OSError as e:
             raise Error("printer does not answer on port 9100", "off") from e
         return "raw-ps" if doc.ps else "raw-pdf"
     port = port or IPP_PORT
-    info = ipp_info(host, port, path, addr=addr)
+    info = ipp_info(host, port, path, addrs=addrs)
     if not info:
         raise Error("no answer on IPP port %d" % port, "off")
     fmt, how = choose_format(info, bool(doc.ps))
@@ -496,7 +522,7 @@ def send(address, doc):
         way = "ipp-pwg" if fmt == "image/pwg-raster" else "ipp-urf"
     p = info["path"]
     try:
-        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60, addr=addr)
+        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60, addrs=addrs)
     except OSError as e:                     # switched off or gone while sending (URLError, timeout, reset)
         raise Error("no answer while sending: %s" % e, "off") from e
     if status >= 0x0100:

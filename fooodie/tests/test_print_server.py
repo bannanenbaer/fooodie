@@ -182,7 +182,7 @@ class Raster(unittest.TestCase):
 class Send(unittest.TestCase):
     def setUp(self):
         self.jobs = []
-        for p in (mock.patch.object(printer, "_private", return_value="192.168.1.20"),
+        for p in (mock.patch.object(printer, "_private", return_value=["192.168.1.20"]),
                   mock.patch.object(printer, "_ipp", self.ipp),
                   mock.patch.object(printer, "_send_raw", lambda h, port, data, timeout=20: self.jobs.append(("raw", data[:4])))):
             p.start()
@@ -190,7 +190,7 @@ class Send(unittest.TestCase):
         self.info, self.status = {}, 0
         self.doc = printer.Document(lambda: b"%PDF-recipe", lambda dpi: [page()])
 
-    def ipp(self, host, port, path, data, timeout=20, addr=None):
+    def ipp(self, host, port, path, data, timeout=20, addrs=None):
         if data[2:4] == b"\x00\x0b":
             if self.info is None:
                 raise OSError()

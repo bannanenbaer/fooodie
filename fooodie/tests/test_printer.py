@@ -36,7 +36,7 @@ class Address(unittest.TestCase):
         self.assertEqual(e.exception.kind, "address")
 
     def test_only_home_network(self):
-        self.assertEqual(printer._private("192.168.1.20"), "192.168.1.20")
+        self.assertEqual(printer._private("192.168.1.20"), ["192.168.1.20"])
         for bad in ("8.8.8.8", "127.0.0.1"):
             with self.subTest(bad):
                 with self.assertRaises(printer.Error):
@@ -89,7 +89,7 @@ class Ipp(unittest.TestCase):
     def test_info_tries_the_usual_paths(self):
         calls = []
 
-        def ipp(host, port, path, data, timeout=20, addr=None):
+        def ipp(host, port, path, data, timeout=20, addrs=None):
             calls.append(path)
             if path != "/ipp":
                 raise OSError()
@@ -106,7 +106,7 @@ class Ipp(unittest.TestCase):
 class PrintList(unittest.TestCase):
     def setUp(self):
         self.sent = []
-        p = [mock.patch.object(printer, "_private", return_value="192.168.1.20"),
+        p = [mock.patch.object(printer, "_private", return_value=["192.168.1.20"]),
              mock.patch.object(printer, "_ipp", self.ipp),
              mock.patch.object(printer, "_send_raw", lambda h, port, data, timeout=20: self.sent.append(("raw", port, data[:4])))]
         for x in p:
@@ -114,7 +114,7 @@ class PrintList(unittest.TestCase):
             self.addCleanup(x.stop)
         self.info, self.status = None, 0
 
-    def ipp(self, host, port, path, data, timeout=20, addr=None):
+    def ipp(self, host, port, path, data, timeout=20, addrs=None):
         if data[2:4] == b"\x00\x0b":                    # Get-Printer-Attributes
             if self.info is None:
                 raise OSError()

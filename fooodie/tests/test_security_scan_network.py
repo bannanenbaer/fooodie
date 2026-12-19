@@ -54,15 +54,15 @@ class PrinterAddress(unittest.TestCase):
     def test_ipp_connects_to_the_checked_address(self):
         seen = []
 
-        def ipp(host, port, path, data, timeout=20, addr=None):
-            seen.append((host, addr))
+        def ipp(host, port, path, data, timeout=20, addrs=None):
+            seen.append((host, addrs))
             return (0, {"document-format-supported": ["application/pdf"]}) if len(seen) == 1 else (0, {})
         doc = printer.Document(lambda: b"%PDF-1.4", lambda dpi: [])
         with self.rebinding() as resolve, mock.patch.object(printer, "_ipp", side_effect=ipp):
             self.assertEqual(printer.send("drucker.local", doc), "ipp-pdf")
         self.assertEqual(resolve.call_count, 1)
-        self.assertEqual(seen[-1], ("drucker.local", "192.168.1.20"))
-        self.assertTrue(all(addr == "192.168.1.20" for _host, addr in seen))
+        self.assertEqual(seen[-1], ("drucker.local", ["192.168.1.20"]))
+        self.assertTrue(all(addrs == ["192.168.1.20"] for _host, addrs in seen))
 
     def test_raw_connects_to_the_checked_address(self):
         with self.rebinding(), mock.patch.object(printer.socket, "create_connection", return_value=mock.MagicMock()) as cc:
@@ -90,7 +90,8 @@ class PrinterAddress(unittest.TestCase):
         srv = http.server.HTTPServer(("127.0.0.1", 0), Printer)
         threading.Thread(target=srv.handle_request, daemon=True).start()
         try:
-            status, _attrs = printer._ipp("drucker.invalid", srv.server_port, "/ipp/print", b"x", addr="127.0.0.1")
+            status, _attrs = printer._ipp("drucker.invalid", srv.server_port, "/ipp/print", b"x",
+                                          addrs=["192.0.2.1", "127.0.0.1"])     # the first does not answer: the next
         finally:
             srv.server_close()
         self.assertEqual(status, 0)
@@ -110,8 +111,30 @@ class MappedAddresses(unittest.TestCase):
                 self.resolve(bad)
 
     def test_mapped_home_address_is_used_as_ipv4(self):
-        self.assertEqual(self.resolve("::ffff:192.168.1.20"), "192.168.1.20")
-        self.assertEqual(self.resolve("fd00::20"), "fd00::20")                  # plain IPv6 in the home network: as it is
+        self.assertEqual(self.resolve("::ffff:192.168.1.20"), ["192.168.1.20"])
+        self.assertEqual(self.resolve("fd00::20"), ["fd00::20"])                # plain IPv6 in the home network: as it is
+
+    def test_link_local_keeps_its_zone_and_every_address_is_kept(self):
+        answers = [(10, 1, 6, "", ("fe80::20", 0, 0, 2)), (10, 1, 6, "", ("fe80::21%eth0", 0, 0, 0)),
+                   (2, 1, 6, "", ("192.168.1.20", 0)), (2, 2, 17, "", ("192.168.1.20", 0))]
+        with mock.patch("socket.getaddrinfo", return_value=answers):
+            self.assertEqual(printer._private("drucker.local"), ["fe80::20%2", "fe80::21%eth0", "192.168.1.20"])
+
+    def test_connect_tries_each_checked_address(self):
+        good = mock.MagicMock()
+        with mock.patch.object(printer.socket, "create_connection", side_effect=[OSError("refused"), good]) as cc:
+            self.assertIs(printer._connect(["192.168.1.20", "192.168.1.21"], 9100, 5), good)
+        self.assertEqual([c.args[0] for c in cc.call_args_list], [("192.168.1.20", 9100), ("192.168.1.21", 9100)])
+        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("refused")), \
+                self.assertRaisesRegex(OSError, "refused"):
+            printer._connect(["192.168.1.20"], 9100, 5)
+
+    def test_no_proxy_for_printers(self):
+        with mock.patch("urllib.request.getproxies", return_value={"http": "http://proxy:3128"}):
+            opener = printer._opener()
+            plain = printer.urllib.request.build_opener()             # what the default would have done
+        self.assertTrue(any(getattr(h, "proxies", None) for h in plain.handlers))
+        self.assertFalse(any(getattr(h, "proxies", None) for h in opener.handlers))
 
 
 class SharedAddressBudget(unittest.TestCase):
