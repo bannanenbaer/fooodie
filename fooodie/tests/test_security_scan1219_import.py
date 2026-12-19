@@ -77,6 +77,9 @@ class MarkdownText(unittest.TestCase):
         for bad in ("://", "@", "www.", "WWW."):
             self.assertNotIn(bad, t)
         self.assertEqual(net.md_text("Linsen-Dal mit Reis"), "Linsen-Dal mit Reis")
+        # GFM links www. after a letter or digit too
+        for t in ("Rezept1www.evil.example", "xWWW.evil.example"):
+            self.assertNotIn("www.", net.md_text(t).lower())
 
 
 class Ideas(unittest.TestCase):
@@ -92,6 +95,12 @@ class Ideas(unittest.TestCase):
             self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili"])
         self.assertNotIn("Zorvani", q.call_args[0][0])
         self.assertIn("Linsen-Dal", q.call_args[0][0])
+
+    def test_the_ai_does_not_suggest_a_known_title_again(self):
+        # a title the prompt leaves out may come back from the AI: it is dropped like the list's known dishes
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dal: schnell")
+        with mock.patch("ai.question_json", return_value=({"dishes": ["Curry", "Dal", "Chili"]}, "o")):
+            self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili"])
 
 
 class Batch(unittest.TestCase):
@@ -112,6 +121,15 @@ class Batch(unittest.TestCase):
         with self.assertRaises(plan.Error):
             api.batch_import(["https://a.example/%d" % i for i in range(api.BATCH_MAX + 1)], "Alex", report=False)
         api.import_trigger.assert_not_called()
+
+    def test_only_links_count_toward_the_limit(self):
+        # a text with a few links and many other words still imports its links
+        words = " ".join("word%d" % i for i in range(api.BATCH_MAX * 2))
+        v = api.batch_import(words + " https://a.example/dal https://a.example/curry", "Alex", report=False)
+        self.assertEqual(v["imports"], 2)
+        self.assertEqual(len(v["error"]), api.BATCH_MAX * 2)
+        with self.assertRaises(plan.Error):
+            api.batch_import(" ".join("w%d" % i for i in range(api.BATCH_MAX * 10 + 1)), "Alex", report=False)
 
 
 if __name__ == "__main__":

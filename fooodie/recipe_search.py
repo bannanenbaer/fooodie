@@ -80,6 +80,8 @@ def ideas(b, n=4):
               '{"dishes": ["..."]}') % (
                 n, "; ".join(wish), "; ".join([x for x in (ai.page_text(t, 120) for t in title) if x][:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
+        # the prompt leaves out web titles that read like instructions, so the AI may suggest one of them: not again
+        new = [g for g in new if not any(g.lower() in t.lower() for t in title)]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:

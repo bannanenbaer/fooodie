@@ -376,5 +376,6 @@ def md_text(t, length=120):
     no links, images, HTML or emphasis."""
     t = re.sub(r"[<>\[\]()!*_`#|\\~{}%]", " ", str(t or ""))     # {} %: HA renders it as a template
     # bare URLs and e-mail addresses: GFM makes them links by itself (scan 2026-12-19 F21)
-    t = re.sub(r"(?i)\bwww\.", "www ", re.sub(r"://|@", " ", t))
+    # “www.” anywhere, not only after a word boundary: GFM links “1www.evil.example” as well
+    t = re.sub(r"(?i)www\.", "www ", re.sub(r"://|@", " ", t))
     return re.sub(r"\s+", " ", t).strip()[:length]

@@ -507,7 +507,9 @@ def import_trigger(url, who, auto=False, text=None, files=None):
 _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
-BATCH_MAX = 100            # links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32)
+# links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32). A limit per request: a
+# household member who sends list after list does so on purpose; this stops the one runaway list
+BATCH_MAX = 100
 
 
 def batch_import(urls, who, report=True, review=False):
@@ -516,7 +518,8 @@ def batch_import(urls, who, report=True, review=False):
     urls = list(dict.fromkeys(urls))          # the same link only once (scan 2026-12-19 F32)
     if not urls:
         raise plan.Error(_("No links given."))
-    if len(urls) > BATCH_MAX:
+    # links count, other words only from ten times as many on: a text with a few links and many words still imports
+    if sum(1 for u in urls if re.match(r"^https?://", u)) > BATCH_MAX or len(urls) > 10 * BATCH_MAX:
         raise plan.Error(_('At most %d entries per list.') % BATCH_MAX)
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
