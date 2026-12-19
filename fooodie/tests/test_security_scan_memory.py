@@ -179,6 +179,16 @@ class JsonBodies(Base):
         self.assertEqual(self.server.json_items(b'{"a": [1, 2], "b": {}}'), 5)
         self.assertEqual(self.ingress(A, "/api/remember", {"name": "view", "value": "list"})[0], 200)
 
+    def test_json_sent_as_text_is_counted_after_its_escapes(self):
+        # "\u007b" and "\u002c" only turn into braces and commas inside the text: counted before the second parse
+        inner = '{"name": "view", "value": "list", "x": [' + "{}," * (self.server.JSON_ITEMS + 1) + "{}]}"
+        hidden = inner.replace("{", "\\u007b").replace("}", "\\u007d").replace(",", "\\u002c").replace('"', '\\"')
+        raw = ('"' + hidden + '"').encode()
+        self.assertLess(self.server.json_items(raw), 10)                         # nothing to see from outside
+        self.assertEqual(self.ingress(A, "/api/remember", raw=raw)[0], 400)
+        small = ('"' + '{"name": "view", "value": "list"}'.replace('"', '\\"') + '"').encode()
+        self.assertEqual(self.ingress(A, "/api/remember", raw=small)[0], 200)   # text-wrapped JSON: as before
+
 
 class HeaderBytes(Base):
     """scan 2026-12-19 F30: 100 header lines of 64 KB each stayed in memory per connection for 45 s."""

@@ -637,6 +637,9 @@ class Handler(BaseHTTPRequestHandler):
                         gate.release()
             try:
                 if isinstance(data, str):      # rest_command sometimes sends JSON as text
+                    # the same limit for the text inside: "\u002c" and "\u007b" only become commas and braces here
+                    if json_items(data.encode()) > JSON_ITEMS:
+                        raise ValueError("too many JSON values")
                     data = json.loads(data or "{}")
             except ValueError:
                 return self._json({"error": _('Not valid JSON.')}, 400)
