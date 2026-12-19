@@ -68,7 +68,13 @@ class PrintPages(unittest.TestCase):
         p = recipe_print._Pages(150)
         recipe_print._column(p, (0, p.top), p.left, 500, [("Schritt", 11, False, "#111111", 0, 0, 2, None)] * 20)
         self.assertFalse(p.cut)
-        self.assertEqual(len(recipe_print.pages(self.sheet(["Kochen und rühren. " * 30] * 30), 150)), 7)    # long, not cut
+        # long, not cut: the page count depends on the fonts of the system (7 on Windows, 9 on Linux), the cut flag does not
+        images, cut = recipe_print._Pages.images, []
+        with mock.patch.object(recipe_print._Pages, "images", autospec=True,
+                               side_effect=lambda pages: cut.append(pages.cut) or images(pages)):
+            n = len(recipe_print.pages(self.sheet(["Kochen und rühren. " * 30] * 30), 150))
+        self.assertEqual(cut, [False])
+        self.assertTrue(1 < n < recipe_print.MAX_PAGES)
 
     def test_empty_lines_count_once(self):
         p = recipe_print._Pages(50)

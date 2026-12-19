@@ -328,7 +328,9 @@ async def test_json_with_too_many_values_is_not_built(hass: HomeAssistant, setup
     # nested deeper than the parser goes, with few values: invalid JSON (400), not an error escaping the view
     deep = b"[" * 100_000 + b"]" * 100_000
     assert (await c.post("/api/fooodie/vote", data=deep, headers={"Content-Type": "application/json"})).status == 400
-    with pytest.raises(ValueError, match="nested too deep"):
+    # how deep the parser goes depends on the Python version (3.14 takes this one): the parser's RecursionError is
+    # simulated, so its translation into invalid JSON is checked on every version
+    with patch.object(views.json, "loads", side_effect=RecursionError), pytest.raises(ValueError, match="nested too deep"):
         views._loads(deep)
     assert views._loads(b'{"a": [1, 2]}') == {"a": [1, 2]}
 
