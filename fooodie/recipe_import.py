@@ -60,13 +60,18 @@ def regular_file(path, folder=None):
 
 def read_regular(path, limit=60 * 1024 * 1024):
     """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
-    A link swapped in after regular_file() (another app on the share) is refused -> OSError."""
+    A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
+    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
     import stat
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
+                 | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
             raise OSError("not a regular picture file")
+        if nonblock:                   # a real file: blocking again, so a FUSE share (SMB, NFS) gives no short read
+            os.set_blocking(f.fileno(), True)
         return f.read(limit + 1)[:limit]
 
 
@@ -108,26 +113,30 @@ def trust_nas(again=False, nas=None):
     return _TRUSTED[n]
 
 
-def open_nas(child, nas=None):
+def open_nas(child, nas=None, readable=False, make=False):
     """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
-    (OSError) instead of followed (F18). nas: see trust_nas. None where the system cannot do this (Windows: tests)."""
+    (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
+    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
     real = pathlib.PurePath(trust_nas(nas=nas))
-    parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
     handle = getattr(os, "O_PATH", os.O_RDONLY)
     fd = os.open(real.anchor, handle | os.O_DIRECTORY)
     try:
-        for part in parts:
+        for part in real.parts[1:]:                          # below the root (“/”), one part at a time
             nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
-    except BaseException:
+        if make:
+            try:
+                os.mkdir(child, dir_fd=fd)
+            except FileExistsError:
+                pass
+        return os.open(child, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
         os.close(fd)
-        raise
-    return fd
 
 
 def target_folder(target):
