@@ -433,9 +433,11 @@ class Ipp(unittest.TestCase):
 
     def test_send_raw(self):
         conn = mock.MagicMock()
-        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc:
+        # fixed clock readings: the deadline is set at 1000.0, the connection starts at 1001.5 -> 3.5 s are left
+        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc, \
+                mock.patch.object(printer.time, "monotonic", side_effect=[1000.0, 1001.5]):
             printer._send_raw(["192.168.1.20"], 9100, b"%!PS", timeout=5)
-        cc.assert_called_once_with(("192.168.1.20", 9100), 5)
+        cc.assert_called_once_with(("192.168.1.20", 9100), 3.5)
         conn.__enter__.return_value.sendall.assert_called_once_with(b"%!PS")
         conn.__exit__.assert_called_once()
 
