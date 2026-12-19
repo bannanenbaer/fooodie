@@ -1393,8 +1393,9 @@ def route(c, method, p, q, d, own=None):
     if p == "/rating" and method == "POST":
         plan.check_who(who)
         try:
-            # a real day (one form, so one row per person, dish and day) of a recipe that exists: not any text (F15)
-            day = plan.date_near(d.get("date") or dt.date.today().isoformat())
+            # a real day (one form, so one row per person, dish and day) of a recipe that exists: not any text (F15);
+            # no lower bound: an old rating can still be changed or taken back
+            day = dt.date.fromisoformat(str(d.get("date") or dt.date.today().isoformat()))
             if (day - plan.today()).days > RATING_AHEAD:
                 raise plan.Error(_('Date is too far away.'))
             rid = int(d["recipe_id"])

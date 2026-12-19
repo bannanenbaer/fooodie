@@ -21,6 +21,8 @@ from i18n import _
 import runtime
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+PREP_RETRY_HOURS = 3      # preparing ahead: looked at every quarter of an hour this long after the thaw time
+_quarter = None           # the quarter of an hour last looked at (date, hour, minute // 15): none is skipped
 
 
 def _already(kind, date):
@@ -37,6 +39,15 @@ def _time_reached(kind, now):
         return False
     h, m = (int(x) for x in settings.value(kind + "_time").split(":"))
     return (now.hour, now.minute) >= (h, m)
+
+
+def _prep_round(now):
+    """From the thaw time until PREP_RETRY_HOURS after it (not every quarter of an hour until midnight when nobody
+    can be reached)."""
+    if not _time_reached("thaw", now):
+        return False
+    h, m = (int(x) for x in settings.value("thaw_time").split(":"))
+    return now.hour * 60 + now.minute < h * 60 + m + PREP_RETRY_HOURS * 60
 
 
 def _due(kind, now):
@@ -169,7 +180,10 @@ def _day_text(iso):
 def check(now, send, open_list, ticked=None):
     """One round: send everything due. send(names, title, text, target); open_list() -> open texts of the shopping list,
     ticked() -> texts ticked off on it (lines ticked off since the last look count as bought)."""
+    global _quarter
     today = now.date()
+    quarter = (today, now.hour, now.minute // 15)
+    new_quarter, _quarter = quarter != _quarter, quarter     # check() + sleep(60) may miss the exact minute
     if ticked is not None:
         with runtime.keep_going():
             bought.watch(now, ticked, open_list)
@@ -189,9 +203,9 @@ def check(now, send, open_list, ticked=None):
                 send(plan.voters(), _("🧊 Remember to thaw"), _("Tomorrow it's %s – take %s out of the freezer if frozen.")
                        % (a["title"], ", ".join(a["ingredients"])), "plan")
         _made("thaw", today.isoformat())
-    # preparing ahead: at the thaw time and every quarter of an hour after it – a meal planned later that evening whose
-    # preparation must begin today is still told; each meal only once (its own marker in prepare())
-    if thaw_due or (now.minute % 15 == 0 and _time_reached("thaw", now)):
+    # preparing ahead: at the thaw time and every quarter of an hour for three hours after it – a meal planned later
+    # that evening whose preparation must begin today is still told; each meal only once (its own marker in prepare())
+    if thaw_due or (new_quarter and _prep_round(now)):
         with runtime.keep_going():
             _prepare_send(today, send)
     if _due("shopping", now):

@@ -49,6 +49,9 @@ class RemindersGoOn(Base):
                                                "vote_time": "18:00", "thaw_time": "18:00", "shopping_time": "18:00"})
         p.start()
         self.addCleanup(p.stop)
+        q = mock.patch.object(reminders, "_quarter", None)
+        q.start()
+        self.addCleanup(q.stop)
         self.now = dt.datetime.combine(plan.today(), dt.time(19, 0))
 
     def test_a_failing_preparation_does_not_repeat_the_thaw_push(self):
@@ -72,6 +75,7 @@ class RemindersGoOn(Base):
         sent = []
         meal = [{"date": day_in(1), "title": "Bulgogi", "what": "marinate", "min": 1, "max": 1, "kind": "start",
                  "key": "prep x", "id": 7}]
+        reminders._quarter = (plan.today(), 19, 0)                  # the round of 19:00 is done
         with mock.patch.object(reminders, "prepare", return_value=meal) as prepare:
             reminders.check(self.now + dt.timedelta(minutes=1), lambda n, t, x, z: sent.append(z), list)   # 19:01
             self.assertEqual(sent, [])                                                                     # not yet
@@ -82,6 +86,32 @@ class RemindersGoOn(Base):
         with mock.patch.object(reminders, "prepare") as off:
             reminders.check(self.now + dt.timedelta(minutes=30), lambda *a: None, list)
         off.assert_not_called()                                                        # switched off: never
+
+    def test_a_quarter_whose_exact_minute_was_missed_is_not_skipped(self):
+        # run() is check() + sleep(60): the minute after 19:14 may be 19:16
+        settings.current.update(vote_remind=False, shopping_check=False)
+        reminders._made("thaw", plan.today().isoformat())
+        with mock.patch.object(reminders, "prepare", return_value=[]) as prepare:
+            for minute in (14, 16, 17, 29, 31):
+                reminders.check(self.now + dt.timedelta(minutes=minute), lambda *a: None, list)
+        self.assertEqual(prepare.call_count, 3)                     # 19:14, 19:16 (no 19:15) and 19:31 (no 19:30)
+
+    def test_nobody_reached_is_not_told_every_quarter_until_midnight(self):
+        settings.current.update(vote_remind=False, shopping_check=False)
+        sent = []
+        meal = [{"date": day_in(1), "title": "Bulgogi", "what": "marinate", "min": 1, "max": 1, "kind": "start",
+                 "key": "prep x", "id": 7}]
+        start = dt.datetime.combine(plan.today(), dt.time(18, 0))
+        with mock.patch.object(reminders, "prepare", return_value=meal):
+            for minute in range(0, 6 * 60, 15):                  # 18:00 to 23:45, nobody answers
+                reminders.check(start + dt.timedelta(minutes=minute), lambda n, t, x, z: sent.append(z) or [], list)
+        self.assertEqual(len(sent), reminders.PREP_RETRY_HOURS * 4)  # 18:00 … 20:45, then no more
+        self.assertFalse(reminders._already("prep x", plan.today().isoformat()))
+        settings.current.update(thaw_time="23:00")
+        reminders._quarter = None
+        with mock.patch.object(reminders, "prepare", return_value=meal):
+            reminders.check(dt.datetime.combine(plan.today(), dt.time(23, 50)), lambda n, t, x, z: [B], list)
+        self.assertTrue(reminders._already("prep x", plan.today().isoformat()))   # reached: marked, never twice
 
     def test_a_shopping_list_out_of_reach_is_tried_again(self):
         settings.current.update(vote_remind=False, thaw_remind=False)
@@ -123,6 +153,29 @@ class CoursesOfDeletedRecipes(Base):
         r = shopping.compute([], plan.today().isoformat(), 3, remember=False)
         self.assertEqual([d["title"] for d in r["days"]], ["+ Salat"])
 
+    def test_left_behind_courses_are_removed_when_the_database_opens(self):
+        # recipe ids are used again: an old course of id 999 would come back as the next recipe saved with that id
+        gone = self.course(999)
+        free = plan.course_add(day_in(1), "side", A, text="Salat")["id"]
+        kept = self.course(self.curry)
+        db._upgrade(db.con())
+        db._upgrade(db.con())                                                  # again: nothing more to do
+        self.assertEqual([r["id"] for r in db.rows("SELECT id FROM courses ORDER BY id")], sorted([free, kept]))
+        self.assertNotIn(gone, [free, kept])
+
+    def test_the_recipe_is_checked_in_the_same_transaction_as_the_insert(self):
+        # a delete for good runs in one transaction; the check before it would let a course of a deleted recipe in
+        seen = []
+        one = db.one
+
+        def spy(sql, *a):
+            if "FROM recipes" in sql:
+                seen.append(db.con().in_transaction)
+            return one(sql, *a)
+        with mock.patch.object(db, "one", side_effect=spy):
+            plan.course_add(day_in(1), "dessert", A, recipe_id=self.curry)
+        self.assertEqual(seen, [True])
+
     def test_discard_delete_and_merge_clean_up(self):
         preview = db.save_recipe({"title": "Neu", "ingredients": ["1 Ei"], "steps": ["x"], "status": "preview"})
         self.course(preview)
@@ -134,6 +187,8 @@ class CoursesOfDeletedRecipes(Base):
         db.run("UPDATE courses SET date=? WHERE id=?", day_in(-3), old)
         api.route(api.Caller(A, "u1"), "POST", "/recipe/%d/delete" % self.dal, {}, {})
         self.assertIsNone(db.one("SELECT 1 FROM courses WHERE recipe_id=?", self.dal))
+        with self.assertRaises(plan.Error):                                    # deleted: no new course for it
+            plan.course_add(day_in(1), "dessert", A, recipe_id=self.dal)
         away = db.save_recipe({"title": "Curry 2", "ingredients": ["1 Zucchini"], "steps": ["x"]})
         g = self.course(away)
         preferences.merge(self.curry, away)
@@ -147,7 +202,7 @@ class Ratings(Base):
         return api.route(api.Caller(B, "u2"), "POST", "/rating", {}, dict({"recipe_id": self.dal, "stars": 4}, **d))
 
     def test_date_and_recipe_are_checked(self):
-        for bad in ("x" * 5000, day_in(api.RATING_AHEAD + 1), day_in(-400)):
+        for bad in ("x" * 5000, day_in(api.RATING_AHEAD + 1), "2026-13-01"):
             with self.assertRaises(plan.Error):
                 self.rate(date=bad)
         with self.assertRaises(plan.Error):
@@ -157,6 +212,12 @@ class Ratings(Base):
         self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5), {"average": 5.0, "count": 1})   # the same day
         self.assertEqual(self.rate()["count"], 2)                                                      # without: today
         self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 2)
+
+    def test_an_old_rating_can_be_changed_and_taken_back(self):
+        old = day_in(-400)
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, old, 2, 0)
+        self.assertEqual(self.rate(date=old, stars=5), {"average": 5.0, "count": 1})
+        self.assertEqual(self.rate(date=old, stars=0)["count"], 0)
 
 
 class OldPastedRecipes(Base):
@@ -172,10 +233,15 @@ class OldPastedRecipes(Base):
         db.run("INSERT INTO imports (url, status, recipe_id, text) VALUES ('https://www.chefkoch.de/rezepte/2', 'done', ?, NULL)",
                loaded)
         db.run("INSERT INTO imports (url, status, recipe_id, text) VALUES ('x', 'error', NULL, 'text')")
+        db.con().execute("PRAGMA user_version = 0")                            # a database of an older version
         db._upgrade(db.con())
         self.assertEqual(db.one("SELECT origin FROM recipes WHERE id=?", pasted)["origin"], "pasted")
         self.assertEqual(db.one("SELECT origin FROM recipes WHERE id=?", loaded)["origin"], "import")
         self.assertEqual(sorted(classify.batches([pasted, loaded], 12)), [[pasted], [loaded]])   # no longer together
+        # merged later (its import row now points at the loaded one): the next start leaves the loaded one as it is
+        db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", loaded, pasted)
+        db._upgrade(db.con())
+        self.assertEqual(db.one("SELECT origin FROM recipes WHERE id=?", loaded)["origin"], "import")
 
 
 class ReadOnlyCook(Base):
