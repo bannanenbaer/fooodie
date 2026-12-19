@@ -11,7 +11,8 @@ import asyncio
 import io
 import json
 import os
-from unittest.mock import patch
+import threading
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -218,3 +219,128 @@ async def test_large_upload_slot_outlives_a_cancelled_request(hass: HomeAssistan
         release.set()
         await hass.async_block_till_done(wait_background_tasks=True)
     assert not views._LARGE
+
+
+async def test_uploads_only_for_someone_who_may_plan(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    """F9: a large upload is read only for a Home Assistant user whose Fooodie person may plan."""
+    c = await hass_client()
+    large = b"{}" + b" " * (5 * 1024 * 1024)
+    fooodie = hass.data[DOMAIN]
+    with patch.object(fooodie, "may_plan", return_value=False):
+        assert (await c.post("/api/fooodie/import", data=large, headers={"Content-Type": "application/json"})).status == 413
+    assert fooodie.may_plan(None) is False
+    assert fooodie.may_plan(ADMIN) is True
+    assert fooodie.may_plan("Nobody Here") is False
+
+
+async def test_json_as_text_is_parsed_outside_the_loop(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    """F7: JSON sent as a JSON string (rest_command) is parsed in the executor when it is large, as the outer one."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    inner = json.dumps({"x": "y" * (views.PARSE_IN_EXECUTOR + 10)})
+    seen = []
+
+    async def answered(user, method, path, q, data, language):
+        seen.append(data)
+        return 200, b"{}", "json"
+
+    fooodie = hass.data[DOMAIN]
+    with patch.object(hass, "async_add_executor_job", wraps=hass.async_add_executor_job) as job, \
+            patch.object(fooodie, "async_api", new=answered):
+        r = await c.post("/api/fooodie/vote", data=json.dumps(inner).encode(), headers={"Content-Type": "application/json"})
+        assert r.status == 200
+        assert sum(1 for x in job.call_args_list if x.args and x.args[0] is json.loads) == 2
+    assert seen == [json.loads(inner)]
+    assert (await c.post("/api/fooodie/vote", data=json.dumps("not json").encode())).status == 400
+
+
+async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
+                                                hass_admin_user) -> None:
+    """F10: at most MAX_PER_USER requests of one user at once; API calls run in Fooodie's own pool, a full queue is 503."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    views._BUSY[hass_admin_user.id] = views.MAX_PER_USER
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 429
+    finally:
+        views._BUSY.pop(hass_admin_user.id, None)
+    assert (await c.get("/api/fooodie/status")).status == 200
+    assert not views._BUSY                                   # counted down again
+    fooodie = hass.data[DOMAIN]
+    from custom_components.fooodie import runner
+    fooodie.api_open = runner.API_QUEUE
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 503
+    finally:
+        fooodie.api_open = 0
+    pool, fooodie.api_pool = fooodie.api_pool, None
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 503
+    finally:
+        fooodie.api_pool = pool
+
+
+async def test_a_request_gone_away_keeps_its_places_until_the_job_is_done(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                                         hass_admin_user) -> None:
+    """CodeRabbit on #176: a client that goes away does not free the queue place of a job that still holds a worker."""
+    fooodie = hass.data[DOMAIN]
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*_a):
+        started.set()
+        release.wait(10)
+        return 200, b"{}", "json"
+
+    with patch.object(fooodie, "_api", side_effect=slow):
+        call = asyncio.ensure_future(fooodie.async_api(hass_admin_user, "GET", "/status", {}, {}, "en"))
+        assert await hass.async_add_executor_job(started.wait, 10)
+        assert fooodie.api_open == 1
+        call.cancel()
+        try:
+            await call
+        except asyncio.CancelledError:
+            pass
+        assert fooodie.api_open == 1                     # the job still runs: its place stays taken
+        release.set()
+        for _ in range(200):
+            if not fooodie.api_open:
+                break
+            await asyncio.sleep(0.01)
+        assert fooodie.api_open == 0                     # free once it is done
+
+
+async def test_a_users_slot_stays_taken_until_the_work_is_done(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                              hass_admin_user) -> None:
+    """CodeRabbit on #176: the per-user count keeps a request whose client went away until its work has ended."""
+    from homeassistant.components.http import KEY_HASS, KEY_HASS_USER
+
+    from custom_components.fooodie import views
+    go_on = asyncio.Event()
+
+    async def work(*_a):
+        await go_on.wait()
+        raise RuntimeError("failed after the client left")      # retrieved, not lost
+
+    request = MagicMock()
+    request.app = {KEY_HASS: hass}
+    request.get = lambda key, default=None: hass_admin_user if key == KEY_HASS_USER else default
+    view = views.FooodieApiView()
+    views._BUSY[hass_admin_user.id] = 1                  # another request of the same user is running
+    try:
+        with patch.object(view, "_go_counted", side_effect=work):
+            call = asyncio.ensure_future(view._go(request, "GET", "status"))
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert views._BUSY[hass_admin_user.id] == 2
+            call.cancel()
+            try:
+                await call
+            except asyncio.CancelledError:
+                pass
+            assert views._BUSY[hass_admin_user.id] == 2  # the work goes on: the slot stays taken
+            go_on.set()
+            await hass.async_block_till_done(wait_background_tasks=True)
+        assert views._BUSY[hass_admin_user.id] == 1      # this one's slot is free, the other's still taken
+    finally:
+        views._BUSY.pop(hass_admin_user.id, None)
+

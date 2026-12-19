@@ -296,13 +296,20 @@ def nas_care():
                 if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
                     target = recipe_import.write_folder()
                     n = 0
-                    for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                        if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
-                            continue
-                        # never shutil.move: its copy follows a link planted at the target name on the share
-                        recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes())
-                        os.remove(f)
-                        n += 1
+                    # the NAS folder opened once without following a link at its name (F18): every picture goes into it
+                    folder = None if target == recipe_import.IMAGES else recipe_import.target_folder(target)
+                    try:
+                        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
+                            if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
+                                continue
+                            # never shutil.move: its copy follows a link planted at the target name on the share
+                            recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes(),
+                                                       folder=folder)
+                            os.remove(f)             # only after it is written into that very folder
+                            n += 1
+                    finally:
+                        if folder is not None:
+                            os.close(folder)
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
                 backup_dir = os.path.join(nas, "backup")
@@ -314,6 +321,9 @@ def nas_care():
 KEEP_ALIVE = 15                   # seconds an idle kept-alive connection may wait for its next request
 HEADER_TIME = 45                  # request line and headers in all, the wait on a kept connection included (F19)
 MAX_CONNECTIONS = 200             # open connections at once; more are closed right away (F19)
+PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted, F1)
+SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
+BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -338,6 +348,29 @@ class Handler(BaseHTTPRequestHandler):
             self._expect = False
             self.send_response_only(100)
             self.end_headers()
+
+    def _body(self, n):
+        """n bytes of the body within BODY_TIME in all (each read waits at most what is left): a client that sends a
+        byte now and then no longer keeps an upload slot for ever (F14). Too slow: what came so far – the caller sees
+        it is short and closes the connection."""
+        end = time.monotonic() + BODY_TIME
+        parts, got = [], 0
+        try:
+            while got < n:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self.connection.settimeout(min(self.timeout, left))
+                chunk = self.rfile.read1(min(n - got, 256 * 1024))
+                if not chunk:
+                    break
+                parts.append(chunk)
+                got += len(chunk)
+        except (TimeoutError, OSError):
+            pass
+        finally:
+            self.connection.settimeout(self.timeout)
+        return b"".join(parts)
 
     def handle_one_request(self):
         if getattr(self, "_served", False):         # waiting for the next request on a kept connection: not for long
@@ -528,27 +561,43 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": _("Invalid length.")}, 400)
             n = int(raw_length)
             sidebar = self.headers.get("X-Remote-User-Display-Name") if ip == SUPERVISOR else None
-            # large uploads only for someone who may change things: a key or a sidebar user whose person may plan
-            # (F2) – a device key of someone who may only view is no writer (F25)
-            writer = plan.access((k.get("who") or "") if k else sidebar) == "full" if (k or sidebar) else False
+            # a card through rest_command (HA Core): its device key in the header names the person – looked up now, so
+            # the body limit follows who it is; HA Core without a key is an unknown caller like any other (F19)
+            device = None
+            if ip == HA_CORE and not k and header_key:
+                try:
+                    device = _in_use(keys.lookup(header_key, ip), header_key, person_only=True, renew=False)
+                    if device and device["permission"] != "person":
+                        device = None       # only a card's device key names a person here (as the later identity step)
+                except keys.Throttled:
+                    return self._json({"error": _("Too many invalid keys – please wait a few minutes.")}, 429)
+                except (OSError, sqlite3.Error):
+                    return self._json({"error": _("Keys cannot be checked right now (storage not readable) – please try again in a moment.")}, 503)
+            # large uploads only for someone who may change things: a key, a card's device key or a sidebar user whose
+            # person may plan (F2) – a device key of someone who may only view is no writer (F25)
+            person = (k.get("who") or "") if k else (device or {}).get("who") if device else sidebar
+            writer = plan.access(person) == "full" if (k or device or sidebar) else False
             limit = 4 * 1024 * 1024
             if re.search(r"/(?:import|recipe/\d+/image)$", u.path.rstrip("/")):
-                limit = MAX_REQUEST if writer else 25 * 1024 * 1024 if ip == HA_CORE else limit
+                limit = MAX_REQUEST if writer else limit
             if n > limit:
                 return self._json({"error": _('Request too large.')}, 413)
             if n:
                 large = n > 4 * 1024 * 1024
-                gate = _LARGE if large else None if (internal or k) else _ANONYMOUS     # unknown callers: few bodies at a time (F22)
+                known = k or device or (internal and ip != HA_CORE)
+                gate = _LARGE if large else None if known else _ANONYMOUS     # unknown callers: few bodies at a time (F22)
                 if gate is not None and not gate.acquire(blocking=False):
                     return self._json({"error": _("Two large uploads are already running – please try again in a moment.")
                                        if large else _("Too many requests at once – please try again in a moment.")}, 503)
                 try:
                     self._continue()                  # every check passed: now the client may send its body
-                    body = self.rfile.read(n)
+                    body = self._body(n)
                     # read in full: the connection may serve the next request (not with a chunked body besides, and
                     # not after a broken header line – a framing header behind it was never seen)
                     self._unread = len(body) != n or self.headers.get_all("Transfer-Encoding") is not None \
                         or bool(getattr(self.headers, "defects", None))
+                    if len(body) != n:              # too slow or gone: the connection is closed (_unread)
+                        return self._json({"error": _("The upload took too long.")}, 408)
                     data = json.loads(body.decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)
@@ -679,24 +728,47 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     def __init__(self, *a, **kw):
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._per_address: dict[str, int] = {}
+        self._count = threading.Lock()
         super().__init__(*a, **kw)
 
+    def _take(self, address):
+        """A connection slot. The sidebar (Supervisor) has its own reserve; any other address at most PER_ADDRESS
+        connections and never the reserve – one caller cannot lock the sidebar and the cards out (F1)."""
+        with self._count:
+            if address != SUPERVISOR and (self._per_address.get(address, 0) >= PER_ADDRESS
+                                          or sum(self._per_address.values()) - self._per_address.get(SUPERVISOR, 0)
+                                          >= MAX_CONNECTIONS - SUPERVISOR_RESERVE):
+                return False
+            if not self._slots.acquire(blocking=False):
+                return False
+            self._per_address[address] = self._per_address.get(address, 0) + 1
+            return True
+
+    def _give(self, address):
+        with self._count:
+            self._per_address[address] -= 1
+            if not self._per_address[address]:
+                del self._per_address[address]
+            self._slots.release()
+
     def process_request(self, request, client_address):
-        """One thread per connection, but not without limit: beyond MAX_CONNECTIONS a connection is closed at once."""
-        if not self._slots.acquire(blocking=False):
+        """One thread per connection, but not without limit: beyond the limits a connection is closed at once."""
+        address = str(client_address[0]) if client_address else ""
+        if not self._take(address):
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self._slots.release()       # no thread started: its slot is free again
+            self._give(address)         # no thread started: its slot is free again
             raise
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self._slots.release()
+            self._give(str(client_address[0]) if client_address else "")
 
     def handle_error(self, request, client_address):
         """A client that hung up (closed page, rest_command timeout) is no error worth a traceback in the log."""
@@ -728,12 +800,14 @@ def main():
         api.import_queue.put(j["id"])            # continue after a restart
     ai.own_lock_cleanup()
     retire_device_keys()
+    recipe_import.trust_nas()                    # the NAS folder's real path, taken in at start (F18)
     threading.Thread(target=pdf_images_catch_up, daemon=True).start()
     threading.Thread(target=api.step_images_catch_up, daemon=True).start()
     threading.Thread(target=api.groups_catch_up, daemon=True).start()
     threading.Thread(target=nas_care, daemon=True).start()
     if ha.available():
-        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list), daemon=True).start()
+        threading.Thread(target=reminders.run, args=(lambda n, t, x, z: api.message(n, t, x, z), api.open_shopping_list,
+                                                    api.ticked_shopping_list), daemon=True).start()
     threading.Thread(target=api.import_worker, daemon=True).start()
     threading.Thread(target=timers.loop, args=(announce.rung,), daemon=True).start()       # kitchen timers ring even with no card open
     if ha.available() and settings.value("voice_assistant") == "on":

@@ -253,12 +253,19 @@
           if (m) return [200, { code: m[1], texts: clone(this.texts[m[1]] || {}) }];
           if (p === "import") return [200, { imports: [], running: [] }];
           if (p === "timers") return [200, { timers: this.timerList() }];
+          if (p === "shopping/missing") {   // what the shopping reminder names – “I still have it” takes it off
+            const t = new Date(Date.now() + 864e5).toISOString().slice(0, 10), have = this.have || new Set();
+            const all = [["Kokosmilch", "kokosmilch"], ["Rote Currypaste", "rote currypaste"], ["Hähnchenbrust", "hähnchenbrust"]]
+              .filter(([, n]) => !have.has(n));
+            return [200, { missing: all.length ? [{ date: t, title: "Thai-Curry", kind: "not_on_list", ingredients: all.map((x) => x[0]), names: all.map((x) => x[1]), prep: null }] : [] }];
+          }
           m = p.match(/^recipes_with\/(.+)$/);
           if (m) { const z = decodeURIComponent(m[1]).toLowerCase(); return [200, { recipes: rec.recipes.filter((r) => (r.zt || "").includes(z)).map((r) => ({ id: r.id, title: r.title, image: r.image })) }]; }
           m = p.match(/^shopping\/preview\/(\w+)$/);
           if (m) return [200, { progress: 100, step: "", done: true, error: null, result: this.shoppingPreview(lang, this._choice) }];
         } else {
           if (p === "device") return [200, {}];
+          if (p === "bought") { this.have = this.have || new Set(); for (const n of d.names || []) this.have.add(String(n).toLowerCase()); return [200, { names: d.names || [] }]; }
           if (p === "timers") {             // kitchen timers: kept in memory like the app keeps them in its database
             const seconds = Number(d.seconds);   // like the app: at least 1 second, at most a week
             if (!(seconds >= 1 && seconds <= 7 * 86400)) return fail("A timer runs at least 1 second and at most a week.");

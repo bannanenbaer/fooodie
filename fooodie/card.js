@@ -8,6 +8,8 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
+"Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 " (change)": " (Änderung)",
 " (plan)": " (Plan)",
 " ({0} servings)": " ({0} Portionen)",
@@ -666,6 +668,16 @@ function fooodieRefusedAt(source) {
   return Math.max(fair(stored), fair(((window.__fooodieRefused || {})[source]) || 0));
 }
 // refusals on this page, counted: a load that began before one is discarded whatever the clock did meanwhile
+// “?fooodie=missing” in the address (a reminder was tapped): true once, and the parameter is taken out of the address
+function fooodieTakeParam(value) {
+  try {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("fooodie") !== value) return false;
+    u.searchParams.delete("fooodie");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    return true;
+  } catch (e) { return false; }
+}
 function fooodieRefusals(source) { return ((window.__fooodieRefusals || {})[source]) || 0; }
 function fooodieRefusedNow(source) {
   const at = Date.now();
@@ -1410,6 +1422,8 @@ class AppleFooodieCard extends HTMLElement {
   }
   async _swipeCheck() {
     if (!this._may || this._swipeOpen || ["tv", "calendar", "compact"].includes(this._c.size)) return;
+    // opened from the shopping reminder (“?fooodie=missing”): what is still missing, to mark “I still have it”
+    if (!this.shadowRoot.querySelector(".level").children.length && fooodieTakeParam("missing")) { this._show("missing"); return; }
     if (this.shadowRoot.querySelector(".level").children.length) return;   // a dialog or the cooking mode is open – do not interfere
     let r; try { r = await this._api(`poll?who=${encodeURIComponent(this._who)}`); } catch (e) { return; }
     if (this._swipeOpen || this.shadowRoot.querySelector(".level").children.length) return;   // something else was opened in the meantime
@@ -1787,6 +1801,11 @@ class AppleFooodieCard extends HTMLElement {
     const k = this.shadowRoot.querySelector(".card");
     const oldRight = k.querySelector(".column.right"), memTop = k.scrollTop;
     const memRight = oldRight && oldRight.dataset.date === String(this._pending) ? oldRight.scrollTop : 0;
+    // while it is drawn anew the card keeps its height: an empty card for a moment let the page jump to the top
+    if (!this._wide && k.offsetHeight) {
+      k.style.minHeight = k.offsetHeight + "px";
+      requestAnimationFrame(() => { k.style.minHeight = ""; });
+    }
     k.replaceChildren();
     k.className = `card g-${this._c.size}${this._wide ? " wide" : ""}`;
     if (this._error && !this._plan && /^Kein Zugriff/.test(this._error)) {
@@ -2129,13 +2148,38 @@ class AppleFooodieCard extends HTMLElement {
     if (!t.suggestions.length && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
+    // on a phone the whole list is drawn anew: the tapped day stays where it was on the screen (iOS jumped to the top)
+    const box = !this._wide && this._dayBox(t.date), before = box ? box.getBoundingClientRect().top : null;
     this._render();
+    const now = before !== null && this._dayBox(t.date);
+    if (now) this._scrollBy(now.getBoundingClientRect().top - before);
+  }
+  _dayBox(date) {
+    return this.shadowRoot ? this.shadowRoot.querySelector(`.day[data-date="${date}"]`) : null;
+  }
+  // scroll whatever scrolls the card: the card itself, a scrolling element of the dashboard around it, or the page
+  _scrollBy(dy) {
+    let el = this.shadowRoot && this.shadowRoot.querySelector(".card");
+    while (el && dy) {
+      if (el.nodeType === 1) {
+        const s = getComputedStyle(el);
+        if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight) {
+          const was = el.scrollTop;
+          el.scrollTop = was + dy;
+          // the browser keeps it between top and bottom: what this one could not take goes on outward
+          dy -= el.scrollTop - was;
+        }
+      }
+      el = el.parentNode || el.host;
+    }
+    if (dy) window.scrollBy(0, dy);
   }
 
   // large picture for the first day (mostly today)
   _hero(t, active) {
     const [name, date] = this._dayName(t.date);
     const box = this._el("div", "day");
+    box.dataset.date = t.date;
     const g = t.suggestions.find((v) => v.id === t.winner);
     const h = this._el("button", "hero" + (active ? " active" : "") + (g ? "" : " free"));
     if (g) h.append(this._imageBox(g, "hero-image", true));
@@ -2164,6 +2208,7 @@ class AppleFooodieCard extends HTMLElement {
 
   _day(t, active) {
     const box = this._el("div", "day");
+    box.dataset.date = t.date;
     const g = t.suggestions.find((v) => v.id === t.winner);
     const pending = !this._wide && this._pending === t.date;
     const z = this._el("button", "entry new" + (g ? "" : " free") + (active ? " active" : ""));
@@ -2423,6 +2468,19 @@ class AppleFooodieCard extends HTMLElement {
     search.addEventListener("input", render_view);
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") free.click(); });
     render_view(); search.focus();
+  }
+  _leadText(lead) {
+    // “⏳ Marinate 3–5 days ahead – for Friday, 25.12.: from Sunday, 20.12., at the latest Tuesday, 22.12.”
+    const what = { marinate: T("Marinate"), soak: T("Soak"), rest: T("Prepare") }[lead.what] || T("Prepare");
+    const days = lead.max === 1 ? T("the day before") : lead.min === lead.max ? T("{0} days ahead", lead.max)
+      : T("{0}–{1} days ahead", lead.min, lead.max);
+    let text = "⏳ " + what + " " + days;
+    if (lead.date) {
+      const when = (iso) => this._courseDay(iso);
+      text += lead.start === lead.latest ? " – " + T("for {0}: {1}", when(lead.date), when(lead.start))
+        : " – " + T("for {0}: from {1}, at the latest {2}", when(lead.date), when(lead.start), when(lead.latest));
+    }
+    return text;
   }
   _courseDay(iso) {         // “today” or “Tuesday, 2.12.” for the title of the course dialog (not _dayName: that returns [name, date])
     const d = new Date(iso + "T12:00"), h = this._iso(new Date());
@@ -4236,6 +4294,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     const meta = [r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
     if (meta) target.append(this._el("div", "small", meta));
+    if (r.lead) target.append(this._el("div", "small lead", this._leadText(r.lead)));
     if (r.id && r.status !== "preview") target.append(this._classification(r));
     if (r.id && r.status !== "preview" && this._admin) target.append(this._filterTags(r));
     if (r.hint) target.append(this._el("div", "hint", r.hint));
@@ -4712,6 +4771,31 @@ class AppleFooodieCard extends HTMLElement {
   }
 
   // shopping list in two steps: 1. choose dishes, 2. “Next” computes (with a bar) and shows the ingredients to tick off
+  async _f_missing() {
+    const f = this._window(T("Still to buy"));
+    f.append(this._el("div", "small", T("What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.")));
+    const box = this._el("div", "shop-choice"); f.append(box);
+    box.append(this._el("div", "small", T("Loading …")));
+    let r; try { r = await this._api("shopping/missing"); } catch (e) { box.replaceChildren(this._el("div", "small", String(e.message || e))); return; }
+    box.replaceChildren();
+    if (!(r.missing || []).length) { box.append(this._el("div", "small", T("Nothing missing for the next days."))); return; }
+    for (const m of r.missing) {
+      const [name, dat] = this._dayName(m.date);
+      box.append(this._el("h4", null, `${m.title} – ${name}, ${dat}`));
+      // not on the list yet: the ingredients by name; on the list but open: the list lines themselves
+      const rows = m.kind === "not_on_list" ? m.ingredients.map((x, i) => [x, (m.names || [])[i] || x]) : m.ingredients.map((x) => [x, x]);
+      for (const [shown, key] of rows) {
+        const row = this._el("div", "row");
+        const have = this._button(T("I still have it"), async () => {
+          have.disabled = true;
+          try { await this._api("bought", { names: [key] }); row.remove(); } catch (e) { have.disabled = false; this._message(String(e.message || e)); }
+        }, "button small");
+        row.append(this._el("span", "choice-text", shown), have);
+        box.append(row);
+      }
+    }
+    f.append(this._button(T("To the shopping list"), () => this._show("shopping"), "button wide blue"));
+  }
   async _f_shopping(o = {}) {
     const f = this._window(T("Shopping list"));
     const z0 = { start: this._start || undefined, days: this._days() };
