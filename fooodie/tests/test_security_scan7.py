@@ -47,6 +47,15 @@ class Catalogue(unittest.TestCase):
             ingredients._catalog_hits.cache_clear()
             self.assertEqual(ingredients.catalog_hits(t), self.full_search(t), t)
 
+    def test_the_language_is_read_once_per_lookup(self):
+        # a language change between catalog_hits and the pattern build must not mix one language's index with another's
+        ingredients._catalog_hits.cache_clear()
+        with mock.patch.dict(ingredients._PATTERN, clear=True), mock.patch.dict(ingredients._INDEX, clear=True), \
+                mock.patch.object(ingredients, "list_language", return_value="en"):
+            self.assertEqual(ingredients._catalog_hits("200 g Mehl", "de")[1], "mehl")
+            self.assertEqual(set(ingredients._PATTERN), {"de"})
+        ingredients._catalog_hits.cache_clear()
+
     def test_unknown_names_are_quick(self):
         ingredients._catalog_hits.cache_clear()
         start = time.monotonic()

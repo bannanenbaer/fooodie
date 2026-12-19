@@ -301,8 +301,9 @@ def _canon(key, w):
     return min(short, key=len) if short else w
 
 
-def _pattern():
-    german = list_language()
+def _pattern(german=None):
+    # a caller that already holds the language passes it: patterns and index then come from the same language
+    german = german or list_language()
     if german not in _PATTERN:
         m = []
         for key, e in K.items():
@@ -335,7 +336,7 @@ def _catalog_hits(name, _german):
     """Longest catalogue word in the text -> (group name, catalogue entry, word form in the text) or None.
     Whole word or word ending ("Knoblauchzehen", "Hähnchenbrustfilets", "Bio-Eier")."""
     n = re.sub(r"\s+", " ", " " + re.sub(r"[^a-zäöüßàâáãçéèêëíìîïñóòôõúùûœæ\- ]", " ", name.lower()) + " ")
-    patterns = _pattern()
+    patterns = _pattern(_german)
     index, short = _INDEX[_german]
     near = set(short)
     for i in range(len(n) - 2):
