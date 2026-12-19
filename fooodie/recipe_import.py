@@ -1131,7 +1131,9 @@ def _html_text(h):
 
 # Text charsets a page may name; decoders like punycode/idna are quadratic (scan 2026-12-19 F13), others are no text
 _CHARSETS = {"utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be", "ascii", "koi8-r",
-             "koi8-u", "shift_jis", "euc_jp", "gbk", "gb2312", "gb18030", "big5", "euc_kr", "mac-roman"}
+             "koi8-u", "shift_jis", "euc_jp", "gbk", "gb2312", "gb18030", "big5", "euc_kr", "mac-roman", "big5hkscs",
+             "euc_jis_2004", "euc_jisx0213", "shift_jis_2004", "shift_jisx0213", "johab", "hz", "tis-620", "ptcp154",
+             "kz1048"}
 
 
 def _charset(name):
@@ -1141,7 +1143,8 @@ def _charset(name):
         c = codecs.lookup(name).name
     except LookupError:
         return "utf-8"
-    return c if c in _CHARSETS or c.startswith(("iso8859-", "cp125")) else "utf-8"
+    # every code page (cp1252, cp932, cp949, cp950, cp874 …) is plain text, decoded in linear time
+    return c if c in _CHARSETS or c.startswith(("iso8859-", "cp", "mac-", "iso2022_", "koi8-")) else "utf-8"
 
 
 def page_load_plain(url, steps=None, still=False, only_page=False):

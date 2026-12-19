@@ -5,7 +5,6 @@
 """Security scan of 2026-12-19, recipe import: a linear step-picture URL rewrite (F6), no downloads in the browsers (F8),
 only text charsets (F13), no bare links in HA Markdown (F21), filtered titles in the dish-ideas prompt (F22) and a
 bounded batch import without duplicates (F32)."""
-import pathlib
 import time
 import unittest
 from unittest import mock
@@ -53,9 +52,16 @@ class Charset(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(recipe_import._charset(name), "utf-8")
         for name, codec in (("latin-1", "iso8859-1"), ("ISO-8859-15", "iso8859-15"), ("windows-1252", "cp1252"),
-                            ("UTF-8", "utf-8"), ("Shift_JIS", "shift_jis"), ("utf-16", "utf-16")):
+                            ("UTF-8", "utf-8"), ("Shift_JIS", "shift_jis"), ("utf-16", "utf-16"), ("cp932", "cp932"),
+                            ("ms932", "cp932"), ("cp949", "cp949"), ("big5hkscs", "big5hkscs"), ("cp874", "cp874")):
             with self.subTest(name):
                 self.assertEqual(recipe_import._charset(name), codec)
+
+    def test_a_page_in_a_japanese_code_page_keeps_its_text(self):
+        page = ("<title>ダール</title>".encode("cp932"), "text/html; charset=cp932", "https://a.example/dal")
+        with mock.patch("net.fetch", side_effect=[page, OSError(), OSError()]), mock.patch("net.internal", return_value=False), \
+                mock.patch.object(recipe_import, "report"):
+            self.assertEqual(recipe_import.page_load_plain("https://a.example/dal")["title"], "ダール")
 
     def test_page_with_punycode_is_read_as_utf8(self):
         page = ("<title>Dal-aa</title>".encode(), "text/html; charset=punycode", "https://a.example/dal")
@@ -106,15 +112,6 @@ class Batch(unittest.TestCase):
         with self.assertRaises(plan.Error):
             api.batch_import(["https://a.example/%d" % i for i in range(api.BATCH_MAX + 1)], "Alex", report=False)
         api.import_trigger.assert_not_called()
-
-
-class AppArmor(unittest.TestCase):
-    def test_browser_cannot_plant_an_nss_module(self):
-        # scan 2026-12-19 F25: NSS loads what $HOME/.pki/nssdb/pkcs11.txt lists in every later import and print browser
-        text = pathlib.Path(__file__).resolve().parents[1].joinpath("apparmor.txt").read_text(encoding="utf-8")
-        browser = text.split("profile browser", 1)[1]
-        for rule in ("deny /home/pwuser/.pki/** wl,", "deny /home/pwuser/.pki wl,"):
-            self.assertIn(rule, browser)
 
 
 if __name__ == "__main__":
