@@ -100,7 +100,7 @@ def trust_nas(again=False, nas=None):
     one again, so a part of it swapped for a link on the share afterwards is not followed (F18). again: the admin saved
     it (perhaps the same path, after moving the share): resolve it anew. nas: a NAS folder chosen earlier (a write that
     began before the admin changed the setting) instead of the one set now."""
-    n = os.path.normpath((runtime.get("FOOODIE_NAS") if nas is None else nas) or ".")
+    n = os.path.normpath(((runtime.get("FOOODIE_NAS") if nas is None else nas) or "").strip() or ".")
     if again or n not in _TRUSTED:
         _TRUSTED[n] = os.path.realpath(n)
     return _TRUSTED[n]
@@ -134,10 +134,10 @@ def target_folder(target):
     a link on the way (someone on the share could swap a part for one after nas_images() looked, F18). The setting is not
     read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
-    target = os.path.normpath(target)
-    if target == os.path.normpath(IMAGES):
-        return open_folder(target)
-    return open_nas(os.path.basename(target), os.path.dirname(target))
+    t, nas = os.path.normpath(target), (runtime.get("FOOODIE_NAS") or "").strip()
+    if t == os.path.normpath(IMAGES) and not (nas and t == os.path.normpath(os.path.join(nas, "images"))):
+        return open_folder(target)               # as configured (normalizing could change where a “..” leads)
+    return open_nas(os.path.basename(t), os.path.dirname(t))
 
 
 def write_safely(path, data, mode=0o644, folder=None):

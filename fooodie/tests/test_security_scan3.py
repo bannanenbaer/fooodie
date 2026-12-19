@@ -76,7 +76,9 @@ class NasFolder(unittest.TestCase):
             self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
             self.assertEqual(nas.call_args[0], ("images", os.path.normpath("/media/nas")))
             self.assertEqual(recipe_import.target_folder("/data/images"), 8)
-            self.assertEqual(opened.call_args[0], (os.path.normpath("/data/images"),))
+            self.assertEqual(opened.call_args[0], ("/data/images",))               # as configured
+            with mock.patch.object(recipe_import, "IMAGES", "/media/nas/images"):   # the same folder: the NAS way
+                self.assertEqual(recipe_import.target_folder("/media/nas/images"), 7)
             # CodeRabbit on #175: the admin changed the NAS setting while a picture was being saved – the write stays in
             # the NAS folder it was chosen in, opened without following a link (not as a plain folder, not in the new one)
             os.environ["FOOODIE_NAS"] = "/media/other"
@@ -84,6 +86,8 @@ class NasFolder(unittest.TestCase):
             self.assertEqual(nas.call_args[0], ("images", os.path.normpath("/media/nas")))
             os.environ["FOOODIE_NAS"] = ""
             self.assertEqual(recipe_import.target_folder("/media/nas/images/"), 7)
+            os.environ["FOOODIE_NAS"] = " /media/nas "                             # spaces around: the same folder
+            self.assertEqual(recipe_import.trust_nas(), recipe_import.trust_nas(nas="/media/nas"))
             self.assertEqual(opened.call_count, 1)
 
     def test_save_and_move_write_into_the_opened_folder(self):
