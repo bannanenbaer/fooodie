@@ -1199,6 +1199,9 @@ def image_open(data, size=2400):
     if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
+    # draft() scales by the shorter side: a 65535 x 915 JPEG is not made smaller at all (scan 2026-12-19 F16)
+    if in_.width * in_.height > read.FULL_DECODE_PIXELS:
+        raise ValueError("image too large")
     return in_
 
 

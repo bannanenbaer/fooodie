@@ -15,6 +15,7 @@ import threading
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
@@ -249,7 +250,7 @@ async def test_json_as_text_is_parsed_outside_the_loop(hass: HomeAssistant, setu
             patch.object(fooodie, "async_api", new=answered):
         r = await c.post("/api/fooodie/vote", data=json.dumps(inner).encode(), headers={"Content-Type": "application/json"})
         assert r.status == 200
-        assert sum(1 for x in job.call_args_list if x.args and x.args[0] is json.loads) == 2
+        assert sum(1 for x in job.call_args_list if x.args and x.args[0] is views._loads) == 2
     assert seen == [json.loads(inner)]
     assert (await c.post("/api/fooodie/vote", data=json.dumps("not json").encode())).status == 400
 
@@ -278,6 +279,38 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
         assert (await c.get("/api/fooodie/status")).status == 503
     finally:
         fooodie.api_pool = pool
+
+
+async def test_users_together_leave_a_worker_free(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client,
+                                                  hass_admin_user) -> None:
+    """scan 2026-12-19 F18: two users with slow requests cannot hold all six workers; someone new still gets one."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    views._BUSY["someone-else"] = views.MAX_PER_USER
+    views._BUSY[hass_admin_user.id] = views.SHARED - views.MAX_PER_USER
+    try:
+        assert (await c.get("/api/fooodie/status")).status == 429           # a further one of a user already waiting
+        views._BUSY.pop(hass_admin_user.id)
+        assert (await c.get("/api/fooodie/status")).status == 200           # the first one of a user is let in
+    finally:
+        views._BUSY.pop(hass_admin_user.id, None)
+        views._BUSY.pop("someone-else", None)
+
+
+async def test_json_with_too_many_values_is_not_built(hass: HomeAssistant, setup_fooodie: MockConfigEntry, hass_client) -> None:
+    """scan 2026-12-19 F4: "[{},{},…]" is refused before it is parsed, as bytes and as JSON sent as text."""
+    from custom_components.fooodie import views
+    c = await hass_client()
+    many = b'{"x": [' + b"{}," * (views.JSON_ITEMS + 1) + b'{}]}'
+    r = await c.post("/api/fooodie/vote", data=many, headers={"Content-Type": "application/json"})
+    assert r.status == 400
+    with patch.object(views.json, "loads") as loads:
+        for raw in (many, many.decode()):
+            with pytest.raises(ValueError):
+                views._loads(raw)
+    loads.assert_not_called()                    # refused before the parser built anything
+    assert views._loads('{"a": [1, 2]}') == {"a": [1, 2]}
+    assert views._loads(b'{"a": [1, 2]}') == {"a": [1, 2]}
 
 
 async def test_a_request_gone_away_keeps_its_places_until_the_job_is_done(hass: HomeAssistant, setup_fooodie: MockConfigEntry,

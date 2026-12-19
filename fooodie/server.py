@@ -12,6 +12,8 @@ Endpoints: see README.md.
 import contextlib
 import datetime as dt
 import fnmatch
+import http.client
+import io
 import glob
 import hashlib
 import secrets
@@ -56,7 +58,7 @@ import sqlite3
 import threading
 import time
 import urllib.parse
-from typing import TypedDict
+from typing import TypedDict, cast
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import api
@@ -324,6 +326,29 @@ MAX_CONNECTIONS = 200             # open connections at once; more are closed ri
 PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted, F1)
 SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
 BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
+HEADER_BYTES = 64 * 1024          # request line and headers in all (the parser alone keeps 100 lines of 64 KB, F30)
+JSON_ITEMS = 200_000              # commas, brackets and braces of one JSON body (F7)
+
+
+def json_items(raw):
+    """How many values a JSON body can at most make, counted without parsing it: every value but the first follows a
+    comma or opens a list or object. "[{},{},...]" made 24 times its size in objects (scan 2026-12-19 F7)."""
+    return raw.count(b",") + raw.count(b"[") + raw.count(b"{")
+
+
+class _HeaderReader:
+    """rfile while the request line and headers are read: at most `left` bytes in all, then the parser's own
+    “line too long” answer (431). Only readline is used there."""
+
+    def __init__(self, raw, left):
+        self.raw, self.left = raw, left
+
+    def readline(self, size=-1):
+        if self.left <= 0:
+            raise http.client.LineTooLong("request headers")
+        line = self.raw.readline(self.left if size < 0 else min(size, self.left))
+        self.left -= len(line)
+        return line
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -384,10 +409,13 @@ class Handler(BaseHTTPRequestHandler):
         self._headers_watch = threading.Timer(HEADER_TIME, self._cut)
         self._headers_watch.daemon = True
         self._headers_watch.start()
+        raw, self.rfile = self.rfile, cast(io.BufferedIOBase, _HeaderReader(self.rfile, HEADER_BYTES))
+        self._raw_rfile = raw
         try:
             super().handle_one_request()
         finally:
             self._headers_watch.cancel()
+            self.rfile = raw
 
     def _cut(self):
         self._late = True                            # set first: the parser may still hand on what it read so far
@@ -399,6 +427,7 @@ class Handler(BaseHTTPRequestHandler):
     def parse_request(self):
         self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
         ok = super().parse_request()
+        self.rfile = getattr(self, "_raw_rfile", self.rfile)     # headers read: the body comes from the connection (F30)
         self._headers_watch.cancel()                # the headers are in: the body has its own limits
         if getattr(self, "_late", False):
             # cut at the deadline: the end of the stream looked like the end of the headers – nothing of it is run
@@ -598,6 +627,8 @@ class Handler(BaseHTTPRequestHandler):
                         or bool(getattr(self.headers, "defects", None))
                     if len(body) != n:              # too slow or gone: the connection is closed (_unread)
                         return self._json({"error": _("The upload took too long.")}, 408)
+                    if json_items(body) > JSON_ITEMS:  # far more values than any request has: never built (F7)
+                        raise ValueError("too many JSON values")
                     data = json.loads(body.decode() or "{}")
                 except ValueError:
                     return self._json({"error": _('Not valid JSON.')}, 400)

@@ -27,6 +27,10 @@ MAX_LARGE = 3                          # large uploads at the same time; one per
 _BUSY: dict[str, int] = {}              # requests of each HA user being answered right now
 MAX_PER_USER = 4                       # more at once from one user: 429 – fewer than the pool's 6 threads, so one user
 #                                        never holds every worker (F10)
+SHARED = 5                             # all users together: a further request of someone who already has one waiting is
+#                                        429 from here on – a worker of the 6 stays for someone else (scan 2026-12-19 F18)
+JSON_ITEMS = 200_000                   # commas, brackets and braces of one body: "[{},{},…]" made 24 times its size in
+#                                        objects inside Home Assistant (F4); far more than any real request has
 READ_TIME = 120                         # seconds for the whole body – a stalled client must not hold the lock for ever
 
 
@@ -46,9 +50,19 @@ async def _read(request: web.Request, limit: int) -> bytes | None:
     return b"".join(parts)
 
 
+def _loads(raw: bytes | str) -> Any:
+    """JSON, refused unparsed when it holds more values than JSON_ITEMS (every value but the first follows a comma or
+    opens a list or object)."""
+    items = raw.count(",") + raw.count("[") + raw.count("{") if isinstance(raw, str) else \
+        raw.count(b",") + raw.count(b"[") + raw.count(b"{")
+    if items > JSON_ITEMS:
+        raise ValueError("too many JSON values")
+    return json.loads(raw)
+
+
 async def _parse(hass: Any, raw: bytes | str) -> Any:
     """JSON, parsed outside the event loop when it is large."""
-    return (await hass.async_add_executor_job(json.loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else json.loads(raw)
+    return (await hass.async_add_executor_job(_loads, raw)) if len(raw) > PARSE_IN_EXECUTOR else _loads(raw)
 
 
 def _done(task: asyncio.Task, user_id: str) -> None:
@@ -87,7 +101,8 @@ class FooodieApiView(HomeAssistantView):
             return _error("Fooodie is not set up.", 503)
         user = request.get(KEY_HASS_USER)
         user_id = getattr(user, "id", None) or ""
-        if _BUSY.get(user_id, 0) >= MAX_PER_USER:
+        busy = _BUSY.get(user_id, 0)
+        if busy >= MAX_PER_USER or (busy and sum(_BUSY.values()) >= SHARED):
             return _error("Too many requests at once – please try again in a moment.", 429)
         _BUSY[user_id] = _BUSY.get(user_id, 0) + 1
         # the slot stays taken until the work is done, also when the client goes away meanwhile: the work runs as its

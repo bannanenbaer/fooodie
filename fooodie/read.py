@@ -10,6 +10,8 @@ Without these programs (Home Assistant integration) PDFs are read with pypdf (pu
 scans the embedded page images, which then go to the image model of the AI – photos go to the AI directly.
 """
 import base64
+import contextlib
+import functools
 import glob
 import io
 import os
@@ -76,7 +78,13 @@ def _prepare(path, target):
         in_.close()
         raise ValueError("image too large")
     in_.draft("L", (4000, 4000))
-    in_ = ImageOps.exif_transpose(in_).convert("L")
+    # what is decoded in full: gray at one byte a pixel up to 60 MP, anything else (PNG, CMYK, ...) only up to
+    # FULL_DECODE_PIXELS – a 60 MP PNG was half a GB (scan 2026-12-19 F19)
+    if in_.width * in_.height > (60_000_000 if in_.mode == "L" else FULL_DECODE_PIXELS):
+        in_.close()
+        raise ValueError("image too large")
+    ImageOps.exif_transpose(in_, in_place=True)      # turned in place: no second full copy (F19)
+    in_ = in_.convert("L")
     if max(in_.size) < 1800:                         # enlarge small photos, Tesseract likes ~300 dpi
         f = 1800 / max(in_.size)
         in_ = in_.resize((int(in_.width * f), int(in_.height * f)))
@@ -177,6 +185,9 @@ def jpeg_b64(path, size=1600):
         in_.close()
         raise ValueError("image too large")
     in_.draft("RGB", (size, size))
+    if in_.width * in_.height > FULL_DECODE_PIXELS:        # a thin JPEG is not made smaller by draft (F16)
+        in_.close()
+        raise ValueError("image too large")
     if in_.mode in ("1", "P"):
         # Pillow shrinks these modes with nearest neighbour: thin strokes of a scanned page would vanish. Converted
         # first (at most FULL_DECODE_PIXELS – JPEG never has these modes), the shrink averages them into gray
@@ -194,6 +205,31 @@ def is_pdf(path):
         return f.read(5) == b"%PDF-"
 
 
+# pypdf runs inside Home Assistant (integration), where a thread cannot be stopped: tighter limits than its own
+# defaults for what one PDF of the first pages may cost (scan 2026-12-19 F12). A recipe page has a few thousand
+# content operators and one small page tree.
+_PYPDF_LIMITS = {"stream_parsing_work_maximum_count": 500_000, "stream_decoding_work_maximum_length": 100_000_000,
+                 "page_tree_maximum_entries": 5_000, "page_tree_maximum_page_entries": 100_000,
+                 "xform_maximum_invocations_per_extraction": 500}
+
+
+def _pypdf_limited(fn):
+    """Run fn under _PYPDF_LIMITS (pypdf 7.2+: apply_configuration; an older pypdf keeps its own limits)."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            from pypdf import apply_configuration, get_configuration
+        except ImportError:
+            limits: contextlib.AbstractContextManager[typing.Any] = contextlib.nullcontext()
+        else:            # only the limits this pypdf knows: a renamed one must not stop every PDF
+            known = get_configuration()
+            limits = apply_configuration(**{k: v for k, v in _PYPDF_LIMITS.items() if hasattr(known, k)})
+        with limits:
+            return fn(*args, **kwargs)
+    return run
+
+
+@_pypdf_limited
 def _pdf_text_pure(path):
     """Without poppler: text with pypdf; for scans (hardly any text) the embedded page images – the caller deletes them."""
     import shutil
@@ -252,6 +288,7 @@ def _inline_pictures(page, stop=None):
     return count
 
 
+@_pypdf_limited
 def _pdf_images_pure(path, folder, Image, best_only=False):
     """Embedded images of the first pages, saved as PNG in folder (at most 2 per page, no huge or tiny ones).
     path: a file or an open PdfReader. -> paths (largest per page), or with best_only the largest photo overall.
