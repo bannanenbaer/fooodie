@@ -135,7 +135,8 @@ def pin_problems(requirements, pinned):
         if sep:
             pins[_name(name)] = version.strip()
     problems = []
-    exact = re.compile(r"[0-9][0-9A-Za-z.+!-]*")          # "7.4.0", not "7.*" or "7.4,<8": one version only
+    # one version only: "7.4.0", "v7.4.0" or "1.0_rc1" (PEP 440 spellings) – never "7.*" or "7.4,<8"
+    exact = re.compile(r"[vV]?[0-9][0-9A-Za-z._+!-]*")
     for req in requirements:
         name, sep, version = req.partition("==")
         if not sep or not exact.fullmatch(version.strip()):

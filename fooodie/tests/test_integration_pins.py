@@ -39,6 +39,11 @@ class Pins(unittest.TestCase):
                          ["tools/requirements-integration.in: pypdf has no fixed version (name==version)"])
         self.assertIn("no fixed version", ib.pin_problems(["pypdf==7.4,<8"], PINNED)[0])
 
+    def test_other_exact_spellings_are_fixed_versions(self):
+        for version in ("v7.4.0", "1.0_rc1", "2!1.0.post1", "1.0+local.7"):
+            with self.subTest(version):
+                self.assertEqual(ib.pin_problems(["pypdf==" + version], "pypdf==%s\n" % version), [])
+
     def test_the_repository_fits(self):
         self.assertEqual([p for p in ib.check() if "requirements-integration.in" in p or "fixed version" in p], [])
 
