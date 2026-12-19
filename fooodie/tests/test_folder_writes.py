@@ -312,3 +312,12 @@ class NasPath(Base):
             self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.join(os.path.realpath(nas), "images")))
             os.close(fd)
             settings._set_env("nas_mode", "always")                               # another setting: nothing taken in
+            trusted = recipe_import.trust_nas()
+            old = dict(settings.current)
+            self.addCleanup(lambda: (settings.current.clear(), settings.current.update(old)))
+            with mock.patch("os.path.realpath", return_value=elsewhere):
+                settings._set_env("nas_folder", nas)                              # a reload (export) sets it again
+                self.assertEqual(recipe_import.trust_nas(), trusted)              # … and keeps the trusted path
+                with mock.patch("options.save", return_value=True):
+                    settings.apply({"nas_folder": nas})                           # the admin saves it: resolved anew
+                self.assertEqual(recipe_import.trust_nas(), elsewhere)

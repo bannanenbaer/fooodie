@@ -145,7 +145,7 @@ def _set_env(key, value):
         runtime.put(e, value)
     if e == "FOOODIE_NAS":                   # the NAS folder's real path is taken in now, not when first used (F18)
         import recipe_import
-        recipe_import.trust_nas(again=True)
+        recipe_import.trust_nas()            # a reload (export) keeps a path trusted before; only a save resolves anew
 
 
 def _names(x):
@@ -491,6 +491,9 @@ def apply(new):
         current.update(checked)
         for k, v in checked.items():
             _set_env(k, v)
+        if "nas_folder" in checked:          # the admin saved it (perhaps the same path, after moving the share)
+            import recipe_import
+            recipe_import.trust_nas(again=True)
     return {"ok": True, "saved": saved, "values": form()["values"]}
 
 
