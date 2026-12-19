@@ -96,6 +96,12 @@ class NasFolder(unittest.TestCase):
             self.assertEqual(recipe_import.target_folder("/data/x/../images"), 7)   # not the local folder by its text
             os.environ["FOOODIE_NAS"] = " /media/nas "                             # spaces around: the same folder
             self.assertEqual(recipe_import.trust_nas(), recipe_import.trust_nas(nas="/media/nas"))
+            os.environ["FOOODIE_NAS"] = "/media/nas/"                              # a slash at the end: the same key
+            self.assertEqual(recipe_import.trust_nas(), recipe_import.trust_nas(nas="/media/nas"))
+        # CodeRabbit on #175: a “..” after a link is resolved as written, not cut away first
+        with mock.patch("os.path.realpath", side_effect=lambda p: "resolved:" + p):
+            self.assertEqual(recipe_import.trust_nas(nas="/cfg/link/../recipes"), "resolved:/cfg/link/../recipes")
+            self.assertEqual(recipe_import.trust_nas(nas="/"), "resolved:/")
             self.assertEqual(opened.call_count, 2)                                  # only the two local folders
 
     def test_save_and_move_write_into_the_opened_folder(self):

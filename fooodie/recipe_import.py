@@ -100,8 +100,9 @@ def trust_nas(again=False, nas=None):
     one again, so a part of it swapped for a link on the share afterwards is not followed (F18). again: the admin saved
     it (perhaps the same path, after moving the share): resolve it anew. nas: a NAS folder chosen earlier (a write that
     began before the admin changed the setting) instead of the one set now."""
-    n = os.path.normpath(((runtime.get("FOOODIE_NAS") or "").strip() if nas is None else nas) or ".")
-    if again or n not in _TRUSTED:
+    n = ((runtime.get("FOOODIE_NAS") or "").strip() if nas is None else nas) or "."
+    n = n.rstrip("/" + os.sep) or n          # “/a/” and the “/a” a picture folder in it names: one folder, one key;
+    if again or n not in _TRUSTED:           # otherwise as written – a “..” after a link must be resolved, not cut
         _TRUSTED[n] = os.path.realpath(n)
     return _TRUSTED[n]
 
