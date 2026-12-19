@@ -58,6 +58,14 @@ def _done(task: asyncio.Task, user_id: str) -> None:
         task.exception()
 
 
+def _free(task: asyncio.Task, user_id: str) -> None:
+    """A request is answered (or failed): its user's slot is free; an error of an abandoned request is retrieved."""
+    _BUSY[user_id] -= 1
+    if not _BUSY[user_id]:
+        del _BUSY[user_id]
+    task.cancelled() or task.exception()
+
+
 class FooodieApiView(HomeAssistantView):
     """GET/POST /api/fooodie/… for logged-in Home Assistant users."""
 
@@ -82,12 +90,12 @@ class FooodieApiView(HomeAssistantView):
         if _BUSY.get(user_id, 0) >= MAX_PER_USER:
             return _error("Too many requests at once – please try again in a moment.", 429)
         _BUSY[user_id] = _BUSY.get(user_id, 0) + 1
-        try:
-            return await self._go_counted(request, hass, fooodie, method, path, user, user_id)
-        finally:
-            _BUSY[user_id] -= 1
-            if not _BUSY[user_id]:
-                del _BUSY[user_id]
+        # the slot stays taken until the work is done, also when the client goes away meanwhile: the work runs as its
+        # own task, shielded from the request's cancellation, and frees the slot at its end (F10)
+        task = hass.async_create_background_task(self._go_counted(request, hass, fooodie, method, path, user, user_id),
+                                                 "fooodie request")
+        task.add_done_callback(lambda t: _free(t, user_id))
+        return await asyncio.shield(task)
 
     async def _go_counted(self, request: web.Request, hass: Any, fooodie: Any, method: str, path: str, user: Any,
                           user_id: str) -> web.StreamResponse:

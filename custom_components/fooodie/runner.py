@@ -20,6 +20,7 @@ import importlib
 import json
 import logging
 import os
+import threading
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -72,6 +73,7 @@ class Fooodie:
         # executor threads (F10); more than API_QUEUE waiting: 503
         self.api_pool: ThreadPoolExecutor | None = None
         self.api_open = 0
+        self._open_lock = threading.Lock()     # api_open: counted up here, down by the worker that ends the job
         self.timings: dict[str, float] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._running: set[str] = set()
@@ -238,17 +240,24 @@ class Fooodie:
             except TimeoutError:
                 return 503, json.dumps({"error": "Fooodie is still starting – try again in a moment."}).encode(), "json"
         pool = self.api_pool
-        if pool is None or self.api_open >= API_QUEUE:
+        with self._open_lock:
+            room = pool is not None and self.api_open < API_QUEUE
+            if room:
+                self.api_open += 1
+        if pool is None or not room:
             return 503, json.dumps({"error": "Fooodie is busy – try again in a moment."}).encode(), "json"
-        self.api_open += 1
-        try:
-            code, body, kind = await asyncio.get_running_loop().run_in_executor(pool, self._api, user, method, path, q,
-                                                                                data, language)
-        finally:
-            self.api_open -= 1
+        job = pool.submit(self._api, user, method, path, q, data, language)
+        # its place is free when the job ends (or is cancelled before it began) – not when the request that waited for it
+        # goes away: a job already running keeps its worker, and the queue must keep counting it (F10)
+        job.add_done_callback(self._api_free)
+        code, body, kind = await asyncio.wrap_future(job)
         if method == "POST" and code == 200 and (path.startswith("/import") or path.endswith("/new_import")):
             self._tick_imports()            # start the import right away instead of on the next timer round
         return code, body, kind
+
+    def _api_free(self, _job: Any) -> None:
+        with self._open_lock:
+            self.api_open -= 1
 
     def _api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
              language: str) -> tuple[int, Any, str]:

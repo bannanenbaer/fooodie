@@ -11,7 +11,8 @@ import asyncio
 import io
 import json
 import os
-from unittest.mock import patch
+import threading
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -277,3 +278,65 @@ async def test_one_user_cannot_hold_every_worker(hass: HomeAssistant, setup_fooo
         assert (await c.get("/api/fooodie/status")).status == 503
     finally:
         fooodie.api_pool = pool
+
+
+async def test_a_request_gone_away_keeps_its_places_until_the_job_is_done(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                                         hass_admin_user) -> None:
+    """CodeRabbit on #176: a client that goes away does not free the queue place of a job that still holds a worker."""
+    fooodie = hass.data[DOMAIN]
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*_a):
+        started.set()
+        release.wait(10)
+        return 200, b"{}", "json"
+
+    with patch.object(fooodie, "_api", side_effect=slow):
+        call = asyncio.ensure_future(fooodie.async_api(hass_admin_user, "GET", "/status", {}, {}, "en"))
+        assert await hass.async_add_executor_job(started.wait, 10)
+        assert fooodie.api_open == 1
+        call.cancel()
+        try:
+            await call
+        except asyncio.CancelledError:
+            pass
+        assert fooodie.api_open == 1                     # the job still runs: its place stays taken
+        release.set()
+        for _ in range(200):
+            if not fooodie.api_open:
+                break
+            await asyncio.sleep(0.01)
+        assert fooodie.api_open == 0                     # free once it is done
+
+
+async def test_a_users_slot_stays_taken_until_the_work_is_done(hass: HomeAssistant, setup_fooodie: MockConfigEntry,
+                                                              hass_admin_user) -> None:
+    """CodeRabbit on #176: the per-user count keeps a request whose client went away until its work has ended."""
+    from homeassistant.components.http import KEY_HASS, KEY_HASS_USER
+
+    from custom_components.fooodie import views
+    go_on = asyncio.Event()
+
+    async def work(*_a):
+        await go_on.wait()
+        raise RuntimeError("failed after the client left")      # retrieved, not lost
+
+    request = MagicMock()
+    request.app = {KEY_HASS: hass}
+    request.get = lambda key, default=None: hass_admin_user if key == KEY_HASS_USER else default
+    view = views.FooodieApiView()
+    with patch.object(view, "_go_counted", side_effect=work):
+        call = asyncio.ensure_future(view._go(request, "GET", "status"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert views._BUSY[hass_admin_user.id] == 1
+        call.cancel()
+        try:
+            await call
+        except asyncio.CancelledError:
+            pass
+        assert views._BUSY[hass_admin_user.id] == 1     # the work goes on: the slot stays taken
+        go_on.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass_admin_user.id not in views._BUSY
+
