@@ -50,6 +50,17 @@ def normal(plan):
     return plan
 
 
+class Recording(unittest.TestCase):
+    def test_ids_out_of_order_stop_the_build(self):
+        # the pictures are named by position in recipes.json: a recording whose ids moved (pictures of another run counted)
+        # would show the wrong ones – it stops instead
+        d = demo.data()
+        ids = {r["key"]: i + 20 for i, r in enumerate(d["recipes"])}
+        answer = umock.Mock(returncode=0, stdout=json.dumps({"ids": ids}))
+        with umock.patch.object(demo.subprocess, "run", return_value=answer), self.assertRaisesRegex(SystemExit, "recipe ids"):
+            demo.recorded("en", d)
+
+
 @unittest.skipUnless(NODE, "node not installed")
 class Mock(unittest.TestCase):
     @classmethod
