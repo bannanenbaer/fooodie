@@ -401,7 +401,7 @@ L'intégration Home Assistant ([`custom_components/fooodie`](custom_components/f
 cœur : [`api.py`](fooodie/api.py) répond à l'API pour les deux, [`runtime.py`](fooodie/runtime.py) décide où vont les
 réglages et le travail de fond. [`tools/integration_build.py`](tools/integration_build.py) intègre le cœur dans
 l'intégration (généré, pas dans git) et crée le paquet de version pour HACS ; ses tests utilisent
-pytest-homeassistant-custom-component (Python 3.14) :
+pytest-homeassistant (Python 3.14) :
 ```bash
 pip install --require-hashes --no-deps -r tools/requirements-integration.txt
 python tools/integration_build.py

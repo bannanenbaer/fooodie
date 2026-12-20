@@ -20,7 +20,7 @@ import time
 from unittest.mock import patch
 
 from PIL import Image
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant import block_async_io
 from homeassistant.core import HomeAssistant

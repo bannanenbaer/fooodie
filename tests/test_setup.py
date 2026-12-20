@@ -13,7 +13,7 @@ import sqlite3
 import threading
 from unittest.mock import patch
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant import config_entries
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS

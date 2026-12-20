@@ -16,18 +16,13 @@ import shutil
 import sys
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
 from custom_components.fooodie.const import DOMAIN
 
 ADMIN, USER = "Alex Example", "Sam Example"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Load custom_components/ from this repository."""
 
 
 @pytest.fixture(scope="session")

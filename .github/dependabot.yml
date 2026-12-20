@@ -33,7 +33,8 @@ updates:
     labels: ["dependencies"]
 
   # CI and test tools, daily: the integration tests always run against the newest Home Assistant, so a new
-  # pytest-homeassistant-custom-component (it pins the Home Assistant version) comes as a pull request the next morning.
+  # pytest-homeassistant (Home Assistant's test helpers; it pins the Home Assistant version) comes as a pull request the
+  # next morning.
   - package-ecosystem: pip
     directory: /tools
     schedule:

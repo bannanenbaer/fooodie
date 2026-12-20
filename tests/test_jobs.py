@@ -11,7 +11,7 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant, SupportsResponse
