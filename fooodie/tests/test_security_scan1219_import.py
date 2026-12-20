@@ -123,6 +123,23 @@ class Ideas(unittest.TestCase):
         with mock.patch("ai.question_json", return_value=({"dishes": ideas}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili 0", "Chili 1", "Chili 2"])
 
+    def test_one_dish_once_however_it_is_written(self):
+        # CodeRabbit on #185: the AI's ideas among themselves, and the list against them, by the normalized name
+        with mock.patch("ai.question_json", return_value=({"dishes": ["Lentil dal", "Lentil-Dal", "Curry", "curry!"]}, "o")):
+            self.assertEqual(recipe_search.ideas({}), ["Lentil dal", "Curry"])
+        given = recipe_search.IDEAS["weekday"][0]
+        with mock.patch("ai.question_json", return_value=({"dishes": [given.upper() + "!"]}, "o")), \
+                mock.patch.object(recipe_search.random, "shuffle"):
+            got = recipe_search.ideas({"weekday": True}, 10)
+        self.assertEqual([recipe_search._plain(g) for g in got].count(recipe_search._plain(given)), 1)
+
+    def test_the_list_follows_the_title_rules_too(self):
+        # CodeRabbit on #185: a list dish hidden by a title written another way is not suggested either
+        dish = recipe_search.IDEAS["weekday"][0]
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", dish.upper().replace(" ", "-") + ": schnell")
+        with mock.patch("ai.question_json", side_effect=RuntimeError):
+            self.assertNotIn(dish, recipe_search.ideas({"weekday": True}, 50))
+
     def test_a_word_of_a_known_title_is_still_a_new_dish(self):
         # review of #185: only a title left out of the prompt hides its parts; the same title again (any case) is known
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf")

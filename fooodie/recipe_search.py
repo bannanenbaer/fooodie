@@ -81,27 +81,39 @@ def ideas(b, n=4):
     if b.get("without"):
         wish.append(_('not with %s as the main ingredient') % _(' or ').join(b["without"]))
     shown = [ai.page_text(t, 120) for t in title]
+    # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
+    # one of them in other words: nothing that is part of such a title either – whole words only ("Dal" is part of
+    # "Dal: quick", not of "Dalmatian stew: quick"). The same rules for the AI's ideas and the list's
+    known = {_plain(t) for t in title}
+    hidden = [_plain(t) for t, x in zip(title, shown, strict=True) if not x]
+
+    def fresh(g):
+        p = _plain(g)
+        return p and p not in known and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(p), t) for t in hidden)
+
+    def once(dishes):
+        """Each dish once, however it is written ("Lentil dal", "lentil-dal")."""
+        out, seen = [], set()
+        for g in dishes:
+            if _plain(g) not in seen:
+                seen.add(_plain(g))
+                out.append(g)
+        return out
+
     try:
         a, _x = ai.question_json(
             _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
               '{"dishes": ["..."]}') % (
                 n, "; ".join(wish), "; ".join([x for x in shown if x][:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
-        # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
-        # one of them in other words: nothing that is part of such a title either (but "Dal" with "Dalmatian stew" is new)
-        known = {_plain(t) for t in title}
-        hidden = [_plain(t) for t, x in zip(title, shown, strict=True) if not x]
-        # whole words only: "Dal" is part of "Dal: quick", not of "Dalmatian stew: quick"
-        new = [g for g in new[:3 * n] if _plain(g) and _plain(g) not in known       # "---" is no dish
-               and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(_plain(g)), t) for t in hidden)]
+        new = once([g for g in new[:3 * n] if fresh(g)])
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:
-        # not one the AI already gave either: two different dishes, not the same one twice
-        items = [g for g in IDEAS[_kind(b)] if not any(g.lower() in t.lower() for t in title)
-                 and g.casefold() not in {x.casefold() for x in new}]
+        # the list is stricter still: no dish that is part of any title (a similar recipe exists already)
+        items = [g for g in IDEAS[_kind(b)] if fresh(g) and not any(_plain(g) in _plain(t) for t in title)]
         random.shuffle(items)
-        new += items
+        new = once(new + items)
     return new[:n]
 
 
