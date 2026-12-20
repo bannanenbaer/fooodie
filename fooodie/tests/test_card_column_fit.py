@@ -66,6 +66,19 @@ console.log(JSON.stringify({ order: fit.map((x) => x[0] + ":" + x[1]), cancelled
         self.assertTrue(r["two"])
         self.assertEqual(r["cancelled"], 1)            # a frame still pending is dropped on disconnect (none: nothing)
 
+    def test_a_new_decision_keeps_where_the_column_was_scrolled_to(self):
+        r = run(r"""
+globalThis.innerHeight = 820;
+let mh = "580px", st = 300;
+const style = {}; Object.defineProperty(style, "maxHeight", { get: () => mh, set: (v) => { mh = v; if (!v) st = 0; } });
+const right = { style, get scrollTop() { return st; }, set scrollTop(v) { st = v; }, getBoundingClientRect: () => ({ top: 208 }) };
+const k = { scrollHeight: 1200, clientHeight: 780, _fitWatched: true, getBoundingClientRect: () => ({ bottom: 804 }) };
+const c = card({});
+c._fitRight(k, right, true);                   // a resize: unlimited for a moment (the browser scrolls it to 0)
+console.log(JSON.stringify({ st, mh }));
+""")
+        self.assertEqual(r, {"st": 300, "mh": "580px"})
+
     def test_a_new_height_refits_without_a_new_render(self):
         r = run(r"""
 let fitted = 0, rendered = 0;

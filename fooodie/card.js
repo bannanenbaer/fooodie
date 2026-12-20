@@ -1031,6 +1031,8 @@ class AppleFooodieCard extends HTMLElement {
   // decide: whether the card scrolls itself is looked at anew (a new render, another window size) – with the column
   // unlimited for that moment; a scroll keeps the decision, so the column does not jump between the two heights
   _fitRight(k, right, decide = false) {
+    // unlimited for a moment the column cannot scroll: where it was scrolled to is put back below
+    const where = right.scrollTop;
     if (decide || k._fitScrolls === undefined) {
       right.style.maxHeight = "";
       k._fitScrolls = k.scrollHeight > k.clientHeight + 1;
@@ -1044,6 +1046,7 @@ class AppleFooodieCard extends HTMLElement {
       h = Math.max(320, window.innerHeight - 102);
     }
     if (right.style.maxHeight !== h + "px") right.style.maxHeight = h + "px";
+    if (right.scrollTop !== where) right.scrollTop = where;
     // scrolled back up, the column moves down again: measured anew when the card scrolls (the card element stays for the
     // card's life; window scroll and resize are watched while the card is connected – connectedCallback)
     if (!k._fitWatched) { k._fitWatched = true; k.addEventListener("scroll", this._fitLater(), { passive: true }); }
