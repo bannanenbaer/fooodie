@@ -47,7 +47,9 @@ ES = [
              "tortillas de trigo|pan de pita|pan naan", "piezas", {}),
     ("hotdogbrötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog|pan para hot dog|"
      "panes para hot dog|pan para perrito caliente|panes para perrito caliente|"
-     "pan de hotdog|panes de hotdog|pan para hotdog|panes para hotdog|pan para hot-dog|panes para hot-dog",
+     "pan de hotdog|panes de hotdog|pan para hotdog|panes para hotdog|pan para hot-dog|panes para hot-dog|"
+     "pan de perritos calientes|panes de perritos calientes|pan para perritos calientes|panes para perritos calientes|"
+     "pan para perritos|panes para perritos",
      "panes de perrito caliente", {}),
     ("semmelbrösel", "pan rallado|panko", None, {}),
     ("milch", "leche|leche entera|leche semidesnatada|leche desnatada", None, {}),
