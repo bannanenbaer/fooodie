@@ -8,9 +8,9 @@ name: HA newest version
 # tools/requirements-integration.in still pins an older one. A failure is a warning sign, not a merge blocker:
 # this workflow is no required check and runs on pull requests only when it changes itself.
 # The lock is made fresh each run, with hashes (uv), from tools/requirements-integration.in: the newest
-# pytest-homeassistant (Home Assistant's own test helpers) and the newest frontend and conversation packages, the other
-# pins as they are; Home Assistant and every exact version it pins itself are lifted with overrides (they win over the
-# test helpers' pin of Home Assistant while those lag behind), and the overrides of
+# pytest-homeassistant (Home Assistant's own test helpers), aiohasupervisor and frontend and conversation packages,
+# the other pins as they are; Home Assistant and every exact version it pins itself are lifted with overrides (they
+# win over the test helpers' pin of Home Assistant while those lag behind), and the overrides of
 # tools/requirements-integration-overrides.txt still apply.
 on:
   schedule:
@@ -51,7 +51,7 @@ jobs:
           open(sys.argv[3], "w", encoding="utf-8").write("\n".join(own + [f"homeassistant=={version}"] + pins) + "\n")
           print(f"Newest Home Assistant: {version}")
           EOF
-          sed -E 's/^(pytest-homeassistant|home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
+          sed -E 's/^(pytest-homeassistant|aiohasupervisor|home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
             tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
           uv pip compile -q --python-version "$(python -c 'import platform; print(platform.python_version())')" --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
             "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
