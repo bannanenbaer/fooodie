@@ -74,12 +74,20 @@ class MarkdownText(unittest.TestCase):
     def test_no_bare_links(self):
         # scan 2026-12-19 F21: GFM turns bare URLs, www. and e-mail addresses into links by itself
         t = net.md_text("Dal - sign in again: https://evil.example/ha or WWW.evil.example or me@evil.example", 300)
-        for bad in ("://", "@", "www.", "WWW."):
+        for bad in ("://", "me@", "www.", "WWW."):
             self.assertNotIn(bad, t)
+        self.assertNotRegex(t, r"\S@\S")                                          # no address GFM could link
         self.assertEqual(net.md_text("Linsen-Dal mit Reis"), "Linsen-Dal mit Reis")
+        self.assertEqual(net.md_text("Pasta @ home"), "Pasta @ home")         # CodeRabbit on #185: a plain @ stays
         # GFM links www. after a letter or digit too
         for t in ("Rezept1www.evil.example", "xWWW.evil.example"):
             self.assertNotIn("www.", net.md_text(t).lower())
+
+    def test_an_address_to_copy_is_code_not_a_link(self):
+        # CodeRabbit on #185: a failed import shows its address as it is (to copy), as code – GFM links nothing there
+        self.assertEqual(net.md_code("https://a.example/dal?x=1&y=%20"), "`https://a.example/dal?x=1&y=%20`")
+        self.assertEqual(net.md_code("https://a.example/`x`\n{{ states }}"), "`https://a.example/ x states`")
+        self.assertEqual(net.md_code(""), "")
 
 
 class Ideas(unittest.TestCase):
@@ -107,6 +115,21 @@ class Ideas(unittest.TestCase):
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf")
         with mock.patch("ai.question_json", return_value=({"dishes": ["Dal", "DALMATINISCHER EINTOPF", "Curry"]}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Dal", "Curry"])
+
+
+class Fallback(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+
+    def test_the_list_does_not_repeat_what_the_ai_gave(self):
+        # CodeRabbit on #185: one AI idea left after the filter – the list adds others, not the same dish again
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dal: schnell")
+        given = recipe_search.IDEAS["weekday"][0]
+        with mock.patch("ai.question_json", return_value=({"dishes": [given, "Dal"]}, "o")), \
+                mock.patch.object(recipe_search.random, "shuffle"):
+            got = recipe_search.ideas({"weekday": True}, 10)
+        self.assertEqual(got[0], given)
+        self.assertEqual([g.casefold() for g in got].count(given.casefold()), 1)
 
 
 class Batch(unittest.TestCase):
@@ -139,6 +162,20 @@ class Batch(unittest.TestCase):
         with self.assertRaises(plan.Error) as e:
             api.batch_import(" ".join("w%d" % i for i in range(api.BATCH_MAX * 10 + 1)), "Alex", report=False)
         self.assertIn(str(api.BATCH_MAX * 10), str(e.exception))                 # the limit that was hit
+
+    def test_the_report_counts_every_error(self):
+        # CodeRabbit on #185: a shortened list still counts all of them, and failed imports on top
+        sent = []
+        words = " ".join("word%d" % i for i in range(api.BATCH_ERRORS + 30))
+        with mock.patch.object(api.ha, "available", return_value=True), \
+                mock.patch.object(api.ha, "call_service", side_effect=lambda *a: sent.append(a[2])):
+            v = api.batch_import(words + " https://a.example/dal", "Alex")
+            self.assertEqual(v["error_count"], api.BATCH_ERRORS + 30)
+            db.run("INSERT INTO imports (id, url, status, error) VALUES (?, 'https://a.example/dal', 'error', 'gone')",
+                   v["jobs"][0])
+            api._batch_report(v["batch"])
+        self.assertIn(", %d " % (api.BATCH_ERRORS + 31), sent[0]["title"])
+        self.assertIn("`https://a.example/dal` – gone", sent[0]["message"])
 
 
 if __name__ == "__main__":

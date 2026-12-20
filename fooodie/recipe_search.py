@@ -89,7 +89,9 @@ def ideas(b, n=4):
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:
-        items = [g for g in IDEAS[_kind(b)] if not any(g.lower() in t.lower() for t in title)]
+        # not one the AI already gave either: two different dishes, not the same one twice
+        items = [g for g in IDEAS[_kind(b)] if not any(g.lower() in t.lower() for t in title)
+                 and g.casefold() not in {x.casefold() for x in new}]
         random.shuffle(items)
         new += items
     return new[:n]
