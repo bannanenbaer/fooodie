@@ -147,10 +147,11 @@ def _upgrade(c):
             except ValueError:
                 continue
             if iso != day:
-                same = c.execute("SELECT ts FROM ratings WHERE recipe_id=? AND who=? AND date=?", (rid, who, iso)).fetchone()
+                # IS: a row of an old table without person or recipe is found as well (= never matches NULL)
+                same = c.execute("SELECT ts FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso)).fetchone()
                 if same is None or (same[0] or 0) < (ts or 0):
                     c.execute("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
-                c.execute("DELETE FROM ratings WHERE recipe_id=? AND who=? AND date=?", (rid, who, day))
+                c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
         c.execute("PRAGMA user_version = 2")
     # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
     # would come back as another recipe (scan 2026-12-19 F24)
