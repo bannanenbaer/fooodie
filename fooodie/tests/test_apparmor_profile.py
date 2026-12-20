@@ -214,9 +214,14 @@ class Browser(unittest.TestCase):
         parts = profiles(TEXT.replace("\n  }\n}", "\n  }\n  capability sys_admin,\n}"))
         self.assertIn("capability sys_admin,", parts["main"])
         # a profile out of its place, a brace too many or one missing: parts of their own, so the checks above fail
-        header = "profile browser flags=(attach_disconnected,mediate_deleted) {"
-        moved = TEXT.replace("  " + header, "  # gone").rstrip() + "\n" + header + "\n}\n"
-        self.assertNotEqual(set(profiles(moved)), {"main", "browser", "outside"})
+        main = "profile fooodie flags=(attach_disconnected,mediate_deleted) {"
+        browser = "profile browser flags=(attach_disconnected,mediate_deleted) {"
+        for text, misplaced in ((main + "\n}\n" + browser + "\n}\n", browser),                 # browser at the top
+                                (main + "\n" + browser + "\n" + main + "\n}\n}\n}\n", main)):  # main inside browser
+            parts = profiles(text)
+            self.assertIn(misplaced, parts)                                     # its own part: the checks above fail
+            self.assertNotIn("a closing brace too many", parts)                 # and only for the place, the braces match
+            self.assertNotIn("not closed", parts)
         self.assertNotEqual(set(profiles(TEXT + "}\n/x r,\n")), {"main", "browser", "outside"})
         self.assertNotEqual(set(profiles(TEXT.rstrip().rstrip("}"))), {"main", "browser", "outside"})
 
