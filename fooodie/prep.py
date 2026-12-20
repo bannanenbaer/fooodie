@@ -117,10 +117,14 @@ _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem b
 # when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
 _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
                          r"abtropfwasser|aquafaba|pickle juice|brine from the jar)\b", re.I)
-_JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I), re.compile(r"gewürzgurke|essiggurke|saure gurke|cornichon|pickle|gurken.*\bglas\b|\bglas gurken", re.I)),
-                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"kichererbse|chickpea", re.I)))
+# the products themselves, whole words with their plural (“Kichererbsenmehl” brings no aquafaba)
+_JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I),
+                 re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?)\b|\bgurken\b.*\bglas\b|"
+                            r"\bglas gurken\b", re.I)),
+                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)\b", re.I)))
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
-_JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|"
+_JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
+                         r"aus dem supermarkt|aus dem laden|"
                          r"store-bought|bottled|ready-made|carton)\b|\(packung\)", re.I)
 
 
@@ -131,7 +135,8 @@ def _jar_liquid(line, lines):
         return False
     for named, source in _JAR_SOURCES:
         if named.search(t):
-            return any(source.search(z) and not _JAR_LIQUID.search(z) for z in lines)
+            # a heading (“## Kichererbsen”) is no product the recipe buys
+            return any(source.search(z) and not _JAR_LIQUID.search(z) and not ingredients.is_heading(z) for z in lines)
     return True                       # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named, it is always a jar's
 
 

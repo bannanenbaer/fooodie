@@ -103,6 +103,11 @@ class Made(unittest.TestCase):
         bought = ["1 Dose Kichererbsen", "Aquafaba, gekauft", "4 Gewürzgurken", "Gurkenlake aus der Flasche", "250 ml Aquafaba (Packung)"]
         self.assertEqual(prep.to_buy(bought), bought)
         self.assertEqual(prep.to_buy(["Einlegeflüssigkeit von 1 Packung Mozzarella"]), [])
+        # CodeRabbit on #192: chickpea flour or a heading brings no can; a liquid from the shop is bought
+        for lines in (["100 g Kichererbsenmehl", "100 ml Aquafaba"], ["## Kichererbsen", "100 ml Aquafaba"],
+                      ["1 Dose Kichererbsen", "100 ml Aquafaba aus dem Supermarkt"], ["4 Gewürzgurken", "Gurkenwasser aus dem Beutel"]):
+            self.assertEqual(prep.to_buy(lines)[-1], lines[-1], lines)
+        self.assertEqual(prep.to_buy(["2 Dosen Kichererbsen", "100 ml Aquafaba"]), ["2 Dosen Kichererbsen"])
         self.assertEqual(prep.to_buy(["1 Glas Gurken", "2 EL Gurkenwasser"]), ["1 Glas Gurken"])
         self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Gurkenwasser"]), ["Gurken (aus dem Glas)"])
         self.assertFalse(prep.made_here("40 ml Gewürzgurkenfond"))      # no part the recipe makes – only one it need not buy
