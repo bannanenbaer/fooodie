@@ -228,7 +228,7 @@ def render_pdf(text):
     with sync_playwright() as pw:
         b = pw.chromium.launch(args=["--disable-gpu"], env={k: v for k, v in os.environ.items() if k not in without})
         try:
-            ctx = b.new_context(java_script_enabled=False, service_workers="block")
+            ctx = b.new_context(java_script_enabled=False, service_workers="block", accept_downloads=False)      # F8: no downloads
             ctx.route("**/*", lambda route: route.abort() if not route.request.url.startswith("data:") else route.continue_())
             page = ctx.new_page()
             page.set_content(text, wait_until="load", timeout=30000)

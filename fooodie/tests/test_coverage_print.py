@@ -85,7 +85,7 @@ class RenderPdf(unittest.TestCase):
         launched_env = pw.chromium.launch.call_args.kwargs["env"]
         self.assertEqual(launched_env, {"PATH": "/bin"})
         self.assertEqual(browser.new_context.call_args.kwargs,
-                         {"java_script_enabled": False, "service_workers": "block"})
+                         {"java_script_enabled": False, "service_workers": "block", "accept_downloads": False})
         page.set_content.assert_called_once_with("<p>Hallo</p>", wait_until="load", timeout=30000)
         page.pdf.assert_called_once_with(format="A4", print_background=True, prefer_css_page_size=True)
         browser.close.assert_called_once_with()

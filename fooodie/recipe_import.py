@@ -598,8 +598,10 @@ def step_image_urls(steps, ld_pairs=None, dom_urls=None, main_image=None):
 
 def _large_url(u):
     """WordPress & co.: “bild-225x150.jpg” is a thumbnail – try the original “bild.jpg” first."""
-    m = re.match(r"^(.*)-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$", u or "", re.I)
-    return [m.group(1) + m.group(2), u] if m else [u]
+    # linear: the query is split off first and the pattern has a fixed length (a nested “.*” was a ReDoS, scan 2026-12-19 F6)
+    path, mark, query = (u or "").partition("?")
+    m = re.search(r"-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))\Z", path, re.I)
+    return [path[:m.start()] + m.group(1) + mark + query, u] if m else [u]
 
 
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
@@ -974,8 +976,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
         else:
             b = pw.chromium.launch(**kw)
         try:
+            # accept_downloads=False: a page's downloads (a Blob of any size) must not fill /tmp (scan 2026-12-19 F8)
             ctx = b.new_context(locale="de-DE", timezone_id="Europe/Berlin", viewport={"width": 1366, "height": 900},
-                                service_workers="block")      # service workers bypassed the check
+                                service_workers="block", accept_downloads=False)      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
             moved = Moves()                        # the page's redirects: {address: checked next address} (_awake)
@@ -1135,6 +1138,24 @@ def _html_text(h):
     return "\n".join(z for z in (re.sub(r"[ \t\xa0]+", " ", x).strip() for x in t.splitlines()) if z)
 
 
+# Text charsets a page may name; decoders like punycode/idna are quadratic (scan 2026-12-19 F13), others are no text
+_CHARSETS = {"utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be", "ascii", "koi8-r",
+             "koi8-u", "shift_jis", "euc_jp", "gbk", "gb2312", "gb18030", "big5", "euc_kr", "mac-roman", "big5hkscs",
+             "euc_jis_2004", "euc_jisx0213", "shift_jis_2004", "shift_jisx0213", "johab", "hz", "tis-620", "ptcp154",
+             "kz1048"}
+
+
+def _charset(name):
+    """The codec for a page's charset – only a known text charset, otherwise UTF-8."""
+    import codecs
+    try:
+        c = codecs.lookup(name).name
+    except LookupError:
+        return "utf-8"
+    # every code page (cp1252, cp932, cp949, cp950, cp874 …) is plain text, decoded in linear time
+    return c if c in _CHARSETS or c.startswith(("iso8859-", "cp", "mac-", "iso2022_", "koi8-")) else "utf-8"
+
+
 def page_load_plain(url, steps=None, still=False, only_page=False):
     """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
     the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
@@ -1156,10 +1177,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
                            'copy and paste it under “Paste text”.')) from None
         raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
     m = re.search(r"charset=([\w-]+)", field_type or "")
-    try:
-        page = raw.decode(m.group(1) if m else "utf-8", "replace")
-    except LookupError:
-        page = raw.decode("utf-8", "replace")
+    page = raw.decode(_charset(m.group(1) if m else ""), "replace")
     t = tag_blocks(page, "title", 1)
     title = html.unescape(t[0][1][:500]).strip() if t else ""
     text = _html_text(page)

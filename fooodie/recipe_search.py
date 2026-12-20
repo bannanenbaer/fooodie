@@ -15,6 +15,7 @@ import http.client
 import json
 import random
 import re
+import unicodedata
 import runtime
 import threading
 import time
@@ -61,8 +62,14 @@ def _kind(b):
     return "fish" if b.get("fish") else ("vegetarian" if b.get("vegetarian") else ("weekday" if b.get("weekday") else "weekend"))
 
 
+def _plain(t):
+    """A dish name as it is compared: one Unicode form, case folded, “Lentil-Dal  ” the same as “lentil dal”."""
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", t).casefold()).strip()
+
+
 def ideas(b, n=4):
-    """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out."""
+    """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out (titles from web pages only through
+    ai.page_text, so one page cannot steer the next search, scan 2026-12-19 F22)."""
     title = [r["title"] for r in db.rows("SELECT title FROM recipes WHERE status='ok'")]
     wish = [_('main dish for a family of 3')]
     if b.get("weekday"):
@@ -73,18 +80,43 @@ def ideas(b, n=4):
         wish.append(_('with fish'))
     if b.get("without"):
         wish.append(_('not with %s as the main ingredient') % _(' or ').join(b["without"]))
+    shown = [ai.page_text(t, 120) for t in title]
+    # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
+    # one of them in other words: nothing that is part of such a title either – whole words only ("Dal" is part of
+    # "Dal: quick", not of "Dalmatian stew: quick"). The same rules for the AI's ideas and the list's
+    plain = [_plain(t) for t in title]
+    known = set(plain)
+    hidden = [t for t, x in zip(plain, shown, strict=True) if not x]
+
+    def fresh(g):
+        p = _plain(g)
+        return bool(p) and p not in known and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(p), t) for t in hidden)
+
+    def once(dishes):
+        """Each dish once, however it is written ("Lentil dal", "lentil-dal")."""
+        out, seen = [], set()
+        for g in dishes:
+            p = _plain(g)
+            if p not in seen:
+                seen.add(p)
+                out.append(g)
+        return out
+
     try:
         a, _x = ai.question_json(
             _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
               '{"dishes": ["..."]}') % (
-                n, "; ".join(wish), "; ".join(title[:150])))
+                n, "; ".join(wish), "; ".join([x for x in shown if x][:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
+        new = once([g for g in new[:3 * n] if fresh(g)])
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:
-        items = [g for g in IDEAS[_kind(b)] if not any(g.lower() in t.lower() for t in title)]
+        # the list is stricter: no dish that is part of any title (a similar recipe exists already) – which covers
+        # what fresh() checks as well
+        items = [g for g in IDEAS[_kind(b)] if _plain(g) and not any(_plain(g) in t for t in plain)]
         random.shuffle(items)
-        new += items
+        new = once(new + items)
     return new[:n]
 
 

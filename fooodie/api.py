@@ -508,11 +508,23 @@ def import_trigger(url, who, auto=False, text=None, files=None):
 _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
+# links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32). A limit per request: a
+# household member who sends list after list does so on purpose; this stops the one runaway list
+BATCH_MAX = 100
+BATCH_ERRORS = 20                        # entries that are no link, listed one by one (the rest as a count)
+
+
 def batch_import(urls, who, report=True, review=False):
     plan.check_who(who)
     urls = [u.strip() for u in (urls if isinstance(urls, list) else str(urls or "").split()) if str(u).strip()]
+    urls = list(dict.fromkeys(urls))          # the same link only once (scan 2026-12-19 F32)
     if not urls:
         raise plan.Error(_("No links given."))
+    # links count, other words only from ten times as many on: a text with a few links and many words still imports
+    if sum(1 for u in urls if re.match(r"^https?://", u)) > BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % BATCH_MAX)
+    if len(urls) > 10 * BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % (10 * BATCH_MAX))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not re.match(r"^https?://", u):
@@ -523,11 +535,15 @@ def batch_import(urls, who, report=True, review=False):
             s["already"].append(old["title"])
             continue
         s["jobs"].append(import_trigger(u, who, auto=not review))
+    s["error_count"] = len(s["error"])      # all of them: the list below may be shortened
+    if len(s["error"]) > BATCH_ERRORS:       # a pasted text of many words: a short list, not one line per word
+        s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
     sid = "%d" % (time.time() * 1000)
     _batch[sid] = s
     if not s["jobs"]:
         _batch_report(sid)
-    return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"]}
+    return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"],
+            "error_count": s["error_count"]}
 
 
 def _batch_report(sid):
@@ -535,13 +551,16 @@ def _batch_report(sid):
     if not s or not s.get("report", True) or not ha.available():
         return
     ok, error = [], [net.md_text(f, 300) for f in s["error"]]
+    failed = s.get("error_count", len(error))
     for jid in s["jobs"]:
         j = db.one("SELECT * FROM imports WHERE id=?", jid)
         if j and j["status"] == "done" and j["recipe_id"]:
             r = db.one("SELECT title FROM recipes WHERE id=?", j["recipe_id"])
             ok.append(net.md_text(r["title"] if r else j["url"]))
         elif j:
-            error.append("%s – %s" % (net.md_text(j["url"], 200), net.md_text(j["error"] or _('Error'), 160)))
+            # the address as it is (to copy), but as code: never a link (scan 2026-12-19 F21)
+            error.append("%s – %s" % (net.md_code(j["url"], 200), net.md_text(j["error"] or _('Error'), 160)))
+            failed += 1
     lines = ["- %s" % n for n in ok]
     if s["already"]:
         lines += ["", _('**Already there (skipped):**')] + ["- %s" % net.md_text(n, 200) for n in s["already"]]
@@ -550,7 +569,7 @@ def _batch_report(sid):
     with runtime.keep_going():
         ha.call_service("persistent_notification", "create", {
             "notification_id": "fooodie_import",
-            "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % len(error)) if error else ""),
+            "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % failed) if failed else ""),
             "message": "\n".join(lines) or _("Nothing new.")})
 
 
