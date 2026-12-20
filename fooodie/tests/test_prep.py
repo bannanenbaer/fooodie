@@ -96,11 +96,13 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "Abtropfflüssigkeit der Kichererbsen", "3 EL Einlegeflüssigkeit",
                                       "Gurkenfond aus dem Glas", "1 Glas Cornichons"]), ["1 Dose Kichererbsen", "1 Glas Cornichons"])
         # nothing in the recipe brings the jar or can: the liquid itself is bought
-        alone = ["3 Eiweiß", "Aquafaba (von 1 Dose Kichererbsen)", "4 Hähnchenschenkel", "500 ml Gurkenwasser", "2 cups pickle juice"]
+        alone = ["3 Eiweiß", "Aquafaba (von 1 Dose Kichererbsen)", "4 Hähnchenschenkel", "500 ml Gurkenwasser", "2 cups pickle juice",
+                 "1 Salatgurke"]                                            # a fresh cucumber has no jar
         self.assertEqual(prep.to_buy(alone), alone)
         # bought on its own after all
         bought = ["1 Dose Kichererbsen", "Aquafaba, gekauft", "4 Gewürzgurken", "Gurkenlake aus der Flasche", "250 ml Aquafaba (Packung)"]
         self.assertEqual(prep.to_buy(bought), bought)
+        self.assertEqual(prep.to_buy(["Einlegeflüssigkeit von 1 Packung Mozzarella"]), [])
         self.assertFalse(prep.made_here("40 ml Gewürzgurkenfond"))      # no part the recipe makes – only one it need not buy
 
     def test_an_earlier_part_by_its_heading(self):
