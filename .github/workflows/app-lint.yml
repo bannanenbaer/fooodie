@@ -23,6 +23,6 @@ jobs:
         # the real parser reads the profile (parsed only, not loaded into the kernel): a syntax error would keep the app
         # from starting on Home Assistant, and no unit test sees it
         run: |
-          command -v apparmor_parser || sudo apt-get install -y --no-install-recommends apparmor
+          command -v apparmor_parser || (sudo apt-get update && sudo apt-get install -y --no-install-recommends apparmor)
           sudo apparmor_parser --version
           sudo apparmor_parser --skip-kernel-load --skip-cache fooodie/apparmor.txt

@@ -155,9 +155,9 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
     deny /home/pwuser/.pki/ wl,
     deny /home/pwuser/.pki wl,
     # fontconfig reads these at every start: no font or font configuration planted for the next import
-    deny /home/pwuser/{.fonts,.fonts.conf,.config/fontconfig,.local/share/fonts} wl,
-    deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/ wl,
-    deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/** wl,
+    deny /home/pwuser/{.fonts,.fonts.conf,.fonts.conf.d,.config/fontconfig,.local/share/fonts} wl,
+    deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/ wl,
+    deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/** wl,
 
     # Never the app data, keys or shares
     deny /data/** rwklx,

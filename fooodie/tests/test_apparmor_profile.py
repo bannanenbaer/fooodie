@@ -25,8 +25,10 @@ def rules(part):
     return out
 
 
-# a file rule: [audit] [deny] [owner] PATH PERMISSIONS [-> target],
-FILE_RULE = re.compile(r"^(?:audit\s+)?(deny\s+)?(?:owner\s+)?(\S+)\s+([rwaklmixPUuCcD]+)(?:\s*->\s*\S+)?\s*,$")
+# a file rule: [audit] [allow|deny] [owner] PATH PERMISSIONS [-> target],
+FILE_RULE = re.compile(r"^(?:audit\s+)?(?:allow\s+)?(deny\s+)?(?:owner\s+)?(\S+)\s+([rwaklmixpPUuCcD]+)(?:\s*->\s*\S+)?\s*,$")
+# what else may stand in a profile; a line that is none of these (a rule form the check does not know) fails the check
+OTHER = re.compile(r"^(?:#include <|profile |flags=|\}|(?:audit\s+)?(?:deny\s+)?(?:network|capability|signal|ptrace)\b)")
 # the only places code may be mapped from: the browser itself and the system libraries – all read-only
 MAPPABLE = {"/ms-playwright/**", "/lib/**", "/lib64/**", "/usr/lib/**", "/usr/local/lib/**"}
 INCLUDES = {"#include <abstractions/base>", "#include <abstractions/nameservice>", "#include <abstractions/fonts>"}
@@ -47,8 +49,8 @@ class Browser(unittest.TestCase):
         for part in (MAIN, BROWSER):
             mappable = []
             for r in rules(part):
-                self.assertFalse(re.match(r"^(?:audit\s+)?(?:owner\s+)?(?:file\b|[rwaklmixPUuCcD]+\s+[/@])", r), r)
                 m = FILE_RULE.match(r)
+                self.assertTrue(m and m.group(2)[0] in "/@\"" or OTHER.match(r), r)
                 if m and not m.group(1) and "m" in m.group(3):
                     mappable.append(m.group(2))
                     self.assertIn(m.group(2), MAPPABLE, r)
@@ -57,19 +59,21 @@ class Browser(unittest.TestCase):
         self.assertEqual({r for r in rules(TEXT) if r.startswith("#include <abstractions")}, INCLUDES)
 
     def test_the_check_sees_every_way_of_writing_a_rule(self):
-        for bad in ("/tmp/** rm,  # for chromium", "@{HOME}/** m,", "/x mix -> child,", "owner /dev/s?m/** rwm,"):
+        for bad in ("/tmp/** rm,  # for chromium", "@{HOME}/** m,", "/x mix -> child,", "owner /dev/s?m/** rwm,",
+                    "/tmp/** rmpix,", "allow /tmp/** m,"):
             m = FILE_RULE.match(rules(bad)[0])
             self.assertTrue(m and m.group(2) not in MAPPABLE and "m" in m.group(3), bad)
-        for bad in ("m /tmp/**,", "file,", "owner file,"):
-            self.assertTrue(re.match(r"^(?:audit\s+)?(?:owner\s+)?(?:file\b|[rwaklmixPUuCcD]+\s+[/@])", bad), bad)
+        for bad in ("m /tmp/**,", "file,", "owner file,", "priority=1 /tmp/** m,", "allow file,"):
+            m = FILE_RULE.match(bad)
+            self.assertFalse(m and m.group(2)[0] in "/@\"" or OTHER.match(bad), bad)       # unknown: the check fails
 
     def test_the_browser_files_and_fonts_cannot_be_changed(self):
         # what is mapped executable is never writable; fontconfig reads these places at every start
         self.assertIn("deny /ms-playwright/** wl,", rules(MAIN))
         self.assertIn("deny /ms-playwright/** wl,", rules(BROWSER))
-        for rule in ("deny /home/pwuser/{.fonts,.fonts.conf,.config/fontconfig,.local/share/fonts} wl,",
-                     "deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/ wl,",
-                     "deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/** wl,"):
+        for rule in ("deny /home/pwuser/{.fonts,.fonts.conf,.fonts.conf.d,.config/fontconfig,.local/share/fonts} wl,",
+                     "deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/ wl,",
+                     "deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/** wl,"):
             self.assertIn(rule, rules(BROWSER))
 
     def test_no_nss_module_can_be_planted(self):
