@@ -9,7 +9,7 @@
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/bannanenbaer/fooodie/issues",
-  "requirements": ["pypdf==7.4.0"],
+  "requirements": ["pypdf==7.4.1"],
   "single_config_entry": true,
   "version": "0.9.3.3"
 }

@@ -13,7 +13,7 @@ so that nobody has to trust the build machine.
 
 | Input | How it is fixed |
 | --- | --- |
-| Base image | `mcr.microsoft.com/playwright/python:v1.66.0-noble` pinned by its digest in `fooodie/Dockerfile` |
+| Base image | `mcr.microsoft.com/playwright/python:v1.66.1-noble` pinned by its digest in `fooodie/Dockerfile` |
 | Ubuntu packages (Tesseract, Poppler) | amd64: installed from the Ubuntu archive snapshot `UBUNTU_SNAPSHOT` (`snapshot.ubuntu.com`, build argument with a fixed default) – the same package versions on every build |
 | Python packages | `fooodie/requirements.txt` with exact versions and SHA-256 hashes (`pip install --require-hashes`) |
 | App files | the commit itself |
