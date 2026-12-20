@@ -67,7 +67,7 @@ POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large mea
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
-_FILL_LOCK = threading.Lock()
+_FILL_LOCK = shopping.FILL_LOCK          # shared with the job that adds the fresh things later
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe

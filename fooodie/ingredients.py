@@ -208,7 +208,7 @@ for _de, _words, _plural, _extra in _en.ENTRIES:
     if _w[0] in K:                     # same word in both languages (“zucchini”, “butter”): only add words
         K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]
         continue
-    _base.update(w=_w, whole=True, en=True, **_extra)
+    _base.update(w=_w, whole=True, en=True, base=_de, **_extra)
     _base.pop("mz", None)
     if _plural:
         _base["mz"] = _plural
@@ -222,7 +222,7 @@ for _code, _items in _world.LANGUAGES.items():          # Spanish, French, Dutch
             K[_w[0]].setdefault("spr", {})[_code] = (_w[0], _plural)
             continue
         _base = dict(K[_de])
-        _base.update(w=_w, whole=True, sp=_code, **_extra)
+        _base.update(w=_w, whole=True, sp=_code, base=_de, **_extra)
         _base.pop("mz", None)
         _base.pop("spr", None)
         if _plural:
@@ -683,9 +683,10 @@ FRESH_KEYS = {"salat", "petersilie", "milch", "sahne", "joghurt", "quark", "fris
 
 def fresh(name):
     """Does the ingredient keep only a few days?"""
+    _pattern()
     key = name if name in K else WORD_TO_KEY.get(name, "")
     e = K.get(key)
-    return e is not None and (e["a"] in (MEAT, BREAD) or key in FRESH_KEYS)
+    return e is not None and (e["a"] in (MEAT, BREAD) or e.get("base", key) in FRESH_KEYS)
 
 
 def section(name, remembered=None):

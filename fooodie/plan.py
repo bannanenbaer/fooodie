@@ -214,6 +214,9 @@ def move(author, after, who):
         db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
     for r in ub:
         db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", author, r["recipe_id"], r["ts"])
+    # fresh things held back for a dish (shopping.py) go along with it; the menu's courses stay on their day
+    db.run("UPDATE fresh_later SET date=CASE WHEN date=? THEN ? ELSE ? END WHERE date IN (?,?) AND recipe_id>0",
+           author, after, author, author, after)
 
 
 def fix(vid, who, fixed=True):

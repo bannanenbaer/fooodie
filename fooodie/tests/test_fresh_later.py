@@ -11,6 +11,7 @@ from unittest import mock
 import ai
 import db
 import ha
+import i18n
 import ingredients
 import plan
 import reminders
@@ -34,6 +35,17 @@ class Fresh(unittest.TestCase):
             with self.subTest(line):
                 self.assertEqual(ingredients.fresh(ingredients.split(line)[0]["name"]), fresh)
 
+    def test_other_list_languages(self):
+        for language, lines in (("en", ("1 l milk", "200 ml cream", "1 lettuce", "1 bunch parsley")),
+                                ("es", ("1 l de leche", "1 lechuga")), ("fr", ("1 l de lait", "1 bouquet de persil")),
+                                ("nl", ("1 l melk", "1 krop sla")), ("it", ("1 l di latte", "prezzemolo"))):
+            i18n.apply(language)
+            self.addCleanup(i18n.apply, None)
+            for line in lines:
+                with self.subTest(line):
+                    self.assertTrue(ingredients.fresh(ingredients.split(line)[0]["name"]))
+        self.assertFalse(ingredients.fresh(ingredients.split("2 eggs")[0]["name"]))
+
 
 class Later(Base):
     def setUp(self):
@@ -49,7 +61,10 @@ class Later(Base):
         settings.current.update(fresh_later=True, fresh_days=days)
 
     def held(self):
-        return [(r["date"], r["recipe_id"], r["line"]) for r in db.rows("SELECT * FROM fresh_later ORDER BY date, line")]
+        return [(r["date"], r["recipe_id"], r["name"]) for r in db.rows("SELECT * FROM fresh_later ORDER BY date, name")]
+
+    def names(self, r):
+        return [h["text"] for h in r["held"]]
 
     def test_off_by_default_nothing_is_held_back(self):
         self.assertIsNone(shopping.fresh_days())
@@ -67,23 +82,29 @@ class Later(Base):
         self.assertTrue([x for x in r["items"] if "Sahne" in x])
         self.assertTrue([x for x in r["items"] if "Kokosmilch" in x])
         self.assertFalse([x for x in r["items"] if "hnchen" in x or "Koriander" in x])
-        self.assertEqual(r["held"], ["Hähnchenbrust", "Koriander"])
-        self.assertEqual(r["fresh_days"], 2)
-        self.assertEqual(self.held(), [(day(5), self.curry, "1 Bund Koriander"), (day(5), self.curry, "500 g Hähnchenbrust")])
+        self.assertEqual(self.names(r), ["Hähnchenbrust", "Koriander"])
+        self.assertEqual((r["held"][0]["recipe"], r["fresh_days"]), ("Curry", 2))
+        self.assertEqual(self.held(), [(day(5), self.curry, "hähnchenbrust"), (day(5), self.curry, "koriander")])
+
+    def test_unticked_in_the_preview_is_not_held_back(self):
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "koriander"])
+        self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])
 
     def test_a_preview_remembers_nothing(self):
         self.on(1)
         plan.suggest(day(3), self.curry, B)
-        self.assertEqual(shopping.compute([], start=day(0), days=7, remember=False)["held"], ["Hähnchenbrust", "Koriander"])
+        self.assertEqual(self.names(shopping.compute([], start=day(0), days=7, remember=False)), ["Hähnchenbrust", "Koriander"])
         self.assertEqual(self.held(), [])
 
     def test_courses_too_and_a_new_list_starts_again(self):
         self.on(2)
         course = plan.course_add(day(6), "dessert", B, recipe_id=self.soup)["id"]
         shopping.compute([], start=day(0), days=7)
-        self.assertEqual(self.held(), [(day(6), -course, "200 ml Sahne")])
+        self.assertEqual(self.held(), [(day(6), -course, "sahne")])
         shopping.new_compute([], start=day(0), days=7)                         # rebuilt: held back again, once
-        self.assertEqual(self.held(), [(day(6), -course, "200 ml Sahne")])
+        self.assertEqual(self.held(), [(day(6), -course, "sahne")])
 
     def test_chosen_again_when_near_takes_the_held_back_along(self):
         self.on(2)
@@ -94,25 +115,36 @@ class Later(Base):
         self.assertTrue([x for x in r["items"] if "hnchen" in x])
         self.assertEqual(self.held(), [])                                      # the job does not add them a second time
 
-    def test_due_ones_onto_the_list(self):
+    def test_moving_a_dish_takes_its_fresh_things_along(self):
+        self.on(2)
+        plan.suggest(day(2), self.soup, B)
+        plan.suggest(day(5), self.curry, B)
+        course = plan.course_add(day(5), "side", B, text="1 Baguette")["id"]
+        shopping.compute([], start=day(0), days=7)
+        plan.move(day(5), day(2), B)                                           # swapped: the curry is near now
+        self.assertEqual(self.held(), [(day(2), self.curry, "hähnchenbrust"), (day(2), self.curry, "koriander"),
+                                       (day(5), -course, "baguette")])          # the course stays on its day
+
+    def test_due_ones_from_the_recipe_as_it_is_now(self):
         self.on(2)
         plan.suggest(day(4), self.curry, B)
         course = plan.course_add(day(4), "side", B, recipe_id=self.soup)["id"]
-        gone = recipe("Weg", ["300 g Lachs"])
-        plan.suggest(day(9), gone, B)
+        plan.suggest(day(9), recipe("Weg", ["300 g Lachs"]), B)
         shopping.compute([], start=day(0), days=10)
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(-1), self.curry, "2 Brötchen", "", "Alt", 1.0)   # past
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), self.soup, "1 Kopfsalat", "", "Ersetzt", 1.0)  # not planned
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), -999, "1 Kopfsalat", "", "Gang", 1.0)          # no course
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(4), self.curry, "1 Zwiebel", "", "Curry", 1.0)    # not fresh
+        # edited since: the chicken twice (both come), the coriander gone; the salad unticked then, now there – not held
+        db.run("UPDATE recipes SET ingredients=? WHERE id=?",
+               '["300 g Hähnchenbrust", "## Topping", "200 g Hähnchenbrust", "1 Kopfsalat"]', self.curry)
+        db.run("INSERT INTO pantry (name, staple) VALUES ('sahne', 1)")          # always at home now: left out
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0)      # past
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(3), self.soup, "sahne", "Ersetzt", 1.0)       # not planned
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(3), -999, "sahne", "Gang", 1.0)               # no course
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2)):
             r = shopping.fresh_due(["1 l Milch"])
         self.assertIn("Milch: 1 l", r["items"])                               # what is on the list stays
-        self.assertTrue([x for x in r["items"] if "hnchen" in x])
-        self.assertTrue([x for x in r["items"] if "Sahne" in x])
-        self.assertFalse([x for x in r["items"] if "Kokosmilch" in x or "Salat" in x or "Brötchen" in x or "Lachs" in x
-                          or "Zwiebel" in x])
-        self.assertEqual(len(r["due"]), 7)                                     # all but the far one
+        self.assertIn("Hähnchenbrust: 500 g", r["items"])
+        self.assertFalse([x for x in r["items"] if "Sahne" in x or "Koriander" in x or "Salat" in x or "Brötchen" in x
+                          or "Lachs" in x])
+        self.assertEqual(len(r["due"]), 6)                                     # all but the far one
         self.assertIn(-course, [d["recipe_id"] for d in r["due"]])
 
     def test_the_job(self):
@@ -127,6 +159,8 @@ class Later(Base):
             self.assertEqual(shopping.fresh_send(), 0)                         # no shopping list set
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=False):
             self.assertEqual(shopping.fresh_send(), 0)                         # Home Assistant not reachable
+        with shopping.FILL_LOCK:
+            self.assertEqual(shopping.fresh_send(), 0)                         # a list being made: the next round
         self.assertEqual(len(self.held()), 2)                                  # kept for the next round
 
         def rewrite(entity, items):
@@ -136,6 +170,25 @@ class Later(Base):
                 mock.patch.object(ha, "shopping_list_new", side_effect=rewrite) as new:
             self.assertEqual(shopping.fresh_send(), 2)
         new.assert_called_once()
+        self.assertEqual(self.held(), [])
+
+    def test_only_stale_rows_leave_the_list_alone(self):
+        self.on(2)
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0)
+        with mock.patch.object(ha, "shopping_list_new") as new:
+            self.assertEqual(shopping.fresh_send(), 0)
+        new.assert_not_called()
+        self.assertEqual(self.held(), [])
+
+    def test_switched_off_what_is_held_back_comes_at_once(self):
+        self.on(2)
+        plan.suggest(day(6), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        settings.current["fresh_later"] = False
+        with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items: items([])) as new:
+            self.assertEqual(shopping.fresh_send(), 2)
+        self.assertTrue([x for x in new.call_args.args[1]([])["items"] if "hnchen" in x])
         self.assertEqual(self.held(), [])
 
     def test_the_reminder_round_runs_the_job(self):
