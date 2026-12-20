@@ -7,6 +7,7 @@ import contextlib
 import datetime as dt
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -159,7 +160,6 @@ def _upgrade(c):
         c.execute("ALTER TABLE api_keys ADD COLUMN device TEXT")
 
 
-
 def _migrate_once(c, version, name, work):
     """Run work(c) once and set user_version to version – all or nothing (a savepoint: inside a transaction, too), so a
     crash halfway changes nothing and the next start tries again."""
@@ -199,28 +199,49 @@ def _rating_days(c):
 def _recipe_ids(c):
     """Without AUTOINCREMENT SQLite gives a new recipe the id of the newest deleted one – and with it every plan day,
     vote, tag, timer, import or log entry still pointing at that id. The table is built again with AUTOINCREMENT (same
-    columns, same rows), and its counter starts above every recipe id the database still mentions anywhere: such
-    history stays as it is (learning reads it), it just never names another recipe."""
+    columns, same rows), and its counter starts above every recipe id still named in a recipe_id column or a picture's
+    file name: such history stays as it is (learning reads it), it just never names another recipe."""
     sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()[0]
     if "AUTOINCREMENT" not in sql.upper():
         columns = c.execute("PRAGMA table_info(recipes)").fetchall()
         parts = []
         for _cid, name, kind, notnull, default, key in columns:
+            # a default in brackets: table_info gives "1+1" for DEFAULT (1+1), which alone would be no valid default
             parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
-                                           " NOT NULL" if notnull else "", " DEFAULT " + default if default is not None else ""))
+                                           " NOT NULL" if notnull else "", " DEFAULT (%s)" % default if default is not None else ""))
         names = ", ".join('"%s"' % r[1] for r in columns)
         c.execute("CREATE TABLE recipes_new (%s)" % ", ".join(parts))
         c.execute("INSERT INTO recipes_new (%s) SELECT %s FROM recipes" % (names, names))
         c.execute("DROP TABLE recipes")
-        c.execute("ALTER TABLE recipes_new RENAME TO recipes")
+        # legacy: a view or trigger naming recipes is not checked (and fails) while that table is briefly missing
+        c.execute("PRAGMA legacy_alter_table = ON")
+        try:
+            c.execute("ALTER TABLE recipes_new RENAME TO recipes")
+        finally:
+            c.execute("PRAGMA legacy_alter_table = OFF")
         c.execute("CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status)")
-    high = c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]
+    high = max([c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]] + _image_ids())
     for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
         if "recipe_id" in {r[1] for r in c.execute('PRAGMA table_info("%s")' % table)}:
             n = c.execute('SELECT MAX(recipe_id) FROM "%s" WHERE typeof(recipe_id)=\'integer\'' % table).fetchone()[0]
             high = max(high, n or 0)
     if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name='recipes'", (high,)).rowcount:
         c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('recipes', ?)", (high,))
+
+
+def _image_ids():
+    """Recipe ids in the names of picture files (<id>.jpg, <id>_small.jpg, <id>_s<step>.jpg): a deleted recipe's pictures
+    stay when its folder could not be reached (NAS offline) – a new recipe must not take them over."""
+    import recipe_import          # late: it imports this module
+    found = []
+    for folder in (recipe_import.IMAGES, recipe_import.nas_images()):
+        try:
+            names = os.listdir(folder) if folder else []
+        except OSError:
+            names = []
+        found += [int(m.group(1)) for m in map(re.compile(r"(\d+)(?:_[a-z0-9]+)?\.jpg").fullmatch, names) if m]
+    return found
+
 
 def reconnect(path):
     """For tests: use another file (or ':memory:')."""

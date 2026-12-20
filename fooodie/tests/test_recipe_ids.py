@@ -4,10 +4,15 @@
 
 """Recipe ids are never handed out twice (follow-up of scan 2026-12-19 F24): without AUTOINCREMENT SQLite gave a new
 recipe the id of the newest deleted one, and with it the plan days, votes, tags, timers and imports still naming it."""
+import os
+import shutil
 import sqlite3
+import tempfile
 import unittest
+from unittest import mock
 
 import db
+import recipe_import
 from tests.test_plan_more import A, Base, day_in
 
 OLD_SCHEMA = db.SCHEMA.replace("id INTEGER PRIMARY KEY AUTOINCREMENT, title", "id INTEGER PRIMARY KEY, title")
@@ -39,6 +44,13 @@ class NewDatabase(Base):
 
 
 class OlderDatabase(unittest.TestCase):
+    def setUp(self):
+        # no picture folders unless a test makes them (other tests leave pictures in the shared one)
+        for name, value in (("IMAGES", None), ("nas_images", mock.Mock(return_value=None))):
+            p = mock.patch.object(recipe_import, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_built_again_with_the_same_rows_and_a_counter_above_every_mention(self):
         c = old_database()
         c.execute("INSERT INTO recipes (id, title, image, servings) VALUES (1, 'A', 2, 4), (3, 'C', 0, NULL)")
@@ -90,6 +102,43 @@ class OlderDatabase(unittest.TestCase):
         db._upgrade(real)
         self.assertTrue(autoincrement(real))
 
+
+    def test_pictures_left_behind_count_too(self):
+        # a deleted recipe whose pictures could not be removed (NAS offline): a new recipe does not take them over
+        local, nas = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, local, True)
+        self.addCleanup(shutil.rmtree, nas, True)
+        for folder, name in ((local, "4.jpg"), (local, "15_small.jpg"), (nas, "21_s3.jpg"), (local, "99.png"),
+                             (local, "x.jpg"), (local, "30_small.jpg.tmp")):
+            open(os.path.join(folder, name), "wb").close()
+        c = old_database()
+        with mock.patch.object(recipe_import, "IMAGES", local), mock.patch.object(recipe_import, "nas_images",
+                                                                               return_value=nas):
+            db._upgrade(c)
+        c.execute("INSERT INTO recipes (title) VALUES ('new')")
+        self.assertEqual(c.execute("SELECT id FROM recipes").fetchone()[0], 22)
+
+    def test_a_missing_picture_folder_is_no_error(self):
+        c = old_database()
+        with mock.patch.object(recipe_import, "IMAGES", os.path.join(tempfile.gettempdir(), "fooodie-none", "x")), \
+                mock.patch.object(recipe_import, "nas_images", return_value=None):
+            db._upgrade(c)
+        self.assertTrue(autoincrement(c))
+
+    def test_a_default_in_brackets_and_a_view(self):
+        # table_info gives a bracketed default without its brackets; a view naming recipes does not stop the rename
+        c = old_database()
+        c.execute("ALTER TABLE recipes ADD COLUMN rank INTEGER DEFAULT (1+1)")
+        c.execute("ALTER TABLE recipes ADD COLUMN note TEXT DEFAULT 'it''s'")
+        c.execute("ALTER TABLE recipes ADD COLUMN low INTEGER DEFAULT -3")
+        c.execute("CREATE VIEW titles AS SELECT title FROM recipes")
+        c.execute("INSERT INTO recipes (id, title) VALUES (2, 'B')")
+        db._upgrade(c)
+        c.execute("INSERT INTO recipes (title) VALUES ('new')")
+        self.assertEqual(tuple(c.execute("SELECT id, rank, note, low FROM recipes WHERE title='new'").fetchone()),
+                         (3, 2, "it's", -3))
+        self.assertEqual([r[0] for r in c.execute("SELECT title FROM titles ORDER BY title")], ["B", "new"])
+        self.assertEqual(c.execute("PRAGMA legacy_alter_table").fetchone()[0], 0)
 
 if __name__ == "__main__":
     unittest.main()
