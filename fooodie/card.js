@@ -774,6 +774,7 @@ class AppleFooodieCard extends HTMLElement {
       if (key === "fooodie_refused:" + this._snapSource()) this._snapForget();
     });
     window.addEventListener("fooodie-refused", this._onRefused); window.addEventListener("storage", this._onRefused);
+    window.addEventListener("scroll", this._fitLater(), { passive: true }); window.addEventListener("resize", this._fitLater());
     // a refusal while this card was away (Home Assistant rearranging the view): the saved plan on screen goes too
     // (counted on this page as well: a clock set back since would hide the stamp)
     const src = this._snapSource();
@@ -1000,6 +1001,7 @@ class AppleFooodieCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
+    window.removeEventListener("scroll", this._fitLater()); window.removeEventListener("resize", this._fitLater());
     clearInterval(this._tlook);
     this._timersUnwatch();
     this._timerPage().cards.delete(this);
@@ -1021,23 +1023,38 @@ class AppleFooodieCard extends HTMLElement {
     if (right) this._fitRight(k, right);
   }
 
-  // The right column sticks to the top and scrolls on its own. It is never taller than the room below its top edge in the
-  // visible area – the card's own (when the card scrolls itself) or the window's (the HA page scrolls) – so its end never
-  // hangs out of the picture, also with the toolbar above it and in short or narrow windows.
+  // The right column sticks to the top and scrolls on its own. When the card scrolls itself (the panel, a sections view)
+  // it is never taller than the room below its top edge in the card's visible area – so its end never hangs out of the
+  // picture, also with the toolbar above it and in short windows. When the page scrolls around the card, the page brings
+  // the end into view: then the window's height counts, wherever the card sits.
   _fitRight(k, right) {
-    const bottom = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.getBoundingClientRect().bottom, window.innerHeight) : window.innerHeight;
-    const room = bottom - Math.max(right.getBoundingClientRect().top, 0) - 16;
-    right.style.maxHeight = Math.max(240, Math.floor(room)) + "px";
-    // scrolled back up, the column moves down again: measured anew whenever the card or the page scrolls
-    if (!this._fitWatch) {
-      this._fitWatch = () => {
-        const card = this.shadowRoot && this.shadowRoot.querySelector(".card"), col = card && card.querySelector(".column.right");
-        if (col) this._fitRight(card, col);
-      };
-      k.addEventListener("scroll", this._fitWatch, { passive: true });
-      window.addEventListener("scroll", this._fitWatch, { passive: true });
+    let h;
+    if (k.scrollHeight > k.clientHeight + 1) {
+      const bottom = Math.min(k.getBoundingClientRect().bottom, window.innerHeight);
+      h = Math.max(240, Math.floor(bottom - Math.max(right.getBoundingClientRect().top, 0) - 16));
+    } else {
+      h = Math.max(320, window.innerHeight - 102);        // the HA header and the card's padding
     }
+    if (right.style.maxHeight !== h + "px") right.style.maxHeight = h + "px";
+    // scrolled back up, the column moves down again: measured anew when the card scrolls (the card element stays for the
+    // card's life; window scroll and resize are watched while the card is connected – connectedCallback)
+    if (!k._fitWatched) { k._fitWatched = true; k.addEventListener("scroll", this._fitLater(), { passive: true }); }
   }
+  // at most once per frame: reading the column's place forces a layout, a scroll fires many events
+  _fitLater() {
+    if (!this._fitSoon) {
+      this._fitSoon = () => {
+        if (this._fitFrame) return;
+        this._fitFrame = requestAnimationFrame(() => {
+          this._fitFrame = 0;
+          const card = this.shadowRoot && this.shadowRoot.querySelector(".card"), col = card && card.querySelector(".column.right");
+          if (col) this._fitRight(card, col);
+        });
+      };
+    }
+    return this._fitSoon;
+  }
+
 
   // Remember: sorting, last view, servings per recipe, cooking mode pictures/landscape – per person on the server (applies on all
   // devices, also when the HA app switches between home and Nabu Casa address), plus locally as a quick interim state.
