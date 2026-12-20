@@ -3,8 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """apparmor.txt: what the import browser may do (scan 2026-12-19 F25, F29). The profile itself was tried on Home Assistant
-OS as a local test app: recipe imports, PDF sheets and a new preferences key worked, and no refusal was logged."""
+OS as a local test app: recipe imports, PDF sheets and a new preferences key worked, and no refusal of a missing allow
+rule was logged (plain deny rules are silent by design)."""
 import pathlib
+import re
 import unittest
 
 TEXT = pathlib.Path(__file__).resolve().parents[1].joinpath("apparmor.txt").read_text(encoding="utf-8")
@@ -12,7 +14,22 @@ MAIN, BROWSER = TEXT.split("  profile browser", 1)
 
 
 def rules(part):
-    return [line.strip() for line in part.splitlines() if line.strip() and not line.strip().startswith("#")]
+    """The rules of a part, without comments – a comment at the end of a line, too (#include stays: it is a rule)."""
+    out = []
+    for line in part.splitlines():
+        line = line.strip()
+        if not line.startswith("#include"):
+            line = line.split("#", 1)[0].strip()
+        if line:
+            out.append(line)
+    return out
+
+
+# a file rule: [audit] [deny] [owner] PATH PERMISSIONS [-> target],
+FILE_RULE = re.compile(r"^(?:audit\s+)?(deny\s+)?(?:owner\s+)?(\S+)\s+([rwaklmixPUuCcD]+)(?:\s*->\s*\S+)?\s*,$")
+# the only places code may be mapped from: the browser itself and the system libraries – all read-only
+MAPPABLE = {"/ms-playwright/**", "/lib/**", "/lib64/**", "/usr/lib/**", "/usr/local/lib/**"}
+INCLUDES = {"#include <abstractions/base>", "#include <abstractions/nameservice>", "#include <abstractions/fonts>"}
 
 
 class Browser(unittest.TestCase):
@@ -25,20 +42,35 @@ class Browser(unittest.TestCase):
         self.assertIn("network unix,", rules(BROWSER))
 
     def test_no_file_may_be_mapped_executable_from_tmp_or_shm(self):
-        # F25: a file written to /tmp or /dev/shm must not be loaded as code – nor through a broader glob or alternation
-        # (“/** m”, “/{tmp,dev/shm}/** m”), so every allowing file rule with m must name a fixed, read-only place
-        mappable = []
-        for r in rules(BROWSER):
-            path, _space, perms = r.rstrip(",").rpartition(" ")
-            words = path.split()
-            if r.startswith(("deny", "audit deny")) or not words or not words[-1].startswith("/") or "m" not in perms:
-                continue
-            mappable.append(words[-1])
-            self.assertNotIn("tmp", words[-1], r)
-            self.assertNotIn("shm", words[-1], r)
-            self.assertNotIn("home", words[-1], r)
-            self.assertFalse(words[-1].startswith(("/**", "/*", "/{")), r)
-        self.assertTrue(mappable)
+        # F25: a file written to /tmp, /dev/shm or $HOME must not be loaded as code – nor through a broader glob, a
+        # variable or another way of writing the rule: every allowing rule with m names one of the read-only places
+        for part in (MAIN, BROWSER):
+            mappable = []
+            for r in rules(part):
+                self.assertFalse(re.match(r"^(?:audit\s+)?(?:owner\s+)?(?:file\b|[rwaklmixPUuCcD]+\s+[/@])", r), r)
+                m = FILE_RULE.match(r)
+                if m and not m.group(1) and "m" in m.group(3):
+                    mappable.append(m.group(2))
+                    self.assertIn(m.group(2), MAPPABLE, r)
+            self.assertTrue(mappable)
+        # the abstractions are fixed: a new include (with rules of its own) is a change to review here
+        self.assertEqual({r for r in rules(TEXT) if r.startswith("#include <abstractions")}, INCLUDES)
+
+    def test_the_check_sees_every_way_of_writing_a_rule(self):
+        for bad in ("/tmp/** rm,  # for chromium", "@{HOME}/** m,", "/x mix -> child,", "owner /dev/s?m/** rwm,"):
+            m = FILE_RULE.match(rules(bad)[0])
+            self.assertTrue(m and m.group(2) not in MAPPABLE and "m" in m.group(3), bad)
+        for bad in ("m /tmp/**,", "file,", "owner file,"):
+            self.assertTrue(re.match(r"^(?:audit\s+)?(?:owner\s+)?(?:file\b|[rwaklmixPUuCcD]+\s+[/@])", bad), bad)
+
+    def test_the_browser_files_and_fonts_cannot_be_changed(self):
+        # what is mapped executable is never writable; fontconfig reads these places at every start
+        self.assertIn("deny /ms-playwright/** wl,", rules(MAIN))
+        self.assertIn("deny /ms-playwright/** wl,", rules(BROWSER))
+        for rule in ("deny /home/pwuser/{.fonts,.fonts.conf,.config/fontconfig,.local/share/fonts} wl,",
+                     "deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/ wl,",
+                     "deny /home/pwuser/{.fonts,.config/fontconfig,.local/share/fonts}/** wl,"):
+            self.assertIn(rule, rules(BROWSER))
 
     def test_no_nss_module_can_be_planted(self):
         # F25: NSS loads every module listed in $HOME/.pki/nssdb/pkcs11.txt at each start

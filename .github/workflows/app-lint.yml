@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 name: App lint
-# Checks fooodie/config.yaml against Home Assistant's rules for apps (keys, ports, schema).
+# Checks fooodie/config.yaml against Home Assistant's rules for apps (keys, ports, schema) and that apparmor.txt parses.
 on:
   push:
   pull_request:
@@ -19,3 +19,10 @@ jobs:
       - uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21.3
         with:
           path: "./fooodie"
+      - name: AppArmor profile parses
+        # the real parser reads the profile (parsed only, not loaded into the kernel): a syntax error would keep the app
+        # from starting on Home Assistant, and no unit test sees it
+        run: |
+          command -v apparmor_parser || sudo apt-get install -y --no-install-recommends apparmor
+          sudo apparmor_parser --version
+          sudo apparmor_parser --skip-kernel-load --skip-cache fooodie/apparmor.txt
