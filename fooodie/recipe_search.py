@@ -84,19 +84,21 @@ def ideas(b, n=4):
     # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
     # one of them in other words: nothing that is part of such a title either – whole words only ("Dal" is part of
     # "Dal: quick", not of "Dalmatian stew: quick"). The same rules for the AI's ideas and the list's
-    known = {_plain(t) for t in title}
-    hidden = [_plain(t) for t, x in zip(title, shown, strict=True) if not x]
+    plain = [_plain(t) for t in title]
+    known = set(plain)
+    hidden = [t for t, x in zip(plain, shown, strict=True) if not x]
 
     def fresh(g):
         p = _plain(g)
-        return p and p not in known and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(p), t) for t in hidden)
+        return bool(p) and p not in known and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(p), t) for t in hidden)
 
     def once(dishes):
         """Each dish once, however it is written ("Lentil dal", "lentil-dal")."""
         out, seen = [], set()
         for g in dishes:
-            if _plain(g) not in seen:
-                seen.add(_plain(g))
+            p = _plain(g)
+            if p not in seen:
+                seen.add(p)
                 out.append(g)
         return out
 
@@ -110,8 +112,9 @@ def ideas(b, n=4):
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:
-        # the list is stricter still: no dish that is part of any title (a similar recipe exists already)
-        items = [g for g in IDEAS[_kind(b)] if fresh(g) and not any(_plain(g) in _plain(t) for t in title)]
+        # the list is stricter: no dish that is part of any title (a similar recipe exists already) – which covers
+        # what fresh() checks as well
+        items = [g for g in IDEAS[_kind(b)] if _plain(g) and not any(_plain(g) in t for t in plain)]
         random.shuffle(items)
         new = once(new + items)
     return new[:n]
