@@ -122,8 +122,9 @@ _JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I),
                  re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?)\b|\bgurken\b.*\bglas\b|"
                             r"\bglas gurken\b", re.I)),
                 (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)\b", re.I)))
-# something bought in a jar, can or pack: an unnamed liquid (“Einlegeflüssigkeit”) can come with it
-_PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?|konserven?|packung(?:en)?|pck|beutel|jars?|cans?|tins?|packs?)\b", re.I)
+# something bought in a jar or can: an unnamed liquid (“Einlegeflüssigkeit”) can come with it. Not packs or bags (mostly
+# dry goods: Vanillezucker, Spaghetti), and English “can”/“tin” only as a container (“2 cans”, “can of”), not the verb
+_PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?\w*|konserven?|jars?)\b|\d\s*(?:cans?|tins?)\b|\b(?:cans?|tins?) of\b", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
                          r"aus dem supermarkt|aus dem laden|"
