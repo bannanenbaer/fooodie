@@ -12,6 +12,8 @@ Endpoints: see README.md.
 import contextlib
 import datetime as dt
 import fnmatch
+import http.client
+import io
 import glob
 import hashlib
 import secrets
@@ -56,7 +58,7 @@ import sqlite3
 import threading
 import time
 import urllib.parse
-from typing import TypedDict
+from typing import TypedDict, cast
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import api
@@ -256,17 +258,20 @@ def _backup_copy(sqlite3, publish):
 
 
 def _backup(nas, backup_dir, sqlite3):
-    """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is opened once,
-    without following a link, directly in the NAS folder: the copy and the cleanup stay in it, even if someone swaps
-    the folder for a link meanwhile (F37). Where the system cannot open folders (Windows: tests) its path is checked."""
+    """Today's database copy into the backup folder of the share (the last 7 are kept). The folder is made and opened
+    once, without following a link anywhere on the way, in the NAS folder as trusted when the setting was taken in:
+    the copy and the cleanup stay in it, even if someone swaps the backup folder or the NAS folder itself for a link
+    (F37, scan 2026-12-19 F31). Where the system cannot open folders (Windows: tests) its path is checked."""
     name = "fooodie-%s.db" % dt.date.today().isoformat()
     try:
-        folder = recipe_import.open_folder(nas, "backup", readable=True)
-    except OSError:                  # the backup folder is a link (or gone): no backup
+        folder = recipe_import.open_nas("backup", nas, readable=True, make=True)
+    except OSError:                  # a part of the way is a link (or gone): no backup
         return
     try:
-        if folder is None and not _backup_folder_ok(nas, backup_dir):
-            return
+        if folder is None:
+            os.makedirs(backup_dir, exist_ok=True)
+            if not _backup_folder_ok(nas, backup_dir):
+                return
         names = os.listdir(backup_dir if folder is None else folder)
         target = os.path.join(backup_dir, name)
         if name in names and recipe_import.regular_file(target, folder):
@@ -312,9 +317,7 @@ def nas_care():
                             os.close(folder)
                     if n:
                         print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
-                backup_dir = os.path.join(nas, "backup")
-                os.makedirs(backup_dir, exist_ok=True)
-                _backup(nas, backup_dir, sqlite3)
+                _backup(nas, os.path.join(nas, "backup"), sqlite3)
         time.sleep(3600)
 
 
@@ -324,9 +327,33 @@ MAX_CONNECTIONS = 200             # open connections at once; more are closed ri
 PER_ADDRESS = 20                  # open connections of one address (the sidebar's Supervisor excepted, F1)
 SUPERVISOR_RESERVE = 20           # slots only the sidebar (Supervisor) may take
 BODY_TIME = 120                   # seconds for a whole body: a client sending one byte at a time loses its slot (F14)
+HEADER_BYTES = 64 * 1024          # request line and headers in all (the parser alone keeps 100 lines of 64 KB, F30)
+JSON_ITEMS = 200_000              # commas, brackets and braces of one JSON body (F7)
+
+
+def json_items(raw):
+    """How many values a JSON body can at most make, counted without parsing it: every value but the first follows a
+    comma or opens a list or object. "[{},{},...]" made 24 times its size in objects (scan 2026-12-19 F7)."""
+    return raw.count(b",") + raw.count(b"[") + raw.count(b"{")
+
+
+class _HeaderReader:
+    """rfile while the request line and headers are read: at most `left` bytes in all, then the parser's own
+    “line too long” answer (431). Only readline is used there."""
+
+    def __init__(self, raw, left):
+        self.raw, self.left = raw, left
+
+    def readline(self, size=-1):
+        if self.left <= 0:
+            raise http.client.LineTooLong("request headers")
+        line = self.raw.readline(self.left if size < 0 else min(size, self.left))
+        self.left -= len(line)
+        return line
 
 
 class Handler(BaseHTTPRequestHandler):
+    raw_requestline: bytes              # set by the stdlib before parse_request (not in its type stubs)
     timeout = 120                 # do not keep hanging connections open forever (F24)
     server_version = "fooodie/1"
     # keep-alive: one connection serves several requests (fewer connection setups, mostly on direct access). Every answer
@@ -384,10 +411,13 @@ class Handler(BaseHTTPRequestHandler):
         self._headers_watch = threading.Timer(HEADER_TIME, self._cut)
         self._headers_watch.daemon = True
         self._headers_watch.start()
+        raw, self.rfile = self.rfile, cast(io.BufferedIOBase, _HeaderReader(self.rfile, HEADER_BYTES))
+        self._raw_rfile = raw
         try:
             super().handle_one_request()
         finally:
             self._headers_watch.cancel()
+            self.rfile = raw
 
     def _cut(self):
         self._late = True                            # set first: the parser may still hand on what it read so far
@@ -399,12 +429,20 @@ class Handler(BaseHTTPRequestHandler):
     def parse_request(self):
         self.connection.settimeout(self.timeout)    # a request has begun: the usual time for its headers and body
         ok = super().parse_request()
+        self.rfile = getattr(self, "_raw_rfile", self.rfile)     # headers read: the body comes from the connection (F30)
         self._headers_watch.cancel()                # the headers are in: the body has its own limits
         if getattr(self, "_late", False):
             # cut at the deadline: the end of the stream looked like the end of the headers – nothing of it is run
             self.close_connection = True
             return False
         if not ok:
+            return False
+        if self.request_version == "HTTP/0.9":
+            # no client of the app speaks HTTP/0.9, and Python 3.13+ reads no headers for it (no header map below). A
+            # request line cut at the header limit gets that limit's 431 here, as the header read gives it on 3.12
+            cut = len(self.raw_requestline) >= HEADER_BYTES and not self.raw_requestline.endswith(b"\n")
+            self.send_error(431 if cut else 400, "Request line too long" if cut else "HTTP/0.9 is not supported")
+            self.close_connection = True
             return False
         lengths = {v.strip() for v in self.headers.get_all("Content-Length") or []}
         if len(lengths) > 1:                          # where does the body end? No answer to that (RFC 9112 6.3)
@@ -417,6 +455,13 @@ class Handler(BaseHTTPRequestHandler):
         self._unread = bool(getattr(self.headers, "defects", None)) or self.headers.get_all("Transfer-Encoding") is not None \
             or re.fullmatch(r"0+", length) is None
         return True
+
+    def send_error(self, code, message=None, explain=None):
+        # an HTTP/0.9 request (no version, or a line cut at the header limit) gets an answer without a status line
+        # from the stdlib: every error here has one
+        if self.request_version == "HTTP/0.9":
+            self.request_version = "HTTP/1.0"
+        super().send_error(code, message, explain)
 
     def _close_if_unread(self):
         """A body that was not read (refused before reading, chunked, bad length) ends the connection after this answer."""
@@ -598,16 +643,21 @@ class Handler(BaseHTTPRequestHandler):
                         or bool(getattr(self.headers, "defects", None))
                     if len(body) != n:              # too slow or gone: the connection is closed (_unread)
                         return self._json({"error": _("The upload took too long.")}, 408)
+                    if json_items(body) > JSON_ITEMS:  # far more values than any request has: never built (F7)
+                        raise ValueError("too many JSON values")
                     data = json.loads(body.decode() or "{}")
-                except ValueError:
+                except (ValueError, RecursionError):  # RecursionError: "[[[[...]]]]" nested deeper than the parser goes
                     return self._json({"error": _('Not valid JSON.')}, 400)
                 finally:
                     if gate is not None:
                         gate.release()
             try:
                 if isinstance(data, str):      # rest_command sometimes sends JSON as text
+                    # the same limit for the text inside: "\u002c" and "\u007b" only become commas and braces here
+                    if json_items(data.encode()) > JSON_ITEMS:
+                        raise ValueError("too many JSON values")
                     data = json.loads(data or "{}")
-            except ValueError:
+            except (ValueError, RecursionError):    # nested too deep, as above
                 return self._json({"error": _('Not valid JSON.')}, 400)
             if not isinstance(data, dict):     # every POST sends an object: anything else is refused before the key counts
                 return self._json({"error": _('Not valid JSON.')}, 400)

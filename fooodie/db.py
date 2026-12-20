@@ -4,6 +4,7 @@
 
 """SQLite database of the service (one file under /data)."""
 import contextlib
+import datetime as dt
 import json
 import os
 import sqlite3
@@ -98,13 +99,20 @@ def con():
     global _con
     if _con is None:
         os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
-        _con = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
-        _con.row_factory = sqlite3.Row
-        _con.execute("PRAGMA journal_mode=WAL")
-        migrate.database(_con, PATH)
-        _con.executescript(SCHEMA)
-        _upgrade(_con)
-        migrate.old_key_hashes(_con)
+        c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
+        try:
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA journal_mode=WAL")
+            migrate.database(c, PATH)
+            c.executescript(SCHEMA)
+            _upgrade(c)
+            migrate.old_key_hashes(c)
+        except BaseException:
+            # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
+            # again, instead of going on with a connection that may still hold an open transaction
+            c.close()
+            raise
+        _con = c
     return _con
 
 
@@ -129,6 +137,45 @@ def _upgrade(c):
             c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
     if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+    if c.execute("PRAGMA user_version").fetchone()[0] < 1:
+        # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
+        # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23). Once only: an
+        # import row moved by preferences.merge later must not mark the recipe it was merged into
+        c.execute("""UPDATE recipes SET origin='pasted' WHERE origin='import' AND id IN
+                     (SELECT recipe_id FROM imports WHERE recipe_id IS NOT NULL AND COALESCE(text, '')<>'')""")
+        c.execute("PRAGMA user_version = 1")
+    if c.execute("PRAGMA user_version").fetchone()[0] < 2:
+        # rating days written in another form before the date check ("2026-W51-7", "20261220"): one form now, so such a
+        # rating can still be changed or taken back; of two rows for the same day the newer one stays. Text that is no
+        # day at all is left as it is (scan 2026-12-19 F15). All or nothing (a savepoint: inside a transaction, too) – a
+        # crash halfway loses no rating
+        c.execute("SAVEPOINT rating_days")
+        try:
+            for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
+                try:
+                    iso = dt.date.fromisoformat(str(day)).isoformat()
+                except ValueError:
+                    continue
+                if iso != day:
+                    # IS: a row of an old table without person or recipe is found as well (= never matches NULL); such
+                    # a key may even be there twice already: the newest of them counts
+                    n, newest = c.execute("SELECT COUNT(*), MAX(COALESCE(ts, 0)) FROM ratings WHERE recipe_id IS ? AND "
+                                          "who IS ? AND date=?", (rid, who, iso)).fetchone()
+                    if not n or newest < (ts or 0):
+                        # removed first, not replaced: a key with NULL in it never conflicts, REPLACE would add a row
+                        c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso))
+                        c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
+                    c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
+            c.execute("PRAGMA user_version = 2")
+            c.execute("RELEASE rating_days")      # in here: a failed commit is rolled back, not left open
+        except BaseException:
+            if c.in_transaction:          # SQLite may already have rolled back after some errors (disk full, I/O)
+                c.execute("ROLLBACK TO rating_days")
+                c.execute("RELEASE rating_days")
+            raise
+    # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
+    # would come back as another recipe (scan 2026-12-19 F24)
+    c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
     if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
         c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")

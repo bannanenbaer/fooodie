@@ -388,7 +388,8 @@ class Classify(unittest.TestCase):
         down = RuntimeError("AI down")
         for answers, calls in (([down, 8, down], 3), ([down, down, 8], 2)):     # two failures in all: no third batch
             with self.subTest(answers=answers), mock.patch("time.sleep") as sleep, mock.patch("traceback.print_exc"), \
-                    mock.patch.object(classify, "ai_classify", side_effect=answers) as ai:
+                    mock.patch.object(classify, "ai_classify", side_effect=answers) as ai, \
+                    mock.patch("ai.configured", return_value=True):
                 classify.once(pause=1)
             self.assertEqual(ai.call_count, calls)
             self.assertEqual(sleep.call_count, calls - 1)       # no pause after the second failure

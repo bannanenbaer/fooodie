@@ -32,7 +32,10 @@ class Pictures(unittest.TestCase):
         with mock.patch.object(read, "FULL_DECODE_PIXELS", 1000):
             with self.assertRaisesRegex(ValueError, "too large"):
                 recipe_import.image_open(picture("PNG", (40, 30)))
-            self.assertEqual(recipe_import.image_open(picture("JPEG", (40, 30))).format, "JPEG")   # JPEG: draft
+            # JPEG: read scaled down by draft – counted as it is decoded (scan 2026-12-19 F16)
+            self.assertEqual(recipe_import.image_open(picture("JPEG", (80, 60)), 10).format, "JPEG")
+            with self.assertRaisesRegex(ValueError, "too large"):
+                recipe_import.image_open(picture("JPEG", (80, 60)), 40)          # draft halves it: still 1200 pixels
 
     def test_small_first_then_turned(self):
         im = Image.new("RGB", (400, 100), "white")

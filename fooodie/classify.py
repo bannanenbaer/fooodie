@@ -220,6 +220,8 @@ def trigger():
 def once(pause=5):
     """One round: estimate new recipes, then let the AI classify them bit by bit (stops after two AI failures)."""
     rules_catch_up()
+    if not ai.configured():               # no AI: the rules' estimate stays – no traceback in the log on every import
+        return
     pending = [r["id"] for r in db.rows("SELECT id FROM recipes WHERE classification='rule' ORDER BY id")]
     error = 0
     for batch in batches(pending, 8):
