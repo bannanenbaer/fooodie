@@ -119,7 +119,7 @@ class Ideas(unittest.TestCase):
     def test_another_way_of_writing_a_known_title_is_the_same_dish(self):
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Lentil Dal: quick")
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Café Crème")
-        ideas = ["lentil-dal", "Cafe\u0301 Cre\u0300me", "LENTIL  DAL", "Curry"] + ["Chili %d" % i for i in range(100)]
+        ideas = ["lentil-dal", "Cafe\u0301 Cre\u0300me", "LENTIL  DAL", "...!", "Curry"] + ["Chili %d" % i for i in range(100)]
         with mock.patch("ai.question_json", return_value=({"dishes": ideas}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili 0", "Chili 1", "Chili 2"])
 

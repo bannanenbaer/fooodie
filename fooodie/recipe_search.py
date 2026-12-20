@@ -92,7 +92,7 @@ def ideas(b, n=4):
         known = {_plain(t) for t in title}
         hidden = [_plain(t) for t, x in zip(title, shown, strict=True) if not x]
         # whole words only: "Dal" is part of "Dal: quick", not of "Dalmatian stew: quick"
-        new = [g for g in new[:3 * n] if _plain(g) not in known
+        new = [g for g in new[:3 * n] if _plain(g) and _plain(g) not in known       # "---" is no dish
                and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(_plain(g)), t) for t in hidden)]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
