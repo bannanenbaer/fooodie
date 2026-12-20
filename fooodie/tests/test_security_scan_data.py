@@ -266,14 +266,27 @@ class Ratings(Base):
         self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
 
     def test_the_rating_day_migration_is_all_or_nothing(self):
+        # the first row is moved, the second fails: the first is back as it was, and the next start tries again
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, "20261221", 3, 1.0)
+        days = mock.Mock(fromisoformat=mock.Mock(side_effect=[dt.date(2026, 12, 20), RuntimeError("broken")]))
         db.con().execute("PRAGMA user_version = 1")
-        with mock.patch.object(db.dt, "date", mock.Mock(fromisoformat=mock.Mock(side_effect=RuntimeError))), \
-                self.assertRaises(RuntimeError):
+        with mock.patch.object(db.dt, "date", days), self.assertRaises(RuntimeError):
             db._upgrade(db.con())
         self.assertFalse(db.con().in_transaction)
-        self.assertEqual([r["date"] for r in db.rows("SELECT date FROM ratings")], ["20261220"])
+        self.assertEqual(sorted(r["date"] for r in db.rows("SELECT date FROM ratings")), ["20261220", "20261221"])
         self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 1)          # tried again next start
+
+    def test_an_error_after_sqlite_rolled_back_itself_is_not_hidden(self):
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)
+        db.con().execute("PRAGMA user_version = 1")
+
+        def gone(day):
+            db.con().execute("ROLLBACK")                                       # as SQLite does after a full disk
+            raise OSError("disk full")
+        with mock.patch.object(db.dt, "date", mock.Mock(fromisoformat=gone)), self.assertRaisesRegex(OSError, "disk full"):
+            db._upgrade(db.con())
+        self.assertFalse(db.con().in_transaction)
 
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)
