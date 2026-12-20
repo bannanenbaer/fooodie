@@ -340,8 +340,9 @@ COURSES = ("starter", "side", "dessert")
 
 def courses(date):
     """Menu of a day: starter, sides, dessert (recipe or free text)."""
+    # a course whose recipe is gone (older versions left such rows behind) is no course (scan 2026-12-19 F24)
     rows = db.rows("""SELECT g.*, r.title, r.image FROM courses g LEFT JOIN recipes r ON r.id=g.recipe_id
-                      WHERE g.date=? ORDER BY g.ts, g.id""", date)
+                      WHERE g.date=? AND (g.recipe_id IS NULL OR r.id IS NOT NULL) ORDER BY g.ts, g.id""", date)
     for g in rows:
         g["title"] = g["title"] or g["text"]
     return sorted(rows, key=lambda g: COURSES.index(g["kind"]) if g["kind"] in COURSES else 9)
@@ -351,16 +352,19 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     check_who(who)
     if kind not in COURSES:
         raise Error(_("Course must be starter, side or dessert."))
-    text = str(text or "").strip()[:80] or None
-    if recipe_id:
-        if not db.one("SELECT 1 FROM recipes WHERE id=?", int(recipe_id)):
-            raise Error(_("Recipe %s does not exist.") % recipe_id)
-        text = None
-    elif not text:
+    text = None if recipe_id else str(text or "").strip()[:80] or None
+    if not recipe_id and not text:
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
     with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
-        if kind == "side" and db.one("SELECT COUNT(*) n FROM courses WHERE date=? AND kind='side'", date)["n"] >= SIDES_MAX:
+        # a preview can still be discarded – a course must not point at it then (as suggest, scan 2026-12-19 F24);
+        # checked inside: a recipe deleted for good at the same moment leaves no course behind
+        if recipe_id and not db.one("SELECT 1 FROM recipes WHERE id=? AND status<>'preview'", int(recipe_id)):
+            raise Error(_("Recipe %s does not exist.") % recipe_id)
+        # a side whose recipe is gone is no side (as in courses()): it does not count against the limit either
+        if kind == "side" and db.one("""SELECT COUNT(*) n FROM courses g LEFT JOIN recipes r ON r.id=g.recipe_id
+                                         WHERE g.date=? AND g.kind='side' AND (g.recipe_id IS NULL OR r.id IS NOT NULL)""",
+                                      date)["n"] >= SIDES_MAX:
             raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
         if kind != "side":
             db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced

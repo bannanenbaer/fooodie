@@ -138,8 +138,9 @@ class Migration(unittest.TestCase):
             with self.subTest(new):
                 self.assertEqual(db.one('SELECT COUNT(*) n FROM "%s"' % new)["n"], counts[old], new)
         r = db.recipe(1)
+        # imported from photos (import 1): origin “pasted” since the scan of 2026-12-19 (F23)
         self.assertEqual((r["title"], r["source"], r["image"], r["servings"], r["minutes"], r["status"], r["origin"], r["hint"]),
-                         ("Spinatlasagne", "https://example.org/lasagne", 2, 4, 50, "preview", "import", "Bitte prüfen"))
+                         ("Spinatlasagne", "https://example.org/lasagne", 2, 4, 50, "preview", "pasted", "Bitte prüfen"))
         self.assertEqual(r["ingredients"], ["500 g Spinat", "## Für die Soße", "200 g Sahne"])
         self.assertEqual(r["steps"], ["Spinat waschen.", "Schichten."])
         self.assertEqual((r["kind"], r["effort"], r["cost"], r["classification"], r["groups_checked"]),
