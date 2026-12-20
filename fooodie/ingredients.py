@@ -556,6 +556,10 @@ def _without_brackets(s):
     return "".join(out)
 
 
+# Spanish “para” ends a name like “for” – but “pan(es) para hot dog” is the name of the rolls
+_PARA = r"(?<!\bpan)(?<!\bpanes)(?<!\bPan)(?<!\bPanes) para | para (?!(?i:hot[ -]?dog|perrito))"
+
+
 def split(line):
     """Split an ingredient line into amount, unit and name. Returns a list ("Salz und Pfeffer" = two)."""
     if is_heading(line):
@@ -604,7 +608,7 @@ def split(line):
         s = BEFORE_WORLD.sub("", s.strip())
     # remove brackets and additions
     s = _without_brackets(s)
-    s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "| para (?!hot ?dog|perrito)| pour | per servire| voor ", s)[0]
+    s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "|" + _PARA + "| pour | per servire| voor ", s)[0]
     s = re.sub(r"^(?:von|vom|der|die|das)\s+", "", s.strip(), flags=re.I)
     without = bool(WITHOUT_AMOUNT.search(raw))
     s = re.sub(r"\s+", " ", WITHOUT_AMOUNT.sub(" ", s)).strip(" .-")

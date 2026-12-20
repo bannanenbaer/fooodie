@@ -213,12 +213,19 @@ class HotDogBuns(unittest.TestCase):
                                       ("en", ("1 hot dog bun",), "1 hot dog bun"),
                                       ("es", ("4 panes de perrito caliente", "1 pan de hot dog", "1 pan para hot dog"),
                                        "6 panes de perrito caliente"),
+                                      ("es", ("4 Pan para Hot Dog", "1 panes para hot-dog", "1 pan de hotdog"),
+                                       "6 panes de perrito caliente"),
                                       ("fr", ("4 pains à hot-dog", "1 pain hot-dog", "1 pains hot dog"), "6 pains à hot-dog"),
                                       ("nl", ("4 hotdogbroodjes", "1 hotdog-broodje", "1 hotdog broodjes"), "6 hotdogbroodjes"),
                                       ("it", ("4 panini per hot dog", "2 pane per hot dog"), "6 panini per hot dog")):
             with self.subTest(language):
                 i18n.apply(language)
                 self.assertEqual(items(*lines), {text: ingredients.BREAD})
+
+    def test_spanish_para_still_ends_other_names(self):
+        i18n.apply("es")
+        self.assertEqual(ingredients.split("200 g de salsa para perritos")[0]["name"], "salsa")
+        self.assertEqual(ingredients.split("2 mostaza para hot dog")[0]["name"], "mostaza")
 
 
 if __name__ == "__main__":
