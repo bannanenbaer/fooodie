@@ -1199,15 +1199,19 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
 _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
-def image_open(data, size=2400):
+def image_open(data, size=2400, least=0):
     """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
-    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6)."""
+    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6).
+    least: draft() makes no side smaller than this."""
     from PIL import Image
     import read
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
     if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
-    in_.draft("RGB", (size, size))
+    in_.draft("RGB", read.draft_size(in_, size, least))
+    # draft() makes a JPEG at most 8 times smaller: a 65535 x 915 one stays too large (scan 2026-12-19 F16)
+    if in_.width * in_.height > read.FULL_DECODE_PIXELS:
+        raise ValueError("image too large")
     return in_
 
 
@@ -1215,7 +1219,7 @@ def image_small(data, size, min_side=0):
     """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
     one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
     from PIL import ImageOps
-    in_ = image_open(data, size)
+    in_ = image_open(data, size, min_side)          # draft() keeps every side at min_side or more: judged as sent
     if min(in_.size) < min_side:
         return None
     in_.thumbnail((size, size))
