@@ -122,6 +122,8 @@ _JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I),
                  re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?)\b|\bgurken\b.*\bglas\b|"
                             r"\bglas gurken\b", re.I)),
                 (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)\b", re.I)))
+# something bought in a jar, can or pack: an unnamed liquid (“Einlegeflüssigkeit”) can come with it
+_PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?|konserven?|packung(?:en)?|pck|beutel|jars?|cans?|tins?|packs?)\b", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
                          r"aus dem supermarkt|aus dem laden|"
@@ -133,11 +135,13 @@ def _jar_liquid(line, lines):
     t = str(line or "")
     if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t):
         return False
+    # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
+    others = [z for z in lines if not _JAR_LIQUID.search(z) and not ingredients.is_heading(z)]
     for named, source in _JAR_SOURCES:
         if named.search(t):
-            # a heading (“## Kichererbsen”) is no product the recipe buys
-            return any(source.search(z) and not _JAR_LIQUID.search(z) and not ingredients.is_heading(z) for z in lines)
-    return True                       # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named, it is always a jar's
+            return any(source.search(z) for z in others)
+    # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar, can or pack the recipe buys
+    return any(_PACKED.search(z) for z in others)
 
 
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")

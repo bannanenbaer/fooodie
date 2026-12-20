@@ -102,7 +102,11 @@ class Made(unittest.TestCase):
         # bought on its own after all
         bought = ["1 Dose Kichererbsen", "Aquafaba, gekauft", "4 Gewürzgurken", "Gurkenlake aus der Flasche", "250 ml Aquafaba (Packung)"]
         self.assertEqual(prep.to_buy(bought), bought)
-        self.assertEqual(prep.to_buy(["Einlegeflüssigkeit von 1 Packung Mozzarella"]), [])
+        self.assertEqual(prep.to_buy(["1 Packung Mozzarella", "Einlegeflüssigkeit von 1 Packung Mozzarella"]),
+                         ["1 Packung Mozzarella"])
+        # CodeRabbit on #192: an unnamed liquid with nothing bought in a jar, can or pack is bought itself
+        for lines in (["3 EL Einlegeflüssigkeit"], ["50 ml Abtropfwasser", "2 Zwiebeln"], ["## Glas", "3 EL Einlegeflüssigkeit"]):
+            self.assertEqual(prep.to_buy(lines), [z for z in lines if not z.startswith("##")], lines)
         # CodeRabbit on #192: chickpea flour or a heading brings no can; a liquid from the shop is bought
         for lines in (["100 g Kichererbsenmehl", "100 ml Aquafaba"], ["## Kichererbsen", "100 ml Aquafaba"],
                       ["1 Dose Kichererbsen", "100 ml Aquafaba aus dem Supermarkt"], ["4 Gewürzgurken", "Gurkenwasser aus dem Beutel"]):
