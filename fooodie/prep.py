@@ -117,7 +117,7 @@ _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem b
 # when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
 _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
                          r"abtropfwasser|aquafaba|pickle juice|brine from the jar)\b", re.I)
-_JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I), re.compile(r"gewürzgurke|essiggurke|saure gurke|cornichon|pickle", re.I)),
+_JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I), re.compile(r"gewürzgurke|essiggurke|saure gurke|cornichon|pickle|gurken.*\bglas\b|\bglas gurken", re.I)),
                 (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"kichererbse|chickpea", re.I)))
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|"
