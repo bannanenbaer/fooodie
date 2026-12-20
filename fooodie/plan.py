@@ -403,7 +403,9 @@ def day(date):
         v["must"] = [s["who"] for s in st if s["value"] == "must"]
         voted |= {s["who"] for s in st}
     res = {"date": date, "suggestions": vs, "winner": None, "status": "empty",
-           "missing": [w for w in W if w not in voted], "courses": courses(date)}
+           "missing": [w for w in W if w not in voted], "courses": courses(date),
+           # “whole day at home” (shopping.py): the button in the week plan shows it
+           "at_home": bool(settings.value("home_days") and db.one("SELECT 1 FROM home_days WHERE date=?", date))}
     fixed = next((v for v in vs if v.get("fixed")), None)
     if fixed:                                                   # fixed by an admin – the vote does not count
         res["winner"], res["status"], res["fixed_by"] = fixed["id"], "fixed", fixed["fixed"]

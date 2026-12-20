@@ -57,6 +57,29 @@ def _section_name(a):
     return None
 
 
+# ---------------------------------------------------------------- whole day at home (off by default)
+def home_dates():
+    """Days marked “everything at home” – none while the setting is off (then they count as before)."""
+    import settings
+    if not settings.value("home_days"):
+        return set()
+    return {r["date"] for r in db.rows("SELECT date FROM home_days")}
+
+
+def home(date, on, who):
+    """Mark a day “everything at home” (on) or take that back. -> {"home": bool}"""
+    import settings
+    if not settings.value("home_days"):
+        raise plan.Error(_("“Whole day at home” is switched off in the settings."))
+    plan.check_who(who)
+    d = dt.date.fromisoformat(str(date)).isoformat()      # one form of the date: other spellings never hide a mark
+    if on:
+        db.run("INSERT OR REPLACE INTO home_days VALUES (?,?,?)", d, who, time.time())
+    else:
+        db.run("DELETE FROM home_days WHERE date=?", d)
+    return {"home": bool(on)}
+
+
 def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False):
     """present: open entries of the HA list (texts); they always stay.
     selection: names of the ingredients from the plan/minimum stock that should go on the list (None = all).
@@ -67,6 +90,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     report = progress or (lambda p, t: None)
     report(10, _('Collecting dishes …'))
     parts, left_out, new_days, already = [], [], [], []
+    at_home: list[dict[str, Any]] = []
+    homes = home_dates()
     start_d = dt.date.fromisoformat(start) if start else plan.today()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
@@ -96,6 +121,12 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     start = dt.date.fromisoformat(start) if start else plan.today()
     for i in range(int(days)):
         d = (start + dt.timedelta(days=i)).isoformat()
+        if d in homes:                   # everything at home: the day is done for the shopping list
+            rid = plan.winner_recipe(d)
+            titles = ([db.recipe(rid)["title"]] if rid and db.recipe(rid) else []) + ["+ " + g["title"] for g in plan.courses(d)]
+            if titles:
+                at_home.append({"date": d, "title": " ".join(titles)})
+            continue
         # menu (starter, sides, dessert): own entries, so that later additions still get onto the list
         for g in plan.courses(d):
             key = -g["id"]
@@ -145,7 +176,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
-        return {"days": new_days, "already": already}
+        return {"days": new_days, "already": already, "at_home": at_home}
     # below minimum stock -> buy more (only if it is not on the list already)
     try:
         import pantry

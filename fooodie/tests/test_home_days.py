@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Whole day at home (off by default): a button per day – everything for it is there, the day does not come onto the
+shopping list again; tapping again takes it back (Benno, 20.12.2026)."""
+import datetime as dt
+import unittest
+from unittest import mock
+
+import ai
+import api
+import db
+import plan
+import reminders
+import settings
+import shopping
+from tests.test_bought import B, Base, recipe
+
+TODAY = dt.date(2026, 12, 21)
+
+
+def day(n):
+    return (TODAY + dt.timedelta(days=n)).isoformat()
+
+
+class AtHome(Base):
+    def setUp(self):
+        super().setUp()
+        for p in (mock.patch.object(plan, "today", return_value=TODAY),
+                  mock.patch.object(ai, "question_json", side_effect=RuntimeError("no AI"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.curry = recipe("Curry", ["500 g Hähnchenbrust", "1 Dose Kokosmilch"])
+        self.soup = recipe("Suppe", ["1 kg Kartoffeln"])
+        plan.suggest(day(1), self.curry, B)
+        plan.course_add(day(1), "dessert", B, text="1 Becher Joghurt")
+        plan.suggest(day(2), self.soup, B)
+
+    def test_off_by_default(self):
+        self.assertEqual(settings.value("home_days"), False)
+        db.run("INSERT INTO home_days VALUES (?,?,?)", day(1), B, 1.0)        # a mark from before counts for nothing
+        self.assertEqual(shopping.home_dates(), set())
+        self.assertFalse(plan.day(day(1))["at_home"])
+        with self.assertRaises(plan.Error):
+            shopping.home(day(1), True, B)
+        self.assertTrue([x for x in shopping.compute([], start=day(0), days=3)["items"] if "hnchen" in x])
+
+    def test_the_day_is_done_and_comes_back_when_taken_back(self):
+        settings.current["home_days"] = True
+        self.assertEqual(shopping.home("2026-12-22", True, B), {"home": True})
+        self.assertTrue(plan.day(day(1))["at_home"])
+        steps = shopping.compute([], start=day(0), days=3, only_days=True, remember=False)
+        self.assertEqual([t["date"] for t in steps["days"]], [day(2)])
+        self.assertEqual(steps["at_home"], [{"date": day(1), "title": "Curry + 1 Becher Joghurt"}])
+        items = shopping.compute([], start=day(0), days=3)["items"]
+        self.assertFalse([x for x in items if "hnchen" in x or "Joghurt" in x])
+        self.assertTrue([x for x in items if "Kartoffeln" in x])
+        self.assertIsNone(db.one("SELECT 1 FROM shopped WHERE date=?", day(1)))   # not taken over: it can come back
+        self.assertEqual(shopping.home(day(1), False, B), {"home": False})
+        self.assertTrue([x for x in shopping.compute([], start=day(0), days=3)["items"] if "hnchen" in x])
+
+    def test_a_marked_day_without_dishes_is_not_listed(self):
+        settings.current["home_days"] = True
+        shopping.home(day(3), True, B)
+        self.assertEqual(shopping.compute([], start=day(0), days=5, only_days=True, remember=False)["at_home"], [])
+
+    def test_only_people_who_plan(self):
+        settings.current["home_days"] = True
+        with self.assertRaises(plan.Error):
+            shopping.home(day(1), True, "Nobody Known")
+
+    def test_no_reminder_for_a_day_at_home(self):
+        settings.current["home_days"] = True
+        self.assertTrue(reminders.missing_shopping(TODAY, []))
+        shopping.home(day(1), True, B)
+        self.assertEqual([m["date"] for m in reminders.missing_shopping(TODAY, [])], [])
+
+    def test_the_route_and_the_status(self):
+        settings.current["home_days"] = True
+        with mock.patch.object(shopping, "home", return_value={"home": True}) as h:
+            self.assertEqual(api.route(api.Caller(None, None, B), "POST", "/shopping/home", {}, {"date": day(1), "home": 1}), {"home": True})
+        h.assert_called_once_with(day(1), True, B)
+        self.assertIn("/shopping/home", api.PERSONAL)
+
+
+class Settings(unittest.TestCase):
+    def test_off_by_default(self):
+        self.assertIs({x[0]: x for x in settings.LIST}["home_days"][2], False)
+
+
+if __name__ == "__main__":
+    unittest.main()
