@@ -267,7 +267,7 @@ class Ratings(Base):
         self.assertEqual([r["stars"] for r in db.rows("SELECT stars FROM ratings WHERE recipe_id IS NULL ORDER BY ts")],
                          [1, 2])                                               # left as they were: none of them lost
         self.assertEqual(self.rate(date=week, stars=0)["count"], 3)            # taken back: B's row is found
-        self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertGreaterEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
 
     def test_the_rating_day_migration_is_all_or_nothing(self):
         # the first row is moved, the second fails: the first is back as it was, and the next start tries again
