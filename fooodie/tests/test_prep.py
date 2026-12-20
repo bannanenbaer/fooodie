@@ -89,6 +89,16 @@ class Made(unittest.TestCase):
         self.assertFalse(any(ingredients.is_heading(z) for z in bought))
         self.assertEqual(len(bought), len(SAUERBRATEN) - 3)
 
+    def test_the_liquid_of_a_jar_comes_with_the_jar(self):
+        # Benno's potato salad, 20.12.2026: “40 ml Gewürzgurkenfond” next to “4 Gewürzgurke” was on the shopping list
+        salad = ["600 g Kartoffel (festkochend)", "4 Gewürzgurke", "40 ml Weißweinessig", "40 ml Gewürzgurkenfond"]
+        self.assertEqual(prep.to_buy(salad), salad[:3])
+        for line in ("50 ml Gurkenwasser", "3 EL Einlegeflüssigkeit", "100 ml Abtropfflüssigkeit der Kichererbsen",
+                     "Aquafaba (von 1 Dose Kichererbsen)", "2 tbsp pickle juice", "Gurkenfond aus dem Glas"):
+            self.assertTrue(prep.made_here(line), line)
+        for line in ("4 Gewürzgurken", "100 ml Gurkensaft", "400 ml Rinderfond", "200 ml Bratenfond aus dem Glas"):
+            self.assertFalse(prep.made_here(line), line)                  # bought themselves
+
     def test_an_earlier_part_by_its_heading(self):
         self.assertEqual(prep.to_buy(["## Für die Beize", "1 l Wasser", "## Braten", "1 kg Rind", "Beize", "Salz"]),
                          ["1 l Wasser", "1 kg Rind", "Salz"])

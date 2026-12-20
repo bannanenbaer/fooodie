@@ -113,6 +113,9 @@ _FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|of the|reserved|restliche[
 # bought ready-made (“200 ml Marinade aus dem Glas”): no part the recipe makes
 _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|aus dem supermarkt|aus dem laden|"
                      r"fertige[nrs]?|gekaufte[nrs]?|store-bought|ready-made|bottled|from a jar|jarred|from the store)\b", re.I)
+# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurken”): it comes with the jar or can
+_JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
+                         r"abtropfwasser|aquafaba|pickle juice|brine from the jar)\b", re.I)
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
 
 
@@ -125,6 +128,8 @@ def _heading_word(heading):
 def made_here(line, headings=()):
     """Is this ingredient line something the recipe makes itself? headings: the headings above the line."""
     t = str(line or "").lower()
+    if _JAR_LIQUID.search(t):
+        return True
     if _BOUGHT.search(t):
         return False
     if _MADE.search(t) and _FROM.search(t):
