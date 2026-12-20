@@ -250,11 +250,13 @@ class Ratings(Base):
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, week, 3, 1.0)
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, day.isoformat(), 5, 2.0)          # newer: stays
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, "x", 1, 1.0)                     # no day: as it is
-        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, None, week, 3, 1.0)                  # no person: moved
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, None, day.isoformat(), 1, 0.5)       # no person, older
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, None, week, 3, 1.0)                  # no person: replaces it
         db.con().execute("PRAGMA user_version = 1")                            # a database of an older version
         db._upgrade(db.con())
         rows = {(r["who"], r["date"]): r["stars"] for r in db.rows("SELECT * FROM ratings")}
         self.assertEqual(rows, {(B, day.isoformat()): 4, (A, day.isoformat()): 5, (A, "x"): 1, (None, day.isoformat()): 3})
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 4)       # one row per person and day, none twice
         self.assertEqual(self.rate(date=week, stars=0)["count"], 3)            # taken back: B's row is found
         self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
 
