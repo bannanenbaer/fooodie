@@ -64,7 +64,9 @@ def home_dates():
     import settings
     if not settings.value("home_days"):
         return set()
-    return {r["date"] for r in db.rows("SELECT date, what FROM home_days") if r["what"] == plan.meals_of(r["date"])}
+    # from today on only: a past mark changes nothing any more (and would cost a look at its day each time)
+    return {r["date"] for r in db.rows("SELECT date, what FROM home_days WHERE date>=?", plan.today().isoformat())
+            if r["what"] == plan.meals_of(r["date"])}
 
 
 def home(date, on, who):
@@ -77,6 +79,7 @@ def home(date, on, who):
         d = dt.date.fromisoformat(str(date)).isoformat()      # one form of the date: other spellings never hide a mark
     except ValueError:
         raise plan.Error(_("Invalid date.")) from None
+    db.run("DELETE FROM home_days WHERE date<?", plan.today().isoformat())          # past marks: of no use any more
     if on:
         db.run("INSERT OR REPLACE INTO home_days VALUES (?,?,?,?)", d, plan.meals_of(d), who, time.time())
     else:

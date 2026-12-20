@@ -94,6 +94,13 @@ class AtHome(Base):
         self.assertFalse(plan.day(day(1))["at_home"])
         self.assertTrue([x for x in shopping.compute([], start=day(1), days=1)["items"] if "Kartoffeln" in x])
 
+    def test_past_marks_count_for_nothing_and_go(self):
+        settings.current["home_days"] = True
+        db.run("INSERT INTO home_days VALUES (?,?,?,?)", day(-2), plan.meals_of(day(-2)), B, 1.0)
+        self.assertEqual(shopping.home_dates(), set())
+        shopping.home(day(1), True, B)
+        self.assertEqual([r["date"] for r in db.rows("SELECT date FROM home_days")], [day(1)])
+
     def test_a_new_course_too(self):
         settings.current["home_days"] = True
         shopping.home(day(1), True, B)
