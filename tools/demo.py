@@ -45,7 +45,10 @@ def record(lang):
     tmp = tempfile.mkdtemp(prefix="fooodie-demo-")
     os.environ.update(FOOODIE_DB=os.path.join(tmp, "fooodie.db"), FOOODIE_VOTERS=",".join(d["people"]), ADMINS=",".join(d["admins"]),
                       FOOODIE_LANGUAGE=lang, FOOODIE_LANGUAGES=tmp, FOOODIE_SETTINGS=os.path.join(tmp, "settings.json"),
-                      FOOODIE_PANTRY="true", FOOODIE_LOCAL_TEST="1", OLLAMA_BUSY_FILE=os.path.join(tmp, "busy"), SUPERVISOR_TOKEN="")
+                      FOOODIE_PANTRY="true", FOOODIE_LOCAL_TEST="1", OLLAMA_BUSY_FILE=os.path.join(tmp, "busy"), SUPERVISOR_TOKEN="",
+                      # pictures in the temporary folder too: the files of another run (or of /data/images) must not
+                      # count – picture file names reserve recipe ids (db._image_ids), the demo's would start elsewhere
+                      FOOODIE_IMAGES=os.path.join(tmp, "images"), FOOODIE_NAS="")
     sys.path.insert(0, APP)
     from unittest import mock
 
