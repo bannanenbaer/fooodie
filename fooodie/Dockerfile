@@ -5,7 +5,7 @@
 # Fooodie as a Home Assistant app. Chromium (Playwright) for importing recipes from web pages.
 # Reproducible build (docs/reproducible-build.md): base image by digest, Ubuntu packages from a fixed archive
 # snapshot, Python packages with hashes, timestamps from SOURCE_DATE_EPOCH.
-FROM mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
 # Time of the last commit (CI passes it); used for file timestamps and for the checked-hash .pyc files of pip
 ARG SOURCE_DATE_EPOCH=0
 # Ubuntu 24.04 (Python 3.12): allow the application requirements in this dedicated image.
