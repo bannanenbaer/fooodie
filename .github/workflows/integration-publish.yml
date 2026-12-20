@@ -15,7 +15,8 @@ name: Publish integration
 # Three jobs keep the token away from any code: "resolve" only asks the GitHub API, "build" runs the repository's code
 # without any secret, and "publish" holds the token but runs no code of the repository – it only copies the built files.
 #
-# Needs the secret INTEGRATION_REPO_TOKEN: a fine-grained token restricted to bannanenbaer/fooodie-integration with
+# Needs the secret INTEGRATION_REPO_TOKEN in the environment "release" (only for tags v*: no workflow run on a branch or
+# a pull request can read it): a fine-grained token restricted to bannanenbaer/fooodie-integration with
 # "Contents: read and write" (commit, tag, release) and "Workflows: read and write" (the content brings its own
 # .github/workflows/validate.yml – GitHub refuses a push that adds or changes a workflow file without it).
 on:
@@ -25,9 +26,6 @@ on:
         description: "Release tag, e.g. v0.9.2.8"
         required: true
         type: string
-    secrets:
-      INTEGRATION_REPO_TOKEN:
-        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -142,6 +140,8 @@ jobs:
     name: Commit, tag and release in fooodie-integration
     needs: [resolve, build]
     runs-on: ubuntu-latest
+    # the token lives in this environment, which only runs from a release tag v* (Settings → Environments)
+    environment: release
     permissions: {}       # this repository is not touched; the token below only reaches fooodie-integration
     env:
       RELEASE_TAG: ${{ needs.resolve.outputs.tag }}

@@ -166,5 +166,4 @@ jobs:
     uses: ./.github/workflows/integration-publish.yml
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
-    secrets:
-      INTEGRATION_REPO_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
+    # no secret passed on: the called workflow's publish job takes the token from the environment "release"
