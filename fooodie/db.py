@@ -140,21 +140,31 @@ def _upgrade(c):
     if c.execute("PRAGMA user_version").fetchone()[0] < 2:
         # rating days written in another form before the date check ("2026-W51-7", "20261220"): one form now, so such a
         # rating can still be changed or taken back; of two rows for the same day the newer one stays. Text that is no
-        # day at all is left as it is (scan 2026-12-19 F15)
-        for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
-            try:
-                iso = dt.date.fromisoformat(str(day)).isoformat()
-            except ValueError:
-                continue
-            if iso != day:
-                # IS: a row of an old table without person or recipe is found as well (= never matches NULL)
-                same = c.execute("SELECT ts FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso)).fetchone()
-                if same is None or (same[0] or 0) < (ts or 0):
-                    # removed first, not replaced: a key with NULL in it never conflicts, so REPLACE would add a second row
-                    c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso))
-                    c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
-                c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
-        c.execute("PRAGMA user_version = 2")
+        # day at all is left as it is (scan 2026-12-19 F15). All or nothing (a savepoint: inside a transaction, too) – a
+        # crash halfway loses no rating
+        c.execute("SAVEPOINT rating_days")
+        try:
+            for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
+                try:
+                    iso = dt.date.fromisoformat(str(day)).isoformat()
+                except ValueError:
+                    continue
+                if iso != day:
+                    # IS: a row of an old table without person or recipe is found as well (= never matches NULL); such
+                    # a key may even be there twice already: the newest of them counts
+                    n, newest = c.execute("SELECT COUNT(*), MAX(COALESCE(ts, 0)) FROM ratings WHERE recipe_id IS ? AND "
+                                          "who IS ? AND date=?", (rid, who, iso)).fetchone()
+                    if not n or newest < (ts or 0):
+                        # removed first, not replaced: a key with NULL in it never conflicts, REPLACE would add a row
+                        c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso))
+                        c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
+                    c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
+            c.execute("PRAGMA user_version = 2")
+        except BaseException:
+            c.execute("ROLLBACK TO rating_days")
+            raise
+        finally:
+            c.execute("RELEASE rating_days")
     # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
     # would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")

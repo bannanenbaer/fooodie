@@ -251,14 +251,29 @@ class Ratings(Base):
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, day.isoformat(), 5, 2.0)          # newer: stays
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, "x", 1, 1.0)                     # no day: as it is
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, None, day.isoformat(), 1, 0.5)       # no person, older
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", None, B, day.isoformat(), 1, 0.0)             # already twice:
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", None, B, day.isoformat(), 2, 3.0)             # the newest counts
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", None, B, week, 5, 2.0)                        # older: dropped
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, None, week, 3, 1.0)                  # no person: replaces it
         db.con().execute("PRAGMA user_version = 1")                            # a database of an older version
         db._upgrade(db.con())
-        rows = {(r["who"], r["date"]): r["stars"] for r in db.rows("SELECT * FROM ratings")}
+        rows = {(r["who"], r["date"]): r["stars"] for r in db.rows("SELECT * FROM ratings WHERE recipe_id IS NOT NULL")}
         self.assertEqual(rows, {(B, day.isoformat()): 4, (A, day.isoformat()): 5, (A, "x"): 1, (None, day.isoformat()): 3})
-        self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 4)       # one row per person and day, none twice
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings WHERE recipe_id IS NOT NULL")["n"], 4)   # none twice
+        self.assertEqual([r["stars"] for r in db.rows("SELECT stars FROM ratings WHERE recipe_id IS NULL ORDER BY ts")],
+                         [1, 2])                                               # left as they were: none of them lost
         self.assertEqual(self.rate(date=week, stars=0)["count"], 3)            # taken back: B's row is found
         self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
+
+    def test_the_rating_day_migration_is_all_or_nothing(self):
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)
+        db.con().execute("PRAGMA user_version = 1")
+        with mock.patch.object(db.dt, "date", mock.Mock(fromisoformat=mock.Mock(side_effect=RuntimeError))), \
+                self.assertRaises(RuntimeError):
+            db._upgrade(db.con())
+        self.assertFalse(db.con().in_transaction)
+        self.assertEqual([r["date"] for r in db.rows("SELECT date FROM ratings")], ["20261220"])
+        self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 1)          # tried again next start
 
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)
