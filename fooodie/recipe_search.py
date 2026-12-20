@@ -85,7 +85,9 @@ def ideas(b, n=4):
         # one of them in other words: nothing that is part of such a title either (but "Dal" with "Dalmatian stew" is new)
         known = {t.casefold() for t in title}
         hidden = [t.casefold() for t, x in zip(title, shown, strict=True) if not x]
-        new = [g for g in new if g.casefold() not in known and not any(g.casefold() in t for t in hidden)]
+        # whole words only: "Dal" is part of "Dal: quick", not of "Dalmatian stew: quick"
+        new = [g for g in new if g.casefold() not in known
+               and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(g.casefold()), t) for t in hidden)]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:

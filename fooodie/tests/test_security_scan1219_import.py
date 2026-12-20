@@ -110,6 +110,12 @@ class Ideas(unittest.TestCase):
         with mock.patch("ai.question_json", return_value=({"dishes": ["Curry", "Dal", "Chili"]}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili"])
 
+    def test_a_hidden_title_only_hides_whole_words(self):
+        # CodeRabbit on #185: a title left out of the prompt hides "Dalmatian stew", not "Dal"
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf: schnell")
+        with mock.patch("ai.question_json", return_value=({"dishes": ["Dal", "Dalmatinischer Eintopf", "Curry"]}, "o")):
+            self.assertEqual(recipe_search.ideas({}), ["Dal", "Curry"])
+
     def test_a_word_of_a_known_title_is_still_a_new_dish(self):
         # review of #185: only a title left out of the prompt hides its parts; the same title again (any case) is known
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf")
