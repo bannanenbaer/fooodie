@@ -102,14 +102,14 @@ class OlderDatabase(unittest.TestCase):
         db._upgrade(real)
         self.assertTrue(autoincrement(real))
 
-
     def test_pictures_left_behind_count_too(self):
         # a deleted recipe whose pictures could not be removed (NAS offline): a new recipe does not take them over
         local, nas = tempfile.mkdtemp(), tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, local, True)
         self.addCleanup(shutil.rmtree, nas, True)
         for folder, name in ((local, "4.jpg"), (local, "15_small.jpg"), (nas, "21_s3.jpg"), (local, "99.png"),
-                             (local, "x.jpg"), (local, "30_small.jpg.tmp")):
+                             (local, "x.jpg"), (local, "30_small.jpg.tmp"),
+                             (nas, "99999999999999999999.jpg"), (nas, "1234567890.jpg")):      # no id: too long
             open(os.path.join(folder, name), "wb").close()
         c = old_database()
         with mock.patch.object(recipe_import, "IMAGES", local), mock.patch.object(recipe_import, "nas_images",

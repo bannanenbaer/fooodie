@@ -239,7 +239,8 @@ def _image_ids():
             names = os.listdir(folder) if folder else []
         except OSError:
             names = []
-        found += [int(m.group(1)) for m in map(re.compile(r"(\d+)(?:_[a-z0-9]+)?\.jpg").fullmatch, names) if m]
+        # at most 9 digits: others can write the NAS share, a huge number must not break the start or use up the ids
+        found += [int(m.group(1)) for m in map(re.compile(r"(\d{1,9})(?:_[a-z0-9]+)?\.jpg").fullmatch, names) if m]
     return found
 
 
