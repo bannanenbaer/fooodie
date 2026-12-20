@@ -74,14 +74,18 @@ def ideas(b, n=4):
         wish.append(_('with fish'))
     if b.get("without"):
         wish.append(_('not with %s as the main ingredient') % _(' or ').join(b["without"]))
+    shown = [ai.page_text(t, 120) for t in title]
     try:
         a, _x = ai.question_json(
             _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
               '{"dishes": ["..."]}') % (
-                n, "; ".join(wish), "; ".join([x for x in (ai.page_text(t, 120) for t in title) if x][:150])))
+                n, "; ".join(wish), "; ".join([x for x in shown if x][:150])))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
-        # the prompt leaves out web titles that read like instructions, so the AI may suggest one of them: not again
-        new = [g for g in new if not any(g.lower() in t.lower() for t in title)]
+        # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
+        # one of them in other words: nothing that is part of such a title either (but "Dal" with "Dalmatian stew" is new)
+        known = {t.casefold() for t in title}
+        hidden = [t.casefold() for t, x in zip(title, shown, strict=True) if not x]
+        new = [g for g in new if g.casefold() not in known and not any(g.casefold() in t for t in hidden)]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:

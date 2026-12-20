@@ -510,6 +510,7 @@ _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "alrea
 # links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32). A limit per request: a
 # household member who sends list after list does so on purpose; this stops the one runaway list
 BATCH_MAX = 100
+BATCH_ERRORS = 20                        # entries that are no link, listed one by one (the rest as a count)
 
 
 def batch_import(urls, who, report=True, review=False):
@@ -519,8 +520,10 @@ def batch_import(urls, who, report=True, review=False):
     if not urls:
         raise plan.Error(_("No links given."))
     # links count, other words only from ten times as many on: a text with a few links and many words still imports
-    if sum(1 for u in urls if re.match(r"^https?://", u)) > BATCH_MAX or len(urls) > 10 * BATCH_MAX:
+    if sum(1 for u in urls if re.match(r"^https?://", u)) > BATCH_MAX:
         raise plan.Error(_('At most %d entries per list.') % BATCH_MAX)
+    if len(urls) > 10 * BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % (10 * BATCH_MAX))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not re.match(r"^https?://", u):
@@ -531,6 +534,8 @@ def batch_import(urls, who, report=True, review=False):
             s["already"].append(old["title"])
             continue
         s["jobs"].append(import_trigger(u, who, auto=not review))
+    if len(s["error"]) > BATCH_ERRORS:       # a pasted text of many words: a short list, not one line per word
+        s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
     sid = "%d" % (time.time() * 1000)
     _batch[sid] = s
     if not s["jobs"]:

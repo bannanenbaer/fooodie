@@ -102,6 +102,12 @@ class Ideas(unittest.TestCase):
         with mock.patch("ai.question_json", return_value=({"dishes": ["Curry", "Dal", "Chili"]}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili"])
 
+    def test_a_word_of_a_known_title_is_still_a_new_dish(self):
+        # review of #185: only a title left out of the prompt hides its parts; the same title again (any case) is known
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf")
+        with mock.patch("ai.question_json", return_value=({"dishes": ["Dal", "DALMATINISCHER EINTOPF", "Curry"]}, "o")):
+            self.assertEqual(recipe_search.ideas({}), ["Dal", "Curry"])
+
 
 class Batch(unittest.TestCase):
     def setUp(self):
@@ -127,9 +133,12 @@ class Batch(unittest.TestCase):
         words = " ".join("word%d" % i for i in range(api.BATCH_MAX * 2))
         v = api.batch_import(words + " https://a.example/dal https://a.example/curry", "Alex", report=False)
         self.assertEqual(v["imports"], 2)
-        self.assertEqual(len(v["error"]), api.BATCH_MAX * 2)
-        with self.assertRaises(plan.Error):
+        # the words that are no link: the first ones by name, the rest as a count (a short notification)
+        self.assertTrue(v["error"][0].startswith("word0 ("), v["error"][0])     # "(not a link)" in the language set
+        self.assertEqual(v["error"][api.BATCH_ERRORS:], ["… (+%d)" % (api.BATCH_MAX * 2 - api.BATCH_ERRORS)])
+        with self.assertRaises(plan.Error) as e:
             api.batch_import(" ".join("w%d" % i for i in range(api.BATCH_MAX * 10 + 1)), "Alex", report=False)
+        self.assertIn(str(api.BATCH_MAX * 10), str(e.exception))                 # the limit that was hit
 
 
 if __name__ == "__main__":
