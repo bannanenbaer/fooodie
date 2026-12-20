@@ -60,8 +60,10 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   deny /app/** wl,
 
   # Data of the app (database, images, settings, preferences key, key pepper)
-  /data/ r,
-  /data/** rwk,
+  # rw on the folder itself: server.main() sets it to 0700, so the import browser's user cannot read it (it was refused
+  # and failed silently); l: the preferences key and the key pepper appear by hard link, never replacing a file
+  /data/ rw,
+  /data/** rwkl,
 
   # Optional network shares (map: share:rw)
   /share/ r,
@@ -80,16 +82,19 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   /ms-playwright/ r,
   /ms-playwright/** r,
   /ms-playwright/** cx -> browser,
+  # the browser files are mapped executable: nobody may change them (the image's own file rights may allow it)
+  deny /ms-playwright/** wl,
 
   profile browser flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
     #include <abstractions/nameservice>
     #include <abstractions/fonts>
 
-    network inet stream,
-    network inet6 stream,
-    network inet dgram,
-    network inet6 dgram,
+    # no IP sockets: Playwright speaks to Chromium over a pipe, every page request is answered by the app itself
+    # (_awake) and anything else goes to a dead proxy – a compromised renderer must not reach the HA network or the
+    # LAN (scan 2026-12-19 F29). Denied outright: abstractions/nameservice above allows them, and a deny wins
+    deny network inet,
+    deny network inet6,
     network unix,
     network netlink raw,
 
@@ -99,8 +104,17 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
     # Chromium sandbox (namespaces) where the kernel allows it
     capability sys_admin,
     capability sys_chroot,
+    # what headless Chromium asks for but never needs: no GPU (/dev/dri) and no tracing of other processes. Denied
+    # explicitly, so the refusals are not logged on every start (they were, with the real app too)
+    deny capability sys_ptrace,
+    deny /dev/dri/ r,
+    deny /dev/dri/** rw,
+    # fontconfig's shared cache belongs to root: Chromium only reads it
+    deny /var/cache/fontconfig/ w,
+    deny /var/cache/fontconfig/** w,
 
     /ms-playwright/** rmix,
+    deny /ms-playwright/** wl,
 
     / r,
     /etc/** r,
@@ -120,12 +134,11 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
     /sys/bus/** r,
     /sys/class/** r,
     /dev/shm/ r,
+    # read and write only: no file there may be mapped executable (scan 2026-12-19 F25)
     /dev/shm/** rwk,
-    owner /dev/shm/** m,
 
     /tmp/ r,
     owner /tmp/** rwlk,
-    owner /tmp/** m,
     /home/pwuser/ r,
     owner /home/pwuser/** rwlk,
     # Node looks for modules in $HOME/.node_modules and .node_libraries – the browser must not plant any there
@@ -133,6 +146,18 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
     deny /home/pwuser/.node_libraries/** wl,
     deny /home/pwuser/.node_modules wl,
     deny /home/pwuser/.node_libraries wl,
+    # the directory itself (trailing slash): renaming a prepared folder to this name must not work either
+    deny /home/pwuser/.node_modules/ wl,
+    deny /home/pwuser/.node_libraries/ wl,
+    # NSS loads every module listed in $HOME/.pki/nssdb/pkcs11.txt at each start: a compromised browser must not
+    # register a library there for all later runs (scan 2026-12-19 F25)
+    deny /home/pwuser/.pki/** wl,
+    deny /home/pwuser/.pki/ wl,
+    deny /home/pwuser/.pki wl,
+    # fontconfig reads these at every start: no font or font configuration planted for the next import
+    deny /home/pwuser/{.fonts,.fonts.conf,.fonts.conf.d,.config/fontconfig,.local/share/fonts} wl,
+    deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/ wl,
+    deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/** wl,
 
     # Never the app data, keys or shares
     deny /data/** rwklx,
