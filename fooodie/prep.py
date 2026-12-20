@@ -113,9 +113,26 @@ _FROM = re.compile(r"\b(?:der|des|vom|von der|aus der|of the|reserved|restliche[
 # bought ready-made (“200 ml Marinade aus dem Glas”): no part the recipe makes
 _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem beutel|aus dem supermarkt|aus dem laden|"
                      r"fertige[nrs]?|gekaufte[nrs]?|store-bought|ready-made|bottled|from a jar|jarred|from the store)\b", re.I)
-# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurken”): it comes with the jar or can
+# the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurke”): it comes with the jar or can –
+# when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
 _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
                          r"abtropfwasser|aquafaba|pickle juice|brine from the jar)\b", re.I)
+_JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I), re.compile(r"gurke|pickle|cornichon", re.I)),
+                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"kichererbse|chickpea", re.I)))
+# bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
+_JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|packung|"
+                         r"store-bought|bottled|ready-made|carton)\b", re.I)
+
+
+def _jar_liquid(line, lines):
+    """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)?"""
+    t = str(line or "")
+    if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t):
+        return False
+    for named, source in _JAR_SOURCES:
+        if named.search(t):
+            return any(source.search(z) and not _JAR_LIQUID.search(z) for z in lines)
+    return True                       # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named, it is always a jar's
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
 
 
@@ -128,8 +145,6 @@ def _heading_word(heading):
 def made_here(line, headings=()):
     """Is this ingredient line something the recipe makes itself? headings: the headings above the line."""
     t = str(line or "").lower()
-    if _JAR_LIQUID.search(t):
-        return True
     if _BOUGHT.search(t):
         return False
     if _MADE.search(t) and _FROM.search(t):
@@ -147,6 +162,6 @@ def to_buy(lines):
     for z in lines or []:
         if ingredients.is_heading(z):
             seen.append(z)
-        elif not made_here(z, seen[:-1]):          # a part made earlier – the group a line is in is still being made
-            out.append(z)
+        elif not made_here(z, seen[:-1]) and not _jar_liquid(z, lines):   # a part made earlier – the group a line is
+            out.append(z)                                                   # in is still being made
     return out
