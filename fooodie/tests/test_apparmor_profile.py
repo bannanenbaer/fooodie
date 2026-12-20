@@ -10,7 +10,6 @@ import re
 import unittest
 
 TEXT = pathlib.Path(__file__).resolve().parents[1].joinpath("apparmor.txt").read_text(encoding="utf-8")
-MAIN, BROWSER = TEXT.split("  profile browser", 1)
 
 
 def rules(part):
@@ -23,6 +22,23 @@ def rules(part):
         if line:
             out.append(line)
     return out
+
+
+def profiles(text):
+    """The rules of the main profile and of the browser child, by the depth of the braces: a rule after the browser's
+    closing brace belongs to the main profile again, wherever it stands in the text."""
+    parts, stack = {"main": [], "browser": [], "outside": []}, ["outside"]
+    for r in rules(text):
+        if r.endswith("{"):
+            stack.append("browser" if r.startswith("profile browser ") else "main" if r.startswith("profile fooodie ") else r)
+        parts.setdefault(stack[-1], []).append(r)
+        if r == "}":
+            stack.pop()
+    return parts
+
+
+PARTS = profiles(TEXT)
+MAIN, BROWSER = "\n".join(PARTS["main"]), "\n".join(PARTS["browser"])
 
 
 # a file rule: [audit] [allow|deny] [owner] PATH PERMISSIONS [-> target],
@@ -53,7 +69,6 @@ EXECUTABLE = {"/bin/**", "/usr/bin/**", "/usr/local/bin/**", "/usr/local/lib/pyt
 # write access to a place code comes from, px to another profile, a rule moved into the other profile) fails
 # the check until it is looked at and added here
 ALLOWED_MAIN = {
-    '#include <tunables/global>',
     '#include <abstractions/base>',
     '#include <abstractions/nameservice>',
     'capability setuid,',
@@ -137,13 +152,56 @@ ALLOWED_BROWSER = {
     'owner /home/pwuser/** rwlk,',
 }
 
+DENIED_MAIN = {
+    'deny /app/** wl,',
+    'deny /home/pwuser/.node_modules/** rmx,',
+    'deny /home/pwuser/.node_libraries/** rmx,',
+    'deny /ms-playwright/** wl,',
+}
+DENIED_BROWSER = {
+    'deny network inet,',
+    'deny network inet6,',
+    'deny capability sys_ptrace,',
+    'deny /dev/dri/ r,',
+    'deny /dev/dri/** rw,',
+    'deny /var/cache/fontconfig/ w,',
+    'deny /var/cache/fontconfig/** w,',
+    'deny /ms-playwright/** wl,',
+    'deny /home/pwuser/.node_modules/** wl,',
+    'deny /home/pwuser/.node_libraries/** wl,',
+    'deny /home/pwuser/.node_modules wl,',
+    'deny /home/pwuser/.node_libraries wl,',
+    'deny /home/pwuser/.node_modules/ wl,',
+    'deny /home/pwuser/.node_libraries/ wl,',
+    'deny /home/pwuser/.pki/** wl,',
+    'deny /home/pwuser/.pki/ wl,',
+    'deny /home/pwuser/.pki wl,',
+    'deny /home/pwuser/{.fonts,.fonts.conf,.fonts.conf.d,.config/fontconfig,.local/share/fonts} wl,',
+    'deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/ wl,',
+    'deny /home/pwuser/{.fonts,.fonts.conf.d,.config/fontconfig,.local/share/fonts}/** wl,',
+    'deny /data/** rwklx,',
+    'deny /share/** rwklx,',
+    'deny /app/** wl,',
+}
 
 class Browser(unittest.TestCase):
     def test_the_allowed_rules_are_exactly_the_reviewed_ones(self):
         for part, allowed in ((MAIN, ALLOWED_MAIN), (BROWSER, ALLOWED_BROWSER)):
-            got = [r for r in rules(part) if not r.startswith(("deny", "audit deny", "profile ", "flags=")) and r != "}"]
+            got = [r for r in rules(part) if not r.startswith(("deny", "audit deny", "profile ")) and r != "}"]
             self.assertEqual(sorted(got), sorted(allowed))
             self.assertEqual(len(got), len(set(got)))
+        # nothing but these two profiles and the tunables: no third profile, hat or rule outside them
+        self.assertEqual(set(PARTS), {"main", "browser", "outside"})
+        self.assertEqual(PARTS["outside"], ["#include <tunables/global>"])
+
+    def test_the_deny_rules_are_all_still_there(self):
+        # a deny that goes away widens nothing today, but it is a promise of this profile: removing one is a change
+        for part, denied in ((MAIN, DENIED_MAIN), (BROWSER, DENIED_BROWSER)):
+            self.assertEqual(sorted(r for r in rules(part) if r.startswith(("deny", "audit deny"))), sorted(denied))
+
+    def test_a_rule_after_the_browser_profile_belongs_to_the_main_profile(self):
+        parts = profiles(TEXT.replace("\n  }\n}", "\n  }\n  capability sys_admin,\n}"))
+        self.assertIn("capability sys_admin,", parts["main"])
 
     def test_no_ip_sockets(self):
         # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network.
