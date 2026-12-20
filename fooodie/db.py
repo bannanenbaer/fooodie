@@ -20,7 +20,7 @@ _con = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
-  id INTEGER PRIMARY KEY, title TEXT NOT NULL, source TEXT, image INTEGER DEFAULT 0, servings INTEGER,
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, source TEXT, image INTEGER DEFAULT 0, servings INTEGER,
   minutes INTEGER, ingredients TEXT DEFAULT '[]', steps TEXT DEFAULT '[]',
   status TEXT DEFAULT 'ok',            -- ok | preview | without_source | import_error
   origin TEXT, hint TEXT, created REAL, mealie_slug TEXT
@@ -144,37 +144,13 @@ def _upgrade(c):
         c.execute("""UPDATE recipes SET origin='pasted' WHERE origin='import' AND id IN
                      (SELECT recipe_id FROM imports WHERE recipe_id IS NOT NULL AND COALESCE(text, '')<>'')""")
         c.execute("PRAGMA user_version = 1")
-    if c.execute("PRAGMA user_version").fetchone()[0] < 2:
-        # rating days written in another form before the date check ("2026-W51-7", "20261220"): one form now, so such a
-        # rating can still be changed or taken back; of two rows for the same day the newer one stays. Text that is no
-        # day at all is left as it is (scan 2026-12-19 F15). All or nothing (a savepoint: inside a transaction, too) – a
-        # crash halfway loses no rating
-        c.execute("SAVEPOINT rating_days")
-        try:
-            for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
-                try:
-                    iso = dt.date.fromisoformat(str(day)).isoformat()
-                except ValueError:
-                    continue
-                if iso != day:
-                    # IS: a row of an old table without person or recipe is found as well (= never matches NULL); such
-                    # a key may even be there twice already: the newest of them counts
-                    n, newest = c.execute("SELECT COUNT(*), MAX(COALESCE(ts, 0)) FROM ratings WHERE recipe_id IS ? AND "
-                                          "who IS ? AND date=?", (rid, who, iso)).fetchone()
-                    if not n or newest < (ts or 0):
-                        # removed first, not replaced: a key with NULL in it never conflicts, REPLACE would add a row
-                        c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso))
-                        c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
-                    c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
-            c.execute("PRAGMA user_version = 2")
-            c.execute("RELEASE rating_days")      # in here: a failed commit is rolled back, not left open
-        except BaseException:
-            if c.in_transaction:          # SQLite may already have rolled back after some errors (disk full, I/O)
-                c.execute("ROLLBACK TO rating_days")
-                c.execute("RELEASE rating_days")
-            raise
-    # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
-    # would come back as another recipe (scan 2026-12-19 F24)
+    # rating days written in another form before the date check ("2026-W51-7", "20261220"): one form now, so such a
+    # rating can still be changed or taken back (scan 2026-12-19 F15)
+    _migrate_once(c, 2, "rating_days", _rating_days)
+    # recipe ids are never handed out twice (scan 2026-12-19 F24, follow-up)
+    _migrate_once(c, 3, "recipe_ids", _recipe_ids)
+    # courses of a recipe that is gone (older versions left them behind): before version 3 recipe ids were used again,
+    # such a course would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
     if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
         c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
@@ -182,6 +158,69 @@ def _upgrade(c):
     if "device" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:   # 0.9.2: one key per device
         c.execute("ALTER TABLE api_keys ADD COLUMN device TEXT")
 
+
+
+def _migrate_once(c, version, name, work):
+    """Run work(c) once and set user_version to version – all or nothing (a savepoint: inside a transaction, too), so a
+    crash halfway changes nothing and the next start tries again."""
+    if c.execute("PRAGMA user_version").fetchone()[0] >= version:
+        return
+    c.execute("SAVEPOINT " + name)
+    try:
+        work(c)
+        c.execute("PRAGMA user_version = %d" % version)
+        c.execute("RELEASE " + name)      # in here: a failed commit is rolled back, not left open
+    except BaseException:
+        if c.in_transaction:          # SQLite may already have rolled back after some errors (disk full, I/O)
+            c.execute("ROLLBACK TO " + name)
+            c.execute("RELEASE " + name)
+        raise
+
+
+def _rating_days(c):
+    """Of two rows for the same day the newer one stays. Text that is no day at all is left as it is."""
+    for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
+        try:
+            iso = dt.date.fromisoformat(str(day)).isoformat()
+        except ValueError:
+            continue
+        if iso != day:
+            # IS: a row of an old table without person or recipe is found as well (= never matches NULL); such a key
+            # may even be there twice already: the newest of them counts
+            n, newest = c.execute("SELECT COUNT(*), MAX(COALESCE(ts, 0)) FROM ratings WHERE recipe_id IS ? AND "
+                                  "who IS ? AND date=?", (rid, who, iso)).fetchone()
+            if not n or newest < (ts or 0):
+                # removed first, not replaced: a key with NULL in it never conflicts, REPLACE would add a row
+                c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, iso))
+                c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
+            c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
+
+
+def _recipe_ids(c):
+    """Without AUTOINCREMENT SQLite gives a new recipe the id of the newest deleted one – and with it every plan day,
+    vote, tag, timer, import or log entry still pointing at that id. The table is built again with AUTOINCREMENT (same
+    columns, same rows), and its counter starts above every recipe id the database still mentions anywhere: such
+    history stays as it is (learning reads it), it just never names another recipe."""
+    sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()[0]
+    if "AUTOINCREMENT" not in sql.upper():
+        columns = c.execute("PRAGMA table_info(recipes)").fetchall()
+        parts = []
+        for _cid, name, kind, notnull, default, key in columns:
+            parts.append('"%s" %s%s%s%s' % (name, kind, " PRIMARY KEY AUTOINCREMENT" if key else "",
+                                           " NOT NULL" if notnull else "", " DEFAULT " + default if default is not None else ""))
+        names = ", ".join('"%s"' % r[1] for r in columns)
+        c.execute("CREATE TABLE recipes_new (%s)" % ", ".join(parts))
+        c.execute("INSERT INTO recipes_new (%s) SELECT %s FROM recipes" % (names, names))
+        c.execute("DROP TABLE recipes")
+        c.execute("ALTER TABLE recipes_new RENAME TO recipes")
+        c.execute("CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status)")
+    high = c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]
+    for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+        if "recipe_id" in {r[1] for r in c.execute('PRAGMA table_info("%s")' % table)}:
+            n = c.execute('SELECT MAX(recipe_id) FROM "%s" WHERE typeof(recipe_id)=\'integer\'' % table).fetchone()[0]
+            high = max(high, n or 0)
+    if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name='recipes'", (high,)).rowcount:
+        c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('recipes', ?)", (high,))
 
 def reconnect(path):
     """For tests: use another file (or ':memory:')."""
