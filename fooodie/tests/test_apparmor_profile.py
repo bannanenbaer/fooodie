@@ -195,6 +195,7 @@ DENIED_BROWSER = {
     'deny /app/** wl,',
 }
 
+
 class Browser(unittest.TestCase):
     def test_the_allowed_rules_are_exactly_the_reviewed_ones(self):
         for part, allowed in ((MAIN, ALLOWED_MAIN), (BROWSER, ALLOWED_BROWSER)):

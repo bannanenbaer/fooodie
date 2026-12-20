@@ -21,7 +21,8 @@ jobs:
           path: "./fooodie"
       - name: AppArmor profile parses
         # the real parser reads the profile (parsed only, not loaded into the kernel): a syntax error would keep the app
-        # from starting on Home Assistant, and no unit test sees it
+        # from starting on Home Assistant, and no unit test sees it. The runner's parser (4.x) is newer than the one of
+        # Home Assistant OS: rules that need AppArmor 3 or 4 are not caught here, the profile uses none
         run: |
           command -v apparmor_parser || (sudo apt-get update && sudo apt-get install -y --no-install-recommends apparmor)
           sudo apparmor_parser --version
