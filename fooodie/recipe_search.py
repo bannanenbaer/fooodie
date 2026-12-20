@@ -15,6 +15,7 @@ import http.client
 import json
 import random
 import re
+import unicodedata
 import runtime
 import threading
 import time
@@ -61,6 +62,11 @@ def _kind(b):
     return "fish" if b.get("fish") else ("vegetarian" if b.get("vegetarian") else ("weekday" if b.get("weekday") else "weekend"))
 
 
+def _plain(t):
+    """A dish name as it is compared: one Unicode form, case folded, “Lentil-Dal  ” the same as “lentil dal”."""
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", t).casefold()).strip()
+
+
 def ideas(b, n=4):
     """Dish ideas for a day. The AI first, otherwise the list. Known titles are left out (titles from web pages only through
     ai.page_text, so one page cannot steer the next search, scan 2026-12-19 F22)."""
@@ -83,11 +89,11 @@ def ideas(b, n=4):
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
         # not a title that exists; the prompt leaves out web titles that read like instructions, so the AI may suggest
         # one of them in other words: nothing that is part of such a title either (but "Dal" with "Dalmatian stew" is new)
-        known = {t.casefold() for t in title}
-        hidden = [t.casefold() for t, x in zip(title, shown, strict=True) if not x]
+        known = {_plain(t) for t in title}
+        hidden = [_plain(t) for t, x in zip(title, shown, strict=True) if not x]
         # whole words only: "Dal" is part of "Dal: quick", not of "Dalmatian stew: quick"
-        new = [g for g in new if g.casefold() not in known
-               and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(g.casefold()), t) for t in hidden)]
+        new = [g for g in new[:3 * n] if _plain(g) not in known
+               and not any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(_plain(g)), t) for t in hidden)]
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape
         new = []
     if len(new) < 2:

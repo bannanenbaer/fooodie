@@ -116,6 +116,13 @@ class Ideas(unittest.TestCase):
         with mock.patch("ai.question_json", return_value=({"dishes": ["Dal", "Dalmatinischer Eintopf", "Curry"]}, "o")):
             self.assertEqual(recipe_search.ideas({}), ["Dal", "Curry"])
 
+    def test_another_way_of_writing_a_known_title_is_the_same_dish(self):
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Lentil Dal: quick")
+        db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Café Crème")
+        ideas = ["lentil-dal", "Cafe\u0301 Cre\u0300me", "LENTIL  DAL", "Curry"] + ["Chili %d" % i for i in range(100)]
+        with mock.patch("ai.question_json", return_value=({"dishes": ideas}, "o")):
+            self.assertEqual(recipe_search.ideas({}), ["Curry", "Chili 0", "Chili 1", "Chili 2"])
+
     def test_a_word_of_a_known_title_is_still_a_new_dish(self):
         # review of #185: only a title left out of the prompt hides its parts; the same title again (any case) is known
         db.run("INSERT INTO recipes (title, status) VALUES (?, 'ok')", "Dalmatinischer Eintopf")
