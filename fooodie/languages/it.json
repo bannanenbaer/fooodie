@@ -1375,6 +1375,7 @@
 "Missing groceries reminder": "Promemoria per la spesa mancante",
 "Shopping list in Home Assistant": "Lista della spesa in Home Assistant",
 "No shopping on": "Niente spesa il",
+"Everything for %s (%s) is marked as at home – nothing to put on the list.": "Per %s (%s) è tutto segnato come in casa: niente per la lista.",
 "Whole day at home": "Giornata completa in casa",
 "A button per day: everything for it is at home, the day does not come onto the shopping list again": "Un pulsante per giorno: tutto il necessario è in casa, il giorno non torna nella lista della spesa",
 "“Whole day at home” is switched off in the settings.": "«Giornata completa in casa» è disattivato nelle impostazioni.",

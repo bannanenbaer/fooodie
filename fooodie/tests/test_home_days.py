@@ -39,7 +39,7 @@ class AtHome(Base):
 
     def test_off_by_default(self):
         self.assertEqual(settings.value("home_days"), False)
-        db.run("INSERT INTO home_days VALUES (?,?,?)", day(1), B, 1.0)        # a mark from before counts for nothing
+        db.run("INSERT INTO home_days VALUES (?,?,?,?)", day(1), plan.meals_of(day(1)), B, 1.0)   # a mark from before: nothing
         self.assertEqual(shopping.home_dates(), set())
         self.assertFalse(plan.day(day(1))["at_home"])
         with self.assertRaises(plan.Error):
@@ -76,12 +76,44 @@ class AtHome(Base):
         shopping.home(day(1), True, B)
         self.assertEqual([m["date"] for m in reminders.missing_shopping(TODAY, [])], [])
 
-    def test_the_route_and_the_status(self):
+    def test_the_route_takes_only_true_as_on(self):
         settings.current["home_days"] = True
         with mock.patch.object(shopping, "home", return_value={"home": True}) as h:
-            self.assertEqual(api.route(api.Caller(None, None, B), "POST", "/shopping/home", {}, {"date": day(1), "home": 1}), {"home": True})
-        h.assert_called_once_with(day(1), True, B)
-        self.assertIn("/shopping/home", api.PERSONAL)
+            for value, on in ((True, True), ("false", False), (1, False)):
+                api.route(api.Caller(None, None, B), "POST", "/shopping/home", {}, {"date": day(1), "home": value})
+                self.assertEqual(h.call_args.args, (day(1), on, B))
+        with self.assertRaises(plan.Error):
+            shopping.home(None, True, B)
+
+    def test_another_dish_on_the_day_is_shopped_for_again(self):
+        settings.current["home_days"] = True
+        shopping.home(day(1), True, B)
+        self.assertEqual(shopping.home_dates(), {day(1)})
+        plan.fix(plan.suggest(day(1), self.soup, B), B)                       # an admin fixes the soup
+        self.assertEqual(shopping.home_dates(), set())                       # the soup now: not marked
+        self.assertFalse(plan.day(day(1))["at_home"])
+        self.assertTrue([x for x in shopping.compute([], start=day(1), days=1)["items"] if "Kartoffeln" in x])
+
+    def test_a_new_course_too(self):
+        settings.current["home_days"] = True
+        shopping.home(day(1), True, B)
+        plan.course_add(day(1), "starter", B, text="1 Baguette")
+        self.assertEqual(shopping.home_dates(), set())
+
+    def test_an_activity_is_no_dish_to_list(self):
+        settings.current["home_days"] = True
+        out = db.save_recipe({"title": "Essen gehen", "ingredients": [], "steps": [], "status": "activity"})
+        plan.suggest(day(4), out, B)
+        shopping.home(day(4), True, B)
+        self.assertEqual(shopping.compute([], start=day(4), days=1, only_days=True, remember=False)["at_home"], [])
+
+    def test_the_voice_assistant_says_so(self):
+        import assist
+        settings.current["home_days"] = True
+        shopping.home(day(1), True, B)
+        fill = mock.Mock()
+        self.assertIn("Curry", assist.shopping("morgen", "de", fill))
+        fill.assert_not_called()
 
 
 class Settings(unittest.TestCase):

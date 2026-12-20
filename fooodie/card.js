@@ -2394,7 +2394,7 @@ class AppleFooodieCard extends HTMLElement {
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
     if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
     // “whole day at home” (off by default): done for the shopping list – tapping again takes it back
-    if (this._may && t.suggestions.length && this._status && this._status.home_days) {
+    if (this._may && !act && (t.suggestions.length || (t.courses || []).length) && this._status && this._status.home_days) {
       d.append(this._button(t.at_home ? T("🏠 All at home ✓ – tap to take back") : T("🏠 All at home"), async () => {
         if (await this._run(() => this._api("shopping/home", { date: t.date, home: !t.at_home }))) {
           this._message(t.at_home ? T("Back on the shopping list") : T("Day done for the shopping list"));
@@ -4830,8 +4830,11 @@ class AppleFooodieCard extends HTMLElement {
     const chosen = () => [...k.map((t) => t.date).filter((d) => !st.daysOff.has(d)), ...already.map((t) => t.date).filter((d) => st.retry.has(d))];
     const next = this._button(T("Next →"), () => this._show("shopping2", { days_choice: chosen() }), "button wide blue");
     // “whole day at home” (off by default): the day is done for the shopping list; tapping again takes it back
-    const home = (t, on) => this._button(on ? T("↺ Not all at home") : T("🏠 All at home"), async () => {
-      if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }), false)) this._show("shopping", { back: true });
+    const home = (t, on) => this._button(on ? T("🏠 All at home") : T("↺ Not all at home"), async () => {
+      if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }), false)) {
+        if (!on) st.daysOff.delete(t.date);         // taken back: the day is ticked again
+        this._show("shopping", { back: true });
+      }
     }, "link");
     const line = (t, isOn, apply, homeButton) => {
       const z = this._el("label", "choice-row");
@@ -4839,12 +4842,15 @@ class AppleFooodieCard extends HTMLElement {
       cb.addEventListener("change", () => { apply(cb.checked); paint(); });
       const [name, dat] = this._dayName(t.date);
       z.append(cb, this._el("span", "choice-text", t.title), this._el("span", "small choice-date", `${name}, ${dat}`));
-      if (homeButton && this._may && this._status && this._status.home_days) z.append(home(t, true));
-      return z;
+      if (!(homeButton && this._may && this._status && this._status.home_days)) return z;
+      // the button beside the label, not inside it (a label holds one control)
+      const row = this._el("div", "home-row");
+      row.append(z, home(t, true));
+      return row;
     };
     const paint = () => {
       items.replaceChildren(this._el("h4", null, T("Dishes")));
-      if (!k.length) { items.append(this._el("div", "small", already.length ? T("No new dishes.") : T("No dishes in this period."))); }
+      if (!k.length) { items.append(this._el("div", "small", already.length || atHome.length ? T("No new dishes.") : T("No dishes in this period."))); }
       else {
         const all = this._button(st.daysOff.size ? T("Select all") : T("None"), () => {
           if (st.daysOff.size) st.daysOff.clear(); else k.forEach((t) => st.daysOff.add(t.date));
@@ -6516,6 +6522,8 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
   .cook.rotated .c-large { padding:10px; font-size:17px; }
 }
 .choice-row { display:flex; align-items:center; gap:10px; padding:5px 4px; border-radius:10px; cursor:pointer; }
+.home-row { display:flex; align-items:center; gap:6px; }
+.home-row > .choice-row { flex:1; }
 .choice-row:hover { background: var(--ef-surface); }
 .choice-row input { width:20px; height:20px; accent-color: var(--ef-accent); flex:none; }
 .choice-text { flex:1; }

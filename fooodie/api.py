@@ -1923,7 +1923,7 @@ def route(c, method, p, q, d, own=None):
             raise plan.Error(_('This calculation no longer exists – please tap “Next” again.'))
         return j
     if p == "/shopping/home" and method == "POST":
-        return shopping.home(d.get("date"), bool(d.get("home")), who)
+        return shopping.home(d.get("date"), d.get("home") is True, who)
     if p == "/shopping" and method == "POST":
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):

@@ -383,7 +383,22 @@ def course_remove(gid, who):
 
 
 def day(date):
-    """All suggestions of a day with votes and decision."""
+    """All suggestions of a day with votes and decision – and whether it is marked “everything at home” (shopping.py)."""
+    res = _day(date)
+    res["at_home"] = bool(settings.value("home_days")) and \
+        (db.one("SELECT what FROM home_days WHERE date=?", date) or {}).get("what") == meals_of(date, res)
+    return res
+
+
+def meals_of(date, t=None):
+    """What is planned on a day, as one text: the dish and the courses (a “whole day at home” mark stands for these).
+    t: the day as day() made it (saves working it out again)."""
+    t = t or _day(date)
+    rid = next((v["recipe_id"] for v in t["suggestions"] if v["id"] == t["winner"]), None) if t["winner"] else None
+    return "%s|%s" % (rid or "", ",".join(str(i) for i in sorted(g["id"] for g in t["courses"])))
+
+
+def _day(date):
     W = voters()
     half = len(W) / 2
     vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.source AS recipe_source, r.status = 'activity' AS activity,
@@ -403,9 +418,7 @@ def day(date):
         v["must"] = [s["who"] for s in st if s["value"] == "must"]
         voted |= {s["who"] for s in st}
     res = {"date": date, "suggestions": vs, "winner": None, "status": "empty",
-           "missing": [w for w in W if w not in voted], "courses": courses(date),
-           # “whole day at home” (shopping.py): the button in the week plan shows it
-           "at_home": bool(settings.value("home_days") and db.one("SELECT 1 FROM home_days WHERE date=?", date))}
+           "missing": [w for w in W if w not in voted], "courses": courses(date)}
     fixed = next((v for v in vs if v.get("fixed")), None)
     if fixed:                                                   # fixed by an admin – the vote does not count
         res["winner"], res["status"], res["fixed_by"] = fixed["id"], "fixed", fixed["fixed"]
