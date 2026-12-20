@@ -227,7 +227,7 @@ def _prepare_send(today, send):
             text = _("%s on %s: %s today (%s days ahead).") % (p["title"], _day_text(p["date"]), what[p["what"]], days)
         # a notification of its own per meal (one tag would replace the thawing and each other)
         reached = send(plan.voters(), _("⏳ Prepare ahead"), text, "prep-%s-%d" % (p["date"], p["id"]))
-        if reached != []:            # nobody reached (no phone answered): told again in the next evening round
+        if reached != []:            # nobody reached (no phone answered): told again a quarter of an hour later, for 3 hours
             _made(p["key"], today.isoformat())
 
 

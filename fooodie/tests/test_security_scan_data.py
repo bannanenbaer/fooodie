@@ -6,6 +6,7 @@
 batches (F23), menu courses of a deleted recipe (F24), a read-only speaker's “let's cook” (F28)."""
 import datetime as dt
 import re
+import threading
 import time
 import unittest
 from unittest import mock
@@ -179,8 +180,12 @@ class CoursesOfDeletedRecipes(Base):
     def test_discard_delete_and_merge_clean_up(self):
         preview = db.save_recipe({"title": "Neu", "ingredients": ["1 Ei"], "steps": ["x"], "status": "preview"})
         self.course(preview)
+        preferences.rate(preview, B, day_in(0), 4)                             # review of #184: nothing of it is left
+        db.run("INSERT INTO comments (recipe_id, who, text) VALUES (?,?,?)", preview, B, "lecker")
+        db.run("INSERT INTO shopped VALUES (?,?,?)", day_in(0), preview, 0)
         api.route(api.Caller(B, "u2"), "POST", "/recipe/%d/discard" % preview, {}, {})
-        self.assertIsNone(db.one("SELECT 1 FROM courses WHERE recipe_id=?", preview))
+        for t in ("courses", "ratings", "comments", "shopped"):
+            self.assertIsNone(db.one("SELECT 1 FROM %s WHERE recipe_id=?" % t, preview), t)
         old = self.course(self.dal)
         with self.assertRaises(plan.Error):                                    # still a course ahead: not deleted
             api.route(api.Caller(A, "u1"), "POST", "/recipe/%d/delete" % self.dal, {}, {})
@@ -212,6 +217,22 @@ class Ratings(Base):
         self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5), {"average": 5.0, "count": 1})   # the same day
         self.assertEqual(self.rate()["count"], 2)                                                      # without: today
         self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 2)
+
+    def test_a_recipe_is_not_deleted_between_check_and_rating(self):
+        # review of #184: an admin delete in between would leave a rating of a recipe that is gone (its id reused later)
+        rate, waited, others = preferences.rate, [], []
+
+        def slow(*a):
+            other = threading.Thread(target=db.run, args=("DELETE FROM recipes WHERE id=?", self.dal))
+            others.append(other)
+            other.start()
+            other.join(0.3)
+            waited.append(other.is_alive())                                    # the delete waits for the rating
+            return rate(*a)
+        with mock.patch.object(preferences, "rate", slow):
+            self.rate()
+        others[0].join(10)                                                     # then it runs: nothing left running
+        self.assertEqual(waited, [True])
 
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)

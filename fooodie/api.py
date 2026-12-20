@@ -1401,9 +1401,10 @@ def route(c, method, p, q, d, own=None):
             if (day - plan.today()).days > RATING_AHEAD:
                 raise plan.Error(_('Date is too far away.'))
             rid = int(d["recipe_id"])
-            if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
-                raise plan.Error(_('Recipe does not exist.'))
-            return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0)
+            with db.transaction():      # check and rating as one: a recipe deleted meanwhile leaves no rating behind
+                if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+                    raise plan.Error(_('Recipe does not exist.'))
+                return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0)
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p.startswith("/preferences"):
@@ -1536,9 +1537,11 @@ def route(c, method, p, q, d, own=None):
         if act in ("discard", "delete"):
             if act == "discard":
                 # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
-                if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
-                    raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
-                db.run("DELETE FROM courses WHERE recipe_id=?", rid)         # no course points at it (scan 2026-12-19 F24)
+                with db.transaction():  # and nothing of it left behind: a reused id never inherits it (scan 2026-12-19 F24)
+                    if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
+                        raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+                    for t in ("ratings", "comments", "shopped", "courses"):
+                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
             else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
