@@ -6,6 +6,7 @@
 batches (F23), menu courses of a deleted recipe (F24), a read-only speaker's “let's cook” (F28)."""
 import datetime as dt
 import re
+import sqlite3
 import threading
 import time
 import unittest
@@ -276,6 +277,26 @@ class Ratings(Base):
         self.assertFalse(db.con().in_transaction)
         self.assertEqual(sorted(r["date"] for r in db.rows("SELECT date FROM ratings")), ["20261220", "20261221"])
         self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 1)          # tried again next start
+
+    def test_a_failed_commit_leaves_no_transaction_open(self):
+        # CodeRabbit on #184: the closing RELEASE (the commit in autocommit mode) fails, e.g. the database is busy
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)
+        db.con().execute("PRAGMA user_version = 1")
+        real, failed = db.con(), []
+
+        class Busy:
+            in_transaction = property(lambda self: real.in_transaction)
+
+            def execute(self, sql, *a):
+                if sql == "RELEASE rating_days" and not failed:
+                    failed.append(sql)
+                    raise sqlite3.OperationalError("database is locked")
+                return real.execute(sql, *a)
+        with self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+            db._upgrade(Busy())
+        self.assertFalse(real.in_transaction)
+        self.assertEqual([r["date"] for r in db.rows("SELECT date FROM ratings")], ["20261220"])
+        self.assertEqual(real.execute("PRAGMA user_version").fetchone()[0], 1)
 
     def test_an_error_after_sqlite_rolled_back_itself_is_not_hidden(self):
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)

@@ -160,12 +160,12 @@ def _upgrade(c):
                         c.execute("INSERT INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
                     c.execute("DELETE FROM ratings WHERE recipe_id IS ? AND who IS ? AND date=?", (rid, who, day))
             c.execute("PRAGMA user_version = 2")
+            c.execute("RELEASE rating_days")      # in here: a failed commit is rolled back, not left open
         except BaseException:
             if c.in_transaction:          # SQLite may already have rolled back after some errors (disk full, I/O)
                 c.execute("ROLLBACK TO rating_days")
                 c.execute("RELEASE rating_days")
             raise
-        c.execute("RELEASE rating_days")
     # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
     # would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
