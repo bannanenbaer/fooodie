@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+
+# Reviews only on request: a pull request is reviewed once with the comment "@coderabbitai review" after an
+# independent review and a green CI; pushes in between start no review of their own. The settings of the CodeRabbit
+# app (auto approval) stay in force below this file.
+inheritance: true
+reviews:
+  auto_review:
+    enabled: false
