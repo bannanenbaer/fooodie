@@ -259,7 +259,8 @@ def _take(x, d, key, remember, pantry, parts, left_out, hold):
     elif hold and ingredients.fresh(x["name"]):
         held, classify, title = hold
         held.append({"name": x["name"], "text": x["display"], "recipe": title})
-        if remember and (classify is None or x["name"] in classify):       # unticked in the preview: not wanted at all
+        # unticked in the preview (its own box, “fresh:<name>”: the same name may be on the list for a nearer day)
+        if remember and (classify is None or "fresh:" + x["name"] in classify):
             db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, name, title, ts) VALUES (?,?,?,?,?)",
                    d, key, x["name"], title, time.time())
     else:

@@ -215,8 +215,12 @@ def move(author, after, who):
     for r in ub:
         db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", author, r["recipe_id"], r["ts"])
     # fresh things held back for a dish (shopping.py) go along with it; the menu's courses stay on their day
-    db.run("UPDATE fresh_later SET date=CASE WHEN date=? THEN ? ELSE ? END WHERE date IN (?,?) AND recipe_id>0",
-           author, after, author, author, after)
+    # (read, deleted and written again like shopped: the same dish on both days must not collide on the key)
+    fa = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", author)
+    fb = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", after)
+    db.run("DELETE FROM fresh_later WHERE date IN (?,?) AND recipe_id>0", author, after)
+    for r, d in [(r, after) for r in fa] + [(r, author) for r in fb]:
+        db.run("INSERT OR IGNORE INTO fresh_later VALUES (?,?,?,?,?)", d, r["recipe_id"], r["name"], r["title"], r["ts"])
 
 
 def fix(vid, who, fixed=True):

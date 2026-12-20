@@ -4900,8 +4900,9 @@ class AppleFooodieCard extends HTMLElement {
       before.append(this._el("div", "section", T`Fresh – comes onto the list ${v.fresh_days} days before cooking`));
       for (const e of v.held) {
         const line = this._el("label", "choice-row");
-        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(e.name); cb.value = e.name;
-        cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(e.name); else st.ingredientOff.add(e.name); });
+        const key = "fresh:" + e.name;          // a box of its own: the same name may be on the list for a nearer day
+        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(key); cb.value = key;
+        cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(key); else st.ingredientOff.add(key); });
         const tx = this._el("span", "choice-text", e.text);
         tx.append(this._el("span", "choice-for", T("for ") + e.recipe));
         line.append(cb, tx);

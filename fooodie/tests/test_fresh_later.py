@@ -89,7 +89,7 @@ class Later(Base):
     def test_unticked_in_the_preview_is_not_held_back(self):
         self.on(2)
         plan.suggest(day(5), self.curry, B)
-        shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "koriander"])
+        shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "fresh:koriander", "hähnchenbrust"])
         self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])
 
     def test_a_preview_remembers_nothing(self):
@@ -124,6 +124,14 @@ class Later(Base):
         plan.move(day(5), day(2), B)                                           # swapped: the curry is near now
         self.assertEqual(self.held(), [(day(2), self.curry, "hähnchenbrust"), (day(2), self.curry, "koriander"),
                                        (day(5), -course, "baguette")])          # the course stays on its day
+
+    def test_the_same_dish_on_both_days_moves_too(self):
+        self.on(1)
+        plan.suggest(day(5), self.curry, B)
+        plan.suggest(day(6), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        plan.move(day(5), day(6), B)
+        self.assertEqual(len(self.held()), 4)
 
     def test_due_ones_from_the_recipe_as_it_is_now(self):
         self.on(2)
