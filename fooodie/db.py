@@ -79,6 +79,9 @@ CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY, name TEXT NOT NULL, d
                                    position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
 CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
                                         PRIMARY KEY (recipe_id, filter_id));
+-- “fresh shortly before”: fresh lines of a meal held back from the list until a few days before it (shopping.py)
+CREATE TABLE IF NOT EXISTS fresh_later (date TEXT, recipe_id INTEGER, line TEXT, scope TEXT, title TEXT, ts REAL,
+                                        PRIMARY KEY (date, recipe_id, line));
 CREATE TABLE IF NOT EXISTS imports (
   id INTEGER PRIMARY KEY, url TEXT, who TEXT, status TEXT, recipe_id INTEGER, error TEXT, ts REAL, auto INTEGER DEFAULT 0,
   text TEXT

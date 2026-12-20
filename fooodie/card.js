@@ -56,6 +56,7 @@ const FOOODIE_DE = {
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
 "Always at home, not on the list: ": "Immer im Haus, nicht auf der Liste: ",
+"Fresh, comes onto the list {0} days before cooking: ": "Frisch, kommt {0} Tage vor dem Kochen auf die Liste: ",
 "An admin can add you in the app settings (voters or read_only).": "Ein Admin kann dich in den Einstellungen der App eintragen (voters oder read_only).",
 "App address for images (http)": "App-Adresse für Bilder (http)",
 "App not responding ({0})": "App antwortet nicht ({0})",
@@ -4893,6 +4894,8 @@ class AppleFooodieCard extends HTMLElement {
       }
     }
     if (v.left_out.length) before.append(this._el("div", "small", T("Always at home, not on the list: ") + v.left_out.join(", ")));
+    // fresh shortly before (off by default): held back for days further away, they come onto the list by themselves later
+    if ((v.held || []).length) before.append(this._el("div", "small", T`Fresh, comes onto the list ${v.fresh_days} days before cooking: ` + v.held.join(", ")));
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);

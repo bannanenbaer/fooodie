@@ -15,6 +15,7 @@ import db as db
 import ingredients
 import ingredients_ai
 import prep
+import runtime
 from i18n import _
 
 
@@ -66,8 +67,13 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     days = 0 if str(days) == "0" else plan.days_limit(days)
     report = progress or (lambda p, t: None)
     report(10, _('Collecting dishes …'))
-    parts, left_out, new_days, already = [], [], [], []
+    parts: list[dict[str, Any]] = []
+    left_out: list[str] = []
+    held: list[str] = []
+    new_days: list[dict[str, Any]] = []
+    already: list[dict[str, Any]] = []
     start_d = dt.date.fromisoformat(start) if start else plan.today()
+    later = fresh_days()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             lines_all = {"": list(present or [])}       # one group per recipe (F40)
@@ -106,17 +112,13 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
+            hold = _hold(d, later, remember, key)
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
-                for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
+                scope = ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""
+                for x in ingredients_ai.split(z, scope):
                     x["recipe"] = g["title"]
-                    if ingredients.staple(x["name"], pantry):
-                        left_out.append(x["display"])
-                    elif bought.have(x["name"], dt.date.fromisoformat(d)):
-                        left_out.append(x["display"])
-                        if remember:
-                            bought.left_out(d, key, x["name"])
-                    else:
-                        parts.append(x)
+                    _take(x, d, key, remember, pantry, parts, left_out,
+                          (held, z, scope, "+ " + g["title"]) if hold else None)
             if remember:
                 db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, key, time.time())
         rid = plan.winner_recipe(d)
@@ -130,26 +132,104 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             continue
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
+        hold = _hold(d, later, remember, rid)
         for z in prep.to_buy(r["ingredients"]):
-            for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
+            scope = ingredients_ai.recipe_scope(rid)
+            for x in ingredients_ai.split(z, scope):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
-                # always at home, or bought already (ticked off, “I still have it”) and not used up before this day
-                if ingredients.staple(x["name"], pantry):
-                    left_out.append(x["display"])
-                elif bought.have(x["name"], dt.date.fromisoformat(d)):
-                    left_out.append(x["display"])
-                    if remember:             # used up later by an earlier meal: the reminder asks for it again
-                        bought.left_out(d, rid, x["name"])
-                else:
-                    parts.append(x)
+                _take(x, d, rid, remember, pantry, parts, left_out, (held, z, scope, r["title"]) if hold else None)
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
         return {"days": new_days, "already": already}
-    # below minimum stock -> buy more (only if it is not on the list already)
+    res = _finish(parts, remember, classify, report)
+    res.update(days=new_days, left_out=sorted(set(left_out)), held=sorted(set(held)), fresh_days=later)
+    return res
+
+
+# ---------------------------------------------------------------- fresh shortly before (off by default)
+def fresh_days():
+    """Days before cooking that fresh things come onto the list – None while the setting is off."""
+    import settings
+    return int(settings.value("fresh_days")) if settings.value("fresh_later") else None
+
+
+def _hold(d, later, remember, key):
+    """Hold back the fresh things of this meal? Not when it is near enough – then what was held back for it before comes
+    with the rest now (the job does not add it a second time)."""
+    if later is not None and (dt.date.fromisoformat(d) - plan.today()).days > later:
+        return True
+    if remember:
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=?", d, key)
+    return False
+
+
+def fresh_due(present):
+    """For the job: the held-back fresh things whose day is near now, onto the list (present: its open entries).
+    A meal no longer planned (replaced, cleared, a course removed) is left out. -> like compute(), plus “due” rows."""
+    later = fresh_days()
+    rows = db.rows("SELECT * FROM fresh_later WHERE date<=? ORDER BY date", (plan.today() + dt.timedelta(days=later or 0)).isoformat())
+    parts = []
+    for t in present or []:
+        for x in ingredients_ai.split(t):
+            x["present"] = True
+            parts.append(x)
+    for r in rows:
+        planned = (plan.winner_recipe(r["date"]) == r["recipe_id"] if r["recipe_id"] > 0 else
+                   any(-g["id"] == r["recipe_id"] for g in plan.courses(r["date"])))
+        if planned and r["date"] >= plan.today().isoformat():
+            for x in ingredients_ai.split(r["line"], r["scope"]):
+                if ingredients.fresh(x["name"]):
+                    parts.append(dict(x, recipe=r["title"]))
+    res = _finish(parts, stock=False)
+    res["due"] = [dict(r) for r in rows]
+    return res
+
+
+def fresh_send():
+    """Background job (reminders): put the fresh things on the list whose day is near; nothing while the setting is off
+    or nothing is due. Home Assistant not reachable: tried again at the next round (the rows stay)."""
+    if fresh_days() is None:
+        return 0
+    if not db.one("SELECT 1 FROM fresh_later WHERE date<=?", (plan.today() + dt.timedelta(days=fresh_days())).isoformat()):
+        return 0
+    import ha
+    entity = (runtime.get("FOOODIE_LIST") or "").strip()          # the list the app fills (as api._items)
+    if not entity or not ha.available():
+        return 0
+    due = ha.shopping_list_new(entity, fresh_due)["due"]
+    for r in due:
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=? AND line=?", r["date"], r["recipe_id"], r["line"])
+    return len(due)
+
+
+def _take(x, d, key, remember, pantry, parts, left_out, hold):
+    """One ingredient of a meal: always at home, or bought already (ticked off, “I still have it”) and not used up before
+    this day -> left out; fresh while the meal is further away than “fresh shortly before” -> held back (hold: list for
+    the display, the line, its AI scope, the title); else onto the list."""
+    if ingredients.staple(x["name"], pantry):
+        left_out.append(x["display"])
+    elif bought.have(x["name"], dt.date.fromisoformat(d)):
+        left_out.append(x["display"])
+        if remember:             # used up later by an earlier meal: the reminder asks for it again
+            bought.left_out(d, key, x["name"])
+    elif hold and ingredients.fresh(x["name"]):
+        held, line, scope, title = hold
+        held.append(x["display"])
+        if remember:
+            db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, line, scope, title, ts) VALUES (?,?,?,?,?,?)",
+                   d, key, line, scope, title, time.time())
+    else:
+        parts.append(x)
+
+
+def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock=True):
+    """Minimum stock, things run out (stock), adding up and sorting -> {items, sections, descriptions}."""
+    # below minimum stock -> buy more (only if it is not on the list already); not for the fresh things alone (stock
+    # False): the pantry was looked at when the list was made
     try:
         import pantry
-        for k in pantry.low():
+        for k in pantry.low() if stock else []:
             if not any(x["name"] == k["ingredient"] for x in parts):
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
                               "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
@@ -158,7 +238,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                               "known": True, "mz": None})
     except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
-    for r in db.rows("SELECT name FROM pantry WHERE used_up=1"):
+    for r in db.rows("SELECT name FROM pantry WHERE used_up=1") if stock else []:
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
@@ -179,8 +259,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         groups[-1]["entries"].append(entry["text"])
         groups[-1]["post"].append({"name": entry["name"], "text": entry["text"], "recipes": entry.get("recipes") or []})
     descriptions = {e["text"]: for_text(e.get("recipes")) for e in is_sorted if e.get("recipes")}
-    return {"items": [e["text"] for e in is_sorted], "sections": groups, "days": new_days, "descriptions": descriptions,
-            "left_out": sorted(set(left_out))}
+    return {"items": [e["text"] for e in is_sorted], "sections": groups, "descriptions": descriptions}
 
 
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
@@ -198,6 +277,7 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
         db.run("DELETE FROM shopped WHERE date=?", d)
         db.run("DELETE FROM left_out WHERE date=?", d)
+        db.run("DELETE FROM fresh_later WHERE date=?", d)         # computed again just below
     stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
     return compute(stays, start=start, days=days, classify=classify, days_choice=days_choice)
 

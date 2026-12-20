@@ -19,6 +19,7 @@ import ingredients
 import prep
 from i18n import _
 import runtime
+import shopping
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PREP_RETRY_HOURS = 3      # preparing ahead: looked at every quarter of an hour this long after the thaw time
@@ -209,6 +210,9 @@ def check(now, send, open_list, ticked=None):
     if thaw_due or (new_quarter and _prep_round(now)):
         with runtime.keep_going():
             _prepare_send(today, send)
+    if new_quarter:                      # fresh things shortly before: onto the list when their day is near (off by default)
+        with runtime.keep_going():
+            shopping.fresh_send()
     if _due("shopping", now):
         entries = open_list()            # Home Assistant not reachable: tried again in a minute (nothing sent yet)
         with runtime.keep_going():

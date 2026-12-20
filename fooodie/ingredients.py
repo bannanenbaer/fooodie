@@ -675,6 +675,19 @@ def staple(name, extra=None):
     return False      # the pantry starts empty – everyone sets “always at home” themselves (the catalogue flag v is only a hint)
 
 
+# “Fresh shortly before” (shopping.py): what keeps only a few days – meat and fish, bread and rolls, salad, fresh herbs
+# and the short-lived dairy products (not butter, hard cheese or eggs)
+FRESH_KEYS = {"salat", "petersilie", "milch", "sahne", "joghurt", "quark", "frischkäse", "kräuterfrischkäse",
+              "ziegenfrischkäse", "mozzarella"}
+
+
+def fresh(name):
+    """Does the ingredient keep only a few days?"""
+    key = name if name in K else WORD_TO_KEY.get(name, "")
+    e = K.get(key)
+    return e is not None and (e["a"] in (MEAT, BREAD) or key in FRESH_KEYS)
+
+
 def section(name, remembered=None):
     """Catalogue -> remembered from the AI -> rule. “Sonstiges” (other) from the AI only counts if no rule matches."""
     e = entry(name) or entry(VARIETY_BASE.get((name or "")[:80], ""))

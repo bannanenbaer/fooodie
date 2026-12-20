@@ -47,6 +47,9 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant', None, "FOOODIE_LIST"),
     ("no_shopping_days", "days", ["Sun"], 'Shopping', 'No shopping on', None, None),
+    # fresh things shortly before (shopping.py): off by default; the number of days only shows when it is switched on
+    ("fresh_later", "bool", False, 'Shopping', 'Fresh things shortly before', None, None),
+    ("fresh_days", "number", 2, 'Shopping', '… days before cooking', (1, 4), None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders', None, "FOOODIE_PHONES"),
     # kitchen timers (announce.py): off by default; the details only show when it is switched on
     ("timer_announce", "bool", False, 'Reminders', 'Announce kitchen timers', None, None),
@@ -95,6 +98,8 @@ NOTES = {
     "thaw_remind": 'In the evening: thawing for the next day, marinating or soaking days ahead',
     "shopping_check": "When something for the next day hasn't been bought yet",
     "shopping_list": 'Ingredients are added there',
+    "fresh_later": 'Meat, fish, bread, salad, fresh herbs and short-lived dairy come onto the list automatically shortly '
+                   'before the day they are cooked',
     "notify": 'Found in Home Assistant',
     "timer_announce": 'Through Home Assistant when a timer rings',
     "timer_speakers": 'Volume for the announcement – the volume before is set back',
@@ -124,7 +129,8 @@ REQUIRES = {"timer_speakers": "timer_announce", "timer_push": "timer_announce", 
             "timer_script": "timer_announce", "vote_time": "vote_remind", "thaw_time": "thaw_remind",
             "shopping_time": "shopping_check", "nas_mode": "nas_folder", "nas_from_mb": "nas_folder",
             "image_server": "ai_images=custom", "image_server_kind": "ai_images=custom", "tv_switch_on": "tv_cast",
-            "retailer_todo": "retailers", "retailer_script": "retailers"}
+            "retailer_todo": "retailers", "retailer_script": "retailers",
+            "fresh_days": "fresh_later"}
 # shown only with “Advanced” switched on (at the top of the settings)
 ADVANCED = {"timer_tts", "timer_script", "repeat_after_days", "same_kind_gap", "only_main_dishes", "weekday_effort",
             "weekday_cost", "side_not_in_a_row", "tv_cast", "tv_switch_on", "print_script", "printer", "retailer_script",
