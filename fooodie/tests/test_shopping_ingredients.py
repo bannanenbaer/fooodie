@@ -190,7 +190,6 @@ class GeminiGentle(unittest.TestCase):
         ai._gemini.update(count=0)
 
 
-
 class HotDogBuns(unittest.TestCase):
     """Benno, 20.12.2026: “4 Hot Dog Brötchen” was “Brötchen” on the list – the long rolls are a product of their own."""
 
@@ -202,16 +201,25 @@ class HotDogBuns(unittest.TestCase):
                       "4 Burgerbrötchen")
         self.assertEqual(found, {"8 Hotdog-Brötchen": ingredients.BREAD, "4 Brötchen": ingredients.BREAD,
                                  "4 Burgerbrötchen": ingredients.BREAD})
+        self.assertEqual(set(items("1 Hotdog Brötchen", "2 Hot-Dog Brötchen", "1 Hot Dog-Brötchen")), {"4 Hotdog-Brötchen"})
+
+    def test_one_piece_and_no_amount_are_written_well(self):
+        self.assertEqual(set(items("1 Hot Dog Brötchen")), {"1 Hotdogbrötchen"})
+        self.assertEqual(set(items("Hot Dog Brötchen")), {"Hotdogbrötchen"})
+        self.assertEqual(set(items("2 Pck. Hot Dog Brötchen")), {"2 Packung Hotdogbrötchen"})
 
     def test_other_list_languages(self):
-        for language, lines, text in (("en", ("4 hot dog buns", "2 hotdog bun"), "6 hot dog buns"),
-                                      ("es", ("4 panes de perrito caliente", "2 pan de hot dog"), "6 panes de perrito caliente"),
-                                      ("fr", ("4 pains à hot-dog", "2 pain hot-dog"), "6 pains à hot-dog"),
-                                      ("nl", ("4 hotdogbroodjes", "2 hotdog-broodje"), "6 hotdogbroodjes"),
+        for language, lines, text in (("en", ("4 hot dog buns", "1 hotdog bun", "1 hot-dog bun"), "6 hot dog buns"),
+                                      ("en", ("1 hot dog bun",), "1 hot dog bun"),
+                                      ("es", ("4 panes de perrito caliente", "1 pan de hot dog", "1 pan para hot dog"),
+                                       "6 panes de perrito caliente"),
+                                      ("fr", ("4 pains à hot-dog", "1 pain hot-dog", "1 pains hot dog"), "6 pains à hot-dog"),
+                                      ("nl", ("4 hotdogbroodjes", "1 hotdog-broodje", "1 hotdog broodjes"), "6 hotdogbroodjes"),
                                       ("it", ("4 panini per hot dog", "2 pane per hot dog"), "6 panini per hot dog")):
             with self.subTest(language):
                 i18n.apply(language)
                 self.assertEqual(items(*lines), {text: ingredients.BREAD})
+
 
 if __name__ == "__main__":
     unittest.main()

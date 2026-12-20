@@ -45,8 +45,8 @@ ES = [
     ("mais", "maíz|maíz dulce", None, {}),
     ("brot", "pan|barra de pan|barras de pan|pan de molde|panecillo|panecillos|pan de hamburguesa|tortilla de trigo|"
              "tortillas de trigo|pan de pita|pan naan", "piezas", {}),
-    # (“pan para hot dog” never gets here: “ para ” ends the name like “for”)
-    ("hotdog-brötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog",
+    ("hotdogbrötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog|pan para hot dog|"
+     "panes para hot dog|pan para perrito caliente|panes para perrito caliente",
      "panes de perrito caliente", {}),
     ("semmelbrösel", "pan rallado|panko", None, {}),
     ("milch", "leche|leche entera|leche semidesnatada|leche desnatada", None, {}),
@@ -146,7 +146,8 @@ FR = [
     ("mais", "maïs|maïs doux", None, {}),
     ("brot", "pain|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
      "pièces", {}),
-    ("hotdog-brötchen", "pain à hot-dog|pains à hot-dog|pain à hot dog|pains à hot dog|pain hot-dog|pains hot-dog", "pains à hot-dog", {}),
+    ("hotdogbrötchen", "pain à hot-dog|pains à hot-dog|pain à hot dog|pains à hot dog|pain hot-dog|pains hot-dog|pain hot dog|"
+     "pains hot dog", "pains à hot-dog", {}),
     ("semmelbrösel", "chapelure|panko", None, {}),
     ("milch", "lait|lait entier|lait demi-écrémé|lait écrémé", None, {}),
     ("sahne", "crème|crème fraîche|crème liquide|crème entière|crème épaisse|crème fleurette|crème fraîche épaisse", None, {}),
@@ -244,7 +245,8 @@ NL = [
     ("mais", "maïs|maïskorrels", None, {}),
     ("brot", "brood|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodjes|wraps|tortilla's|pitabroodjes|naan",
      "stuks", {}),
-    ("hotdog-brötchen", "hotdogbroodje|hotdogbroodjes|hotdog-broodje|hotdog-broodjes|hot dog broodjes", "hotdogbroodjes", {}),
+    ("hotdogbrötchen", "hotdogbroodje|hotdogbroodjes|hotdog-broodje|hotdog-broodjes|hotdog broodje|hotdog broodjes|"
+     "hot dog broodje|hot dog broodjes", "hotdogbroodjes", {}),
     ("semmelbrösel", "paneermeel|panko", None, {}),
     ("milch", "melk|volle melk|halfvolle melk|magere melk", None, {}),
     ("sahne", "room|slagroom|kookroom|zure room|crème fraîche|creme fraiche", None, {}),
@@ -339,7 +341,7 @@ IT = [
     ("mais", "mais|mais dolce", None, {}),
     ("brot", "pane|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
      "pezzi", {}),
-    ("hotdog-brötchen", "panino per hot dog|panini per hot dog|pane per hot dog|panini hot dog", "panini per hot dog", {}),
+    ("hotdogbrötchen", "panino per hot dog|panini per hot dog|pane per hot dog|panini hot dog", "panini per hot dog", {}),
     ("semmelbrösel", "pangrattato|pane grattugiato|panko", None, {}),
     ("milch", "latte|latte intero|latte parzialmente scremato|latte scremato", None, {}),
     ("sahne", "panna|panna fresca|panna da cucina|panna liquida|panna acida|crème fraîche", None, {}),

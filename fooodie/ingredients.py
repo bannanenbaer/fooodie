@@ -72,7 +72,8 @@ _k("mais", DRY, p=(285, "g", "Dose"), round=True)
 # bread & bakery
 _k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Stück")
 # hot dog buns are long rolls of their own, not just any rolls (“4 Hot Dog Brötchen” was “Brötchen” on the list)
-_k("hotdog-brötchen|hot dog brötchen|hot-dog-brötchen|hotdogbrötchen", BREAD, one=True, st=1, mz="Hotdog-Brötchen")
+_k("hotdogbrötchen|hotdog-brötchen|hot dog brötchen|hot-dog-brötchen|hotdog brötchen|hot-dog brötchen|hot dog-brötchen", BREAD,
+   one=True, st=1, mz="Hotdog-Brötchen")
 _k("semmelbrösel|paniermehl", SPICE, tbsp=8)
 # chilled
 _k("milch|vollmilch", CHILLED, p=(1000, "ml", "Liter"), round=True)
@@ -603,7 +604,7 @@ def split(line):
         s = BEFORE_WORLD.sub("", s.strip())
     # remove brackets and additions
     s = _without_brackets(s)
-    s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "| para | pour | per servire| voor ", s)[0]
+    s = re.split(r",| oder | or | zum | für (?!den)| for | to serve|" + _world.OR + "| para (?!hot ?dog|perrito)| pour | per servire| voor ", s)[0]
     s = re.sub(r"^(?:von|vom|der|die|das)\s+", "", s.strip(), flags=re.I)
     without = bool(WITHOUT_AMOUNT.search(raw))
     s = re.sub(r"\s+", " ", WITHOUT_AMOUNT.sub(" ", s)).strip(" .-")
