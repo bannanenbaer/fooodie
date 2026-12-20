@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Print sheets and printers: the remaining paths of recipe_print.py, printer.py and print_run.py."""
+import contextlib
 import io
 import json
 import os
@@ -19,6 +20,15 @@ import recipe_print
 from PIL import Image
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@contextlib.contextmanager
+def only_for(module, name, attr, *a, **kw):
+    """Patch a function of a standard module only as `module` sees it (a copy of the module there). Patching
+    time.monotonic or socket.create_connection itself would change them for every thread of the test run."""
+    copy = types.SimpleNamespace(**vars(getattr(module, name)))
+    with mock.patch.object(module, name, copy), mock.patch.object(copy, attr, *a, **kw) as patched:
+        yield patched
 
 
 class LenFont:
@@ -290,7 +300,7 @@ class Ipp(unittest.TestCase):
 
     def test_answer_too_slow(self):
         with mock.patch.object(printer._OPENER, "open", return_value=Answer([b"x"] * 5)), \
-             mock.patch.object(printer.time, "monotonic", side_effect=[0, 1, 100]), self.assertRaises(printer.Error):
+             only_for(printer, "time", "monotonic", side_effect=[0, 1, 100]), self.assertRaises(printer.Error):
             printer._ipp("192.168.1.20", 631, "/", b"", timeout=10)
 
     def test_a_printer_that_drips_its_headers_is_cut_off(self):
@@ -418,7 +428,7 @@ class Ipp(unittest.TestCase):
         self.assertEqual((info["name"], info["path"], info["sheet_back"]), ("Drucker", "/ipp", "normal"))
 
     def test_a_document_with_printer_commands_is_not_sent_raw(self):
-        with mock.patch.object(printer.socket, "create_connection") as cc, self.assertRaises(printer.Error) as e:
+        with only_for(printer, "socket", "create_connection") as cc, self.assertRaises(printer.Error) as e:
             printer._send_raw("192.168.1.20", 9100, b"%PDF-1.4 ... \xff\xfe\x1b%-12345X@PJL SET PASSWORD=1\r\n")
         cc.assert_not_called()                                         # F8: nothing reaches the printer
         self.assertEqual(e.exception.kind, "format")
@@ -434,8 +444,8 @@ class Ipp(unittest.TestCase):
     def test_send_raw(self):
         conn = mock.MagicMock()
         # fixed clock readings: the deadline is set at 1000.0, the connection starts at 1001.5 -> 3.5 s are left
-        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc, \
-                mock.patch.object(printer.time, "monotonic", side_effect=[1000.0, 1001.5]):
+        with only_for(printer, "socket", "create_connection", return_value=conn) as cc, \
+                only_for(printer, "time", "monotonic", side_effect=[1000.0, 1001.5]):
             printer._send_raw(["192.168.1.20"], 9100, b"%!PS", timeout=5)
         cc.assert_called_once_with(("192.168.1.20", 9100), 3.5)
         conn.__enter__.return_value.sendall.assert_called_once_with(b"%!PS")
@@ -495,26 +505,26 @@ class FakeSocket:
 class Networks(unittest.TestCase):
     def test_own_address_of_this_machine(self):
         fake = FakeSocket("192.168.5.7")
-        with mock.patch.object(printer.socket, "socket", fake):
+        with only_for(printer, "socket", "socket", fake):
             self.assertEqual([str(n) for n in printer._networks()], ["192.168.5.0/24"])
         self.assertEqual(fake.connected, ("192.0.2.1", 9))
 
     def test_docker_and_public_addresses_are_skipped(self):
         for own in ("172.30.32.1", "172.17.0.2", "8.8.8.8"):
             with self.subTest(own):
-                with mock.patch.object(printer.socket, "socket", FakeSocket(own)):
+                with only_for(printer, "socket", "socket", FakeSocket(own)):
                     self.assertEqual(printer._networks([]), [], own)
 
     def test_no_network(self):
-        with mock.patch.object(printer.socket, "socket", FakeSocket(error=OSError("unreachable"))):
+        with only_for(printer, "socket", "socket", FakeSocket(error=OSError("unreachable"))):
             self.assertEqual(printer._networks(), [])
 
     def test_open(self):
         conn = mock.MagicMock()
-        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc:
+        with only_for(printer, "socket", "create_connection", return_value=conn) as cc:
             self.assertTrue(printer._open("192.168.1.20", 631, 0.5))
         cc.assert_called_once_with(("192.168.1.20", 631), timeout=0.5)
-        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError()):
+        with only_for(printer, "socket", "create_connection", side_effect=OSError()):
             self.assertFalse(printer._open("192.168.1.20", 631, 0.5))
 
 

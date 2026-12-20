@@ -21,6 +21,7 @@ import printer
 import recipe_import
 import server
 from tests import test_folder_writes as fw
+from tests.test_coverage_print import only_for
 
 
 def _answer(*attrs):
@@ -65,7 +66,7 @@ class PrinterAddress(unittest.TestCase):
         self.assertTrue(all(addrs == ["192.168.1.20"] for _host, addrs in seen))
 
     def test_raw_connects_to_the_checked_address(self):
-        with self.rebinding(), mock.patch.object(printer.socket, "create_connection", return_value=mock.MagicMock()) as cc:
+        with self.rebinding(), only_for(printer, "socket", "create_connection", return_value=mock.MagicMock()) as cc:
             self.assertEqual(printer.send("drucker.local:9100", printer.Document(lambda: b"%PDF-1.4", None)), "raw-pdf")
         self.assertEqual(cc.call_args[0][0], ("192.168.1.20", 9100))
 
@@ -122,25 +123,25 @@ class MappedAddresses(unittest.TestCase):
 
     def test_connect_tries_each_checked_address(self):
         good = mock.MagicMock()
-        with mock.patch.object(printer.socket, "create_connection", side_effect=[OSError("refused"), good]) as cc:
+        with only_for(printer, "socket", "create_connection", side_effect=[OSError("refused"), good]) as cc:
             self.assertIs(printer._connect(["192.168.1.20", "192.168.1.21"], 9100, 5), good)
         self.assertEqual([c.args[0] for c in cc.call_args_list], [("192.168.1.20", 9100), ("192.168.1.21", 9100)])
-        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("refused")), \
+        with only_for(printer, "socket", "create_connection", side_effect=OSError("refused")), \
                 self.assertRaisesRegex(OSError, "refused"):
             printer._connect(["192.168.1.20"], 9100, 5)
 
     def test_the_deadline_bounds_every_attempt(self):
         # three addresses that each wait their full timeout must not take three times the time (scan review)
-        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("timed out")) as cc, \
-                mock.patch.object(printer.time, "monotonic", side_effect=[100.0, 103.0, 107.0]):
+        with only_for(printer, "socket", "create_connection", side_effect=OSError("timed out")) as cc, \
+                only_for(printer, "time", "monotonic", side_effect=[100.0, 103.0, 107.0]):
             with self.assertRaises(TimeoutError):
                 printer._connect(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 631, 4, deadline=106.0)
         self.assertEqual([c.args[1] for c in cc.call_args_list], [4, 3.0])      # the second only gets what is left
 
     def test_raw_printing_has_one_deadline_for_all_addresses(self):
         # scan review: each address must not get the full timeout of its own
-        with mock.patch.object(printer.socket, "create_connection", side_effect=OSError("timed out")) as cc, \
-                mock.patch.object(printer.time, "monotonic", side_effect=[100.0, 100.0, 104.0, 107.0]):
+        with only_for(printer, "socket", "create_connection", side_effect=OSError("timed out")) as cc, \
+                only_for(printer, "time", "monotonic", side_effect=[100.0, 100.0, 104.0, 107.0]):
             with self.assertRaises(TimeoutError):
                 printer._send_raw(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 9100, b"x", timeout=6)
         self.assertEqual([c.args[1] for c in cc.call_args_list], [6, 2.0])

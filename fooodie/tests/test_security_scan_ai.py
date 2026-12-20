@@ -188,9 +188,9 @@ class IngredientLines(unittest.TestCase):
             old = db.save_recipe({"title": "Old", "ingredients": ["2 cebollas"], "steps": ["x"]})
         first = ingredients_ai.recipe_scope(old)
         db.run("DELETE FROM recipes WHERE id=?", old)
-        with mock.patch("time.time", return_value=2000.0):
-            new = db.save_recipe({"title": "New", "ingredients": ["2 cebollas"], "steps": ["x"]})
-        self.assertEqual(new, old)                                       # SQLite gives the id again …
+        # the same id again – since migration 3 only a recipe inserted with its id does that (before, SQLite did) …
+        new = db.run("INSERT INTO recipes (id, title, ingredients, created) VALUES (?, 'New', '[\"2 cebollas\"]', 2000.0)", old)
+        self.assertEqual(new, old)
         self.assertNotEqual(ingredients_ai.recipe_scope(new), first)     # … but not the scope of its rewrites
         self.assertEqual(ingredients_ai.recipe_scope(999), "r999.0")     # gone: still a scope of its own
 
