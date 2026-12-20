@@ -7,6 +7,7 @@ import os
 import unittest
 from unittest import mock
 
+import i18n
 import ingredients
 
 
@@ -188,6 +189,29 @@ class GeminiGentle(unittest.TestCase):
         self.assertFalse(ai.gemini_free())          # Tageslimit
         ai._gemini.update(count=0)
 
+
+
+class HotDogBuns(unittest.TestCase):
+    """Benno, 20.12.2026: “4 Hot Dog Brötchen” was “Brötchen” on the list – the long rolls are a product of their own."""
+
+    def tearDown(self):
+        i18n.apply(None)
+
+    def test_every_spelling_is_one_item_apart_from_rolls(self):
+        found = items("4 Hot Dog Brötchen", "2 Hotdog-Brötchen", "1 Hotdogbrötchen", "1 Hot-Dog-Brötchen", "4 Brötchen",
+                      "4 Burgerbrötchen")
+        self.assertEqual(found, {"8 Hotdog-Brötchen": ingredients.BREAD, "4 Brötchen": ingredients.BREAD,
+                                 "4 Burgerbrötchen": ingredients.BREAD})
+
+    def test_other_list_languages(self):
+        for language, lines, text in (("en", ("4 hot dog buns", "2 hotdog bun"), "6 hot dog buns"),
+                                      ("es", ("4 panes de perrito caliente", "2 pan de hot dog"), "6 panes de perrito caliente"),
+                                      ("fr", ("4 pains à hot-dog", "2 pain hot-dog"), "6 pains à hot-dog"),
+                                      ("nl", ("4 hotdogbroodjes", "2 hotdog-broodje"), "6 hotdogbroodjes"),
+                                      ("it", ("4 panini per hot dog", "2 pane per hot dog"), "6 panini per hot dog")):
+            with self.subTest(language):
+                i18n.apply(language)
+                self.assertEqual(items(*lines), {text: ingredients.BREAD})
 
 if __name__ == "__main__":
     unittest.main()
