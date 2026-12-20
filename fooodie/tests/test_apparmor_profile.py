@@ -49,7 +49,102 @@ EXECUTABLE = {"/bin/**", "/usr/bin/**", "/usr/local/bin/**", "/usr/local/lib/pyt
               "/usr/lib/python3/dist-packages/playwright/driver/node", "/ms-playwright/**"}
 
 
+# every rule that allows something, per profile, exactly as reviewed: any new or wider permission (a capability,
+# write access to a place code comes from, px to another profile, a rule moved into the other profile) fails
+# the check until it is looked at and added here
+ALLOWED_MAIN = {
+    '#include <tunables/global>',
+    '#include <abstractions/base>',
+    '#include <abstractions/nameservice>',
+    'capability setuid,',
+    'capability setgid,',
+    'capability kill,',
+    'network inet stream,',
+    'network inet6 stream,',
+    'network inet dgram,',
+    'network inet6 dgram,',
+    'network unix,',
+    'network netlink raw,',
+    'signal (send, receive) peer=@{profile_name},',
+    'signal (send) peer=@{profile_name}//browser,',
+    'signal (receive) peer=unconfined,',
+    '/ r,',
+    '/etc/** r,',
+    '/usr/** r,',
+    '/lib/** mr,',
+    '/lib64/** mr,',
+    '/usr/lib/** mr,',
+    '/usr/local/lib/** mr,',
+    '/proc/ r,',
+    '/proc/** r,',
+    '/sys/fs/cgroup/** r,',
+    '/sys/devices/system/cpu/** r,',
+    'owner /proc/*/fd/ r,',
+    '/dev/shm/** rwk,',
+    '/dev/tty rw,',
+    '/bin/** rix,',
+    '/usr/bin/** rix,',
+    '/usr/local/bin/** rix,',
+    '/usr/local/lib/python3*/dist-packages/playwright/driver/node rix,',
+    '/usr/lib/python3/dist-packages/playwright/driver/node rix,',
+    '/app/ r,',
+    '/app/** r,',
+    '/data/ rw,',
+    '/data/** rwkl,',
+    '/share/ r,',
+    '/share/** rwk,',
+    '/tmp/ r,',
+    '/tmp/** rwlk,',
+    '/home/pwuser/ r,',
+    'owner /home/pwuser/** rwlk,',
+    '/ms-playwright/ r,',
+    '/ms-playwright/** r,',
+    '/ms-playwright/** cx -> browser,',
+}
+ALLOWED_BROWSER = {
+    '#include <abstractions/base>',
+    '#include <abstractions/nameservice>',
+    '#include <abstractions/fonts>',
+    'network unix,',
+    'network netlink raw,',
+    'signal,',
+    'ptrace (read, trace) peer=@{profile_name},',
+    'capability sys_admin,',
+    'capability sys_chroot,',
+    '/ms-playwright/** rmix,',
+    '/ r,',
+    '/etc/** r,',
+    '/usr/** r,',
+    '/lib/** mr,',
+    '/usr/lib/** mr,',
+    '/usr/share/** r,',
+    '/proc/ r,',
+    '/proc/** r,',
+    'owner /proc/*/oom_score_adj rw,',
+    'owner /proc/*/setgroups rw,',
+    'owner /proc/*/uid_map rw,',
+    'owner /proc/*/gid_map rw,',
+    '/sys/ r,',
+    '/sys/fs/cgroup/** r,',
+    '/sys/devices/** r,',
+    '/sys/bus/** r,',
+    '/sys/class/** r,',
+    '/dev/shm/ r,',
+    '/dev/shm/** rwk,',
+    '/tmp/ r,',
+    'owner /tmp/** rwlk,',
+    '/home/pwuser/ r,',
+    'owner /home/pwuser/** rwlk,',
+}
+
+
 class Browser(unittest.TestCase):
+    def test_the_allowed_rules_are_exactly_the_reviewed_ones(self):
+        for part, allowed in ((MAIN, ALLOWED_MAIN), (BROWSER, ALLOWED_BROWSER)):
+            got = [r for r in rules(part) if not r.startswith(("deny", "audit deny", "profile ", "flags=")) and r != "}"]
+            self.assertEqual(sorted(got), sorted(allowed))
+            self.assertEqual(len(got), len(set(got)))
+
     def test_no_ip_sockets(self):
         # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network.
         # abstractions/nameservice, included above, allows inet and inet6: only a deny rule takes them away again
