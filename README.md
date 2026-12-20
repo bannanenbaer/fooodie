@@ -372,7 +372,7 @@ The tests run in German mode (`FOOODIE_LANGUAGE=de`) and check the German texts.
 The Home Assistant integration ([`custom_components/fooodie`](custom_components/fooodie)) is a thin adapter around the same
 core: [`api.py`](fooodie/api.py) answers the API for both, [`runtime.py`](fooodie/runtime.py) decides where settings and
 background work go. [`tools/integration_build.py`](tools/integration_build.py) bundles the core into the integration
-(generated, not in git) and packs the HACS release asset; its tests use pytest-homeassistant-custom-component (Python 3.14):
+(generated, not in git) and packs the HACS release asset; its tests use pytest-homeassistant (Python 3.14):
 ```bash
 pip install --require-hashes --no-deps -r tools/requirements-integration.txt
 python tools/integration_build.py

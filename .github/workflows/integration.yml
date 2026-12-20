@@ -5,7 +5,7 @@
 name: Integration
 
 # The Home Assistant integration (custom_components/fooodie, installed through HACS):
-# tests with pytest-homeassistant-custom-component and the coverage gate, Home Assistant's hassfest and the HACS checks.
+# tests with pytest-homeassistant and the coverage gate, Home Assistant's hassfest and the HACS checks.
 # The core is bundled from fooodie/ first (tools/integration_build.py) – the same way the HACS release asset is made.
 on:
   push:

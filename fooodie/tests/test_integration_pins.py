@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("integration_build", os.path.join(
 ib = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ib)
 
-PINNED = "# tests\npytest-homeassistant-custom-component==0.13.375\n# the integration's own requirement\nPyPDF==7.4.0  # pdf\n"
+PINNED = "# tests\npytest-homeassistant==2026.12.3\n# the integration's own requirement\nPyPDF==7.4.0  # pdf\n"
 
 
 class Pins(unittest.TestCase):

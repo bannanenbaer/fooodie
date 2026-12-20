@@ -393,7 +393,7 @@ De Home Assistant-integratie ([`custom_components/fooodie`](custom_components/fo
 kern: [`api.py`](fooodie/api.py) beantwoordt de API voor beide, [`runtime.py`](fooodie/runtime.py) bepaalt waar
 instellingen en achtergrondwerk naartoe gaan. [`tools/integration_build.py`](tools/integration_build.py) bundelt de kern in
 de integratie (gegenereerd, niet in git) en maakt het releasepakket voor HACS; de tests ervan gebruiken
-pytest-homeassistant-custom-component (Python 3.14):
+pytest-homeassistant (Python 3.14):
 ```bash
 pip install --require-hashes --no-deps -r tools/requirements-integration.txt
 python tools/integration_build.py

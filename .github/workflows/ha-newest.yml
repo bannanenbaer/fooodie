@@ -5,11 +5,13 @@
 name: HA newest version
 
 # Early warning: the integration tests against the newest Home Assistant on PyPI, every day, even while
-# pytest-homeassistant-custom-component still pins an older one. A failure is a warning sign, not a merge blocker:
+# tools/requirements-integration.in still pins an older one. A failure is a warning sign, not a merge blocker:
 # this workflow is no required check and runs on pull requests only when it changes itself.
-# The lock is made fresh each run, with hashes (uv), from tools/requirements-integration.in: the plugin and the other
-# pins stay as they are, Home Assistant and every exact version it pins itself are lifted with overrides (they win over
-# the plugin's copies of the same pins), and the overrides of tools/requirements-integration-overrides.txt still apply.
+# The lock is made fresh each run, with hashes (uv), from tools/requirements-integration.in: the newest
+# pytest-homeassistant (Home Assistant's own test helpers) and the newest frontend and conversation packages, the other
+# pins as they are; Home Assistant and every exact version it pins itself are lifted with overrides (they win over the
+# test helpers' pin of Home Assistant while those lag behind), and the overrides of
+# tools/requirements-integration-overrides.txt still apply.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -49,11 +51,11 @@ jobs:
           open(sys.argv[3], "w", encoding="utf-8").write("\n".join(own + [f"homeassistant=={version}"] + pins) + "\n")
           print(f"Newest Home Assistant: {version}")
           EOF
-          sed -E 's/^(home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
+          sed -E 's/^(pytest-homeassistant|home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
             tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
           uv pip compile -q --python-version "$(python -c 'import platform; print(platform.python_version())')" --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
             "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
-          grep -E '^(homeassistant|pytest-homeassistant-custom-component)==' "$RUNNER_TEMP/newest.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E '^(homeassistant|pytest-homeassistant)==' "$RUNNER_TEMP/newest.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Dependencies
         run: pip install --require-hashes --no-deps -r "$RUNNER_TEMP/newest.txt"
       - name: Bundle the core
