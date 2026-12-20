@@ -60,13 +60,18 @@ def regular_file(path, folder=None):
 
 def read_regular(path, limit=60 * 1024 * 1024):
     """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
-    A link swapped in after regular_file() (another app on the share) is refused -> OSError."""
+    A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
+    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
     import stat
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
+                 | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
             raise OSError("not a regular picture file")
+        if nonblock:                   # a real file: blocking again, so a FUSE share (SMB, NFS) gives no short read
+            os.set_blocking(f.fileno(), True)
         return f.read(limit + 1)[:limit]
 
 
@@ -108,26 +113,30 @@ def trust_nas(again=False, nas=None):
     return _TRUSTED[n]
 
 
-def open_nas(child, nas=None):
+def open_nas(child, nas=None, readable=False, make=False):
     """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
-    (OSError) instead of followed (F18). nas: see trust_nas. None where the system cannot do this (Windows: tests)."""
+    (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
+    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
     real = pathlib.PurePath(trust_nas(nas=nas))
-    parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
     handle = getattr(os, "O_PATH", os.O_RDONLY)
     fd = os.open(real.anchor, handle | os.O_DIRECTORY)
     try:
-        for part in parts:
+        for part in real.parts[1:]:                          # below the root (“/”), one part at a time
             nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
-    except BaseException:
+        if make:
+            try:
+                os.mkdir(child, dir_fd=fd)
+            except FileExistsError:
+                pass
+        return os.open(child, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
         os.close(fd)
-        raise
-    return fd
 
 
 def target_folder(target):
@@ -589,8 +598,10 @@ def step_image_urls(steps, ld_pairs=None, dom_urls=None, main_image=None):
 
 def _large_url(u):
     """WordPress & co.: “bild-225x150.jpg” is a thumbnail – try the original “bild.jpg” first."""
-    m = re.match(r"^(.*)-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(\?.*)?$", u or "", re.I)
-    return [m.group(1) + m.group(2), u] if m else [u]
+    # linear: the query is split off first and the pattern has a fixed length (a nested “.*” was a ReDoS, scan 2026-12-19 F6)
+    path, mark, query = (u or "").partition("?")
+    m = re.search(r"-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))\Z", path, re.I)
+    return [path[:m.start()] + m.group(1) + mark + query, u] if m else [u]
 
 
 IMPORT_TIME = 300                 # seconds a whole import may spend fetching (page, pictures, step pictures)
@@ -965,8 +976,9 @@ def page_load_direct(url, steps=None, still=False, only_page=False):
         else:
             b = pw.chromium.launch(**kw)
         try:
+            # accept_downloads=False: a page's downloads (a Blob of any size) must not fill /tmp (scan 2026-12-19 F8)
             ctx = b.new_context(locale="de-DE", timezone_id="Europe/Berlin", viewport={"width": 1366, "height": 900},
-                                service_workers="block")      # service workers bypassed the check
+                                service_workers="block", accept_downloads=False)      # service workers bypassed the check
             # The page (and its JavaScript) must not reach anything in the local network: not the app itself, not HA,
             # not the Supervisor, no other devices – only public addresses
             moved = Moves()                        # the page's redirects: {address: checked next address} (_awake)
@@ -1126,6 +1138,24 @@ def _html_text(h):
     return "\n".join(z for z in (re.sub(r"[ \t\xa0]+", " ", x).strip() for x in t.splitlines()) if z)
 
 
+# Text charsets a page may name; decoders like punycode/idna are quadratic (scan 2026-12-19 F13), others are no text
+_CHARSETS = {"utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be", "ascii", "koi8-r",
+             "koi8-u", "shift_jis", "euc_jp", "gbk", "gb2312", "gb18030", "big5", "euc_kr", "mac-roman", "big5hkscs",
+             "euc_jis_2004", "euc_jisx0213", "shift_jis_2004", "shift_jisx0213", "johab", "hz", "tis-620", "ptcp154",
+             "kz1048"}
+
+
+def _charset(name):
+    """The codec for a page's charset – only a known text charset, otherwise UTF-8."""
+    import codecs
+    try:
+        c = codecs.lookup(name).name
+    except LookupError:
+        return "utf-8"
+    # every code page (cp1252, cp932, cp949, cp950, cp874 …) is plain text, decoded in linear time
+    return c if c in _CHARSETS or c.startswith(("iso8859-", "cp", "mac-", "iso2022_", "koi8-")) else "utf-8"
+
+
 def page_load_plain(url, steps=None, still=False, only_page=False):
     """Integration (no import browser): fetch the page as the server delivers it – through the network guard – and read
     the recipe data (schema.org JSON-LD), og:image and the text. Pages that only build their recipe with JavaScript
@@ -1147,10 +1177,7 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
                            'copy and paste it under “Paste text”.')) from None
         raise RuntimeError(_('Page not found (HTTP %d) – check the link.') % e.code) from None
     m = re.search(r"charset=([\w-]+)", field_type or "")
-    try:
-        page = raw.decode(m.group(1) if m else "utf-8", "replace")
-    except LookupError:
-        page = raw.decode("utf-8", "replace")
+    page = raw.decode(_charset(m.group(1) if m else ""), "replace")
     t = tag_blocks(page, "title", 1)
     title = html.unescape(t[0][1][:500]).strip() if t else ""
     text = _html_text(page)
@@ -1190,15 +1217,19 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
 _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
-def image_open(data, size=2400):
+def image_open(data, size=2400, least=0):
     """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
-    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6)."""
+    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6).
+    least: draft() makes no side smaller than this."""
     from PIL import Image
     import read
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
     if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
-    in_.draft("RGB", (size, size))
+    in_.draft("RGB", read.draft_size(in_, size, least))
+    # draft() makes a JPEG at most 8 times smaller: a 65535 x 915 one stays too large (scan 2026-12-19 F16)
+    if in_.width * in_.height > read.FULL_DECODE_PIXELS:
+        raise ValueError("image too large")
     return in_
 
 
@@ -1206,7 +1237,7 @@ def image_small(data, size, min_side=0):
     """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
     one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
     from PIL import ImageOps
-    in_ = image_open(data, size)
+    in_ = image_open(data, size, min_side)          # draft() keeps every side at min_side or more: judged as sent
     if min(in_.size) < min_side:
         return None
     in_.thumbnail((size, size))

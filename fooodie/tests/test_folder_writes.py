@@ -27,7 +27,7 @@ class FolderSystem:
     """os.open/replace/remove/close/listdir with dir_fd, on top of plain paths. links: paths that count as links."""
     def __init__(self):
         self.folders, self.links, self.calls, self.next = {}, set(), [], 10_000
-        self.real = {n: getattr(os, n) for n in ("open", "replace", "remove", "close", "listdir", "stat")}
+        self.real = {n: getattr(os, n) for n in ("open", "replace", "remove", "close", "listdir", "stat", "mkdir")}
 
     def _at(self, name, dir_fd):
         return os.path.join(self.folders[dir_fd], name) if dir_fd is not None else name
@@ -63,13 +63,17 @@ class FolderSystem:
             return os.stat_result((stat.S_IFLNK | 0o777,) + (0,) * 9)
         return self.real["stat"](path, follow_symlinks=follow_symlinks)
 
+    def mkdir(self, p, mode=0o777, *, dir_fd=None):
+        self.calls.append(("mkdir", p, dir_fd))
+        self.real["mkdir"](self._at(p, dir_fd), mode)
+
     def listdir(self, p):
         return self.real["listdir"](self.folders[p] if isinstance(p, int) else p)
 
     def patches(self):
         return [mock.patch.object(recipe_import, "DIR_FD", True), mock.patch("os.O_DIRECTORY", O_DIRECTORY, create=True),
                 mock.patch("os.O_NOFOLLOW", O_NOFOLLOW, create=True)] + \
-               [mock.patch("os." + n, getattr(self, n)) for n in ("open", "replace", "remove", "close", "listdir", "stat")]
+               [mock.patch("os." + n, getattr(self, n)) for n in ("open", "replace", "remove", "close", "listdir", "stat", "mkdir")]
 
 
 class Base(unittest.TestCase):

@@ -206,7 +206,7 @@ class Pictures(unittest.TestCase):
         slash = {"/Resources": {"/XObject": {"/Photo/Main": {"/Width": 800, "/Height": 600}}}}
         self.assertEqual(read._xobject_pixels(slash, "/Photo/Main"), 480_000)           # one name with a slash (/Photo#2FMain)
         reader = mock.Mock(pages=[Page()])
-        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+        with mock.patch.dict("sys.modules", {"pypdf": mock.MagicMock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(reader, tempfile.gettempdir(), None), [])    # skipped, never decoded
             # a stated size that cannot be read (pypdf: PdfReadError) skips that picture only, not the whole PDF
             with mock.patch.object(read, "_xobject_pixels", side_effect=[RuntimeError("broken /Width"), None]) as sized, \
@@ -224,7 +224,7 @@ class Pictures(unittest.TestCase):
             return p
         for data in (b"BI /W 1 /H 1 /CS /ID /W 8000 /H 8000 /CS /G /BPC 8 ID x EI", b"BI /W 1 /H 1 /#57 9000 ID x EI",
                      b"q BI /W 10 /H 20 ID x EI Q"):
-            with self.subTest(data[:24]), mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+            with self.subTest(data[:24]), mock.patch.dict("sys.modules", {"pypdf": mock.MagicMock(PdfReader=mock.Mock)}):
                 p = page(data)
                 self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[p]), tempfile.gettempdir(), None), [])
                 p.images.keys.assert_not_called()
@@ -264,7 +264,7 @@ class Pictures(unittest.TestCase):
         self.assertEqual(read._inline_pictures(Page(3)), 3)                    # “/BIG” is no picture
         self.assertEqual(read._inline_pictures(Page(500), 20), 21)            # counting stops once the answer is clear
         many = Page(21)
-        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+        with mock.patch.dict("sys.modules", {"pypdf": mock.MagicMock(PdfReader=mock.Mock)}):
             self.assertEqual(read._pdf_images_pure(mock.Mock(pages=[many]), tempfile.gettempdir(), None), [])
         many.images.keys.assert_not_called()                                   # pypdf never built the pictures
 
@@ -288,7 +288,7 @@ class Pictures(unittest.TestCase):
             images = {"~0~": mock.Mock(data=buf.getvalue())}
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        with mock.patch.dict("sys.modules", {"pypdf": mock.Mock(PdfReader=mock.Mock)}):
+        with mock.patch.dict("sys.modules", {"pypdf": mock.MagicMock(PdfReader=mock.Mock)}):
             self.assertEqual(len(read._pdf_images_pure(mock.Mock(pages=[Page()]), d, Image)), 1)
 
     def test_a_large_png_is_refused_before_it_is_decoded(self):

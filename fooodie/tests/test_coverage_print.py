@@ -85,7 +85,7 @@ class RenderPdf(unittest.TestCase):
         launched_env = pw.chromium.launch.call_args.kwargs["env"]
         self.assertEqual(launched_env, {"PATH": "/bin"})
         self.assertEqual(browser.new_context.call_args.kwargs,
-                         {"java_script_enabled": False, "service_workers": "block"})
+                         {"java_script_enabled": False, "service_workers": "block", "accept_downloads": False})
         page.set_content.assert_called_once_with("<p>Hallo</p>", wait_until="load", timeout=30000)
         page.pdf.assert_called_once_with(format="A4", print_background=True, prefer_css_page_size=True)
         browser.close.assert_called_once_with()
@@ -409,7 +409,7 @@ class Ipp(unittest.TestCase):
     def test_info_tries_next_path_after_error_status(self):
         seen = []
 
-        def ipp(host, port, path, data, timeout):
+        def ipp(host, port, path, data, timeout, addrs=None):
             seen.append(path)
             return (0x0400, {}) if path == "/ipp/print" else (0, {"printer-name": ["Drucker"]})
         with mock.patch.object(printer, "_ipp", ipp):
@@ -433,9 +433,11 @@ class Ipp(unittest.TestCase):
 
     def test_send_raw(self):
         conn = mock.MagicMock()
-        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc:
-            printer._send_raw("192.168.1.20", 9100, b"%!PS", timeout=5)
-        cc.assert_called_once_with(("192.168.1.20", 9100), timeout=5)
+        # fixed clock readings: the deadline is set at 1000.0, the connection starts at 1001.5 -> 3.5 s are left
+        with mock.patch.object(printer.socket, "create_connection", return_value=conn) as cc, \
+                mock.patch.object(printer.time, "monotonic", side_effect=[1000.0, 1001.5]):
+            printer._send_raw(["192.168.1.20"], 9100, b"%!PS", timeout=5)
+        cc.assert_called_once_with(("192.168.1.20", 9100), 3.5)
         conn.__enter__.return_value.sendall.assert_called_once_with(b"%!PS")
         conn.__exit__.assert_called_once()
 

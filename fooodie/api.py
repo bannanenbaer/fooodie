@@ -71,6 +71,7 @@ _FILL_LOCK = threading.Lock()
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
+RATING_AHEAD = 14      # a rating for a planned day ahead (cooked early) – not for any day in years (F15)
 FILL_WAIT = 5
 
 SYSTEM = {"/shopping/fill", "/shopping/barcode", "/assist"}
@@ -507,11 +508,23 @@ def import_trigger(url, who, auto=False, text=None, files=None):
 _batch: dict[str, dict[str, Any]] = {}      # batch_id -> {"jobs": [...], "already": [...], "error": [...]}
 
 
+# links per batch: more blocked the import queue for everyone for days (scan 2026-12-19 F32). A limit per request: a
+# household member who sends list after list does so on purpose; this stops the one runaway list
+BATCH_MAX = 100
+BATCH_ERRORS = 20                        # entries that are no link, listed one by one (the rest as a count)
+
+
 def batch_import(urls, who, report=True, review=False):
     plan.check_who(who)
     urls = [u.strip() for u in (urls if isinstance(urls, list) else str(urls or "").split()) if str(u).strip()]
+    urls = list(dict.fromkeys(urls))          # the same link only once (scan 2026-12-19 F32)
     if not urls:
         raise plan.Error(_("No links given."))
+    # links count, other words only from ten times as many on: a text with a few links and many words still imports
+    if sum(1 for u in urls if re.match(r"^https?://", u)) > BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % BATCH_MAX)
+    if len(urls) > 10 * BATCH_MAX:
+        raise plan.Error(_('At most %d entries per list.') % (10 * BATCH_MAX))
     s = {"jobs": [], "already": [], "error": [], "report": report}
     for u in urls:
         if not re.match(r"^https?://", u):
@@ -522,11 +535,15 @@ def batch_import(urls, who, report=True, review=False):
             s["already"].append(old["title"])
             continue
         s["jobs"].append(import_trigger(u, who, auto=not review))
+    s["error_count"] = len(s["error"])      # all of them: the list below may be shortened
+    if len(s["error"]) > BATCH_ERRORS:       # a pasted text of many words: a short list, not one line per word
+        s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
     sid = "%d" % (time.time() * 1000)
     _batch[sid] = s
     if not s["jobs"]:
         _batch_report(sid)
-    return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"]}
+    return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"],
+            "error_count": s["error_count"]}
 
 
 def _batch_report(sid):
@@ -534,13 +551,16 @@ def _batch_report(sid):
     if not s or not s.get("report", True) or not ha.available():
         return
     ok, error = [], [net.md_text(f, 300) for f in s["error"]]
+    failed = s.get("error_count", len(error))
     for jid in s["jobs"]:
         j = db.one("SELECT * FROM imports WHERE id=?", jid)
         if j and j["status"] == "done" and j["recipe_id"]:
             r = db.one("SELECT title FROM recipes WHERE id=?", j["recipe_id"])
             ok.append(net.md_text(r["title"] if r else j["url"]))
         elif j:
-            error.append("%s – %s" % (net.md_text(j["url"], 200), net.md_text(j["error"] or _('Error'), 160)))
+            # the address as it is (to copy), but as code: never a link (scan 2026-12-19 F21)
+            error.append("%s – %s" % (net.md_code(j["url"], 200), net.md_text(j["error"] or _('Error'), 160)))
+            failed += 1
     lines = ["- %s" % n for n in ok]
     if s["already"]:
         lines += ["", _('**Already there (skipped):**')] + ["- %s" % net.md_text(n, 200) for n in s["already"]]
@@ -549,7 +569,7 @@ def _batch_report(sid):
     with runtime.keep_going():
         ha.call_service("persistent_notification", "create", {
             "notification_id": "fooodie_import",
-            "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % len(error)) if error else ""),
+            "title": _('Fooodie: %d recipes imported%s') % (len(ok), (_(', %d errors') % failed) if failed else ""),
             "message": "\n".join(lines) or _("Nothing new.")})
 
 
@@ -1078,12 +1098,14 @@ def _import_job(jid, j):
     data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
-        data["ingredients"] = ingredients.lines_join(data["ingredients"])
+        # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
+        data["ingredients"] = [z for z in ingredients.lines_join(data["ingredients"]) if z is not None and str(z).strip()][:200]
         # brand names out (“Backin” -> “Backpulver”), in the recipe's own language – new imports only
         language = brands.language_of(data["ingredients"])            # unsure: product brands stay as they are
         data["ingredients"] = [brands.plain(z, language) for z in data["ingredients"]]
         keep = brands.kept(data["ingredients"])
-        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z for z in data.get("steps") or []]
+        data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
+                         for z in [z for z in data.get("steps") or [] if z is not None and str(z).strip()][:150]]
     if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
         old = db.recipe(target["id"])
         data["mealie_slug"] = old["mealie_slug"]
@@ -1392,7 +1414,16 @@ def route(c, method, p, q, d, own=None):
     if p == "/rating" and method == "POST":
         plan.check_who(who)
         try:
-            return preferences.rate(int(d["recipe_id"]), who, str(d.get("date") or dt.date.today().isoformat()), d.get("stars") or 0)
+            # a real day (one form, so one row per person, dish and day) of a recipe that exists: not any text (F15);
+            # no lower bound: an old rating can still be changed or taken back
+            day = dt.date.fromisoformat(str(d.get("date") or dt.date.today().isoformat()))
+            if (day - plan.today()).days > RATING_AHEAD:
+                raise plan.Error(_('Date is too far away.'))
+            rid = int(d["recipe_id"])
+            with db.transaction():      # check and rating as one: a recipe deleted meanwhile leaves no rating behind
+                if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+                    raise plan.Error(_('Recipe does not exist.'))
+                return preferences.rate(rid, who, plan.iso(day), d.get("stars") or 0)
         except ValueError as e:
             raise plan.Error(str(e)) from e
     if p.startswith("/preferences"):
@@ -1525,17 +1556,23 @@ def route(c, method, p, q, d, own=None):
         if act in ("discard", "delete"):
             if act == "discard":
                 # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
-                if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
-                    raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+                with db.transaction():  # and nothing of it left behind: a reused id never inherits it (scan 2026-12-19 F24)
+                    if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
+                        raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+                    for t in ("ratings", "comments", "shopped", "courses"):
+                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
             else:
                 # delete for good: admins only; not while it is in the plan today or later
                 plan.check_admin(who)
-                planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1", rid, str(plan.today()))
-                if planned:
-                    raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
-                for t in ("ratings", "comments", "shopped"):
-                    db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-                db.run("DELETE FROM recipes WHERE id=?", rid)
+                with db.transaction():   # check and delete as one: a course added meanwhile is never deleted with it
+                    planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM "
+                                     "courses WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1",
+                                     rid, str(plan.today()), rid, str(plan.today()))
+                    if planned:          # a course of a menu, too (scan 2026-12-19 F24)
+                        raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
+                    for t in ("ratings", "comments", "shopped", "courses"):
+                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
+                    db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
             for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
                     [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:

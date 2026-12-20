@@ -73,6 +73,8 @@ def _store(m):
             return ""
     return m.group(0)
 STORE_PER_LINE = 2          # shop names looked at per line: each costs up to three catalogue look-ups (F3)
+PRODUCT_PER_TEXT = 40       # product brands replaced per line or step – real ones name a few (scan 2026-12-19 F3)
+KEPT_MAX = 200              # brand and word pairs kept from one ingredient list (scan 2026-12-19 F3)
 AFTER = 120                 # characters after a brand that decide what it is – never the whole rest of a long text (F13)
 # product brands: which word may follow is decided in plain() (a product line after it is something else)
 _PRODUCT = re.compile(r"(?:" + "|".join(_word(n) for n in sorted(PRODUCT, key=len, reverse=True)) + r")(?!-)", re.I)   # not in a compound
@@ -112,6 +114,8 @@ def kept(lines):
             nxt = re.match(r"\s*([\w-]+)", m.string[m.end():m.end() + AFTER])
             if nxt:
                 out.add((re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower(), nxt.group(1).lower()))
+                if len(out) >= KEPT_MAX:
+                    return frozenset(out)
     return frozenset(out)
 
 
@@ -136,12 +140,14 @@ def plain(text, language="de", prose=False, keep=frozenset()):
     new = t
     if language:
         i = _LANGUAGES.index(language) if language in _LANGUAGES else 1
+        brands = {b for b, _w in keep}        # once per text, not once per brand in it (scan 2026-12-19 F3)
+
         def product(m):
             names = next(v for p, v in _PRODUCT_NAMES if p.fullmatch(m.group(0)))
             after = m.string[m.end():m.end() + AFTER].lstrip()
             if any(re.match(re.escape(n) + r"(?![\w-])", after, re.I) for n in names):   # “Philadelphia Cream Cheese”: the brand
                 return ""                                                                   # goes (not before “…-Kuchen”)
-            if prose and re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower() in {b for b, _w in keep}:
+            if prose and re.sub(r"[®™\s]+", " ", m.group(0)).strip().lower() in brands:
                 return m.group(0)        # the ingredient list keeps this brand (“Mondamin Soßenbinder”): every step keeps it too
             # in a step before any lowercase word (“mischen”, “vorsichtig unterheben”) – unless the ingredient list keeps
             # brand and word together (“Mondamin soßenbinder”)
@@ -149,6 +155,6 @@ def plain(text, language="de", prose=False, keep=frozenset()):
             if not after or not after[0].isalpha() or _FILL.match(after) or in_text:
                 return names[i]          # alone, before a sign or a small word – in a step also before a verb (“mit Backin mischen”)
             return m.group(0)            # a product line after it (“Mondamin Soßenbinder”, “Mondamin soßenbinder”): stays
-        new = _PRODUCT.sub(product, t)
+        new = _PRODUCT.sub(product, t, count=PRODUCT_PER_TEXT)
     new = new if prose else _STORE.sub(_store, new, count=STORE_PER_LINE)
     return t if new == t else re.sub(r"[ \t]{2,}", " ", new).strip(" \t")     # paragraphs of a step stay
