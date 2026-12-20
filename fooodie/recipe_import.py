@@ -60,13 +60,18 @@ def regular_file(path, folder=None):
 
 def read_regular(path, limit=60 * 1024 * 1024):
     """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
-    A link swapped in after regular_file() (another app on the share) is refused -> OSError."""
+    A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
+    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
     import stat
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
+                 | getattr(os, "O_BINARY", 0))
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
             raise OSError("not a regular picture file")
+        if nonblock:                   # a real file: blocking again, so a FUSE share (SMB, NFS) gives no short read
+            os.set_blocking(f.fileno(), True)
         return f.read(limit + 1)[:limit]
 
 
@@ -108,26 +113,30 @@ def trust_nas(again=False, nas=None):
     return _TRUSTED[n]
 
 
-def open_nas(child, nas=None):
+def open_nas(child, nas=None, readable=False, make=False):
     """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
-    (OSError) instead of followed (F18). nas: see trust_nas. None where the system cannot do this (Windows: tests)."""
+    (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
+    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests)."""
     if not DIR_FD:
         return None
     real = pathlib.PurePath(trust_nas(nas=nas))
-    parts = list(real.parts[1:]) + [child]                   # below the root (“/”), one part at a time
     handle = getattr(os, "O_PATH", os.O_RDONLY)
     fd = os.open(real.anchor, handle | os.O_DIRECTORY)
     try:
-        for part in parts:
+        for part in real.parts[1:]:                          # below the root (“/”), one part at a time
             nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
-    except BaseException:
+        if make:
+            try:
+                os.mkdir(child, dir_fd=fd)
+            except FileExistsError:
+                pass
+        return os.open(child, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    finally:
         os.close(fd)
-        raise
-    return fd
 
 
 def target_folder(target):
@@ -1190,15 +1199,19 @@ def page_load_plain(url, steps=None, still=False, only_page=False):
 _IMAGE_LOCK = threading.BoundedSemaphore(2)
 
 
-def image_open(data, size=2400):
+def image_open(data, size=2400, least=0):
     """Open a picture without unpacking it at full size in memory (JPEG is read already scaled down). Other formats are
-    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6)."""
+    decoded in full: at most read.FULL_DECODE_PIXELS (as for pictures to the AI, F31; a 60 MP PNG was 0.5 GB, F6).
+    least: draft() makes no side smaller than this."""
     from PIL import Image
     import read
     in_ = Image.open(io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data)
     if in_.width * in_.height > (60_000_000 if in_.format == "JPEG" else read.FULL_DECODE_PIXELS):
         raise ValueError("image too large")
-    in_.draft("RGB", (size, size))
+    in_.draft("RGB", read.draft_size(in_, size, least))
+    # draft() makes a JPEG at most 8 times smaller: a 65535 x 915 one stays too large (scan 2026-12-19 F16)
+    if in_.width * in_.height > read.FULL_DECODE_PIXELS:
+        raise ValueError("image too large")
     return in_
 
 
@@ -1206,7 +1219,7 @@ def image_small(data, size, min_side=0):
     """A picture at most `size` px, upright and RGB: made smaller first, so turning and converting copy only the small
     one (not the full size two times over, F6). None if its shorter side is below min_side before it is made smaller."""
     from PIL import ImageOps
-    in_ = image_open(data, size)
+    in_ = image_open(data, size, min_side)          # draft() keeps every side at min_side or more: judged as sent
     if min(in_.size) < min_side:
         return None
     in_.thumbnail((size, size))

@@ -9,6 +9,7 @@ Amounts in stock are in base units (g, ml or stk), assigned to an ingredient fro
 Product data come from Open Food Facts (only the barcode is queried) and are remembered.
 """
 import datetime as dt
+import functools
 import http.client
 import json
 import re
@@ -118,7 +119,7 @@ def ingredient_by(text):
 
 def _amount_off(text):
     """“500 g”, “1,5 l”, “6 x 0,33 l” -> (amount, unit) in g/ml/stk."""
-    t = (text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
+    t = str(text or "").lower().replace(",", ".")[:60]            # Open Food Facts sometimes delivers very long values
     m = re.search(r"(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l)\b", t)
     factor = 1.0
     if m:
@@ -144,16 +145,23 @@ def product(ean):
         req = urllib.request.Request(OFF % ean, headers={"User-Agent": _('fooodie/1.3 (Home Assistant app)')})
         with urllib.request.urlopen(req, timeout=12) as r:
             d = json.loads(r.read().decode())
-        if d.get("status") == 1:
-            pr = d.get("product") or {}
-            name = (pr.get("product_name_de") or pr.get("product_name") or "").strip()
-            brand = (pr.get("brands") or "").split(",")[0].strip()
+        if isinstance(d, dict) and d.get("status") == 1:
+            # anyone can edit Open Food Facts: a field may come as a number or a list – taken as text, never a 500
+            pr = d.get("product")
+            pr = pr if isinstance(pr, dict) else {}
+            name = str(pr.get("product_name_de") or pr.get("product_name") or "").strip()
+            brands = pr.get("brands") or ""
+            brand = (",".join(map(str, brands)) if isinstance(brands, list) else str(brands)).split(",")[0].strip()
             if pr.get("product_quantity") and pr.get("product_quantity_unit") in ("g", "ml"):
                 amount, unit = float(pr["product_quantity"]), pr["product_quantity_unit"]
             else:
                 amount, unit = _amount_off(pr.get("quantity"))
+            try:
+                _amount_check(amount)
+            except plan.Error:         # “inf”, “nan” or 1e400 from anyone's edit there: not cached, no Infinity in JSON (F35)
+                amount, unit = 1.0, "stk"
             source = "openfoodfacts"
-    except (OSError, ValueError, http.client.HTTPException):     # without network / unreadable answer: enter by hand
+    except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException):    # no network / odd answer: by hand
         pass
     ingredient = ingredient_by(name) if name else ""
     dept = ingredients.section(ingredient) or "Sonstiges"
@@ -347,12 +355,19 @@ def names(line, spice=False):
     return [_paprika(t["name"], line, spice) for t in _parts(line)[1]]
 
 
+@functools.lru_cache(maxsize=2048)
+def _recipe_names(stored, _language):
+    """All pantry names of a recipe's stored ingredient list – read once per list and language, not on every look-up
+    of every recipe (scan 2026-12-19 F36)."""
+    lines = json.loads(stored or "[]")
+    spice = spice_paprika(lines)
+    return frozenset(n for z in lines for n in names(z, spice))
+
+
 def recipes_for(ingredient):
     """Own recipes that use this ingredient (for “expires soon”)."""
     res = []
     for r in db.rows("SELECT id, title, image, ingredients FROM recipes WHERE status IN ('ok','without_source','takeover','import_error')"):
-        lines = json.loads(r["ingredients"] or "[]")
-        spice = spice_paprika(lines)
-        if any(ingredient in names(z, spice) for z in lines):
+        if ingredient in _recipe_names(r["ingredients"], ingredients.list_language()):
             res.append({"id": r["id"], "title": r["title"], "image": r["image"]})
     return res
