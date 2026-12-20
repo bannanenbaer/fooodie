@@ -1015,7 +1015,28 @@ class AppleFooodieCard extends HTMLElement {
   }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
-    if (wide !== this._wide) { this._wide = wide; this._render(); }
+    if (wide !== this._wide) { this._wide = wide; this._render(); return; }
+    // the same layout, another height (window, iPad turned): the right column fits the new visible area
+    const k = this.shadowRoot && this.shadowRoot.querySelector(".card"), right = k && k.querySelector(".column.right");
+    if (right) this._fitRight(k, right);
+  }
+
+  // The right column sticks to the top and scrolls on its own. It is never taller than the room below its top edge in the
+  // visible area – the card's own (when the card scrolls itself) or the window's (the HA page scrolls) – so its end never
+  // hangs out of the picture, also with the toolbar above it and in short or narrow windows.
+  _fitRight(k, right) {
+    const bottom = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.getBoundingClientRect().bottom, window.innerHeight) : window.innerHeight;
+    const room = bottom - Math.max(right.getBoundingClientRect().top, 0) - 16;
+    right.style.maxHeight = Math.max(240, Math.floor(room)) + "px";
+    // scrolled back up, the column moves down again: measured anew whenever the card or the page scrolls
+    if (!this._fitWatch) {
+      this._fitWatch = () => {
+        const card = this.shadowRoot && this.shadowRoot.querySelector(".card"), col = card && card.querySelector(".column.right");
+        if (col) this._fitRight(card, col);
+      };
+      k.addEventListener("scroll", this._fitWatch, { passive: true });
+      window.addEventListener("scroll", this._fitWatch, { passive: true });
+    }
   }
 
   // Remember: sorting, last view, servings per recipe, cooking mode pictures/landscape – per person on the server (applies on all
@@ -1861,11 +1882,10 @@ class AppleFooodieCard extends HTMLElement {
       right.append(this._detailColumn(choice));
       grid.append(left, right);
       k.append(grid);
-      // the right column sticks to the top and scrolls on its own – never higher than the visible area, otherwise you cannot reach the end
       right.dataset.date = String(this._pending);
-      const visibility = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.clientHeight, window.innerHeight) : window.innerHeight - 70;      // the card scrolls itself / the whole page scrolls (HA header)
-      right.style.maxHeight = Math.max(320, visibility - 32) + "px";
-      k.scrollTop = memTop; right.scrollTop = memRight;
+      k.scrollTop = memTop;
+      this._fitRight(k, right);
+      right.scrollTop = memRight;
     } else {
       days.forEach((t, i) => k.append(i === 0 ? this._hero(t) : this._day(t)));
     }
