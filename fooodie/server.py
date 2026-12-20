@@ -353,6 +353,7 @@ class _HeaderReader:
 
 
 class Handler(BaseHTTPRequestHandler):
+    raw_requestline: bytes              # set by the stdlib before parse_request (not in its type stubs)
     timeout = 120                 # do not keep hanging connections open forever (F24)
     server_version = "fooodie/1"
     # keep-alive: one connection serves several requests (fewer connection setups, mostly on direct access). Every answer
@@ -436,6 +437,13 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if not ok:
             return False
+        if self.request_version == "HTTP/0.9":
+            # no client of the app speaks HTTP/0.9, and Python 3.13+ reads no headers for it (no header map below). A
+            # request line cut at the header limit gets that limit's 431 here, as the header read gives it on 3.12
+            cut = len(self.raw_requestline) >= HEADER_BYTES and not self.raw_requestline.endswith(b"\n")
+            self.send_error(431 if cut else 400, "Request line too long" if cut else "HTTP/0.9 is not supported")
+            self.close_connection = True
+            return False
         lengths = {v.strip() for v in self.headers.get_all("Content-Length") or []}
         if len(lengths) > 1:                          # where does the body end? No answer to that (RFC 9112 6.3)
             self.send_error(400, "Conflicting Content-Length")
@@ -447,6 +455,13 @@ class Handler(BaseHTTPRequestHandler):
         self._unread = bool(getattr(self.headers, "defects", None)) or self.headers.get_all("Transfer-Encoding") is not None \
             or re.fullmatch(r"0+", length) is None
         return True
+
+    def send_error(self, code, message=None, explain=None):
+        # an HTTP/0.9 request (no version, or a line cut at the header limit) gets an answer without a status line
+        # from the stdlib: every error here has one
+        if self.request_version == "HTTP/0.9":
+            self.request_version = "HTTP/1.0"
+        super().send_error(code, message, explain)
 
     def _close_if_unread(self):
         """A body that was not read (refused before reading, chunked, bad length) ends the connection after this answer."""

@@ -26,8 +26,8 @@ import runtime
 A4_PT = (595.28, 841.89)
 MARGIN_PT = (42.5, 45.4)            # 15 mm left/right, 16 mm top/bottom – as the @page rule of the sheet
 MAX_PAGES = 30                      # drawn pages at most – a real sheet has a few (scan 2026-12-19 F1)
-# bytes of the drawn pages of one sheet: 15 A4 pages in colour at 300 dpi (26 MB each; a recipe of 20 step photos
-# fits), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.42 GB). api._RENDER draws two sheets at once: about 0.8 GB at most
+# bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
+# each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
 LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn (F38)
 
@@ -322,7 +322,7 @@ class _Pages:
         self.left, self.top = self.px(MARGIN_PT[0]), self.px(MARGIN_PT[1])
         self.right, self.bottom = self.size[0] - self.left, self.size[1] - self.top
         self.list = []
-        self.most = max(4, min(MAX_PAGES, PAGE_MEMORY // (self.size[0] * self.size[1] * 3)))     # RGB: 3 bytes a pixel
+        self.most = max(4, min(MAX_PAGES, PAGE_MEMORY // (self.size[0] * self.size[1] * 4)))     # RGB: Pillow keeps 4 bytes a pixel
         self.cut = False
         self.new()
 

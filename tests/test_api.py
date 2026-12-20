@@ -319,18 +319,21 @@ async def test_json_with_too_many_values_is_not_built(hass: HomeAssistant, setup
     many = b'{"x": [' + b"{}," * (views.JSON_ITEMS + 1) + b'{}]}'
     r = await c.post("/api/fooodie/vote", data=many, headers={"Content-Type": "application/json"})
     assert r.status == 400
-    with patch.object(views.json, "loads") as loads:
+    # only views' own reference to json is replaced: HA's other threads keep the real json.loads
+    with patch.object(views, "json") as parser:
         for raw in (many, many.decode()):
             with pytest.raises(ValueError):
                 views._loads(raw)
-    loads.assert_not_called()                    # refused before the parser built anything
+    parser.loads.assert_not_called()                    # refused before the parser built anything
     assert views._loads('{"a": [1, 2]}') == {"a": [1, 2]}
-    # nested deeper than the parser goes, with few values: invalid JSON (400), not an error escaping the view
+    # deeply nested, with few values: refused with 400 (on 3.14 the parser takes it and the body is refused later), not
+    # an error escaping the view
     deep = b"[" * 100_000 + b"]" * 100_000
     assert (await c.post("/api/fooodie/vote", data=deep, headers={"Content-Type": "application/json"})).status == 400
     # how deep the parser goes depends on the Python version (3.14 takes this one): the parser's RecursionError is
     # simulated, so its translation into invalid JSON is checked on every version
-    with patch.object(views.json, "loads", side_effect=RecursionError), pytest.raises(ValueError, match="nested too deep"):
+    with patch.object(views, "json", **{"loads.side_effect": RecursionError}), \
+            pytest.raises(ValueError, match="nested too deep"):
         views._loads(deep)
     assert views._loads(b'{"a": [1, 2]}') == {"a": [1, 2]}
 

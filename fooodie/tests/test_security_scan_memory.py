@@ -7,6 +7,7 @@ as the limits allow (F16, F19, F26), pypdf gets tighter limits (F12), JSON bodie
 and request headers are capped in bytes (F30)."""
 import base64
 import http.client
+import http.server
 import io
 import os
 import shutil
@@ -49,12 +50,12 @@ class PrintPages(unittest.TestCase):
         pages = recipe_print.pages(self.sheet(steps, [("item", "y\n z" * 5000)]), 40)
         self.assertEqual(len(pages), recipe_print.MAX_PAGES)
         self.assertEqual(len(recipe_print.pages(self.sheet(["a" + "\n x" * 20000]), 600)), 4)   # fewer at more dpi
-        self.assertEqual(recipe_print._Pages(300).most, 15)                  # a recipe of 20 step photos fits
+        self.assertEqual(recipe_print._Pages(300).most, 11)                  # 4 bytes a pixel: 35 MB a page
 
     def test_the_pages_stay_in_their_memory_budget(self):
         for dpi in (150, 200, 300, 360):
             p = recipe_print._Pages(dpi)
-            self.assertLessEqual(p.most * p.size[0] * p.size[1] * 3, recipe_print.PAGE_MEMORY)
+            self.assertLessEqual(p.most * p.size[0] * p.size[1] * 4, recipe_print.PAGE_MEMORY)   # as Pillow keeps RGB
         self.assertEqual(recipe_print._Pages(150).most, recipe_print.MAX_PAGES)
 
     def test_a_title_past_the_limit_leaves_no_room_for_the_rest(self):
@@ -284,6 +285,41 @@ class HeaderBytes(Base):
             s.sendall(head + b"X-A: " + b"a" * 8000 + b"\r\nConnection: close\r\n\r\n")
             got = s.recv(100)
         self.assertTrue(got.startswith(b"HTTP/1.1 200"), got)
+
+    def send(self, data):
+        # an answer is read until the server closes; a reset after it (bytes left unread there) ends the read
+        got = b""
+        with socket.create_connection((LOCAL, self.srv.server_address[1]), timeout=10) as s:
+            s.sendall(data)
+            try:
+                while chunk := s.recv(4096):
+                    got += chunk
+            except ConnectionResetError:
+                pass
+        return got
+
+    def test_http_0_9_is_refused(self):
+        # review of #183: no version in the request line – nothing of it is run, the answer has a status line
+        self.assertTrue(self.send(b"GET /api/status\r\n\r\n").startswith(b"HTTP/1.1 400"))
+
+    def test_a_request_line_cut_at_the_limit_gets_431_with_a_status_line(self):
+        # review of #183: Python 3.12 reads headers after an HTTP/0.9 line and answers the limit itself – it too has
+        # a status line now. Exactly the limit is sent: all of it is read, so no reset can drop the answer (Windows)
+        line = b"GET /api/status".ljust(self.server.HEADER_BYTES)
+        self.assertTrue(self.send(line).startswith(b"HTTP/1.1 431"))
+
+    def test_a_long_http_0_9_line_gets_431_on_every_python(self):
+        # review of #183: Python 3.13+ returns an HTTP/0.9 line before any header read (headers = {}), so the limit's
+        # own 431 never comes. That parser is simulated here (3.12 reads the headers and answers 431 itself)
+        def early(handler):
+            handler.command, handler.path, handler.request_version = "GET", "/api/status", "HTTP/0.9"
+            handler.headers, handler.requestline = {}, "GET /api/status"
+            handler.close_connection = True
+            return True
+        line = b"GET /api/status".ljust(self.server.HEADER_BYTES)              # all of it is read: no reset
+        with mock.patch.object(http.server.BaseHTTPRequestHandler, "parse_request", early):
+            self.assertTrue(self.send(line).startswith(b"HTTP/1.1 431"))
+            self.assertTrue(self.send(b"GET /api/status\r\n").startswith(b"HTTP/1.1 400"))   # short: not too long
 
     def test_a_request_line_alone_cannot_pass_the_limit(self):
         reader = self.server._HeaderReader(io.BytesIO(b"a" * 100 + b"\r\n"), 10)
