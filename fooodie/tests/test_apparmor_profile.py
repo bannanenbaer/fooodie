@@ -30,10 +30,21 @@ def profiles(text):
     parts, stack = {"main": [], "browser": [], "outside": []}, ["outside"]
     for r in rules(text):
         if r.endswith("{"):
-            stack.append("browser" if r.startswith("profile browser ") else "main" if r.startswith("profile fooodie ") else r)
+            # each profile in its place only: main at the top, browser right inside main – anything else is a part of its own
+            if r.startswith("profile fooodie ") and stack == ["outside"]:
+                stack.append("main")
+            elif r.startswith("profile browser ") and stack == ["outside", "main"]:
+                stack.append("browser")
+            else:
+                stack.append(r)
         parts.setdefault(stack[-1], []).append(r)
         if r == "}":
-            stack.pop()
+            if len(stack) == 1:
+                parts.setdefault("a closing brace too many", []).append(r)
+            else:
+                stack.pop()
+    if stack != ["outside"]:
+        parts["not closed"] = stack[1:]
     return parts
 
 
@@ -202,6 +213,12 @@ class Browser(unittest.TestCase):
     def test_a_rule_after_the_browser_profile_belongs_to_the_main_profile(self):
         parts = profiles(TEXT.replace("\n  }\n}", "\n  }\n  capability sys_admin,\n}"))
         self.assertIn("capability sys_admin,", parts["main"])
+        # a profile out of its place, a brace too many or one missing: parts of their own, so the checks above fail
+        header = "profile browser flags=(attach_disconnected,mediate_deleted) {"
+        moved = TEXT.replace("  " + header, "  # gone").rstrip() + "\n" + header + "\n}\n"
+        self.assertNotEqual(set(profiles(moved)), {"main", "browser", "outside"})
+        self.assertNotEqual(set(profiles(TEXT + "}\n/x r,\n")), {"main", "browser", "outside"})
+        self.assertNotEqual(set(profiles(TEXT.rstrip().rstrip("}"))), {"main", "browser", "outside"})
 
     def test_no_ip_sockets(self):
         # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network.
