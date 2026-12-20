@@ -83,7 +83,7 @@ class PrintPages(unittest.TestCase):
         self.assertEqual(p.wrap("a\n\n \n\t\n\nb", font, 500), ["a", "", "b"])
         self.assertEqual(p.wrap("a\n\nb\nc", font, 500), ["a", "", "b", "c"])
 
-    def test_a_shopping_entry_is_one_short_line(self):
+    def test_a_shopping_entry_is_one_short_paragraph(self):
         many = [("Milch\n" * 5000, "Notiz\n" * 5000)]
         self.assertEqual(len(recipe_print.list_pages("Einkauf", many, "01.01.2027", 50)), 1)
         items = [("x%d" % i, None) for i in range(5000)]

@@ -29,7 +29,7 @@ MAX_PAGES = 30                      # drawn pages at most – a real sheet has a
 # bytes of the drawn pages of one sheet (Pillow keeps an RGB pixel in 4 bytes): 11 A4 pages in colour at 300 dpi (35 MB
 # each), 30 at 150 dpi, never fewer than 4 (600 dpi: 0.56 GB). api._RENDER draws two sheets at once: 0.8 GB, at 600 dpi 1.1 GB
 PAGE_MEMORY = 400_000_000
-LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn (F38)
+LIST_TEXT = 300                     # characters of one shopping-list entry or note that are drawn, wrapped to the column (F38)
 
 
 # ---------------------------------------------------------------- servings (the same rules as _scale in card.js)
@@ -504,7 +504,7 @@ def list_pages(title, items, date_text="", dpi=150):
                                                       (date_text, 10, False, "#555555", 0, 0, 12, None)])
     blocks: list[_Block] = []
     for text, note in items:
-        text, note = (re.sub(r"\s+", " ", str(t or ""))[:LIST_TEXT] for t in (text, note))   # one line each, not a book (F38)
+        text, note = (re.sub(r"\s+", " ", str(t or ""))[:LIST_TEXT] for t in (text, note))   # no line breaks, 300 characters: a few lines, not a book (F38)
         blocks.append((text, 13, False, "#111111", 20, 0, 0 if note else 6, "box"))
         if note:
             blocks.append((note, 8, False, "#777777", 20, 0, 6, None))
