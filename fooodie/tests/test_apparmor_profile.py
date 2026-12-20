@@ -28,10 +28,16 @@ def rules(part):
 # a file rule: [audit] [allow|deny] [owner] PATH PERMISSIONS [-> target],
 FILE_RULE = re.compile(r"^(?:audit\s+)?(?:allow\s+)?(deny\s+)?(?:owner\s+)?(\S+)\s+([rwaklmixpPUuCcD]+)(?:\s*->\s*\S+)?\s*,$")
 # what else may stand in a profile; a line that is none of these (a rule form the check does not know) fails the check
-OTHER = re.compile(r"^(?:#include <|profile |flags=|\}|(?:audit\s+)?(?:deny\s+)?(?:network|capability|signal|ptrace)\b)")
+# (the whole line: a second rule behind a known one would otherwise go unseen)
+OTHER = re.compile(r"^(?:#include <[\w/.-]+>|(?:profile \S+ )?flags=\([a-z_,]+\) \{|\}|"
+                   r"(?:audit\s+)?(?:deny\s+)?(?:network|capability|signal|ptrace)\b(?:[^,()]|\([^()]*\))*,)$")
 # the only places code may be mapped from: the browser itself and the system libraries – all read-only
 MAPPABLE = {"/ms-playwright/**", "/lib/**", "/lib64/**", "/usr/lib/**", "/usr/local/lib/**"}
-INCLUDES = {"#include <abstractions/base>", "#include <abstractions/nameservice>", "#include <abstractions/fonts>"}
+INCLUDES = {"#include <tunables/global>", "#include <abstractions/base>", "#include <abstractions/nameservice>",
+            "#include <abstractions/fonts>"}
+# the only programs that may be started: system tools, the Playwright driver and the browser – all read-only
+EXECUTABLE = {"/bin/**", "/usr/bin/**", "/usr/local/bin/**", "/usr/local/lib/python3*/dist-packages/playwright/driver/node",
+              "/usr/lib/python3/dist-packages/playwright/driver/node", "/ms-playwright/**"}
 
 
 class Browser(unittest.TestCase):
@@ -54,16 +60,22 @@ class Browser(unittest.TestCase):
                 if m and not m.group(1) and "m" in m.group(3):
                     mappable.append(m.group(2))
                     self.assertIn(m.group(2), MAPPABLE, r)
+                if m and not m.group(1) and "x" in m.group(3).lower():                  # ix, px, cx, Px, Ux …
+                    self.assertIn(m.group(2), EXECUTABLE, r)
             self.assertTrue(mappable)
         # the abstractions are fixed: a new include (with rules of its own) is a change to review here
-        self.assertEqual({r for r in rules(TEXT) if r.startswith("#include <abstractions")}, INCLUDES)
+        self.assertEqual({r for r in rules(TEXT) if r.startswith("#include")}, INCLUDES)
 
     def test_the_check_sees_every_way_of_writing_a_rule(self):
         for bad in ("/tmp/** rm,  # for chromium", "@{HOME}/** m,", "/x mix -> child,", "owner /dev/s?m/** rwm,",
                     "/tmp/** rmpix,", "allow /tmp/** m,"):
             m = FILE_RULE.match(rules(bad)[0])
             self.assertTrue(m and m.group(2) not in MAPPABLE and "m" in m.group(3), bad)
-        for bad in ("m /tmp/**,", "file,", "owner file,", "priority=1 /tmp/** m,", "allow file,"):
+        for bad in ("/tmp/** ix,", "owner /home/pwuser/** px,"):
+            m = FILE_RULE.match(bad)
+            self.assertTrue(m and m.group(2) not in EXECUTABLE and "x" in m.group(3), bad)
+        for bad in ("m /tmp/**,", "file,", "owner file,", "priority=1 /tmp/** m,", "allow file,",
+                    "network inet, /tmp/** m,", "profile x /tmp/** m,", "} /tmp/** m,"):
             m = FILE_RULE.match(bad)
             self.assertFalse(m and m.group(2)[0] in "/@\"" or OTHER.match(bad), bad)       # unknown: the check fails
 
