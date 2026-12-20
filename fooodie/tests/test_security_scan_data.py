@@ -5,8 +5,11 @@
 """Security scan of 2026-12-19, data and logic: look-alike number words (F14), ratings (F15), old pasted recipes in AI
 batches (F23), menu courses of a deleted recipe (F24), a read-only speaker's “let's cook” (F28)."""
 import datetime as dt
+import os
 import re
+import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import unittest
@@ -297,6 +300,18 @@ class Ratings(Base):
         self.assertFalse(real.in_transaction)
         self.assertEqual([r["date"] for r in db.rows("SELECT date FROM ratings")], ["20261220"])
         self.assertEqual(real.execute("PRAGMA user_version").fetchone()[0], 1)
+
+    def test_a_failed_start_keeps_no_half_upgraded_connection(self):
+        # review of #184: a connection whose upgrade failed (maybe with its transaction still open) is not used on
+        folder = tempfile.mkdtemp(prefix="fooodie_start_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        db.reconnect(os.path.join(folder, "f.db"))
+        self.addCleanup(db.reconnect, ":memory:")
+        with mock.patch.object(db, "_upgrade", side_effect=sqlite3.OperationalError("database is locked")), \
+                self.assertRaises(sqlite3.OperationalError):
+            db.con()
+        self.assertIsNone(db._con)
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 0)          # the next call starts again
 
     def test_an_error_after_sqlite_rolled_back_itself_is_not_hidden(self):
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, "20261220", 2, 1.0)

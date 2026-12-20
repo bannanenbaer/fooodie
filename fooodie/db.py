@@ -99,13 +99,20 @@ def con():
     global _con
     if _con is None:
         os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
-        _con = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
-        _con.row_factory = sqlite3.Row
-        _con.execute("PRAGMA journal_mode=WAL")
-        migrate.database(_con, PATH)
-        _con.executescript(SCHEMA)
-        _upgrade(_con)
-        migrate.old_key_hashes(_con)
+        c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
+        try:
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA journal_mode=WAL")
+            migrate.database(c, PATH)
+            c.executescript(SCHEMA)
+            _upgrade(c)
+            migrate.old_key_hashes(c)
+        except BaseException:
+            # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
+            # again, instead of going on with a connection that may still hold an open transaction
+            c.close()
+            raise
+        _con = c
     return _con
 
 
