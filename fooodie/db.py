@@ -150,6 +150,8 @@ def _upgrade(c):
     _migrate_once(c, 2, "rating_days", _rating_days)
     # recipe ids are never handed out twice (scan 2026-12-19 F24, follow-up)
     _migrate_once(c, 3, "recipe_ids", _recipe_ids)
+    # every start, not once: a NAS share that was offline at the migration counts as soon as it is back
+    _counter_above(c, _image_ids())
     # courses of a recipe that is gone (older versions left them behind): before version 3 recipe ids were used again,
     # such a course would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
@@ -199,8 +201,8 @@ def _rating_days(c):
 def _recipe_ids(c):
     """Without AUTOINCREMENT SQLite gives a new recipe the id of the newest deleted one – and with it every plan day,
     vote, tag, timer, import or log entry still pointing at that id. The table is built again with AUTOINCREMENT (same
-    columns, same rows), and its counter starts above every recipe id still named in a recipe_id column or a picture's
-    file name: such history stays as it is (learning reads it), it just never names another recipe."""
+    columns, same rows), and its counter starts above every recipe id still named in a recipe_id column (and, at every
+    start, in a picture's file name): such history stays as it is (learning reads it), it just never names another recipe."""
     sql = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='recipes'").fetchone()[0]
     if "AUTOINCREMENT" not in sql.upper():
         columns = c.execute("PRAGMA table_info(recipes)").fetchall()
@@ -220,11 +222,17 @@ def _recipe_ids(c):
         finally:
             c.execute("PRAGMA legacy_alter_table = OFF")
         c.execute("CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status)")
-    high = max([c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]] + _image_ids())
+    high = c.execute("SELECT COALESCE(MAX(id), 0) FROM recipes").fetchone()[0]
     for (table,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
         if "recipe_id" in {r[1] for r in c.execute('PRAGMA table_info("%s")' % table)}:
             n = c.execute('SELECT MAX(recipe_id) FROM "%s" WHERE typeof(recipe_id)=\'integer\'' % table).fetchone()[0]
             high = max(high, n or 0)
+    _counter_above(c, [high])
+
+
+def _counter_above(c, ids):
+    """New recipes get ids above all of these (the counter never goes down)."""
+    high = max(ids, default=0)
     if not c.execute("UPDATE sqlite_sequence SET seq=MAX(seq, ?) WHERE name='recipes'", (high,)).rowcount:
         c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('recipes', ?)", (high,))
 

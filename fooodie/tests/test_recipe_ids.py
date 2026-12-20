@@ -118,6 +118,19 @@ class OlderDatabase(unittest.TestCase):
         c.execute("INSERT INTO recipes (title) VALUES ('new')")
         self.assertEqual(c.execute("SELECT id FROM recipes").fetchone()[0], 22)
 
+    def test_a_nas_offline_at_the_migration_counts_once_it_is_back(self):
+        # CodeRabbit on #191: the migration ran without the NAS; its pictures still reserve their ids at a later start
+        nas = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, nas, True)
+        open(os.path.join(nas, "8.jpg"), "wb").close()
+        c = old_database()
+        c.execute("INSERT INTO recipes (id, title) VALUES (1, 'A')")
+        db._upgrade(c)                                                          # NAS offline (setUp)
+        with mock.patch.object(recipe_import, "nas_images", return_value=nas):
+            db._upgrade(c)                                                      # the next start: it is back
+        c.execute("INSERT INTO recipes (title) VALUES ('new')")
+        self.assertEqual(c.execute("SELECT MAX(id) FROM recipes").fetchone()[0], 9)
+
     def test_a_missing_picture_folder_is_no_error(self):
         c = old_database()
         with mock.patch.object(recipe_import, "IMAGES", os.path.join(tempfile.gettempdir(), "fooodie-none", "x")), \
