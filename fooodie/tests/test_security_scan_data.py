@@ -55,6 +55,13 @@ class RemindersGoOn(Base):
         self.addCleanup(q.stop)
         self.now = dt.datetime.combine(plan.today(), dt.time(19, 0))
 
+    def test_the_preparation_round_ends_at_midnight(self):
+        # review of #184: a late thaw time keeps its retries until midnight, not into the next day's count
+        settings.current.update(thaw_time="22:30")
+        day = plan.today()
+        self.assertTrue(reminders._prep_round(dt.datetime.combine(day, dt.time(23, 59))))
+        self.assertFalse(reminders._prep_round(dt.datetime.combine(day + dt.timedelta(days=1), dt.time(0, 15))))
+
     def test_a_failing_preparation_does_not_repeat_the_thaw_push(self):
         sent = []
         with mock.patch.object(reminders, "thaw", return_value={"title": "Gulasch", "ingredients": ["Rind"]}), \
@@ -233,6 +240,22 @@ class Ratings(Base):
             self.rate()
         others[0].join(10)                                                     # then it runs: nothing left running
         self.assertEqual(waited, [True])
+
+    def test_rating_days_of_older_versions_get_the_one_form(self):
+        # review of #184: a day written as week date or without dashes is found again by the date check's own form
+        day = dt.date.fromisoformat(day_in(-2))
+        week = "%d-W%02d-%d" % day.isocalendar()
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, week, 2, 1.0)
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, day.strftime("%Y%m%d"), 4, 2.0)   # newer: stays
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, week, 3, 1.0)
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, day.isoformat(), 5, 2.0)          # newer: stays
+        db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, A, "x", 1, 1.0)                     # no day: as it is
+        db.con().execute("PRAGMA user_version = 1")                            # a database of an older version
+        db._upgrade(db.con())
+        rows = {(r["who"], r["date"]): r["stars"] for r in db.rows("SELECT * FROM ratings")}
+        self.assertEqual(rows, {(B, day.isoformat()): 4, (A, day.isoformat()): 5, (A, "x"): 1})
+        self.assertEqual(self.rate(date=week, stars=0)["count"], 2)            # taken back: B's row is found
+        self.assertEqual(db.con().execute("PRAGMA user_version").fetchone()[0], 2)
 
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)

@@ -4,6 +4,7 @@
 
 """SQLite database of the service (one file under /data)."""
 import contextlib
+import datetime as dt
 import json
 import os
 import sqlite3
@@ -136,6 +137,21 @@ def _upgrade(c):
         c.execute("""UPDATE recipes SET origin='pasted' WHERE origin='import' AND id IN
                      (SELECT recipe_id FROM imports WHERE recipe_id IS NOT NULL AND COALESCE(text, '')<>'')""")
         c.execute("PRAGMA user_version = 1")
+    if c.execute("PRAGMA user_version").fetchone()[0] < 2:
+        # rating days written in another form before the date check ("2026-W51-7", "20261220"): one form now, so such a
+        # rating can still be changed or taken back; of two rows for the same day the newer one stays. Text that is no
+        # day at all is left as it is (scan 2026-12-19 F15)
+        for rid, who, day, stars, ts in c.execute("SELECT recipe_id, who, date, stars, ts FROM ratings").fetchall():
+            try:
+                iso = dt.date.fromisoformat(str(day)).isoformat()
+            except ValueError:
+                continue
+            if iso != day:
+                same = c.execute("SELECT ts FROM ratings WHERE recipe_id=? AND who=? AND date=?", (rid, who, iso)).fetchone()
+                if same is None or (same[0] or 0) < (ts or 0):
+                    c.execute("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?,?)", (rid, who, iso, stars, ts))
+                c.execute("DELETE FROM ratings WHERE recipe_id=? AND who=? AND date=?", (rid, who, day))
+        c.execute("PRAGMA user_version = 2")
     # courses of a recipe that is gone (older versions left them behind): recipe ids are used again, such a course
     # would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")

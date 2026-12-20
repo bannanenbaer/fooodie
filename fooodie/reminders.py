@@ -43,7 +43,8 @@ def _time_reached(kind, now):
 
 def _prep_round(now):
     """From the thaw time until PREP_RETRY_HOURS after it (not every quarter of an hour until midnight when nobody
-    can be reached)."""
+    can be reached) – and never past midnight: what is due is counted from today, after midnight it would be the next
+    day's preparations, before their own thaw time (and a phone at night)."""
     if not _time_reached("thaw", now):
         return False
     h, m = (int(x) for x in settings.value("thaw_time").split(":"))
