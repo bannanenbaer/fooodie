@@ -166,6 +166,7 @@ class Ha(unittest.TestCase):
         # a timeout: the entry may have arrived – what it holds is not put back a second time
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError(), "Milch: 2 l"), ["Brot"])
         self.assertEqual(write(["Milch: 1 l"], ["Milch: 2 l"], Refused(), "Milch: 2 l"), ["Milch: 1 l"])
+        self.assertEqual(write(["-", "Brot"], ["-", "Brot"], TimeoutError(), "-"), ["Brot"])   # no name: itself not again
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []

@@ -176,12 +176,12 @@ def _restore(entity, pending, on, tried, wanted, old, can_description):
 
     def names(text):
         return {x["name"] for x in ingredients.split(text)}
-    covered = set().union(*(names(x) for x in on + ([tried] if tried else [])))
-    meant = set().union(*(names(x) for x in wanted))
-    with contextlib.suppress(Exception):
+    with contextlib.suppress(Exception):        # never instead of the error that is reported
+        covered = set().union(*(names(x) for x in on + ([tried] if tried else [])))
+        meant = set().union(*(names(x) for x in wanted))
         for e in pending:
             text, n = e["summary"], names(e["summary"])
-            if text in on or not (text in wanted or n & meant) or (n and n <= covered):
+            if text in on or text == tried or not (text in wanted or n & meant) or (n and n <= covered):
                 continue
             d = {"entity_id": entity, "item": text}
             desc = e.get("description") or old.get(text)
