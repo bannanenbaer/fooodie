@@ -123,6 +123,13 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Glas Rotwein-Dosenbirnen", "3 EL Einlegeflüssigkeit"]), ["1 Glas Rotwein-Dosenbirnen"])
         self.assertEqual(prep.to_buy(["1 Dose Kichererbsen (Aquafaba aufheben)", "100 ml Aquafaba"]),
                          ["1 Dose Kichererbsen (Aquafaba aufheben)"])
+        # the liquid named only in a note is still the liquid; a jar packed in a drink is a jar
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Flüssigkeit (Aquafaba)"]), ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["4 Gewürzgurken", "3 EL Flüssigkeit (Gurkenwasser)"]), ["4 Gewürzgurken"])
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Kichererbsenwasser"]), ["1 Dose Kichererbsen"])
+        for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
+                      ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         self.assertEqual(prep.to_buy(["1 Glas Gurken", "2 EL Gurkenwasser"]), ["1 Glas Gurken"])
         self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Gurkenwasser"]), ["Gurken (aus dem Glas)"])
         self.assertFalse(prep.made_here("40 ml Gewürzgurkenfond"))      # no part the recipe makes – only one it need not buy
