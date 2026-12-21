@@ -188,73 +188,81 @@ def _due_rows():
     return db.rows("SELECT * FROM fresh_later WHERE date<=? ORDER BY date", (plan.today() + dt.timedelta(days=later)).isoformat())
 
 
-def fresh_due(present, rows=None):
-    """The held-back fresh things whose day is near, onto the list (present: its open entries). Taken from the recipe as
-    it is now (edited since: its lines now), only the names held back for it, checked again like a new list (always
-    at home, bought meanwhile); a meal no longer planned or already past is left out. -> like compute(), plus “due”: the
-    rows dealt with (a name the recipe no longer has stays until its day is past)."""
-    rows = _due_rows() if rows is None else rows
+def _held(rows):
+    """The held-back fresh things of the rows, taken from the recipe as it is now (edited since: its lines now), only the
+    names held back for it, checked again like a new list (always at home, bought meanwhile). Each meal is split in the
+    list language its names were taken in. -> (parts, rows dealt with, rows whose item goes onto the list). A meal no
+    longer planned or past is dealt with; a name the recipe no longer has stays until its day is past."""
+    pantry = _pantry_db()
     parts: list[dict[str, Any]] = []
     left_out: list[str] = []
-    for t in present or []:
-        for x in ingredients_ai.split(t):
-            x["present"] = True
-            parts.append(x)
-    pantry = _pantry_db()
-    meals: dict[tuple[str, int], set[str]] = {}
-    done = set()
+    meals: dict[tuple[str, int, Any], set[str]] = {}
+    done, sent = set(), set()
     for r in rows:
         if r["date"] >= plan.today().isoformat():
-            meals.setdefault((r["date"], r["recipe_id"]), set()).add(r["name"])
+            meals.setdefault((r["date"], r["recipe_id"], r["lang"]), set()).add(r["name"])
         else:
             done.add((r["date"], r["recipe_id"], r["name"]))         # past
-    for (d, key), names in meals.items():
+    for (d, key, lang), names in meals.items():
         meal = _meal(d, key)
         if meal is None:
             done |= {(d, key, n) for n in names}                       # no longer planned
             continue
         title, lines, scope = meal
-        for z in prep.to_buy(lines):
-            for x in ingredients_ai.split(z, scope):
-                if x["name"] in names:
-                    done.add((d, key, x["name"]))
-                    _take(dict(x, recipe=title), d, key, True, pantry, parts, left_out, None)
-    res = _finish(parts, stock=False)
-    res["due"] = [dict(r) for r in rows if (r["date"], r["recipe_id"], r["name"]) in done]
+        with i18n.temporarily(lang):
+            for z in prep.to_buy(lines):
+                for x in ingredients_ai.split(z, scope):
+                    if x["name"] in names:
+                        done.add((d, key, x["name"]))
+                        before = len(parts)
+                        _take(dict(x, recipe=title), d, key, True, pantry, parts, left_out, None)
+                        if len(parts) > before:
+                            sent.add((d, key, x["name"]))
+
+    def of(keys):
+        return [dict(r) for r in rows if (r["date"], r["recipe_id"], r["name"]) in keys]
+    return parts, of(done), of(sent)
+
+
+def fresh_due(present, rows=None, held=None):
+    """The held-back fresh things whose day is near, onto the list (present: its open entries, read in the language of
+    now). held: _held(rows) if already known. -> like compute(), plus “due”: the rows dealt with."""
+    rows = _due_rows() if rows is None else rows
+    parts_held, due, _sent = held or _held(rows)
+    parts: list[dict[str, Any]] = []
+    for t in present or []:
+        for x in ingredients_ai.split(t):
+            x["present"] = True
+            parts.append(x)
+    res = _finish(parts + parts_held, stock=False)
+    res["due"] = due
     return res
 
 
 def fresh_send():
     """Background job (reminders): put the held-back fresh things on the list whose day is near. One list change at a
     time (FILL_LOCK, also taken by making the list): a list being made right now is not overwritten – the next round
-    tries again. Home Assistant not reachable: the rows stay for the next round. The rows of one list language per round,
-    split in that language again (the names were taken in it)."""
+    tries again. Home Assistant not reachable: the rows stay for the next round. Nothing to add (past, replaced, at
+    home): the rows go, the list is left alone. -> number of rows whose item went onto the list."""
     if not FILL_LOCK.acquire(blocking=False):
         return 0
     try:
         rows = _due_rows()                   # read inside the lock: a list made a moment ago took its rows along
         if not rows:
             return 0
-        lang = rows[0]["lang"]
-        rows = [r for r in rows if r["lang"] == lang]
-        if not any(r["date"] >= plan.today().isoformat() and _meal(r["date"], r["recipe_id"]) for r in rows):
-            _forget(rows)                    # only past or replaced meals: nothing to put on the list
+        held = _held(rows)
+        parts, due, sent = held
+        if not parts:
+            _forget(due)
             return 0
         import ha
         entity = (runtime.get("FOOODIE_LIST") or "").strip()          # the list the app fills (as api._items)
         if not entity or not ha.available():
             return 0
-        done: list[dict[str, Any]] = []
-
-        def due(pending):
-            with i18n.temporarily(lang):
-                res = fresh_due(pending, rows)
-            done[:] = res["due"]
-            return res
         # forgotten once the list is being written, before the first entry: a write failing half-way must not add the
         # same quantities again next round (the entries written then are on the list as “present”)
-        ha.shopping_list_new(entity, due, written=lambda: _forget(done))
-        return len(done)
+        ha.shopping_list_new(entity, lambda pending: fresh_due(pending, rows, held), written=lambda: _forget(due))
+        return len(sent)
     finally:
         FILL_LOCK.release()
 

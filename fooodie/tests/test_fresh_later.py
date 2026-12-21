@@ -236,8 +236,9 @@ class Later(Base):
         shopping.new_compute([], start=day(0), days=7, days_choice=[day(6)])
         self.assertEqual([h[2] for h in self.held()], ["hähnchenbrust", "koriander", "lachs"])
 
-    def test_one_list_language_per_round_split_in_it(self):
-        # CodeRabbit on #194: the names were taken in the list language, the job splits in it again
+    def test_each_meal_in_its_list_language_the_list_as_it_is(self):
+        # CodeRabbit on #194: the names were taken in the list language, the job splits each meal in it again; the
+        # entries already on the list are read as now, not in the meal's language
         self.on(2)
         plan.suggest(day(4), self.curry, B)
         shopping.compute([], start=day(0), days=7)
@@ -247,16 +248,38 @@ class Later(Base):
         seen = []
 
         def rewrite(entity, items, written):
-            seen.append((i18n.language(), items([])["items"]))
+            seen.append(items(["2 Zwiebeln"])["items"])
             written()
         later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
         with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), \
                 mock.patch.object(ha, "available", return_value=True), mock.patch.object(ha, "shopping_list_new", side_effect=rewrite):
-            self.assertEqual(shopping.fresh_send(), 1)                         # the English row first (the earlier day)
-            self.assertEqual(shopping.fresh_send(), 2)
-        self.assertTrue([x for x in seen[0][1] if "beef" in x.lower()], seen)
-        self.assertTrue([x for x in seen[1][1] if "hnchen" in x], seen)
+            self.assertEqual(shopping.fresh_send(), 3)                         # both languages in one round
+        self.assertEqual(len(seen), 1)
+        self.assertTrue([x for x in seen[0] if "beef" in x.lower()], seen)
+        self.assertTrue([x for x in seen[0] if "hnchen" in x], seen)
+        self.assertIn("2 Zwiebeln", seen[0])                                  # as it is on the list
         self.assertEqual(self.held(), [])
+
+    def test_nothing_to_add_leaves_the_list_alone(self):
+        # independent review: a name the recipe no longer has must not rewrite the list every quarter hour
+        self.on(2)
+        plan.suggest(day(4), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        db.run("UPDATE recipes SET ingredients=? WHERE id=?", '["1 Dose Kokosmilch", "1 Bund Koriander"]', self.curry)
+        db.run("INSERT INTO pantry (name, staple) VALUES ('koriander', 1)")
+        later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
+        with later, mock.patch.object(ha, "shopping_list_new") as new:
+            self.assertEqual(shopping.fresh_send(), 0)
+        new.assert_not_called()
+        self.assertEqual(self.held(), [(day(4), self.curry, "hähnchenbrust")])  # stays until its day is past
+
+    def test_a_row_without_language_is_split_in_the_app_language(self):
+        self.on(2)
+        plan.suggest(day(2), self.curry, B)
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(2), self.curry, "hähnchenbrust", "Curry", 1.0, None)
+        r = shopping.fresh_due([])
+        self.assertTrue([x for x in r["items"] if "hnchen" in x])
+        self.assertEqual(len(r["due"]), 1)
 
     def test_a_write_failing_half_way_does_not_add_twice(self):
         # CodeRabbit on #194: once the list is being written the rows are gone – not before
