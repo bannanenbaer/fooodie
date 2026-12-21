@@ -23,13 +23,21 @@ class Votes(Base):
         def slow():               # both have dropped the other yes before either stores its own
             time.sleep(0.2)
             return real()
+        failed = []
+
+        def vote(v):                 # an error in a thread is not raised by join(): collected (Copilot)
+            try:
+                plan.vote(v, A, "yes")
+            except (plan.Error, db.sqlite3.Error) as e:
+                failed.append(e)
         with mock.patch.object(plan.time, "time", side_effect=slow):
-            threads = [threading.Thread(target=plan.vote, args=(v, A, "yes")) for v in (v1, v2)]
+            threads = [threading.Thread(target=vote, args=(v,)) for v in (v1, v2)]
             for t in threads:
                 t.start()
             for t in threads:
                 t.join(10)
                 self.assertFalse(t.is_alive())
+        self.assertEqual(failed, [])                                          # both votes went through
         self.assertEqual(db.one("SELECT COUNT(*) n FROM votes WHERE who=? AND value='yes'", A)["n"], 1)
 
     def test_the_replacement_after_a_no_comes_once_it_is_stored(self):       # (guards the new order, passed before too)
