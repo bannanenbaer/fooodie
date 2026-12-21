@@ -413,6 +413,9 @@ def shopping(day, code, fill):
     r = _dish_at(d)
     if not r:
         return _("Nothing is planned for %s yet – there's nothing to put on the list.") % _day_text(d, True)
+    import shopping
+    if d.isoformat() in shopping.home_dates():        # marked “everything at home”: the list leaves the day out
+        return _("Everything for %s (%s) is marked as at home – nothing to put on the list.") % (_speakable(r["title"]), _day_text(d))
     res = fill(d.isoformat())
     return _("The ingredients for %s (%s) are on the shopping list – %d items now.") % (_speakable(r["title"]), _day_text(d), res.get("entries", 0))
 

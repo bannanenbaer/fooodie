@@ -47,6 +47,8 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     ("shopping_time", "clock", "17:00", 'Reminders', "… at", None, None),
     ("shopping_list", "todo", "todo.shopping_list", 'Shopping', 'Shopping list in Home Assistant', None, "FOOODIE_LIST"),
     ("no_shopping_days", "days", ["Sun"], 'Shopping', 'No shopping on', None, None),
+    # a button per day: everything there, the day is done for the shopping list (shopping.py) – off by default
+    ("home_days", "bool", False, 'Shopping', 'Whole day at home', None, None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders', None, "FOOODIE_PHONES"),
     # kitchen timers (announce.py): off by default; the details only show when it is switched on
     ("timer_announce", "bool", False, 'Reminders', 'Announce kitchen timers', None, None),
@@ -95,6 +97,7 @@ NOTES = {
     "thaw_remind": 'In the evening: thawing for the next day, marinating or soaking days ahead',
     "shopping_check": "When something for the next day hasn't been bought yet",
     "shopping_list": 'Ingredients are added there',
+    "home_days": 'A button per day: everything for it is at home, the day does not come onto the shopping list again',
     "notify": 'Found in Home Assistant',
     "timer_announce": 'Through Home Assistant when a timer rings',
     "timer_speakers": 'Volume for the announcement – the volume before is set back',
