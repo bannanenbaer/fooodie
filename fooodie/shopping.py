@@ -5,6 +5,7 @@
 """Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
 import sqlite3
+import threading
 import time
 from typing import Any
 
@@ -15,7 +16,13 @@ import db as db
 import ingredients
 import ingredients_ai
 import prep
+import runtime
+import i18n
 from i18n import _
+
+
+# one change of the shopping list at a time: making the list (api) and the job that adds the fresh things (fresh_send)
+FILL_LOCK = threading.Lock()
 
 
 def _pantry_db():
@@ -111,10 +118,16 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     days = 0 if str(days) == "0" else plan.days_limit(days)
     report = progress or (lambda p, t: None)
     report(10, _('Collecting dishes …'))
-    parts, left_out, new_days, already = [], [], [], []
+    parts: list[dict[str, Any]] = []
+    left_out: list[str] = []
+    held: list[dict[str, Any]] = []
+    release: list[dict[str, Any]] = []
+    new_days: list[dict[str, Any]] = []
+    already: list[dict[str, Any]] = []
     at_home: list[dict[str, Any]] = []
     homes = home_dates()
     start_d = dt.date.fromisoformat(start) if start else plan.today()
+    later = fresh_days()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             lines_all = {"": list(present or [])}       # one group per recipe (F40)
@@ -158,17 +171,11 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
+            hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key, release) else None
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
-                    if ingredients.staple(x["name"], pantry):
-                        left_out.append(x["display"])
-                    elif bought.have(x["name"], dt.date.fromisoformat(d)):
-                        left_out.append(x["display"])
-                        if remember:
-                            bought.left_out(d, key, x["name"])
-                    else:
-                        parts.append(x)
+                    _take(x, d, key, remember, pantry, parts, left_out, hold, classify)
             if remember:
                 db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, key, time.time())
         rid = plan.winner_recipe(d)
@@ -182,26 +189,251 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             continue
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
+        hold = (held, classify, r["title"]) if _hold(d, later, remember, rid, release) else None
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
-                # always at home, or bought already (ticked off, “I still have it”) and not used up before this day
-                if ingredients.staple(x["name"], pantry):
-                    left_out.append(x["display"])
-                elif bought.have(x["name"], dt.date.fromisoformat(d)):
-                    left_out.append(x["display"])
-                    if remember:             # used up later by an earlier meal: the reminder asks for it again
-                        bought.left_out(d, rid, x["name"])
-                else:
-                    parts.append(x)
+                _take(x, d, rid, remember, pantry, parts, left_out, hold, classify)
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
         return {"days": new_days, "already": already, "at_home": at_home}
-    # below minimum stock -> buy more (only if it is not on the list already)
+    res = _finish(parts, remember, classify, report)
+    res.update(days=new_days, left_out=sorted(set(left_out)), fresh_days=later,
+               held=_held_view(held))
+    # held back for a meal that is near now: the rows go once its entry is on the list (Release); one not on the list
+    # now (unticked, at home, bought meanwhile) goes at once
+    on = {p["name"] for g in res["sections"] for p in g["post"]}
+    _forget([r for r in release if r["name"] not in on])
+    res["release"] = [r for r in release if r["name"] in on]
+    return res
+
+
+# ---------------------------------------------------------------- fresh shortly before (off by default)
+def fresh_days():
+    """Days before cooking that fresh things come onto the list – None while the setting is off."""
+    import settings
+    return int(settings.value("fresh_days")) if settings.value("fresh_later") else None
+
+
+def _hold(d, later, remember, key, release):
+    """Hold back the fresh things of this meal? Then what was held back before is chosen again below (a box unticked now
+    is no longer held). Not when it is near enough: what was held back for it comes with the rest now – its rows go
+    once its entry is on the list (release; the job does not add it a second time, and still can if writing fails)."""
+    far = later is not None and (dt.date.fromisoformat(d) - plan.today()).days > later
+    if remember and far:
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=?", d, key)
+    elif remember:
+        release += [dict(r) for r in db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id=?", d, key)]
+    return far
+
+
+def _meal(d, key):
+    """The meal a held-back row stands for, if it is still planned on that day: (title, ingredient lines, AI scope)."""
+    if key > 0:
+        r = db.recipe(key) if plan.winner_recipe(d) == key else None
+        return (r["title"], r["ingredients"], ingredients_ai.recipe_scope(key)) if r else None
+    g = next((g for g in plan.courses(d) if -g["id"] == key), None)
+    if g is None:
+        return None
+    large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
+    return ("+ " + g["title"], large["ingredients"] if large else [g["text"]],
+            ingredients_ai.recipe_scope(g["recipe_id"]) if large else "")
+
+
+def _due_rows():
+    """Held-back rows whose day is near now – all of them once the setting is switched off (nothing stays behind)."""
+    later = fresh_days()
+    if later is None:
+        return db.rows("SELECT * FROM fresh_later ORDER BY date")
+    return db.rows("SELECT * FROM fresh_later WHERE date<=? ORDER BY date", (plan.today() + dt.timedelta(days=later)).isoformat())
+
+
+def _held(rows):
+    """The held-back fresh things of the rows, taken from the recipe as it is now (edited since: its lines now), only the
+    names held back for it, checked again like a new list (always at home, bought meanwhile). Each meal is split in the
+    list language its names were taken in. -> (parts, rows dealt with, rows whose item goes onto the list). A meal no
+    longer planned or past is dealt with; a name the recipe no longer has, or a day marked “everything at home”, stays
+    until its day is past."""
+    pantry = _pantry_db()
+    parts: list[dict[str, Any]] = []
+    left_out: list[str] = []
+    meals: dict[tuple[str, int, Any], set[str]] = {}
+    done, sent = set(), set()
+    homes = home_dates()
+    for r in rows:
+        if r["date"] < plan.today().isoformat():
+            done.add((r["date"], r["recipe_id"], r["name"]))         # past
+        elif r["date"] not in homes:   # a day marked “everything at home”: kept – the mark may be taken back
+            meals.setdefault((r["date"], r["recipe_id"], r["lang"]), set()).add(r["name"])
+    for (d, key, lang), names in meals.items():
+        meal = _meal(d, key)
+        if meal is None:
+            done |= {(d, key, n) for n in names}                       # no longer planned
+            continue
+        title, lines, scope = meal
+        with i18n.temporarily(lang):
+            for z in prep.to_buy(lines):
+                for x in ingredients_ai.split(z, scope):
+                    if x["name"] in names:
+                        done.add((d, key, x["name"]))
+                        before = len(parts)
+                        _take(dict(x, recipe=title), d, key, True, pantry, parts, left_out, None)
+                        if len(parts) > before:
+                            sent.add((d, key, x["name"]))
+
+    def of(keys):
+        return [dict(r) for r in rows if (r["date"], r["recipe_id"], r["name"]) in keys]
+    return parts, of(done), of(sent)
+
+
+def fresh_due(present, rows=None, held=None):
+    """The held-back fresh things whose day is near, onto the list (present: its open entries, read in the language of
+    now). held: _held(rows) if already known. -> like compute(), plus “due”: the rows dealt with."""
+    rows = _due_rows() if rows is None else rows
+    parts_held, due, _sent = held or _held(rows)
+    parts: list[dict[str, Any]] = []
+    for t in present or []:
+        for x in ingredients_ai.split(t):
+            x["present"] = True
+            parts.append(x)
+    res = _finish(parts + parts_held, stock=False)
+    res["due"] = due
+    return res
+
+
+def fresh_send():
+    """Background job (reminders): put the held-back fresh things on the list whose day is near. One list change at a
+    time (FILL_LOCK, also taken by making the list): a list being made right now is not overwritten – the next round
+    tries again. Home Assistant not reachable: the rows stay for the next round. Nothing to add (past, replaced, at
+    home): the rows go, the list is left alone. -> number of rows whose item went onto the list."""
+    if not FILL_LOCK.acquire(blocking=False):
+        return 0
+    try:
+        rows = _due_rows()                   # read inside the lock: a list made a moment ago took its rows along
+        if not rows:
+            return 0
+        held = _held(rows)
+        parts, due, sent = held
+        _forget([r for r in due if r not in sent])          # past, replaced, at home: nothing to put on the list
+        if not parts:
+            return 0
+        import ha
+        entity = (runtime.get("FOOODIE_LIST") or "").strip()          # the list the app fills (as api._items)
+        if not entity or not ha.available():
+            return 0
+        # each row goes once its entry is on the list: a write failing half-way keeps the rest for the next round, and
+        # what was written is on the list as “present” then (never added twice)
+        rel = Release()
+        ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written)
+        rel.finish()
+        return len(sent)
+    finally:
+        FILL_LOCK.release()
+
+
+class Release:
+    """Held-back rows that go once their entry is on the list: take() the new list and the rows, written(text) for each
+    entry Home Assistant has (ha.shopping_list_new), finish() once the whole list is written (a name under no entry of
+    its own – not expected). A write failing half-way keeps the rows of what is not on the list."""
+    def __init__(self):
+        self.texts: dict[str, str] = {}
+        self.left: list[dict[str, Any]] = []
+
+    def take(self, res, rows):
+        self.texts = {p["name"]: p["text"] for g in res["sections"] for p in g["post"]}
+        self.left = list(rows)
+        return res
+
+    def written(self, text):
+        done = [r for r in self.left if self.texts.get(r["name"]) == text]
+        _forget(done)
+        self.left = [r for r in self.left if r not in done]
+
+    def finish(self):
+        _forget(self.left)
+        self.left = []
+
+
+def released(res):
+    """For a list the caller writes itself (the /shopping route): the rows of what a near meal had held back go now, and
+    they are no part of the answer."""
+    _forget(res.pop("release", []))
+
+
+def _forget(rows):
+    for r in rows:
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=? AND name=?", r["date"], r["recipe_id"], r["name"])
+
+
+def _held_view(held):
+    """The held-back things for the preview, one box per name: the meals it stands for in its token
+    (“fresh:<name>@<date>|<key>,…”), so that ticking it means these meals only – not the same name for a nearer day."""
+    by: dict[str, dict[str, Any]] = {}
+    for h in held:
+        e = by.setdefault(h["name"], {"name": h["name"], "text": h["text"], "recipes": [], "meals": []})
+        e["recipes"].append(h["recipe"])
+        e["meals"].append("%s|%s" % (h["date"], h["key"]))
+    return sorted(({"name": e["name"], "text": e["text"], "recipe": " · ".join(dict.fromkeys(e["recipes"])),
+                    "token": "fresh:%s@%s" % (e["name"], ",".join(dict.fromkeys(e["meals"])))} for e in by.values()),
+                  key=lambda h: h["text"])
+
+
+def _meal_token(classify, prefix, name, d, key):
+    """Is there a token “<prefix><name>@<date>|<key>,…” for this meal? (without meals: every meal – an older card)"""
+    for t in classify:
+        if not str(t).startswith(prefix):
+            continue
+        n, _at, meals = str(t)[len(prefix):].rpartition("@") if "@" in str(t) else (str(t)[len(prefix):], "", "")
+        if n == name and (not _at or "%s|%s" % (d, key) in meals.split(",")):
+            return True
+    return False
+
+
+def _ticked(classify, name, d, key):
+    """Was the held-back box of this ingredient of this meal ticked in the preview? (classify None: no preview – yes)"""
+    return classify is None or _meal_token(classify, "fresh:", name, d, key)
+
+
+def _ticked_now(classify, name, d, key):
+    """Held back now, but shown as for the list in the preview (the window shrank meanwhile): its plain box counts –
+    unless the preview showed this meal's held box (“shown:…”, ticked or not). Only with a card that says which held
+    boxes it showed: from an older one a plain name may be another meal's and an unticked held box this one's."""
+    return (name in classify and any(str(t).startswith("shown:") for t in classify)
+            and not _meal_token(classify, "shown:fresh:", name, d, key))
+
+
+def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
+    """One ingredient of a meal: always at home, or bought already (ticked off, “I still have it”) and not used up before
+    this day -> left out; fresh while the meal is further away than “fresh shortly before” -> held back (hold: list for
+    the display, the names ticked in the preview or None, the title); else onto the list – also when it was ticked in
+    the preview as held back for this meal and is near now (classify: the preview's selection)."""
+    if ingredients.staple(x["name"], pantry):
+        left_out.append(x["display"])
+    elif bought.have(x["name"], dt.date.fromisoformat(d)):
+        left_out.append(x["display"])
+        if remember:             # used up later by an earlier meal: the reminder asks for it again
+            bought.left_out(d, key, x["name"])
+    elif hold and ingredients.fresh(x["name"], x.get("original")):
+        held, classify, title = hold
+        held.append({"name": x["name"], "text": x["display"], "recipe": title, "date": d, "key": key})
+        # unticked in the preview (its own box: the same name may be on the list for a nearer day)
+        if remember and (_ticked(classify, x["name"], d, key) or _ticked_now(classify, x["name"], d, key)):
+            db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, name, title, ts, lang) VALUES (?,?,?,?,?,?)",
+                   d, key, x["name"], title, time.time(), ingredients.list_language())
+    else:
+        if classify is not None and ingredients.fresh(x["name"], x.get("original")) and _ticked(classify, x["name"], d, key):
+            x["ticked"] = True        # held back in the preview, near since (or the setting switched off): still wanted
+        parts.append(x)
+
+
+def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock=True):
+    """Minimum stock, things run out (stock), adding up and sorting -> {items, sections, descriptions}."""
+    # below minimum stock -> buy more (only if it is not on the list already); not for the fresh things alone (stock
+    # False): the pantry was looked at when the list was made
     try:
         import pantry
-        for k in pantry.low():
+        for k in pantry.low() if stock else []:
             if not any(x["name"] == k["ingredient"] for x in parts):
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
                               "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
@@ -210,14 +442,14 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
                               "known": True, "mz": None})
     except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
-    for r in db.rows("SELECT name FROM pantry WHERE used_up=1"):
+    for r in db.rows("SELECT name FROM pantry WHERE used_up=1") if stock else []:
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
             db.run("UPDATE pantry SET used_up=0 WHERE name=?", r["name"])
     if classify is not None:
         classify = set(classify)
-        parts = [x for x in parts if x.get("present") or x["name"] in classify]
+        parts = [x for x in parts if x.get("present") or x.get("ticked") or x["name"] in classify]
     report(40, _('Adding up ingredients …'))
     extra = ingredients.summarize(parts)
     report(55, _('Sorting unknown ingredients (AI) …'))
@@ -231,8 +463,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         groups[-1]["entries"].append(entry["text"])
         groups[-1]["post"].append({"name": entry["name"], "text": entry["text"], "recipes": entry.get("recipes") or []})
     descriptions = {e["text"]: for_text(e.get("recipes")) for e in is_sorted if e.get("recipes")}
-    return {"items": [e["text"] for e in is_sorted], "sections": groups, "days": new_days, "descriptions": descriptions,
-            "left_out": sorted(set(left_out))}
+    return {"items": [e["text"] for e in is_sorted], "sections": groups, "descriptions": descriptions}
 
 
 def new_compute(pending, start=None, days=7, classify=None, days_choice=None):

@@ -88,6 +88,30 @@ class Ha(unittest.TestCase):
             self.assertEqual(ha.shopping_tick_off("todo.e", "x", name="Vollmilch 1 l"), "Milch")
             self.assertIsNone(ha.shopping_tick_off("todo.e", "nichts"))
 
+    def test_shopping_list_new_reports_each_entry_once_it_is_on_the_list(self):
+        # #194: written(text) after each entry – removed first, then added one by one; a failure stops the reports there
+        items = {"service_response": {"todo.e": {"items": [{"summary": "Milch", "uid": "u1"}]}}}
+        order, written = [], []
+
+        def call_service(domain, service, data=None, answer=False):
+            order.append(service if service != "add_item" else data["item"])
+            if service == "add_item" and data["item"] == "Lachs":
+                raise RuntimeError("down")
+            return items if service == "get_items" else None
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}), self.assertRaises(RuntimeError):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": pending + ["Brot", "Lachs", "Dill"]},
+                                 written=lambda t: written.append((t, list(order))))
+        self.assertEqual(order, ["get_items", "remove_item", "Milch", "Brot", "Lachs"])
+        self.assertEqual([t for t, _ in written], ["Milch", "Brot"])
+        self.assertEqual(written[0][1][-1], "Milch")                           # reported after it was added
+
+        seen = []
+        response = {"service_response": {"items": [{"name": "Milch"}]}}
+        with mock.patch.object(ha, "call_service", return_value=response):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot"]}, written=seen.append)
+        self.assertEqual(seen, ["Milch", "Brot"])                              # already there counts as on the list
+
     def test_optional_einkaufsliste_adapter(self):
         calls = []
         response = {"service_response": {"items": [{"name": "Milch", "quantity": "2 l", "store": "A"}]}}

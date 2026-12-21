@@ -202,18 +202,27 @@ def move(author, after, who):
     b = [r["id"] for r in db.rows("SELECT id FROM suggestions WHERE date=?", after)]
     if not a:
         raise Error(_('Nothing is planned on this day.'))
-    for i in a:
-        db.run("UPDATE suggestions SET date=? WHERE id=?", after, i)
-    for i in b:
-        db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
-    # move days already put on the shopping list along, so nothing ends up on it twice
-    ua = db.rows("SELECT * FROM shopped WHERE date=?", author)
-    ub = db.rows("SELECT * FROM shopped WHERE date=?", after)
-    db.run("DELETE FROM shopped WHERE date IN (?,?)", author, after)
-    for r in ua:
-        db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
-    for r in ub:
-        db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", author, r["recipe_id"], r["ts"])
+    with db.transaction():          # as one: the fresh-things job in between would see a dish without its held rows
+        for i in a:
+            db.run("UPDATE suggestions SET date=? WHERE id=?", after, i)
+        for i in b:
+            db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
+        # move days already put on the shopping list along, so nothing ends up on it twice
+        ua = db.rows("SELECT * FROM shopped WHERE date=?", author)
+        ub = db.rows("SELECT * FROM shopped WHERE date=?", after)
+        db.run("DELETE FROM shopped WHERE date IN (?,?)", author, after)
+        for r in ua:
+            db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
+        for r in ub:
+            db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", author, r["recipe_id"], r["ts"])
+        # fresh things held back for a dish (shopping.py) go along with it; the menu's courses stay on their day
+        # (read, deleted and written again like shopped: the same dish on both days must not collide on the key)
+        fa = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", author)
+        fb = db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id>0", after)
+        db.run("DELETE FROM fresh_later WHERE date IN (?,?) AND recipe_id>0", author, after)
+        for r, d in [(r, after) for r in fa] + [(r, author) for r in fb]:
+            db.run("INSERT OR IGNORE INTO fresh_later VALUES (?,?,?,?,?,?)", d, r["recipe_id"], r["name"], r["title"],
+                   r["ts"], r["lang"])
 
 
 def fix(vid, who, fixed=True):
