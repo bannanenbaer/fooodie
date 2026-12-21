@@ -179,9 +179,15 @@ def _jar_liquid(line, lines):
     return any(_packed(z) for z in wet)
 
 
+_PHRASE_END = {"zum", "zur", "für", "mit", "in", "im", "und", "oder", "for", "with", "and", "or", "to"}
+
+
 def _product_word(words):
-    """The product in a source phrase: the last noun (“roten Zwiebeln und” – capitalised in German), else the first word
-    that is no participle (“of pickled onions” -> onions, “of capers in brine” -> capers)."""
+    """The product in a source phrase, up to its first preposition or conjunction (“Mais zum Binden” -> Mais): the last
+    noun (“roten Zwiebeln” – capitalised in German), else the first word that is no participle (“of pickled onions” ->
+    onions)."""
+    end = next((i for i, w in enumerate(words) if i and w.lower() in _PHRASE_END), len(words))
+    words = words[:end]
     nouns = [w for w in words if w[:1].isupper()]
     if nouns:
         return nouns[-1]

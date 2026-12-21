@@ -166,6 +166,9 @@ class Made(unittest.TestCase):
                       ["1 jar roasted peppers", "liquid of pickled onions"]):
             self.assertEqual(prep.to_buy(lines), lines, lines)
         self.assertEqual(prep._product_word(["pickled", "marinated"]), "marinated")          # only participles: the last
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "Abtropfwasser vom Mais zum Binden"]), ["1 Dose Mais"])
+        kapern = "3 EL Einlegeflüssigkeit von Kapern zum Mais"
+        self.assertEqual(prep.to_buy(["1 Dose Mais", kapern])[-1], kapern)
         for lines in (["1 Glas rote Zwiebeln", "3 EL Einlegeflüssigkeit von roten Zwiebeln"],
                       ["1 Glas Kapern", "3 EL Einlegeflüssigkeit von eingelegten Kapern"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
