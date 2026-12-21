@@ -65,6 +65,7 @@ from i18n import _
 
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
+REMEMBER_MAX = 4000        # characters of one remembered setting (JSON); the card keeps its servings below it
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
@@ -1383,9 +1384,18 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_("Unknown language."))
             if name not in REMEMBERABLE or name == "design" and w not in ("ha", "own"):
                 raise plan.Error(_('Unknown setting.'))
-            db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, json.dumps(d.get("value"))[:4000])
+            value = json.dumps(d.get("value"))
+            if len(value) > REMEMBER_MAX:  # stored whole or not at all: a cut-off value made every setting unreadable (Codex 16)
+                raise plan.Error(_("Too much to remember – this setting was not saved."))
+            db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, value)
             return {"ok": True}
-        return {r["name"]: json.loads(r["value"]) for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who)}
+        res = {}
+        for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who):
+            try:
+                res[r["name"]] = json.loads(r["value"])
+            except ValueError:         # cut off by an older version: left out, the other settings stay readable
+                continue
+        return res
     if p == "/activities":
         # leftovers, eating out …: everyone may read, only admins in the sidebar may change
         if method == "POST":
