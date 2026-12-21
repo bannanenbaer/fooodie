@@ -700,6 +700,8 @@ def _printer_error(e):
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
             "format": _("The printer takes no format Fooodie can send (PDF, PWG raster or AirPrint)."),
             "refused": _("The printer refused the print job."),
+            "unclear": _("The printer's answer broke off – the page may be printing. Please look at the printer before "
+                         "printing again."),
             "address": _("The printer address is not valid or not in the home network.")}.get(getattr(e, "kind", ""))
     return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
 

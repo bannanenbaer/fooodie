@@ -20,6 +20,7 @@ import socket
 import struct
 import threading
 import time
+import urllib.error
 import urllib.request
 
 IPP_PORT, RAW_PORT = 631, 9100
@@ -27,7 +28,8 @@ _HOST = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 
 class Error(Exception):
-    """kind: "address" (not valid / not in the home network), "off" (no answer), "format", "refused" or "" (other)."""
+    """kind: "address" (not valid / not in the home network), "off" (no answer), "format", "refused", "unclear" (the job
+    went out, the answer broke off – it may be printing) or "" (other)."""
 
     def __init__(self, text, kind=""):
         super().__init__(text)
@@ -534,10 +536,17 @@ def send(address, doc):
             data = urf_raster(pictures, how["dpi"], how["color"], duplex)
         way = "ipp-pwg" if fmt == "image/pwg-raster" else "ipp-urf"
     p = info["path"]
+    request = _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data
     try:
-        status, _ = _ipp(host, port, p, _ipp_request(0x0002, "ipp://%s:%d%s" % (host, port, p), fmt=fmt, job=job) + data, timeout=60, addrs=addrs)
-    except OSError as e:                     # switched off or gone while sending (URLError, timeout, reset)
-        raise Error("no answer while sending: %s" % e, "off") from e
+        status, _ = _ipp(host, port, p, request, timeout=60, addrs=addrs)
+    except urllib.error.HTTPError as e:      # it answered with an HTTP error: refused
+        raise Error("HTTP %s" % e.code, "refused") from e
+    except urllib.error.URLError as e:       # not connected or gone while sending (urllib wraps only these): off
+        raise Error("no answer while sending: %s" % e.reason, "off") from e
+    except (Error, OSError, http.client.HTTPException, struct.error, ValueError) as e:
+        # the job went out, the answer broke off, came garbled or too late (closed without a status line, reset,
+        # Content-Length not reached, cut by the deadline): it may be printing – said so, never sent again (Codex 22)
+        raise Error("answer broke off: %s" % (str(e) or e.__class__.__name__), "unclear") from e
     if status >= 0x0100:
         raise Error("IPP status 0x%04x" % status, "refused")
     return way

@@ -9,6 +9,7 @@ import json
 import os
 import struct
 import unittest
+import urllib.error
 from unittest import mock
 
 import printer
@@ -196,7 +197,7 @@ class Send(unittest.TestCase):
                 raise OSError()
             return 0, self.info
         if self.status == "down":
-            raise OSError()
+            raise urllib.error.URLError(ConnectionRefusedError())   # what urllib really raises when it cannot connect
         self.jobs.append(data)
         return self.status, {}
 
