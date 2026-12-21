@@ -26,6 +26,12 @@ on:
         description: "Release tag, e.g. v0.9.2.8"
         required: true
         type: string
+    secrets:
+      # passed by name from the caller: a called workflow only sees the secrets its caller passes, even with an
+      # environment of its own (GitHub docs, "Using inputs and secrets in a reusable workflow"); the caller can pass it
+      # by name although it only exists in the environment "release"
+      INTEGRATION_REPO_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -156,6 +162,8 @@ jobs:
           GH_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
           PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
         run: |
+          # an unpassed or missing secret is an empty string without any error – stop instead of publishing unauthenticated
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::INTEGRATION_REPO_TOKEN is empty (environment \"release\")"; exit 1; }
           content="$RUNNER_TEMP/publish/content"
           assets=("$RUNNER_TEMP/publish/assets/fooodie.zip" "$RUNNER_TEMP/publish/assets/fooodie.zip.sha256" "$RUNNER_TEMP/publish/assets/fooodie.zip.sigstore.json")
           # the built content must not reach into the clone's .git (e.g. a .git/config with a hook) – nor anywhere else
