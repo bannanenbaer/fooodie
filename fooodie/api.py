@@ -1485,7 +1485,8 @@ def route(c, method, p, q, d, own=None):
         if p == "/duplicates/together" and method == "POST":
             keep, away = int(d["keep"]), int(d["away"])
             try:
-                r = preferences.merge(keep, away)
+                with _list_lock(plan.Error):   # not while a list is written: its marks would point at the deleted recipe
+                    r = preferences.merge(keep, away)
             except ValueError as e:
                 raise plan.Error(str(e)) from e
             for name in [f for d_ in (recipe_import.IMAGES, recipe_import.nas_images()) if d_

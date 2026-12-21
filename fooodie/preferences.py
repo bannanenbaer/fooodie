@@ -744,17 +744,26 @@ def merge(keep, away):
     keep, away = int(keep), int(away)
     if keep == away:
         raise ValueError(_('The same recipe twice.'))
-    a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
-    if not a or not b:
-        raise ValueError(_('Recipe does not exist.'))
-    db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
-    db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
-    db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
-    db.run("UPDATE OR IGNORE ratings SET recipe_id=? WHERE recipe_id=?", keep, away)
-    db.run("UPDATE OR IGNORE shopped SET recipe_id=? WHERE recipe_id=?", keep, away)
-    db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
-    if not a["source"] and b["source"]:
-        db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
-    db.run("DELETE FROM ratings WHERE recipe_id=?", away)
-    db.run("DELETE FROM recipes WHERE id=?", away)
+    with db.transaction():           # every reference moved as one (Codex 11): a job in between sees one recipe or the other
+        # read inside: one of them deleted for good at the same moment must not take the other's references along
+        a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
+        if not a or not b:
+            raise ValueError(_('Recipe does not exist.'))
+        db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
+        db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
+        db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
+        db.run("UPDATE OR IGNORE ratings SET recipe_id=? WHERE recipe_id=?", keep, away)
+        # the shopping marks of the day too – held back fresh things and what was left out as at home, not only
+        # “taken over” (Codex 11); one keep already has for that day and name stays, away's copy goes
+        for table in ("shopped", "fresh_later", "left_out"):
+            db.run("UPDATE OR IGNORE %s SET recipe_id=? WHERE recipe_id=?" % table, keep, away)
+            db.run("DELETE FROM %s WHERE recipe_id=?" % table, away)
+        db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
+        db.run("UPDATE learn_log SET recipe_id=? WHERE recipe_id=?", keep, away)       # what was learned about it
+        db.run("UPDATE OR IGNORE recipe_tags SET recipe_id=? WHERE recipe_id=?", keep, away)   # its filters (keep's win)
+        db.run("DELETE FROM recipe_tags WHERE recipe_id=?", away)
+        if not a["source"] and b["source"]:
+            db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
+        db.run("DELETE FROM ratings WHERE recipe_id=?", away)
+        db.run("DELETE FROM recipes WHERE id=?", away)
     return {"image_accept": (not a["image"]) and bool(b["image"])}

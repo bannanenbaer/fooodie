@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""External review (Codex, 21.12.2026, finding 11): merging two recipes moves the day's held-back fresh things and
+what was left out as at home along with the plan – they pointed at the deleted recipe before (nothing came, the day was
+skipped). One the kept recipe already has for that day and name stays; nothing of the deleted one is left."""
+import unittest
+
+import db
+import preferences
+
+
+class MergeKeepsShoppingMarks(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        self.keep = db.save_recipe({"title": "Curry", "ingredients": ["300 g Hähnchenbrust"], "steps": ["Kochen."]})
+        self.away = db.save_recipe({"title": "Curry", "ingredients": ["300 g Hähnchenbrust"], "steps": ["Kochen."]})
+
+    def rows(self, table):
+        return sorted((r["date"], r["recipe_id"], r["name"]) for r in db.rows("SELECT date, recipe_id, name FROM %s" % table))
+
+    def test_held_and_left_out_go_along(self):
+        for rid, name in ((self.away, "hähnchenbrust"), (self.away, "koriander"), (self.keep, "koriander")):
+            db.run("INSERT INTO fresh_later (date, recipe_id, name, title, ts, lang) VALUES (?,?,?,?,?,?)",
+                   "2026-12-24", rid, name, "Curry", 1.0, "de")
+        db.run("INSERT INTO left_out VALUES (?,?,?)", "2026-12-24", self.away, "reis")
+        db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-24", self.away, 1.0)
+        preferences.merge(self.keep, self.away)
+        self.assertEqual(self.rows("fresh_later"), [("2026-12-24", self.keep, "hähnchenbrust"),
+                                                    ("2026-12-24", self.keep, "koriander")])
+        self.assertEqual(self.rows("left_out"), [("2026-12-24", self.keep, "reis")])
+        self.assertEqual([r["recipe_id"] for r in db.rows("SELECT recipe_id FROM shopped")], [self.keep])
+
+    def test_a_failure_moves_nothing(self):
+        db.run("INSERT INTO left_out VALUES (?,?,?)", "2026-12-24", self.away, "reis")
+        db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-24", self.away, 1.0)
+        db.run("CREATE TRIGGER stop BEFORE DELETE ON recipes BEGIN SELECT RAISE(ABORT, 'locked'); END")
+        with self.assertRaises(db.sqlite3.Error):
+            preferences.merge(self.keep, self.away)
+        self.assertEqual(self.rows("left_out"), [("2026-12-24", self.away, "reis")])     # as one: all or nothing
+        self.assertEqual([r["recipe_id"] for r in db.rows("SELECT recipe_id FROM shopped")], [self.away])
+
+    def test_tags_and_what_was_learned_go_along(self):
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 1, 1, "x", 1.0)
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 2, 1, "x", 1.0)
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.keep, 2, 0, "y", 1.0)
+        db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who) VALUES (?,?,?,?,?)", 1.0, "2026-12-20", self.away, "no", "A")
+        preferences.merge(self.keep, self.away)
+        self.assertEqual(sorted((r["recipe_id"], r["filter_id"], r["fits"]) for r in db.rows("SELECT * FROM recipe_tags")),
+                         [(self.keep, 1, 1), (self.keep, 2, 0)])                       # keep's own tag wins
+        self.assertEqual(db.one("SELECT recipe_id FROM learn_log")["recipe_id"], self.keep)
+
+    def test_not_while_a_list_is_written(self):
+        import api
+        import shopping
+        from unittest import mock
+        me = api.Caller(sidebar_who="Alex Example", sidebar_id="x", admin=True)
+        with mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(api.plan, "check_admin"), shopping.FILL_LOCK, \
+                self.assertRaises(api.plan.Error):
+            api.route(me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
+        self.assertTrue(db.recipe(self.away))                                           # nothing merged
