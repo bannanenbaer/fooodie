@@ -582,6 +582,9 @@ function fooodieHaLanguage(h) {
   if (!l) l = navigator.language || "en";
   return String(l).toLowerCase().slice(0, 2);
 }
+// step 2 of the shopping list: something to confirm – things for the list now, or fresh things held back for later
+// (“fresh shortly before”: a far meal may hold only those – they are saved when the list is confirmed)
+function fooodieToConfirm(v) { return !!((v.items || []).length || (v.held || []).length); }
 function fooodieLocale() { return FOOODIE_LANGUAGE === "de" ? "de-DE" : FOOODIE_LANGUAGE === "en" ? "en-GB" : FOOODIE_LANGUAGE; }
 // “Report a bug” / “Suggest an idea”: the GitHub issue form, pre-filled with exactly four values (Fooodie version,
 // HA version, UI language, browser/OS) – never names, recipes, host names, addresses, tokens or logs
@@ -4969,7 +4972,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { meter.put(100, T("Error: ") + (e.message || e), true); return; }
     if (!f.isConnected) return;
     bottom.replaceChildren();
-    if (!v.items.length) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
+    if (!fooodieToConfirm(v)) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
     for (const g of v.sections) {
       before.append(this._el("div", "section", g.name));
       for (const e of g.post) {
@@ -5016,7 +5019,7 @@ class AppleFooodieCard extends HTMLElement {
         this._message(T`Shopping list: ${r.entries} items` + (names.length ? T` (new: ${shown})` : ""));
       }
     }, "button blue");
-    go.disabled = !v.items.length;
+    go.disabled = !fooodieToConfirm(v);          // also with only fresh things held back for later (they are saved then)
     z.append(go, this._button(T("🖨 Print"), () => this._serverPrint("print", {})));
     bottom.append(z);
     const chips = this._el("div", "chips");

@@ -6,6 +6,6 @@
 #   python -m uv pip compile --universal --python-version 3.12 --generate-hashes tools/requirements-ci.in -o tools/requirements-ci.txt
 cryptography==50.0.2
 pillow==13.0.0
-ruff==0.17.7
+ruff==0.17.8
 coverage==7.18.0
 mypy==2.5.0
