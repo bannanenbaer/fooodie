@@ -85,6 +85,15 @@ class Activities(unittest.TestCase):
         self.assertEqual(activities.save(late["activities"], late["revision"])["revision"], first["revision"])   # nothing new
         self.assertEqual([a["name"] for a in activities.save([{"name": "X"}])["activities"]], ["X"])   # an older card: as before
         self.assertEqual(activities.listing()["revision"], activities.revision())
+        # independent review: what is read inside the transaction never takes activities._lock (held by a planner that
+        # waits for the database, it would deadlock)
+        import threading
+        done = []
+        with activities._lock:
+            t = threading.Thread(target=lambda: done.append(activities._listing()), daemon=True)
+            t.start()
+            t.join(5)
+        self.assertEqual(len(done), 1)
 
     def test_ai_plan_distributed(self):
         for i in range(30):

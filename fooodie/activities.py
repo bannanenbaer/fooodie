@@ -78,8 +78,11 @@ def setup():
         db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", *_BRAND, "true")
 
 
-def items():
-    setup()
+def items(prepare=True):
+    """The activities in their order. prepare=False: setup() already done – inside a db.transaction, where taking
+    _lock after db's lock would deadlock against a caller that takes them the other way round."""
+    if prepare:
+        setup()
     res = []
     for a in db.rows("""SELECT a.*, r.image FROM activities a LEFT JOIN recipes r ON r.id=a.recipe_id
                         ORDER BY a.position, a.id"""):
@@ -127,12 +130,13 @@ def save(entries, rev=None):
 
 def listing():
     """The list with its revision, read as one (a save in between cannot pair an old list with a new revision)."""
+    setup()                         # before the transaction: _lock first, then db's (as every other caller)
     with db.transaction():
         return _listing()
 
 
 def _listing():
-    return {"activities": items(), "frequency": frequency_names(), "revision": revision()}
+    return {"activities": items(prepare=False), "frequency": frequency_names(), "revision": revision()}
 
 
 def _checked(entries):
