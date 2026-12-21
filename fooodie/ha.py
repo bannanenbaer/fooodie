@@ -168,26 +168,39 @@ def shopping_list_new(entity, items, written=lambda text: None):
 
 def _restore(entity, pending, on, tried, wanted, old, can_description):
     """After a write that failed half-way: the removed entries back on the list, as they were – those meant to stay
-    (an entry or ingredient of the new list; a renamed one stays away) that are not on it again. Not one whose
-    ingredients are all in entries written already, or in the one that timed out (tried: it may have arrived all the
-    same): “Milch: 2 l” written, “Milch: 1 l” put back would count twice. Best effort: the first restore
-    that fails ends it (Home Assistant not answering), the rest is lost as before."""
+    (an entry or ingredient of the new list; a renamed one stays away) that are not on it now. What is on it now is read
+    again from Home Assistant (an entry that timed out may have arrived all the same – Codex 2); only if that cannot be
+    read, the entries written and the one that timed out (tried) count. Not put back: one whose ingredients are all on
+    the list already (“Milch: 2 l” there, “Milch: 1 l” put back would count twice). Best effort: the first restore that
+    fails ends it (Home Assistant not answering), the rest is lost as before."""
     import ingredients
 
     def names(text):
         return {x["name"] for x in ingredients.split(text)}
     with contextlib.suppress(Exception):        # never instead of the error that is reported
-        covered = set().union(*(names(x) for x in on + ([tried] if tried else [])))
+        there = _open_items(entity)
+        if there is None:
+            there = on + ([tried] if tried else [])
+        present = {x.strip().casefold() for x in there}
+        covered = set().union(*(names(x) for x in there))
         meant = set().union(*(names(x) for x in wanted))
         for e in pending:
             text, n = e["summary"], names(e["summary"])
-            if text in on or text == tried or not (text in wanted or n & meant) or (n and n <= covered):
+            if text.strip().casefold() in present or not (text in wanted or n & meant) or (n and n <= covered):
                 continue
             d = {"entity_id": entity, "item": text}
             desc = e.get("description") or old.get(text)
             if desc and can_description:
                 d["description"] = desc
             call_service("todo", "add_item", d)
+
+
+def _open_items(entity):
+    """The open entries of a To-do list as Home Assistant has them now, or None when it does not answer."""
+    with contextlib.suppress(Exception):
+        r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
+        return [x["summary"] for x in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+    return None
 
 
 def _name_matches(entry, name):
