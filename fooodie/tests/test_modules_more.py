@@ -112,6 +112,33 @@ class Ha(unittest.TestCase):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot"]}, written=seen.append)
         self.assertEqual(seen, ["Milch", "Brot"])                              # already there counts as on the list
 
+    def test_a_write_failing_half_way_puts_the_removed_entries_back(self):
+        # #194 follow-up: the To-do list is removed and written anew; a failure in between must not lose entries
+        db.reconnect(":memory:")
+        items = {"service_response": {"todo.e": {"items": [{"summary": "Milch: 1 l", "uid": "u1"},
+                                                           {"summary": "Batterien", "uid": "u2", "description": "Rauchmelder"},
+                                                           {"summary": "2 Zwiebeln", "uid": "u3"}]}}}
+        added, fail = [], {"Brot"}
+
+        def call_service(domain, service, data=None, answer=False):
+            if service == "add_item":
+                if data["item"] in fail:
+                    raise OSError("down")
+                added.append((data["item"], data.get("description")))
+            return items if service == "get_items" else None
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}), self.assertRaises(OSError):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Milch: 2 l", "Brot", "Batterien", "2 Zwiebeln"]})
+        # written: Milch 2 l; put back: Batterien (with its note) and the onions – not Milch 1 l (Milch is on it)
+        self.assertEqual(added, [("Milch: 2 l", None), ("Batterien", "Rauchmelder"), ("2 Zwiebeln", None)])
+
+        added.clear()
+        fail.update({"Batterien"})                      # Home Assistant gone: the rest stays lost, no endless tries
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}), self.assertRaises(OSError):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Brot"]})
+        self.assertEqual(added, [("Milch: 1 l", None)])
+
     def test_optional_einkaufsliste_adapter(self):
         calls = []
         response = {"service_response": {"items": [{"name": "Milch", "quantity": "2 l", "store": "A"}]}}

@@ -139,23 +139,48 @@ def shopping_list_new(entity, items, written=lambda text: None):
     z = state(entity) or {}
     can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
     new = items([e["summary"] for e in pending])
+    # the list is replaced as a whole (removed, then written in shop order); a write failing half-way puts back what was
+    # removed and is not on it again – entries of someone else included (written: what is on it already)
+    if pending:
+        call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
+    on: list[str] = []
     try:
-        if pending:
-            call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
                 d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
             call_service("todo", "add_item", d)
+            on.append(t)
             written(t)
-        # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
-        shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
-                             if (new.get("descriptions") or {}).get(t) or old.get(t)})
-        time.sleep(2)
-    finally:
-        pass
+    except (*ERRORS, RuntimeError):
+        _restore(entity, pending, on, old, can_description)
+        raise
+    # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
+    shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
+                         if (new.get("descriptions") or {}).get(t) or old.get(t)})
+    time.sleep(2)
     return new
+
+
+def _restore(entity, pending, on, old, can_description):
+    """After a write that failed half-way: the removed entries back on the list, as they were – not one whose ingredient
+    is in an entry written already (“Milch: 2 l” written, “Milch: 1 l” not put back: that would count twice). Best
+    effort: Home Assistant not answering any more, the rest is lost as before."""
+    import ingredients
+    written = {x["name"] for t in on for x in ingredients.split(t)}
+    for e in pending:
+        text = e["summary"]
+        if text in on or written & {x["name"] for x in ingredients.split(text)}:
+            continue
+        d = {"entity_id": entity, "item": text}
+        desc = e.get("description") or old.get(text)
+        if desc and can_description:
+            d["description"] = desc
+        try:
+            call_service("todo", "add_item", d)
+        except (*ERRORS, RuntimeError):
+            return
 
 
 def _name_matches(entry, name):
