@@ -235,11 +235,13 @@ def day_empty(date, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
-    for v in db.rows("SELECT id FROM suggestions WHERE date=?", date):
+    gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
+    for v in gone:
         db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
     db.run("DELETE FROM suggestions WHERE date=?", date)
     db.run("DELETE FROM shopped WHERE date=?", date)
-    db.run("DELETE FROM home_days WHERE date=?", date)      # “everything at home” was for the meals now gone
+    if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
+        db.run("DELETE FROM home_days WHERE date=?", date)
     return day(date)
 
 

@@ -125,7 +125,14 @@ class AtHome(Base):
         db.run("DELETE FROM suggestions WHERE id=?", first)                    # withdrawn another way, suggested again
         with mock.patch.object(plan.time, "time", return_value=4e9):
             plan.suggest(day(2), self.soup, B)
+        self.assertEqual(plan.day(day(2))["suggestions"][0]["id"], first)     # the same id again – only the time differs
         self.assertEqual(shopping.home_dates(), set())
+        # a day of courses only keeps its courses – and its mark – when it is emptied
+        plan.course_add(day(3), "dessert", B, text="1 Becher Pudding")
+        shopping.home(day(3), True, B)
+        with mock.patch.object(plan, "is_admin", return_value=True):
+            plan.day_empty(day(3), B)
+        self.assertIn(day(3), shopping.home_dates())
 
     def test_a_course_with_a_reused_id_is_another_meal(self):
         # CodeRabbit on #195: SQLite may give a new course the id of the removed one
