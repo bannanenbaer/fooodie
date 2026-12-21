@@ -181,7 +181,10 @@ class Made(unittest.TestCase):
         for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"],
                       ["1 Glas Maisöl", "3 EL Einlegeflüssigkeit von Mais"], ["1 jar green peppers", "brine from the jar of Green onions"]):
             self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Glas Rotkohl", "Einlegeflüssigkeit von Kapern aus dem Glas"], ["1 Dose Mais", "Abtropfwasser von Kichererbsen aus der Dose"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
         for lines in (["1 Dose Mais", "3 EL Einlegeflüssigkeit von Mais"], ["1 Glas Kaper", "3 EL Einlegeflüssigkeit von Kapern"],
+                      ["1 Glas Champignons", "Abtropfwasser der Champignon"],
                       ["1 Glas Zwiebeln", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]

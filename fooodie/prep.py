@@ -177,7 +177,7 @@ def _jar_liquid(line, lines):
         # the product word itself with an inflection ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not
         # “Olivenöl”, “Mais” not “Maisöl”)
         base = re.sub(r"(?:en|er|e|n|s)$", "", word.casefold()) if len(word) > 4 else word.casefold()
-        own = re.compile(r"\b" + re.escape(base) + r"(?:e|en|n|er|ern|s|es)?\b", re.I)
+        own = re.compile(r"\b(?:" + re.escape(word.casefold()) + "|" + re.escape(base) + r")(?:e|en|n|er|ern|s|es)?\b", re.I)
         return any(own.search(z) and _packed(z) for z in wet)
     for named, source in _JAR_SOURCES:
         if named.search(tt):
@@ -191,7 +191,8 @@ def _alt_free(line):
     return _ALT_TAIL.sub("", _ALT_NOTE.sub("", line))
 
 
-_PHRASE_END = {"zum", "zur", "für", "mit", "ohne", "in", "im", "und", "oder", "for", "with", "without", "and", "or", "to"}
+_PHRASE_END = {"zum", "zur", "für", "mit", "ohne", "in", "im", "am", "aus", "von", "vom", "der", "des", "dem", "den", "und",
+               "oder", "for", "with", "without", "and", "or", "to", "from", "of", "at"}   # “von Kapern aus dem Glas”
 
 
 def _product_word(words):
