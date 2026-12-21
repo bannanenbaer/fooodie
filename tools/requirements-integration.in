@@ -19,6 +19,6 @@ home-assistant-intents==2026.12.1
 gazetteer-matcher==1.2.0
 # the integration's own requirement (manifest.json): tools/integration_build.py --check fails until manifest.json
 # has the same version, so a Dependabot update here is carried over to the manifest in the same pull request
-pypdf==7.4.0
+pypdf==7.4.1
 # type check of the integration against Home Assistant's own types
-mypy==2.4.1
+mypy==2.5.0
