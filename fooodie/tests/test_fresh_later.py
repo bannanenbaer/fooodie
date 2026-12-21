@@ -215,6 +215,17 @@ class Later(Base):
             self.assertTrue(api.shopping_fill(days=3, start=day(4), days_choice=[day(5)], new=True)["ok"])
         self.assertEqual(self.held(), [])                                      # written as a whole: gone
 
+    def test_a_list_the_caller_writes_takes_the_held_along(self):
+        # independent review: the /shopping route returns the list – a near meal's rows go at once, not in the answer
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)):
+            r = shopping.compute([], start=day(5), days=1, days_choice=[day(5)])
+        shopping.released(r)
+        self.assertNotIn("release", r)
+        self.assertEqual(self.held(), [])
+
     def test_a_rebuild_keeps_what_is_held_for_a_day_at_home(self):
         # CodeRabbit on #194: a rebuild does not delete what a day marked at home holds back
         self.on(2)

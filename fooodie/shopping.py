@@ -355,6 +355,12 @@ class Release:
         self.left = []
 
 
+def released(res):
+    """For a list the caller writes itself (the /shopping route): the rows of what a near meal had held back go now, and
+    they are no part of the answer."""
+    _forget(res.pop("release", []))
+
+
 def _forget(rows):
     for r in rows:
         db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=? AND name=?", r["date"], r["recipe_id"], r["name"])

@@ -1967,8 +1967,10 @@ def route(c, method, p, q, d, own=None):
         if d.get("only_days"):
             return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
                                      remember=False, only_days=True)
-        return shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
-                                 remember=not d.get("test_run"), days_choice=tw)
+        res = shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
+                               remember=not d.get("test_run"), days_choice=tw)
+        shopping.released(res)              # the caller writes the list itself: what was held back is in it now
+        return res
     if p == "/pantry":
         if method == "POST":
             plan.check_who(who)
