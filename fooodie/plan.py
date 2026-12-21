@@ -968,7 +968,7 @@ def allergy_entries():
     import preferences
     try:
         return preferences.planning_entries()
-    except (ImportError, OSError, ValueError) as e:
+    except (ImportError, OSError, ValueError, sqlite3.Error) as e:     # a locked/unreadable store too (Copilot)
         try:
             stored = bool(db.one("SELECT 1 FROM preferences WHERE kind<>'dislike' LIMIT 1"))
         except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing

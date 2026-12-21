@@ -68,6 +68,12 @@ class AllergiesFailSafe(Base):
                 mock.patch.object(db, "one", side_effect=sqlite3.OperationalError("database is locked")):
             self.assertRaises(plan.Error, plan.allergy_entries)
 
+    def test_a_locked_store_while_reading_them_plans_nothing(self):
+        import sqlite3                 # Copilot: the first read failing (locked) is not let through either
+        with mock.patch("preferences.planning_entries", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertRaises(plan.Error, plan.allergy_entries)
+            self.assertEqual(plan.overview(days=1, who=A)["hints"][0]["kind"], "allergy")
+
     def test_nothing_stored_plans_as_before(self):
         db.run("DELETE FROM preferences")
         with mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")):
@@ -81,3 +87,20 @@ class CardHint(unittest.TestCase):
                              {text: "allergies", days: [], kind: "allergy"}]), Card.splitHints(undefined)]));""")
         self.assertEqual(r, [[[{"text": "allergies", "days": [], "kind": "allergy"}], [{"text": "meat twice", "days": ["d"]}]],
                              [[], []]])
+
+    def test_every_card_size_shows_it(self):
+        # Copilot: the calendar and the TV card return early – the hint comes before that, in every size
+        r = card_test.run("""
+const out = {};
+for (const size of ["calendar", "tv", "compact", "large"]) {
+  const k = { children: [], style: {}, scrollTop: 0, offsetHeight: 0, append(...x) { this.children.push(...x); },
+              replaceChildren() { this.children = []; }, querySelector() { return null; } };
+  const c = card({ _c: { size }, _view: "week", _plan: { days: [], hints: [{ text: "allergies", days: [], kind: "allergy" }] },
+    shadowRoot: { querySelector: () => k }, _pantryOn: () => false, _el: (tag, cls, text) => ({ tag, cls, text }),
+    _calendar: () => {}, _tvView: () => {}, _header: () => ({ tag: "header" }) });
+  try { c._render(); } catch (e) { /* the large card needs more than this stand-in: only the hint matters here */ }
+  out[size] = k.children.filter((x) => x.cls === "hints").map((x) => x.text);
+}
+console.log(JSON.stringify(out));""")
+        for size in ("calendar", "tv", "compact", "large"):
+            self.assertEqual(r[size], ["⚠︎ allergies"], size)

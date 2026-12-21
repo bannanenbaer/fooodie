@@ -1881,6 +1881,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
     if (!this._plan) { k.append(this._el("div", "empty", T("Loading meal plan …"))); return; }
+    // allergies that cannot be checked (Codex 1): always open, in every size (calendar and TV too – Copilot), not folded
+    for (const h of AppleFooodieCard.splitHints(this._plan.hints)[0]) k.append(this._el("div", "hints", "⚠︎ " + h.text));
     if (this._c.size === "calendar") { this._calendar(k); return; }
     if (this._c.size === "tv") { this._tvView(k); return; }
     const compact = this._c.size === "compact";
@@ -1908,9 +1910,7 @@ class AppleFooodieCard extends HTMLElement {
       k.append(b);
     }
     // hints (meat twice …): one collapsed line instead of a stack of boxes above “Today”; the days carry a ⚠︎ (0.9.2)
-    // allergies that cannot be checked (Codex 1): always open, in the small card too – not folded in with the rest
-    const [open, hints] = AppleFooodieCard.splitHints(this._plan.hints);
-    for (const h of open) k.append(this._el("div", "hints", "⚠︎ " + h.text));
+    const [, hints] = AppleFooodieCard.splitHints(this._plan.hints);
     if (!compact && hints.length) {
       const box = this._el("details", "hints");
       box.append(this._el("summary", null, hints.length === 1 ? T("⚠︎ 1 hint") : T`⚠︎ ${hints.length} hints`));
