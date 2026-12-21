@@ -152,10 +152,15 @@ def _jar_liquid(line, lines):
     return any(_packed(z) for z in others)
 
 
+# a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product
+_LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+\s*\w*\s+)?(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
+
+
 def _source(line):
     """Does the line buy a product, its liquid named only in its note (“1 Dose Kichererbsen (Aquafaba aufheben)”)?"""
     t = _NOTE.sub("", line)
-    return not _JAR_LIQUID.search(t) and (any(source.search(t) for _, source in _JAR_SOURCES) or _packed(t))
+    return (not _JAR_LIQUID.search(t) and not _LIQUID_FIRST.search(t)
+            and (any(source.search(t) for _, source in _JAR_SOURCES) or _packed(t)))
 
 
 def _packed(line):

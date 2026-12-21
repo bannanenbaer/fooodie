@@ -127,6 +127,9 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Flüssigkeit (Aquafaba)"]), ["1 Dose Kichererbsen"])
         self.assertEqual(prep.to_buy(["4 Gewürzgurken", "3 EL Flüssigkeit (Gurkenwasser)"]), ["4 Gewürzgurken"])
         self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Kichererbsenwasser"]), ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
+                         ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Flüssigkeit (Einlegeflüssigkeit) aus dem Glas"]), ["1 Glas Kapern"])
         for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
                       ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
