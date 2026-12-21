@@ -2205,7 +2205,8 @@ class AppleFooodieCard extends HTMLElement {
 
   _click(t) {
     this._focus({ date: t.date, recipe_id: null });
-    if (!t.suggestions.length && this._may) return this._show("choose", { date: t.date });
+    // nothing planned: suggest something – a day of courses only opens like any other (its menu, “all at home”)
+    if (!t.suggestions.length && !(t.courses || []).length && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
     // on a phone the whole list is drawn anew: the tapped day stays where it was on the screen (iOS jumped to the top)
@@ -2284,6 +2285,11 @@ class AppleFooodieCard extends HTMLElement {
       if (t.suggestions.length > 1) bottom.append(this._el("span", "number-chip", T`${t.suggestions.length} suggestions`));
       if ((t.missing || []).length && ["pending", "listed"].includes(t.status) && g.source !== "ai") bottom.append(this._el("span", "meta", T("waiting for ") + t.missing.map((x) => this._before(x)).join(", ")));
       tx.append(bottom);
+      z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
+    } else if ((t.courses || []).length && !t.suggestions.length) {
+      // courses only (a starter, sides, a dessert): shown, and a tap opens the day
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
       z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
     } else {
       const tx = this._el("div", "text");
