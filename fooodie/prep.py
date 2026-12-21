@@ -142,7 +142,7 @@ _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatz
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
 _NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of|der|des)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
                          r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
-                         r"([A-Za-zÄÖÜäöüß-]{3,})", re.I)
+                         r"([A-Za-zÄÖÜäöüß-]{3,}(?:\s+[A-Za-zÄÖÜäöüß-]{3,}){0,2})", re.I)
 _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:en)?|jars?|cans?|tins?)$", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
@@ -162,18 +162,30 @@ def _jar_liquid(line, lines):
     # “, trocken getupft” / “drained and patted dry” say what to do with it
     wet = [c for c, z in zip(others, bought, strict=True)
            if not (_DRY.search(_NOTE.sub(" ", z).split(",")[0]) or any(_DRY.search(n) for n in _NOTE.findall(z)))]
+    # the liquid without an alternative (“Aquafaba (statt Gurkenwasser)” is aquafaba)
+    tt = _ALT_TAIL.sub("", _ALT_NOTE.sub("", t))
     for named, source in _JAR_SOURCES:
-        if named.search(t):
+        if named.search(tt):
             return any(source.search(z) for z in wet)
     # “Einlegeflüssigkeit von Kapern”: only with the product it names (a can of corn brings no caper liquid)
-    m = _NAMED_FROM.search(t)
-    if m and not _CONTAINER.match(m.group(1)):
-        word = m.group(1).casefold()
+    m = _NAMED_FROM.search(tt)
+    words = m.group(1).split() if m else []
+    if words and not _CONTAINER.match(words[0]):
+        word = _product_word(words).casefold()
         # the product word itself with an ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not “Olivenöl”)
         own = re.compile(r"\b" + re.escape(word[:max(4, len(word) - 2)]) + r"\w{0,3}\b", re.I)
-        return any(own.search(z) and _packed(z) for z in others)
+        return any(own.search(z) and _packed(z) for z in wet)
     # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar or can the recipe buys
-    return any(_packed(z) for z in others)
+    return any(_packed(z) for z in wet)
+
+
+def _product_word(words):
+    """The product in a source phrase: the last noun (“roten Zwiebeln und” – capitalised in German), else the first word
+    that is no participle (“of pickled onions” -> onions, “of capers in brine” -> capers)."""
+    nouns = [w for w in words if w[:1].isupper()]
+    if nouns:
+        return nouns[-1]
+    return next((w for w in words if not w.lower().endswith(("ed", "ing"))), words[-1])
 
 
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product

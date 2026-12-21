@@ -159,6 +159,16 @@ class Made(unittest.TestCase):
                       ["1 can chickpeas", "100 ml reserved liquid (aquafaba) from 1 can chickpeas"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         self.assertEqual(prep.to_buy(["1 Glas Gurken in Wasser", "2 EL Gurkenwasser"]), ["1 Glas Gurken in Wasser"])
+        # CodeRabbit on #192 (fifth round): the product of a source phrase, not its adjective; an alternative liquid; a
+        # dry product in both fallbacks
+        for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit von roten Zwiebeln"], ["4 Gewürzgurken", "100 ml Aquafaba (statt Gurkenwasser)"],
+                      ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit"], ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit von Erdnüssen"],
+                      ["1 jar roasted peppers", "liquid of pickled onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        self.assertEqual(prep._product_word(["pickled", "marinated"]), "marinated")          # only participles: the last
+        for lines in (["1 Glas rote Zwiebeln", "3 EL Einlegeflüssigkeit von roten Zwiebeln"],
+                      ["1 Glas Kapern", "3 EL Einlegeflüssigkeit von eingelegten Kapern"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         for dry in ("Kichererbsen (getrocknet, eingeweicht)", "Kichererbsen (400 g, getrocknet)"):
             self.assertEqual(prep.to_buy([dry, "100 ml Aquafaba"])[-1], "100 ml Aquafaba", dry)
         for lines in (["2 cans chickpeas, drained and patted dry", "aquafaba"], ["1 Dose Kichererbsen, trocken getupft", "100 ml Aquafaba"]):
