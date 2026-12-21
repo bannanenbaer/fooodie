@@ -166,10 +166,10 @@ def _jar_liquid(line, lines):
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     m = _NAMED_FROM.search(tt)
     words = m.group(1).split() if m else []
-    if words and words[0].lower() in ("mit", "with"):      # “aus dem Glas mit Kapern”: the product follows
+    # “aus dem Glas mit Kapern”, “… von den Kapern”: the product follows – a purpose (“zum Abschmecken”) names none
+    while words and words[0].lower() in (_PHRASE_END - _PURPOSE) | _ARTICLES:
         words = words[1:]
-    # a purpose after the container (“aus dem Glas zum Abschmecken”) names no product
-    if words and not _CONTAINER.match(words[0]) and words[0].lower() not in _PHRASE_END:
+    if words and not _CONTAINER.match(words[0]) and words[0].lower() not in _PURPOSE:
         word = _product_word(words)
         family = next((source for named, source in _JAR_SOURCES if named.search(word) or source.search(word)), None)   # “Cornichons”
         if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
@@ -191,6 +191,8 @@ def _alt_free(line):
     return _ALT_TAIL.sub("", _ALT_NOTE.sub("", line))
 
 
+_PURPOSE = {"zum", "zur", "für", "for", "to"}
+_ARTICLES = {"der", "die", "das", "den", "dem", "des", "ein", "eine", "einem", "einer", "the", "a", "an"}
 _PHRASE_END = {"zum", "zur", "für", "mit", "ohne", "in", "im", "am", "aus", "von", "vom", "der", "des", "dem", "den", "und",
                "oder", "for", "with", "without", "and", "or", "to", "from", "of", "at"}   # “von Kapern aus dem Glas”
 
