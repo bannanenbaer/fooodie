@@ -278,6 +278,17 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         if (_state.get(code) or {}).get("running"):
             return state(code)
         _state[code] = {"running": True, "error": None, "start": time.time()}
+    try:                              # a failure before the job runs must not leave it “running” for good (Codex 23)
+        texts = _prepare(code, js_texts, new, only_hints)
+        runtime.spawn(_run, code, texts, question, only_hints)
+    except BaseException as e:
+        _state[code].update(running=False, error=str(e)[:300] or e.__class__.__name__)
+        raise
+    return state(code)
+
+
+def _prepare(code, js_texts, new, only_hints):
+    """The texts to translate; files made ready (new: started over, the old version kept; only_hints: those again)."""
     texts = sources(js_texts)
     if new:
         for p in (_path(code), _path(code, ".glossary")):
@@ -288,17 +299,14 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     if not new:                       # shipped texts already apply – only what is missing there
         with_ = bundled(code)
         texts = [t for t in texts if t not in with_]
-    retry = False
     if only_hints:                  # translate again only the texts with a hint (not those changed by hand)
-        retry = True
         texts = [h["en"] for h in check(code) if not h["manual"] and not h["with_"]]
         d = _read(_path(code))
         for en in texts:
             d.pop(en, None)
         _write(_path(code), d)
         _cache.pop(code, None)
-    runtime.spawn(_run, code, texts, question, retry)
-    return state(code)
+    return texts
 
 
 def _run(code, texts, question, retry=False):
