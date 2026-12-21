@@ -130,6 +130,15 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
                          ["1 Dose Kichererbsen"])
         self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Flüssigkeit (Einlegeflüssigkeit) aus dem Glas"]), ["1 Glas Kapern"])
+        # CodeRabbit on #192: an alternative in a note is not bought; a named source must be bought; a quantity range
+        alt = ["1 Dose Mais (Alternative: Kichererbsen)", "Aquafaba (von 1 Dose Kichererbsen)"]
+        self.assertEqual(prep.to_buy(alt), alt)
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "3 EL Einlegeflüssigkeit von Kapern"]),
+                         ["1 Dose Mais", "3 EL Einlegeflüssigkeit von Kapern"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Einlegeflüssigkeit von den Kapern"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "brine from the jar"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["1–2 EL Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
+                         ["1 Dose Kichererbsen"])
         for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
                       ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
