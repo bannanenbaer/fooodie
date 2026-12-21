@@ -117,14 +117,16 @@ def state(entity_id):
         return None
 
 
-def shopping_list_new(entity, items):
-    """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste."""
+def shopping_list_new(entity, items, written=lambda: None):
+    """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(): called once the list
+    is being changed, before the first entry is written."""
     if entity == EINKAUFSLISTE:
         pending = external_items()
         new = items([external_label(item) for item in pending if external_label(item)])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
+        written()
         for text in new["items"]:
             if text.strip().casefold() not in present:
                 call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
@@ -140,6 +142,7 @@ def shopping_list_new(entity, items):
     try:
         if pending:
             call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
+        written()
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)

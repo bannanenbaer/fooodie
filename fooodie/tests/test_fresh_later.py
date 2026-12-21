@@ -46,6 +46,14 @@ class Fresh(unittest.TestCase):
                     self.assertTrue(ingredients.fresh(ingredients.split(line)[0]["name"]))
         self.assertFalse(ingredients.fresh(ingredients.split("2 eggs")[0]["name"]))
 
+    def test_a_fresh_herb_and_a_variety(self):
+        # CodeRabbit on #194: “frisch” is split off, the line still says so; a variety counts like its base
+        for line, fresh in (("1 Bund frischer Thymian", True), ("2 Zweige Rosmarin", True), ("1 TL getrockneter Thymian", False),
+                            ("1 TL Thymian", False), ("125 g Büffel-Mozzarella", True)):
+            with self.subTest(line):
+                x = ingredients.split(line)[0]
+                self.assertEqual(ingredients.fresh(x["name"], x["original"]), fresh)
+
 
 class Later(Base):
     def setUp(self):
@@ -143,16 +151,18 @@ class Later(Base):
         db.run("UPDATE recipes SET ingredients=? WHERE id=?",
                '["300 g Hähnchenbrust", "## Topping", "200 g Hähnchenbrust", "1 Kopfsalat"]', self.curry)
         db.run("INSERT INTO pantry (name, staple) VALUES ('sahne', 1)")          # always at home now: left out
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0)      # past
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(3), self.soup, "sahne", "Ersetzt", 1.0)       # not planned
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(3), -999, "sahne", "Gang", 1.0)               # no course
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0, "de")      # past
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), self.soup, "sahne", "Ersetzt", 1.0, "de")       # not planned
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), -999, "sahne", "Gang", 1.0, "de")               # no course
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2)):
             r = shopping.fresh_due(["1 l Milch"])
         self.assertIn("Milch: 1 l", r["items"])                               # what is on the list stays
         self.assertIn("Hähnchenbrust: 500 g", r["items"])
         self.assertFalse([x for x in r["items"] if "Sahne" in x or "Koriander" in x or "Salat" in x or "Brötchen" in x
                           or "Lachs" in x])
-        self.assertEqual(len(r["due"]), 6)                                     # all but the far one
+        # all but the far one and the coriander the recipe no longer has (it stays until its day is past)
+        self.assertEqual(len(r["due"]), 5)
+        self.assertNotIn("koriander", [d["name"] for d in r["due"]])
         self.assertIn(-course, [d["recipe_id"] for d in r["due"]])
 
     def test_the_job(self):
@@ -171,9 +181,11 @@ class Later(Base):
             self.assertEqual(shopping.fresh_send(), 0)                         # a list being made: the next round
         self.assertEqual(len(self.held()), 2)                                  # kept for the next round
 
-        def rewrite(entity, items):
+        def rewrite(entity, items, written):
             self.assertEqual(entity, "todo.list")
-            return items(["Brot"])
+            new = items(["Brot"])
+            written()
+            return new
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
                 mock.patch.object(ha, "shopping_list_new", side_effect=rewrite) as new:
             self.assertEqual(shopping.fresh_send(), 2)
@@ -182,7 +194,7 @@ class Later(Base):
 
     def test_only_stale_rows_leave_the_list_alone(self):
         self.on(2)
-        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0)
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(-1), self.curry, "brötchen", "Alt", 1.0, "de")
         with mock.patch.object(ha, "shopping_list_new") as new:
             self.assertEqual(shopping.fresh_send(), 0)
         new.assert_not_called()
@@ -194,7 +206,7 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7)
         settings.current["fresh_later"] = False
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items: items([])) as new:
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: (items([]), written())) as new:
             self.assertEqual(shopping.fresh_send(), 2)
         self.assertTrue([x for x in new.call_args.args[1]([])["items"] if "hnchen" in x])
         self.assertEqual(self.held(), [])
@@ -205,6 +217,86 @@ class Later(Base):
             reminders.check(dt.datetime(2026, 12, 21, 9, 0), lambda *a: None, list)
             reminders.check(dt.datetime(2026, 12, 21, 9, 5), lambda *a: None, list)   # the same quarter: not again
         job.assert_called_once_with()
+
+
+    def test_unticked_when_chosen_again_is_no_longer_held(self):
+        # CodeRabbit on #194: choosing the meal again replaces what was held for it
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        shopping.compute([], start=day(5), days=1, days_choice=[day(5)], classify=["kokosmilch", "fresh:koriander"])
+        self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])
+
+    def test_a_rebuild_of_some_days_keeps_the_others(self):
+        # CodeRabbit on #194: day +5 not chosen keeps its held rows
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        plan.suggest(day(6), recipe("Fisch", ["300 g Lachs"]), B)
+        shopping.compute([], start=day(0), days=7)
+        shopping.new_compute([], start=day(0), days=7, days_choice=[day(6)])
+        self.assertEqual([h[2] for h in self.held()], ["hähnchenbrust", "koriander", "lachs"])
+
+    def test_one_list_language_per_round_split_in_it(self):
+        # CodeRabbit on #194: the names were taken in the list language, the job splits in it again
+        self.on(2)
+        plan.suggest(day(4), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        en = recipe("Burger", ["500 g mince"])
+        plan.suggest(day(3), en, B)
+        db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), en, "ground beef", "Burger", 1.0, "en")
+        seen = []
+
+        def rewrite(entity, items, written):
+            seen.append((i18n.language(), items([])["items"]))
+            written()
+        later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
+        with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), \
+                mock.patch.object(ha, "available", return_value=True), mock.patch.object(ha, "shopping_list_new", side_effect=rewrite):
+            self.assertEqual(shopping.fresh_send(), 1)                         # the English row first (the earlier day)
+            self.assertEqual(shopping.fresh_send(), 2)
+        self.assertTrue([x for x in seen[0][1] if "beef" in x.lower()], seen)
+        self.assertTrue([x for x in seen[1][1] if "hnchen" in x], seen)
+        self.assertEqual(self.held(), [])
+
+    def test_a_write_failing_half_way_does_not_add_twice(self):
+        # CodeRabbit on #194: once the list is being written the rows are gone – not before
+        self.on(2)
+        plan.suggest(day(4), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+
+        def before(entity, items, written):
+            items([])
+            raise RuntimeError("down")
+
+        def during(entity, items, written):
+            items([])
+            written()
+            raise RuntimeError("down")
+        later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
+        with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True):
+            with mock.patch.object(ha, "shopping_list_new", side_effect=before), self.assertRaises(RuntimeError):
+                shopping.fresh_send()
+            self.assertEqual(len(self.held()), 2)                              # nothing written: kept
+            with mock.patch.object(ha, "shopping_list_new", side_effect=during), self.assertRaises(RuntimeError):
+                shopping.fresh_send()
+        self.assertEqual(self.held(), [])                                      # written half-way: not added again
+
+    def test_moving_is_one_step(self):
+        # CodeRabbit on #194: a failing move leaves the dishes and their held rows as they were
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        before = self.held()
+        real = db.run
+
+        def run(sql, *a):
+            if sql.startswith("DELETE FROM fresh_later"):
+                raise RuntimeError("disk")
+            return real(sql, *a)
+        with mock.patch.object(db, "run", side_effect=run), self.assertRaises(RuntimeError):
+            plan.move(day(5), day(3), B)
+        self.assertEqual(self.held(), before)
+        self.assertEqual(plan.winner_recipe(day(5)), self.curry)
 
 
 class Settings(unittest.TestCase):

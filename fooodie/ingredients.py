@@ -681,10 +681,16 @@ FRESH_KEYS = {"salat", "petersilie", "milch", "sahne", "joghurt", "quark", "fris
               "ziegenfrischkäse", "mozzarella"}
 
 
-def fresh(name):
-    """Does the ingredient keep only a few days?"""
+# “1 Bund frischer Thymian”: splitting drops “frisch”, the name is the dried herb – the line still says it is fresh
+_FRESH_WORD = re.compile(r"\b(?:frisch\w*|bund|zweige?|fresh|bunch|sprigs?)\b", re.I)
+
+
+def fresh(name, original=""):
+    """Does the ingredient keep only a few days? (original: the recipe line, for a fresh herb)"""
     _pattern()
-    key = name if name in K else WORD_TO_KEY.get(name, "")
+    if (name or "") + " frisch" in WORD_TO_KEY and _FRESH_WORD.search(str(original or "")):
+        name += " frisch"                                    # “thymian frisch” is a fresh herb, “thymian” the dried one
+    key = name if name in K else WORD_TO_KEY.get(name) or VARIETY_BASE.get((name or "")[:80], "")   # “büffel-mozzarella”
     e = K.get(key)
     return e is not None and (e["a"] in (MEAT, BREAD) or e.get("base", key) in FRESH_KEYS)
 
