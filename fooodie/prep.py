@@ -134,8 +134,12 @@ _GLASS_DRINK = re.compile(r"\bgl(?:a|ä)s(?:er)?\s+(?:\w+\s+)?(?:\w*wein|\w*saft
 _NOTE = re.compile(r"\([^)]*\)")
 # a note naming an alternative (“1 Dose Mais (Alternative: Kichererbsen)”) is nothing the recipe buys
 _ALT_NOTE = re.compile(r"\([^)]*\b(?:alternativ\w*|oder|statt|anstelle|ersatz\w*|or|instead|substitute\w*)\b[^)]*\)", re.I)
+# … or after it (“1 Dose Mais, alternativ Kichererbsen”, “Mais oder Kichererbsen”)
+_ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatzweise|or|instead)\b.*$", re.I)
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
-_NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of)\s+(?:(?:den|der|dem|des|the)\s+)?([A-Za-zÄÖÜäöüß-]{3,})", re.I)
+_NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
+                         r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
+                         r"([A-Za-zÄÖÜäöüß-]{3,})", re.I)
 _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:en)?|jars?|cans?|tins?)$", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
@@ -149,7 +153,8 @@ def _jar_liquid(line, lines):
     if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t) or _source(t):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    others = [_ALT_NOTE.sub("", z) for z in lines if (not _JAR_LIQUID.search(z) or _source(z)) and not ingredients.is_heading(z)]
+    others = [_ALT_TAIL.sub("", _ALT_NOTE.sub("", z)) for z in lines
+              if (not _JAR_LIQUID.search(z) or _source(z)) and not ingredients.is_heading(z)]
     for named, source in _JAR_SOURCES:
         if named.search(t):
             return any(source.search(z) for z in others)
@@ -157,14 +162,16 @@ def _jar_liquid(line, lines):
     m = _NAMED_FROM.search(t)
     if m and not _CONTAINER.match(m.group(1)):
         word = m.group(1).casefold()
-        stem = word[:max(4, len(word) - 2)]                  # “Kapern” in “1 Glas Kaper”, “Oliven” in “Olive”
-        return any(stem in z.casefold() and _packed(z) for z in others)
+        # the product word itself with an ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not “Olivenöl”)
+        own = re.compile(r"\b" + re.escape(word[:max(4, len(word) - 2)]) + r"\w{0,3}\b", re.I)
+        return any(own.search(z) and _packed(z) for z in others)
     # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar or can the recipe buys
     return any(_packed(z) for z in others)
 
 
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product
-_LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+(?:\s*[-–—]\s*[\d.,/½¼¾]+)?\s*\w*\s+)?(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
+_LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+(?:\s*(?:[-–—]|bis|to)\s*[\d.,/½¼¾]+)?\s*\w*\s+)?"
+                           r"(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
 
 
 def _source(line):
