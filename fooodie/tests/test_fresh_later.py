@@ -179,9 +179,51 @@ class Later(Base):
         plan.suggest(day(5), self.curry, B)
         shopping.compute([], start=day(0), days=7)
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)):
-            r = shopping.compute([], start=day(5), days=1, days_choice=[day(5)])
+            r = shopping.compute([], start=day(5), days=1, days_choice=[day(5)], classify=["hähnchenbrust", "kokosmilch"])
         self.assertTrue([x for x in r["items"] if "hnchen" in x])
-        self.assertEqual(self.held(), [])                                      # the job does not add them a second time
+        # CodeRabbit on #194: the rows go once their entry is on the list (the job does not add them a second time) – the
+        # unticked coriander at once
+        self.assertEqual(self.held(), [(day(5), self.curry, "hähnchenbrust")])
+        self.assertEqual([x["name"] for x in r["release"]], ["hähnchenbrust"])
+        rel = shopping.Release()
+        rel.take(r, r["release"])
+        rel.written("Kokosmilch: 1 Dose")
+        self.assertEqual(len(self.held()), 1)
+        rel.written(next(x for x in r["items"] if "hnchen" in x))
+        self.assertEqual(self.held(), [])
+        rel.finish()
+
+    def test_a_fill_failing_half_way_keeps_the_rest_for_the_job(self):
+        # CodeRabbit on #194: the list route forgets a near meal's rows only once its entries are on the list
+        import api
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+
+        def half(entity, items, written):
+            new = items([])
+            written(next(x for x in new["items"] if "hnchen" in x))
+            raise RuntimeError("down")
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)), \
+                mock.patch.object(ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.list"), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=half), self.assertRaises(RuntimeError):
+            api.shopping_fill(days=3, start=day(4), days_choice=[day(5)])
+        self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])    # the job brings it
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)), \
+                mock.patch.object(ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.list"), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: items([])):
+            self.assertTrue(api.shopping_fill(days=3, start=day(4), days_choice=[day(5)], new=True)["ok"])
+        self.assertEqual(self.held(), [])                                      # written as a whole: gone
+
+    def test_a_rebuild_keeps_what_is_held_for_a_day_at_home(self):
+        # CodeRabbit on #194: a rebuild does not delete what a day marked at home holds back
+        self.on(2)
+        settings.current["home_days"] = True
+        plan.suggest(day(5), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        shopping.home(day(5), True, B)
+        shopping.new_compute([], start=day(0), days=7)
+        self.assertEqual(len(self.held()), 2)
 
     def test_moving_a_dish_takes_its_fresh_things_along(self):
         self.on(2)
@@ -435,7 +477,8 @@ class OneWriter(unittest.TestCase):
             self.api.barcode_name("4000000000000", "Hafermilch")
             self.assertEqual(ha.shopping_list_new.call_count, 1)
             self.busy()
-            self.assertTrue(self.api.barcode_name("4000000000000", "Hafermilch")["ok"])     # the name is kept anyway
+            with self.assertRaises(plan.Unavailable):          # CodeRabbit on #194: not renamed on the list – try again
+                self.api.barcode_name("4000000000000", "Hafermilch")
         self.assertEqual(ha.shopping_list_new.call_count, 1)
 
     def test_the_voice_assistant(self):

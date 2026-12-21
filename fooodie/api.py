@@ -209,7 +209,10 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     days = 0 if only_sort else int(days or runtime.get("FOOODIE_DAYS", "7"))
     entity = _items()
     compute = shopping.new_compute if new and not only_sort else shopping.compute
-    new = ha.shopping_list_new(entity, lambda pending: compute(pending, start=start, days=days, classify=classify, days_choice=days_choice))
+    rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
+    new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
+        compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written)
+    rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 
@@ -343,16 +346,22 @@ def barcode_name(ean, name):
         t = scanner.set_name(ean, name)
     except ValueError as e:
         raise plan.Error(str(e)) from e
+    busy = None
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
             entity = _items()
             if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
                 ha.shopping_rename(entity, t["old"], t["new"])
             elif t["old"] in open_shopping_list():
-                with _list_lock():
-                    ha.shopping_list_new(entity, lambda pending: {
-                        "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                        or [o for o in pending if o != t["old"]]})
+                try:
+                    with _list_lock():
+                        ha.shopping_list_new(entity, lambda pending: {
+                            "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
+                            or [o for o in pending if o != t["old"]]})
+                except plan.Unavailable as e:
+                    busy = e
+    if busy:
+        raise busy                          # the name is kept – the list entry not renamed yet: “try again in a moment”
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
 
 

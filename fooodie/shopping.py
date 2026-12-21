@@ -121,6 +121,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     parts: list[dict[str, Any]] = []
     left_out: list[str] = []
     held: list[dict[str, Any]] = []
+    release: list[dict[str, Any]] = []
     new_days: list[dict[str, Any]] = []
     already: list[dict[str, Any]] = []
     at_home: list[dict[str, Any]] = []
@@ -170,7 +171,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
             new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
-            hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key) else None
+            hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key, release) else None
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
@@ -188,7 +189,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             continue
         r = db.recipe(rid)
         new_days.append({"date": d, "title": r["title"]})
-        hold = (held, classify, r["title"]) if _hold(d, later, remember, rid) else None
+        hold = (held, classify, r["title"]) if _hold(d, later, remember, rid, release) else None
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
@@ -200,6 +201,11 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     res = _finish(parts, remember, classify, report)
     res.update(days=new_days, left_out=sorted(set(left_out)), fresh_days=later,
                held=_held_view(held))
+    # held back for a meal that is near now: the rows go once its entry is on the list (Release); one not on the list
+    # now (unticked, at home, bought meanwhile) goes at once
+    on = {p["name"] for g in res["sections"] for p in g["post"]}
+    _forget([r for r in release if r["name"] not in on])
+    res["release"] = [r for r in release if r["name"] in on]
     return res
 
 
@@ -210,13 +216,16 @@ def fresh_days():
     return int(settings.value("fresh_days")) if settings.value("fresh_later") else None
 
 
-def _hold(d, later, remember, key):
-    """Hold back the fresh things of this meal? Not when it is near enough – then what was held back for it before comes
-    with the rest now (the job does not add it a second time). What was held back before is chosen again below: a box
-    unticked now is no longer held."""
-    if remember:
+def _hold(d, later, remember, key, release):
+    """Hold back the fresh things of this meal? Then what was held back before is chosen again below (a box unticked now
+    is no longer held). Not when it is near enough: what was held back for it comes with the rest now – its rows go
+    once its entry is on the list (release; the job does not add it a second time, and still can if writing fails)."""
+    far = later is not None and (dt.date.fromisoformat(d) - plan.today()).days > later
+    if remember and far:
         db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=?", d, key)
-    return later is not None and (dt.date.fromisoformat(d) - plan.today()).days > later
+    elif remember:
+        release += [dict(r) for r in db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id=?", d, key)]
+    return far
 
 
 def _meal(d, key):
@@ -315,23 +324,35 @@ def fresh_send():
             return 0
         # each row goes once its entry is on the list: a write failing half-way keeps the rest for the next round, and
         # what was written is on the list as “present” then (never added twice)
-        texts: dict[str, str] = {}
-        left = list(sent)
-
-        def due_list(pending):
-            res = fresh_due(pending, rows, held)
-            texts.update({p["name"]: p["text"] for g in res["sections"] for p in g["post"]})
-            return res
-
-        def on_list(text):
-            done = [r for r in left if texts.get(r["name"]) == text]
-            _forget(done)
-            left[:] = [r for r in left if r not in done]
-        ha.shopping_list_new(entity, due_list, written=on_list)
-        _forget(left)                       # written as a whole, a name under no entry of its own (not expected)
+        rel = Release()
+        ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written)
+        rel.finish()
         return len(sent)
     finally:
         FILL_LOCK.release()
+
+
+class Release:
+    """Held-back rows that go once their entry is on the list: take() the new list and the rows, written(text) for each
+    entry Home Assistant has (ha.shopping_list_new), finish() once the whole list is written (a name under no entry of
+    its own – not expected). A write failing half-way keeps the rows of what is not on the list."""
+    def __init__(self):
+        self.texts: dict[str, str] = {}
+        self.left: list[dict[str, Any]] = []
+
+    def take(self, res, rows):
+        self.texts = {p["name"]: p["text"] for g in res["sections"] for p in g["post"]}
+        self.left = list(rows)
+        return res
+
+    def written(self, text):
+        done = [r for r in self.left if self.texts.get(r["name"]) == text]
+        _forget(done)
+        self.left = [r for r in self.left if r not in done]
+
+    def finish(self):
+        _forget(self.left)
+        self.left = []
 
 
 def _forget(rows):
@@ -454,8 +475,6 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
         db.run("DELETE FROM shopped WHERE date=?", d)
         db.run("DELETE FROM left_out WHERE date=?", d)
-        if days_choice is None or d in days_choice:
-            db.run("DELETE FROM fresh_later WHERE date=?", d)     # computed again just below (a day not chosen: kept)
     stays = [t for t in pending if not any(x["name"] in recipe_names for x in ingredients.split(t))]
     return compute(stays, start=start, days=days, classify=classify, days_choice=days_choice)
 
