@@ -1201,7 +1201,7 @@ def _filter_features(r):
 
 # the recipes shown on the recipes page: every recipe one can cook from (not previews, not activities) – the status
 # values as they are since migrate.py renamed them (Gemini 1.3: the old German ones hid every recipe without a source)
-RECIPE_LIST = "ok,takeover,import_error,without_source"
+RECIPE_LIST = ",".join(filters.STATUS)
 
 
 def recipes(search="", status="ok"):

@@ -240,42 +240,56 @@ def _save(in_, name, **kw):
                 os.remove(os.path.join(d, name))
             except OSError:
                 pass
+
 def pictures_merge(away, keep, take):
-    """A recipe merged into another: away's pictures (the picture and its step pictures) in every picture folder are
-    renamed to keep's (take) or removed. Only the file name changes – never a part of the folder's path (“/share/1tb”
-    with recipe 1) – and in the folder opened once without following a link (target_folder): a part of the share
-    swapped for a link meanwhile is refused, nothing outside is renamed or removed. -> whether keep got a picture."""
-    got = False
-    for d in (IMAGES, nas_images()):
+    """A recipe merged into another: away's picture and its small copy are renamed to keep's (take: keep had none) or
+    removed; away's step pictures are removed either way – keep keeps its own steps. Only the file name changes, never
+    a part of the folder's path (“/share/1tb” with recipe 1, Gemini 1.4), and in the folder opened once without following
+    a link (target_folder): a part of the share swapped for a link meanwhile is refused, nothing outside is touched. A
+    copy of keep's names left in a folder where nothing was moved is removed (it would hide the one taken over).
+    -> whether keep got a picture."""
+    moved: list[tuple[str, str]] = []
+    folders = [d for d in (IMAGES, nas_images()) if d]
+    for d in folders:
         try:
-            names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg"))) if d else []
+            names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg")))
         except OSError:
             names = []
-        if not names:
-            continue
-        try:
-            folder = target_folder(d)
-        except OSError:
-            continue                          # a link on the way: nothing touched there
-        try:
-            for n in names:
-                new = str(keep) + n[len(str(away)):]
-                try:
-                    if folder is None:
-                        if not regular_file(os.path.join(d, n)):
-                            continue
-                        os.replace(os.path.join(d, n), os.path.join(d, new)) if take else os.remove(os.path.join(d, n))
-                    else:
-                        if not regular_file(n, folder):
-                            continue
-                        os.replace(n, new, src_dir_fd=folder, dst_dir_fd=folder) if take else os.remove(n, dir_fd=folder)
-                    got |= take and n == "%d.jpg" % away
-                except OSError:
-                    pass
-        finally:
-            if folder is not None:
-                os.close(folder)
-    return got
+        for n in names:
+            new = str(keep) + n[len(str(away)):]
+            if take and n in ("%d.jpg" % away, "%d_small.jpg" % away) and _in_folder(d, n, new):
+                moved.append((d, new))
+            elif not (take and n in ("%d.jpg" % away, "%d_small.jpg" % away)):
+                _in_folder(d, n)
+    for _d, new in moved:
+        for other in folders:
+            if (other, new) not in moved and os.path.lexists(os.path.join(other, new)):
+                _in_folder(other, new)
+    return any(new == "%d.jpg" % keep for _d, new in moved)
+
+
+def _in_folder(d, name, new=None):
+    """Rename name to new (or remove it, new None) in picture folder d – opened once without following a link, only a
+    real file. -> whether it was done."""
+    try:
+        folder = target_folder(d)
+    except OSError:
+        return False                          # a link on the way: nothing touched there
+    try:
+        if folder is None:
+            if not regular_file(os.path.join(d, name)):
+                return False
+            os.replace(os.path.join(d, name), os.path.join(d, new)) if new else os.remove(os.path.join(d, name))
+        else:
+            if not regular_file(name, folder):
+                return False
+            os.replace(name, new, src_dir_fd=folder, dst_dir_fd=folder) if new else os.remove(name, dir_fd=folder)
+        return True
+    except OSError:
+        return False
+    finally:
+        if folder is not None:
+            os.close(folder)
 
 
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium

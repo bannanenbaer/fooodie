@@ -6,8 +6,6 @@
 status values as migrate.py renamed them), 1.4 merging duplicates renames only a picture's file name – never a part of
 the folder's path – and does it without following a link on the share."""
 import os
-import tempfile
-import shutil
 from unittest import mock
 
 import api
@@ -33,47 +31,52 @@ class MergePictures(Base):
     def setUp(self):
         super().setUp()
         self.me = api.Caller(sidebar_who=A, sidebar_id="id-a", admin=True)
-        # a NAS folder whose path holds “/1”: the old rename replaced that part of the path instead of the file name
-        self.nas = os.path.join(self.tmp, "1tb")
-        os.makedirs(os.path.join(self.nas, "images"))
-        os.makedirs(self.images)
-        for d in (self.images, os.path.join(self.nas, "images")):
-            write(os.path.join(d, "1.jpg"), b"main")
-            write(os.path.join(d, "1_s2.jpg"), b"step")
-            write(os.path.join(d, "11.jpg"), b"another recipe")
+        self.away = self.recipe("Weg", image=3)
+        self.keep = self.recipe("Behalten")                            # no picture: it takes away's over
+        # a NAS folder whose path starts with away's id: the old rename replaced that part of the path, not the file name
+        self.nas = os.path.join(self.tmp, "%dtb" % self.away)
+        self.local, self.share = self.images, os.path.join(self.nas, "images")
+        for d in (self.local, self.share):
+            os.makedirs(d)
+            for n in ("%d.jpg", "%d_small.jpg", "%d_s2.jpg", "%d1.jpg"):        # the last one: another recipe
+                write(os.path.join(d, n % self.away), b"x")
         p = mock.patch.dict(os.environ, {"FOOODIE_NAS": self.nas})
         p.start()
         self.addCleanup(p.stop)
         recipe_import.trust_nas(again=True)
 
     def merge(self, take):
-        keep = self.recipe("Behalten", image=5)
-        while keep < 5:                       # ids 1…4 taken by placeholders: keep is 5
-            keep = self.recipe("Behalten", image=5)
         with mock.patch("preferences.merge", return_value={"image_accept": take}), \
                 mock.patch("preferences.duplicates", return_value=[]), mock.patch.object(recipe_import, "DIR_FD", False):
-            code, res = api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": keep, "away": 1})
+            code, res = api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
         self.assertEqual((code, res), (200, {"ok": True, "duplicates": []}))
-        return keep
 
-    def test_taken_over_by_file_name_in_every_folder(self):
-        keep = self.merge(True)
-        for d in (self.images, os.path.join(self.nas, "images")):
-            self.assertEqual(sorted(os.listdir(d)), ["11.jpg", "%d.jpg" % keep, "%d_s2.jpg" % keep], d)
+    def test_picture_taken_over_by_file_name_steps_dropped(self):
+        self.merge(True)
+        k, other = self.keep, "%d1.jpg" % self.away
+        for d in (self.local, self.share):
+            self.assertEqual(sorted(os.listdir(d)), sorted([other, "%d.jpg" % k, "%d_small.jpg" % k]), d)
         self.assertTrue(os.path.isdir(self.nas))                      # the folder's own path untouched
-        self.assertNotEqual(db.recipe(keep)["image"], 5)               # a new picture version
+        self.assertTrue(db.recipe(k)["image"])                         # a picture version
 
     def test_dropped(self):
-        keep = self.merge(False)
-        for d in (self.images, os.path.join(self.nas, "images")):
-            self.assertEqual(os.listdir(d), ["11.jpg"])
-        self.assertEqual(db.recipe(keep)["image"], 5)                  # nothing taken over: the version stays
+        self.merge(False)
+        for d in (self.local, self.share):
+            self.assertEqual(os.listdir(d), ["%d1.jpg" % self.away])
+        self.assertFalse(db.recipe(self.keep)["image"])                # nothing taken over
+
+    def test_only_on_the_share_a_stale_local_copy_goes(self):
+        for n in ("%d.jpg", "%d_small.jpg", "%d_s2.jpg"):
+            os.remove(os.path.join(self.local, n % self.away))
+        write(os.path.join(self.local, "%d.jpg" % self.keep), b"stale")   # would hide the picture moved on the share
+        self.merge(True)
+        self.assertEqual(os.listdir(self.local), ["%d1.jpg" % self.away])
+        self.assertIn("%d.jpg" % self.keep, os.listdir(self.share))
 
     def test_no_picture_no_new_version(self):
-        for d in (self.images, os.path.join(self.nas, "images")):
-            os.remove(os.path.join(d, "1.jpg"))
-        keep = self.merge(True)
-        self.assertEqual(db.recipe(keep)["image"], 5)                  # only a step picture moved
+        for d in (self.local, self.share):
+            os.remove(os.path.join(d, "%d.jpg" % self.away))
+        self.assertFalse(recipe_import.pictures_merge(self.away, self.keep, True))   # only the small copy moved
 
 
 class MergeWithoutFollowingLinks(Base):
@@ -84,42 +87,39 @@ class MergeWithoutFollowingLinks(Base):
         self.fs = FolderSystem()
         os.makedirs(self.images)
         write(os.path.join(self.images, "1.jpg"), b"main")
-        write(os.path.join(self.images, "1_s1.jpg"), b"planted")
-        self.fs.links.add(os.path.join(self.images, "1_s1.jpg"))
+        write(os.path.join(self.images, "1_small.jpg"), b"planted")
+        self.fs.links.add(os.path.join(self.images, "1_small.jpg"))
         for p in self.fs.patches():
             p.start()
             self.addCleanup(p.stop)
 
     def test_renamed_in_the_folder_links_left_alone(self):
         self.assertTrue(recipe_import.pictures_merge(1, 7, True))
-        self.assertEqual(sorted(os.listdir(self.images)), ["1_s1.jpg", "7.jpg"])
+        self.assertEqual(sorted(os.listdir(self.images)), ["1_small.jpg", "7.jpg"])
         moved = [c for c in self.fs.calls if c[0] == "replace"]
         self.assertEqual([c[1:3] for c in moved], [("1.jpg", "7.jpg")])
         self.assertIsNotNone(moved[0][3])                              # by name in the folder opened once
 
     def test_removed_in_the_folder(self):
         self.assertFalse(recipe_import.pictures_merge(1, 7, False))
-        self.assertEqual(os.listdir(self.images), ["1_s1.jpg"])
+        self.assertEqual(os.listdir(self.images), ["1_small.jpg"])
 
     def test_a_folder_that_is_a_link_now_is_not_touched(self):
-        self.fs.links.add(self.images)
         with mock.patch.object(recipe_import, "open_folder", side_effect=OSError("a link")):
             self.assertFalse(recipe_import.pictures_merge(1, 7, True))
-        self.assertEqual(sorted(os.listdir(self.images)), ["1.jpg", "1_s1.jpg"])
+        self.assertEqual(sorted(os.listdir(self.images)), ["1.jpg", "1_small.jpg"])
 
 
 class MergeRefused(Base):
-    def test_a_rename_refused_by_the_system_is_skipped(self):
+    def test_what_cannot_be_done_is_skipped(self):
         os.makedirs(self.images)
         write(os.path.join(self.images, "1.jpg"), b"main")
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp, True)
-        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("os.replace", side_effect=OSError("busy")):
-            self.assertFalse(recipe_import.pictures_merge(1, 7, True))
-        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("os.listdir", side_effect=OSError("gone")):
-            self.assertFalse(recipe_import.pictures_merge(1, 7, True))
-        self.assertEqual(os.listdir(self.images), ["1.jpg"])
-        os.mkdir(os.path.join(self.images, "1_s3.jpg"))                # no file: never renamed (the path way, Windows)
         with mock.patch.object(recipe_import, "DIR_FD", False):
+            with mock.patch("os.replace", side_effect=OSError("busy")):
+                self.assertFalse(recipe_import.pictures_merge(1, 7, True))
+            with mock.patch("os.listdir", side_effect=OSError("gone")):
+                self.assertFalse(recipe_import.pictures_merge(1, 7, True))
+            self.assertEqual(os.listdir(self.images), ["1.jpg"])
+            os.mkdir(os.path.join(self.images, "1_s3.jpg"))            # no file: never removed (the path way, Windows)
             self.assertTrue(recipe_import.pictures_merge(1, 7, True))
         self.assertEqual(sorted(os.listdir(self.images)), ["1_s3.jpg", "7.jpg"])
