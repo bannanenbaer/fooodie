@@ -259,11 +259,12 @@ def shopping_tick_off(ingredient, name=None):
 
 
 @contextlib.contextmanager
-def _list_lock(error=plan.Unavailable):
+def _list_lock(error=plan.Unavailable, wait=True):
     """One change of the Home Assistant list at a time – the fill route, the fresh-things job (shopping.fresh_send) and
-    the smaller writers below share _FILL_LOCK, so two never read the same open entries and add them twice. Waits a
-    little (FILL_WAIT), never for ever; busy longer: error."""
-    if not _FILL_LOCK.acquire(timeout=FILL_WAIT):
+    the smaller writers below share _FILL_LOCK, so two never read the same open entries and add them twice (adding,
+    renaming or ticking off one entry rewrites nothing and goes without). A request waits a little (FILL_WAIT, it holds
+    a shared thread), busy longer: error; wait=False (background work): until the list is free."""
+    if not _FILL_LOCK.acquire(timeout=FILL_WAIT if wait else -1):
         raise error(_("Too many requests at once – please try again in a moment."))
     try:
         yield
@@ -276,12 +277,14 @@ def min_check():
     if not pantry.low():
         return False
     filled = False
-    with runtime.keep_going():          # HA not reachable, the list busy for longer
+    with runtime.keep_going():          # HA not reachable
         try:
             with _list_lock():
                 shopping_fill(only_sort=True)
             filled = True
         except plan.Error:              # not switched on
+            pass
+        except plan.Unavailable:        # the list busy for longer: the next fill adds what is below its minimum
             pass
     return filled
 
@@ -323,7 +326,7 @@ def barcode_scan(code, source=""):
 
 
 def _resort():
-    with runtime.keep_going(), _list_lock():          # otherwise the “resort” automation sorts after a minute
+    with runtime.keep_going(), _list_lock(wait=False):    # otherwise the “resort” automation sorts after a minute
         shopping_fill(only_sort=True)
 
 

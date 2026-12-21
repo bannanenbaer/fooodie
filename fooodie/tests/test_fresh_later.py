@@ -343,9 +343,18 @@ class OneWriter(unittest.TestCase):
             self.api._resort()
             self.assertEqual(self.api.shopping_fill.call_count, 2)
             self.busy()
-            self.assertFalse(self.api.min_check())
-            self.api._resort()
+            with mock.patch("traceback.print_exc") as logged:
+                self.assertFalse(self.api.min_check())                     # busy: quietly the next fill's job
+            logged.assert_not_called()
         self.assertEqual(self.api.shopping_fill.call_count, 2)
+        # sorting in the background waits for the list instead of giving up
+        import threading
+        later = threading.Timer(0.05, shopping.FILL_LOCK.release)
+        later.start()
+        self.api._resort()
+        later.join()
+        shopping.FILL_LOCK.acquire()                                           # for the cleanup's release
+        self.assertEqual(self.api.shopping_fill.call_count, 3)
 
     def test_renaming_a_scanned_product(self):
         with mock.patch.object(self.api.scanner, "set_name", return_value={"old": "Ding", "new": "Hafermilch"}), \
