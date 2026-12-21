@@ -136,8 +136,36 @@ class Ha(unittest.TestCase):
         fail.update({"Batterien"})                      # Home Assistant gone: the rest stays lost, no endless tries
         with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
                 mock.patch.object(ha, "state", return_value={}), self.assertRaises(OSError):
-            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Brot"]})
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Brot"] + pending})
         self.assertEqual(added, [("Milch: 1 l", None)])
+
+    def test_what_is_put_back_after_a_failed_write(self):
+        db.reconnect(":memory:")
+
+        class Refused(Exception):                       # a remote list's own error (HomeAssistantError in the integration)
+            pass
+
+        def write(pending, new, error, failing):
+            items = {"service_response": {"todo.e": {"items": [{"summary": p, "uid": str(i)} for i, p in enumerate(pending)]}}}
+            added = []
+
+            def call_service(domain, service, data=None, answer=False):
+                if service == "add_item":
+                    if data["item"] == failing:
+                        raise error
+                    added.append(data["item"])
+                return items if service == "get_items" else None
+            with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                    mock.patch.object(ha, "state", return_value={}), self.assertRaises(type(error)):
+                ha.shopping_list_new("todo.e", lambda p: {"items": new})
+            return added
+        # renamed (scanned product named): the old name is not put back
+        self.assertEqual(write(["Unbekanntes Produkt 4000"], ["Hafermilch", "Brot"], Refused(), "Brot"), ["Hafermilch"])
+        # several ingredients in one entry: back unless all of them are on the list
+        self.assertEqual(write(["Salz und Pfeffer"], ["Pfeffer", "Salz"], Refused(), "Salz"), ["Pfeffer", "Salz und Pfeffer"])
+        # a timeout: the entry may have arrived – what it holds is not put back a second time
+        self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError(), "Milch: 2 l"), ["Brot"])
+        self.assertEqual(write(["Milch: 1 l"], ["Milch: 2 l"], Refused(), "Milch: 2 l"), ["Milch: 1 l"])
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []

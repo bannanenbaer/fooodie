@@ -6,6 +6,7 @@
 
 The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
 the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
+import contextlib
 import http.client
 import json
 import re
@@ -144,6 +145,7 @@ def shopping_list_new(entity, items, written=lambda text: None):
     if pending:
         call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
     on: list[str] = []
+    t = None
     try:
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
@@ -153,8 +155,9 @@ def shopping_list_new(entity, items, written=lambda text: None):
             call_service("todo", "add_item", d)
             on.append(t)
             written(t)
-    except (*ERRORS, RuntimeError):
-        _restore(entity, pending, on, old, can_description)
+    except Exception as e:               # whatever failed (a remote list's error too): put back, then report it
+        # after a timeout the entry may have arrived all the same
+        _restore(entity, pending, on, t if isinstance(e, TimeoutError) else None, new["items"], old, can_description)
         raise
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -163,24 +166,28 @@ def shopping_list_new(entity, items, written=lambda text: None):
     return new
 
 
-def _restore(entity, pending, on, old, can_description):
-    """After a write that failed half-way: the removed entries back on the list, as they were – not one whose ingredient
-    is in an entry written already (“Milch: 2 l” written, “Milch: 1 l” not put back: that would count twice). Best
-    effort: Home Assistant not answering any more, the rest is lost as before."""
+def _restore(entity, pending, on, tried, wanted, old, can_description):
+    """After a write that failed half-way: the removed entries back on the list, as they were – those meant to stay
+    (an entry or ingredient of the new list; a renamed one stays away) that are not on it again. Not one whose
+    ingredients are all in entries written already, or in the one that timed out (tried: it may have arrived all the
+    same): “Milch: 2 l” written, “Milch: 1 l” put back would count twice. Best effort: the first restore
+    that fails ends it (Home Assistant not answering), the rest is lost as before."""
     import ingredients
-    written = {x["name"] for t in on for x in ingredients.split(t)}
-    for e in pending:
-        text = e["summary"]
-        if text in on or written & {x["name"] for x in ingredients.split(text)}:
-            continue
-        d = {"entity_id": entity, "item": text}
-        desc = e.get("description") or old.get(text)
-        if desc and can_description:
-            d["description"] = desc
-        try:
+
+    def names(text):
+        return {x["name"] for x in ingredients.split(text)}
+    covered = set().union(*(names(x) for x in on + ([tried] if tried else [])))
+    meant = set().union(*(names(x) for x in wanted))
+    with contextlib.suppress(Exception):
+        for e in pending:
+            text, n = e["summary"], names(e["summary"])
+            if text in on or not (text in wanted or n & meant) or (n and n <= covered):
+                continue
+            d = {"entity_id": entity, "item": text}
+            desc = e.get("description") or old.get(text)
+            if desc and can_description:
+                d["description"] = desc
             call_service("todo", "add_item", d)
-        except (*ERRORS, RuntimeError):
-            return
 
 
 def _name_matches(entry, name):
