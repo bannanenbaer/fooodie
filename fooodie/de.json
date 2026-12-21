@@ -1,4 +1,5 @@
 {
+ "The shopping list was written, but remembering it failed: %s": "Die Einkaufsliste wurde geschrieben, aber das Merken ist fehlgeschlagen: %s",
  "%s on %s: %s today.": "%s am %s: heute %s.",
  "marinate": "marinieren",
  "soak": "einweichen",

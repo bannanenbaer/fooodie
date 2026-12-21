@@ -102,7 +102,9 @@ class Ha(unittest.TestCase):
                 mock.patch.object(ha, "state", return_value={}), self.assertRaises(RuntimeError):
             ha.shopping_list_new("todo.e", lambda pending: {"items": pending + ["Brot", "Lachs", "Dill"]},
                                  written=lambda t: written.append((t, list(order))))
-        self.assertEqual(order, ["get_items", "remove_item", "Milch", "Brot", "Lachs", "get_items"])   # read again to restore
+        # added first, the old ones would come off at the end; after the failure the list is read again and the new
+        # entries come off (the old “Milch” stays as it was)
+        self.assertEqual(order, ["get_items", "Milch", "Brot", "Lachs", "get_items"])     # (this list shows none of them)
         self.assertEqual([t for t, _ in written], ["Milch", "Brot"])
         self.assertEqual(written[0][1][-1], "Milch")                           # reported after it was added
 
@@ -113,7 +115,8 @@ class Ha(unittest.TestCase):
         self.assertEqual(seen, ["Milch", "Brot"])                              # already there counts as on the list
 
     @staticmethod
-    def fake_list(entries, fail=(), error=OSError, arrives=False, reread=True, meanwhile=()):
+    def fake_list(entries, fail=(), error=OSError, arrives=False, reread=True, meanwhile=(), remove_fails=False,
+                  remove_all_then_fails=False):
         """A To-do list as Home Assistant keeps it: remove/add change it; adding one of fail raises error (arrives: it is
         on the list all the same – a timeout with a late success); reread False: get_items fails after the removal."""
         box = {"items": [dict(e) for e in entries], "added": [], "reads": 0}
@@ -125,6 +128,14 @@ class Ha(unittest.TestCase):
                     raise OSError("down")
                 return {"service_response": {"todo.e": {"items": [dict(e) for e in box["items"]]}}}
             if service == "remove_item":
+                if remove_all_then_fails and not box.get("failed"):   # carried out, but the answer times out
+                    box["failed"] = True
+                    box["items"] = [e for e in box["items"] if e["uid"] not in data["item"]]
+                    raise TimeoutError("late")
+                if remove_fails and not box.get("failed"):       # takes the first one off, then fails
+                    box["failed"] = True
+                    box["items"] = [e for e in box["items"] if e["uid"] != data["item"][0]]
+                    raise error("down")
                 box["items"] = [e for e in box["items"] if e["uid"] not in data["item"]]
             if service == "add_item":
                 if data["item"] in fail:
@@ -138,8 +149,8 @@ class Ha(unittest.TestCase):
         return box, call_service
 
     def test_a_write_failing_half_way_leaves_the_list_as_it_was(self):
-        # Codex 2/3: the To-do list is removed and written anew; a failure in between leaves it as it was – what was
-        # written comes off again, the removed entries go back (notes too)
+        # Codex 2, Copilot: the new entries go on first, then the old ones come off; a failure in between leaves the
+        # list as it was – what was written comes off again, the old ones never left
         db.reconnect(":memory:")
         box, call_service = self.fake_list([{"summary": "Milch: 1 l", "uid": "u1"},
                                             {"summary": "Batterien", "uid": "u2", "description": "Rauchmelder"},
@@ -148,14 +159,23 @@ class Ha(unittest.TestCase):
                 mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}), self.assertRaises(OSError):
             ha.shopping_list_new("todo.e", lambda pending: {"items": ["Milch: 2 l", "Brot", "Batterien", "2 Zwiebeln"]})
         self.assertEqual([e["summary"] for e in box["items"]], ["Milch: 1 l", "Batterien", "2 Zwiebeln"])
+        self.assertEqual(box["items"][1].get("description"), "Rauchmelder")      # never off the list, note kept
+
+        # the old ones fail to come off half-way: the one taken off comes back with its note
+        box, call_service = self.fake_list([{"summary": "Batterien", "uid": "u2", "description": "Rauchmelder"},
+                                            {"summary": "Salz", "uid": "u3"}], remove_fails=True)
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}), self.assertRaises(OSError):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Eier"]})
+        self.assertEqual(sorted(e["summary"] for e in box["items"]), ["Batterien", "Salz"])
         self.assertIn(("Batterien", "Rauchmelder"), box["added"])
 
-        # Home Assistant gone after the removal: nothing more can be done (and no endless tries)
+        # Home Assistant gone during the write: nothing more can be done – more on the list than before, never less
         box, call_service = self.fake_list([{"summary": "Milch: 1 l", "uid": "u1"}], fail={"Brot"}, reread=False)
         with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
                 mock.patch.object(ha, "state", return_value={}), self.assertRaises(OSError):
             ha.shopping_list_new("todo.e", lambda pending: {"items": ["Kaffee", "Brot"]})
-        self.assertEqual([e["summary"] for e in box["items"]], ["Kaffee"])
+        self.assertEqual([e["summary"] for e in box["items"]], ["Milch: 1 l", "Kaffee"])
 
     def test_after_a_failed_write_the_list_is_as_before(self):
         db.reconnect(":memory:")
@@ -179,8 +199,27 @@ class Ha(unittest.TestCase):
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError, "Milch: 2 l"), ["Brot", "Milch: 1 l"])
         # the same entry in the old and the new list: once, not twice
         self.assertEqual(write(["Brot", "Salz"], ["Brot", "Salz", "Eier"], Refused, "Eier"), ["Brot", "Salz"])
+        # the old entries fail to come off half-way: the new ones go again, the old one taken off comes back
+        self.assertEqual(write(["Brot", "Salz"], ["Eier"], Refused, None, remove_fails=True), ["Brot", "Salz"])
+        # the removal carried out but timed out: the old ones come back, the new ones go
+        self.assertEqual(write(["Brot", "Kaffee"], ["Eier"], TimeoutError, None, remove_all_then_fails=True), ["Brot", "Kaffee"])
         # added by someone while the list was written: stays
         self.assertEqual(write(["Brot"], ["Brot", "Milch"], Refused, "Milch", meanwhile=["Eier"]), ["Brot", "Eier"])
+
+    def test_einkaufsliste_failing_half_way_checks_off_what_it_added(self):
+        calls = []
+
+        def call_service(domain, service, payload=None, answer=False):
+            calls.append((service, (payload or {}).get("name")))
+            if service == "get_items":
+                return {"service_response": {"items": [{"name": "Kaffee"}]}}
+            if service == "add_item" and payload["name"] == "Reis":
+                raise OSError("down")
+            return None
+        with mock.patch.object(ha, "call_service", side_effect=call_service), self.assertRaises(OSError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot", "Reis"]})
+        self.assertEqual(calls[-1], ("check_item", "Brot"))                  # Kaffee was there before: left alone
+        self.assertNotIn(("check_item", "Kaffee"), calls)
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []

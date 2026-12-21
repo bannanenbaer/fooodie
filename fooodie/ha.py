@@ -7,6 +7,7 @@
 The integration sets `bridge` to an object with call(path, data, timeout), versions(), users() and voice(triggers):
 the same REST paths are then answered by Home Assistant itself, without a token and without the network."""
 import contextlib
+import sqlite3
 import http.client
 import json
 import re
@@ -127,10 +128,18 @@ def shopping_list_new(entity, items, written=lambda text: None):
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
-        for text in new["items"]:
-            if text.strip().casefold() not in present:
-                call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
-            written(text)
+        added: list[str] = []
+        try:
+            for text in new["items"]:
+                if text.strip().casefold() not in present:
+                    call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
+                    added.append(text)
+                written(text)
+        except Exception:                # the list as before: what this write added is checked off again (the app keeps
+            with contextlib.suppress(Exception):      # nothing of it either – shopping.deferred), best effort
+                for text in added:
+                    call_service(EINKAUFSLISTE, "check_item", {"name": text})
+            raise
         return new
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
@@ -140,10 +149,9 @@ def shopping_list_new(entity, items, written=lambda text: None):
     z = state(entity) or {}
     can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
     new = items([e["summary"] for e in pending])
-    # the list is replaced as a whole (removed, then written in shop order); a write failing half-way leaves the list as
-    # it was – entries of someone else included (written: what is on it already)
-    if pending:
-        call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
+    # the new entries go on first, in shop order, and only then the old ones come off (Copilot, Codex 2): a failure never
+    # leaves less on the list than before. An old entry with the same text as a new one goes too – sorting needs the new
+    # order. A failure half-way takes the new ones off again (the app keeps nothing of them either: shopping.deferred)
     on: list[str] = []
     t = None
     try:
@@ -155,40 +163,44 @@ def shopping_list_new(entity, items, written=lambda text: None):
             call_service("todo", "add_item", d)
             on.append(t)
             written(t)
+        t = None
+        if pending:
+            call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
+        # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
         _roll_back(entity, pending, on, t, old, can_description)
         raise
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
-    shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
-                         if (new.get("descriptions") or {}).get(t) or old.get(t)})
+    with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
+        shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
+                               if (new.get("descriptions") or {}).get(t) or old.get(t)})
     time.sleep(2)
     return new
 
 
 def _roll_back(entity, pending, on, tried, old, can_description):
-    """After a write that failed half-way: the list as it was before (Codex 2/3). What this write added comes off again
-    – the entry being written too, should it have arrived all the same (a timeout) – and the removed entries go back
-    with their notes. The app keeps nothing of the new list either (shopping.deferred): the next try starts from the
-    same state, with nothing missing and nothing twice. Entries someone added meanwhile stay. The list is read again
-    first; when Home Assistant does not answer, nothing more can be done (the next try may then put an entry written
-    here on a second time – rather that than one missing). Best effort: never instead of the error that is reported."""
+    """After a write that failed half-way: the list as it was before. The new entries this write put on come off again
+    – the one being written too, should it have arrived all the same (a timeout) – never an old one or one someone added
+    meanwhile; an old entry that is gone (the removal failed half-way) goes back with its note. The list is read again
+    first; when Home Assistant does not answer, nothing more can be done: then there is more on the list, never less.
+    Best effort: never instead of the error that is reported."""
     from collections import Counter
     with contextlib.suppress(Exception):
         there = _open_entries(entity)
         if there is None:
             return
-        extra = Counter(on + ([tried] if tried is not None else [])) - Counter(e["summary"] for e in pending)
+        before = {e["uid"] for e in pending}
+        ours = Counter(on + ([tried] if tried is not None else []))
         off = []
         for e in there:
-            if extra[e["summary"]] > 0:
-                extra[e["summary"]] -= 1
+            if e["uid"] not in before and ours[e["summary"]] > 0:
+                ours[e["summary"]] -= 1
                 off.append(e["uid"])
         if off:
             call_service("todo", "remove_item", {"entity_id": entity, "item": off})
-        left = Counter(e["summary"] for e in there if e["uid"] not in off)
+        still = {e["uid"] for e in there}
         for e in pending:
-            if left[e["summary"]] > 0:              # on it again already (written here, or kept from before)
-                left[e["summary"]] -= 1
+            if e["uid"] in still:
                 continue
             d = {"entity_id": entity, "item": e["summary"]}
             desc = e.get("description") or old.get(e["summary"])

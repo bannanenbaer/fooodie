@@ -397,7 +397,7 @@ class Later(Base):
         self.assertTrue([x for x in r["items"] if "hnchen" in x])
         self.assertEqual(len(r["due"]), 1)
 
-    def test_a_write_failing_half_way_does_not_add_twice(self):
+    def test_a_write_failing_half_way_keeps_every_row_for_the_next_round(self):
         # Codex 3: the rows go once the whole list is written – a failure half-way keeps every row (the list is put
         # back as it was, so nothing is added twice)
         self.on(2)
@@ -422,7 +422,12 @@ class Later(Base):
             with mock.patch.object(ha, "shopping_list_new", side_effect=during), self.assertRaises(RuntimeError):
                 shopping.fresh_send()
         self.assertEqual(len(self.held()), 2)                                  # written half-way: all kept
-        self.assertTrue(first)
+        again = []
+        with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: again.append(items([])) or again[0]):
+            shopping.fresh_send()
+        self.assertEqual(again[0]["items"][0], first[0])                       # the next round brings the same, once
+        self.assertEqual(self.held(), [])
 
     def test_moving_is_one_step(self):
         # CodeRabbit on #194: a failing move leaves the dishes and their held rows as they were

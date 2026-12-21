@@ -1738,7 +1738,8 @@ def route(c, method, p, q, d, own=None):
             return {"id": plan.change(d["date"], int(d["recipe_id"]), who, d.get("note"))}
         return {"id": plan.suggest(d["date"], int(d["recipe_id"]), who)}
     if p == "/plan/move" and method == "POST":
-        plan.move(d.get("author"), d.get("after"), who)
+        with _list_lock():             # not while a list is written: its notes of the days would be stored under the old day
+            plan.move(d.get("author"), d.get("after"), who)
         return {"ok": True}
     if p == "/poll":
         if method == "POST":
@@ -1747,13 +1748,15 @@ def route(c, method, p, q, d, own=None):
     if p == "/suggestion/fixed" and method == "POST":
         return plan.fix(int(d["id"]), who, d.get("fixed", True) is not False)
     if p == "/day/empty" and method == "POST":
-        return plan.day_empty(d.get("date"), who)
+        with _list_lock():
+            return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
         return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
-        return plan.suggestion_delete(int(d["id"]), who)
+        with _list_lock():
+            return plan.suggestion_delete(int(d["id"]), who)
     if p == "/suggestion/away" and method == "POST":
         plan.withdraw(int(d["id"]), who)
         return {"ok": True}

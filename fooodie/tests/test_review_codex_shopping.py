@@ -9,6 +9,7 @@ import datetime as dt
 from unittest import mock
 
 import api
+import bought
 import db
 import ha
 import plan
@@ -56,3 +57,29 @@ class TakenOverOnlyOnceWritten(Base):
         self.assertEqual(sum("Zucchini" in t for t in got[0]["items"]), 1)    # computed again, not twice
         self.assertTrue(any("Kaffee" in t for t in got[0]["items"]))         # added by hand: stays
         self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))
+
+    def test_a_rebuild_keeps_what_is_at_home_noted(self):
+        # independent review: the rebuild's forgetting is stored first, the new notes after it – not the other way round
+        bought.note("200 g Reis", TODAY, kept=True)          # “I still have it”: left out, the reminder asks again later
+        self.fill(lambda entity, items, written: items([]))
+        self.fill(lambda entity, items, written: items([]), new=True)
+        self.assertEqual([(r["date"], r["name"]) for r in db.rows("SELECT * FROM left_out")],
+                         [((TODAY + dt.timedelta(days=1)).isoformat(), "reis")])
+
+    def test_storing_what_was_written_fails_loudly(self):
+        import sqlite3
+        with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("disk I/O error")), \
+                mock.patch("builtins.print") as said, self.assertRaises(sqlite3.OperationalError):
+            self.fill(lambda entity, items, written: items([]))
+        self.assertIn("disk I/O error", said.call_args[0][0])                 # said, in whatever language
+
+    def test_moving_or_emptying_waits_while_the_list_is_written(self):
+        # independent review: a day moved while the list is written would get its notes under the old day
+        import shopping
+        day = (TODAY + dt.timedelta(days=1)).isoformat()
+        vid = db.one("SELECT id FROM suggestions")["id"]
+        for path, body in (("/plan/move", {"author": day, "after": (TODAY + dt.timedelta(days=2)).isoformat()}),
+                           ("/day/empty", {"date": day}), ("/suggestion/delete", {"id": vid})):
+            with self.subTest(path), mock.patch.object(api, "FILL_WAIT", 0.01):
+                with shopping.FILL_LOCK, self.assertRaises(plan.Unavailable):
+                    api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))

@@ -391,9 +391,13 @@ def deferred():
         yield
     finally:
         _deferred.reset(token)
-    with db.transaction():
-        for sql, a in pending:
-            db.run(sql, *a)
+    try:
+        with db.transaction():
+            for sql, a in pending:
+                db.run(sql, *a)
+    except sqlite3.Error as e:         # the list is written, the app's note of it not: the next fill may add it again
+        print(_("The shopping list was written, but remembering it failed: %s") % e, flush=True)
+        raise
 
 
 def _forget(rows):
@@ -447,8 +451,8 @@ def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
         left_out.append(x["display"])
     elif bought.have(x["name"], dt.date.fromisoformat(d)):
         left_out.append(x["display"])
-        if remember:             # used up later by an earlier meal: the reminder asks for it again
-            bought.left_out(d, key, x["name"])
+        if remember:             # used up later by an earlier meal: the reminder asks for it again (deferred like the rest:
+            _write("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", d, key, x["name"])   # a rebuild's DELETE comes first)
     elif hold and ingredients.fresh(x["name"], x.get("original")):
         held, classify, title = hold
         held.append({"name": x["name"], "text": x["display"], "recipe": title, "date": d, "key": key})
