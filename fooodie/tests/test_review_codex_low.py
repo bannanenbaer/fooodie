@@ -25,12 +25,21 @@ class TranslationStart(Base):
         with mock.patch.object(translation, "sources", return_value=["Save"]), mock.patch("threading.Thread") as th:
             self.assertTrue(translation.launch("fr", new=True)["running"])     # the next start: exactly one job
         self.assertEqual(th.call_count, 1)
+        # the integration stopping: no worker takes the job – not left running either
+        translation._state["fr"]["running"] = False
+        with mock.patch.object(translation, "sources", return_value=["Save"]), \
+                mock.patch.object(translation.runtime, "spawn", return_value=None), self.assertRaises(RuntimeError):
+            translation.launch("fr")
+        self.assertFalse(translation._state["fr"]["running"])
 
 
 class BatchImport(Base):
     def setUp(self):
         super().setUp()
         db.reconnect(":memory:")
+        p = mock.patch.dict(api._batch, clear=True)      # batches other tests left behind (same ids) do not count
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_a_job_ending_before_the_batch_is_known_still_reports_once(self):
         def trigger(url, who, auto=True):

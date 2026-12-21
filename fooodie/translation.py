@@ -280,7 +280,8 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         _state[code] = {"running": True, "error": None, "start": time.time()}
     try:                              # a failure before the job runs must not leave it “running” for good (Codex 23)
         texts = _prepare(code, js_texts, new, only_hints)
-        runtime.spawn(_run, code, texts, question, only_hints)
+        if runtime.spawn(_run, code, texts, question, only_hints) is None:   # the integration stopping: no worker took it
+            raise RuntimeError("the translation could not be started – Home Assistant is stopping")
     except BaseException as e:
         _state[code].update(running=False, error=str(e)[:300] or e.__class__.__name__)
         raise
