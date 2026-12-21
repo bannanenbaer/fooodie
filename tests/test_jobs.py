@@ -162,6 +162,17 @@ async def test_voice_assistant_answers_through_assist(hass: HomeAssistant, setup
     assert not fooodie.voice._unsubs
 
 
+async def test_voice_answers_in_its_own_pool(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """Gemini 3.3: a spoken question never waits behind minutes of imports or AI rounds in the small worker pool."""
+    fooodie = hass.data[DOMAIN]
+    assert fooodie.voice_pool is not None and fooodie.voice_pool is not fooodie.pool
+    with patch.object(fooodie, "job", return_value=None) as job:
+        cb = fooodie.voice._callback("meal")
+        ui = MagicMock(language="en", satellite_id=None, device_id=None, context=None)
+        await cb(ui, MagicMock(entities={}))
+    assert job.call_args.kwargs["pool"] is fooodie.voice_pool
+
+
 async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
     fooodie = hass.data[DOMAIN]
     with patch("homeassistant.components.conversation.agent_manager.get_agent_manager", side_effect=KeyError):

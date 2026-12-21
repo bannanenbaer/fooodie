@@ -46,6 +46,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
+VOICE_WORKERS = 2                # spoken questions answered at once (a pool of their own)
 API_WORKERS = 6                  # API requests answered at once (Fooodie's own threads, not Home Assistant's)
 API_QUEUE = 24                   # requests running or waiting; more: 503
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
@@ -69,6 +70,9 @@ class Fooodie:
         self.ready = asyncio.Event()
         self.pool: ThreadPoolExecutor | None = None
         self.timer_pool: ThreadPoolExecutor | None = None      # kitchen timers: never behind an import or the AI
+        # the voice assistant: an answer never waits behind minutes of imports or AI rounds in the small pool (Assist
+        # times out after a few seconds – Gemini 3.3)
+        self.voice_pool: ThreadPoolExecutor | None = None
         # API requests in a pool of their own: a request that waits (a lock, the AI) never holds Home Assistant's shared
         # executor threads (F10); more than API_QUEUE waiting: 503
         self.api_pool: ThreadPoolExecutor | None = None
@@ -94,6 +98,7 @@ class Fooodie:
         start = time.perf_counter()
         self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fooodie")
         self.timer_pool = ThreadPoolExecutor(1, thread_name_prefix="fooodie-timers")
+        self.voice_pool = ThreadPoolExecutor(VOICE_WORKERS, thread_name_prefix="fooodie-voice")
         self.api_pool = ThreadPoolExecutor(API_WORKERS, thread_name_prefix="fooodie-api")
         self.core = await self.hass.async_add_executor_job(self._load)
         self.timings["load_ms"] = round((time.perf_counter() - start) * 1000, 1)
@@ -304,6 +309,9 @@ class Fooodie:
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.timer_pool is not None:
             pool, self.timer_pool = self.timer_pool, None
+            await self.hass.async_add_executor_job(_shutdown, pool)
+        if self.voice_pool is not None:
+            pool, self.voice_pool = self.voice_pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.api_pool is not None:
             pool, self.api_pool = self.api_pool, None

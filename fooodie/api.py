@@ -1095,6 +1095,9 @@ def import_run(jid):
 
     def waiting():
         _state[jid] = (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …'))
+    # this job's progress only while it runs: put back afterwards, so a later AI call (classification, the plan) does
+    # not write into a job long done (Gemini 3.1)
+    before = (recipe_import.report, ai.on__wait)
     recipe_import.report = progress
     ai.on__wait = waiting
     error = _('Error')
@@ -1108,6 +1111,8 @@ def import_run(jid):
             else:
                 traceback.print_exc()
             error = str(e)
+        finally:
+            recipe_import.report, ai.on__wait = before
     if outcome.error is not None:
         error = str(outcome.error) or error
     if error is not None:

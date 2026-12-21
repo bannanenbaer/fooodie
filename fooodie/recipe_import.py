@@ -4,6 +4,7 @@
 
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import net
+import contextlib
 import html
 import http.client
 import io
@@ -12,6 +13,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import tempfile
 import threading
 import time
@@ -240,6 +242,19 @@ def _save(in_, name, **kw):
                 os.remove(os.path.join(d, name))
             except OSError:
                 pass
+def _browser_end(p):
+    """The browser script and all it started – Playwright's driver, Chromium and its renderers, in the script's own
+    process group – ended, and the script waited for (no orphans holding memory, no zombie – Gemini 2.2)."""
+    import subprocess
+    try:
+        group = getattr(os, "killpg", None)    # not on Windows: the script alone
+        group(p.pid, signal.SIGKILL) if group else p.kill()
+    except OSError:                           # already gone
+        pass
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(10)
+
+
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
 
 
@@ -896,7 +911,8 @@ def page_load(url, steps=None, still=False, only_page=False):
         # our own script without a shell; the temporary folder is only the working folder of the browser process
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
-                             user="pwuser", group="pwuser", extra_groups=[], text=True)
+                             user="pwuser", group="pwuser", extra_groups=[], text=True,
+                             start_new_session=True)    # its own group: Playwright's driver and Chromium end with it
         # all three are pipes, so always set
         stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
         off: list[str] = []
@@ -922,13 +938,16 @@ def page_load(url, steps=None, still=False, only_page=False):
         fs = [threading.Thread(target=progress, daemon=True), threading.Thread(target=result, daemon=True)]
         for f in fs:
             f.start()
-        stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
-        stdin.close()
         try:
+            stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
+            stdin.close()
             p.wait(timeout=300)
         except subprocess.TimeoutExpired:
-            p.kill()
+            _browser_end(p)
             raise RuntimeError(_("The page took too long (over 5 minutes).")) from None
+        except OSError:                       # the script ended before it read the job (BrokenPipeError)
+            _browser_end(p)
+            raise
         fs[1].join(10)
     try:
         a = json.loads((off or [""])[0] or "{}")
