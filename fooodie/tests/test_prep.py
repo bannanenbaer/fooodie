@@ -174,6 +174,9 @@ class Made(unittest.TestCase):
         for lines in (["4 Gewürzgurken", "2 EL Gurkenwasser aus dem Glas zum Abschmecken"], ["4 Cornichons", "2 EL Abtropfwasser der Cornichons"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         self.assertEqual(prep.to_buy(["1 Dose Mais", "2 EL Abtropfwasser der Cornichons"])[-1], "2 EL Abtropfwasser der Cornichons")
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "Einlegeflüssigkeit aus dem Glas mit Kapern"])[-1], "Einlegeflüssigkeit aus dem Glas mit Kapern")
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit"]), ["1 Glas Kapern"])
         beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]
         self.assertEqual(prep.to_buy(beans), beans)
         self.assertEqual(prep.to_buy(["1 Dose weiße Bohnen", "100 ml Aquafaba von weißen Bohnen"]), ["1 Dose weiße Bohnen"])

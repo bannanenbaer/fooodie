@@ -166,6 +166,8 @@ def _jar_liquid(line, lines):
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     m = _NAMED_FROM.search(tt)
     words = m.group(1).split() if m else []
+    if words and words[0].lower() in ("mit", "with"):      # “aus dem Glas mit Kapern”: the product follows
+        words = words[1:]
     # a purpose after the container (“aus dem Glas zum Abschmecken”) names no product
     if words and not _CONTAINER.match(words[0]) and words[0].lower() not in _PHRASE_END:
         word = _product_word(words)
