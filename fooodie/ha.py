@@ -181,18 +181,20 @@ def shopping_list_new(entity, items, written=lambda text: None):
 def _outdated(entity, pending, on):
     """The old entries to take off once the new ones are on: read again – a list that merges an added entry into one of
     the same name (Bring!, the Einkaufsliste) keeps the old one's uid, which must stay then. An old entry goes when its
-    text is not in the new list, or a new copy of it is there; not readable again: only the first kind (nothing lost)."""
+    text is not in the new list; of one that is, only as many old ones stay as the new list wants and has no new copy
+    of (an old duplicate goes). Not readable again: no new copy is counted – more on the list, never less."""
     from collections import Counter
     there = _open_entries(entity)
     before = {e["uid"] for e in pending}
     copies = Counter(e["summary"] for e in (there or []) if e["uid"] not in before)
-    new = set(on)
+    want = Counter(on)
+    kept: Counter = Counter()
     off = []
     for e in pending:
-        if e["summary"] not in new:
-            off.append(e["uid"])
-        elif copies[e["summary"]] > 0:
-            copies[e["summary"]] -= 1
+        s = e["summary"]
+        if kept[s] < max(0, want[s] - copies[s]):
+            kept[s] += 1
+        else:
             off.append(e["uid"])
     return off
 

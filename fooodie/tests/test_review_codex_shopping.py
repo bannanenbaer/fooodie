@@ -81,5 +81,7 @@ class TakenOverOnlyOnceWritten(Base):
         for path, body in (("/plan/move", {"author": day, "after": (TODAY + dt.timedelta(days=2)).isoformat()}),
                            ("/day/empty", {"date": day}), ("/suggestion/delete", {"id": vid})):
             with self.subTest(path), mock.patch.object(api, "FILL_WAIT", 0.01):
-                with shopping.FILL_LOCK, self.assertRaises(plan.Unavailable):
+                with shopping.FILL_LOCK, self.assertRaises(plan.Unavailable) as said:
                     api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
+                self.assertEqual(str(said.exception),       # its own message, in whatever language is on
+                                 api._("The shopping list is being written right now – please try again in a moment."))

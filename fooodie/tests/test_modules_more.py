@@ -224,6 +224,17 @@ class Ha(unittest.TestCase):
                 mock.patch.object(ha, "state", return_value={}):
             ha.shopping_list_new("todo.e", lambda pending: {"items": ["Brot", "Milch"]})
         self.assertEqual([e["summary"] for e in box["items"]], ["Brot", "Milch"])
+        # an old duplicate goes (the new list wants it once); a merging list keeps its one entry for a text wanted twice
+        box, call_service = self.fake_list([{"summary": "Milch", "uid": "u1"}, {"summary": "Milch", "uid": "u2"}])
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Milch"]})
+        self.assertEqual([e["summary"] for e in box["items"]], ["Milch"])
+        box, call_service = self.fake_list([{"summary": "Milch", "uid": "u1"}], merges=True)
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}):
+            ha.shopping_list_new("todo.e", lambda pending: {"items": ["Milch", "Milch"]})
+        self.assertEqual([e["uid"] for e in box["items"]], ["u1"])
         # not readable again after adding: only what the new list does not have comes off – nothing is lost
         box, call_service = self.fake_list([{"summary": "Milch", "uid": "u1"}, {"summary": "Salz", "uid": "u3"}],
                                            reread=False)
@@ -268,9 +279,11 @@ class Ha(unittest.TestCase):
         with mock.patch.object(ha, "call_service", side_effect=failing), self.assertRaises(OSError):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Brot", "Eier", "Reis"]})
         self.assertEqual([p["name"] for s, p in calls if s == "check_item"], ["Brot", "Eier"])
+        calls.clear()
         with mock.patch.object(ha, "call_service", side_effect=failing), \
                 mock.patch.object(ha, "external_items", side_effect=[[{"name": "Kaffee"}], OSError("gone")]), self.assertRaises(OSError):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Tee", "Reis"]})
+        self.assertFalse([c for c in calls if c[0] == "check_item"])          # not readable again: nothing checked off
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []
