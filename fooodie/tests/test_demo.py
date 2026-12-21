@@ -50,6 +50,17 @@ def normal(plan):
     return plan
 
 
+class Recording(unittest.TestCase):
+    def test_ids_out_of_order_stop_the_build(self):
+        # the pictures are named by position in recipes.json: a recording whose ids moved (pictures of another run counted)
+        # would show the wrong ones – it stops instead
+        d = demo.data()
+        ids = {r["key"]: i + 20 for i, r in enumerate(d["recipes"])}
+        answer = umock.Mock(returncode=0, stdout=json.dumps({"ids": ids}))
+        with umock.patch.object(demo.subprocess, "run", return_value=answer), self.assertRaisesRegex(SystemExit, "recipe ids"):
+            demo.recorded("en", d)
+
+
 @unittest.skipUnless(NODE, "node not installed")
 class Mock(unittest.TestCase):
     @classmethod
@@ -83,16 +94,17 @@ console.log(JSON.stringify({before, cards: cards.map((c) => c.title), status: v.
     def test_suggest_rate_comment(self):
         r = self.run_js("""
 const today = rec.built;
-const s = d.handle('POST', 'suggestion', {date: today, recipe_id: 6}, 'en')[1];
-const rating = d.handle('POST', 'rating', {recipe_id: 1, date: today, stars: 5}, 'en')[1];
+const one = rec.ids.bolognese, pancakes = rec.ids.pancakes;      // ids as recorded – never fixed numbers
+const s = d.handle('POST', 'suggestion', {date: today, recipe_id: pancakes}, 'en')[1];
+const rating = d.handle('POST', 'rating', {recipe_id: one, date: today, stars: 5}, 'en')[1];
 const day = d.handle('GET', 'plan?days=1&who=Alex', null, 'en')[1].days[0];
-d.handle('POST', 'recipe/1/comment', {text: 'More garlic', step: 1}, 'en');
-const r1 = d.handle('GET', 'recipe/1', null, 'en')[1];
-const empty = d.handle('POST', 'recipe/1/comment', {text: ' '}, 'de');
+d.handle('POST', `recipe/${one}/comment`, {text: 'More garlic', step: 1}, 'en');
+const r1 = d.handle('GET', `recipe/${one}`, null, 'en')[1];
+const empty = d.handle('POST', `recipe/${one}/comment`, {text: ' '}, 'de');
 console.log(JSON.stringify({id: s.id, titles: day.suggestions.map((v) => v.title), mine: day.my_stars, rating,
   comments: r1.comments.map((c) => [c.who, c.text, c.step]), empty}));""")
         self.assertEqual(r["titles"], ["Spaghetti Bolognese", "Pancakes with berries"])
-        self.assertEqual(r["mine"], {"1": 5})
+        self.assertEqual(r["mine"], {str(self.en["ids"]["bolognese"]): 5})
         self.assertEqual(r["rating"], {"average": 5, "count": 1})
         self.assertEqual(r["comments"], [["Alex", "More garlic", 1]])
         self.assertEqual(r["empty"], [400, {"error": "Die Notiz ist leer."}])
