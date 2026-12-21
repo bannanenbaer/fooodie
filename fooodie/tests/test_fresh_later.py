@@ -142,16 +142,22 @@ class Later(Base):
         self.assertEqual(self.held(), [])
 
     def test_a_day_marked_at_home_gets_nothing_later(self):
-        # with “whole day at home” (#195): what was held back for a day marked at home since does not come
+        # with “whole day at home” (#195): what was held back for a day marked at home since does not come – and comes
+        # when the mark is taken back (independent review: the rows must not be forgotten meanwhile)
         self.on(2)
         settings.current["home_days"] = True
         plan.suggest(day(4), self.curry, B)
         shopping.compute([], start=day(0), days=7)
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2)), \
-                mock.patch.object(ha, "shopping_list_new") as new:
+                mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: [
+                    written(t) for t in items([])["items"]]) as new:
             shopping.home(day(4), True, B)
             self.assertEqual(shopping.fresh_send(), 0)
-        new.assert_not_called()
+            new.assert_not_called()
+            self.assertEqual(len(self.held()), 2)
+            shopping.home(day(4), False, B)
+            self.assertEqual(shopping.fresh_send(), 2)
         self.assertEqual(self.held(), [])
 
     def test_a_preview_remembers_nothing(self):

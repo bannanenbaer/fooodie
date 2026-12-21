@@ -244,8 +244,8 @@ def _held(rows):
     """The held-back fresh things of the rows, taken from the recipe as it is now (edited since: its lines now), only the
     names held back for it, checked again like a new list (always at home, bought meanwhile). Each meal is split in the
     list language its names were taken in. -> (parts, rows dealt with, rows whose item goes onto the list). A meal no
-    longer planned, past or marked “everything at home” is dealt with; a name the recipe no longer has stays until its
-    day is past."""
+    longer planned or past is dealt with; a name the recipe no longer has, or a day marked “everything at home”, stays
+    until its day is past."""
     pantry = _pantry_db()
     parts: list[dict[str, Any]] = []
     left_out: list[str] = []
@@ -253,12 +253,10 @@ def _held(rows):
     done, sent = set(), set()
     homes = home_dates()
     for r in rows:
-        if r["date"] in homes:
-            done.add((r["date"], r["recipe_id"], r["name"]))         # the day marked “everything at home”
-        elif r["date"] >= plan.today().isoformat():
-            meals.setdefault((r["date"], r["recipe_id"], r["lang"]), set()).add(r["name"])
-        else:
+        if r["date"] < plan.today().isoformat():
             done.add((r["date"], r["recipe_id"], r["name"]))         # past
+        elif r["date"] not in homes:   # a day marked “everything at home”: kept – the mark may be taken back
+            meals.setdefault((r["date"], r["recipe_id"], r["lang"]), set()).add(r["name"])
     for (d, key, lang), names in meals.items():
         meal = _meal(d, key)
         if meal is None:
