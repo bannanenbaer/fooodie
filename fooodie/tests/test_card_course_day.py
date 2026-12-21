@@ -23,9 +23,11 @@ for (const [name, t] of [["courses", { date: "2026-12-24", suggestions: [], cour
   c._click(t);
   out[name] = { shown, pending: c._pending || null };
 }
+out.line = card({})._courseLine({ courses: [{ kind: "starter", title: "Salat" }, { kind: "dessert", title: "Pudding" }] });
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(r["courses"], {"shown": [], "pending": "2026-12-24"})
+        self.assertEqual(r["line"], "🥗 Salat · 🍰 Pudding")
         self.assertEqual(r["empty"], {"shown": ["choose"], "pending": None})
         self.assertEqual(r["old"], {"shown": ["choose"], "pending": None})
 

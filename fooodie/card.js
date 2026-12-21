@@ -2255,6 +2255,8 @@ class AppleFooodieCard extends HTMLElement {
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       about.append(bottom);
+    } else if ((t.courses || []).length && !t.suggestions.length) {
+      about.append(this._el("div", "hero-name", this._courseLine(t)));     // courses only: shown, a tap opens the day
     } else {
       about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
@@ -2267,6 +2269,10 @@ class AppleFooodieCard extends HTMLElement {
     return box;
   }
 
+  // the courses of a day in one line: “🥗 Salat · 🍰 Pudding”
+  _courseLine(t) {
+    return t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ");
+  }
   _day(t, active) {
     const box = this._el("div", "day");
     box.dataset.date = t.date;
@@ -2278,7 +2284,7 @@ class AppleFooodieCard extends HTMLElement {
       z.append(this._imageBox(g));
       const tx = this._el("div", "text");
       tx.append(this._el("div", "name", g.title));
-      if ((t.courses || []).length) tx.append(this._el("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
+      if ((t.courses || []).length) tx.append(this._el("div", "menu-row", this._courseLine(t)));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
@@ -2289,7 +2295,7 @@ class AppleFooodieCard extends HTMLElement {
     } else if ((t.courses || []).length && !t.suggestions.length) {
       // courses only (a starter, sides, a dessert): shown, and a tap opens the day
       const tx = this._el("div", "text");
-      tx.append(this._el("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
+      tx.append(this._el("div", "menu-row", this._courseLine(t)));
       z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
     } else {
       const tx = this._el("div", "text");
@@ -2391,8 +2397,10 @@ class AppleFooodieCard extends HTMLElement {
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
-    } else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
-    d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
+    } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)));
+    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
+    // nothing to vote on: no heading for it (the menu and the buttons follow)
+    if (t.suggestions.length) d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
     d.append(this._details(t, true));
     return d;
   }
