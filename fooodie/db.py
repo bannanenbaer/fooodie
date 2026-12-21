@@ -161,6 +161,9 @@ def _upgrade(c):
     # courses of a recipe that is gone (older versions left them behind): before version 3 recipe ids were used again,
     # such a course would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
+    # shopping marks of courses that are gone (removed with a recipe, or by an older version): nothing points at them
+    for table in ("shopped", "fresh_later", "left_out"):
+        c.execute("DELETE FROM %s WHERE recipe_id<0 AND -recipe_id NOT IN (SELECT id FROM courses)" % table)
     if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
         c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")
