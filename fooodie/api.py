@@ -325,8 +325,16 @@ def barcode_scan(code, source=""):
     return info
 
 
+# one sort waiting for the list at a time (the integration's pool has 3 workers): it reads the list once it gets it,
+# so a scan meanwhile is sorted along
+_RESORT_QUEUED = threading.Lock()
+
+
 def _resort():
+    if not _RESORT_QUEUED.acquire(blocking=False):
+        return
     with runtime.keep_going(), _list_lock(wait=False):    # otherwise the “resort” automation sorts after a minute
+        _RESORT_QUEUED.release()                          # from here on a new scan queues the next sort
         shopping_fill(only_sort=True)
 
 
