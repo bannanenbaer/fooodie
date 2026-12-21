@@ -108,6 +108,25 @@ class AtHome(Base):
         shopping.home(day(1), True, B)
         self.assertEqual([r["date"] for r in db.rows("SELECT date FROM home_days")], [day(1)])
 
+    def test_an_emptied_day_planned_again_is_shopped_for(self):
+        # CodeRabbit on #195: the same recipe again after the day was emptied is another meal
+        settings.current["home_days"] = True
+        shopping.home(day(2), True, B)
+        with mock.patch.object(plan, "is_admin", return_value=True):
+            plan.day_empty(day(2), B)
+        self.assertIsNone(db.one("SELECT 1 FROM home_days WHERE date=?", day(2)))
+        plan.suggest(day(2), self.soup, B)
+        db.run("INSERT OR REPLACE INTO home_days VALUES (?,?,?,?)", day(2), "%s|" % self.soup, B, 1.0)   # recipe only
+        self.assertFalse(plan.day(day(2))["at_home"])
+        shopping.home(day(2), True, B)
+        self.assertEqual(shopping.home_dates(), {day(2)})
+        first = plan.day(day(2))["suggestions"][0]["id"]
+        db.run("DELETE FROM votes WHERE suggestion_id=?", first)
+        db.run("DELETE FROM suggestions WHERE id=?", first)                    # withdrawn another way, suggested again
+        with mock.patch.object(plan.time, "time", return_value=4e9):
+            plan.suggest(day(2), self.soup, B)
+        self.assertEqual(shopping.home_dates(), set())
+
     def test_a_course_with_a_reused_id_is_another_meal(self):
         # CodeRabbit on #195: SQLite may give a new course the id of the removed one
         settings.current["home_days"] = True

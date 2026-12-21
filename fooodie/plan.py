@@ -239,6 +239,7 @@ def day_empty(date, who):
         db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
     db.run("DELETE FROM suggestions WHERE date=?", date)
     db.run("DELETE FROM shopped WHERE date=?", date)
+    db.run("DELETE FROM home_days WHERE date=?", date)      # “everything at home” was for the meals now gone
     return day(date)
 
 
@@ -393,11 +394,13 @@ def day(date):
 
 def meals_of(date, t=None):
     """What is planned on a day, as one text: the dish and the courses (a “whole day at home” mark stands for these).
-    t: the day as day() made it (saves working it out again). A course counts with its time of adding: SQLite may give
-    a new course the id of a removed one, which must not be the same meal."""
+    t: the day as day() made it (saves working it out again). The dish and each course count with their id and time of
+    adding: the same recipe suggested again after the day was emptied is another meal, and SQLite may give a new row
+    the id of a removed one."""
     t = t or _day(date)
-    rid = next((v["recipe_id"] for v in t["suggestions"] if v["id"] == t["winner"]), None) if t["winner"] else None
-    return "%s|%s" % (rid or "", ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
+    v = next((v for v in t["suggestions"] if v["id"] == t["winner"]), None) if t["winner"] else None
+    dish = "%s:%s@%r" % (v["recipe_id"], v["id"], v["ts"]) if v else ""
+    return "%s|%s" % (dish, ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
 
 
 def _day(date):
