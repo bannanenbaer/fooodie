@@ -37,6 +37,6 @@ Python core (`fooodie/`), one Lovelace card (`fooodie/card.js`) and its loader (
 - 100 % line and branch coverage; every fix comes with a test that fails without it.
 - No `# noqa`; exceptions go into `ruff.toml` with a reason. Every new file carries the SPDX header (AGPL-3.0-or-later).
 - Home Assistant app security: no host network, no `full_access`/`docker_api`, no admin/manager role, own AppArmor
-  profile, persistent data only in `/data`.
+  profile, persistent data in `/data` (only the optional NAS picture folder lives under `/share`).
 - Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `ci:`); one topic per pull request; secrets never in code,
   logs or commits.
