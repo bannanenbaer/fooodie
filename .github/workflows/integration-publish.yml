@@ -27,11 +27,11 @@ on:
         required: true
         type: string
     secrets:
-      # passed by name from the caller: a called workflow only sees the secrets its caller passes, even with an
-      # environment of its own (GitHub docs, "Using inputs and secrets in a reusable workflow"); the caller can pass it
-      # by name although it only exists in the environment "release"
+      # passed by name from the caller. GitHub docs, "Using inputs and secrets in a reusable workflow" (12/2026): to use an
+      # environment secret, set the environment on the job here – and the caller must still pass the secret, by name
+      # even if it only exists in the environment. Not required: the publish step stops on an empty token itself.
       INTEGRATION_REPO_TOKEN:
-        required: true
+        required: false
   workflow_dispatch:
     inputs:
       tag:
