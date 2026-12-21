@@ -7,12 +7,14 @@ than a dish someone must not eat. The plan shows a general hint (no names); a di
 out; once the entries can be read again, planning works as before."""
 import os
 import random
+import unittest
 import tempfile
 from unittest import mock
 
 import db
 import plan
 import preferences
+from tests import test_card_startup as card_test
 from tests.test_plan_more import A, B, Base
 
 
@@ -36,6 +38,7 @@ class AllergiesFailSafe(Base):
                 plan.ai_plan(A, days=2, rnd=self.rnd, do_search=False)
             self.assertEqual(self.planned(), 0)                       # stopped before anything was written
             hint = plan.overview(days=1, who=A)["hints"][0]
+        self.assertEqual((hint["kind"], hint["days"]), ("allergy", []))
         self.assertIn("Allerg", hint["text"])
         self.assertNotIn(A, hint["text"])                             # no names in the warning
 
@@ -59,13 +62,22 @@ class AllergiesFailSafe(Base):
         self.assertNotIn(self.dal, [d["recipe_id"] for d in info["days"]])     # the lentils left out
         self.assertIn("cannot be read", said.call_args[0][0])
 
-    def test_a_store_not_even_listable_plans_nothing_only_when_allergies_could_be_there(self):
-        import sqlite3
+    def test_a_store_not_even_readable_plans_nothing(self):
+        import sqlite3                 # reviewer: locked or a disk error – allergies could be there
         with mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")), \
-                mock.patch.object(db, "one", side_effect=sqlite3.OperationalError("no such table")):
-            self.assertEqual(plan.allergy_entries(), [])          # no table: nothing was ever entered
+                mock.patch.object(db, "one", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertRaises(plan.Error, plan.allergy_entries)
 
     def test_nothing_stored_plans_as_before(self):
         db.run("DELETE FROM preferences")
         with mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")):
             self.assertTrue(plan.ai_plan(A, days=1, rnd=self.rnd, do_search=False)["days"])
+
+
+@unittest.skipUnless(card_test.NODE, "node not installed")
+class CardHint(unittest.TestCase):
+    def test_the_allergy_hint_is_always_shown_open(self):
+        r = card_test.run("""console.log(JSON.stringify([Card.splitHints([{text: "meat twice", days: ["d"]},
+                             {text: "allergies", days: [], kind: "allergy"}]), Card.splitHints(undefined)]));""")
+        self.assertEqual(r, [[[{"text": "allergies", "days": [], "kind": "allergy"}], [{"text": "meat twice", "days": ["d"]}]],
+                             [[], []]])

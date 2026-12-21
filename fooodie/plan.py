@@ -963,18 +963,19 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
 
 def allergy_entries():
     """The preferences for planning. Allergies stored but not readable here (key gone, storage or library missing, an
-    entry changed): Error – rather plan nothing than a dish someone must not eat (fail safe, Codex). Nothing stored, or
-    only dislikes that cannot be read: planned as before."""
+    entry changed, or the store not even readable whether any are there): Error – rather plan nothing than a dish
+    someone must not eat (fail safe, Codex). Nothing stored, or only dislikes that cannot be read: planned as before."""
     import preferences
     try:
         return preferences.planning_entries()
     except (ImportError, OSError, ValueError) as e:
         try:
             stored = bool(db.one("SELECT 1 FROM preferences WHERE kind<>'dislike' LIMIT 1"))
-        except sqlite3.Error:
-            stored = False
+        except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing
+            stored = True
         if stored:
-            raise Error(_("Allergies cannot be read right now – nothing is planned. Please enter them again.")) from e
+            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, please enter them "
+                          "again.")) from e
         return []
 
 
@@ -1010,6 +1011,7 @@ def overview(start=None, days=7, who=None):
     sequence = [(t["date"], db.recipe(t["recipe_id"]) if t.get("recipe_id") else None) for t in res]
     hints = variety(sequence)
     if unknown:
-        hints.insert(0, {"days": [], "text": _("Allergies cannot be checked right now – the plan may hold a dish someone "
-                                               "must not eat. Please enter the allergies again.")})
+        hints.insert(0, {"days": [], "kind": "allergy",       # shown open, in the small card too
+                         "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
+                                   "eat. If this lasts, please enter them again.")})
     return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}

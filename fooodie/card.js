@@ -714,6 +714,8 @@ function fooodieStepMinutes(text) {
 }
 
 class AppleFooodieCard extends HTMLElement {
+  // the plan's hints: [shown open always (allergies that cannot be checked), the rest (folded, not in the small card)]
+  static splitHints(hints) { return [(hints || []).filter((x) => x.kind === "allergy"), (hints || []).filter((x) => x.kind !== "allergy")]; }
   static getConfigForm() {
     return { schema: [
       { name: "size", selector: { select: { mode: "dropdown", options: [
@@ -1906,7 +1908,9 @@ class AppleFooodieCard extends HTMLElement {
       k.append(b);
     }
     // hints (meat twice …): one collapsed line instead of a stack of boxes above “Today”; the days carry a ⚠︎ (0.9.2)
-    const hints = this._plan.hints || [];
+    // allergies that cannot be checked (Codex 1): always open, in the small card too – not folded in with the rest
+    const [open, hints] = AppleFooodieCard.splitHints(this._plan.hints);
+    for (const h of open) k.append(this._el("div", "hints", "⚠︎ " + h.text));
     if (!compact && hints.length) {
       const box = this._el("details", "hints");
       box.append(this._el("summary", null, hints.length === 1 ? T("⚠︎ 1 hint") : T`⚠︎ ${hints.length} hints`));
