@@ -235,10 +235,13 @@ def day_empty(date, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
-    for v in db.rows("SELECT id FROM suggestions WHERE date=?", date):
+    gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
+    for v in gone:
         db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
     db.run("DELETE FROM suggestions WHERE date=?", date)
     db.run("DELETE FROM shopped WHERE date=?", date)
+    if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
+        db.run("DELETE FROM home_days WHERE date=?", date)
     return day(date)
 
 
@@ -383,7 +386,26 @@ def course_remove(gid, who):
 
 
 def day(date):
-    """All suggestions of a day with votes and decision."""
+    """All suggestions of a day with votes and decision – and whether it is marked “everything at home” (shopping.py)."""
+    res = _day(date)
+    # from today on, like shopping.home_dates(): a past mark counts for nothing
+    res["at_home"] = bool(settings.value("home_days")) and str(date) >= today().isoformat() and \
+        (db.one("SELECT what FROM home_days WHERE date=?", date) or {}).get("what") == meals_of(date, res)
+    return res
+
+
+def meals_of(date, t=None):
+    """What is planned on a day, as one text: the dish and the courses (a “whole day at home” mark stands for these).
+    t: the day as day() made it (saves working it out again). The dish and each course count with their id and time of
+    adding: the same recipe suggested again after the day was emptied is another meal, and SQLite may give a new row
+    the id of a removed one."""
+    t = t or _day(date)
+    v = next((v for v in t["suggestions"] if v["id"] == t["winner"]), None) if t["winner"] else None
+    dish = "%s:%s@%r" % (v["recipe_id"], v["id"], v["ts"]) if v else ""
+    return "%s|%s" % (dish, ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
+
+
+def _day(date):
     W = voters()
     half = len(W) / 2
     vs = db.rows("""SELECT v.*, r.title, r.image, r.minutes, r.source AS recipe_source, r.status = 'activity' AS activity,
