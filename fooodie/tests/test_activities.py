@@ -71,6 +71,20 @@ class Activities(unittest.TestCase):
                 activities.save(res + [{"name": "Sushi"}, bad])
             self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
 
+    def test_a_save_from_an_older_list_overwrites_nothing(self):
+        # #152 review: two admins editing at once – the second save from the older list does not undo the first
+        start = activities.save([{"name": "Reste"}])
+        rev = start["revision"]
+        first = activities.save(start["activities"] + [{"name": "Pizza"}], rev)
+        self.assertNotIn("conflict", first)
+        self.assertNotEqual(first["revision"], rev)
+        late = activities.save(start["activities"] + [{"name": "Sushi"}], rev)       # read before the first save
+        self.assertTrue(late["conflict"])
+        self.assertEqual([a["name"] for a in late["activities"]], ["Reste", "Pizza"])
+        self.assertEqual(late["revision"], first["revision"])
+        self.assertEqual(activities.save(late["activities"], late["revision"])["revision"], first["revision"])   # nothing new
+        self.assertEqual([a["name"] for a in activities.save([{"name": "X"}])["activities"]], ["X"])   # an older card: as before
+
     def test_ai_plan_distributed(self):
         for i in range(30):
             recipe("Gericht %d" % i, ["%d g Nudeln" % (100 + i)])
