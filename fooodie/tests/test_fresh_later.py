@@ -352,7 +352,7 @@ class OneWriter(unittest.TestCase):
         import threading
         waiting = threading.Thread(target=self.api._resort)
         waiting.start()
-        while not self.api._RESORT_QUEUED.locked():
+        while not self.api._RESORT_QUEUED.locked() and waiting.is_alive():     # never hangs: a dead thread fails below
             waiting.join(0.01)
         self.api._resort()                                                     # returns at once
         shopping.FILL_LOCK.release()
