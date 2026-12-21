@@ -316,8 +316,10 @@ def _ticked(classify, name, d, key):
 
 def _ticked_now(classify, name, d, key):
     """Held back now, but shown as for the list in the preview (the window shrank meanwhile): its plain box counts –
-    unless the preview showed this meal's held box (“shown:…”, ticked or not)."""
-    return name in classify and not _meal_token(classify, "shown:fresh:", name, d, key)
+    unless the preview showed this meal's held box (“shown:…”, ticked or not). Only with a card that says which held
+    boxes it showed: from an older one a plain name may be another meal's and an unticked held box this one's."""
+    return (name in classify and any(str(t).startswith("shown:") for t in classify)
+            and not _meal_token(classify, "shown:fresh:", name, d, key))
 
 
 def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):

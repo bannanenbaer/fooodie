@@ -136,6 +136,10 @@ class Later(Base):
         self.on(1)
         shopping.compute([], start=day(0), days=7, classify=["hähnchenbrust", "sahne", far])
         self.assertEqual(self.held(), [(day(2), self.curry, "hähnchenbrust")])
+        # an older card (no “shown:”): a plain name is not taken as a held one
+        db.run("DELETE FROM fresh_later")
+        shopping.compute([], start=day(0), days=7, classify=["hähnchenbrust", "sahne"])
+        self.assertEqual(self.held(), [])
 
     def test_a_preview_remembers_nothing(self):
         self.on(1)
