@@ -135,10 +135,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
                     added.append(text)
                 written(text)
-        except Exception:                # the list as before: what this write added is checked off again (the app keeps
-            with contextlib.suppress(Exception):      # nothing of it either – shopping.deferred), best effort
-                for text in added:
-                    call_service(EINKAUFSLISTE, "check_item", {"name": text})
+        except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
+            _check_off_new(pending, added)
             raise
         return new
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
@@ -162,10 +160,12 @@ def shopping_list_new(entity, items, written=lambda text: None):
                 d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
             call_service("todo", "add_item", d)
             on.append(t)
-            written(t)
-        t = None
+            t = None
+            written(on[-1])
         if pending:
-            call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
+            off = _outdated(entity, pending, on)
+            if off:
+                call_service("todo", "remove_item", {"entity_id": entity, "item": off})
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
         _roll_back(entity, pending, on, t, old, can_description)
@@ -176,6 +176,25 @@ def shopping_list_new(entity, items, written=lambda text: None):
                                if (new.get("descriptions") or {}).get(t) or old.get(t)})
     time.sleep(2)
     return new
+
+
+def _outdated(entity, pending, on):
+    """The old entries to take off once the new ones are on: read again – a list that merges an added entry into one of
+    the same name (Bring!, the Einkaufsliste) keeps the old one's uid, which must stay then. An old entry goes when its
+    text is not in the new list, or a new copy of it is there; not readable again: only the first kind (nothing lost)."""
+    from collections import Counter
+    there = _open_entries(entity)
+    before = {e["uid"] for e in pending}
+    copies = Counter(e["summary"] for e in (there or []) if e["uid"] not in before)
+    new = set(on)
+    off = []
+    for e in pending:
+        if e["summary"] not in new:
+            off.append(e["uid"])
+        elif copies[e["summary"]] > 0:
+            copies[e["summary"]] -= 1
+            off.append(e["uid"])
+    return off
 
 
 def _roll_back(entity, pending, on, tried, old, can_description):
@@ -207,6 +226,25 @@ def _roll_back(entity, pending, on, tried, old, can_description):
             if desc and can_description:
                 d["description"] = desc
             call_service("todo", "add_item", d)
+
+
+def _check_off_new(pending, added):
+    """Einkaufsliste after a write that failed half-way: check off the entries this write added – only those whose name
+    was on no open entry before (the integration merges an add into an entry of the same name: that one is someone's
+    and stays). Read again first; each on its own, best effort."""
+    with contextlib.suppress(Exception):
+        names = {str(e.get("name") or "").strip().casefold() for e in pending}
+        texts = {t.strip().casefold() for t in added}
+        for item in external_items():
+            label = external_label(item)
+            name = str(item.get("name") or "").strip().casefold()
+            if name in names or (label.strip().casefold() not in texts and name not in texts):
+                continue
+            data = {"name": item["name"]}
+            if item.get("store"):
+                data["store"] = item["store"]
+            with contextlib.suppress(Exception):
+                call_service(EINKAUFSLISTE, "check_item", data)
 
 
 def _open_entries(entity):

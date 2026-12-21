@@ -262,6 +262,13 @@ def shopping_tick_off(ingredient, name=None):
     return ticked
 
 
+def _plan_lock():
+    """For moving, emptying or deleting dishes: not while the shopping list is written (its notes of the days would land
+    under the old day) – waits a little, then says so."""
+    return _list_lock(error=lambda _text: plan.Unavailable(_("The shopping list is being written right now – please try "
+                                                              "again in a moment.")))
+
+
 @contextlib.contextmanager
 def _list_lock(error=plan.Unavailable, wait=True):
     """One change of the Home Assistant list at a time – the fill route, the fresh-things job (shopping.fresh_send) and
@@ -1738,7 +1745,7 @@ def route(c, method, p, q, d, own=None):
             return {"id": plan.change(d["date"], int(d["recipe_id"]), who, d.get("note"))}
         return {"id": plan.suggest(d["date"], int(d["recipe_id"]), who)}
     if p == "/plan/move" and method == "POST":
-        with _list_lock():             # not while a list is written: its notes of the days would be stored under the old day
+        with _plan_lock():             # not while a list is written: its notes of the days would be stored under the old day
             plan.move(d.get("author"), d.get("after"), who)
         return {"ok": True}
     if p == "/poll":
@@ -1748,14 +1755,14 @@ def route(c, method, p, q, d, own=None):
     if p == "/suggestion/fixed" and method == "POST":
         return plan.fix(int(d["id"]), who, d.get("fixed", True) is not False)
     if p == "/day/empty" and method == "POST":
-        with _list_lock():
+        with _plan_lock():
             return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
         return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
-        with _list_lock():
+        with _plan_lock():
             return plan.suggestion_delete(int(d["id"]), who)
     if p == "/suggestion/away" and method == "POST":
         plan.withdraw(int(d["id"]), who)
