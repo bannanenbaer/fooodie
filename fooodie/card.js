@@ -2394,7 +2394,9 @@ class AppleFooodieCard extends HTMLElement {
     if (this._may) d.append(this._button(T("＋ Suggest something else"), () => this._show("choose", { date: t.date, change: t.suggestions.length > 0 }), "button wide"));
     if (this._may && t.suggestions.length) d.append(this._button(T("📅 Move to another day"), () => this._show("move", { date: t.date }), "button wide"));
     // “whole day at home” (off by default): done for the shopping list – tapping again takes it back
-    if (this._may && !act && (t.suggestions.length || (t.courses || []).length) && this._status && this._status.home_days) {
+    // not for a past day: a mark there counts for nothing (the server refuses it)
+    if (this._may && !act && (t.suggestions.length || (t.courses || []).length) && this._status && this._status.home_days
+        && t.date >= this._iso(new Date())) {
       d.append(this._button(t.at_home ? T("🏠 All at home ✓ – tap to take back") : T("🏠 All at home"), async () => {
         if (await this._run(() => this._api("shopping/home", { date: t.date, home: !t.at_home }))) {
           this._message(t.at_home ? T("Back on the shopping list") : T("Day done for the shopping list"));
@@ -4831,7 +4833,8 @@ class AppleFooodieCard extends HTMLElement {
     const next = this._button(T("Next →"), () => this._show("shopping2", { days_choice: chosen() }), "button wide blue");
     // “whole day at home” (off by default): the day is done for the shopping list; tapping again takes it back
     const home = (t, on) => this._button(on ? T("🏠 All at home") : T("↺ Not all at home"), async () => {
-      if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }), false)) {
+      // the plan is loaded again (its “all at home” buttons show the new state)
+      if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }))) {
         if (!on) st.daysOff.delete(t.date);         // taken back: the day is ticked again
         // only while this chooser is still open: the user may have closed it or opened something else meanwhile
         if (f.isConnected) this._show("shopping", { back: true });
@@ -4843,7 +4846,7 @@ class AppleFooodieCard extends HTMLElement {
       cb.addEventListener("change", () => { apply(cb.checked); paint(); });
       const [name, dat] = this._dayName(t.date);
       z.append(cb, this._el("span", "choice-text", t.title), this._el("span", "small choice-date", `${name}, ${dat}`));
-      if (!(homeButton && this._may && this._status && this._status.home_days)) return z;
+      if (!(homeButton && this._may && this._status && this._status.home_days && t.date >= this._iso(new Date()))) return z;
       // the button beside the label, not inside it (a label holds one control)
       const row = this._el("div", "home-row");
       row.append(z, home(t, true));

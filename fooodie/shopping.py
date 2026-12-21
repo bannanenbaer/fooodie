@@ -92,6 +92,8 @@ def home(date, on, who):
         d = dt.date.fromisoformat(str(date)).isoformat()      # one form of the date: other spellings never hide a mark
     except ValueError:
         raise plan.Error(_("Invalid date.")) from None
+    if d < plan.today().isoformat():
+        raise plan.Error(_("Past days can no longer be changed."))     # a mark there would count for nothing
     db.run("DELETE FROM home_days WHERE date<?", plan.today().isoformat())          # past marks: of no use any more
     if on:
         db.run("INSERT OR REPLACE INTO home_days VALUES (?,?,?,?)", d, plan.meals_of(d), who, time.time())

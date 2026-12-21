@@ -99,6 +99,12 @@ class AtHome(Base):
         db.run("INSERT INTO home_days VALUES (?,?,?,?)", day(-2), plan.meals_of(day(-2)), B, 1.0)
         self.assertEqual(shopping.home_dates(), set())
         self.assertFalse(plan.day(day(-2))["at_home"])                       # CodeRabbit on #195: the plan says so too
+        with self.assertRaises(plan.Error):                                    # … and no new mark for a past day
+            shopping.home(day(-1), True, B)
+        with self.assertRaises(plan.Error):
+            shopping.home(day(-1), False, B)
+        self.assertEqual(shopping.home(day(0), True, B), {"home": True})       # today still counts
+        shopping.home(day(0), False, B)
         shopping.home(day(1), True, B)
         self.assertEqual([r["date"] for r in db.rows("SELECT date FROM home_days")], [day(1)])
 
