@@ -252,16 +252,29 @@ def fresh_send():
             return 0
         held = _held(rows)
         parts, due, sent = held
+        _forget([r for r in due if r not in sent])          # past, replaced, at home: nothing to put on the list
         if not parts:
-            _forget(due)
             return 0
         import ha
         entity = (runtime.get("FOOODIE_LIST") or "").strip()          # the list the app fills (as api._items)
         if not entity or not ha.available():
             return 0
-        # forgotten once the list is being written, before the first entry: a write failing half-way must not add the
-        # same quantities again next round (the entries written then are on the list as “present”)
-        ha.shopping_list_new(entity, lambda pending: fresh_due(pending, rows, held), written=lambda: _forget(due))
+        # each row goes once its entry is on the list: a write failing half-way keeps the rest for the next round, and
+        # what was written is on the list as “present” then (never added twice)
+        texts: dict[str, str] = {}
+        left = list(sent)
+
+        def due_list(pending):
+            res = fresh_due(pending, rows, held)
+            texts.update({p["name"]: p["text"] for g in res["sections"] for p in g["post"]})
+            return res
+
+        def on_list(text):
+            done = [r for r in left if texts.get(r["name"]) == text]
+            _forget(done)
+            left[:] = [r for r in left if r not in done]
+        ha.shopping_list_new(entity, due_list, written=on_list)
+        _forget(left)                       # written as a whole, a name under no entry of its own (not expected)
         return len(sent)
     finally:
         FILL_LOCK.release()
@@ -285,17 +298,26 @@ def _held_view(held):
                   key=lambda h: h["text"])
 
 
-def _ticked(classify, name, d, key):
-    """Was the held-back box of this ingredient of this meal ticked in the preview? (classify None: no preview – yes)"""
-    if classify is None:
-        return True
+def _meal_token(classify, prefix, name, d, key):
+    """Is there a token “<prefix><name>@<date>|<key>,…” for this meal? (without meals: every meal – an older card)"""
     for t in classify:
-        if not str(t).startswith("fresh:"):
+        if not str(t).startswith(prefix):
             continue
-        n, _at, meals = str(t)[6:].rpartition("@") if "@" in str(t) else (str(t)[6:], "", "")
-        if n == name and (not _at or "%s|%s" % (d, key) in meals.split(",")):    # without meals: every meal (older card)
+        n, _at, meals = str(t)[len(prefix):].rpartition("@") if "@" in str(t) else (str(t)[len(prefix):], "", "")
+        if n == name and (not _at or "%s|%s" % (d, key) in meals.split(",")):
             return True
     return False
+
+
+def _ticked(classify, name, d, key):
+    """Was the held-back box of this ingredient of this meal ticked in the preview? (classify None: no preview – yes)"""
+    return classify is None or _meal_token(classify, "fresh:", name, d, key)
+
+
+def _ticked_now(classify, name, d, key):
+    """Held back now, but shown as for the list in the preview (the window shrank meanwhile): its plain box counts –
+    unless the preview showed this meal's held box (“shown:…”, ticked or not)."""
+    return name in classify and not _meal_token(classify, "shown:fresh:", name, d, key)
 
 
 def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
@@ -313,7 +335,7 @@ def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
         held, classify, title = hold
         held.append({"name": x["name"], "text": x["display"], "recipe": title, "date": d, "key": key})
         # unticked in the preview (its own box: the same name may be on the list for a nearer day)
-        if remember and _ticked(classify, x["name"], d, key):
+        if remember and (_ticked(classify, x["name"], d, key) or _ticked_now(classify, x["name"], d, key)):
             db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, name, title, ts, lang) VALUES (?,?,?,?,?,?)",
                    d, key, x["name"], title, time.time(), ingredients.list_language())
     else:

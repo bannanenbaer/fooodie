@@ -4966,6 +4966,8 @@ class AppleFooodieCard extends HTMLElement {
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
+      // which held boxes the preview showed (ticked or not): a plain ticked name then means the meals shown for the list
+      classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
       if (r) {
         this._shoppingState = null; this._to();

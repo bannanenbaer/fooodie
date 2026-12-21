@@ -117,19 +117,19 @@ def state(entity_id):
         return None
 
 
-def shopping_list_new(entity, items, written=lambda: None):
-    """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(): called once the list
-    is being changed, before the first entry is written."""
+def shopping_list_new(entity, items, written=lambda text: None):
+    """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(text): called for each
+    entry of the new list once it is on the list."""
     if entity == EINKAUFSLISTE:
         pending = external_items()
         new = items([external_label(item) for item in pending if external_label(item)])
         # Keep entries created outside Fooodie intact. The external service API mutates by name, not stable IDs.
         present = {value for item in pending for value in (str(item.get("name") or "").strip().casefold(),
                                                             external_label(item).casefold()) if value}
-        written()
         for text in new["items"]:
             if text.strip().casefold() not in present:
                 call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
+            written(text)
         return new
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
     pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
@@ -142,13 +142,13 @@ def shopping_list_new(entity, items, written=lambda: None):
     try:
         if pending:
             call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
-        written()
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
                 d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
             call_service("todo", "add_item", d)
+            written(t)
         # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
                              if (new.get("descriptions") or {}).get(t) or old.get(t)})

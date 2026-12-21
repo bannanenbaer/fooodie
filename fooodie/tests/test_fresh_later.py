@@ -97,7 +97,8 @@ class Later(Base):
     def test_unticked_in_the_preview_is_not_held_back(self):
         self.on(2)
         plan.suggest(day(5), self.curry, B)
-        shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "fresh:koriander", "hähnchenbrust"])
+        shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "fresh:koriander", "hähnchenbrust",
+                                                                     "shown:fresh:koriander", "shown:fresh:hähnchenbrust"])
         self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])
 
     def test_a_ticked_held_box_counts_for_its_meals_only(self):
@@ -124,6 +125,17 @@ class Later(Base):
                                           day(1), near))
         self.assertTrue(shopping._ticked(["fresh:a@b@%s|%d" % (day(1), near)], "a@b", day(1), near))     # “@” in a name
         self.assertTrue(shopping._ticked(["fresh:hähnchenbrust"], "hähnchenbrust", day(1), near))      # an older card
+
+    def test_ticked_for_the_list_and_held_back_meanwhile_is_held(self):
+        # CodeRabbit on #194: the window shrank before confirming – a plain ticked name is held for the meal the preview
+        # showed for the list, not for a meal whose held box the preview showed unticked
+        self.on(2)
+        plan.suggest(day(2), self.curry, B)
+        plan.suggest(day(5), self.soup, B)
+        far = "shown:fresh:sahne@%s|%d" % (day(5), self.soup)                  # shown held, unticked
+        self.on(1)
+        shopping.compute([], start=day(0), days=7, classify=["hähnchenbrust", "sahne", far])
+        self.assertEqual(self.held(), [(day(2), self.curry, "hähnchenbrust")])
 
     def test_a_preview_remembers_nothing(self):
         self.on(1)
@@ -209,7 +221,8 @@ class Later(Base):
         def rewrite(entity, items, written):
             self.assertEqual(entity, "todo.list")
             new = items(["Brot"])
-            written()
+            for t in new["items"]:
+                written(t)
             return new
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
                 mock.patch.object(ha, "shopping_list_new", side_effect=rewrite) as new:
@@ -231,7 +244,7 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7)
         settings.current["fresh_later"] = False
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: (items([]), written())) as new:
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: [written(t) for t in items([])["items"]]) as new:
             self.assertEqual(shopping.fresh_send(), 2)
         self.assertTrue([x for x in new.call_args.args[1]([])["items"] if "hnchen" in x])
         self.assertEqual(self.held(), [])
@@ -274,7 +287,8 @@ class Later(Base):
 
         def rewrite(entity, items, written):
             seen.append(items(["2 Zwiebeln"])["items"])
-            written()
+            for t in seen[-1]:
+                written(t)
         later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
         with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), \
                 mock.patch.object(ha, "available", return_value=True), mock.patch.object(ha, "shopping_list_new", side_effect=rewrite):
@@ -307,7 +321,8 @@ class Later(Base):
         self.assertEqual(len(r["due"]), 1)
 
     def test_a_write_failing_half_way_does_not_add_twice(self):
-        # CodeRabbit on #194: once the list is being written the rows are gone – not before
+        # CodeRabbit on #194: a row goes once its entry is on the list – a failure half-way keeps the others, and what
+        # was written is not added again
         self.on(2)
         plan.suggest(day(4), self.curry, B)
         shopping.compute([], start=day(0), days=7)
@@ -316,9 +331,11 @@ class Later(Base):
             items([])
             raise RuntimeError("down")
 
+        first = []
+
         def during(entity, items, written):
-            items([])
-            written()
+            first.append(items([])["items"][0])
+            written(first[0])
             raise RuntimeError("down")
         later = mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2))
         with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True):
@@ -327,7 +344,8 @@ class Later(Base):
             self.assertEqual(len(self.held()), 2)                              # nothing written: kept
             with mock.patch.object(ha, "shopping_list_new", side_effect=during), self.assertRaises(RuntimeError):
                 shopping.fresh_send()
-        self.assertEqual(self.held(), [])                                      # written half-way: not added again
+        self.assertEqual(len(self.held()), 1)                                  # the one written is gone, the other stays
+        self.assertNotIn(self.held()[0][2], first[0].lower())
 
     def test_moving_is_one_step(self):
         # CodeRabbit on #194: a failing move leaves the dishes and their held rows as they were
