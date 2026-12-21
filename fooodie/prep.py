@@ -151,33 +151,39 @@ _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der
 
 
 def _jar_liquid(line, lines):
-    """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)?"""
-    t = str(line or "")
-    # the liquid without an alternative (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
-    # Gurkenwasser)” no jar liquid at all)
-    tt = _ALT_TAIL.sub("", _ALT_NOTE.sub("", t))
-    if not _JAR_LIQUID.search(tt) or _JAR_BOUGHT.search(t) or _source(t):
+    """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)? Every check reads
+    the lines without their alternatives (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
+    Gurkenwasser)” no jar liquid at all, “1 Dose Kichererbsen oder Aquafaba” buys the can)."""
+    tt = _alt_free(str(line or ""))
+    if not _JAR_LIQUID.search(tt) or _JAR_BOUGHT.search(tt) or _source(tt):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    bought = [z for z in _bought(lines) if not _JAR_LIQUID.search(z) or _source(z)]
-    others = [_described(_ALT_TAIL.sub("", _ALT_NOTE.sub("", z))) for z in bought]
+    bought = [af for af in map(_alt_free, _bought(lines)) if not _JAR_LIQUID.search(af) or _source(af)]
     # a dry form, also in a note (“Kichererbsen (400 g, getrocknet)”) – outside the notes before the first comma only:
     # “, trocken getupft” / “drained and patted dry” say what to do with it
-    wet = [c for c, z in zip(others, bought, strict=True)
+    wet = [_described(z) for z in bought
            if not (_DRY.search(_NOTE.sub(" ", z).split(",")[0]) or any(_DRY.search(n) for n in _NOTE.findall(z)))]
-    for named, source in _JAR_SOURCES:
-        if named.search(tt):
-            return any(source.search(z) for z in wet)
-    # “Einlegeflüssigkeit von Kapern”: only with the product it names (a can of corn brings no caper liquid)
+    # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     m = _NAMED_FROM.search(tt)
     words = m.group(1).split() if m else []
     if words and not _CONTAINER.match(words[0]):
-        word = _product_word(words).casefold()
+        word = _product_word(words)
+        family = next((source for named, source in _JAR_SOURCES if named.search(word)), None)
+        if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
+            return any(family.search(z) for z in wet)
         # the product word itself with an ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not “Olivenöl”)
-        own = re.compile(r"\b" + re.escape(word[:max(4, len(word) - 2)]) + r"\w{0,3}\b", re.I)
+        own = re.compile(r"\b" + re.escape(word.casefold()[:max(4, len(word) - 2)]) + r"\w{0,3}\b", re.I)
         return any(own.search(z) and _packed(z) for z in wet)
+    for named, source in _JAR_SOURCES:
+        if named.search(tt):
+            return any(source.search(z) for z in wet)
     # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar or can the recipe buys
     return any(_packed(z) for z in wet)
+
+
+def _alt_free(line):
+    """The line without the alternatives it names (in a note or after it)."""
+    return _ALT_TAIL.sub("", _ALT_NOTE.sub("", line))
 
 
 _PHRASE_END = {"zum", "zur", "für", "mit", "ohne", "in", "im", "und", "oder", "for", "with", "without", "and", "or", "to"}

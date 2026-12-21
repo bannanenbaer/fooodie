@@ -165,6 +165,14 @@ class Made(unittest.TestCase):
                       ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit"], ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit von Erdnüssen"],
                       ["1 jar roasted peppers", "liquid of pickled onions"]):
             self.assertEqual(prep.to_buy(lines), lines, lines)
+        # CodeRabbit on #192 (seventh round): every check without alternatives; a named source before the family
+        for lines in (["1 Dose Kichererbsen", "100 ml Aquafaba (statt gekauftem Eiweiß)"], ["1 Dose Kichererbsen oder Aquafaba", "100 ml Aquafaba"],
+                      ["1 Dose Kichererbsen (alternativ getrocknete Kichererbsen)", "100 ml Aquafaba"],
+                      ["4 Gewürzgurken", "Abtropfwasser der Gewürzgurken"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]
+        self.assertEqual(prep.to_buy(beans), beans)
+        self.assertEqual(prep.to_buy(["1 Dose weiße Bohnen", "100 ml Aquafaba von weißen Bohnen"]), ["1 Dose weiße Bohnen"])
         # CodeRabbit on #192 (sixth round): an alternative is no jar liquid; "ohne" ends the source; English head noun
         for lines in (["1 Glas Kapern", "100 ml Gemüsebrühe (statt Gurkenwasser)"], ["1 Glas Salz", "3 EL Einlegeflüssigkeit von Kapern ohne Salz"],
                       ["1 jar green peppers", "brine from the jar of green onions"]):
