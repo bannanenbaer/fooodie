@@ -156,11 +156,14 @@ def _jar_liquid(line, lines):
     if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t) or _source(t):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    others = [_described(_ALT_TAIL.sub("", _ALT_NOTE.sub("", z))) for z in _bought(lines)
-              if not _JAR_LIQUID.search(z) or _source(z)]
+    bought = [z for z in _bought(lines) if not _JAR_LIQUID.search(z) or _source(z)]
+    others = [_described(_ALT_TAIL.sub("", _ALT_NOTE.sub("", z))) for z in bought]
+    # a dry form, also in a note (“Kichererbsen (getrocknet, eingeweicht)”) – before the first comma only: “, trocken
+    # getupft” / “drained and patted dry” say what to do with it
+    wet = [c for c, z in zip(others, bought, strict=True) if not _DRY.search(z.split(",")[0])]
     for named, source in _JAR_SOURCES:
         if named.search(t):
-            return any(source.search(z) and not _DRY.search(z) for z in others)
+            return any(source.search(z) for z in wet)
     # “Einlegeflüssigkeit von Kapern”: only with the product it names (a can of corn brings no caper liquid)
     m = _NAMED_FROM.search(t)
     if m and not _CONTAINER.match(m.group(1)):
