@@ -73,6 +73,15 @@ class MergePictures(Base):
         self.assertEqual(os.listdir(self.local), ["%d1.jpg" % self.away])
         self.assertIn("%d.jpg" % self.keep, os.listdir(self.share))
 
+    def test_the_same_folder_named_twice_keeps_the_picture(self):
+        # Copilot on #204: the local folder named as the share's with another spelling (a trailing separator)
+        with mock.patch.object(recipe_import, "IMAGES", self.share + os.sep), mock.patch.object(recipe_import, "DIR_FD", False):
+            self.assertTrue(recipe_import.pictures_merge(self.away, self.keep, True))
+        self.assertIn("%d.jpg" % self.keep, os.listdir(self.share))          # not removed again as a “stale copy”
+        self.assertEqual(recipe_import._distinct_folders([None, self.share, os.path.join(self.tmp, "gone"),
+                                                          os.path.join(self.tmp, "gone", ".")]),
+                         [self.share, os.path.join(self.tmp, "gone")])       # not there: by its spelling
+
     def test_no_picture_no_new_version(self):
         for d in (self.local, self.share):
             os.remove(os.path.join(d, "%d.jpg" % self.away))

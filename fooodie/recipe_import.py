@@ -249,7 +249,7 @@ def pictures_merge(away, keep, take):
     copy of keep's names left in a folder where nothing was moved is removed (it would hide the one taken over).
     -> whether keep got a picture."""
     moved: list[tuple[str, str]] = []
-    folders = [d for d in (IMAGES, nas_images()) if d]
+    folders = _distinct_folders([IMAGES, nas_images()])
     for d in folders:
         try:
             names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg")))
@@ -266,6 +266,24 @@ def pictures_merge(away, keep, take):
             if (other, new) not in moved and os.path.lexists(os.path.join(other, new)):
                 _in_folder(other, new)
     return any(new == "%d.jpg" % keep for _d, new in moved)
+
+
+def _distinct_folders(paths):
+    """The picture folders, each once: the same folder named twice ("/share/images/" and "/share/images", Copilot on
+    #204) would have its picture just renamed removed again as a stale copy."""
+    res, seen = [], set()
+    for d in paths:
+        if not d:
+            continue
+        try:
+            st = os.stat(d)
+            key: object = (st.st_dev, st.st_ino)
+        except OSError:
+            key = os.path.normcase(os.path.abspath(d))
+        if key not in seen:
+            seen.add(key)
+            res.append(d)
+    return res
 
 
 def _in_folder(d, name, new=None):
