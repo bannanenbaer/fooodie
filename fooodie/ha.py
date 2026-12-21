@@ -132,8 +132,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
         try:
             for text in new["items"]:
                 if text.strip().casefold() not in present:
+                    added.append(text)           # before the call: one that times out may have arrived all the same
                     call_service(EINKAUFSLISTE, "add_item", {"name": text, "added_by": "Fooodie"})
-                    added.append(text)
                 written(text)
         except Exception:                # the list as before (the app keeps nothing of it either – shopping.deferred)
             _check_off_new(pending, added)
@@ -152,6 +152,7 @@ def shopping_list_new(entity, items, written=lambda text: None):
     # order. A failure half-way takes the new ones off again (the app keeps nothing of them either: shopping.deferred)
     on: list[str] = []
     t = None
+    removing: list[str] = []
     try:
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
@@ -163,12 +164,12 @@ def shopping_list_new(entity, items, written=lambda text: None):
             t = None
             written(on[-1])
         if pending:
-            off = _outdated(entity, pending, on)
-            if off:
-                call_service("todo", "remove_item", {"entity_id": entity, "item": off})
+            removing = _outdated(entity, pending, on)
+            if removing:
+                call_service("todo", "remove_item", {"entity_id": entity, "item": removing})
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
-        _roll_back(entity, pending, on, t, old, can_description)
+        _roll_back(entity, pending, on, removing, old, can_description)
         raise
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
@@ -199,19 +200,32 @@ def _outdated(entity, pending, on):
     return off
 
 
-def _roll_back(entity, pending, on, tried, old, can_description):
-    """After a write that failed half-way: the list as it was before. The new entries this write put on come off again
-    – the one being written too, should it have arrived all the same (a timeout) – never an old one or one someone added
-    meanwhile; an old entry that is gone (the removal failed half-way) goes back with its note. The list is read again
-    first; when Home Assistant does not answer, nothing more can be done: then there is more on the list, never less.
-    Best effort: never instead of the error that is reported."""
+def _roll_back(entity, pending, on, removing, old, can_description):
+    """After a write that failed half-way: the list as it was before – never less on it (Copilot on #202). Read again
+    first; when Home Assistant does not answer, nothing more is done. Then, in this order:
+    1. an old entry this write tried to take off (removing) and that is gone goes back, with its note – not one someone
+       else ticked off or deleted meanwhile (it was not in removing);
+    2. only once every one is back: as many entries of each text this write added (on) come off again – only those
+       that were not on the list before. One whose add failed is left (it may have arrived, or be someone else's
+       entry of the same text: rather once more on the list than one less).
+    A failure on the way ends it there (best effort, never instead of the reported error): an old entry not put back
+    keeps the new ones on the list."""
     from collections import Counter
     with contextlib.suppress(Exception):
         there = _open_entries(entity)
         if there is None:
             return
+        still = {e["uid"] for e in there}
+        for e in pending:
+            if e["uid"] not in removing or e["uid"] in still:
+                continue
+            d = {"entity_id": entity, "item": e["summary"]}
+            desc = e.get("description") or old.get(e["summary"])
+            if desc and can_description:
+                d["description"] = desc
+            call_service("todo", "add_item", d)
         before = {e["uid"] for e in pending}
-        ours = Counter(on + ([tried] if tried is not None else []))
+        ours = Counter(on)
         off = []
         for e in there:
             if e["uid"] not in before and ours[e["summary"]] > 0:
@@ -219,32 +233,24 @@ def _roll_back(entity, pending, on, tried, old, can_description):
                 off.append(e["uid"])
         if off:
             call_service("todo", "remove_item", {"entity_id": entity, "item": off})
-        still = {e["uid"] for e in there}
-        for e in pending:
-            if e["uid"] in still:
-                continue
-            d = {"entity_id": entity, "item": e["summary"]}
-            desc = e.get("description") or old.get(e["summary"])
-            if desc and can_description:
-                d["description"] = desc
-            call_service("todo", "add_item", d)
 
 
 def _check_off_new(pending, added):
-    """Einkaufsliste after a write that failed half-way: check off the entries this write added – only those whose name
-    was on no open entry before (the integration merges an add into an entry of the same name: that one is someone's
-    and stays). Read again first; each on its own, best effort."""
+    """Einkaufsliste after a write that failed half-way: check off the entries this write added (also the one whose
+    add failed – it may have arrived) – only those whose name was on no open entry before (the integration merges an
+    add into an entry of the same name: that one is someone's and stays), and only where exactly one open entry
+    matches the text: two (someone added the same for another store meanwhile) are left alone. Read again first; each
+    on its own, best effort."""
     with contextlib.suppress(Exception):
         names = {str(e.get("name") or "").strip().casefold() for e in pending}
-        texts = {t.strip().casefold() for t in added}
-        for item in external_items():
-            label = external_label(item)
-            name = str(item.get("name") or "").strip().casefold()
-            if name in names or (label.strip().casefold() not in texts and name not in texts):
+        fresh = [i for i in external_items() if str(i.get("name") or "").strip().casefold() not in names]
+        for text in dict.fromkeys(t.strip().casefold() for t in added):
+            match = [i for i in fresh if text in (external_label(i).strip().casefold(), str(i.get("name") or "").strip().casefold())]
+            if len(match) != 1:
                 continue
-            data = {"name": item["name"]}
-            if item.get("store"):
-                data["store"] = item["store"]
+            data = {"name": match[0]["name"]}
+            if match[0].get("store"):
+                data["store"] = match[0]["store"]
             with contextlib.suppress(Exception):
                 call_service(EINKAUFSLISTE, "check_item", data)
 

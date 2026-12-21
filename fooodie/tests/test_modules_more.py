@@ -196,9 +196,29 @@ class Ha(unittest.TestCase):
         # someone else's entry (Codex 2: “Kaffee” on the list, the first add fails) is back, nothing new stays
         self.assertEqual(write(["Kaffee"], ["Brot", "Kaffee"], Refused, "Brot"), ["Kaffee"])
         self.assertEqual(write(["Unbekanntes Produkt 4000"], ["Hafermilch", "Brot"], Refused, "Brot"), ["Unbekanntes Produkt 4000"])
-        # a timeout that arrived after all: taken off again – no milk twice; one that did not arrive: the same list
+        # a timeout that arrived after all: left on the list (it cannot be told from someone else's entry of the same
+        # text – once more rather than one less, Copilot); one that did not arrive: the same list
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError, "Milch: 2 l", arrives=True),
-                         ["Brot", "Milch: 1 l"])
+                         ["Brot", "Milch: 1 l", "Milch: 2 l"])
+        # the old ones never taken off, someone ticks one off meanwhile: it is not put back (Copilot)
+        box, call_service = self.fake_list([{"summary": "Brot", "uid": "u1"}, {"summary": "Salz", "uid": "u2"}],
+                                           fail={"Eier"}, error=Refused)
+        real = call_service
+
+        def ticks(domain, service, data=None, answer=False):
+            if service == "add_item" and data["item"] == "Eier":
+                box["items"] = [e for e in box["items"] if e["uid"] != "u1"]      # Brot bought just now
+            return real(domain, service, data, answer)
+        with mock.patch.object(ha, "call_service", ticks), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}), self.assertRaises(Refused):
+            ha.shopping_list_new("todo.e", lambda p: {"items": ["Milch", "Eier"]})
+        self.assertEqual(sorted(e["summary"] for e in box["items"]), ["Salz"])
+        # an old one taken off cannot be put back: the new ones stay (never less on the list)
+        box, call_service = self.fake_list([{"summary": "Brot", "uid": "u1"}], remove_all_then_fails=True, fail={"Brot"})
+        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}), self.assertRaises(TimeoutError):
+            ha.shopping_list_new("todo.e", lambda p: {"items": ["Milch"]})
+        self.assertEqual([e["summary"] for e in box["items"]], ["Milch"])
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError, "Milch: 2 l"), ["Brot", "Milch: 1 l"])
         # the same entry in the old and the new list: once, not twice
         self.assertEqual(write(["Brot", "Salz"], ["Brot", "Salz", "Eier"], Refused, "Eier"), ["Brot", "Salz"])
@@ -284,6 +304,14 @@ class Ha(unittest.TestCase):
                 mock.patch.object(ha, "external_items", side_effect=[[{"name": "Kaffee"}], OSError("gone")]), self.assertRaises(OSError):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Tee", "Reis"]})
         self.assertFalse([c for c in calls if c[0] == "check_item"])          # not readable again: nothing checked off
+        # the add that failed may have arrived: checked off too – but two of that text (another store): left alone
+        for there, want in (([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], [{"name": "Reis", "store": "A"}]),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}, {"name": "Reis", "store": "B"}], [])):
+            calls.clear()
+            with mock.patch.object(ha, "call_service", side_effect=failing), \
+                    mock.patch.object(ha, "external_items", side_effect=[[{"name": "Kaffee"}], there]), self.assertRaises(OSError):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Reis"]})
+            self.assertEqual([p for s, p in calls if s == "check_item"], want)
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []
