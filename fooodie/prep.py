@@ -153,7 +153,10 @@ _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der
 def _jar_liquid(line, lines):
     """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)?"""
     t = str(line or "")
-    if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t) or _source(t):
+    # the liquid without an alternative (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
+    # Gurkenwasser)” no jar liquid at all)
+    tt = _ALT_TAIL.sub("", _ALT_NOTE.sub("", t))
+    if not _JAR_LIQUID.search(tt) or _JAR_BOUGHT.search(t) or _source(t):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
     bought = [z for z in _bought(lines) if not _JAR_LIQUID.search(z) or _source(z)]
@@ -162,8 +165,6 @@ def _jar_liquid(line, lines):
     # “, trocken getupft” / “drained and patted dry” say what to do with it
     wet = [c for c, z in zip(others, bought, strict=True)
            if not (_DRY.search(_NOTE.sub(" ", z).split(",")[0]) or any(_DRY.search(n) for n in _NOTE.findall(z)))]
-    # the liquid without an alternative (“Aquafaba (statt Gurkenwasser)” is aquafaba)
-    tt = _ALT_TAIL.sub("", _ALT_NOTE.sub("", t))
     for named, source in _JAR_SOURCES:
         if named.search(tt):
             return any(source.search(z) for z in wet)
@@ -179,19 +180,18 @@ def _jar_liquid(line, lines):
     return any(_packed(z) for z in wet)
 
 
-_PHRASE_END = {"zum", "zur", "für", "mit", "in", "im", "und", "oder", "for", "with", "and", "or", "to"}
+_PHRASE_END = {"zum", "zur", "für", "mit", "ohne", "in", "im", "und", "oder", "for", "with", "without", "and", "or", "to"}
 
 
 def _product_word(words):
     """The product in a source phrase, up to its first preposition or conjunction (“Mais zum Binden” -> Mais): the last
-    noun (“roten Zwiebeln” – capitalised in German), else the first word that is no participle (“of pickled onions” ->
-    onions)."""
+    noun (“roten Zwiebeln” – capitalised in German), else the last word (English: “of green onions” -> onions)."""
     end = next((i for i, w in enumerate(words) if i and w.lower() in _PHRASE_END), len(words))
     words = words[:end]
     nouns = [w for w in words if w[:1].isupper()]
     if nouns:
         return nouns[-1]
-    return next((w for w in words if not w.lower().endswith(("ed", "ing"))), words[-1])
+    return words[-1]
 
 
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product

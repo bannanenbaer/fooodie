@@ -165,7 +165,10 @@ class Made(unittest.TestCase):
                       ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit"], ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit von Erdnüssen"],
                       ["1 jar roasted peppers", "liquid of pickled onions"]):
             self.assertEqual(prep.to_buy(lines), lines, lines)
-        self.assertEqual(prep._product_word(["pickled", "marinated"]), "marinated")          # only participles: the last
+        # CodeRabbit on #192 (sixth round): an alternative is no jar liquid; "ohne" ends the source; English head noun
+        for lines in (["1 Glas Kapern", "100 ml Gemüsebrühe (statt Gurkenwasser)"], ["1 Glas Salz", "3 EL Einlegeflüssigkeit von Kapern ohne Salz"],
+                      ["1 jar green peppers", "brine from the jar of green onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
         self.assertEqual(prep.to_buy(["1 Dose Mais", "Abtropfwasser vom Mais zum Binden"]), ["1 Dose Mais"])
         kapern = "3 EL Einlegeflüssigkeit von Kapern zum Mais"
         self.assertEqual(prep.to_buy(["1 Dose Mais", kapern])[-1], kapern)
