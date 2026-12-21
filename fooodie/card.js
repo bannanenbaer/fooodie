@@ -4833,7 +4833,8 @@ class AppleFooodieCard extends HTMLElement {
     const home = (t, on) => this._button(on ? T("🏠 All at home") : T("↺ Not all at home"), async () => {
       if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }), false)) {
         if (!on) st.daysOff.delete(t.date);         // taken back: the day is ticked again
-        this._show("shopping", { back: true });
+        // only while this chooser is still open: the user may have closed it or opened something else meanwhile
+        if (f.isConnected) this._show("shopping", { back: true });
       }
     }, "link");
     const line = (t, isOn, apply, homeButton) => {

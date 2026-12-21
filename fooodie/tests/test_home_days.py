@@ -98,8 +98,45 @@ class AtHome(Base):
         settings.current["home_days"] = True
         db.run("INSERT INTO home_days VALUES (?,?,?,?)", day(-2), plan.meals_of(day(-2)), B, 1.0)
         self.assertEqual(shopping.home_dates(), set())
+        self.assertFalse(plan.day(day(-2))["at_home"])                       # CodeRabbit on #195: the plan says so too
         shopping.home(day(1), True, B)
         self.assertEqual([r["date"] for r in db.rows("SELECT date FROM home_days")], [day(1)])
+
+    def test_a_course_with_a_reused_id_is_another_meal(self):
+        # CodeRabbit on #195: SQLite may give a new course the id of the removed one
+        settings.current["home_days"] = True
+        gid = plan.courses(day(1))[0]["id"]
+        shopping.home(day(1), True, B)
+        plan.course_remove(gid, B)
+        with mock.patch.object(plan.time, "time", return_value=4e9):
+            again = plan.course_add(day(1), "dessert", B, text="1 Becher Pudding")["id"]
+        self.assertEqual(again, gid)
+        self.assertFalse(plan.day(day(1))["at_home"])
+        self.assertEqual(shopping.home_dates(), set())
+
+    def test_a_day_whose_meals_change_while_preparing_is_shopped_for(self):
+        # CodeRabbit on #195: the marks are looked at again after the (slow) preparation, its lines prepared too
+        settings.current["home_days"] = True
+        shopping.home(day(1), True, B)
+        seen = []
+
+        def prepare(lines):
+            seen.append(sorted(x for v in lines.values() for x in v))
+            if len(seen) == 1:
+                plan.course_add(day(1), "starter", B, text="1 Baguette")
+        with mock.patch.object(shopping.ingredients_ai, "prepare", side_effect=prepare):
+            items = shopping.compute([], start=day(0), days=3)["items"]
+        self.assertTrue([x for x in items if "hnchen" in x], items)
+        self.assertTrue([x for x in items if "Baguette" in x], items)
+        self.assertEqual(len(seen), 2)
+        self.assertIn("1 Baguette", seen[1])
+        self.assertNotIn("500 g Hähnchenbrust", seen[0])                       # the marked day was not prepared at first
+        # a day not chosen is not prepared late either
+        seen.clear()
+        shopping.home(day(1), True, B)
+        with mock.patch.object(shopping.ingredients_ai, "prepare", side_effect=prepare):
+            shopping.compute([], start=day(0), days=3, days_choice=[day(2)], remember=False)
+        self.assertEqual(len(seen), 1)
 
     def test_a_new_course_too(self):
         settings.current["home_days"] = True

@@ -58,6 +58,19 @@ def _section_name(a):
 
 
 # ---------------------------------------------------------------- whole day at home (off by default)
+def _day_lines(d, lines_all):
+    """The ingredient lines of a day's meals into lines_all (one group per recipe, free courses together)."""
+    for g in plan.courses(d):
+        large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
+        if large:
+            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
+        else:
+            lines_all[""].append(g["text"])
+    rid = plan.winner_recipe(d)
+    if rid:
+        lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
+
+
 def home_dates():
     """Days marked “everything at home” – as long as the same meals are planned there (another dish voted in, fixed or
     moved there: it is shopped for again). None while the setting is off (then the marks count for nothing)."""
@@ -103,23 +116,22 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             lines_all = {"": list(present or [])}       # one group per recipe (F40)
-            for i in range(int(days)):
-                d = (start_d + dt.timedelta(days=i)).isoformat()
-                if (days_choice is not None and d not in days_choice) or d in homes:
-                    continue
-                for g in plan.courses(d):
-                    large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-                    if large:
-                        lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
-                    else:
-                        lines_all[""].append(g["text"])
-                rid = plan.winner_recipe(d)
-                if rid:
-                    lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
+            days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
+            for d in days_all:
+                if (days_choice is None or d in days_choice) and d not in homes:
+                    _day_lines(d, lines_all)
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
+            # a marked day whose meals changed meanwhile is shopped for after all – prepared like the others
+            late: dict[str, list[str]] = {"": []}
+            for d in sorted(homes - home_dates()):
+                if days_choice is None or d in days_choice:
+                    _day_lines(d, late)
+            if late != {"": []}:
+                ingredients_ai.prepare(late)
         except (RuntimeError, sqlite3.Error) as e:
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
+    homes = home_dates()              # the marks as they are now, for the pass below
     for t in present or []:
         for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
             x["present"] = True

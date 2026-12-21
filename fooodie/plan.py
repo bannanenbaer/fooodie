@@ -385,17 +385,19 @@ def course_remove(gid, who):
 def day(date):
     """All suggestions of a day with votes and decision – and whether it is marked “everything at home” (shopping.py)."""
     res = _day(date)
-    res["at_home"] = bool(settings.value("home_days")) and \
+    # from today on, like shopping.home_dates(): a past mark counts for nothing
+    res["at_home"] = bool(settings.value("home_days")) and str(date) >= today().isoformat() and \
         (db.one("SELECT what FROM home_days WHERE date=?", date) or {}).get("what") == meals_of(date, res)
     return res
 
 
 def meals_of(date, t=None):
     """What is planned on a day, as one text: the dish and the courses (a “whole day at home” mark stands for these).
-    t: the day as day() made it (saves working it out again)."""
+    t: the day as day() made it (saves working it out again). A course counts with its time of adding: SQLite may give
+    a new course the id of a removed one, which must not be the same meal."""
     t = t or _day(date)
     rid = next((v["recipe_id"] for v in t["suggestions"] if v["id"] == t["winner"]), None) if t["winner"] else None
-    return "%s|%s" % (rid or "", ",".join(str(i) for i in sorted(g["id"] for g in t["courses"])))
+    return "%s|%s" % (rid or "", ",".join("%s@%r" % (g["id"], g["ts"]) for g in sorted(t["courses"], key=lambda g: g["id"])))
 
 
 def _day(date):
