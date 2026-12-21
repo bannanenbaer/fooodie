@@ -1093,8 +1093,11 @@ def import_run(jid):
     def progress(percent, text):
         _state[jid] = (percent, text)
 
+    owner = threading.get_ident()
+
     def waiting():
-        _state[jid] = (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …'))
+        if threading.get_ident() == owner:       # only this job's wait – not another thread waiting for the AI meanwhile
+            _state[jid] = (_state.get(jid, (50, ""))[0], _('Waiting for the AI (currently busy) …'))
     # this job's progress only while it runs: put back afterwards, so a later AI call (classification, the plan) does
     # not write into a job long done (Gemini 3.1)
     before = (recipe_import.report, ai.on__wait)

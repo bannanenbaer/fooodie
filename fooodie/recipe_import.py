@@ -243,14 +243,23 @@ def _save(in_, name, **kw):
             except OSError:
                 pass
 def _browser_end(p):
-    """The browser script and all it started – Playwright's driver, Chromium and its renderers, in the script's own
-    process group – ended, and the script waited for (no orphans holding memory, no zombie – Gemini 2.2)."""
+    """The browser script and what it started ended, and the script waited for (no orphans holding memory, no zombie –
+    Gemini 2.2). The script runs in a process group of its own with Playwright's driver; Chromium has a group of its own
+    that the driver ends itself on SIGTERM (and removes its temporary profile) – so first SIGTERM to the script's group,
+    a moment for that, then SIGKILL for whatever is left."""
     import subprocess
-    try:
-        group = getattr(os, "killpg", None)    # not on Windows: the script alone
-        group(p.pid, signal.SIGKILL) if group else p.kill()
-    except OSError:                           # already gone
-        pass
+    group = getattr(os, "killpg", None)        # not on Windows: the script alone
+    if not group:
+        with contextlib.suppress(OSError):
+            p.kill()
+    else:
+        with contextlib.suppress(OSError):
+            group(p.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.wait(5)
+            return
+        with contextlib.suppress(OSError):
+            group(p.pid, signal.SIGKILL)
     with contextlib.suppress(subprocess.TimeoutExpired):
         p.wait(10)
 
@@ -912,7 +921,7 @@ def page_load(url, steps=None, still=False, only_page=False):
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True,
-                             start_new_session=True)    # its own group: Playwright's driver and Chromium end with it
+                             start_new_session=True)    # its own group with Playwright's driver (see _browser_end)
         # all three are pipes, so always set
         stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
         off: list[str] = []
