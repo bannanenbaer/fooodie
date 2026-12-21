@@ -122,6 +122,8 @@ class Later(Base):
         self.assertIn("Hähnchenbrust: 1 kg", r["items"])                       # both curries – not the near pan's 300 g
         self.assertFalse(shopping._ticked(["fresh:hähnchenbrust@%s|%d" % (day(5), self.curry), "milch"], "hähnchenbrust",
                                           day(1), near))
+        self.assertTrue(shopping._ticked(["fresh:a@b@%s|%d" % (day(1), near)], "a@b", day(1), near))     # “@” in a name
+        self.assertTrue(shopping._ticked(["fresh:hähnchenbrust"], "hähnchenbrust", day(1), near))      # an older card
 
     def test_a_preview_remembers_nothing(self):
         self.on(1)

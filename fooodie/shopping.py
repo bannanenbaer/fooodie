@@ -292,7 +292,7 @@ def _ticked(classify, name, d, key):
     for t in classify:
         if not str(t).startswith("fresh:"):
             continue
-        n, _at, meals = str(t)[6:].partition("@")
+        n, _at, meals = str(t)[6:].rpartition("@") if "@" in str(t) else (str(t)[6:], "", "")
         if n == name and (not _at or "%s|%s" % (d, key) in meals.split(",")):    # without meals: every meal (older card)
             return True
     return False

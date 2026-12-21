@@ -4953,8 +4953,9 @@ class AppleFooodieCard extends HTMLElement {
       for (const e of v.held) {
         const line = this._el("label", "choice-row");
         // a box of its own, for the meals it was held back for: the same name may be on the list for a nearer day
-        const key = e.token || "fresh:" + e.name;
-        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(key); cb.value = key;
+        // unticked is remembered by name (the meals may change when going back to step 1), sent with its meals
+        const key = "fresh:" + e.name;
+        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(key); cb.value = e.token || key;
         cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(key); else st.ingredientOff.add(key); });
         const tx = this._el("span", "choice-text", e.text);
         tx.append(this._el("span", "choice-for", T("for ") + e.recipe));
