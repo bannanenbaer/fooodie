@@ -40,9 +40,10 @@ def link(src, dst):
     except OSError as e:
         if not preferences._no_hard_links(e):
             raise
-    if os.path.lexists(dst):
-        raise FileExistsError(errno.EEXIST, "File exists", dst)
-    shutil.copyfile(src, dst)
+    # created at once and only if new (FileExistsError as a link gives), with the source's mode (0600 stays 0600)
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), os.stat(src).st_mode & 0o777)
+    with os.fdopen(fd, "wb") as f, open(src, "rb") as s:
+        f.write(s.read())
     return None
 
 
