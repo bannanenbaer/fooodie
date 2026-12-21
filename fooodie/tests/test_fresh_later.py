@@ -100,6 +100,29 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7, classify=["kokosmilch", "fresh:koriander", "hähnchenbrust"])
         self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])
 
+    def test_a_ticked_held_box_counts_for_its_meals_only(self):
+        # CodeRabbit on #194: a box ticked as held back reaches the list when its meal is near by the time the list is
+        # made (or the setting is off); an unticked box of the same name for a nearer meal stays off
+        self.on(2)
+        plan.suggest(day(5), self.curry, B)
+        plan.suggest(day(6), self.curry, B)
+        near = recipe("Pfanne", ["300 g Hähnchenbrust"])
+        plan.suggest(day(1), near, B)
+        preview = shopping.compute([], start=day(0), days=7, remember=False)
+        h = next(x for x in preview["held"] if x["name"] == "hähnchenbrust")
+        self.assertEqual((h["recipe"], h["token"]), ("Curry", "fresh:hähnchenbrust@%s|%d,%s|%d" % (day(5), self.curry, day(6), self.curry)))
+        ticks = ["kokosmilch", h["token"]]                                     # the near chicken unticked
+        r = shopping.compute([], start=day(0), days=7, classify=ticks, remember=False)
+        self.assertFalse([x for x in r["items"] if "hnchen" in x])
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=3)):   # day 5 near meanwhile
+            r = shopping.compute([], start=day(3), days=4, classify=ticks, remember=False)
+        self.assertTrue([x for x in r["items"] if "hnchen" in x], r["items"])
+        settings.current["fresh_later"] = False                                # switched off while the preview was open
+        r = shopping.compute([], start=day(0), days=7, classify=ticks, remember=False)
+        self.assertIn("Hähnchenbrust: 1 kg", r["items"])                       # both curries – not the near pan's 300 g
+        self.assertFalse(shopping._ticked(["fresh:hähnchenbrust@%s|%d" % (day(5), self.curry), "milch"], "hähnchenbrust",
+                                          day(1), near))
+
     def test_a_preview_remembers_nothing(self):
         self.on(1)
         plan.suggest(day(3), self.curry, B)

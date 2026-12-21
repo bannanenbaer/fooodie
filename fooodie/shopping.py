@@ -122,7 +122,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
                     x["recipe"] = g["title"]
-                    _take(x, d, key, remember, pantry, parts, left_out, hold)
+                    _take(x, d, key, remember, pantry, parts, left_out, hold, classify)
             if remember:
                 db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, key, time.time())
         rid = plan.winner_recipe(d)
@@ -140,14 +140,14 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
                 x["recipe"] = r["title"]               # for the display “for …” in the shopping list
-                _take(x, d, rid, remember, pantry, parts, left_out, hold)
+                _take(x, d, rid, remember, pantry, parts, left_out, hold, classify)
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
         return {"days": new_days, "already": already}
     res = _finish(parts, remember, classify, report)
     res.update(days=new_days, left_out=sorted(set(left_out)), fresh_days=later,
-               held=sorted({h["name"]: h for h in held}.values(), key=lambda h: h["text"]))
+               held=_held_view(held))
     return res
 
 
@@ -272,10 +272,37 @@ def _forget(rows):
         db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id=? AND name=?", r["date"], r["recipe_id"], r["name"])
 
 
-def _take(x, d, key, remember, pantry, parts, left_out, hold):
+def _held_view(held):
+    """The held-back things for the preview, one box per name: the meals it stands for in its token
+    (“fresh:<name>@<date>|<key>,…”), so that ticking it means these meals only – not the same name for a nearer day."""
+    by: dict[str, dict[str, Any]] = {}
+    for h in held:
+        e = by.setdefault(h["name"], {"name": h["name"], "text": h["text"], "recipes": [], "meals": []})
+        e["recipes"].append(h["recipe"])
+        e["meals"].append("%s|%s" % (h["date"], h["key"]))
+    return sorted(({"name": e["name"], "text": e["text"], "recipe": " · ".join(dict.fromkeys(e["recipes"])),
+                    "token": "fresh:%s@%s" % (e["name"], ",".join(dict.fromkeys(e["meals"])))} for e in by.values()),
+                  key=lambda h: h["text"])
+
+
+def _ticked(classify, name, d, key):
+    """Was the held-back box of this ingredient of this meal ticked in the preview? (classify None: no preview – yes)"""
+    if classify is None:
+        return True
+    for t in classify:
+        if not str(t).startswith("fresh:"):
+            continue
+        n, _at, meals = str(t)[6:].partition("@")
+        if n == name and (not _at or "%s|%s" % (d, key) in meals.split(",")):    # without meals: every meal (older card)
+            return True
+    return False
+
+
+def _take(x, d, key, remember, pantry, parts, left_out, hold, classify=None):
     """One ingredient of a meal: always at home, or bought already (ticked off, “I still have it”) and not used up before
     this day -> left out; fresh while the meal is further away than “fresh shortly before” -> held back (hold: list for
-    the display, the names ticked in the preview or None, the title); else onto the list."""
+    the display, the names ticked in the preview or None, the title); else onto the list – also when it was ticked in
+    the preview as held back for this meal and is near now (classify: the preview's selection)."""
     if ingredients.staple(x["name"], pantry):
         left_out.append(x["display"])
     elif bought.have(x["name"], dt.date.fromisoformat(d)):
@@ -284,12 +311,14 @@ def _take(x, d, key, remember, pantry, parts, left_out, hold):
             bought.left_out(d, key, x["name"])
     elif hold and ingredients.fresh(x["name"], x.get("original")):
         held, classify, title = hold
-        held.append({"name": x["name"], "text": x["display"], "recipe": title})
-        # unticked in the preview (its own box, “fresh:<name>”: the same name may be on the list for a nearer day)
-        if remember and (classify is None or "fresh:" + x["name"] in classify):
+        held.append({"name": x["name"], "text": x["display"], "recipe": title, "date": d, "key": key})
+        # unticked in the preview (its own box: the same name may be on the list for a nearer day)
+        if remember and _ticked(classify, x["name"], d, key):
             db.run("INSERT OR IGNORE INTO fresh_later (date, recipe_id, name, title, ts, lang) VALUES (?,?,?,?,?,?)",
                    d, key, x["name"], title, time.time(), ingredients.list_language())
     else:
+        if classify is not None and ingredients.fresh(x["name"], x.get("original")) and _ticked(classify, x["name"], d, key):
+            x["ticked"] = True        # held back in the preview, near since (or the setting switched off): still wanted
         parts.append(x)
 
 
@@ -315,7 +344,7 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
             db.run("UPDATE pantry SET used_up=0 WHERE name=?", r["name"])
     if classify is not None:
         classify = set(classify)
-        parts = [x for x in parts if x.get("present") or x["name"] in classify]
+        parts = [x for x in parts if x.get("present") or x.get("ticked") or x["name"] in classify]
     report(40, _('Adding up ingredients …'))
     extra = ingredients.summarize(parts)
     report(55, _('Sorting unknown ingredients (AI) …'))
