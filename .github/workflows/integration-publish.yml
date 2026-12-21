@@ -15,7 +15,8 @@ name: Publish integration
 # Three jobs keep the token away from any code: "resolve" only asks the GitHub API, "build" runs the repository's code
 # without any secret, and "publish" holds the token but runs no code of the repository – it only copies the built files.
 #
-# Needs the secret INTEGRATION_REPO_TOKEN: a fine-grained token restricted to bannanenbaer/fooodie-integration with
+# Needs the secret INTEGRATION_REPO_TOKEN in the environment "release" (only for tags v*: no workflow run on a branch or
+# a pull request can read it): a fine-grained token restricted to bannanenbaer/fooodie-integration with
 # "Contents: read and write" (commit, tag, release) and "Workflows: read and write" (the content brings its own
 # .github/workflows/validate.yml – GitHub refuses a push that adds or changes a workflow file without it).
 on:
@@ -26,8 +27,11 @@ on:
         required: true
         type: string
     secrets:
+      # passed by name from the caller. GitHub docs, "Using inputs and secrets in a reusable workflow" (12/2026): to use an
+      # environment secret, set the environment on the job here – and the caller must still pass the secret, by name
+      # even if it only exists in the environment. Not required: the publish step stops on an empty token itself.
       INTEGRATION_REPO_TOKEN:
-        required: true
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -142,6 +146,8 @@ jobs:
     name: Commit, tag and release in fooodie-integration
     needs: [resolve, build]
     runs-on: ubuntu-latest
+    # the token lives in this environment, which only runs from a release tag v* (Settings → Environments)
+    environment: release
     permissions: {}       # this repository is not touched; the token below only reaches fooodie-integration
     env:
       RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
@@ -156,6 +162,8 @@ jobs:
           GH_TOKEN: ${{ secrets.INTEGRATION_REPO_TOKEN }}
           PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
         run: |
+          # an unpassed or missing secret is an empty string without any error – stop instead of publishing unauthenticated
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::INTEGRATION_REPO_TOKEN is empty (environment \"release\")"; exit 1; }
           content="$RUNNER_TEMP/publish/content"
           assets=("$RUNNER_TEMP/publish/assets/fooodie.zip" "$RUNNER_TEMP/publish/assets/fooodie.zip.sha256" "$RUNNER_TEMP/publish/assets/fooodie.zip.sigstore.json")
           # the built content must not reach into the clone's .git (e.g. a .git/config with a hook) – nor anywhere else
