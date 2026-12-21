@@ -45,7 +45,10 @@ def record(lang):
     tmp = tempfile.mkdtemp(prefix="fooodie-demo-")
     os.environ.update(FOOODIE_DB=os.path.join(tmp, "fooodie.db"), FOOODIE_VOTERS=",".join(d["people"]), ADMINS=",".join(d["admins"]),
                       FOOODIE_LANGUAGE=lang, FOOODIE_LANGUAGES=tmp, FOOODIE_SETTINGS=os.path.join(tmp, "settings.json"),
-                      FOOODIE_PANTRY="true", FOOODIE_LOCAL_TEST="1", OLLAMA_BUSY_FILE=os.path.join(tmp, "busy"), SUPERVISOR_TOKEN="")
+                      FOOODIE_PANTRY="true", FOOODIE_LOCAL_TEST="1", OLLAMA_BUSY_FILE=os.path.join(tmp, "busy"), SUPERVISOR_TOKEN="",
+                      # pictures in the temporary folder too: the files of another run (or of /data/images) must not
+                      # count – picture file names reserve recipe ids (db._image_ids), the demo's would start elsewhere
+                      FOOODIE_IMAGES=os.path.join(tmp, "images"), FOOODIE_NAS="")
     sys.path.insert(0, APP)
     from unittest import mock
 
@@ -117,6 +120,8 @@ def record(lang):
             out["settings"] = demo_settings(d)
             out["shopping"] = shopping.compute([], days=7, remember=False)
         srv.shutdown()
+        srv.server_close()
+    db.reconnect(":memory:")                 # closes the database: on Windows an open file keeps the folder from going
     shutil.rmtree(tmp, ignore_errors=True)
     return out
 
@@ -152,6 +157,9 @@ def recorded(lang, d=None):
     if res.returncode:
         raise SystemExit("recording %s failed: %s" % (lang, res.stderr[-4000:]))
     rec = json.loads([z for z in res.stdout.splitlines() if z.startswith("{")][-1])    # the app may log to stdout before
+    # the pictures are named 1.jpg … in the order of recipes.json (pictures()): the recording must use the same ids
+    if [rec["ids"][r["key"]] for r in d["recipes"]] != list(range(1, len(d["recipes"]) + 1)):
+        raise SystemExit("recording %s: recipe ids %s, not 1 … %d in the order of recipes.json" % (lang, rec["ids"], len(d["recipes"])))
     rec["plan_seed"] = [dict(day, suggestions=[dict(s, recipe=rec["ids"][s["recipe"]]) for s in day["suggestions"]],
                              courses=[dict(c, recipe=rec["ids"][c["recipe"]]) for c in day.get("courses", [])])
                         for day in d["plan"]]
