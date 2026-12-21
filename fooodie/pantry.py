@@ -249,8 +249,8 @@ def cooked(date, who):
     deducts once, the second is told the day is done; a failure on the way leaves the stock as it was. The minimum
     stock is checked by the caller afterwards, outside."""
     plan.check_who(who)
-    i18n.language()                  # read before the lock: with “auto” it may ask Home Assistant (not under the lock)
-    with db.transaction():
+    # the language fixed before the lock: with “auto” finding it may ask Home Assistant – never under the lock
+    with i18n.temporarily(i18n.language()), db.transaction():
         if db.one("SELECT 1 FROM cooked WHERE date=?", date):
             raise plan.Error(_('This day is already marked as cooked.'))
         rid = plan.winner_recipe(date)

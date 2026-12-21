@@ -56,9 +56,9 @@ class CookedOnce(unittest.TestCase):
     def test_the_language_is_read_before_the_lock(self):
         import i18n
         seen = []
-        with mock.patch.object(i18n, "language", side_effect=lambda: seen.append(db._lock._is_owned()) or "de"):
+        with mock.patch.object(i18n, "default", side_effect=lambda: seen.append(db._lock._is_owned()) or "de"):
             pantry.cooked(self.day, A)
-        self.assertFalse(seen[0])        # the first look (may ask Home Assistant) happens before the transaction
+        self.assertEqual(seen, [False])  # found once (may ask HA), before the transaction; inside it the language is fixed
 
     def test_a_failure_half_way_takes_nothing(self):
         real = pantry._paprika
