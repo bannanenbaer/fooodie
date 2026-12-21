@@ -125,6 +125,11 @@ _JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I),
 # something bought in a jar or can: an unnamed liquid (“Einlegeflüssigkeit”) can come with it. Not packs or bags (mostly
 # dry goods: Vanillezucker, Spaghetti), and English “can”/“tin” only as a container (“2 cans”, “can of”), not the verb
 _PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?\w*|konserven?|jars?)\b|\d\s*(?:cans?|tins?)\b|\b(?:cans?|tins?) of\b", re.I)
+# a glass as a measure of a drink (“1 Glas Weißwein”) is no jar that brings a liquid
+_GLASS_OF = re.compile(r"\bgl(?:a|ä)s(?:er)?\b", re.I)
+_DRINK = re.compile(r"\b(?:\w*wein|\w*saft|sekt|\w*bier|\w*milch|\w*wasser|sahne|wine|juice|beer|milk|water)\b", re.I)
+# what a line is about, without its note (“1 Dose Kichererbsen (Aquafaba aufheben)” is the can, not the aquafaba)
+_NOTE = re.compile(r"\([^)]*\)")
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
                          r"aus dem supermarkt|aus dem laden|"
@@ -134,15 +139,23 @@ _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der
 def _jar_liquid(line, lines):
     """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)?"""
     t = str(line or "")
-    if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t):
+    if not _JAR_LIQUID.search(_NOTE.sub("", t)) or _JAR_BOUGHT.search(t):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    others = [z for z in lines if not _JAR_LIQUID.search(z) and not ingredients.is_heading(z)]
+    others = [z for z in lines if not _JAR_LIQUID.search(_NOTE.sub("", z)) and not ingredients.is_heading(z)]
     for named, source in _JAR_SOURCES:
         if named.search(t):
             return any(source.search(z) for z in others)
-    # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar, can or pack the recipe buys
-    return any(_PACKED.search(z) for z in others)
+    # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar or can the recipe buys
+    return any(_packed(z) for z in others)
+
+
+def _packed(line):
+    """Is the line something bought in a jar or can (not a glass of a drink)?"""
+    if not _PACKED.search(line):
+        return False
+    rest = _GLASS_OF.sub("", line)
+    return bool(_PACKED.search(rest)) or not _DRINK.search(line)
 
 
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
