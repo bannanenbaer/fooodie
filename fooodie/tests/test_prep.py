@@ -152,6 +152,13 @@ class Made(unittest.TestCase):
             self.assertEqual(prep.to_buy(lines)[-1], lines[-1], lines)
         self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Einlegeflüssigkeit der Kapern"]), ["1 Glas Kapern"])
         self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Einlegeflüssigkeit"]), ["Gurken (aus dem Glas)"])
+        # CodeRabbit on #192 (fourth round): a dry form or another product brings no liquid; a qualified liquid
+        for lines in (["1 Packung geröstete Kichererbsen", "100 ml Aquafaba"], ["250 g Gewürzgurken-Kartoffelsalat", "2 EL Gurkenwasser"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Dose Kichererbsen", "100 ml aufgefangene Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen"],
+                      ["1 can chickpeas", "100 ml reserved liquid (aquafaba) from 1 can chickpeas"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        self.assertEqual(prep.to_buy(["1 Glas Gurken in Wasser", "2 EL Gurkenwasser"]), ["1 Glas Gurken in Wasser"])
         for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
                       ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)

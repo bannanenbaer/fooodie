@@ -118,10 +118,13 @@ _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem b
 _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwasser|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
                          r"abtropfwasser|aquafaba|pickle juice|brine from the jar)\b", re.I)
 # the products themselves, whole words with their plural (“Kichererbsenmehl” brings no aquafaba)
+# – not as part of another product (“Gewürzgurken-Kartoffelsalat”)
 _JAR_SOURCES = ((re.compile(r"gurke|pickle", re.I),
-                 re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?)\b|\bgurken\b.*\bglas\b|"
-                            r"\bglas gurken\b", re.I)),
-                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)\b", re.I)))
+                 re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?)\b(?!-)|"
+                            r"\bgurken\b(?!-).*\bglas\b|\bglas gurken\b(?!-)", re.I)),
+                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)\b(?!-)", re.I)))
+# a dry form of the product brings no liquid (“1 Packung geröstete Kichererbsen”)
+_DRY = re.compile(r"\b(?:geröstet\w*|getrocknet\w*|trockene?[nrs]?|knusprig\w*|roasted|dried|crispy|dry)\b", re.I)
 # something bought in a jar or can: an unnamed liquid (“Einlegeflüssigkeit”) can come with it. Not packs or bags (mostly
 # dry goods: Vanillezucker, Spaghetti), and English “can”/“tin” only as a container (“2 cans”, “can of”), not the verb
 _PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?\w*|konserven?|jars?)\b|\d\s*(?:cans?|tins?)\b|\b(?:cans?|tins?) of\b", re.I)
@@ -157,7 +160,7 @@ def _jar_liquid(line, lines):
               if not _JAR_LIQUID.search(z) or _source(z)]
     for named, source in _JAR_SOURCES:
         if named.search(t):
-            return any(source.search(z) for z in others)
+            return any(source.search(z) and not _DRY.search(z) for z in others)
     # “Einlegeflüssigkeit von Kapern”: only with the product it names (a can of corn brings no caper liquid)
     m = _NAMED_FROM.search(t)
     if m and not _CONTAINER.match(m.group(1)):
@@ -170,8 +173,9 @@ def _jar_liquid(line, lines):
 
 
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product
+# (qualified: “100 ml aufgefangene Flüssigkeit”, “reserved liquid” – lower-case words only, a noun is a product)
 _LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+(?:\s*(?:[-–—]|bis|to)\s*[\d.,/½¼¾]+)?\s*\w*\s+)?"
-                           r"(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
+                           r"(?-i:[a-zäöüß]+(?:e|en|er|es|em|ed)\s+){0,2}(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
 
 
 def _bought(lines):
