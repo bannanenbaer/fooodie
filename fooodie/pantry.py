@@ -257,21 +257,33 @@ def cooked(date, who):
     return {"deducted": away}
 
 
-def sums():
-    """ingredient -> {amount, unit} (only the same unit is added up, otherwise the most common one)."""
-    s: dict[str, dict[str, Any]] = {}
+def per_unit():
+    """ingredient -> {unit: amount} – only the same unit is added up (800 g and 3 packages stay apart)."""
+    s: dict[str, dict[str, float]] = {}
     for r in db.rows("SELECT ingredient, unit, SUM(amount) m FROM stock GROUP BY ingredient, unit"):
-        if r["ingredient"] not in s or r["m"] > s[r["ingredient"]]["amount"]:
-            s[r["ingredient"]] = {"amount": r["m"], "unit": r["unit"]}
+        s.setdefault(r["ingredient"], {})[r["unit"]] = r["m"]
     return s
 
 
-def low():
-    """Ingredients below minimum stock -> [{ingredient, missing, unit}]."""
-    s = sums()
+def sums(units=None, mins=None):
+    """ingredient -> {amount, unit} for the display: in the unit of its minimum stock if it has one (so the display and
+    the shopping list compare the same – Codex 17), else the unit with the largest amount."""
+    units = per_unit() if units is None else units
+    mins = {r["ingredient"]: r["unit"] for r in db.rows("SELECT * FROM min_stock")} if mins is None else mins
+    s: dict[str, dict[str, Any]] = {}
+    for name, by in units.items():
+        want = mins.get(name)
+        unit = want if want is not None and want in by else max(by, key=lambda u: by[u])
+        s[name] = {"amount": by[unit], "unit": unit}
+    return s
+
+
+def low(units=None, mins=None):
+    """Ingredients below minimum stock -> [{ingredient, missing, unit}]: what is there in the minimum's unit only."""
+    units = per_unit() if units is None else units
     res = []
-    for m in db.rows("SELECT * FROM min_stock"):
-        has = s.get(m["ingredient"], {}).get("amount", 0) if s.get(m["ingredient"], {}).get("unit", m["unit"]) == m["unit"] else 0
+    for m in (db.rows("SELECT * FROM min_stock") if mins is None else mins):
+        has = units.get(m["ingredient"], {}).get(m["unit"], 0)
         if has < m["amount"]:
             res.append({"ingredient": m["ingredient"], "missing": m["amount"] - has, "unit": m["unit"]})
     return res
@@ -310,7 +322,10 @@ def _amount_check(x):
 def overview():
     today = _today()
     m = {r["ingredient"]: r for r in db.rows("SELECT * FROM min_stock")}
-    s = sums()
+    units = per_unit()
+    s = sums(units, {k: r["unit"] for k, r in m.items()})
+    lows = low(units, list(m.values()))   # read once: the tile and the list below agree
+    short = {x["ingredient"] for x in lows}
     groups: dict[str, dict[str, Any]] = {}
     for r in db.rows("SELECT * FROM stock ORDER BY ingredient, COALESCE(expiry,'9999'), id"):
         g = groups.setdefault(r["ingredient"], {"ingredient": r["ingredient"],
@@ -328,13 +343,13 @@ def overview():
     for g in groups.values():
         g["total"] = s.get(g["ingredient"])
         g["min"] = m.get(g["ingredient"])
-        g["low"] = bool(g["min"]) and (not g["total"] or (g["total"]["unit"] == g["min"]["unit"] and g["total"]["amount"] < g["min"]["amount"]))
+        g["low"] = g["ingredient"] in short          # the same comparison as the shopping list (low())
         days = [p["days"] for p in g["packages"] if p.get("days") is not None]
         g["earliest"] = min(days) if days else None
         items.append(g)
     items.sort(key=lambda g: (row.get(g["section"], 99), g["display"].lower()))
     return {"pantry": items, "soon": [dict(r, days=(dt.date.fromisoformat(r["expiry"]) - today).days) for r in soon_expiring()],
-            "low": low(), "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
+            "low": lows, "cooked": [r["date"] for r in db.rows("SELECT date FROM cooked WHERE date>=?", (today - dt.timedelta(days=7)).isoformat())]}
 
 
 def spice_paprika(lines):
