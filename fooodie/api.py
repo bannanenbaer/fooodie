@@ -9,6 +9,7 @@ Assistant) both check who is asking in their own way, describe that person as a 
 else – routing, access rules, the import queue, the background jobs – exists only once, here.
 """
 import base64
+import contextlib
 import datetime as dt
 import glob
 import http.client
@@ -257,14 +258,28 @@ def shopping_tick_off(ingredient, name=None):
     return ticked
 
 
+@contextlib.contextmanager
+def _list_lock(error=plan.Unavailable):
+    """One change of the Home Assistant list at a time – the fill route, the fresh-things job (shopping.fresh_send) and
+    the smaller writers below share _FILL_LOCK, so two never read the same open entries and add them twice. Waits a
+    little (FILL_WAIT), never for ever; busy longer: error."""
+    if not _FILL_LOCK.acquire(timeout=FILL_WAIT):
+        raise error(_("Too many requests at once – please try again in a moment."))
+    try:
+        yield
+    finally:
+        _FILL_LOCK.release()
+
+
 def min_check():
     """If something falls below its minimum stock, it goes on the shopping list (only when switched on)."""
     if not pantry.low():
         return False
     filled = False
-    with runtime.keep_going():          # HA not reachable
+    with runtime.keep_going():          # HA not reachable, the list busy for longer
         try:
-            shopping_fill(only_sort=True)
+            with _list_lock():
+                shopping_fill(only_sort=True)
             filled = True
         except plan.Error:              # not switched on
             pass
@@ -308,7 +323,7 @@ def barcode_scan(code, source=""):
 
 
 def _resort():
-    with runtime.keep_going():          # otherwise the “resort” automation sorts after a minute
+    with runtime.keep_going(), _list_lock():          # otherwise the “resort” automation sorts after a minute
         shopping_fill(only_sort=True)
 
 
@@ -323,8 +338,10 @@ def barcode_name(ean, name):
             if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
                 ha.shopping_rename(entity, t["old"], t["new"])
             elif t["old"] in open_shopping_list():
-                ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                                                            or [o for o in pending if o != t["old"]]})
+                with _list_lock():
+                    ha.shopping_list_new(entity, lambda pending: {
+                        "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
+                        or [o for o in pending if o != t["old"]]})
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
 
 
@@ -1210,7 +1227,10 @@ def assist_answer(d, speaker=None, c=None):
     """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it).
     c: the caller – marked voice_changed when a checked run changed something (only then the TV view reloads, F201)."""
     changed: list[str] = []
-    res = assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker, changed)
+    def fill(date):
+        with _list_lock(plan.Error):            # spoken: “please try again in a moment”
+            return shopping_fill(start=date, days=1, days_choice=[date])
+    res = assist.answer(d, fill, speaker, changed)
     if c is not None and changed:
         c.voice_changed = True
     return res
@@ -1764,9 +1784,7 @@ def route(c, method, p, q, d, own=None):
                          sort_keys=True, default=str)
         # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
         # Assistant's shared threads (F29)
-        if not _FILL_LOCK.acquire(timeout=FILL_WAIT):
-            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
-        try:
+        with _list_lock():
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
@@ -1774,8 +1792,6 @@ def route(c, method, p, q, d, own=None):
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
-        finally:
-            _FILL_LOCK.release()
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}

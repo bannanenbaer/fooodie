@@ -322,6 +322,56 @@ class Later(Base):
         self.assertEqual(plan.winner_recipe(day(5)), self.curry)
 
 
+class OneWriter(unittest.TestCase):
+    """CodeRabbit on #194: every path that rewrites the Home Assistant list shares the lock of the fill route and the
+    fresh-things job – busy for longer, it gives up instead of adding the same entries twice."""
+    def setUp(self):
+        import api
+        self.api = api
+        for p in (mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(api, "shopping_fill", return_value={"entries": 3}),
+                  mock.patch.object(ha, "shopping_list_new"), mock.patch.object(ha, "available", return_value=True)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def busy(self):
+        shopping.FILL_LOCK.acquire()
+        self.addCleanup(shopping.FILL_LOCK.release)
+
+    def test_sorting_and_the_minimum_stock(self):
+        with mock.patch.object(self.api.pantry, "low", return_value=[{"ingredient": "milch"}]):
+            self.assertTrue(self.api.min_check())
+            self.api._resort()
+            self.assertEqual(self.api.shopping_fill.call_count, 2)
+            self.busy()
+            self.assertFalse(self.api.min_check())
+            self.api._resort()
+        self.assertEqual(self.api.shopping_fill.call_count, 2)
+
+    def test_renaming_a_scanned_product(self):
+        with mock.patch.object(self.api.scanner, "set_name", return_value={"old": "Ding", "new": "Hafermilch"}), \
+                mock.patch.object(self.api.scanner, "unknown", return_value=[]), \
+                mock.patch.object(self.api, "_items", return_value="todo.list"), \
+                mock.patch.object(self.api, "open_shopping_list", return_value=["Ding"]):
+            self.api.barcode_name("4000000000000", "Hafermilch")
+            self.assertEqual(ha.shopping_list_new.call_count, 1)
+            self.busy()
+            self.assertTrue(self.api.barcode_name("4000000000000", "Hafermilch")["ok"])     # the name is kept anyway
+        self.assertEqual(ha.shopping_list_new.call_count, 1)
+
+    def test_the_voice_assistant(self):
+        seen = []
+
+        def answer(d, fill, speaker, changed):
+            seen.append(fill("2026-12-22"))
+            return "ok"
+        with mock.patch.object(self.api.assist, "answer", side_effect=answer):
+            self.api.assist_answer({})
+            self.assertEqual(seen, [{"entries": 3}])
+            self.busy()
+            with self.assertRaises(plan.Error):
+                self.api.assist_answer({})
+
+
 class Settings(unittest.TestCase):
     def test_off_and_the_days_only_with_it(self):
         entry = {x[0]: x for x in settings.LIST}
