@@ -582,6 +582,9 @@ function fooodieHaLanguage(h) {
   if (!l) l = navigator.language || "en";
   return String(l).toLowerCase().slice(0, 2);
 }
+// step 2 of the shopping list: something to confirm – things for the list now, or fresh things held back for later
+// (“fresh shortly before”: a far meal may hold only those – they are saved when the list is confirmed)
+function fooodieToConfirm(v) { return !!((v.items || []).length || (v.held || []).length); }
 function fooodieLocale() { return FOOODIE_LANGUAGE === "de" ? "de-DE" : FOOODIE_LANGUAGE === "en" ? "en-GB" : FOOODIE_LANGUAGE; }
 // “Report a bug” / “Suggest an idea”: the GitHub issue form, pre-filled with exactly four values (Fooodie version,
 // HA version, UI language, browser/OS) – never names, recipes, host names, addresses, tokens or logs
@@ -2205,7 +2208,8 @@ class AppleFooodieCard extends HTMLElement {
 
   _click(t) {
     this._focus({ date: t.date, recipe_id: null });
-    if (!t.suggestions.length && this._may) return this._show("choose", { date: t.date });
+    // nothing planned: suggest something – a day of courses only opens like any other (its menu, “all at home”)
+    if (!t.suggestions.length && !(t.courses || []).length && this._may) return this._show("choose", { date: t.date });
     if (this._wide) this._pending = t.date;
     else this._pending = this._pending === t.date ? null : t.date;
     // on a phone the whole list is drawn anew: the tapped day stays where it was on the screen (iOS jumped to the top)
@@ -2254,6 +2258,8 @@ class AppleFooodieCard extends HTMLElement {
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       about.append(bottom);
+    } else if ((t.courses || []).length && !t.suggestions.length) {
+      about.append(this._el("div", "hero-name", this._courseLine(t)));     // courses only: shown, a tap opens the day
     } else {
       about.append(this._el("div", "hero-name", t.searches ? T("🔎 Searching for a recipe …") : t.status === "rejected" ? T("All suggestions rejected") : T("Nothing planned yet")));
       if (this._may) about.append(this._el("div", "hero-meta", T("Tap to suggest something")));
@@ -2266,6 +2272,10 @@ class AppleFooodieCard extends HTMLElement {
     return box;
   }
 
+  // the courses of a day in one line: “🥗 Salat · 🍰 Pudding”
+  _courseLine(t) {
+    return t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ");
+  }
   _day(t, active) {
     const box = this._el("div", "day");
     box.dataset.date = t.date;
@@ -2277,13 +2287,18 @@ class AppleFooodieCard extends HTMLElement {
       z.append(this._imageBox(g));
       const tx = this._el("div", "text");
       tx.append(this._el("div", "name", g.title));
-      if ((t.courses || []).length) tx.append(this._el("div", "menu-row", t.courses.map((x) => ({ starter: "🥗", side: "🍚", dessert: "🍰" })[x.kind] + " " + x.title).join(" · ")));
+      if ((t.courses || []).length) tx.append(this._el("div", "menu-row", this._courseLine(t)));
       const bottom = this._el("div", "bottom");
       const chip = this._statusChip(t, g); if (chip) bottom.append(chip);
       bottom.append(this._avatars(g));
       if (t.suggestions.length > 1) bottom.append(this._el("span", "number-chip", T`${t.suggestions.length} suggestions`));
       if ((t.missing || []).length && ["pending", "listed"].includes(t.status) && g.source !== "ai") bottom.append(this._el("span", "meta", T("waiting for ") + t.missing.map((x) => this._before(x)).join(", ")));
       tx.append(bottom);
+      z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
+    } else if ((t.courses || []).length && !t.suggestions.length) {
+      // courses only (a starter, sides, a dessert): shown, and a tap opens the day
+      const tx = this._el("div", "text");
+      tx.append(this._el("div", "menu-row", this._courseLine(t)));
       z.append(tx, this._el("div", "arrow", this._wide ? "›" : pending ? "⌃" : "⌄"));
     } else {
       const tx = this._el("div", "text");
@@ -2385,8 +2400,10 @@ class AppleFooodieCard extends HTMLElement {
       if (g.activity) ingr.replaceChildren(this._el("div", "none-yet", T("No cooking on this day – nothing to buy.")));
       else if (this._rcache[g.recipe_id]) render_view(this._rcache[g.recipe_id]);
       else this._api(`recipe/${g.recipe_id}`).then((r) => { this._rcache[g.recipe_id] = r; render_view(r); }).catch(() => {});
-    } else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
-    d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
+    } else if ((t.courses || []).length && !t.suggestions.length) d.append(this._el("div", "detail-name", this._courseLine(t)));
+    else d.append(this._el("div", "none-yet", t.searches ? T("🔎 The AI is searching the web for a well-rated recipe for this day – it will appear in a few minutes.") : T("Nothing planned yet.")));
+    // nothing to vote on: no heading for it (the menu and the buttons follow)
+    if (t.suggestions.length) d.append(this._el("h4", null, t.suggestions.length > 1 ? T("Suggestions and votes") : T("Vote")));
     d.append(this._details(t, true));
     return d;
   }
@@ -4969,7 +4986,7 @@ class AppleFooodieCard extends HTMLElement {
     } catch (e) { meter.put(100, T("Error: ") + (e.message || e), true); return; }
     if (!f.isConnected) return;
     bottom.replaceChildren();
-    if (!v.items.length) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
+    if (!fooodieToConfirm(v)) before.append(this._el("div", "small", T("Nothing new for the shopping list.")));
     for (const g of v.sections) {
       before.append(this._el("div", "section", g.name));
       for (const e of g.post) {
@@ -5016,7 +5033,7 @@ class AppleFooodieCard extends HTMLElement {
         this._message(T`Shopping list: ${r.entries} items` + (names.length ? T` (new: ${shown})` : ""));
       }
     }, "button blue");
-    go.disabled = !v.items.length;
+    go.disabled = !fooodieToConfirm(v);          // also with only fresh things held back for later (they are saved then)
     z.append(go, this._button(T("🖨 Print"), () => this._serverPrint("print", {})));
     bottom.append(z);
     const chips = this._el("div", "chips");
