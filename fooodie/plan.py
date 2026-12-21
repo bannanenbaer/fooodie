@@ -726,10 +726,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     if not recipes:
         raise Error(_('No recipes yet.'))
     import preferences
-    try:
-        entries = preferences.planning_entries()
-    except (ImportError, OSError, ValueError):     # without key/library: plan without preferences
-        entries = []
+    entries = allergy_entries()                   # allergies that cannot be read: nothing is planned (raises Error)
     W = voters()
     hits = {r["id"]: preferences.hits(r, entries) for r in recipes} if entries else {}
     recipes = [r for r in recipes if not (hits.get(r["id"]) or {}).get("allergy")]     # allergy: never in the plan
@@ -964,15 +961,33 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     return info
 
 
+def allergy_entries():
+    """The preferences for planning. Allergies stored but not readable here (key gone, storage or library missing, an
+    entry changed): Error – rather plan nothing than a dish someone must not eat (fail safe, Codex). Nothing stored, or
+    only dislikes that cannot be read: planned as before."""
+    import preferences
+    try:
+        return preferences.planning_entries()
+    except (ImportError, OSError, ValueError) as e:
+        try:
+            stored = bool(db.one("SELECT 1 FROM preferences WHERE kind<>'dislike' LIMIT 1"))
+        except sqlite3.Error:
+            stored = False
+        if stored:
+            raise Error(_("Allergies cannot be read right now – nothing is planned. Please enter them again.")) from e
+        return []
+
+
 def overview(start=None, days=7, who=None):
     days = days_limit(days)
     import recipe_search
     import preferences
     start = _date(start) if start else today()
     try:
-        entries = preferences.planning_entries()
-    except (ImportError, OSError, ValueError):     # without key/library: without preferences
-        entries = []
+        entries = allergy_entries()
+        unknown = False
+    except Error:                                 # allergies that cannot be read: a general hint (no names – Codex 1)
+        entries, unknown = [], True
     stars = preferences.sections()
     res = []
     for i in range(days):
@@ -993,4 +1008,8 @@ def overview(start=None, days=7, who=None):
     plan_ids = {v["plan_id"] for t in res for v in t["suggestions"] if v["plan_id"]}
     plans = [plan_info(p) for p in sorted(plan_ids)]
     sequence = [(t["date"], db.recipe(t["recipe_id"]) if t.get("recipe_id") else None) for t in res]
-    return {"days": res, "plans": plans, "hints": variety(sequence), "voters": voters(), "admins": admins()}
+    hints = variety(sequence)
+    if unknown:
+        hints.insert(0, {"days": [], "text": _("Allergies cannot be checked right now – the plan may hold a dish someone "
+                                               "must not eat. Please enter the allergies again.")})
+    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}

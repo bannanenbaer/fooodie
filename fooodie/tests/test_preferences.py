@@ -189,7 +189,7 @@ class Encryption(unittest.TestCase):
 
     def test_gcm_siv_entries_that_cannot_be_converted_yet(self):
         self.siv_entry(S, "allergy", "Haselnüsse")
-        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'v2s:AAAA', 1.0)", W)   # broken
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'dislike', 'v2s:AAAA', 1.0)", W)   # broken
         with mock.patch.object(preferences, "_encrypt", side_effect=OSError("disk full")), \
                 mock.patch("builtins.print") as said:
             self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])   # readable meanwhile
@@ -207,7 +207,7 @@ class Encryption(unittest.TestCase):
         self.siv_entry(W, "dislike", "Koriander")                          # a test version's backup put back
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
         self.assertTrue(all(r["value"].startswith("v2g:") for r in db.rows("SELECT value FROM preferences")))
-        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'v2s:AAAA', 1.0)", W)   # broken
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'dislike', 'v2s:AAAA', 1.0)", W)   # broken
         with mock.patch.object(preferences, "_from_siv", wraps=preferences._from_siv) as convert, \
                 mock.patch("builtins.print"):
             preferences.owned(W)
@@ -231,9 +231,8 @@ class Encryption(unittest.TestCase):
         from cryptography.hazmat.primitives.ciphers import aead
         self.siv_entry(S, "allergy", "Haselnüsse")                         # from a test version …
         with mock.patch.object(aead, "AESGCMSIV", side_effect=UnsupportedAlgorithm("no")), \
-                mock.patch("builtins.print") as said:                       # … restored on a system without it
-            self.assertEqual(preferences.planning_entries(), [])
-        self.assertIn("1 allergy/preference entries cannot be read", told(said))
+                mock.patch("builtins.print"):                               # … restored on a system without it
+            self.assertRaises(ValueError, preferences.planning_entries)    # an allergy not readable: no plan (Codex 1)
         self.assertTrue(preferences._state["siv"])                          # nothing to do here: not tried again
 
     def test_failed_commit_leaves_no_open_transaction(self):
@@ -291,7 +290,10 @@ class Encryption(unittest.TestCase):
                 db.run(sql, *args)
                 self.assertEqual(preferences.owned(S), [])
                 self.assertEqual(preferences.owned(W), [])
-                self.assertEqual(preferences.planning_entries(), [])
+                if name == "other kind":           # a dislike that cannot be read: only left out
+                    self.assertEqual(preferences.planning_entries(), [])
+                else:                              # an allergy: planning stops (fail safe, Codex 1)
+                    self.assertRaises(ValueError, preferences.planning_entries)
 
     def test_broken_key_is_refused(self):
         with open(preferences.KEY, "wb") as f:
@@ -553,12 +555,12 @@ class Encryption(unittest.TestCase):
             preferences.enter(W, "allergy", "Sellerie")
         self.assertIn("damaged", told(said))
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Sellerie"])
-        self.assertEqual(sorted(e[0] for e in preferences.planning_entries()), [W])
+        self.assertRaises(ValueError, preferences.planning_entries)          # S's allergy not readable: no plan
 
     def test_old_entries_are_moved_once(self):
         self.old_entry(S, "allergy", "Haselnüsse")
         self.old_entry(W, "dislike", "Koriander")
-        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'broken', 1.0)", B)
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'dislike', 'broken', 1.0)", B)
         with open(preferences.KEY_OLD, "rb") as f:
             old_key = f.read()
         self.assertEqual([e["value"] for e in preferences.owned(S)], ["Haselnüsse"])
@@ -931,10 +933,10 @@ class Encryption(unittest.TestCase):
         self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])
         self.assertEqual([e[0] for e in preferences.planning_entries()].count(W), 1)
         self.assertTrue(all(r["value"].startswith(("v2s:", "v2g:")) for r in db.rows("SELECT value FROM preferences")))
-        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'allergy', 'broken', 1.0)", W)
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?, 'dislike', 'broken', 1.0)", W)
         with mock.patch("builtins.print"):
             self.assertEqual([e["value"] for e in preferences.owned(W)], ["Koriander"])   # unreadable: left out
-        with mock.patch.object(preferences, "_move", wraps=preferences._move) as move:
+        with mock.patch.object(preferences, "_move", wraps=preferences._move) as move, mock.patch("builtins.print"):
             preferences.owned(W)
             preferences.planning_entries()
         move.assert_not_called()                                              # no conversion for what none reads

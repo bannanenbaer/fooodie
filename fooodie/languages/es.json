@@ -939,6 +939,8 @@
 "Too many invalid keys – please wait a few minutes.": "Demasiadas claves no válidas: espera unos minutos.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Ahora mismo no se pueden comprobar las claves (almacenamiento no legible): inténtalo de nuevo en un momento.",
 "Allergies cannot be saved right now (storage not readable) – please try again in a moment.": "Ahora mismo no se pueden guardar las alergias (almacenamiento no legible): inténtalo de nuevo en un momento.",
+"Allergies cannot be read right now – nothing is planned. Please enter them again.": "Ahora mismo no se pueden leer las alergias: no se planifica nada. Vuelve a introducirlas.",
+"Allergies cannot be checked right now – the plan may hold a dish someone must not eat. Please enter the allergies again.": "Ahora mismo no se pueden comprobar las alergias: el plan puede incluir un plato que alguien no debe comer. Vuelve a introducir las alergias.",
 "Too many requests at once – please try again in a moment.": "Demasiadas solicitudes a la vez: inténtalo de nuevo en un momento.",
 "Tools": "Herramientas",
 "Tortellini in cream sauce": "Tortellini en salsa de nata",
