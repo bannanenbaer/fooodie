@@ -210,9 +210,10 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     entity = _items()
     compute = shopping.new_compute if new and not only_sort else shopping.compute
     rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
-    new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
-        compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written)
-    rel.finish()
+    with shopping.deferred():             # taken over only once the whole list is written (Codex 3)
+        new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
+            compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written)
+        rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 

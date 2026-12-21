@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""External review (Codex, 21.12.2026, finding 3): making the list remembers the dishes as taken over and the run-out
+things as bought only once Home Assistant has the whole list. A write failing on the way leaves all of it undone, so the
+next try puts the same things on the list – nothing is lost, nothing comes twice (the list is put back as it was)."""
+import datetime as dt
+from unittest import mock
+
+import api
+import db
+import ha
+import plan
+from tests.test_bought import B, Base, recipe
+
+TODAY = dt.date(2026, 12, 21)
+
+
+class TakenOverOnlyOnceWritten(Base):
+    def setUp(self):
+        super().setUp()
+        today = mock.patch.object(plan, "today", return_value=TODAY)
+        today.start()
+        self.addCleanup(today.stop)
+        self.curry = recipe("Curry", ["1 Zucchini", "200 g Reis"])
+        plan.suggest((TODAY + dt.timedelta(days=1)).isoformat(), self.curry, B)
+        db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('milch', NULL, 1)")    # marked “run out”
+
+    def fill(self, write, new=False):
+        with mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(api, "_items", return_value="todo.list"), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=write):
+            return api.shopping_fill(days=3, start=TODAY.isoformat(), new=new)
+
+    def test_a_failed_write_remembers_nothing(self):
+        def first_add_fails(entity, items, written):
+            items([])
+            raise RuntimeError("down")
+        for new in (False, True):          # the rebuild does not forget what was taken over before either
+            with self.subTest(new=new), self.assertRaises(RuntimeError):
+                self.fill(first_add_fails, new=new)
+            self.assertIsNone(db.one("SELECT 1 FROM shopped"))
+            self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 1)
+        got = []
+        self.fill(lambda entity, items, written: got.append(items([])) or got[0])
+        self.assertTrue(any("Zucchini" in t for t in got[0]["items"]))
+        self.assertTrue(any("Milch" in t for t in got[0]["items"]))
+        self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))       # stored now
+        self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 0)
+
+    def test_a_rebuild_takes_the_days_again(self):
+        self.fill(lambda entity, items, written: items([]))
+        got = []
+        self.fill(lambda entity, items, written: got.append(items(["1 Zucchini", "Kaffee"])) or got[0], new=True)
+        self.assertEqual(sum("Zucchini" in t for t in got[0]["items"]), 1)    # computed again, not twice
+        self.assertTrue(any("Kaffee" in t for t in got[0]["items"]))         # added by hand: stays
+        self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))

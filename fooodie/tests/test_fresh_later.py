@@ -194,7 +194,8 @@ class Later(Base):
         rel.finish()
 
     def test_a_fill_failing_half_way_keeps_the_rest_for_the_job(self):
-        # CodeRabbit on #194: the list route forgets a near meal's rows only once its entries are on the list
+        # Codex 3: a near meal's rows go only once the whole list is written – a failure half-way puts the list back
+        # as it was (ha.shopping_list_new) and keeps every row
         import api
         self.on(2)
         plan.suggest(day(5), self.curry, B)
@@ -208,7 +209,7 @@ class Later(Base):
                 mock.patch.object(ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.list"), \
                 mock.patch.object(ha, "shopping_list_new", side_effect=half), self.assertRaises(RuntimeError):
             api.shopping_fill(days=3, start=day(4), days_choice=[day(5)])
-        self.assertEqual(self.held(), [(day(5), self.curry, "koriander")])    # the job brings it
+        self.assertEqual(self.held(), [(day(5), self.curry, "hähnchenbrust"), (day(5), self.curry, "koriander")])
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)), \
                 mock.patch.object(ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.list"), \
                 mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: items([])):
@@ -397,8 +398,8 @@ class Later(Base):
         self.assertEqual(len(r["due"]), 1)
 
     def test_a_write_failing_half_way_does_not_add_twice(self):
-        # CodeRabbit on #194: a row goes once its entry is on the list – a failure half-way keeps the others, and what
-        # was written is not added again
+        # Codex 3: the rows go once the whole list is written – a failure half-way keeps every row (the list is put
+        # back as it was, so nothing is added twice)
         self.on(2)
         plan.suggest(day(4), self.curry, B)
         shopping.compute([], start=day(0), days=7)
@@ -420,8 +421,8 @@ class Later(Base):
             self.assertEqual(len(self.held()), 2)                              # nothing written: kept
             with mock.patch.object(ha, "shopping_list_new", side_effect=during), self.assertRaises(RuntimeError):
                 shopping.fresh_send()
-        self.assertEqual(len(self.held()), 1)                                  # the one written is gone, the other stays
-        self.assertNotIn(self.held()[0][2], first[0].lower())
+        self.assertEqual(len(self.held()), 2)                                  # written half-way: all kept
+        self.assertTrue(first)
 
     def test_moving_is_one_step(self):
         # CodeRabbit on #194: a failing move leaves the dishes and their held rows as they were

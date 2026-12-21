@@ -140,8 +140,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
     z = state(entity) or {}
     can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
     new = items([e["summary"] for e in pending])
-    # the list is replaced as a whole (removed, then written in shop order); a write failing half-way puts back what was
-    # removed and is not on it again – entries of someone else included (written: what is on it already)
+    # the list is replaced as a whole (removed, then written in shop order); a write failing half-way leaves the list as
+    # it was – entries of someone else included (written: what is on it already)
     if pending:
         call_service("todo", "remove_item", {"entity_id": entity, "item": [e["uid"] for e in pending]})
     on: list[str] = []
@@ -155,9 +155,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
             call_service("todo", "add_item", d)
             on.append(t)
             written(t)
-    except Exception as e:               # whatever failed (a remote list's error too): put back, then report it
-        # after a timeout the entry may have arrived all the same
-        _restore(entity, pending, on, t if isinstance(e, TimeoutError) else None, new["items"], old, can_description)
+    except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
+        _roll_back(entity, pending, on, t, old, can_description)
         raise
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -166,40 +165,44 @@ def shopping_list_new(entity, items, written=lambda text: None):
     return new
 
 
-def _restore(entity, pending, on, tried, wanted, old, can_description):
-    """After a write that failed half-way: the removed entries back on the list, as they were – those meant to stay
-    (an entry or ingredient of the new list; a renamed one stays away) that are not on it now. What is on it now is read
-    again from Home Assistant (an entry that timed out may have arrived all the same – Codex 2); only if that cannot be
-    read, the entries written and the one that timed out (tried) count. Not put back: one whose ingredients are all on
-    the list already (“Milch: 2 l” there, “Milch: 1 l” put back would count twice). Best effort: the first restore that
-    fails ends it (Home Assistant not answering), the rest is lost as before."""
-    import ingredients
-
-    def names(text):
-        return {x["name"] for x in ingredients.split(text)}
-    with contextlib.suppress(Exception):        # never instead of the error that is reported
-        there = _open_items(entity)
+def _roll_back(entity, pending, on, tried, old, can_description):
+    """After a write that failed half-way: the list as it was before (Codex 2/3). What this write added comes off again
+    – the entry being written too, should it have arrived all the same (a timeout) – and the removed entries go back
+    with their notes. The app keeps nothing of the new list either (shopping.deferred): the next try starts from the
+    same state, with nothing missing and nothing twice. Entries someone added meanwhile stay. The list is read again
+    first; when Home Assistant does not answer, nothing more can be done (the next try may then put an entry written
+    here on a second time – rather that than one missing). Best effort: never instead of the error that is reported."""
+    from collections import Counter
+    with contextlib.suppress(Exception):
+        there = _open_entries(entity)
         if there is None:
-            there = on + ([tried] if tried else [])
-        present = {x.strip().casefold() for x in there}
-        covered = set().union(*(names(x) for x in there))
-        meant = set().union(*(names(x) for x in wanted))
+            return
+        extra = Counter(on + ([tried] if tried is not None else [])) - Counter(e["summary"] for e in pending)
+        off = []
+        for e in there:
+            if extra[e["summary"]] > 0:
+                extra[e["summary"]] -= 1
+                off.append(e["uid"])
+        if off:
+            call_service("todo", "remove_item", {"entity_id": entity, "item": off})
+        left = Counter(e["summary"] for e in there if e["uid"] not in off)
         for e in pending:
-            text, n = e["summary"], names(e["summary"])
-            if text.strip().casefold() in present or not (text in wanted or n & meant) or (n and n <= covered):
+            if left[e["summary"]] > 0:              # on it again already (written here, or kept from before)
+                left[e["summary"]] -= 1
                 continue
-            d = {"entity_id": entity, "item": text}
-            desc = e.get("description") or old.get(text)
+            d = {"entity_id": entity, "item": e["summary"]}
+            desc = e.get("description") or old.get(e["summary"])
             if desc and can_description:
                 d["description"] = desc
             call_service("todo", "add_item", d)
 
 
-def _open_items(entity):
-    """The open entries of a To-do list as Home Assistant has them now, or None when it does not answer."""
+def _open_entries(entity):
+    """The open entries ({summary, uid}) of a To-do list as Home Assistant has them now, or None when it does not answer."""
     with contextlib.suppress(Exception):
         r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-        return [x["summary"] for x in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+        return [{"summary": x["summary"], "uid": x["uid"]}
+                for x in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
     return None
 
 
