@@ -6198,7 +6198,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   let clock = null, dirty = false, round = 0;
   // the list this editor started from: a save from an older one does not overwrite another admin's edit (the server
   // answers with the list as it is now – shown again, this editor's change dropped with a message)
-  let rev = draft ? this._actDraftRev : data.revision;
+  let rev = draft ? this._actDraftRev : data.revision, conflicts = 0;
   // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
   const send = () => {
     clearTimeout(clock); clock = null; dirty = false;
@@ -6207,16 +6207,18 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
     // (e.g. a new activity without a name yet) goes out with its own save, not with this one
     const asked = items.map((x) => ({ x, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: [...(x.weekdays || [])] }));
     const sent = asked.map((a) => a.x);             // the ids that come back belong to these, even if one is removed meanwhile
-    const p = Promise.resolve(this._actPending).catch(() => null).then(() => this._run(() => this._api("activities",
+    const seen = conflicts;                         // queued before a conflict: its values are older than the list shown now
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => (seen !== conflicts ? { skipped: true } : this._run(() => this._api("activities",
       // the id and the revision only now: a new activity gets its id from the save before this one, and so the revision
       { activities: asked.map((a) => ({ id: a.x.id, name: a.name, emoji: a.emoji, frequency: a.frequency, weekdays: a.weekdays })),
-        revision: rev }), false));
+        revision: rev }), false)));
     this._actPending = p;
     return p.then((r) => {
       const ours = mine === round && opening === this._settOpening;
       if (!r) { if (mine === round) save.disabled = false; if (ours) { this._actDraft = items; this._actDraftRev = rev; } return; }   // not saved: “Save” stays for trying again
+      if (r.skipped) return;
       if (r.conflict) {                             // changed by someone else meanwhile: theirs is shown
-        rev = r.revision; dirty = false; clearTimeout(clock); clock = null;
+        rev = r.revision; conflicts++; dirty = false; clearTimeout(clock); clock = null;
         if (ours) this._actDraft = null;
         items.splice(0, items.length, ...r.activities.map((x) => ({ ...x })));
         save.disabled = true; draw();
@@ -6224,6 +6226,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
         return;
       }
       rev = r.revision;
+      if (this._actDraft === items) this._actDraftRev = rev;   // a draft kept meanwhile goes on from this save
       r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
       if (ours && !dirty) this._actDraft = null;   // edited since (a draft kept by a redraw): it stays
       if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor

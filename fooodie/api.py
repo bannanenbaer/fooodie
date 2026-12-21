@@ -1394,7 +1394,7 @@ def route(c, method, p, q, d, own=None):
                 return activities.save(d.get("activities"), d.get("revision"))
             except ValueError as e:
                 raise plan.Error(str(e)) from e
-        return {"activities": activities.items(), "frequency": activities.frequency_names(), "revision": activities.revision()}
+        return activities.listing()
     if p == "/setup":
         # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
         configure_check(c)

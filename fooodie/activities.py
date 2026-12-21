@@ -118,10 +118,20 @@ def save(entries, rev=None):
         raise ValueError(_("At most 20 activities."))
     setup()
     clean = _checked(entries)
-    with db.transaction():          # the revision compared and the list written as one
+    with db.transaction():          # the revision compared, the list written and read back as one
         if rev is not None and rev != revision():
-            return {"activities": items(), "frequency": frequency_names(), "revision": revision(), "conflict": True}
+            return dict(_listing(), conflict=True)
         _write(clean)
+        return _listing()
+
+
+def listing():
+    """The list with its revision, read as one (a save in between cannot pair an old list with a new revision)."""
+    with db.transaction():
+        return _listing()
+
+
+def _listing():
     return {"activities": items(), "frequency": frequency_names(), "revision": revision()}
 
 
