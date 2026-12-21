@@ -177,6 +177,13 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Dose Mais", "Einlegeflüssigkeit aus dem Glas mit Kapern"])[-1], "Einlegeflüssigkeit aus dem Glas mit Kapern")
         self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"]), ["1 Glas Kapern"])
         self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit"]), ["1 Glas Kapern"])
+        # CodeRabbit on #192 (tenth round): the whole source phrase; inflections only; an English first capital
+        for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"],
+                      ["1 Glas Maisöl", "3 EL Einlegeflüssigkeit von Mais"], ["1 jar green peppers", "brine from the jar of Green onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Dose Mais", "3 EL Einlegeflüssigkeit von Mais"], ["1 Glas Kaper", "3 EL Einlegeflüssigkeit von Kapern"],
+                      ["1 Glas Zwiebeln", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]
         self.assertEqual(prep.to_buy(beans), beans)
         self.assertEqual(prep.to_buy(["1 Dose weiße Bohnen", "100 ml Aquafaba von weißen Bohnen"]), ["1 Dose weiße Bohnen"])

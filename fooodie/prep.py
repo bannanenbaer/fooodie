@@ -142,7 +142,7 @@ _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatz
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
 _NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of|der|des)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
                          r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
-                         r"([A-Za-zÄÖÜäöüß-]{3,}(?:\s+[A-Za-zÄÖÜäöüß-]{3,}){0,2})", re.I)
+                         r"([A-Za-zÄÖÜäöüß-]{3,}(?:\s+[A-Za-zÄÖÜäöüß-]{2,}){0,4})", re.I)
 _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:en)?|jars?|cans?|tins?)$", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
@@ -174,8 +174,10 @@ def _jar_liquid(line, lines):
         family = next((source for named, source in _JAR_SOURCES if named.search(word) or source.search(word)), None)   # “Cornichons”
         if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
             return any(family.search(z) for z in wet)
-        # the product word itself with an ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not “Olivenöl”)
-        own = re.compile(r"\b" + re.escape(word.casefold()[:max(4, len(word) - 2)]) + r"\w{0,3}\b", re.I)
+        # the product word itself with an inflection ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not
+        # “Olivenöl”, “Mais” not “Maisöl”)
+        base = re.sub(r"(?:en|er|e|n|s)$", "", word.casefold()) if len(word) > 4 else word.casefold()
+        own = re.compile(r"\b" + re.escape(base) + r"(?:e|en|n|er|ern|s|es)?\b", re.I)
         return any(own.search(z) and _packed(z) for z in wet)
     for named, source in _JAR_SOURCES:
         if named.search(tt):
@@ -197,7 +199,7 @@ def _product_word(words):
     noun (“roten Zwiebeln” – capitalised in German), else the last word (English: “of green onions” -> onions)."""
     end = next((i for i, w in enumerate(words) if i and w.lower() in _PHRASE_END), len(words))
     words = words[:end]
-    nouns = [w for w in words if w[:1].isupper()]
+    nouns = [w for i, w in enumerate(words) if w[:1].isupper() and (i or len(words) == 1)]   # not a sentence's capital
     if nouns:
         return nouns[-1]
     return words[-1]
