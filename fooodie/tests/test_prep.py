@@ -159,7 +159,8 @@ class Made(unittest.TestCase):
                       ["1 can chickpeas", "100 ml reserved liquid (aquafaba) from 1 can chickpeas"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         self.assertEqual(prep.to_buy(["1 Glas Gurken in Wasser", "2 EL Gurkenwasser"]), ["1 Glas Gurken in Wasser"])
-        self.assertEqual(prep.to_buy(["Kichererbsen (getrocknet, eingeweicht)", "100 ml Aquafaba"])[-1], "100 ml Aquafaba")
+        for dry in ("Kichererbsen (getrocknet, eingeweicht)", "Kichererbsen (400 g, getrocknet)"):
+            self.assertEqual(prep.to_buy([dry, "100 ml Aquafaba"])[-1], "100 ml Aquafaba", dry)
         for lines in (["2 cans chickpeas, drained and patted dry", "aquafaba"], ["1 Dose Kichererbsen, trocken getupft", "100 ml Aquafaba"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
