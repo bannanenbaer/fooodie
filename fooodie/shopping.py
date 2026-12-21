@@ -64,6 +64,51 @@ def _section_name(a):
     return None
 
 
+# ---------------------------------------------------------------- whole day at home (off by default)
+def _day_lines(d, lines_all):
+    """The ingredient lines of a day's meals into lines_all (one group per recipe, free courses together)."""
+    for g in plan.courses(d):
+        large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
+        if large:
+            lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
+        else:
+            lines_all[""].append(g["text"])
+    rid = plan.winner_recipe(d)
+    if rid:
+        lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
+
+
+def home_dates():
+    """Days marked “everything at home” – as long as the same meals are planned there (another dish voted in, fixed or
+    moved there: it is shopped for again). None while the setting is off (then the marks count for nothing)."""
+    import settings
+    if not settings.value("home_days"):
+        return set()
+    # from today on only: a past mark changes nothing any more (and would cost a look at its day each time)
+    return {r["date"] for r in db.rows("SELECT date, what FROM home_days WHERE date>=?", plan.today().isoformat())
+            if r["what"] == plan.meals_of(r["date"])}
+
+
+def home(date, on, who):
+    """Mark a day “everything at home” (on) or take that back. -> {"home": bool}"""
+    import settings
+    if not settings.value("home_days"):
+        raise plan.Error(_("“Whole day at home” is switched off in the settings."))
+    plan.check_who(who)
+    try:
+        d = dt.date.fromisoformat(str(date)).isoformat()      # one form of the date: other spellings never hide a mark
+    except ValueError:
+        raise plan.Error(_("Invalid date.")) from None
+    if d < plan.today().isoformat():
+        raise plan.Error(_("Past days can no longer be changed."))     # a mark there would count for nothing
+    db.run("DELETE FROM home_days WHERE date<?", plan.today().isoformat())          # past marks: of no use any more
+    if on:
+        db.run("INSERT OR REPLACE INTO home_days VALUES (?,?,?,?)", d, plan.meals_of(d), who, time.time())
+    else:
+        db.run("DELETE FROM home_days WHERE date=?", d)
+    return {"home": bool(on)}
+
+
 def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False):
     """present: open entries of the HA list (texts); they always stay.
     selection: names of the ingredients from the plan/minimum stock that should go on the list (None = all).
@@ -78,28 +123,29 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     held: list[dict[str, Any]] = []
     new_days: list[dict[str, Any]] = []
     already: list[dict[str, Any]] = []
+    at_home: list[dict[str, Any]] = []
+    homes = home_dates()
     start_d = dt.date.fromisoformat(start) if start else plan.today()
     later = fresh_days()
     if not only_days:                 # foreign language/units: let the AI rewrite them once (remembered)
         try:
             lines_all = {"": list(present or [])}       # one group per recipe (F40)
-            for i in range(int(days)):
-                d = (start_d + dt.timedelta(days=i)).isoformat()
-                if days_choice is not None and d not in days_choice:
-                    continue
-                for g in plan.courses(d):
-                    large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
-                    if large:
-                        lines_all[ingredients_ai.recipe_scope(g["recipe_id"])] = list(large["ingredients"])
-                    else:
-                        lines_all[""].append(g["text"])
-                rid = plan.winner_recipe(d)
-                if rid:
-                    lines_all[ingredients_ai.recipe_scope(rid)] = list((db.recipe(rid) or {}).get("ingredients") or [])
+            days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
+            for d in days_all:
+                if (days_choice is None or d in days_choice) and d not in homes:
+                    _day_lines(d, lines_all)
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
+            # a marked day whose meals changed meanwhile is shopped for after all – prepared like the others
+            late: dict[str, list[str]] = {"": []}
+            for d in sorted(homes - home_dates()):
+                if days_choice is None or d in days_choice:
+                    _day_lines(d, late)
+            if late != {"": []}:
+                ingredients_ai.prepare(late)
         except (RuntimeError, sqlite3.Error) as e:
             print(_("Ingredient lines via AI failed: %s") % e, flush=True)
+    homes = home_dates()              # the marks as they are now, for the pass below
     for t in present or []:
         for x in ingredients_ai.split(t):          # what someone enters themselves stays – salt too
             x["present"] = True
@@ -108,6 +154,12 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     start = dt.date.fromisoformat(start) if start else plan.today()
     for i in range(int(days)):
         d = (start + dt.timedelta(days=i)).isoformat()
+        if d in homes:                   # everything at home: the day is done for the shopping list
+            r = db.recipe(plan.winner_recipe(d) or 0)
+            titles = ([r["title"]] if r and r["status"] != "activity" else []) + ["+ " + g["title"] for g in plan.courses(d)]
+            if titles:
+                at_home.append({"date": d, "title": " ".join(titles)})
+            continue
         # menu (starter, sides, dessert): own entries, so that later additions still get onto the list
         for g in plan.courses(d):
             key = -g["id"]
@@ -144,7 +196,7 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         if remember:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", d, rid, time.time())
     if only_days:                 # step 1 of the shopping list: only which dishes are candidates (fast, without AI)
-        return {"days": new_days, "already": already}
+        return {"days": new_days, "already": already, "at_home": at_home}
     res = _finish(parts, remember, classify, report)
     res.update(days=new_days, left_out=sorted(set(left_out)), fresh_days=later,
                held=_held_view(held))
@@ -192,14 +244,18 @@ def _held(rows):
     """The held-back fresh things of the rows, taken from the recipe as it is now (edited since: its lines now), only the
     names held back for it, checked again like a new list (always at home, bought meanwhile). Each meal is split in the
     list language its names were taken in. -> (parts, rows dealt with, rows whose item goes onto the list). A meal no
-    longer planned or past is dealt with; a name the recipe no longer has stays until its day is past."""
+    longer planned, past or marked “everything at home” is dealt with; a name the recipe no longer has stays until its
+    day is past."""
     pantry = _pantry_db()
     parts: list[dict[str, Any]] = []
     left_out: list[str] = []
     meals: dict[tuple[str, int, Any], set[str]] = {}
     done, sent = set(), set()
+    homes = home_dates()
     for r in rows:
-        if r["date"] >= plan.today().isoformat():
+        if r["date"] in homes:
+            done.add((r["date"], r["recipe_id"], r["name"]))         # the day marked “everything at home”
+        elif r["date"] >= plan.today().isoformat():
             meals.setdefault((r["date"], r["recipe_id"], r["lang"]), set()).add(r["name"])
         else:
             done.add((r["date"], r["recipe_id"], r["name"]))         # past

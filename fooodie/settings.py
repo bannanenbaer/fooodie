@@ -50,6 +50,8 @@ LIST: list[tuple[str, str, Any, str, str, Any, str | None]] = [
     # fresh things shortly before (shopping.py): off by default; the number of days only shows when it is switched on
     ("fresh_later", "bool", False, 'Shopping', 'Fresh things shortly before', None, None),
     ("fresh_days", "number", 2, 'Shopping', '… days before cooking', (1, 4), None),
+    # a button per day: everything there, the day is done for the shopping list (shopping.py) – off by default
+    ("home_days", "bool", False, 'Shopping', 'Whole day at home', None, None),
     ("notify", "phones", [], 'Reminders', 'Phones for reminders', None, "FOOODIE_PHONES"),
     # kitchen timers (announce.py): off by default; the details only show when it is switched on
     ("timer_announce", "bool", False, 'Reminders', 'Announce kitchen timers', None, None),
@@ -100,6 +102,7 @@ NOTES = {
     "shopping_list": 'Ingredients are added there',
     "fresh_later": 'Meat, fish, bread, salad, fresh herbs and short-lived dairy come onto the list automatically shortly '
                    'before the day they are cooked',
+    "home_days": 'A button per day: everything for it is at home, the day does not come onto the shopping list again',
     "notify": 'Found in Home Assistant',
     "timer_announce": 'Through Home Assistant when a timer rings',
     "timer_speakers": 'Volume for the announcement – the volume before is set back',

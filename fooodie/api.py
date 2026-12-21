@@ -1231,7 +1231,7 @@ def _image_path(rid, small, step=None):
 # ---------------------------------------------------------------- HTTP
 # actions on behalf of a person: only if it is certain who that is (sidebar, API key or confirmed device)
 PERSONAL = {"/vote", "/rating", "/suggestion", "/suggestion/away", "/plan/ai_day", "/plan/ai", "/plan/manual", "/plan/move",
-               "/poll", "/course", "/course/away"}
+               "/poll", "/course", "/course/away", "/shopping/home"}
 
 
 def assist_answer(d, speaker=None, c=None):
@@ -1350,6 +1350,7 @@ def route(c, method, p, q, d, own=None):
         return {"ok": True, "language": settings.value("language"), "voters": plan.voters(),
                 "access": plan.access(c.sidebar_who) if c.sidebar_who else None, "days": int(runtime.get("FOOODIE_DAYS", "7")),
                 "round": dict(_round), "tv": bool(runtime.get("FOOODIE_TV_CAST")), "pantry": runtime.get("FOOODIE_PANTRY") == "true",
+                "home_days": bool(settings.value("home_days")),
                     "recipes": db.one("SELECT COUNT(*) n FROM recipes WHERE status='ok'")["n"],
                 "without_source": db.one("SELECT COUNT(*) n FROM recipes WHERE status IN ('without_source','import_error')")["n"],
                 "preview": db.one("SELECT COUNT(*) n FROM recipes WHERE status='preview'")["n"], "ai_images": image_ai.away() != "off",
@@ -1948,6 +1949,8 @@ def route(c, method, p, q, d, own=None):
         if not j:
             raise plan.Error(_('This calculation no longer exists – please tap “Next” again.'))
         return j
+    if p == "/shopping/home" and method == "POST":
+        return shopping.home(d.get("date"), d.get("home") is True, who)
     if p == "/shopping" and method == "POST":
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):

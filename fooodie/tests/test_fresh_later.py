@@ -141,6 +141,19 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7, classify=["hähnchenbrust", "sahne"])
         self.assertEqual(self.held(), [])
 
+    def test_a_day_marked_at_home_gets_nothing_later(self):
+        # with “whole day at home” (#195): what was held back for a day marked at home since does not come
+        self.on(2)
+        settings.current["home_days"] = True
+        plan.suggest(day(4), self.curry, B)
+        shopping.compute([], start=day(0), days=7)
+        with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2)), \
+                mock.patch.object(ha, "shopping_list_new") as new:
+            shopping.home(day(4), True, B)
+            self.assertEqual(shopping.fresh_send(), 0)
+        new.assert_not_called()
+        self.assertEqual(self.held(), [])
+
     def test_a_preview_remembers_nothing(self):
         self.on(1)
         plan.suggest(day(3), self.curry, B)

@@ -119,8 +119,11 @@ def missing_shopping(today, open_entries):
         for t in ingredients.split(e):
             open_names[t["name"]] = e
     check = to_to_check_days(today)
+    homes = shopping.home_dates()
     res = []
     for d, r, key in _meals(today, check[-1].toordinal() - today.toordinal() + prep.DAYS_MAX):
+        if d.isoformat() in homes:       # everything at home for that day: nothing to buy
+            continue
         lead = prep.lead(r["steps"], r["ingredients"])
         start = prep.start_days(d, lead)[0] if lead else d
         if not any(start <= c <= d for c in check):     # neither the meal nor its preparation falls on a day to check

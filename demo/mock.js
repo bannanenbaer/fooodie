@@ -91,7 +91,7 @@
           against: votes.filter((v) => v.value === "no").map((v) => v.who), must: votes.filter((v) => v.value === "must").map((v) => v.who) };
       });
       const voted = new Set(vs.flatMap((v) => v.votes.map((x) => x.who)));
-      const res = { date, suggestions: vs, winner: null, status: "empty", missing: W.filter((w) => !voted.has(w)), courses: this.dayCourses(lang, date) };
+      const res = { date, suggestions: vs, winner: null, status: "empty", missing: W.filter((w) => !voted.has(w)), courses: this.dayCourses(lang, date), at_home: false };
       const fixed = vs.find((v) => v.fixed);
       if (fixed) { res.winner = fixed.id; res.status = "fixed"; res.fixed_by = fixed.fixed; return res; }
       const cand = vs.filter((v) => v.against.length <= half);
