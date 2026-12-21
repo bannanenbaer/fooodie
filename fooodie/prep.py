@@ -166,9 +166,10 @@ def _jar_liquid(line, lines):
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     m = _NAMED_FROM.search(tt)
     words = m.group(1).split() if m else []
-    if words and not _CONTAINER.match(words[0]):
+    # a purpose after the container (“aus dem Glas zum Abschmecken”) names no product
+    if words and not _CONTAINER.match(words[0]) and words[0].lower() not in _PHRASE_END:
         word = _product_word(words)
-        family = next((source for named, source in _JAR_SOURCES if named.search(word)), None)
+        family = next((source for named, source in _JAR_SOURCES if named.search(word) or source.search(word)), None)   # “Cornichons”
         if family:                                  # “Abtropfwasser der Gewürzgurken”: as the product family below
             return any(family.search(z) for z in wet)
         # the product word itself with an ending at most (“Kapern”/“Kaper”, “Oliven”/“Olive” – not “Olivenöl”)

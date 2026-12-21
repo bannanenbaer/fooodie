@@ -170,6 +170,10 @@ class Made(unittest.TestCase):
                       ["1 Dose Kichererbsen (alternativ getrocknete Kichererbsen)", "100 ml Aquafaba"],
                       ["4 Gewürzgurken", "Abtropfwasser der Gewürzgurken"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        # CodeRabbit on #192 (eighth round): a purpose after the container; a source alias of the family
+        for lines in (["4 Gewürzgurken", "2 EL Gurkenwasser aus dem Glas zum Abschmecken"], ["4 Cornichons", "2 EL Abtropfwasser der Cornichons"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "2 EL Abtropfwasser der Cornichons"])[-1], "2 EL Abtropfwasser der Cornichons")
         beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]
         self.assertEqual(prep.to_buy(beans), beans)
         self.assertEqual(prep.to_buy(["1 Dose weiße Bohnen", "100 ml Aquafaba von weißen Bohnen"]), ["1 Dose weiße Bohnen"])
