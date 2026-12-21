@@ -775,6 +775,7 @@ class AppleFooodieCard extends HTMLElement {
       if (key === "fooodie_refused:" + this._snapSource()) this._snapForget();
     });
     window.addEventListener("fooodie-refused", this._onRefused); window.addEventListener("storage", this._onRefused);
+    window.addEventListener("scroll", this._fitLater(), { passive: true }); window.addEventListener("resize", this._fitLater(true));
     // a refusal while this card was away (Home Assistant rearranging the view): the saved plan on screen goes too
     // (counted on this page as well: a clock set back since would hide the stamp)
     const src = this._snapSource();
@@ -1001,6 +1002,8 @@ class AppleFooodieCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._clock); clearTimeout(this._searchClock); if (this._ro) this._ro.disconnect();
     window.removeEventListener("fooodie-refused", this._onRefused); window.removeEventListener("storage", this._onRefused);
+    window.removeEventListener("scroll", this._fitLater()); window.removeEventListener("resize", this._fitLater(true));
+    if (this._fitFrame) { cancelAnimationFrame(this._fitFrame); this._fitFrame = 0; }
     clearInterval(this._tlook);
     this._timersUnwatch();
     this._timerPage().cards.delete(this);
@@ -1016,7 +1019,57 @@ class AppleFooodieCard extends HTMLElement {
   }
   _measure() {
     const wide = this._c.size === "large" && this.clientWidth >= 820;
-    if (wide !== this._wide) { this._wide = wide; this._render(); }
+    if (wide !== this._wide) { this._wide = wide; this._render(); return; }
+    // the same layout, another height (window, iPad turned): the right column fits the new visible area
+    const k = this.shadowRoot && this.shadowRoot.querySelector(".card"), right = k && k.querySelector(".column.right");
+    if (right) this._fitRight(k, right, true);
+  }
+
+  // The right column sticks to the top and scrolls on its own. When the card scrolls itself (the panel, a sections view)
+  // it is never taller than the room below its top edge in the card's visible area – so its end never hangs out of the
+  // picture, also with the toolbar above it and in short windows. When the page scrolls around the card, the page brings
+  // the end into view: then the window's height counts, wherever the card sits.
+  // decide: whether the card scrolls itself is looked at anew (a new render, another window size) – with the column
+  // unlimited for that moment; a scroll keeps the decision, so the column does not jump between the two heights
+  _fitRight(k, right, decide = false) {
+    // unlimited for a moment the column cannot scroll: where it was scrolled to is put back below
+    const where = right.scrollTop;
+    if (decide || k._fitScrolls === undefined) {
+      right.style.maxHeight = "";
+      k._fitScrolls = k.scrollHeight > k.clientHeight + 1;
+    }
+    let h;
+    if (k._fitScrolls) {
+      const bottom = Math.min(k.getBoundingClientRect().bottom, window.innerHeight);
+      h = Math.max(240, Math.floor(bottom - Math.max(right.getBoundingClientRect().top, 0) - 16));
+    } else {
+      // the HA header and the card's padding
+      h = Math.max(320, window.innerHeight - 102);
+    }
+    if (right.style.maxHeight !== h + "px") right.style.maxHeight = h + "px";
+    if (right.scrollTop !== where) right.scrollTop = where;
+    // scrolled back up, the column moves down again: measured anew when the card scrolls (the card element stays for the
+    // card's life; window scroll and resize are watched while the card is connected – connectedCallback)
+    if (!k._fitWatched) { k._fitWatched = true; k.addEventListener("scroll", this._fitLater(), { passive: true }); }
+  }
+  // at most once per frame: reading the column's place forces a layout, a scroll fires many events. decide: for a resize
+  // (see _fitRight) – one cached function each, so the window listeners can be removed again
+  _fitLater(decide = false) {
+    const key = decide ? "_fitOnResize" : "_fitOnScroll";
+    if (!this[key]) {
+      this[key] = () => {
+        this._fitDecide = this._fitDecide || decide;
+        if (this._fitFrame) return;
+        this._fitFrame = requestAnimationFrame(() => {
+          this._fitFrame = 0;
+          const again = this._fitDecide;
+          this._fitDecide = false;
+          const card = this.shadowRoot && this.shadowRoot.querySelector(".card"), col = card && card.querySelector(".column.right");
+          if (col) this._fitRight(card, col, again);
+        });
+      };
+    }
+    return this[key];
   }
 
   // Remember: sorting, last view, servings per recipe, cooking mode pictures/landscape – per person on the server (applies on all
@@ -1862,11 +1915,10 @@ class AppleFooodieCard extends HTMLElement {
       right.append(this._detailColumn(choice));
       grid.append(left, right);
       k.append(grid);
-      // the right column sticks to the top and scrolls on its own – never higher than the visible area, otherwise you cannot reach the end
       right.dataset.date = String(this._pending);
-      const visibility = k.scrollHeight > k.clientHeight + 1 ? Math.min(k.clientHeight, window.innerHeight) : window.innerHeight - 70;      // the card scrolls itself / the whole page scrolls (HA header)
-      right.style.maxHeight = Math.max(320, visibility - 32) + "px";
-      k.scrollTop = memTop; right.scrollTop = memRight;
+      k.scrollTop = memTop;
+      this._fitRight(k, right, true);
+      right.scrollTop = memRight;
     } else {
       days.forEach((t, i) => k.append(i === 0 ? this._hero(t) : this._day(t)));
     }
