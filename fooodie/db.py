@@ -80,6 +80,10 @@ CREATE TABLE IF NOT EXISTS filter (id INTEGER PRIMARY KEY, name TEXT NOT NULL, d
                                    position INTEGER, preselected INTEGER DEFAULT 0, changed REAL, rule_old TEXT);
 CREATE TABLE IF NOT EXISTS recipe_tags (recipe_id INTEGER, filter_id INTEGER, fits INTEGER, source TEXT, ts REAL,
                                         PRIMARY KEY (recipe_id, filter_id));
+-- “fresh shortly before”: fresh lines of a meal held back from the list until a few days before it (shopping.py)
+-- lang: the list language the name was split in (the job splits the recipe in it again, not in the app's default)
+CREATE TABLE IF NOT EXISTS fresh_later (date TEXT, recipe_id INTEGER, name TEXT, title TEXT, ts REAL, lang TEXT,
+                                        PRIMARY KEY (date, recipe_id, name));
 -- “whole day at home”: everything for the day's meals is there, the shopping list leaves the day out (shopping.py)
 CREATE TABLE IF NOT EXISTS home_days (date TEXT PRIMARY KEY, what TEXT, who TEXT, ts REAL);   -- what: the meals marked
 CREATE TABLE IF NOT EXISTS imports (

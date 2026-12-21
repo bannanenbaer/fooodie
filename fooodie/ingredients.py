@@ -208,7 +208,7 @@ for _de, _words, _plural, _extra in _en.ENTRIES:
     if _w[0] in K:                     # same word in both languages (“zucchini”, “butter”): only add words
         K[_w[0]]["w"] = K[_w[0]]["w"] + [x for x in _w if x not in K[_w[0]]["w"]]
         continue
-    _base.update(w=_w, whole=True, en=True, **_extra)
+    _base.update(w=_w, whole=True, en=True, base=_de, **_extra)
     _base.pop("mz", None)
     if _plural:
         _base["mz"] = _plural
@@ -222,7 +222,7 @@ for _code, _items in _world.LANGUAGES.items():          # Spanish, French, Dutch
             K[_w[0]].setdefault("spr", {})[_code] = (_w[0], _plural)
             continue
         _base = dict(K[_de])
-        _base.update(w=_w, whole=True, sp=_code, **_extra)
+        _base.update(w=_w, whole=True, sp=_code, base=_de, **_extra)
         _base.pop("mz", None)
         _base.pop("spr", None)
         if _plural:
@@ -673,6 +673,26 @@ def staple(name, extra=None):
     if extra and name in extra:
         return extra[name]
     return False      # the pantry starts empty – everyone sets “always at home” themselves (the catalogue flag v is only a hint)
+
+
+# “Fresh shortly before” (shopping.py): what keeps only a few days – meat and fish, bread and rolls, salad, fresh herbs
+# and the short-lived dairy products (not butter, hard cheese or eggs)
+FRESH_KEYS = {"salat", "petersilie", "milch", "sahne", "joghurt", "quark", "frischkäse", "kräuterfrischkäse",
+              "ziegenfrischkäse", "mozzarella"}
+
+
+# “1 Bund frischer Thymian”: splitting drops “frisch”, the name is the dried herb – the line still says it is fresh
+_FRESH_WORD = re.compile(r"\b(?:frisch\w*|bund|zweige?|fresh|bunch|sprigs?)\b", re.I)
+
+
+def fresh(name, original=""):
+    """Does the ingredient keep only a few days? (original: the recipe line, for a fresh herb)"""
+    _pattern()
+    if (name or "") + " frisch" in WORD_TO_KEY and _FRESH_WORD.search(str(original or "")):
+        name += " frisch"                                    # “thymian frisch” is a fresh herb, “thymian” the dried one
+    key = name if name in K else WORD_TO_KEY.get(name) or VARIETY_BASE.get((name or "")[:80], "")   # “büffel-mozzarella”
+    e = K.get(key)
+    return e is not None and (e["a"] in (MEAT, BREAD) or e.get("base", key) in FRESH_KEYS)
 
 
 def section(name, remembered=None):

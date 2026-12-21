@@ -9,6 +9,7 @@ Assistant) both check who is asking in their own way, describe that person as a 
 else – routing, access rules, the import queue, the background jobs – exists only once, here.
 """
 import base64
+import contextlib
 import datetime as dt
 import glob
 import http.client
@@ -67,7 +68,7 @@ POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large mea
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
-_FILL_LOCK = threading.Lock()
+_FILL_LOCK = shopping.FILL_LOCK          # shared with the job that adds the fresh things later
 _FILL_LAST: list[Any] = [0, None, None]           # time, request, answer of the last shopping list fill
 FILL_REPEAT = 10
 COMMENTS_MAX = 200     # notes per recipe
@@ -208,7 +209,10 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     days = 0 if only_sort else int(days or runtime.get("FOOODIE_DAYS", "7"))
     entity = _items()
     compute = shopping.new_compute if new and not only_sort else shopping.compute
-    new = ha.shopping_list_new(entity, lambda pending: compute(pending, start=start, days=days, classify=classify, days_choice=days_choice))
+    rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
+    new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
+        compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written)
+    rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 
@@ -257,6 +261,20 @@ def shopping_tick_off(ingredient, name=None):
     return ticked
 
 
+@contextlib.contextmanager
+def _list_lock(error=plan.Unavailable, wait=True):
+    """One change of the Home Assistant list at a time – the fill route, the fresh-things job (shopping.fresh_send) and
+    the smaller writers below share _FILL_LOCK, so two never read the same open entries and add them twice (adding,
+    renaming or ticking off one entry rewrites nothing and goes without). A request waits a little (FILL_WAIT, it holds
+    a shared thread), busy longer: error; wait=False (background work): until the list is free."""
+    if not _FILL_LOCK.acquire(timeout=FILL_WAIT if wait else -1):
+        raise error(_("Too many requests at once – please try again in a moment."))
+    try:
+        yield
+    finally:
+        _FILL_LOCK.release()
+
+
 def min_check():
     """If something falls below its minimum stock, it goes on the shopping list (only when switched on)."""
     if not pantry.low():
@@ -264,9 +282,12 @@ def min_check():
     filled = False
     with runtime.keep_going():          # HA not reachable
         try:
-            shopping_fill(only_sort=True)
+            with _list_lock():
+                shopping_fill(only_sort=True)
             filled = True
         except plan.Error:              # not switched on
+            pass
+        except plan.Unavailable:        # the list busy for longer: the next fill adds what is below its minimum
             pass
     return filled
 
@@ -307,8 +328,16 @@ def barcode_scan(code, source=""):
     return info
 
 
+# one sort waiting for the list at a time (the integration's pool has 3 workers): it reads the list once it gets it,
+# so a scan meanwhile is sorted along
+_RESORT_QUEUED = threading.Lock()
+
+
 def _resort():
-    with runtime.keep_going():          # otherwise the “resort” automation sorts after a minute
+    if not _RESORT_QUEUED.acquire(blocking=False):
+        return
+    with runtime.keep_going(), _list_lock(wait=False):    # otherwise the “resort” automation sorts after a minute
+        _RESORT_QUEUED.release()                          # from here on a new scan queues the next sort
         shopping_fill(only_sort=True)
 
 
@@ -317,14 +346,22 @@ def barcode_name(ean, name):
         t = scanner.set_name(ean, name)
     except ValueError as e:
         raise plan.Error(str(e)) from e
+    busy = None
     if ha.available():
         with runtime.keep_going():          # the name is remembered anyway
             entity = _items()
             if t["old"] in open_shopping_list() and entity == ha.EINKAUFSLISTE:
                 ha.shopping_rename(entity, t["old"], t["new"])
             elif t["old"] in open_shopping_list():
-                ha.shopping_list_new(entity, lambda pending: {"items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
-                                                            or [o for o in pending if o != t["old"]]})
+                try:
+                    with _list_lock():
+                        ha.shopping_list_new(entity, lambda pending: {
+                            "items": scanner.new_list([o for o in pending if o != t["old"]], t["new"])["items"]
+                            or [o for o in pending if o != t["old"]]})
+                except plan.Unavailable as e:
+                    busy = e
+    if busy:
+        raise busy                          # the name is kept – the list entry not renamed yet: “try again in a moment”
     return {"ok": True, "text": t["new"], "unknown": scanner.unknown()}
 
 
@@ -1210,7 +1247,10 @@ def assist_answer(d, speaker=None, c=None):
     """Voice assistant: answer one recognised sentence (“put the ingredients for Friday on the shopping list” fills it).
     c: the caller – marked voice_changed when a checked run changed something (only then the TV view reloads, F201)."""
     changed: list[str] = []
-    res = assist.answer(d, lambda date: shopping_fill(start=date, days=1, days_choice=[date]), speaker, changed)
+    def fill(date):
+        with _list_lock(plan.Error):            # spoken: “please try again in a moment”
+            return shopping_fill(start=date, days=1, days_choice=[date])
+    res = assist.answer(d, fill, speaker, changed)
     if c is not None and changed:
         c.voice_changed = True
     return res
@@ -1765,9 +1805,7 @@ def route(c, method, p, q, d, own=None):
                          sort_keys=True, default=str)
         # wait a little for a fill that runs, never for ever: in the integration a waiting request holds one of Home
         # Assistant's shared threads (F29)
-        if not _FILL_LOCK.acquire(timeout=FILL_WAIT):
-            raise plan.Unavailable(_("Too many requests at once – please try again in a moment."))
-        try:
+        with _list_lock():
             t, last_sig, last = _FILL_LAST
             if last_sig == sig and time.time() - t < FILL_REPEAT:
                 return last
@@ -1775,8 +1813,6 @@ def route(c, method, p, q, d, own=None):
                                 new=bool(d.get("new")))
             _FILL_LAST[:] = [time.time(), sig, res]
             return res
-        finally:
-            _FILL_LOCK.release()
     if p == "/printer/find" and method == "POST":
         configure_check(c)          # the server connects into the home network: Home Assistant administrators only (F33)
         return {"printers": printer.find(ha.host_addresses())}
@@ -1931,8 +1967,10 @@ def route(c, method, p, q, d, own=None):
         if d.get("only_days"):
             return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
                                      remember=False, only_days=True)
-        return shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
-                                 remember=not d.get("test_run"), days_choice=tw)
+        res = shopping.compute([str(x)[:200] for x in (d.get("present") or [])[:500]], d.get("start"), plan.days_limit(d.get("days")),
+                               remember=not d.get("test_run"), days_choice=tw)
+        shopping.released(res)              # the caller writes the list itself: what was held back is in it now
+        return res
     if p == "/pantry":
         if method == "POST":
             plan.check_who(who)

@@ -56,6 +56,7 @@ const FOOODIE_DE = {
 "Already there: “{0}”": "Schon vorhanden: „{0}“",
 "Always at home – tap “run out”": "Immer im Haus – „ist alle“ antippen",
 "Always at home, not on the list: ": "Immer im Haus, nicht auf der Liste: ",
+"Fresh – comes onto the list {0} days before cooking": "Frisch – kommt {0} Tage vor dem Kochen auf die Liste",
 "🏠 All at home": "🏠 Alles zuhause",
 "↺ Not all at home": "↺ Doch nicht alles zuhause",
 "Everything at home": "Alles zuhause",
@@ -4984,9 +4985,28 @@ class AppleFooodieCard extends HTMLElement {
       }
     }
     if (v.left_out.length) before.append(this._el("div", "small", T("Always at home, not on the list: ") + v.left_out.join(", ")));
+    // fresh shortly before (off by default): held back for days further away, they come onto the list by themselves later –
+    // ticked like the rest (unticked: not wanted at all)
+    if ((v.held || []).length) {
+      before.append(this._el("div", "section", T`Fresh – comes onto the list ${v.fresh_days} days before cooking`));
+      for (const e of v.held) {
+        const line = this._el("label", "choice-row");
+        // a box of its own, for the meals it was held back for: the same name may be on the list for a nearer day
+        // unticked is remembered by name (the meals may change when going back to step 1), sent with its meals
+        const key = "fresh:" + e.name;
+        const cb = this._el("input"); cb.type = "checkbox"; cb.checked = !st.ingredientOff.has(key); cb.value = e.token || key;
+        cb.addEventListener("change", () => { if (cb.checked) st.ingredientOff.delete(key); else st.ingredientOff.add(key); });
+        const tx = this._el("span", "choice-text", e.text);
+        tx.append(this._el("span", "choice-for", T("for ") + e.recipe));
+        line.append(cb, tx);
+        before.append(line);
+      }
+    }
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
+      // which held boxes the preview showed (ticked or not): a plain ticked name then means the meals shown for the list
+      classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
       if (r) {
         this._shoppingState = null; this._to();
