@@ -137,14 +137,14 @@ _ALT_NOTE = re.compile(r"\([^)]*\b(?:alternativ\w*|oder|statt|anstelle|ersatz\w*
 # … or after it (“1 Dose Mais, alternativ Kichererbsen”, “Mais oder Kichererbsen”)
 _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatzweise|or|instead)\b.*$", re.I)
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
-_NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
+_NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of|der|des)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
                          r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
                          r"([A-Za-zÄÖÜäöüß-]{3,})", re.I)
 _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:en)?|jars?|cans?|tins?)$", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
                          r"aus dem supermarkt|aus dem laden|"
-                         r"store-bought|bottled|ready-made|carton)\b|\(packung\)", re.I)
+                         r"store-bought|bottled|ready-made|carton|from the store)\b|\(packung\)", re.I)
 
 
 def _jar_liquid(line, lines):
@@ -153,8 +153,8 @@ def _jar_liquid(line, lines):
     if not _JAR_LIQUID.search(t) or _JAR_BOUGHT.search(t) or _source(t):
         return False
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    others = [_ALT_TAIL.sub("", _ALT_NOTE.sub("", z)) for z in lines
-              if (not _JAR_LIQUID.search(z) or _source(z)) and not ingredients.is_heading(z)]
+    others = [_described(_ALT_TAIL.sub("", _ALT_NOTE.sub("", z))) for z in _bought(lines)
+              if not _JAR_LIQUID.search(z) or _source(z)]
     for named, source in _JAR_SOURCES:
         if named.search(t):
             return any(source.search(z) for z in others)
@@ -172,6 +172,23 @@ def _jar_liquid(line, lines):
 # a line that starts with a liquid (“Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen”) is that liquid, not its product
 _LIQUID_FIRST = re.compile(r"^\W*(?:[\d.,/½¼¾]+(?:\s*(?:[-–—]|bis|to)\s*[\d.,/½¼¾]+)?\s*\w*\s+)?"
                            r"(?:flüssigkeit|liquid|wasser|water|saft|juice|sud|lake|brine)\b", re.I)
+
+
+def _bought(lines):
+    """The lines a recipe buys before looking at jar liquids: no headings, nothing it makes itself (“200 g Kichererbsen
+    aus der Marinade” brings no can)."""
+    seen = []
+    for z in lines or []:
+        if ingredients.is_heading(z):
+            seen.append(z)
+        elif not made_here(z, seen[:-1]):    # a part made earlier – the group a line is in is still being made
+            yield z
+
+
+def _described(line):
+    """Without notes that only describe (“250 g Hummus (aus Kichererbsen)”) – a note naming a jar or can stays
+    (“Gurken (aus dem Glas)”)."""
+    return _NOTE.sub(lambda m: m.group(0) if _packed(m.group(0)) else "", line)
 
 
 def _source(line):
@@ -213,10 +230,4 @@ def made_here(line, headings=()):
 
 def to_buy(lines):
     """The ingredient lines of a recipe that are bought: no headings, nothing the recipe makes itself."""
-    seen, out = [], []
-    for z in lines or []:
-        if ingredients.is_heading(z):
-            seen.append(z)
-        elif not made_here(z, seen[:-1]) and not _jar_liquid(z, lines):   # a part made earlier – the group a line is
-            out.append(z)                                                   # in is still being made
-    return out
+    return [z for z in _bought(lines) if not _jar_liquid(z, lines)]

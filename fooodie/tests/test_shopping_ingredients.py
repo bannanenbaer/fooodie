@@ -227,6 +227,8 @@ class HotDogBuns(unittest.TestCase):
         i18n.apply("es")
         self.assertEqual(ingredients.split("200 g de salsa para perritos")[0]["name"], "salsa")
         self.assertEqual(ingredients.split("2 mostaza para hot dog")[0]["name"], "mostaza")
+        # CodeRabbit on #192: all capitals too
+        self.assertEqual(ingredients.split("2 PAN para hot dog")[0]["name"], ingredients.split("2 pan para hot dog")[0]["name"])
 
 
 if __name__ == "__main__":

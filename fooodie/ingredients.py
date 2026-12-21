@@ -557,7 +557,7 @@ def _without_brackets(s):
 
 
 # Spanish “para” ends a name like “for” – but “pan(es) para hot dog” is the name of the rolls
-_PARA = r"(?<!\bpan)(?<!\bpanes)(?<!\bPan)(?<!\bPanes) para | para (?!(?i:hot[ -]?dog|perrito))"
+_PARA = r"(?<!\bpan)(?<!\bpanes)(?<!\bPan)(?<!\bPanes)(?<!\bPAN)(?<!\bPANES) para | para (?!(?i:hot[ -]?dog|perrito))"
 
 
 def split(line):

@@ -145,6 +145,13 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Glas Oliven", "Einlegeflüssigkeit aus 1 Glas Oliven"]), ["1 Glas Oliven"])
         self.assertEqual(prep.to_buy(["1 bis 2 EL Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
                          ["1 Dose Kichererbsen"])
+        # CodeRabbit on #192 (third round): a genitive names the source; "from the store" is bought; a part made here
+        # or a describing note is no can
+        for lines in (["1 Dose Mais", "3 EL Einlegeflüssigkeit der Kapern"], ["1 Dose Kichererbsen", "100 ml Aquafaba from the store"],
+                      ["200 g Kichererbsen aus der Marinade", "100 ml Aquafaba"], ["250 g Hummus (aus Kichererbsen)", "100 ml Aquafaba"]):
+            self.assertEqual(prep.to_buy(lines)[-1], lines[-1], lines)
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Einlegeflüssigkeit der Kapern"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Einlegeflüssigkeit"]), ["Gurken (aus dem Glas)"])
         for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
                       ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
