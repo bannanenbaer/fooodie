@@ -240,6 +240,44 @@ def _save(in_, name, **kw):
                 os.remove(os.path.join(d, name))
             except OSError:
                 pass
+def pictures_merge(away, keep, take):
+    """A recipe merged into another: away's pictures (the picture and its step pictures) in every picture folder are
+    renamed to keep's (take) or removed. Only the file name changes – never a part of the folder's path (“/share/1tb”
+    with recipe 1) – and in the folder opened once without following a link (target_folder): a part of the share
+    swapped for a link meanwhile is refused, nothing outside is renamed or removed. -> whether keep got a picture."""
+    got = False
+    for d in (IMAGES, nas_images()):
+        try:
+            names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg"))) if d else []
+        except OSError:
+            names = []
+        if not names:
+            continue
+        try:
+            folder = target_folder(d)
+        except OSError:
+            continue                          # a link on the way: nothing touched there
+        try:
+            for n in names:
+                new = str(keep) + n[len(str(away)):]
+                try:
+                    if folder is None:
+                        if not regular_file(os.path.join(d, n)):
+                            continue
+                        os.replace(os.path.join(d, n), os.path.join(d, new)) if take else os.remove(os.path.join(d, n))
+                    else:
+                        if not regular_file(n, folder):
+                            continue
+                        os.replace(n, new, src_dir_fd=folder, dst_dir_fd=folder) if take else os.remove(n, dir_fd=folder)
+                    got |= take and n == "%d.jpg" % away
+                except OSError:
+                    pass
+        finally:
+            if folder is not None:
+                os.close(folder)
+    return got
+
+
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
 
 

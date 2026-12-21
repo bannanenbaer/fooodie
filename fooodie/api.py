@@ -1199,6 +1199,11 @@ def _filter_features(r):
     return m
 
 
+# the recipes shown on the recipes page: every recipe one can cook from (not previews, not activities) – the status
+# values as they are since migrate.py renamed them (Gemini 1.3: the old German ones hid every recipe without a source)
+RECIPE_LIST = "ok,takeover,import_error,without_source"
+
+
 def recipes(search="", status="ok"):
     st = [s for s in (status or "ok").split(",") if s]
     sql = ("SELECT id, title, source, image, servings, minutes, status, hint, created, kind, effort, cost, ingredients, steps "
@@ -1370,7 +1375,7 @@ def route(c, method, p, q, d, own=None):
         # own stars only for a verified person (sidebar, API key, confirmed device) – never for a name sent along (F40)
         return plan.overview(d.get("start") or q.get("start"), plan.days_limit(d.get("days") or q.get("days")), safe)
     if p == "/recipes":
-        return {"recipes": recipes(d.get("search") or q.get("search", ""), d.get("status") or q.get("status", "ok,uebernahme,import_fehler,ohne_quelle"))}
+        return {"recipes": recipes(d.get("search") or q.get("search", ""), d.get("status") or q.get("status", RECIPE_LIST))}
     # ---- ratings, preferences (allergies, dislikes), duplicate recipes
     if p == "/remember":
         # view settings per person (sorting, view, cooking mode …) – apply on all devices and addresses
@@ -1488,16 +1493,8 @@ def route(c, method, p, q, d, own=None):
                 r = preferences.merge(keep, away)
             except ValueError as e:
                 raise plan.Error(str(e)) from e
-            for name in [f for d_ in (recipe_import.IMAGES, recipe_import.nas_images()) if d_
-                         for f in glob.glob(os.path.join(d_, "%d.jpg" % away)) + glob.glob(os.path.join(d_, "%d_*.jpg" % away))]:
-                try:
-                    if r["image_accept"]:
-                        os.replace(name, name.replace(os.sep + "%d" % away, os.sep + "%d" % keep, 1))
-                    else:
-                        os.remove(name)
-                except OSError:
-                    pass
-            if r["image_accept"]:
+            # the picture taken over (or dropped) by its file name only, without following a link on the share (Gemini 1.4)
+            if recipe_import.pictures_merge(away, keep, r["image_accept"]):
                 db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
             return {"ok": True, "duplicates": preferences.duplicates()}
         return {"duplicates": preferences.duplicates()}
