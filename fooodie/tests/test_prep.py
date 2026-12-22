@@ -142,6 +142,8 @@ class Made(unittest.TestCase):
                              ("1 can chickpeas", "aquafaba from a 15 oz. can white beans"),
                              ("1 large can chickpeas", "aquafaba from a large can of white beans"),
                              ("2 cans chickpeas", "aquafaba from the white bean can"),
+                             ("1 can no salt added chickpeas", "aquafaba from a can of no salt added white beans"),
+                             ("1 can low sodium chickpeas", "aquafaba from a large can of low sodium white beans"),
                              (can, "Aquafaba aus einer 400-g-Dose weißer Bohnen"), (can, "Aquafaba aus einer kleinen Dose weiße Bohnen"),
                              (can, "100 ml Saft, 3 EL Aquafaba"), (can, "Aquafaba (Pulver)"), (can, "Aquafaba als Pulver"),
                              (can, "aquafaba whipped cream"), (can, "Aquafaba (weiße Bohnen)"),

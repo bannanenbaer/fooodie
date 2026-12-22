@@ -174,7 +174,7 @@ _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatz
 # the source a liquid names (“Einlegeflüssigkeit von Kapern”) – not its container (“aus dem Glas”, “from the jar”)
 _NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of|der|des)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
                          r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
-                         r"([A-Za-zÄÖÜäöüß-]{3,}(?:\s+[A-Za-zÄÖÜäöüß-]{2,}){0,4})", re.I)
+                         r"([A-Za-zÄÖÜäöüß-]{2,}(?:\s+[A-Za-zÄÖÜäöüß-]{2,}){0,11})", re.I)
 # how large a container is (“15-ounce can”, “400-g-Dose”, “14 oz. can”)
 _SIZE = re.compile(r"\b\d[\d.,/]*(?:\s*[–-]\s*\d[\d.,/]*)?[\s-]*(?:fluid |fl\.? )?(?:ounces?|oz|ml|cl|g|gr|grams?|gramm|kg|lbs?|pounds?|liter|l)\b\.?-?", re.I)
 _HOW_LARGE = re.compile(r"(?:klein|groß)\w*|small|large|big|one|two|three|zwei|drei|whole|ganzen?", re.I)
