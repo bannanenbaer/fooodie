@@ -488,6 +488,28 @@ class RecipeView(unittest.TestCase):
         self.assertIsNone(api._lead_shown(db.recipe(recipe("Suppe", ["1 Zwiebel"]))))
         self.assertEqual(api._lead_shown({"steps": ["Über Nacht einweichen."], "ingredients": []})["max"], 1)
 
+    def test_plain_brine(self):
+        self.assertEqual(prep.to_buy(["1 can corn, brine reserved", "2 tbsp brine"]), ["1 can corn, brine reserved"])
+        self.assertEqual(prep.to_buy(["1 jar pickles, pickle brine reserved", "2 tbsp pickle juice"]), ["1 jar pickles, pickle brine reserved"])
+        self.assertEqual(prep.to_buy(["1 jar olives", "brine to taste"]), ["1 jar olives"])
+        # Copilot on #192: “brine” alone was left on the list although the pickles bring it
+        for jar in ("1 jar pickles", "1 jar pickles in brine", "1 jar of pickles, brine reserved", "1 can olives (in brine)",
+                    "2 jars gherkins with their brine"):
+            for brine in ("brine", "1/2 cup brine", "3 tbsp reserved brine", "2 tbsp Brine from the jar", "50 ml pickle brine"):
+                if "olives" in jar and "pickle" in brine:
+                    continue
+                with self.subTest(jar=jar, brine=brine):
+                    self.assertEqual(prep.to_buy([jar, brine]), [jar])
+        # nothing that brings it, another product, or its own source line: it stays
+        for lines in (["brine"], ["4 chicken breasts", "2 cups brine"], ["1 jar honey", "brine"], ["1 jar pickles", "200 g brine shrimp"],
+                      ["1 can olives", "50 ml pickle brine"], ["1 cup brine from 1 jar of pickles"], ["1 jar pickles", "1 bag brine mix"],
+                      ["1 jar pickles", "brine, 200 g sugar"],
+                      # independent review: the salt water for meat – a can of corn brings no brine
+                      ["1 can corn", "brine"], ["1 can diced tomatoes", "4 cups brine"], ["1 jar pickles", "brine for the chicken"],
+                      ["1 jar olives", "brine to cover the chicken"], ["1 jar honey, 2 olives", "brine"]):
+            with self.subTest(lines):
+                self.assertEqual(prep.to_buy(lines), lines)
+
 
 if __name__ == "__main__":
     unittest.main()

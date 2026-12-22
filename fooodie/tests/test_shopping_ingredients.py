@@ -231,6 +231,8 @@ class HotDogBuns(unittest.TestCase):
         self.assertEqual(ingredients.split("200 g de salsa para perritos")[0]["name"], "salsa")
         self.assertEqual(ingredients.split("2 mostaza para hot dog")[0]["name"], "mostaza")
         # CodeRabbit on #192: all capitals too
+        for mixed in ("2 PaN para hot dog", "4 pAnEs para Hot Dog"):         # Copilot: any mix of capitals
+            self.assertEqual(ingredients.split(mixed)[0]["name"], ingredients.split(mixed.lower())[0]["name"])
         self.assertEqual(ingredients.split("2 PAN para hot dog")[0]["name"], ingredients.split("2 pan para hot dog")[0]["name"])
 
 
