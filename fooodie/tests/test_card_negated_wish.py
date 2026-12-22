@@ -20,7 +20,7 @@ NEUTRAL = ("nicht vegetarisch", "Nicht schon wieder vegetarisch!", "not vegetari
            "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
            "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch",
            "Vegetarisch? Nein danke!", "vegetarisch: nein", "vegetarisch; nicht", "vegetarisch—nein", "vegetarisch (bitte nicht)",
-           "vegetarische Gerichte bitte nicht")
+           "vegetarische Gerichte bitte nicht", "vegetarische und vegane Gerichte nicht")
 WANTED = ("warum nicht vegetarisch", "warum nicht mal wieder vegetarisch?", "why not vegetarian", "wieso nicht vegetarisch", "ab und zu vegetarisch",
           "ab und zu mal vegetarisch", "vegetarisch?")
 #        text -> [veggie, without fish, without, search words, wish]
@@ -38,6 +38,11 @@ WISH = {
     "keine vegetarische Lasagne": [False, False, [], ["lasagne"], ""],
     "vegetarische Lasagne bitte nicht": [False, False, [], ["lasagne"], ""],
     "vegetarische Lasagne bitte nicht scharf": [True, True, [], ["lasagne", "scharf"], "vegetarische"],
+    # no wish the server knows, but fish is not meant either
+    "Vegetarier": [False, True, [], ["vegetarier"], ""],
+    "vegetarisch/vegan": [False, True, [], ["vegetarisch/vegan"], ""],
+    "vegan-freundlich": [False, True, [], ["vegan-freundlich"], ""],
+    "vegetarian-style chili": [False, True, [], ["vegetarian-style", "chili"], ""],
     "why not without meat": [True, False, [], [], "without meat"],
     "no vegetarian curry": [False, False, [], ["curry"], ""],
     "vegetarisch ohne vegane Wurst": [True, True, ["wurst"], [], "vegetarisch, ohne wurst"],
@@ -131,6 +136,26 @@ l = list(sent || [], fd); l.model("m3"); out.saved = (fd.unfinished || []).lengt
 // saved, then another one refused: the saved key went along again and is stored
 fd = { field_type: "providers" }; l = list(comp().concat(keyed), fd); l.key("sk-A", 0); const through = { p: sent }; l.key("sk-B", 1);
 c0._providersLost([fd], { p: sent }, through); l = list(comp().concat(keyed), fd); out.partly = [0, 1].map((i) => l.keyHint(i));
+// drawn anew in the middle of a key, as Chrome does it: “change” and “blur” come while the field is taken away, still connected
+const page = new El({ replaceChildren(...x) {
+  for (const e of this.all()) if (e.dirty) { e.dirty = false; if (e.on.change) e.on.change(); if (e.on.blur) e.on.blur(); }
+  this.all().forEach((e) => { e.isConnected = false; }); this.kids = x; } });
+const show = (start) => { page.replaceChildren(); const x = list(start(), fd);
+  page.append(x.box); x.box.all().forEach((e) => { e.isConnected = true; }); return x; };
+const more = (x, text) => { const e = x.field("key"); x.type("key", e.value + text); e.dirty = true; };
+const leaves = (x) => { const e = x.field("key"); e.dirty = false; e.on.change(); };
+out.halves = [];
+for (const start of [keyed, [{ id: "h", kind: "compatible", url: "", model: "", is_set: false }]]) {
+  fd = {}; page.kids = []; sent = start; l = show(() => sent); more(l, "made-up-"); l = show(() => sent);
+  out.halves.push([l.field("key").value, l.field("key").title]); more(l, "test-2"); leaves(l);
+  l.url("https://n.example/v1"); l.model("m"); out.halves.push(now());
+}
+// emptied after it was drawn again: as before it was typed; another address: the key shown again does not go there
+fd = {}; page.kids = []; sent = keyed; l = show(() => sent); more(l, "made-up"); l = show(() => sent); l.key(""); out.emptiedAgain = now();
+fd = {}; page.kids = []; sent = comp(); l = show(() => sent); more(l, "made-up"); l = show(() => sent);
+const shownAgain = l.field("key").value; l.url("https://b.example/v1"); out.moved = [shownAgain, now(), l.field("key").value];
+// saved: the stored values come without the key, the field is empty
+fd = {}; page.kids = []; sent = keyed; l = show(() => sent); l.key("sk-1"); l = show(() => keyed); out.stored = [l.field("key").value, l.field("key").title];
 // ten at most, as the server
 const many = (n) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, kind: "openai", model: "m", is_set: true }));
 out.full = [9, 10].map((n) => { const x = list(many(n), {}); x.tap("＋ Add provider"); return x.kinds().length; });
@@ -147,7 +172,7 @@ console.log(JSON.stringify(out));
 DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  const field = (n) => find((e) => e.tag === "input" && (n === "key" ? e.type === "password"
     : e.type !== "password" && String(e.placeholder).startsWith("Address") === (n === "url")))[0];
   const fire = (n, what) => { const e = field(n); if (e.on[what]) e.on[what](); };
-  return { field, leave: (n) => { field(n).isConnected = true; fire(n, "blur"); }, gone: (n) => { field(n).isConnected = false; fire(n, "blur"); },
+  return { field, box, leave: (n) => { field(n).isConnected = true; fire(n, "blur"); }, gone: (n) => { field(n).isConnected = false; fire(n, "blur"); },
     type: (n, v) => { field(n).value = v; fire(n, "input"); }, kinds: () => find((e) => e.tag === "select").map((e) => e.value),
     model: (v, i = 0) => set(find((e) => e.tag === "input" && e.type !== "password" && !String(e.placeholder).startsWith("Address"))[i], v),
     key: (v, i = 0)''').replace(  # a missing field (without the fix) is no crash: the comparison says it
@@ -190,6 +215,11 @@ class UnfinishedProvider(unittest.TestCase):
         self.assertEqual(r["changing"], ["c compatible|https://a.example/v1|m||true"])
         self.assertEqual(r["hint"], "•••••• stored – type to replace")
         self.assertEqual(r["fill"], FILL)
+        self.assertEqual(r["halves"], [["made-up-", ""], ["openai||m|made-up-test-2|true"],
+                                       ["made-up-", FILL], ["compatible|https://n.example/v1|m|made-up-test-2|true"]])
+        self.assertEqual(r["emptiedAgain"], ["openai||m||true"])
+        self.assertEqual(r["moved"], ["made-up", ["c compatible|https://b.example/v1|m||false"], ""])
+        self.assertEqual(r["stored"], ["", ""])
         self.assertEqual((r["partly"], r["full"]), (["•••••• stored – type to replace", NOT_SAVED], [10, 10]))
         self.assertEqual(r["refused"], [NOT_SAVED, NOT_SAVED, False])
         self.assertEqual((r["again"], r["saved"]), (["openai||m2|sk-new|true"], 0))

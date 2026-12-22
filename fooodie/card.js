@@ -2844,7 +2844,8 @@ class AppleFooodieCard extends HTMLElement {
     // whole: words of “without” so short that they hide only the word itself (“eggs” hides no eggplant)
     const res = { veggie: false, withoutFish: false, without: [], whole: new Set(), terms: [], understood: [], wish: [] };
     const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,.;:?!)–—])/g;
-    t = t.replace(veg, (m) => { res.wish.push(m.trim()); if (/^\s(?:vegetari|veggie|vegan)/.test(m)) res.withoutFish = true; return " "; });
+    if (/\s(?:vegetari|veggie|vegan)/.test(t)) res.withoutFish = true;         // “Vegetarier”, “vegan-freundlich”, too
+    t = t.replace(veg, (m) => { res.wish.push(m.trim()); return " "; });
     if (res.wish.length) { res.veggie = true; res.understood.push(T("without meat")); }
     t = t.replace(/\s(kein|keine|keinen|ohne|no|without)\s+([^\s,]+)/g, (_, not, w) => {
       // German and English (Gemini 4.4), each word cut by its own language's plural – a German rule on an English word
@@ -2883,7 +2884,7 @@ class AppleFooodieCard extends HTMLElement {
     const anyDish = /^(?:bitte|gerichte?n?|essen|rezepte?n?|mahlzeit(?:en)?|sachen|zeug|dish(?:es)?|food|meals?|recipes?|dinner|lunch|stuff|heute|morgen|today|tonight|tomorrow|mal|danke|thanks)$/;
     return text.replace(new RegExp(none, "gu"), " ").replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ")
       // “vegetarische Lasagne bitte nicht”: one word between, only after the German ending
-      .replace(new RegExp(`\\s(?:vegetarisch|vegan)e[nmrs]?${dish}${after}`, "gu"), (_, noun) => (!noun || anyDish.test(noun) ? " " : ` ${noun}`))
+      .replace(new RegExp(`\\s(?:vegetarisch|vegan)e[nmrs]?(?:\\s+(?:und|oder)\\s+${veg}){0,4}${dish}${after}`, "gu"), (_, noun) => (!noun || anyDish.test(noun) ? " " : ` ${noun}`))
       .replace(new RegExp(`\\s${not}${fill}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please)){0,3}${dish}`, "gu"), (_, no, what, noun) => {
         if (!noun || anyDish.test(noun)) return " ";
         const its = no === "without" || (no === "ohne" && !/(?:vegetarisch|vegan)$/.test(what));   // “ohne vegetarisch, Curry”: the curry is wanted
@@ -6038,6 +6039,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
     const to = back || (fromList && content.querySelector(".sett-back"));
     if (to) to.focus({ preventScroll: true });
+    if (to && to.type === "password") to.setSelectionRange(to.value.length, to.value.length);   // half a key: typing goes on at its end
   };
   const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
   for (const [g, icon, name] of areas) {
@@ -6154,17 +6156,28 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         return take;
       };
       const s2 = withKey || a.kind === "compatible" ? Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off" }) : null;
-      const hint = () => { if (s2) s2.placeholder = a.key && !done(a) ? T("•••••• typed, not saved yet – fill in the rest")
-        : a.refused ? T("•••••• typed, not saved yet") : a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")); };
+      // typedHere: the key was typed in this drawing; one only shown again belongs to the address it was typed for
+      let typedHere = false;
+      const hint = () => {
+        if (!s2) return;
+        const open = a.key && !done(a) ? T("•••••• typed, not saved yet – fill in the rest") : a.refused ? T("•••••• typed, not saved yet") : "";
+        s2.placeholder = open || (a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")));
+        s2.title = open;                             // the field shows dots then, not its placeholder
+      };
       hint();
+      // a typed key is there again (as dots), not an empty field: drawn anew in the middle of a key, typing goes on with it –
+      // Chrome says “change” for a field it takes away, so half a key counts as typed. A saved one comes back without its key
+      if (s2) s2.value = a.key || "";
       if (withUrl) {
         const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
         entry(u, "url", () => {
           // keyAt: where a typed key belongs, also while the address is empty or half typed
           const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
-          if (before && before !== origin(a.url) && typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; s2.value = ""; }   // typed for the old one
           // another server: the key of the old one does not go there – one typed in the field right here does
-          if (before && before !== origin(a.url) && !(s2 && s2.value.trim())) { keyFrom(a, a.sent); a.keyAt = ""; hint(); }
+          if (before && before !== origin(a.url) && !typedHere) {
+            if (typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; }
+            keyFrom(a, a.sent); a.keyAt = ""; if (s2) s2.value = a.key; hint();
+          }
           else if (a.key) a.keyAt = origin(a.url) || a.keyAt;
           send(); if (a.kind === "ollama") modelsLoad();
         });
@@ -6183,12 +6196,14 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       if (s2) {
         // the key stays with the provider: one not complete yet (no model) or a save still waiting (900 ms) sends it
         // later – never an empty key instead (Gemini 1.1). Emptied again: as before it was typed
-        let typed = false, before;
+        // (was: the state before, kept with the field of this dialog – the list may be drawn anew in between)
+        const was = fd.was = fd.was || new Map();
         keyTake = entry(s2, "key", () => {
           const key = s2.value.trim();
-          if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; a.keyAt = origin(a.url); }
-          else if (typed) {
-            typed = false; keyFrom(a, before); a.keyAt = ""; hint();
+          if (key) { if (!a.key) was.set(a.id, a.sent); typedHere = true; a.key = key; a.is_set = true; a.keyAt = origin(a.url); }
+          else if (a.key) {
+            const before = was.has(a.id) ? was.get(a.id) : { ...a.sent, key: "" };
+            typedHere = false; keyFrom(a, before); a.keyAt = "";
             // another service stood here before: it was replaced by the save meanwhile and does not come back
             if (!before || (before.kind === a.kind && origin(before.url) === origin(a.url))) a.sent = before;
           }

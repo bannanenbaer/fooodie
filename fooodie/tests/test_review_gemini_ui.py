@@ -85,6 +85,7 @@ class GeminiUi(unittest.TestCase):
                      "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "Vegetarisch oder vegan mag ich nicht!",
                      "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
                      "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch",
+                     "vegetarische und vegane Gerichte nicht",
                      "Vegetarisch? Nein danke!", "vegetarisch: nein", "vegetarisch; nicht", "vegetarisch—nein", "vegetarisch (bitte nicht)",
                      "vegetarische Lasagne bitte nicht"):
             self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)

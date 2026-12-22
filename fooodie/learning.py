@@ -43,7 +43,8 @@ _AFTER = (r"(?:\s*[,.;:?!(–—-]{1,3}\s*|\s+)(?:(?:bitte|please|lieber|rather|
           r"(?:nicht|not|nein|no)(?:,?\s+(?:bitte|please|danke|thanks|thank\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\s*(?:[,.;:?!)|–—]|$))")
 _VEGGIE_NOT = rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE}){{0,4}}{_AFTER}"
 # “vegetarische Lasagne bitte nicht”: one word between, only after the German ending (“Nudeln vegetarisch, Fisch nicht” is another matter)
-_VEGGIE_DISH_NOT = (r"\b(?:vegetarisch|vegan)e[nmrs]?\s+(?!(?:ohne|kein\w*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)\b)"
+_VEGGIE_DISH_NOT = (rf"\b(?:vegetarisch|vegan)e[nmrs]?(?:\s+(?:und|oder)\s+{_VEGGIE}){{0,4}}"
+                    r"\s+(?!(?:ohne|kein\w*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)\b)"
                     rf"[^\W\d_][\w-]*{_AFTER}")
 _NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
 # “warum nicht mal vegetarisch?” and “ab und zu vegetarisch” are wishes: their “nicht” and “zu” mean something else
