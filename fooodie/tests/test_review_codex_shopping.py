@@ -109,6 +109,42 @@ class TakenOverOnlyOnceWritten(Base):
                                  [(other if path in ("/plan/move", "/duplicates/together") else day,
                                    keep if path == "/duplicates/together" else self.curry)])
 
+    def test_a_restart_does_not_forget_what_could_not_be_stored(self):
+        # CodeRabbit: held in memory only, the notes were gone after a restart, and the next fill added the meal once more
+        import os
+        import shutil
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.addCleanup(db.reconnect, ":memory:")
+        path = os.path.join(tmp, "f.db")
+
+        def restart():
+            shopping._unstored.clear()
+            db.reconnect(path)
+        restart()
+        self.curry = recipe("Curry", ["1 Zucchini", "200 g Reis"])
+        plan.suggest((TODAY + dt.timedelta(days=1)).isoformat(), self.curry, B)
+        self.not_stored()
+        restart()
+        self.assertTrue(shopping.notes_left())
+        with open(path + ".notes", "rb") as f:
+            kept = f.read()
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items(["1 Zucchini", "200 g Reis"])) or got[0])
+        self.assertEqual(sorted(got[0]["items"]), ["1 Zucchini", "Reis: 200 g"])                   # not twice
+        self.assertFalse(shopping.notes_left())
+        # a file that could not be removed is not taken in again: the day may have been taken back meanwhile
+        for left in (kept, b"[]", b"{", b"[1]"):
+            with self.subTest(left):
+                db.run("DELETE FROM shopped")
+                with open(path + ".notes", "wb") as f:
+                    f.write(left)
+                restart()
+                shopping.catch_up()
+                self.assertIsNone(db.one("SELECT 1 FROM shopped"))
+                self.assertFalse(shopping.notes_left())
+
     def test_storing_what_was_written_fails_loudly(self):
         import sqlite3
         said = self.not_stored()
