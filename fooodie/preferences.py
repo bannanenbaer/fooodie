@@ -669,7 +669,9 @@ def _entries(c, rows, who):
 
 
 def planning_entries():
-    """Internal, for planning: [(who, kind, stem or allergens.Group)] – never leaves the server."""
+    """Internal, for planning: [(who, kind, stem or allergens.Group)] – never leaves the server. An allergy that cannot
+    be read raises ValueError: planning without it could put the very dish on the plan (fail safe, Codex); a dislike
+    that cannot be read is only left out."""
     _tables()
     if not db.one("SELECT 1 FROM preferences LIMIT 1"):
         return []                      # nothing entered: plan without touching any key
@@ -679,9 +681,11 @@ def planning_entries():
         try:
             res.append((r["who"], r["kind"], _matcher(_decrypt(c, r["who"], r["kind"], r["value"]))))
         except ValueError:             # key gone/broken, entry changed, or a test version's GCM-SIV entry where it cannot be read
+            if r["kind"] != "dislike":
+                raise
             unreadable += 1
     if unreadable:
-        print("%d allergy/preference entries cannot be read here – the plan does not consider them; "
+        print("%d preference entries cannot be read here – the plan does not consider them; "
               "please enter them again" % unreadable, flush=True)
     return res
 

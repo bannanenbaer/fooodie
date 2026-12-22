@@ -220,12 +220,11 @@ def write_together(target, files, folder=None):
         for tmp, (_name, data) in zip(new, files, strict=True):
             write_safely(os.path.join(target, tmp), data, folder=folder)
         for name, tmp in zip(names[:-1], new, strict=False):
-            old: str | None = tmp + ".old"
+            kept.append((name, tmp + ".old"))            # before: a share may do it and still answer with an error
             try:
-                os.replace(name, old, **both)
+                os.replace(name, tmp + ".old", **both)
             except FileNotFoundError:
-                old = None
-            kept.append((name, old))
+                kept[-1] = (name, None)
             os.replace(tmp, name, **both)
         os.replace(new[-1], names[-1], **both)           # the last one in a single step
     except BaseException:

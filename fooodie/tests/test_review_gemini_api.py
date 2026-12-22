@@ -323,6 +323,16 @@ class NewPicture(Base):
             self.assertEqual(self.fails("write_safely", lambda i, n=n: i >= n, recipe_import), old, n)
         for n in (1, 2, 3, 4, 5):             # new files next to their places (1, 2), small aside (3), small (4), large (5)
             self.assertEqual(self.fails("replace", lambda i, n=n: i == n), old, n)
+        real, calls = os.replace, []
+
+        def late(*a, **kw):                   # moved aside, but the share's answer got lost
+            real(*a, **kw)
+            calls.append(a)
+            if len(calls) == 3:
+                raise OSError("timed out")
+        with mock.patch("os.replace", late), self.assertRaises(OSError):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(self.files(), old)
         # even putting the small one back fails: its old file is still there
         left = self.fails("replace", lambda i: i >= 5)
         self.assertEqual(left.pop(self.large), b"old")
@@ -331,6 +341,8 @@ class NewPicture(Base):
         self.assertNotIn(self.files()[self.small], old.values())
 
     def test_the_first_picture(self):
+        os.rmdir(self.images)                                              # nothing stored yet: no folder either
+        self.assertIsNone(recipe_import.picture_data(self.large))
         self.assertEqual(self.fails("replace", lambda i: i == 5), {})
         recipe_import.image_save(self.rid, jpeg())
         self.assertEqual(set(self.files()), {self.large, self.small})
