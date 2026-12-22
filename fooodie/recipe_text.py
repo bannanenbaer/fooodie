@@ -7,6 +7,7 @@ form (ingredient lines, steps) or refused – never stored half-understood (a te
 import re
 from decimal import Decimal
 
+import allergens
 import ingredients
 
 _REFS = re.compile(r"[ \t]{0,3}\[\d{1,3}(?:[ \t]*[,;–-][ \t]*\d{1,3}){0,40}\]")          # “[1, 2, 3]”: sources named by an AI chat
@@ -175,7 +176,7 @@ _ONE_AMOUNT = re.compile(_NUMBER + r"(?:(?:[ \t.,/⁄–—x×-]{1,6}|[ \t]{0,3}
 # “50 g Erdnüsse”, “1 1/2 EL …”, “2 - 3 Eier”, “🥜 etwa 50 g …”, “1 (50 g) Packung …” – and the first word behind the number
 _COUNTED = re.compile(r"^(?:[^\w]|(?:je|jeweils|etwa|circa|ca|rund|noch|gut|knapp)\b){0,20}(?:\d|[½¼¾⅓⅔⅛])(?:[^\w]|\d|[½¼¾⅓⅔⅛]|x\b){0,20}([^\W\d_]+)", re.I)
 # numbers of something else: times, temperatures, portions, stars
-_NO_FOOD = re.compile(r"°|[hcfx]|min|minut\w{0,3}|minuut|std|stunden?|sek|sekunden?|sec|seconds?|seg|segundos?|hours?|heures?|uur|horas?|or[ae]|grad|grados?|"
+_NO_FOOD = re.compile(r"[hcfx]|min|minut\w{0,3}|minuut|std|stunden?|sek|sekunden?|sec|seconds?|seg|segundos?|hours?|heures?|uur|horas?|or[ae]|grad|grados?|"
                       r"gradi|degr[eé]s?|degrees?|graden|tagen?|tage|days?|jours?|d[ií]as?|giorn[oi]|dag|dagen|wochen?|weeks?|portion\w{0,3}|person\w{0,3}|"
                       r"servings?|people|porcion\w{0,2}|racion\w{0,2}|porzion[ei]|porties?|kcal|kj|cal|mal|times|von|of|sternen?|stars?|kommentare?|"
                       r"comments?", re.I)
@@ -186,9 +187,6 @@ _AMOUNT_LAST = re.compile(r"^([^\d.:!?]{2,40}?)[ \t(]+(?:ca\.?[ \t]*)?\d[\d.,/�
                           r"(?:[ \t]?(" + _UNITS + r")(?!\w)\)?(?:,[ \t]*\w{3,20}|[ \t]+(?:ge|ver|zer)\w{2,20})?)?$", re.I)
 
 
-_GRAMS = re.compile(r"dag$|portion", re.I)              # “10 dag Erdnüsse”, “2 Portionen Reis”
-_WORDS_IN = re.compile(r"[^\W\d_]{3,40}")
-_AFTER_AMOUNT = re.compile(_NUMBER + r"[^\w°]{0,5}((?:[^\W\d_]{1,40}|°|$))")
 
 
 def _is_ingredient(line):
@@ -209,13 +207,9 @@ def _is_ingredient(line):
 
 
 def _unlisted(steps, listed):
-    """Does a step name a food next to an amount that is not among the ingredients (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? Whatever the
-    unit and the order, it would be missing from the ingredients and from the allergy check. Water does not count, nor do times and degrees."""
-    known = {ingredients.catalog_search(w) for z in listed for w in [z.lower(), *_WORDS_IN.findall(z.lower())]} | {None, ingredients.catalog_search("wasser")}
-    named = {w for step in steps for z in re.split(r"(?<=[^.][.!?])[ \t]+(?=[^\W\d_])", step)
-             if any(not _NO_FOOD.fullmatch(m.group(1)) or _GRAMS.match(m.group(1)) for m in _AFTER_AMOUNT.finditer(_ONE_AMOUNT.sub("1", z)))
-             for w in _WORDS_IN.findall(z.lower())}
-    return any(ingredients.catalog_search(w) not in known for w in named)
+    """Do the steps name an allergen that no ingredient holds (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? However the amount is written:
+    the allergy check looks at the ingredients only and would miss it."""
+    return any(any(map(g.hits, steps)) and not any(map(g.hits, listed)) for g in allergens.GROUPS.values())
 
 
 def _steps(lines):
