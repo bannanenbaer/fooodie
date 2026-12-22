@@ -176,6 +176,10 @@ def _steps(lines):
     if any(_NUMBERED.match(_bare(z)) for z in lines[end:]):                    # the note was in the middle
         return None
     lines = lines[:end]
+    # “Für die Soße: 50 g Erdnüsse” among the steps: as a step it would be missing from the ingredients – and for the allergies
+    if any(_LISTED.match(x) and (_WITH_UNIT.search(x) or ingredients.catalog_hits(x.lower()))
+           for z in map(_bare, lines) if not _NUMBERED.match(z) and not re.search(r"[.!?…][)\"“”’']?$", z) for x in ingredient_lines(z)):
+        return None
     numbers = [int(m.group(1)) for m in map(_NUMBERED.match, map(_bare, lines)) if m]
     if numbers:
         if numbers != list(range(1, len(numbers) + 1)):       # counted anew per part: which part is which, an AI has to say
@@ -203,6 +207,7 @@ def _steps(lines):
                 fresh = False
             else:
                 out[-1] += " " + t
+        after = [z for z in after if re.search(r"\w", z)]             # “---”
         return out + ingredients.after_steps(out, after) if len(" ".join(after)) <= 200 else None
     filled = [z for z in lines if z.strip()]
     out = [_bare(z) for z in filled]

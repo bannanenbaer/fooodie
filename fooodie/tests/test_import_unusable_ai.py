@@ -186,6 +186,13 @@ class NextAi(Ais):
                 mock.patch("read.jpeg_b64", return_value="b64"):
             r, who = recipe_import.off_images_with_ai(["a.jpg"])
         self.assertEqual((r["ingredients"], who), (["## Teig", "200 g Mehl", "2 Eier"], "Google Gemini"))
+        self.assertIn("1 Zutaten, 2 Schritte", self.out.getvalue())
+
+    def test_recipe_data_is_not_sent_to_an_ai(self):
+        data = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": GOOD["ingredients"], "description": "Schnell gemacht. " * 20})
+        with self.ask(GOOD), self.assertRaisesRegex(RuntimeError, "zu wenig Text"):
+            recipe_import.off_pasted(data)
+        self.assertEqual(self.asked, [])
 
     def test_recipe_data_without_a_name(self):
         data = json.dumps({"@type": "Recipe", "recipeIngredient": GOOD["ingredients"], "recipeInstructions": ["Kochen, bis alles weich ist."],
@@ -306,9 +313,16 @@ class ClearText(unittest.TestCase):
         # behind the last number: a wish goes, a tip stays, an instruction is never lost
         for behind, kept in (("30 Minuten backen.", ["30 Minuten backen."]), ("Mit Salz bestreuen.\n\nGuten Appetit!", ["Mit Salz bestreuen."]),
                              ("Tipp: Schmeckt\nauch kalt.", ["Tipp: Schmeckt auch kalt."]), ("Guten Appetit! 😊", []),
-                             ("Ich wünsche euch\nguten Appetit!", []), ("Quelle: example.org", ["Quelle: example.org"]), ("🍽️", ["🍽️"])):
+                             ("Ich wünsche euch\nguten Appetit!", []), ("Quelle: example.org", ["Quelle: example.org"]), ("🍽️", []), ("---", [])):
             with self.subTest(behind):
                 self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Formen.\n\n" + behind)["steps"], ["Rühren.", "Formen.", *kept])
+        # a list of ingredients among the steps: an AI has to say, else the peanuts were missing from the ingredients
+        for more in ("Für die Soße:\n50 g Erdnüsse\n2 EL Sojasoße", "Soße:\n- 1 EL Senf\n- 2 EL Öl", "Dressing\n100 ml Sahne", "50 g Nüsse", "2 Eier",
+                     "Soße: 50 g Erdnüsse, 2 EL Sojasoße"):
+            for gap in ("\n\n", "\n"):
+                with self.subTest(more, gap=gap):
+                    self.assertIsNone(recipe_text.read(steps + "1. Rühren.\n2. Formen." + gap + more))
+        self.assertIsNone(recipe_text.read(steps + "- Rühren\n- Braten\n- 50 g Erdnüsse"))
         for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",
