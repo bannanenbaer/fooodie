@@ -171,6 +171,11 @@ class Write(unittest.TestCase):
             todo.items.append({"summary": "Zwiebeln", "uid": "theirs"})
         todo = Todo("Rote Zwiebeln", "Brot", merges=True).on("add_item", 1, partner)
         self.assertEqual(self.write(todo, ["Rote Zwiebeln", "Brot", "Eier"]), ["Rote Zwiebeln", "Brot", "Zwiebeln", "Eier"])
+        # there since an earlier look: not what a later text became – the sum “16 Salz” stayed on the list
+        def salt(todo):
+            todo.items.append({"summary": "Salz und Pfeffer", "uid": "theirs"})
+        todo = Todo("9 Salz", "1 Brot", sums=True).on("add_item", 1, salt)
+        self.assertEqual(sorted(self.write(todo, ["1 Brot", "7 Salz"])), ["1 Brot", "7 Salz", "Salz und Pfeffer"])
 
     def test_an_edit_while_an_entry_got_lost(self):
         # review: the edit of the old entry looked like the sum the list had made: overwritten, the write “done”

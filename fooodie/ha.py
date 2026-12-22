@@ -267,9 +267,13 @@ class _Write:
         """Entries that are new on the list, for the texts still open: of the same text first, then one alike."""
         # (not alike for a text an old entry has just like that: the list would store the new one the same way, too)
         old = {_key(s) for u, s in self.before.items() if u not in self.holds}
-        for same in (lambda t, stored: _key(t) == _key(stored), lambda t, stored: _key(t) not in old and alike(t, stored)):
+        exact = [u for u in now if u not in self.before]
+        # one that was there at an earlier look and was nobody's then is someone else's
+        fresh = [u for u in exact if u not in self.seen]
+        for uids, same in ((exact, lambda t, stored: _key(t) == _key(stored)),
+                           (fresh, lambda t, stored: _key(t) not in old and alike(t, stored))):
             for text in list(self.open):
-                uid = next((u for u, s in now.items() if u not in self.before and u not in self.ours and same(text, s)), None)
+                uid = next((u for u in uids if u not in self.ours and same(text, now[u])), None)
                 if uid:
                     self.ours.add(uid)
                     self.holds[uid] = now[uid]       # (a list may store the text its own way)
