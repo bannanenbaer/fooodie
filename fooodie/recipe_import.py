@@ -208,7 +208,10 @@ def nas_needed():
 
 def write_folder():
     d = nas_images() if nas_needed() else IMAGES
-    os.makedirs(d, exist_ok=True)
+    if d != IMAGES and DIR_FD:        # on the share: made in the NAS folder opened without following a link (Gemini 2.1)
+        os.close(open_nas(os.path.basename(d), os.path.dirname(d), make=True))
+    else:
+        os.makedirs(d, exist_ok=True)
     return d
 
 
@@ -236,10 +239,9 @@ def _save(in_, name, **kw):
             os.close(folder)
     for d in (IMAGES, nas_images()):
         if d and d != target and os.path.lexists(os.path.join(d, name)):
-            try:
-                os.remove(os.path.join(d, name))
-            except OSError:
-                pass
+            # in that folder opened once, without following a link (a part of the share swapped for one would have the
+            # remove delete a file of that name elsewhere – Gemini 2.1)
+            _in_folder(d, name)
 
 def pictures_merge(away, keep, take):
     """A recipe merged into another: away's picture and its small copy are renamed to keep's (take: keep had none) or

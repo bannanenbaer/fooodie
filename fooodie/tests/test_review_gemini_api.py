@@ -132,3 +132,30 @@ class MergeRefused(Base):
             os.mkdir(os.path.join(self.images, "1_s3.jpg"))            # no file: never removed (the path way, Windows)
             self.assertTrue(recipe_import.pictures_merge(1, 7, True))
         self.assertEqual(sorted(os.listdir(self.images)), ["1_s3.jpg", "7.jpg"])
+
+
+class NasWritesWithoutFollowingLinks(Base):
+    """Gemini 2.1: making the share's picture folder and removing the older copy at the other place go through the
+    folder opened without following a link – not os.makedirs/os.remove on the path."""
+
+    def test_the_share_folder_is_made_in_the_nas_folder(self):
+        nas = os.path.join(self.tmp, "nas")
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "nas_needed", return_value=True), \
+                mock.patch.object(recipe_import, "nas_images", return_value=os.path.join(nas, "images")), \
+                mock.patch.object(recipe_import, "DIR_FD", True), \
+                mock.patch.object(recipe_import, "open_nas", return_value=7) as opened, mock.patch("os.close") as closed, \
+                mock.patch("os.makedirs") as made:
+            self.assertEqual(recipe_import.write_folder(), os.path.join(nas, "images"))
+        opened.assert_called_once_with("images", nas, make=True)
+        closed.assert_called_once_with(7)
+        made.assert_not_called()
+
+    def test_the_older_copy_goes_through_the_opened_folder(self):
+        with mock.patch.object(recipe_import, "_in_folder", return_value=True) as removed, \
+                mock.patch.object(recipe_import, "nas_images", return_value=self.images + "_nas"), \
+                mock.patch.object(recipe_import, "write_folder", return_value=self.images + "_nas"), \
+                mock.patch.object(recipe_import, "target_folder", return_value=None), \
+                mock.patch.object(recipe_import, "write_safely"), mock.patch("os.path.lexists", return_value=True):
+            from PIL import Image
+            recipe_import._save(Image.new("RGB", (4, 4)), "5.jpg")
+        removed.assert_called_once_with(self.images, "5.jpg")
