@@ -25,52 +25,89 @@ _UNSEEN_WORD = re.compile(r"wasser\b|water\b|zucker\b|sugar\b|mehl\b|flour\b|öl
 _FLAVOUR = {"zwiebel", "knoblauch", "ingwer", "chili", "zitrone", "limette", "ei", "sahne"}     # there, but not the point
 _HERB = {"petersilie"}        # the catalogue's group of all fresh herbs
 
-# English names the catalogue has no word of its own for: its groups are wider than one product
+# English names of products by the word in the recipe. The catalogue only knows groups (“Seelachsfilet” is salmon to it, “Wildschwein”
+# pork): a longer word that is not here goes to the image AI as it is – a German name is better than the wrong thing.
 _ENGLISH = {
     "suppengemüse": "soup vegetables (carrots, leek, celeriac)", "suppengrün": "soup vegetables (carrots, leek, celeriac)",
-    "suppenhuhn": "cooked chicken meat", "huhn": "chicken", "hähnchenschenkel": "chicken legs", "hähnchenkeule": "chicken legs",
-    "hähnchenbrustfilet": "chicken breast", "pute": "turkey", "putenbrust": "turkey breast", "ente": "duck", "gans": "goose",
-    "rindfleisch": "beef", "rinderhackfleisch": "ground beef", "schweinefleisch": "pork", "schweinefilet": "pork tenderloin",
-    "speck": "bacon", "würstchen": "sausages", "fisch": "fish", "lachsfilet": "salmon fillet", "thunfisch": "tuna",
-    "garnelen": "shrimp", "kabeljau": "cod", "forelle": "trout", "süßkartoffel": "sweet potato", "möhre": "carrot",
-    "rotkohl": "red cabbage", "wirsing": "savoy cabbage", "spitzkohl": "pointed cabbage", "kohl": "cabbage", "rucola": "rocket",
+    "suppennudeln": "soup noodles", "bandnudeln": "tagliatelle", "eiernudeln": "egg noodles", "glasnudeln": "glass noodles",
+    "reisnudeln": "rice noodles", "spaghetti": "spaghetti", "penne": "penne", "spätzle": "spaetzle", "gnocchi": "gnocchi",
+    "lasagneplatten": "lasagne sheets", "basmatireis": "basmati rice", "jasminreis": "jasmine rice", "risottoreis": "risotto rice",
+    "suppenhuhn": "cooked chicken meat", "huhn": "chicken", "brathähnchen": "roast chicken", "hähnchenschenkel": "chicken legs",
+    "hähnchenkeulen": "chicken legs", "hähnchenkeule": "chicken legs", "hähnchenbrustfilet": "chicken breast",
+    "hähnchenbrustfilets": "chicken breast", "hähnchenfilet": "chicken breast", "pute": "turkey", "putenbrust": "turkey breast",
+    "putenschnitzel": "turkey escalopes", "putenschinken": "turkey ham", "ente": "duck", "entenbrust": "duck breast", "gans": "goose",
+    "rindfleisch": "beef", "rinderhack": "ground beef", "rinderhackfleisch": "ground beef", "hackfleisch": "ground meat",
+    "schweinehackfleisch": "ground pork", "lammhackfleisch": "ground lamb", "geflügelhackfleisch": "ground poultry",
+    "hähnchenhackfleisch": "ground chicken", "schweinefleisch": "pork", "schweinefilet": "pork tenderloin", "schweinebraten": "roast pork",
+    "kalbfleisch": "veal", "lammfleisch": "lamb", "wildschwein": "wild boar", "gulasch": "diced stewing meat", "rindergulasch": "diced beef",
+    "schweinegulasch": "diced pork", "lammgulasch": "diced lamb", "hirschgulasch": "diced venison", "wildgulasch": "diced venison",
+    "speck": "bacon", "speckwürfel": "diced bacon", "würstchen": "sausages", "bratwurst": "bratwurst", "mettenden": "smoked sausages",
+    "kasseler": "smoked pork", "fisch": "fish", "lachsfilet": "salmon fillet", "lachsfilets": "salmon fillets", "räucherlachs": "smoked salmon",
+    "seelachsfilet": "saithe fillet", "seelachs": "saithe", "thunfisch": "tuna", "thunfischsteak": "tuna steak", "tintenfisch": "squid",
+    "garnelen": "shrimp", "kabeljau": "cod", "forelle": "trout",
+    "süßkartoffel": "sweet potato", "süßkartoffeln": "sweet potato", "salzkartoffeln": "boiled potatoes", "pellkartoffeln": "boiled potatoes",
+    "möhre": "carrot", "möhren": "carrot", "rotkohl": "red cabbage", "wirsing": "savoy cabbage", "spitzkohl": "pointed cabbage",
+    "weißkohl": "white cabbage", "kohl": "cabbage", "rosenkohl": "Brussels sprouts", "rote bete": "beetroot", "rucola": "rocket",
     "feldsalat": "lamb's lettuce", "porree": "leek", "schalotte": "shallot", "steinpilze": "porcini mushrooms", "pilze": "mushrooms",
-    "schnittlauch": "chives", "basilikum": "basil", "dill": "dill", "koriander": "coriander leaves", "minze": "mint",
-    "spaghetti": "spaghetti", "penne": "penne", "spätzle": "spaetzle", "gnocchi": "gnocchi", "lasagneplatten": "lasagne sheets",
-    "basmatireis": "basmati rice", "linsen": "lentils", "kichererbsen": "chickpeas", "bohnen": "beans", "weiße bohnen": "white beans",
-    "grüne bohnen": "green beans", "quark": "quark", "mandeln": "almonds", "nüsse": "nuts", "haselnüsse": "hazelnuts",
-    "walnüsse": "walnuts", "erdbeeren": "strawberries", "himbeeren": "raspberries", "heidelbeeren": "blueberries", "kirschen": "cherries",
-    "birne": "pear", "pflaumen": "plums", "rhabarber": "rhubarb", "spargel": "asparagus", "hokkaido": "hokkaido pumpkin", "sauerkraut": "sauerkraut",
-    "champignon": "mushrooms", "crème fraîche": "crème fraîche", "mettenden": "smoked sausages", "kasseler": "smoked pork", "gulasch": "diced beef"}
+    "champignon": "mushroom", "kirschtomaten": "cherry tomatoes", "cocktailtomaten": "cherry tomatoes", "spargel": "asparagus",
+    "hokkaido": "hokkaido pumpkin", "sauerkraut": "sauerkraut", "salzgurken": "pickled cucumbers", "schnittlauch": "chives",
+    "basilikum": "basil", "dill": "dill", "koriander": "coriander leaves", "minze": "mint", "linsen": "lentils", "kichererbsen": "chickpeas",
+    "bohnen": "beans", "weiße bohnen": "white beans", "grüne bohnen": "green beans", "quark": "quark", "crème fraîche": "crème fraîche",
+    "mandeln": "almonds", "nüsse": "nuts", "haselnüsse": "hazelnuts", "walnüsse": "walnuts", "erdbeeren": "strawberries",
+    "himbeeren": "raspberries", "heidelbeeren": "blueberries", "kirschen": "cherries", "äpfel": "apple", "birne": "pear", "birnen": "pear",
+    "pflaumen": "plums", "pfirsiche": "peaches", "ananas": "pineapple", "mangos": "mango", "granatapfel": "pomegranate", "rhabarber": "rhubarb",
+    "butternusskürbis": "butternut squash", "butternutkürbis": "butternut squash", "hokkaido-kürbis": "hokkaido pumpkin",
+    "rinderfilet": "beef tenderloin", "rinderbraten": "beef roast", "kochschinken": "ham", "schinkenwürfel": "diced ham",
+    "salatgurke": "cucumber", "gemüsezwiebel": "onion", "vollkornnudeln": "wholegrain pasta", "milchreis": "short-grain rice", "fetakäse": "feta",
+    "butternut-kürbis": "butternut squash", "zartbitterschokolade": "dark chocolate",
+    "thai-basilikum": "Thai basil", "geriebener käse": "grated cheese"}
+_NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?:spross|sauce|soße|bohne|milch))|\btofu-|\bseitan-|plant[- ]based|"
+                      r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
+# what the line is about: “Hackfleisch (oder veganes Hack)” is meat
+_FIRST = re.compile(r"[(,;]|\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not)\b", re.I)
+_NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app
-_SOUP = re.compile(r"(?:suppe|brühe|süppchen|suppentopf|bouillon|consomm[ée]|gazpacho|ramen|minestrone|borschtsch)n?\b|"
-                   r"\b(?:soups?|chowder|ph[oở]|soupes?|velout[ée]|sopas?|caldo|zuppa|minestra|soep)\b", re.I)
-_STEW = re.compile(r"(?:eintopf|eintöpfe|pichelsteiner)\b|chili (?:con|sin) carne|\b(?:stews?|casseroles?|rago[uû]t|pot-au-feu|potée|"
-                   r"cocido|estofado|guiso|stufato|spezzatino|stoofpot|stamppot|hutspot)\b", re.I)
-_CAKE = re.compile(r"(?:kuchen|torten?|törtchen|gugelhupf|biskuitrolle)\b|\b(?:cakes?|cheesecakes?|brownies|g[âa]teaux?|tartas?|torta|"
-                   r"bizcocho|taart|cake)\b", re.I)
-_NO_CAKE = re.compile(r"(?:pfann|pfannen|flamm|zwiebel|reibe|leb|eier|kartoffel|speck|pan|reis|rice|fisch|fish|crab|spinat|gemüse|puffer)"
-                      r"[ -]?(?:kuchen|cakes?|torte)\b|tarta de (?:patatas?|espinacas?)|torta salata|hartige taart", re.I)
-_CREAMY = re.compile(r"cremig|creme|cream|kokos|coconut|kartoffel|potato|linse|lentil|erbsen|\bpeas?\b|bohnen|\bbeans?\b|kürbis|pumpkin|"
-                     r"tomate|tomato|gulasch|käse|cheese|möhren|karotten|carrot|curry|chili|gazpacho|minestrone|borschtsch|chowder|velout", re.I)
-_BLENDED = re.compile(r"pürier|mixstab|stabmixer|blend|purée|puree|mixer|tritura|frulla|binden|andicken|mehlschwitze", re.I)
-_BROTH = re.compile(r"brühe|bouillon|\bfond\b|broth|\bstock\b|consomm|klare|\bclear\b|abseihen|durch ein feines sieb", re.I)
-_THICKENED = {"sahne", "kokosmilch", "linsen", "kartoffel", "käse", "frischkäse", "mehl", "tomate", "kürbis"}
+_SOUP = re.compile(r"(?:suppe|brühe|süppchen|suppentopf|bouillon|consomm[ée]|gazpacho|ramen|minestrone|borschtsch|soep|bouillabaisse|"
+                   r"ribollita)n?\b|\b(?:soups?|broth|chowder|ph[oở]|soupes?|velout[ée]|sopas?|caldo|potaje|brodo|zuppa(?! inglese)|minestra)\b",
+                   re.I)
+_STEW = re.compile(r"(?:eintopf|eintöpfe|pichelsteiner|stoofpot|stamppot)\b|chili (?:con|sin) carne|\b(?:stews?|rago[uû]t|pot-au-feu|potée|"
+                   r"cocido|estofado|guiso|stufato|spezzatino|hutspot)\b", re.I)
+_CAKE = re.compile(r"(?:kuchen|torten?|törtchen|gugelhupf|biskuitrolle|taart|cheesecakes?)\b|\b(?:cakes?|brownies|g[âa]teaux?|tartas?|torta|"
+                   r"bizcocho)\b", re.I)
+_NO_CAKE = re.compile(r"(?:pfann|pfannen|flamm|zwiebel|reibe|leb|eier|kartoffel|speck|lauch|pan|reis|rice|fisch|fish|crab|potato|johnny|spinat|"
+                      r"gemüse|puffer)[ -]?(?:kuchen|cakes?|torte)\b|(?:spinazie|prei|groente|hartige )taart\b|\bcakes? (?:salé|aux? )|"
+                      r"\btartas? (?:salada|de (?:patatas?|espinacas?|jamón|verduras?|atún))|"
+                      r"\btorta (?:salata|rustica|de jamón|di (?:patate|spinaci|verdure|riso)|al formaggio)", re.I)
+
+# “clear broth” is only said of soups that are one by their name, and only if nothing in the recipe speaks against it
+_CLEAR_NAME = re.compile(r"\bklare[rs]? (?:\w+ ){0,2}[\w-]*(?:suppe|brühe)\b|\bclear (?:(?:vegetable|chicken|beef|noodle|mushroom) )?(?:soup|broth)\b|"
+                         r"bouillon\b|consomm[ée]|"
+                         r"(?:hühner|hähnchen|rind(?:er|fleisch)?|fleisch|geflügel|nudel|flädle|frittaten|leberknödel|"
+                         r"grießnockerl?|hochzeits)"
+                         r"(?:nudel)?(?:suppe|brühe)\b|\b(?:chicken|beef)(?: noodle)? (?:soup|broth)\b|\bnoodle soup\b|\bbrodo\b|"
+                         r"\bkippensoep\b|\bsopa de (?:pollo|fideos)\b", re.I)
+_CLOUDY = re.compile(r"creme|cremig|cr[èe]me|cream|sahne|schmand|milch|milk|kokos|coconut|käse|cheese|passiert|passata|tomate|tomato|ajvar|"
+                     r"\bmehl\b|flour|miso|curry|linse|lentil|kürbis|pumpkin|erdnuss|peanut|chinesisch|thai|asia|"
+                     r"pürier|pur[ée]e|mixen|mixer|mixstab|zauberstab|passierstab|passieren|blitz|blend|tritura|frulla|binden|andicken|"
+                     r"mehlschwitze|roux", re.I)
+_BROTH = re.compile(r"brühe|bouillon|\bfond\b|broth|\bstock\b|consomm|abseihen|durch ein feines sieb|suppenhuhn|whole chicken|brodo|caldo", re.I)
 
 # (part of a German dish name, English) – first the main thing, then the kind
 _MAIN = [(r"hühner|huhn|hähnchen|hendl", "chicken"), (r"rind(?:er|s|fleisch)?|tafelspitz", "beef"), (r"schweine?", "pork"), (r"puten?", "turkey"),
-         (r"lachs", "salmon"), (r"fisch", "fish"), (r"kartoffel", "potato"), (r"kürbis", "pumpkin"), (r"tomaten?", "tomato"),
+         (r"lachs", "salmon"), (r"fisch", "fish"), (r"kartoffel", "potato"), (r"kürbis", "pumpkin"), (r"(?:kirsch)?tomaten?", "tomato"),
          (r"linsen", "lentil"), (r"erbsen", "pea"), (r"bohnen", "bean"), (r"zwiebel", "onion"), (r"gemüse", "vegetable"),
-         (r"nudel", "noodle"), (r"reis", "rice"), (r"käse", "cheese"), (r"apfel", "apple"), (r"kirsch", "cherry"), (r"erdbeer", "strawberry"),
+         (r"nudel", "noodle"), (r"reis", "rice"), (r"käse", "cheese"), (r"apfel", "apple"), (r"kirsch(?!tomate)", "cherry"), (r"erdbeer", "strawberry"),
          (r"schoko(?:laden?)?", "chocolate"), (r"nuss", "nut"), (r"möhren|karotten", "carrot"), (r"spargel", "asparagus"), (r"pilz|champignon", "mushroom"),
-         (r"hack(?:fleisch)?", "ground beef"), (r"gulasch", "goulash"), (r"spinat", "spinach"), (r"brokkoli", "broccoli"), (r"lauch", "leek")]
+         (r"hack(?:fleisch)?", "ground beef"), (r"spinat", "spinach"), (r"brokkoli", "broccoli"), (r"lauch", "leek")]
 _KIND = [(r"pfannkuchen\b|eierkuchen\b|palatschinken\b", "pancakes"), (r"reibekuchen\b|kartoffelpuffer\b", "crispy potato pancakes"),
          (r"flammkuchen\b", "thin, crispy tarte flambée"), (r"zwiebelkuchen\b", "savoury onion tart"), (r"lebkuchen\b", "gingerbread"),
          (_NO_CAKE.pattern, ""), (_SOUP.pattern, "soup"), (_STEW.pattern, "stew"), (_CAKE.pattern, "cake"), (r"auflauf\b|gratin\b", "baked casserole"),
-         (r"salat\b", "salad"), (r"braten\b", "roast"), (r"gulasch\b", "goulash"), (r"schnitzel\b", "schnitzel"), (r"pfanne\b", "pan-fried dish"),
+         (r"salat\b", "salad"), (r"hackbraten\b", "meatloaf"), (r"braten\b", "roast"), (r"gulasch\b", "goulash"), (r"schnitzel\b", "schnitzel"),
+         (r"pfanne\b", "pan-fried dish"),
          (r"frikadellen\b|buletten\b", "meatballs"), (r"brot\b", "bread"), (r"brötchen\b", "bread rolls"), (r"curry\b", "curry"),
          (r"nudeln\b", "pasta dish"), (r"plätzchen\b|kekse\b", "cookies"), (r"klöße\b|knödel\b", "dumplings"), (r"rouladen\b", "roulades")]
+_NAMED = {"pancakes", "crispy potato pancakes", "thin, crispy tarte flambée", "savoury onion tart", "gingerbread", "meatloaf", "meatballs"}
 
 
 def _wanted(line):
@@ -96,11 +133,25 @@ def _english(name):
         return name
     group = _group(name)
     # only the group's own word: “kohlrabi” and the like would come out as something else
-    own = name == group or (e.get("base") and name == e["w"][0])
-    if own and group in _WORDS:
+    if (name == group or (e.get("base") and name == e["w"][0])) and group in _WORDS:
         return _WORDS[group]
     last = name.split()[-1]                       # “grüner spargel” is asparagus
-    return _english(last) if last in _ENGLISH or last in _WORDS else name
+    return _english(last) if last in _ENGLISH else name
+
+
+def _in_line(name, line):
+    """The product as the line has it: “seelachsfilet”, where the catalogue only says “lachsfilet”."""
+    e = ingredients.entry(name)
+    if not e or " " in name:
+        return name
+    forms = sorted({*((name,) if len(name) > 3 else ()), *(w for w in e["w"] if " " not in w and len(w) > 3)}, key=len, reverse=True)
+    for word in re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)*", _BRACKETS.sub(" ", line).lower()):
+        for form in forms:
+            m = re.search(re.escape(form) + r"(?:e?n|s|e)?(?:filets?|steaks?)?$", word)
+            if m:
+                word = re.sub(r"^(?:tk|bio)-", "", word)
+                return word if word in _ENGLISH or not re.match(re.escape(form), word) else name
+    return name
 
 
 def _rank(name, title):
@@ -128,7 +179,7 @@ def main_ingredients(r):
         if ingredients.is_heading(line):
             skip = bool(_OPTIONAL.search(line))
             continue
-        if skip or not _wanted(line):
+        if skip or not _wanted(line) or _NUMBER_OR_ADDRESS.search(line):
             continue
         for p in ingredients.split(line):
             name = p["name"]
@@ -136,9 +187,12 @@ def main_ingredients(r):
                 name = "paprika"
             if not name or _group(name) in _UNSEEN | unseen or ingredients.is_spice(name) or _UNSEEN_WORD.search(name):
                 continue
-            english = _english(name)
+            word = re.sub(r"^(?:vegan|vegetar)\w*[ -]", "", _in_line(name, line))
+            english = _english(word)
             if _SOUP.search(title):                          # no whole bird in the bowl, no dry pasta
-                english = {"pasta": "soup noodles"}.get(english, "cooked chicken meat" if "chicken" in english else english)
+                english = {"pasta": "soup noodles", "whole chicken": "cooked chicken meat", "chicken": "cooked chicken meat"}.get(english, english)
+            if _NO_MEAT.search(_FIRST.split(line, maxsplit=1)[0]):
+                english = "vegetarian " + english
             found.setdefault(english[:60], _rank(name, title))
     return sorted(found, key=lambda x: found[x])[:MOST]
 
@@ -154,17 +208,12 @@ def _table(r):
 
 
 def _clear(r):
-    """Is it a soup of clear broth? Only when nothing speaks against it."""
+    """Is it a soup of clear broth? Only when its name says so and nothing speaks against it."""
     title = str(r.get("title") or "")
-    if not _SOUP.search(title) or _CREAMY.search(title):
+    if not _SOUP.search(title) or not _CLEAR_NAME.search(title):
         return False
-    if re.search(r"\bklare|\bclear\b", title, re.I):
-        return True
-    lines = _lines(r)
-    steps = " ".join(str(z) for z in r.get("steps") or [])
-    if _BLENDED.search(steps) or any(_group(p["name"]) in _THICKENED for z in lines if _wanted(z) for p in ingredients.split(z)):
-        return False
-    return bool(_BROTH.search(" ".join([title, steps, *lines])))
+    text = " ".join([title, *(z for z in _lines(r) if _wanted(z)), *(str(z) for z in r.get("steps") or [])])
+    return bool(_BROTH.search(text)) and not _CLOUDY.search(text)
 
 
 def _in_english(title):
@@ -175,7 +224,7 @@ def _in_english(title):
         return ""
     m, en = kind
     word = t[:m.end()].split()[-1]       # the compound itself: “hühnersuppe”
-    main = next((e for p, e in _MAIN if re.match(r"(?:\w*-)?(?:" + p + ")", word) and e != en), "")
+    main = "" if en in _NAMED else next((e for p, e in _MAIN if re.match(r"(?:\w*-)?(?:" + p + ")", word)), "")
     return (main + " " + en).strip().replace("cheese cake", "cheesecake")
 
 
@@ -183,6 +232,8 @@ def description(r):
     """English picture description of a recipe: the dish, what it is served in, its main ingredients."""
     title = re.sub(r'["\s]+', " ", str(r.get("title") or "")[:120]).strip()
     english = _in_english(title)
+    if _NO_MEAT.search(title):
+        english = ("vegetarian " + english).strip()
     name = '"%s"' % (title or "home cooking") + (" (%s)" % english if english and english not in title.lower() else "")
     parts = main_ingredients(r)
     clear = _clear(r)

@@ -48,7 +48,7 @@ class Picture(unittest.TestCase):
     def test_main_things_first_and_six_at_most(self):
         self.assertEqual(self.main("Bunte Pfanne", "1 Bund Petersilie", "1 Knoblauchzehe", "200 g Feta", "250 g Basmatireis", "2 Möhren",
                                    "500 g Hackfleisch", "1 Zucchini", "1 Dose Mais"),
-                         ["ground beef", "carrot", "zucchini", "basmati rice", "sweetcorn", "feta"])
+                         ["ground meat", "carrot", "zucchini", "basmati rice", "sweetcorn", "feta"])
         # what gives the dish its name comes first
         self.assertEqual(self.main("Zwiebelsuppe", "4 Scheiben Baguette", "6 Zwiebeln", "1 l Rinderbrühe", "50 g Butter")[0], "onion")
 
@@ -64,12 +64,46 @@ class Picture(unittest.TestCase):
         with mock.patch.object(ingredients, "_language", return_value="en"):         # peppers, not the spice
             self.assertEqual(self.main("Pfanne", "2 Paprika", "1 TL Paprika"), ["bell pepper"])
 
+    def test_no_group_name_for_something_else(self):
+        for line, english in (("400 g Seelachsfilet", "saithe fillet"), ("1 Granatapfel", "pomegranate"), ("300 g Thunfischsteak", "tuna steak"),
+                              ("500 g Tintenfisch", "squid"), ("500 g Wildschwein", "wild boar"), ("500 g Hirschgulasch", "diced venison"),
+                              ("500 g Rinderhack", "ground beef"), ("500 g Lammhackfleisch", "ground lamb"), ("4 Hähnchenbrustfilets", "chicken breast"),
+                              ("1 Wunderapfel", "wunderapfel"), ("200 g geräucherter Tofu", "tofu"),
+                              ("300 g vegetarisches Hackfleisch", "vegetarian ground meat"), ("300 g veganes Hack", "vegetarian ground meat")):
+            with self.subTest(line):
+                self.assertEqual(self.main("Pfanne", line), [english])
+        self.assertIn('"Vegane Frikadellen" (vegetarian meatballs)', dish_picture.description({"title": "Vegane Frikadellen"}))
+        self.assertIn('"Veganes Allerlei" (vegetarian).', dish_picture.description({"title": "Veganes Allerlei"}))
+
+    def test_only_the_product_itself_is_vegetarian(self):
+        for line, english in (("500 g Hackfleisch (alternativ veganes Hack)", "ground meat"), ("400 g Hackfleisch oder Sojagranulat", "ground meat"),
+                              ("600 g Hähnchen in Soja-Soße", "chicken"), ("250 g Lachs, nicht vegan", "salmon"),
+                              ("4 vegane Würstchen", "vegetarian sausages")):
+            with self.subTest(line):
+                self.assertEqual(self.main("Pfanne", line)[0], english)
+
+    def test_small_words_and_prefixes(self):
+        for line, english in (("Zwei Eier", "egg"), ("300 g TK-Erbsen", "peas"), ("200 g TK-Garnelen", "shrimp"), ("1 Bio-Zitrone", "lemon")):
+            with self.subTest(line):
+                self.assertEqual(self.main("Pfanne", line), [english])
+        # a name that does not stand in the line as such is kept
+        self.assertEqual(dish_picture._in_line("zwiebel", "2 rote"), "zwiebel")
+
+    def test_a_phone_number_or_address_stays_here(self):
+        for amount in ("200-250 g", "250-300g", "1000-1200 g", "10000 g", "1 1/2-2 1/2 kg", "150/200 g", "2 Dosen (400/240 g)"):
+            with self.subTest(amount):
+                self.assertEqual(self.main("Pfanne", amount + " Kartoffeln"), ["potato"])
+        self.assertEqual(self.main("Pfanne", "Erna 0171/1234567", "Erna 0171 12 34 567"), [])
+        self.assertEqual(self.main("Pfanne", "2 Möhren", "Gäste: Erna +49 171 1234567", "Fragen an erna@example.com"), ["carrot"])
+
     def test_what_it_is_served_on(self):
         for title, table in (("Kürbissuppe", "in a deep bowl"), ("Rinderbrühe mit Einlage", "in a deep bowl"), ("Linseneintopf", "in a deep bowl"),
                              ("Tomato Soup", "in a deep bowl"), ("Soupe à l'oignon", "in a deep bowl"), ("Beef Stew", "in a deep bowl"),
                              ("Käsekuchen", "on a cake plate"), ("Schoko-Kirsch-Torte", "on a cake plate"), ("Carrot Cake", "on a cake plate"),
                              ("Pfannkuchen", "on a plate"), ("Flammkuchen", "on a plate"), ("Pancakes", "on a plate"), ("Fish Cakes", "on a plate"),
-                             ("Suppenhuhn mit Reis", "on a plate"), ("Lasagne", "on a plate")):
+                             ("Kippensoep", "in a deep bowl"), ("Tortellini in brodo", "in a deep bowl"), ("Appeltaart", "on a cake plate"),
+                             ("Spinazietaart", "on a plate"), ("Zuppa inglese", "on a plate"), ("Torta di patate", "on a plate"),
+                             ("Cake salé", "on a plate"), ("Suppenhuhn mit Reis", "on a plate"), ("Lasagne", "on a plate")):
             with self.subTest(title):
                 self.assertIn("Served %s on a home" % table, dish_picture.description({"title": title}))
 
@@ -79,11 +113,15 @@ class Picture(unittest.TestCase):
 
     def test_clear_broth_only_without_doubt(self):
         for clear, r in ((True, dish("Nudelsuppe", "1 l Gemüsebrühe", "200 g Nudeln")),
-                         (True, dish("Klare Gemüsesuppe", "3 Kartoffeln")),
+                         (True, dish("Klare Gemüsesuppe", "1 l Gemüsebrühe", "3 Kartoffeln")),
+                         (True, dish("Kippensoep", "1 l bouillon")),
                          (False, dish("Nudelsuppe", "200 g Nudeln")),                                       # no word of a broth
-                         (False, dish("Kürbissuppe", "1 l Gemüsebrühe")),
-                         (False, dish("Gemüsesuppe", "1 l Gemüsebrühe", "200 ml Sahne")),
-                         (False, dish("Gemüsesuppe", "1 l Gemüsebrühe", steps=["Alles fein pürieren."])),
+                         (False, dish("Gemüsesuppe", "1 l Gemüsebrühe")),                                   # the name does not say so
+                         (False, dish("Clear skin soup", "1 l broth")),
+                         (False, dish("Hühnersuppe", "1 l Brühe", "200 ml Sahne")),
+                         (False, dish("Hühnersuppe", "1 l Brühe", "2 EL Misopaste")),
+                         (False, dish("Nudelsuppe", "1 l Gemüsebrühe", steps=["Mit dem Zauberstab fein mixen."])),
+                         (False, dish("Rindfleischsuppe", "1 l Brühe", "1 Dose Tomaten")),
                          (False, dish("Rindergulasch", "500 ml Brühe"))):
             with self.subTest(r["title"], ingredients=r["ingredients"]):
                 self.assertEqual("clear, golden broth" in dish_picture.description(r), clear)
@@ -91,7 +129,8 @@ class Picture(unittest.TestCase):
     def test_the_dish_in_english(self):
         for title, english in (("Hühnersuppe", "chicken soup"), ("Kartoffelsalat mit Speck", "potato salad"), ("Käsekuchen", "cheesecake"),
                                ("Omas Apfelkuchen", "apple cake"), ("Rindergulasch", "beef goulash"), ("Pfannkuchen", "pancakes"),
-                               ("Gemüse-Auflauf", "vegetable baked casserole"), ("Eierkuchen", "pancakes")):
+                               ("Gemüse-Auflauf", "vegetable baked casserole"), ("Eierkuchen", "pancakes"), ("Zwiebelkuchen", "savoury onion tart"),
+                               ("Kirschtomatensalat", "tomato salad"), ("Hackbraten", "meatloaf")):
             with self.subTest(title):
                 self.assertIn('"%s" (%s)' % (title, english), dish_picture.description({"title": title}))
         for title in ("Chicken Soup", "Spaghetti Bolognese", "Reiskuchen"):         # English already, or nothing known
