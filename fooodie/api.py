@@ -1508,6 +1508,9 @@ def route(c, method, p, q, d, own=None):
                 a, b = db.recipe(keep), db.recipe(away)
                 try:
                     taken = bool(a and b and keep != away and b["image"] and not a["image"]) and recipe_import.pictures_take(away, keep)
+                except recipe_import.PictureMissing as e:
+                    raise plan.Unavailable(_("The picture of the other recipe was not found – nothing was merged. Is the network folder "
+                                             "connected? If the picture is gone for good, give that recipe a new one first.")) from e
                 except OSError as e:           # nothing merged yet: it can be tried again (Copilot)
                     raise plan.Unavailable(_("The picture cannot be taken over right now (storage not readable) – nothing was merged, "
                                              "please try again in a moment.")) from e

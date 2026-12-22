@@ -339,11 +339,12 @@ def picture_data(name):
     right now (share not mounted – its empty folder may be there –, a read error): then the picture is not gone."""
     import stat
     nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    on_nas, away = os.path.join(os.path.abspath(nas), "") if nas else None, False
     for d in [IMAGES, nas_images()] if nas else [IMAGES]:
-        if d is None or (d != IMAGES and not os.path.isdir(d)):
-            raise OSError("the picture folder on the NAS cannot be reached")
-        if not os.path.isdir(d):
-            continue                              # no picture stored on the VM yet
+        if d is None or not os.path.isdir(d):
+            # by where it lies: the local folder may be set to one on the share, too (Copilot on #204)
+            away = away or d is None or bool(on_nas and os.path.abspath(d).startswith(on_nas))
+            continue                              # (else: no picture stored on the VM yet)
         folder = target_folder(d)                 # opened once: a folder of the share swapped for a link is refused (Copilot)
         try:
             path, at = (os.path.join(d, name), {}) if folder is None else (name, {"dir_fd": folder})
@@ -354,7 +355,13 @@ def picture_data(name):
         finally:
             if folder is not None:
                 os.close(folder)
+    if away:
+        raise OSError("the picture folder on the NAS cannot be reached")
     return None
+
+
+class PictureMissing(OSError):
+    """A recipe has a picture, but its file is nowhere."""
 
 
 def pictures_take(away, keep):
@@ -366,6 +373,9 @@ def pictures_take(away, keep):
     from PIL import ImageOps
     data = picture_data("%d.jpg" % away)
     if data is None:
+        if (runtime.get("FOOODIE_NAS") or "").strip():
+            # perhaps just the empty place of a share that is away, with a folder made in it since (review)
+            raise PictureMissing(away)
         return False
     try:
         try:

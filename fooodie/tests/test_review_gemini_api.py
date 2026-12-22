@@ -141,11 +141,26 @@ class MergePictures(Base):
         self.assertTrue(db.recipe(self.keep)["image"])
         self.assertEqual(self.files(self.local), self.pictures(self.keep))
 
+    def test_the_folder_was_made_again_while_the_share_was_away(self):
+        # review: one picture saved meanwhile made the folder in the empty mount point – “no picture”, and the merge lost it
+        for d in (self.local, self.share):
+            os.remove(os.path.join(d, "%d.jpg" % self.away))
+        self.assertEqual(self.merge(503)["error"], api._(
+            "The picture of the other recipe was not found – nothing was merged. Is the network folder connected? If the picture "
+            "is gone for good, give that recipe a new one first."))
+        self.assertIsNotNone(db.recipe(self.away))
+
+    def test_a_local_folder_missing_on_the_share_hides_nothing(self):
+        with mock.patch.object(recipe_import, "IMAGES", os.path.join(self.nas, "other")), \
+                mock.patch.object(recipe_import, "DIR_FD", False):
+            self.assertTrue(recipe_import.picture_data("%d.jpg" % self.away))
+
     def test_no_picture_anywhere(self):
         for d in (self.local, self.share):
             os.remove(os.path.join(d, "%d.jpg" % self.away))
         os.mkdir(os.path.join(self.share, "%d.jpg" % self.away))         # no file (or a link): none either
-        self.merge()
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": ""}):
+            self.merge()
         self.assertFalse(db.recipe(self.keep)["image"])
 
     def test_the_small_copy_is_made_anew(self):
@@ -434,6 +449,15 @@ class RemovedWithoutFollowingLinks(Base):
         self.assertTrue(opened and all(c[2] is not None for c in opened))
         with mock.patch.object(recipe_import, "open_folder", side_effect=OSError("a link")), self.assertRaises(OSError):
             recipe_import.picture_data("1.jpg")
+
+    def test_the_local_folder_is_the_one_of_a_share_that_is_away(self):
+        # Copilot on #204: only the empty mount point is left – read as “no picture”, a merge would lose it
+        nas = os.path.join(self.tmp, "share")
+        os.makedirs(nas)
+        for local in ("images", "images/", "other"):
+            with self.subTest(local), mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), \
+                    mock.patch.object(recipe_import, "IMAGES", os.path.join(nas, local)), self.assertRaises(OSError):
+                recipe_import.picture_data("1.jpg")
 
     def test_a_folder_that_cannot_be_listed(self):
         with mock.patch("os.listdir", side_effect=OSError("no")):
