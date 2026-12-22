@@ -5,6 +5,7 @@
 """Writing the shopping list to a To-do list of Home Assistant (external review Codex 2, Copilot on #202, a test on a
 real Home Assistant): the new entries go on first, the old ones come off only once the list shows the new ones; what
 counts is what the list shows, never the answer to a call. Whatever fails: never less on the list than before."""
+import re
 import unittest
 from unittest import mock
 
@@ -102,7 +103,7 @@ class Write(unittest.TestCase):
         self.assertEqual(self.write(Todo("3 Eier", "2 Zwiebeln", sums=True), ["1 Brot", "3 Eier"]), ["3 Eier", "1 Brot"])
         self.assertEqual(self.write(Todo("3 Eier", sums=True), ["5 Eier"]), ["5 Eier"])
         # the write fails: the old entry has its old amount again; so too when the list refuses the new text
-        todo = Todo("3 Eier", sums=True).on("add_item", 2, "refuse")
+        todo = Todo("3 Eier", sums=True).on("add_item", 3, "refuse")
         self.assertEqual(self.write(todo, ["5 Eier", "1 Brot"], RuntimeError), ["3 Eier"])
         todo = Todo("3 Eier", sums=True).on("update_item", 1, "ignore")
         self.assertEqual(self.write(todo, ["5 Eier"], plan.Unavailable, seconds=0), ["3 Eier"])
@@ -115,10 +116,13 @@ class Write(unittest.TestCase):
         class Counts(Todo):
             """Adding the same text again: “2 Zwiebeln” (Mealie)."""
             def __call__(self, domain, service, data=None, answer=False):
-                e = next((e for e in self.items if e["summary"] == (data or {}).get("item")), None) if service == "add_item" else None
-                if e:
-                    e["summary"] = "2 " + e["summary"]
-                    return None
+                if service == "add_item" and self.wrong.get((service, self.count.get(service, 0) + 1)) != "refuse":
+                    for e in self.items:
+                        count, name = re.fullmatch(r"(?:(\d+) )?(.+)", e["summary"]).groups()
+                        if name == data["item"]:
+                            e["summary"] = "%d %s" % (int(count or 1) + 1, name)
+                            self.count[service] = self.count.get(service, 0) + 1
+                            return None
                 return super().__call__(domain, service, data, answer)
         old = ["Zwiebeln", "Rote Zwiebeln", "Weiße Zwiebeln", "Becher", "7"]
         self.assertEqual(self.write(Counts(*old), old[::-1]), old)
@@ -127,10 +131,62 @@ class Write(unittest.TestCase):
         def edited(todo):
             todo.items[0]["summary"] = "9 Eier (Bio)"
             return "refuse"
-        self.assertEqual(self.write(Todo("3 Eier", sums=True).on("add_item", 2, edited), ["5 Eier", "1 Brot"], RuntimeError), ["9 Eier (Bio)"])
+        self.assertEqual(self.write(Todo("3 Eier", sums=True).on("add_item", 3, edited), ["5 Eier", "1 Brot"], RuntimeError), ["9 Eier (Bio)"])
         # two new texts the list keeps as one: the sum of both stays
         self.assertEqual(self.write(Todo("1 Brot", sums=True), ["2 Eier", "3 Eier"]), ["5 Eier"])
-        self.assertEqual(self.write(Todo("1 Eier", sums=True), ["2 Eier", "3 Eier"]), ["6 Eier"])      # rather more than less
+        self.assertEqual(self.write(Todo("1 Eier", sums=True), ["2 Eier", "3 Eier"]), ["8 Eier"])      # rather more than less
+
+    def test_an_edit_that_looks_like_a_sum(self):
+        # Copilot on #202: the add got lost and someone changed the entry at that moment – renamed as if the list had added up
+        def edited(todo):
+            todo.items[0]["summary"] = "Milch: 3 l"
+            return "ignore"
+        todo = Todo("Milch: 1 l").on("add_item", 1, edited)
+        self.assertEqual(self.write(todo, ["Milch: 2 l"]), ["Milch: 3 l", "Milch: 2 l"])
+        todo = Todo("Milch: 1 l").on("add_item", 1, edited).on("add_item", 3, "refuse")
+        self.assertEqual(self.write(todo, ["Milch: 2 l", "Brot"], RuntimeError), ["Milch: 3 l"])
+        todo = Todo("Milch: 1 l").on("add_item", 1, edited).on("add_item", 2, "refuse")        # not to be told: nothing touched
+        self.assertEqual(self.write(todo, ["Milch: 2 l"], plan.Unavailable), ["Milch: 3 l"])
+
+    def test_someone_elses_entry_the_list_added_to(self):
+        # … gets the text it had back when the write fails
+        def partner(todo):
+            todo.items.append({"summary": "4 Eier", "uid": "theirs"})
+        new = ["1 Brot", "2 Eier", "1 Tee"]
+        self.assertEqual(self.write(Todo("1 Salz", sums=True).on("add_item", 1, partner), new), ["6 Eier", "1 Brot", "1 Tee"])
+        todo = Todo("1 Salz", sums=True).on("add_item", 1, partner).on("add_item", 4, "refuse")
+        self.assertEqual(self.write(todo, new, RuntimeError), ["1 Salz", "4 Eier"])
+
+    def test_entries_edited_while_the_write_fails(self):
+        # Copilot on #202: one of the new entries renamed by someone, then an add refused – the edited entry was deleted
+        def edited(todo):
+            todo.items[-1]["summary"] = "Milch (laktosefrei)"
+            return "refuse"
+        self.assertEqual(self.write(Todo("Salz").on("add_item", 2, edited), ["Milch", "Brot"], RuntimeError), ["Salz", "Milch (laktosefrei)"])
+
+    def test_an_old_entry_edited_between_two_tries_to_remove_it(self):
+        # Copilot on #202: the first removal got lost, then renamed by someone – the second one deleted it
+        def edited(todo):
+            next(e for e in todo.items if e["uid"] == "old0")["summary"] = "Tee"
+        todo = Todo("Salz", "Mehl").on("remove_item", 1, "ignore")
+        todo.on("get_items", 4, edited)
+        self.assertEqual(self.write(todo, ["Brot"], seconds=30), ["Tee", "Brot"])
+
+    def test_an_empty_first_look(self):
+        # Copilot on #202: only loading – the old entries then counted as the write's own, and came off when it failed
+        todo = Todo("Milch: 1 l").on("get_items", 1, "empty").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
+        self.assertEqual(self.write(todo, ["Milch: 1 l", "Brot"], RuntimeError), ["Milch: 1 l"])
+        todo = Todo("Milch").on("get_items", 1, "empty").on("get_items", 2, "empty")
+        with mock.patch.object(ha, "state", return_value={"state": "1"}):       # Home Assistant counts an open entry
+            self.assertEqual(self.write(todo, ["Brot"], plan.Unavailable), ["Milch"])
+        self.assertNotIn("add_item", todo.count)
+
+    def test_someone_elses_product_with_a_word_in_common(self):
+        # Copilot on #202: “Salz und Pfeffer” was taken for the lost “2 Salz” – the old salt came off
+        def partner(todo):
+            todo.items.append({"summary": "Salz und Pfeffer", "uid": "theirs"})
+            return "ignore"
+        self.assertEqual(self.write(Todo("1 Salz").on("add_item", 1, partner), ["2 Salz"], plan.Unavailable), ["1 Salz", "Salz und Pfeffer"])
 
     def test_a_list_that_shows_new_entries_late(self):
         # review: CalDAV and Habitica refresh in the background – the old “Milch” was taken for the new one and stayed
