@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Container
+# Runs the app image as Home Assistant does (Docker's init, the app's AppArmor profile loaded into the kernel) and checks
+# start, browser import, a killed import (no zombies left), stop and that AppArmor refuses nothing – tools/container_check.sh
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fooodie/Dockerfile"
+      - "fooodie/requirements.txt"
+      - "fooodie/config.yaml"
+      - "fooodie/apparmor.txt"
+      - "fooodie/server.py"
+      - "fooodie/browser_run.py"
+      - "fooodie/recipe_import.py"
+      - "tools/container_check.sh"
+      - ".github/workflows/container.yml"
+  pull_request:
+    paths:
+      - "fooodie/Dockerfile"
+      - "fooodie/requirements.txt"
+      - "fooodie/config.yaml"
+      - "fooodie/apparmor.txt"
+      - "fooodie/server.py"
+      - "fooodie/browser_run.py"
+      - "fooodie/recipe_import.py"
+      - "tools/container_check.sh"
+      - ".github/workflows/container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Run under AppArmor (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build --tag fooodie-check fooodie
+      - name: Run it as Home Assistant does
+        run: bash tools/container_check.sh fooodie-check

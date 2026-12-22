@@ -72,7 +72,8 @@ KNOWN = {
 # the only places code may be mapped from: the browser itself and the system libraries – all read-only
 MAPPABLE = {"/ms-playwright/**", "/lib/**", "/lib64/**", "/usr/lib/**", "/usr/local/lib/**"}
 # the only programs that may be started: system tools, the Playwright driver and the browser – all read-only
-EXECUTABLE = {"/bin/**", "/usr/bin/**", "/usr/local/bin/**", "/usr/local/lib/python3*/dist-packages/playwright/driver/node",
+EXECUTABLE = {"/usr/sbin/docker-init", "/sbin/docker-init", "/bin/**", "/usr/bin/**", "/usr/local/bin/**",
+              "/usr/local/lib/python3*/dist-packages/playwright/driver/node",
               "/usr/lib/python3/dist-packages/playwright/driver/node", "/ms-playwright/**"}
 
 
@@ -108,6 +109,8 @@ ALLOWED_MAIN = {
     'owner /proc/*/fd/ r,',
     '/dev/shm/** rwk,',
     '/dev/tty rw,',
+    '/usr/sbin/docker-init rix,',
+    '/sbin/docker-init rix,',
     '/bin/** rix,',
     '/usr/bin/** rix,',
     '/usr/local/bin/** rix,',

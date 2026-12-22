@@ -5,7 +5,7 @@
 #include <tunables/global>
 
 # AppArmor profile for Fooodie.
-# The app is a single Python process (no s6/bashio). It runs helper programs
+# The app is a single Python process (no s6/bashio) under Docker's init (config.yaml: init). It runs helper programs
 # (tesseract, pdftotext, pdftoppm, prlimit) and starts the import browser as a
 # separate process without root (browser_run.py -> Playwright driver -> Chromium).
 # Chromium gets its own child profile: network, /tmp and its own files only,
@@ -46,6 +46,10 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   owner /proc/*/fd/ r,
   /dev/shm/** rwk,
   /dev/tty rw,
+
+  # Docker's init, process 1 (/sbin is a link to /usr/sbin in this image)
+  /usr/sbin/docker-init rix,
+  /sbin/docker-init rix,
 
   # Programs: Python, OCR/PDF tools, Playwright driver
   /bin/** rix,

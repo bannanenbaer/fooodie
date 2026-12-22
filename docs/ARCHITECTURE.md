@@ -51,6 +51,7 @@ The rules of the meal plan, the learning and the barcode scanner are in [how-it-
 | API | [`views.py`](../custom_components/fooodie/views.py) | `HomeAssistantView`; bodies read in chunks with limits, large JSON parsed off the loop, pictures streamed with `FileResponse`. |
 | Home Assistant | [`bridge.py`](../custom_components/fooodie/bridge.py), [`voice.py`](../custom_components/fooodie/voice.py) | The core's REST paths answered in-process (`run_coroutine_threadsafe`, refuses calls from the loop itself); Assist sentence triggers. |
 | Packaging | [`tools/integration_build.py`](../tools/integration_build.py), [`hacs.json`](../hacs.json) | Copies the core with relative imports into `core/` and the web files into `www/` (gitignored), checks version and translations, packs `fooodie.zip` for the release (HACS `zip_release`). |
+| Container check | [`tools/container_check.sh`](../tools/container_check.sh) | Runs the built app image with Docker's init under the app's AppArmor profile (CI, `container.yml`): start, browser import, a killed import without zombies left, stop, nothing refused by AppArmor. |
 
 Not in the integration: Chromium (pages are fetched as delivered by `recipe_import.page_load_plain`), Tesseract/poppler
 (PDF text and page images with pypdf, photos to the AI), NAS care, device and API keys, the direct port.
