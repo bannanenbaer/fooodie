@@ -226,7 +226,12 @@ def write_together(target, files, folder=None):
             except FileNotFoundError:
                 kept[-1] = (name, None)
             os.replace(tmp, name, **both)
-        os.replace(new[-1], names[-1], **both)           # the last one in a single step
+        try:
+            os.replace(new[-1], names[-1], **both)       # the last one in a single step
+        except OSError:
+            # a share may do it and still answer with an error: with the new picture in its place all is done
+            if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
+                raise
     except BaseException:
         for name, old in kept:
             with contextlib.suppress(OSError):           # (not put back: it is still there as old)
@@ -239,6 +244,14 @@ def write_together(target, files, folder=None):
         if old:
             with contextlib.suppress(OSError):
                 os.remove(old, **at)
+
+
+def _holds(path, data, folder):
+    """Whether a picture file has exactly these bytes; cannot be told: no."""
+    try:
+        return read_regular(path, folder=folder) == data
+    except OSError:
+        return False
 
 
 def free_mb(path):
