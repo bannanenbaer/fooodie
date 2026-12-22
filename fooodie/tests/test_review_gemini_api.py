@@ -5,6 +5,7 @@
 """External review (Gemini, 21.12.2026), API and data: 1.3 the recipes page lists every recipe one can cook from (the
 status values as migrate.py renamed them), 1.4 merging duplicates renames only a picture's file name – never a part of
 the folder's path – and does it without following a link on the share."""
+import base64
 import contextlib
 import os
 import threading
@@ -265,6 +266,50 @@ class MergePictures(Base):
                 code, res = api.handle(self.me, "POST", "/recipe/%d/image" % keep, {}, {"url": "https://x.example/a.jpg"})
             self.assertEqual((code, res["error"]), (400, api._("Recipe %s does not exist.") % keep))
         saved.assert_not_called()
+
+    def test_a_slow_picture_never_replaces_a_newer_one(self):
+        # Copilot: painted or loaded from a link for a while, uploaded by hand meanwhile – the late one came over it
+        files = []
+        def slow(*_a):
+            code, res = api.handle(self.me, "POST", "/recipe/%d/image" % self.keep, {}, {"data": base64.b64encode(b"mine").decode()})
+            self.assertEqual(code, 200)
+            versions.append(res["image"])
+            return b"late"
+        versions: list[int] = []
+        with mock.patch.object(recipe_import, "image_save", lambda _rid, raw: files.append(raw)), \
+                mock.patch("image_ai.generate", lambda _r: (slow(), False)), mock.patch("recipe_import.image_load", slow), \
+                mock.patch("traceback.print_exc"):
+            for act, d in (("ai_image", {}), ("image", {"url": "https://x.example/a.jpg"})):
+                code, res = api.handle(self.me, "POST", "/recipe/%d/%s" % (self.keep, act), {}, d)
+                self.assertEqual((code, res["error"]), (400, api._("The recipe got another picture in the meantime – that one stays.")))
+        self.assertEqual(files, [b"mine", b"mine"])
+        self.assertLess(versions[0], versions[1])                    # within one second, too: the browser loads it anew
+        self.assertEqual(db.recipe(self.keep)["image"], versions[1])
+
+    def test_a_picture_set_while_a_page_is_imported_or_a_recipe_saved(self):
+        # review: the import put the page's picture over it, the editor wrote back the version it had read before
+        url = "https://x.example/r"
+        db.run("UPDATE recipes SET mealie_slug='x', source=?, status='import_error' WHERE id=?", url, self.keep)
+        def load(_url):
+            api._picture_set(self.keep, b"mine")
+            return {"title": "Neu", "ingredients": ["1 Ei"], "steps": ["Kochen"], "source": url, "image": b"page"}
+        files = []
+        with mock.patch.object(recipe_import, "image_save", lambda _rid, raw: files.append(raw)), \
+                mock.patch.object(recipe_import, "import_recipe", load), mock.patch("classify.trigger"), mock.patch("filters.trigger"):
+            api._import_job(1, {"url": url, "auto": True})
+            version = db.recipe(self.keep)["image"]
+            self.assertEqual((files, db.recipe(self.keep)["title"]), ([b"mine"], "Neu"))
+            self.assertGreater(version, 1)
+            read = db.recipe
+            def meanwhile(rid):
+                r = read(rid)
+                db.run("UPDATE recipes SET image=77 WHERE id=?", rid)
+                return r
+            for act in ("edit", "accept"):
+                db.run("UPDATE recipes SET image=0 WHERE id=?", self.keep)
+                with mock.patch.object(db, "recipe", meanwhile):
+                    self.assertEqual(api.handle(self.me, "POST", "/recipe/%d/%s" % (self.keep, act), {}, {"title": "Neuer"})[0], 200)
+                self.assertEqual((read(self.keep)["image"], read(self.keep)["title"]), (77, "Neuer"))
 
     def test_a_picture_found_later_never_replaces_one(self):
         # review: the PDF's or Mealie's picture is loaded for a while – one uploaded or taken over meanwhile stays

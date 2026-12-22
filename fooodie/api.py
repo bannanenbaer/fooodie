@@ -1123,6 +1123,10 @@ def import_run(jid):
 
 
 def _import_job(jid, j):
+    def preliminary():       # the entry taken over from Mealie that this import replaces
+        return db.one("SELECT id, image FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'",
+                      j["url"]) if j["auto"] else None
+    before = preliminary() or {}
     t = j.get("text") or ""
     if t.startswith(MARKER):
         r = recipe_import.off_files(upload_paths(t), j["url"])
@@ -1131,10 +1135,11 @@ def _import_job(jid, j):
     else:
         r = recipe_import.import_recipe(j["url"])
     _state[jid] = (95, _('Saving …'))
-    target = db.one("SELECT id FROM recipes WHERE mealie_slug IS NOT NULL AND source=? AND status<>'ok'", j["url"]) if j["auto"] else None
+    target = preliminary()
     # pasted text, a photo or a PDF: its address (if any) is what the text or the bookmarklet says, not a page Fooodie
     # loaded itself – the AI never asks about it together with other recipes (F20)
     data = dict(r, status="ok" if j["auto"] else "preview", origin="pasted" if t else "import")
+    data.pop("image", None)              # noted once its files are there
     data["title"] = recipe_import.title_clean(data.get("title"))       # “… | Chefkoch” – new imports only (0.9.2)
     if isinstance(data.get("ingredients"), list):                        # “3 EL rote” + “vegane …” – new imports only
         # only as many lines as a recipe keeps (db.save_recipe) go through the brand rules (scan 2026-12-19 F11)
@@ -1149,18 +1154,14 @@ def _import_job(jid, j):
         old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
         if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
             data["mealie_slug"] = old["mealie_slug"]
-            data["image"] = bool(r["image"]) or bool(old["image"])
             rid = db.save_recipe(data, old["id"])
         else:
-            data["image"] = bool(r["image"])
             rid = db.save_recipe(data)
-        if r["image"]:
-            saved = False
-            with runtime.keep_going():
+        now = (old or {}).get("image") or 0
+        if r["image"] and (not old or now == (before.get("image") or 0)):      # one uploaded while the page loaded stays
+            with runtime.keep_going():       # (else an earlier picture is still there)
                 recipe_import.image_save(rid, r["image"])
-                saved = True
-            if not saved:                    # an earlier picture is still there
-                db.run("UPDATE recipes SET image=? WHERE id=?", old["image"] if old else 0, rid)
+                db.run("UPDATE recipes SET image=? WHERE id=?", now + 1, rid)
         if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
             db.run("UPDATE recipes SET step_images=? WHERE id=?",
                   json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
@@ -1239,14 +1240,18 @@ def _picture(path):
         return None
 
 
-def _picture_set(rid, raw):
+def _picture_set(rid, raw, asked=None):
     """A recipe's new picture: the files and its version as one -> version. Not for a recipe that is gone meanwhile
-    (merged into another, deleted while the AI painted): its files would stay behind for nobody."""
+    (merged into another, deleted while the AI painted): its files would stay behind for nobody. asked: the version when
+    a picture that takes its time was asked for (painted, loaded from a link) – it never replaces one set since (Copilot)."""
     with recipe_import.PICTURES:
-        if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+        now = db.one("SELECT image FROM recipes WHERE id=?", rid)
+        if not now:
             raise plan.Error(_("Recipe %s does not exist.") % rid)
+        if asked is not None and (now["image"] or 0) != asked:
+            raise plan.Error(_("The recipe got another picture in the meantime – that one stays."))
         recipe_import.image_save(rid, raw)
-        version = int(time.time())
+        version = max(int(time.time()), (now["image"] or 0) + 1)        # (two within a second: two versions)
         db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
     return version
 
@@ -1616,6 +1621,7 @@ def route(c, method, p, q, d, own=None):
                     r[k] = d[k]
             r["status"] = "ok"
             r["hint"] = None
+            r.pop("image", None)               # not saved back: a picture may have been set since it was read
             db.save_recipe(r, rid)
             fresh = db.recipe(rid)
             if not fresh:                       # discarded meanwhile (another tap or device): nothing to accept any more
@@ -1660,9 +1666,8 @@ def route(c, method, p, q, d, own=None):
             for k in ("ingredients", "steps"):
                 if k in d:
                     r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
-            db.save_recipe(dict(r, image=r.get("image")), rid)
-            if r.get("image", 0) > 1:      # keep the picture version
-                db.run("UPDATE recipes SET image=? WHERE id=?", r["image"], rid)
+            r.pop("image", None)               # not saved back: a picture may have been set since it was read
+            db.save_recipe(r, rid)
             saved = db.recipe(rid)
             try:
                 return _recipe_shown(saved)
@@ -1687,7 +1692,7 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_('Image too large (max. 20 MB).'))
             saved = False
             with runtime.keep_going() as outcome:
-                version = _picture_set(rid, raw)
+                version = _picture_set(rid, raw, None if d.get("data") else r["image"] or 0)
                 saved = True
             if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
                 raise outcome.error
@@ -1701,7 +1706,7 @@ def route(c, method, p, q, d, own=None):
             with runtime.keep_going() as outcome:
                 try:
                     raw, whence = image_ai.generate(r)
-                    version = _picture_set(rid, raw)
+                    version = _picture_set(rid, raw, r["image"] or 0)
                     saved = True
                 except image_ai.Error as e:
                     failure = e
