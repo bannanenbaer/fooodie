@@ -193,7 +193,7 @@ class AiDay(Base):
     def test_a_long_reason_is_cut_where_it_enters(self):
         with mock.patch("learning.wish", side_effect=RuntimeError("seen")) as seen, self.assertRaisesRegex(RuntimeError, "seen"):
             plan.ai_day(B, day_in(2), "x" * 100_000)
-        self.assertEqual(seen.call_args.args[0].strip("; "), "x" * 300)
+        self.assertEqual(seen.call_args.args[0].strip("| "), "x" * 300)
 
     def test_wish_text(self):
         w = learning.wish("Kein Fleisch heute, zu aufwendig")

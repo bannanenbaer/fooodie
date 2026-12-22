@@ -35,14 +35,16 @@ console.log(JSON.stringify({ failed, afterFail, emptyTry, ok, drawn, days: value
 const lost = []; let again = false;
 let mem;
 const c = card({ _run: async (fn) => { try { return await fn(); } catch (e) { return null; } }, _message: () => {},
-  _api: async (p, body) => { if (body) { if (!again) { again = true; mem("days", 5); } throw new Error("refused"); }
+  _api: async (p, body) => { if (body && body.values.ok) return { saved: true, values: {} };
+    if (body) { if (!again) { again = true; mem("days", 5); } throw new Error("refused"); }
     return { values: { days: 3, list: [] } }; } });
-mem = c._settSaver({}, { textContent: "" }, (x) => lost.push(x));
+mem = c._settSaver({}, { textContent: "" }, (...x) => lost.push(x));
+mem("ok", 1); await mem.now();                       // this one goes through
 mem("days", 4); mem("list", ["a"]);
 await mem.now();
 console.log(JSON.stringify(lost[0] || null));
 """)
-        self.assertEqual(r, {"list": ["a"]})
+        self.assertEqual(r, [{"list": ["a"]}, {"ok": 1}])
 
     def test_a_save_without_an_earlier_failure_draws_nothing(self):
         r = run(r"""

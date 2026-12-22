@@ -84,10 +84,15 @@ class GeminiUi(unittest.TestCase):
                      "nicht vegetarisch oder vegan", "nicht ohne Fleisch", "not without meat", "nicht schon wieder ohne Fisch",
                      "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "Vegetarisch oder vegan mag ich nicht!",
                      "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
-                     "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch"):
+                     "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch",
+                     "Vegetarisch? Nein danke!", "vegetarisch: nein", "vegetarisch; nicht", "vegetarisch—nein", "vegetarisch (bitte nicht)",
+                     "vegetarische Lasagne bitte nicht"):
             self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)
         for text in ("nicht vegan, kein Fleisch", "vegetarisch, nicht scharf", "vegetarisch und nicht so scharf", "vegetarisch nicht scharf",
-                     "vegetarisch, nicht zu scharf", "vegetarisch, bitte nicht so viel Käse", "vegetarisch ohne vegane Wurst"):
+                     "vegetarisch, nicht zu scharf", "vegetarisch, bitte nicht so viel Käse", "vegetarisch ohne vegane Wurst",
+                     "warum nicht vegetarisch", "warum nicht mal wieder vegetarisch?", "why not vegetarian", "wieso nicht vegetarisch", "ab und zu vegetarisch",
+                     "ab und zu mal vegetarisch",
+                     "why not without meat", "vegetarische Lasagne bitte nicht scharf", "Ideen zu vegetarischen Gerichten"):
             self.assertTrue(learning.wish(text)["without_meat"], text)
 
     def test_a_long_text_takes_no_longer_than_its_length(self):

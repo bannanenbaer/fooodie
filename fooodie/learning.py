@@ -33,19 +33,27 @@ _FILL = (r"(?:\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|mal|wi
          r"|more|another|really|often|much|want|like)){0,3}")
 _NEVER = r"nichts?|nie(?:mals)?|not|never|\w*n['’]t"
 _VEGGIE = r"(?:vegetari|veggie|vegan)\w*"
-_NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|zu|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
+# “Ideen zu vegetarischen Gerichten” is a wish, “zu vegetarisch” and “zu oft …” are none
+_TOO = r"zu(?=\s+(?:(?:oft|viel)\s|(?:vegetarisch|vegan|veggie)(?!\w)))"
+_NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|{_TOO}|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
                rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE}){{0,4}}")
-# “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
-_VEGGIE_NOT = (rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE}){{0,4}}(?:\s*[,–—-])?"
-               r"(?:\s+(?:bitte|please|lieber|rather|heute|today|mal|mag\s+ich|will\s+ich|möchte\s+ich)){0,4}\s+(?:nicht|not|nein|no)"
-               r"(?:\s+(?:bitte|please|danke|thanks|thank\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\s*(?:[,.;!?)]|$))")
+# “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian. “|” stands between
+# two notes of a day (plan.wish_text) and is never crossed
+_AFTER = (r"(?:\s*[,.;:?!(–—-]{1,3}\s*|\s+)(?:(?:bitte|please|lieber|rather|heute|today|mal|mag\s+ich|will\s+ich|möchte\s+ich)\s+){0,4}"
+          r"(?:nicht|not|nein|no)(?:,?\s+(?:bitte|please|danke|thanks|thank\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\s*(?:[,.;:?!)|–—]|$))")
+_VEGGIE_NOT = rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE}){{0,4}}{_AFTER}"
+# “vegetarische Lasagne bitte nicht”: one word between, only after the German ending (“Nudeln vegetarisch, Fisch nicht” is another matter)
+_VEGGIE_DISH_NOT = (r"\b(?:vegetarisch|vegan)e[nmrs]?\s+(?!(?:ohne|kein\w*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)\b)"
+                    rf"[^\W\d_][\w-]*{_AFTER}")
 _NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
+# “warum nicht mal vegetarisch?” and “ab und zu vegetarisch” are wishes: their “nicht” and “zu” mean something else
+_NO_NEGATION = (rf"\b(?:ab\s+und\s+zu\b|(?:warum|wieso|weshalb|why)\s+(?:nicht|not){_FILL}(?=[\s-]+(?:{_VEGGIE}|(?:ohne|kein\w*|without|no)\s)))")
 
 
 def _not_turned_round(text):
     """“not vegetarian again”, “vegetarisch bitte nicht”, “nicht ohne Fleisch” are the opposite wish: taken out before the
     patterns look for the words (the search box does the same: _negatedOut in card.js)."""
-    for pattern in (_VEGGIE_NOT, _NOT_VEGGIE, _NOT_WITHOUT):
+    for pattern in (_NO_NEGATION, _VEGGIE_NOT, _VEGGIE_DISH_NOT, _NOT_VEGGIE, _NOT_WITHOUT):
         text = re.sub(pattern, " ", text)
     return text
 

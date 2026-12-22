@@ -18,7 +18,11 @@ NEUTRAL = ("nicht vegetarisch", "Nicht schon wieder vegetarisch!", "not vegetari
            "nicht ohne Fleisch", "not without meat", "not without any meat", "nicht schon wieder kein Fleisch",
            "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "vegetarisch oder vegan mag ich nicht!",
            "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
-           "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch")
+           "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch",
+           "Vegetarisch? Nein danke!", "vegetarisch: nein", "vegetarisch; nicht", "vegetarisch—nein", "vegetarisch (bitte nicht)",
+           "vegetarische Gerichte bitte nicht")
+WANTED = ("warum nicht vegetarisch", "warum nicht mal wieder vegetarisch?", "why not vegetarian", "wieso nicht vegetarisch", "ab und zu vegetarisch",
+          "ab und zu mal vegetarisch", "vegetarisch?")
 #        text -> [veggie, without fish, without, search words, wish]
 WISH = {
     "vegetarisch": [True, True, [], [], "vegetarisch"],
@@ -32,6 +36,9 @@ WISH = {
     "nicht vegetarisch, kein Fisch": [False, True, [], [], "kein fisch"],
     # not that lasagne: any other one – never an empty search that shows every recipe
     "keine vegetarische Lasagne": [False, False, [], ["lasagne"], ""],
+    "vegetarische Lasagne bitte nicht": [False, False, [], ["lasagne"], ""],
+    "vegetarische Lasagne bitte nicht scharf": [True, True, [], ["lasagne", "scharf"], "vegetarische"],
+    "why not without meat": [True, False, [], [], "without meat"],
     "no vegetarian curry": [False, False, [], ["curry"], ""],
     "vegetarisch ohne vegane Wurst": [True, True, ["wurst"], [], "vegetarisch, ohne wurst"],
     "without vegan cheese": [False, False, ["cheese"], [], "without cheese"],
@@ -121,6 +128,12 @@ fd = { field_type: "providers" }; l = list(keyed, fd); l.key("sk-new"); lose(key
 l = list(keyed, fd); out.refused.push(l.keyHint(), !!fd.refused);         // drawn again (another tab and back): still there
 sent = null; l.model("m2"); out.again = sent && now();                         // the next change sends it again
 l = list(sent || [], fd); l.model("m3"); out.saved = (fd.unfinished || []).length;
+// saved, then another one refused: the saved key went along again and is stored
+fd = { field_type: "providers" }; l = list(comp().concat(keyed), fd); l.key("sk-A", 0); const through = { p: sent }; l.key("sk-B", 1);
+c0._providersLost([fd], { p: sent }, through); l = list(comp().concat(keyed), fd); out.partly = [0, 1].map((i) => l.keyHint(i));
+// ten at most, as the server
+const many = (n) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, kind: "openai", model: "m", is_set: true }));
+out.full = [9, 10].map((n) => { const x = list(many(n), {}); x.tap("＋ Add provider"); return x.kinds().length; });
 // a new one that was refused, before a stored one; its key does not follow to another address
 fd = { field_type: "providers" }; l = list(comp(), fd); l.tap("＋ Add provider"); l.kind("compatible", 1); l.key("sk-9", 1); l.model("m", 1);
 l.tap("↑", 1); l.url("https://n.example/v1"); lose(comp()); out.refusedNew = l.kinds().length;
@@ -139,7 +152,8 @@ DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  const field = (n) => 
     model: (v, i = 0) => set(find((e) => e.tag === "input" && e.type !== "password" && !String(e.placeholder).startsWith("Address"))[i], v),
     key: (v, i = 0)''').replace(  # a missing field (without the fix) is no crash: the comparison says it
     "const set = (el, v) => { el.value", "const set = (el, v) => { if (!el) return; el.value").replace(
-    '"password")[0].placeholder', '"password")[0]?.placeholder').replace("=== t)[i].tap()", "=== t).slice(i, i + 1).forEach((b) => b.disabled || b.tap())")
+    'keyHint: () =>', 'keyHint: (i = 0) =>').replace(
+    '"password")[0].placeholder', '"password")[i]?.placeholder').replace("=== t)[i].tap()", "=== t).slice(i, i + 1).forEach((b) => b.disabled || b.tap())")
 
 
 @unittest.skipUnless(card_test.NODE, "node not installed")
@@ -148,11 +162,13 @@ class NegatedWish(unittest.TestCase):
         self.assertTrue(card_test.run(LONG))
 
     def test_a_negated_wish_is_not_turned_round(self):
-        texts = [*NEUTRAL, *WISH]
+        texts = [*NEUTRAL, *WISH, *WANTED]
         got = dict(zip(texts, card_test.run(SEARCH % json.dumps(texts)), strict=True))
         for text in NEUTRAL:
             self.assertEqual(got[text][:3] + got[text][4:], [False, False, [], ""], text)
             self.assertEqual(got[text][3], [], text)
+        for text in WANTED:
+            self.assertEqual(got[text][:4], [True, True, [], []], text)
         for text, want in WISH.items():
             self.assertEqual(got[text], want, text)
 
@@ -174,6 +190,7 @@ class UnfinishedProvider(unittest.TestCase):
         self.assertEqual(r["changing"], ["c compatible|https://a.example/v1|m||true"])
         self.assertEqual(r["hint"], "•••••• stored – type to replace")
         self.assertEqual(r["fill"], FILL)
+        self.assertEqual((r["partly"], r["full"]), (["•••••• stored – type to replace", NOT_SAVED], [10, 10]))
         self.assertEqual(r["refused"], [NOT_SAVED, NOT_SAVED, False])
         self.assertEqual((r["again"], r["saved"]), (["openai||m2|sk-new|true"], 0))
         self.assertEqual((r["refusedNew"], r["refusedUrl"]), (2, ["compatible|https://z.example/v1|m||false", "c compatible|https://a.example/v1|m||true"]))

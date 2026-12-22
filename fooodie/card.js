@@ -2843,11 +2843,9 @@ class AppleFooodieCard extends HTMLElement {
     // understood: for the screen, translated; wish: the same as typed, for the server (it reads German and English)
     // whole: words of “without” so short that they hide only the word itself (“eggs” hides no eggplant)
     const res = { veggie: false, withoutFish: false, without: [], whole: new Set(), terms: [], understood: [], wish: [] };
-    const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,])/g;
-    const veggieWord = /\s(?:vegetari|veggie|vegan)/.test(t);
-    t = t.replace(veg, (m) => { res.wish.push(m.trim()); return " "; });
+    const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,.;:?!)–—])/g;
+    t = t.replace(veg, (m) => { res.wish.push(m.trim()); if (/^\s(?:vegetari|veggie|vegan)/.test(m)) res.withoutFish = true; return " "; });
     if (res.wish.length) { res.veggie = true; res.understood.push(T("without meat")); }
-    if (veggieWord) res.withoutFish = true;
     t = t.replace(/\s(kein|keine|keinen|ohne|no|without)\s+([^\s,]+)/g, (_, not, w) => {
       // German and English (Gemini 4.4), each word cut by its own language's plural – a German rule on an English word
       // cut “chicken” to “chick” and hid every chickpea recipe: “Pilze” -> “pilz”, “Reis” stays; “mushrooms” ->
@@ -2862,7 +2860,7 @@ class AppleFooodieCard extends HTMLElement {
       }
       res.understood.push(T`without ${w}`); res.wish.push(`${not} ${w}`); return " ";
     });
-    res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
+    res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && /[\p{L}\p{N}]/u.test(w) && !this._filler_word.has(w));
     return res;
   }
   // “not vegetarian again”, “nicht ohne Fleisch”: no wish for a dish without meat, but none for meat only either – taken
@@ -2878,10 +2876,14 @@ class AppleFooodieCard extends HTMLElement {
     const zu = "zu(?=\\s+(?:(?:oft|viel)\\s|(?:vegetarisch|vegan|veggie)(?!\\p{L})))";
     const not = `(${never}|kein\\p{L}*|ohne|weniger|${zu}|schon\\s+wieder|no|non|without|less|too)`;
     // “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
-    const after = "(?:\\s*[,–—-])?(?:\\s+(?:bitte|please|lieber|rather|heute|today|mal|mag\\s+ich|will\\s+ich|möchte\\s+ich)){0,4}\\s+(?:nicht|not|nein|no)"
-      + "(?:\\s+(?:bitte|please|danke|thanks|thank\\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\\s*(?:[,.;!?)]|$))";
-    const anyDish = /^(?:gerichte?n?|essen|rezepte?n?|mahlzeit(?:en)?|sachen|zeug|dish(?:es)?|food|meals?|recipes?|dinner|lunch|stuff|heute|morgen|today|tonight|tomorrow|mal|danke|thanks)$/;
-    return text.replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ")
+    const after = "(?:\\s*[,.;:?!(–—-]{1,3}\\s*|\\s+)(?:(?:bitte|please|lieber|rather|heute|today|mal|mag\\s+ich|will\\s+ich|möchte\\s+ich)\\s+){0,4}(?:nicht|not|nein|no)"
+      + "(?:,?\\s+(?:bitte|please|danke|thanks|thank\\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\\s*(?:[,.;:?!)|–—]|$))";
+    // “warum nicht mal vegetarisch?” and “ab und zu vegetarisch” are wishes: their “nicht” and “zu” mean something else
+    const none = `\\s(?:ab\\s+und\\s+zu(?!\\p{L})|(?:warum|wieso|weshalb|why)\\s+(?:nicht|not)${fill}(?=[\\s-]+(?:${veg}|(?:ohne|kein\\p{L}*|without|no)\\s)))`;
+    const anyDish = /^(?:bitte|gerichte?n?|essen|rezepte?n?|mahlzeit(?:en)?|sachen|zeug|dish(?:es)?|food|meals?|recipes?|dinner|lunch|stuff|heute|morgen|today|tonight|tomorrow|mal|danke|thanks)$/;
+    return text.replace(new RegExp(none, "gu"), " ").replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ")
+      // “vegetarische Lasagne bitte nicht”: one word between, only after the German ending
+      .replace(new RegExp(`\\s(?:vegetarisch|vegan)e[nmrs]?${dish}${after}`, "gu"), (_, noun) => (!noun || anyDish.test(noun) ? " " : ` ${noun}`))
       .replace(new RegExp(`\\s${not}${fill}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please)){0,3}${dish}`, "gu"), (_, no, what, noun) => {
         if (!noun || anyDish.test(noun)) return " ";
         const its = no === "without" || (no === "ohne" && !/(?:vegetarisch|vegan)$/.test(what));   // “ohne vegetarisch, Curry”: the curry is wanted
@@ -5807,9 +5809,9 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 
 // Saves at once (text fields after a short pause) – no “Save” button to forget
 // onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
-// it gets what was not saved, without what was changed again meanwhile
+// it gets what was not saved, without what was changed again meanwhile, and what did go through before
 AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
-  const pending = {};
+  const pending = {}, through = {};              // through: what the last successful save of each setting sent
   let clock = null, loud = false;
   let running = Promise.resolve(true), stale = false;   // stale: a save failed and the stored values could not be read back
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
@@ -5833,6 +5835,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     const wasStale = stale;
     if (r) {
+      Object.assign(through, fresh);
       stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
@@ -5849,7 +5852,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
         for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
         stale = false;
       } catch (x) { stale = true; }                       // offline: the dialog may show what is not stored – “Try” waits
-      onRefused(Object.fromEntries(Object.entries(fresh).filter(([k]) => !(k in pending))));
+      onRefused(Object.fromEntries(Object.entries(fresh).filter(([k]) => !(k in pending))), through);
     }
     return !!r;
   };
@@ -5995,8 +5998,8 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     status.textContent = "";
     // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
     // (the phones read back are what is stored: an earlier change saved in this dialog stays what applies)
-    mem = mem || this._settSaver(e.values, status, (lost) => {
-      this._providersLost(e.fields, lost);
+    mem = mem || this._settSaver(e.values, status, (lost, through) => {
+      this._providersLost(e.fields, lost, through);
       return this._settCat ? render_view(this._settCat) : render_list();
     });   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
@@ -6066,9 +6069,13 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
 };
 
 // ---------- AI providers: list with kind, address, model, key; order = order asked
-// a refused save (lost: its values): handed to the field, the list drawn next keeps the keys typed for it
-AppleFooodieCard.prototype._providersLost = function (fields, lost) {
-  for (const fd of fields) if (fd.field_type === "providers" && lost && lost[fd.key]) fd.refused = lost[fd.key];
+// a refused save (lost: its values): handed to the field, the list drawn next keeps the keys typed for it – not those
+// that were saved before (through) and only went along again: they are stored
+AppleFooodieCard.prototype._providersLost = function (fields, lost, through) {
+  for (const fd of fields) if (fd.field_type === "providers" && lost && lost[fd.key]) {
+    const saved = (through && through[fd.key]) || [];
+    fd.refused = lost[fd.key].map((a) => (saved.some((x) => x.id === a.id && x.kind === a.kind && x.url === a.url && x.key === a.key) ? { ...a, key: "" } : a));
+  }
 };
 AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const kinds = fd.kinds || {};
@@ -6194,7 +6201,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
     });
     if (!items.length) box.append(this._el("div", "small", T("No own providers – Fooodie uses the AI from Home Assistant above.")));
     const plus = this._button(T("＋ Add provider"), () => { items.push({ id: "a" + Date.now().toString(36), kind: "ollama", url: "", model: "" }); draw(); }, "button small provider-plus");
-    plus.type = "button";
+    plus.type = "button"; plus.disabled = items.length >= 10;       // the server takes ten (providers.py): one more would block every save
     box.append(plus);
   };
   draw();
