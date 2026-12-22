@@ -5,7 +5,8 @@
 
 # Runs the built app image the way Home Assistant's Supervisor does – with Docker's init and under the app's own
 # AppArmor profile – and checks what no unit test can: the app starts and answers, the import browser starts and ends, a print sheet
-# is made, a browser import that is killed leaves no zombie processes, AppArmor refuses nothing, and the app stops when asked to.
+# is made, the subheadings of stored recipes are fetched, a browser import that is killed leaves no zombie processes, AppArmor
+# refuses nothing, and the app stops when asked to.
 # For .github/workflows/container.yml: Linux with AppArmor and root (sudo) – it loads a profile into the kernel.
 #   tools/container_check.sh <image>
 set -euo pipefail
@@ -188,6 +189,29 @@ else:
     raise SystemExit("the print sheet was not cut off")' || fail "The print sheet did not work as expected"
 }
 
+# Fetching the subheadings of stored recipes, by the app itself: from a site on this host under an address that is public
+# to the app (its guard for the local network stays as it is), reached by nobody else
+site=11.22.33.44
+hits=$(mktemp -d)/hits        # (written by root: not possible for a file of ours right in /tmp)
+headings() { docker exec -i "$name" python3 - "$@" < tools/headings_check.py; }
+site_starts() {
+  sudo ip address add "$site/32" dev lo
+  sudo python3 tools/headings_check.py serve "$site" "$hits" &
+}
+headings_fetched() {
+  for _ in $(seq 60); do     # it begins two minutes after the start, and waits a minute between two pages of a site
+    if headings done; then
+      headings verify || fail "Fetching the subheadings changed a recipe wrongly"
+      python3 tools/headings_check.py pause "$hits" || fail "The pages were not asked for as they should be"
+      if docker logs "$name" 2>&1 | grep Traceback; then fail "Fetching the subheadings left an error in the log"; fi
+      return
+    fi
+    sleep 5
+  done
+  headings verify || true
+  fail "The subheadings were not fetched"
+}
+
 settled() {   # until the browser's processes are gone
   for _ in $(seq 20); do
     if [[ -z "$(browser)" ]]; then return; fi
@@ -205,7 +229,7 @@ sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 # Ubuntu alone forbids the browser's sandbox (user namespaces) to programs without a rule for it; Home Assistant OS does not
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 sudo sysctl -q -w kernel.printk_ratelimit=0
-trap 'docker rm -fv "$name" > /dev/null 2>&1 || true' EXIT
+trap 'docker rm -fv "$name" > /dev/null 2>&1 || true; sudo pkill -f "[h]eadings_check.py serve" || true' EXIT
 
 echo "== the profile: network for the app, none for the browser"
 sockets
@@ -226,13 +250,17 @@ if [[ -z "$(refused)" ]]; then fail "A refusal does not show up in the kernel's 
 
 echo "== as Home Assistant runs it: with the init"
 sudo dmesg --clear
-start --init
+site_starts
+start --init --add-host "recipes.example:$site" --add-host "away.example:$site"
+headings seed
 answers
 import_once
 settled
 printed
 settled
 import_killed
+settled
+headings_fetched
 settled
 processes
 for _ in $(seq 10); do       # the init may just be about to collect them
@@ -252,4 +280,4 @@ if [[ -n "$found" ]]; then
   echo "$found"
   fail "AppArmor refused something"
 fi
-echo "All good: started, imported, no zombies, stopped, nothing refused by AppArmor"
+echo "All good: started, imported, subheadings fetched, no zombies, stopped, nothing refused by AppArmor"
