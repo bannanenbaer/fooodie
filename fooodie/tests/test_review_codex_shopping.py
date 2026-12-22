@@ -35,7 +35,7 @@ class TakenOverOnlyOnceWritten(Base):
             return api.shopping_fill(days=3, start=TODAY.isoformat(), new=new)
 
     def test_a_failed_write_remembers_nothing(self):
-        def first_add_fails(entity, items, written):
+        def first_add_fails(entity, items, written, **_fill):
             items([])
             raise RuntimeError("down")
         for new in (False, True):          # the rebuild does not forget what was taken over before either
@@ -44,16 +44,16 @@ class TakenOverOnlyOnceWritten(Base):
             self.assertIsNone(db.one("SELECT 1 FROM shopped"))
             self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 1)
         got = []
-        self.fill(lambda entity, items, written: got.append(items([])) or got[0])
+        self.fill(lambda entity, items, written, **_fill: got.append(items([])) or got[0])
         self.assertTrue(any("Zucchini" in t for t in got[0]["items"]))
         self.assertTrue(any("Milch" in t for t in got[0]["items"]))
         self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))       # stored now
         self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 0)
 
     def test_a_rebuild_takes_the_days_again(self):
-        self.fill(lambda entity, items, written: items([]))
+        self.fill(lambda entity, items, written, **_fill: items([]))
         got = []
-        self.fill(lambda entity, items, written: got.append(items(["1 Zucchini", "Kaffee"])) or got[0], new=True)
+        self.fill(lambda entity, items, written, **_fill: got.append(items(["1 Zucchini", "Kaffee"])) or got[0], new=True)
         self.assertEqual(sum("Zucchini" in t for t in got[0]["items"]), 1)    # computed again, not twice
         self.assertTrue(any("Kaffee" in t for t in got[0]["items"]))         # added by hand: stays
         self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))
@@ -61,8 +61,8 @@ class TakenOverOnlyOnceWritten(Base):
     def test_a_rebuild_keeps_what_is_at_home_noted(self):
         # independent review: the rebuild's forgetting is stored first, the new notes after it – not the other way round
         bought.note("200 g Reis", TODAY, kept=True)          # “I still have it”: left out, the reminder asks again later
-        self.fill(lambda entity, items, written: items([]))
-        self.fill(lambda entity, items, written: items([]), new=True)
+        self.fill(lambda entity, items, written, **_fill: items([]))
+        self.fill(lambda entity, items, written, **_fill: items([]), new=True)
         self.assertEqual([(r["date"], r["name"]) for r in db.rows("SELECT * FROM left_out")],
                          [((TODAY + dt.timedelta(days=1)).isoformat(), "reis")])
 
@@ -70,7 +70,7 @@ class TakenOverOnlyOnceWritten(Base):
         import sqlite3
         with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("disk I/O error")), \
                 mock.patch("builtins.print") as said, self.assertRaises(sqlite3.OperationalError):
-            self.fill(lambda entity, items, written: items([]))
+            self.fill(lambda entity, items, written, **_fill: items([]))
         self.assertIn("disk I/O error", said.call_args[0][0])                 # said, in whatever language
 
     def test_moving_or_emptying_waits_while_the_list_is_written(self):

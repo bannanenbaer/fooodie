@@ -76,7 +76,7 @@ class Write(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def write(self, todo, new, fails=None, seconds=0):
+    def write(self, todo, new, fails=None, seconds=0, fill=True):
         """Write new (or what it makes of the open entries) onto todo -> the names on it afterwards. fails: the error
         expected."""
         def items(pending):
@@ -84,10 +84,10 @@ class Write(unittest.TestCase):
         with mock.patch.object(ha, "call_service", todo), mock.patch.object(ha, "LOOK_TIME", seconds):
             if fails:
                 with self.assertRaises(fails) as e:
-                    ha.shopping_list_new("todo.e", items)
+                    ha.shopping_list_new("todo.e", items, fill=fill)
                 self.error = e.exception
             else:
-                ha.shopping_list_new("todo.e", items)
+                ha.shopping_list_new("todo.e", items, fill=fill)
         return todo.names()
 
     def test_the_new_list_in_its_order(self):
@@ -223,7 +223,7 @@ class Write(unittest.TestCase):
 
         class Mealie(Todo):
             def spelled(self, amount, unit, food):
-                whole = {1.5: "1 ¹/₂"}.get(amount) or "%d" % amount
+                whole = {1.5: "1 ¹/₂", 1.1: "1 ¹/₁₀"}.get(amount) or "%d" % amount
                 return " ".join(filter(None, (whole, unit, food + ("n" if food == "Zwiebel" and amount > 1 else ""))))
 
             def read(self, text):
@@ -246,7 +246,8 @@ class Write(unittest.TestCase):
                     data = {**data, "item": self.spelled(*got)}
                 return super().__call__(domain, service, data, answer)
         for old, new, after in ((["1 Zwiebel"], ["1 Zwiebel"], ["1 Zwiebel"]), (["1 Zwiebel"], ["3 Zwiebeln"], ["3 Zwiebeln"]),
-                                (["500 Gramm Mehl"], ["500 g Mehl"], ["500 Gramm Mehl"]), ([], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
+                                (["500 Gramm Mehl"], ["500 g Mehl"], ["500 Gramm Mehl"]), ([], ["1,1 l Milch"], ["1 ¹/₁₀ Liter Milch"]),
+                                ([], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
                                 (["1 ¹/₂ Liter Milch"], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
                                 (["4 Zwiebeln", "Tee"], ["500 g Mehl", "Tee", "1 Zwiebel"], ["1 Zwiebel", "500 Gramm Mehl", "Tee"])):
             self.assertEqual(self.write(Mealie(*old), new, seconds=30 if len(old) < 2 else 0), after, (old, new))
@@ -659,6 +660,23 @@ class Write(unittest.TestCase):
                    str(ha._unsure("todo.e")[0][3]), "1")
         self.assertEqual(self.late(Todo("Salz"), much_later, ["2 Eier"]), ["Salz", "2 Eier"])
 
+    def test_written_by_hand_after_a_failure(self):
+        # review: “Brot” failed, so someone wrote it down – sorting the list, a fill of other meals or a second failure and
+        # the job that tidies up took it for the lost one, and it was gone
+        def failed():
+            db.reconnect(":memory:")
+            todo = Todo("Salz").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
+            self.write(todo, ["Brot", "Eier"], RuntimeError)
+            todo.items.append({"summary": "Brot", "uid": "hand"})
+            return todo
+        self.assertEqual(self.write(failed(), lambda pending: pending, fill=False), ["Salz", "Brot"])
+        self.assertEqual(self.write(failed(), lambda pending: [*pending, "Tee"]), ["Salz", "Tee", "Brot"])
+        todo = failed()
+        self.write(todo.on("add_item", 3, "refuse"), ["Brot", "Eier"], RuntimeError)
+        with mock.patch.object(ha, "call_service", todo):
+            ha.tidy("todo.e")
+        self.assertEqual(todo.names(), ["Salz", "Brot"])
+
     def test_an_amount_added_after_it_was_undone(self):
         # … and on a list that adds up, into the old entry
         todo = Todo("4 Milch", "3 Eier", sums=True)
@@ -668,8 +686,16 @@ class Write(unittest.TestCase):
         self.assertEqual(sorted(todo.names()), ["3 Eier", "4 Milch"])
         next(e for e in todo.items if "Eier" in e["summary"])["summary"] = "5 Eier"
         counted = []
-        self.write(todo, lambda pending: counted.extend(pending) or pending)
+        self.write(todo, lambda pending: counted.extend(pending) or ["4 Milch", "5 Eier"])           # (the same meals)
         self.assertEqual(sorted(counted), ["3 Eier", "4 Milch"])
+        self.assertEqual(sorted(todo.names()), ["4 Milch", "5 Eier"])
+        # meals without eggs: the 5 stay – someone may have set them
+        db.reconnect(":memory:")
+        todo = Todo("4 Milch", "3 Eier", sums=True).on("add_item", 3, lost)
+        self.write(todo, ["5 Milch", "2 Eier"], TimeoutError)
+        next(e for e in todo.items if "Eier" in e["summary"])["summary"] = "5 Eier"
+        self.write(todo, lambda pending: [*pending, "2 Brot"])
+        self.assertEqual(sorted(todo.names()), ["2 Brot", "4 Milch", "5 Eier"])
 
     def test_two_that_turn_up(self):
         known, now = {"a": "Salz"}, [{"uid": u, "summary": "2 Eier"} for u in ("b", "c", "d")]

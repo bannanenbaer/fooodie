@@ -121,9 +121,9 @@ def state(entity_id):
         return None
 
 
-def shopping_list_new(entity, items, written=lambda text: None):
+def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(text): called for each
-    entry of the new list once it is on the list."""
+    entry of the new list once it is on the list. fill: the meals not on the list yet are put on it (not just sorted)."""
     if entity == EINKAUFSLISTE:
         pending = external_items()
         new = items([external_label(item) for item in pending if external_label(item)])
@@ -157,10 +157,17 @@ def shopping_list_new(entity, items, written=lambda text: None):
         raise _not_written()
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
-    left = _shown_late(unsure, pending) | _left_over(entity)
+    shown = _shown_late(unsure, pending) if fill else {}
+    left = shown | _left_over(entity)
     gone, texts = _left_there(left, pending)
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
     new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
+    # one that turned up after a failed write, and these meals do not bring it: it stays, whoever it is from – as does an
+    # amount grown meanwhile that they leave as it was before (review)
+    grown = {_key(x[1]): x[0] for u, x in shown.items() if u in texts}
+    new["items"] = [grown.get(_key(t), t) for t in new["items"]]
+    products = [_words(t) for t in new["items"]]
+    new["items"] = [*new["items"], *(x[0] for u, x in shown.items() if u in gone and _words(x[0]) not in products)]
     # the new entries go on first, in shop order, and only once the list shows them all the old ones come off (Copilot,
     # Codex 2): a failure never leaves less on the list than before. An old entry with the same text as a new one goes
     # too – sorting needs the new order. Only what the list shows counts, never the answer to a call: a timeout may have
@@ -187,7 +194,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
         with contextlib.suppress(Exception):
             # (one left over already keeps what was to become of it then: the amount before the first failure)
             back = write.take_back()
-            _remember_left(entity, left | {u: [x[0], *left.get(u, x)[1:]] for u, x in back.items()}, unsure + write.unsure())
+            keep = {u: x for u, x in left.items() if u not in shown}         # (still unsure, not for tidy)
+            _remember_left(entity, keep | {u: [x[0], *left.get(u, x)[1:]] for u, x in back.items()}, unsure + write.unsure())
         raise
     # all is on the list: what follows only tidies up – an amount reduced before that could not be put back (Copilot)
     wrong = write.texts()
@@ -246,8 +254,9 @@ def _unsure(entity):
 
 
 def _shown_late(unsure, pending):
-    """Those of them that are on the list now, as _left_over keeps them. Only the next write goes by it, which puts the
-    meals on anew; the job that tidies up leaves such an entry alone (someone may have written it by hand meanwhile)."""
+    """Those of them that are on the list now, as _left_over keeps them. Only the next fill goes by it, which puts the
+    meals on anew; sorting and the job that tidies up leave such an entry alone: someone may have written it by hand
+    after the failure (review)."""
     res: dict[str, list] = {}
     for text, adds_up, known, _when in unsure:
         for e in pending:
@@ -357,7 +366,10 @@ def _parts(text):
 
     import ingredients
     text = "".join(" " + x if "\u2044" in (x := unicodedata.normalize("NFKC", c)) else x for c in str(text or ""))
-    return [(x["name"], x["unit"], x["amount"]) for x in ingredients.split(text.replace("\u2044", "/"))]
+    # as decimals: “1 ¹/₁₀ kg” (Mealie's 1,1 kg) is not read otherwise (review)
+    text = re.sub(r"(?:(\d+)\s+)?(\d+)[/\u2044](\d+)", lambda m: "%.2f" % (int(m[1] or 0) + int(m[2]) / int(m[3])) if int(m[3])
+                  else m[0], text)
+    return [(x["name"], x["unit"], x["amount"]) for x in ingredients.split(text)]
 
 
 def _amount(text):
