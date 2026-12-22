@@ -497,11 +497,12 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
                               "known": True, "mz": None})
     except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
-    for r in db.rows("SELECT name FROM pantry WHERE used_up=1") if stock else []:
+    for r in db.rows("SELECT name, used_up FROM pantry WHERE used_up>0") if stock else []:
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
-            _write("UPDATE pantry SET used_up=0 WHERE name=?", r["name"])
+            # only the mark on the list now: one set again while it is written stays for the next time (Copilot)
+            _write("UPDATE pantry SET used_up=0 WHERE name=? AND used_up=?", r["name"], r["used_up"])
     if classify is not None:
         classify = set(classify)
         parts = [x for x in parts if x.get("present") or x.get("ticked") or x["name"] in classify]
@@ -569,7 +570,7 @@ def for_text(recipes):
 def is_all(name):
     n = ingredients.split(name)
     key = n[0]["name"] if n else name.lower()
-    db.run("INSERT INTO pantry (name, staple, used_up) VALUES (?,NULL,1) ON CONFLICT(name) DO UPDATE SET used_up=1", key)
+    db.run("INSERT INTO pantry (name, staple, used_up) VALUES (?,NULL,1) ON CONFLICT(name) DO UPDATE SET used_up=COALESCE(used_up,0)+1", key)
     return key
 
 

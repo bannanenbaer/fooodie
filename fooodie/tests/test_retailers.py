@@ -8,9 +8,11 @@ import os
 import unittest
 from unittest import mock
 
+import api
 import ha
 import retailers
 import settings
+import shopping
 from i18n import _
 from tests.test_http_api import A, B, Base, new_key
 
@@ -419,6 +421,13 @@ class SendRoute(Base):
             self.assertEqual(self.ingress(B, "/api/retailers/send", {"retailer": "picnic"})[0], 400)   # only viewing
         self.assertEqual(self.call("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # nobody
         self.assertEqual(self.from_ha("/api/retailers/send", {"retailer": "picnic"})[0], 400)            # voice / HA itself
+
+    def test_not_while_the_list_is_written(self):
+        # review: old and new entries stand next to each other then – both amounts would go into the cart
+        with mock.patch.object(api, "FILL_WAIT", 0.01), shopping.FILL_LOCK:
+            self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[0], 503)
+        code, r = self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
+        self.assertEqual((code, len(r["items"])), (200, 2))
 
     def test_an_unreadable_list_is_told_plainly(self):
         self.list_down = True

@@ -412,6 +412,23 @@ class Write(unittest.TestCase):
         self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
         self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 8))
 
+    def test_the_last_one_is_never_taken_off(self):
+        # Copilot: the old “Milch” did not go at first, someone deleted the new one of the two – the next try took the last
+        def deleted(todo):
+            todo.items = [e for e in todo.items if e["uid"] == "old0" or e["summary"] != "Milch"]
+            return "ignore"
+        self.assertEqual(self.write(Todo("Milch", "Salz").on("remove_item", 1, deleted), ["Milch", "Brot"], seconds=30), ["Milch", "Brot"])
+        self.assertEqual(ha._left_over("todo.e"), {})                              # an entry like any other
+        # deleted before anything was taken off: the same
+        todo = Todo("Milch", "Salz").on("add_item", 2, lambda todo: deleted(todo) and None)
+        self.assertEqual(sorted(self.write(todo, ["Milch", "Brot"], seconds=30)), ["Brot", "Milch"])
+        # the same while undoing: our “Milch” stays when the old one is gone
+        def old_deleted(todo):
+            todo.items = [e for e in todo.items if e["uid"] != "old0"]
+            return "ignore"
+        todo = Todo("Milch", "Salz").on("add_item", 2, "refuse").on("remove_item", 1, old_deleted)
+        self.assertEqual(self.write(todo, ["Milch", "Brot"], RuntimeError, seconds=30), ["Salz", "Milch"])
+
     def test_a_removal_that_keeps_failing_leaves_both(self):
         for what in ("refuse", "ignore", "one"):
             with self.subTest(what):
@@ -709,6 +726,10 @@ class Write(unittest.TestCase):
         todo.on("get_items", 2, lambda t: t.items.append({"summary": "2 TL Cranberrys", "uid": "hand"}))
         self.write(todo, ["Cranberrys: 2 EL", "Brot"], RuntimeError)
         self.assertEqual(todo.names(), ["Salz", "2 TL Cranberrys"])
+        # a note of another kind than ours, too
+        self.assertFalse(ha._alike("2 Dosen Tomaten (je 400 g)", "2 Dosen Tomaten (Bio)"))
+        self.assertTrue(ha._alike("2 Dosen Tomaten (je 400 g)", "2 Dosen Tomaten"))
+        self.assertFalse(ha._shown_late([["2 Eier (Größe M)", False, {}, 0, True]], [{"uid": "a", "summary": "2 Eier (Bio)"}], True))
         self.assertFalse(ha._same_amount("2 Dosen Tomaten", "2 Tomaten"))
         self.assertTrue(ha._same_amount("500 g flour", "500 grams flour"))              # a unit the app does not know
 

@@ -263,7 +263,7 @@ def shopping_tick_off(ingredient, name=None):
 
 
 def _plan_lock():
-    """For moving, emptying or deleting dishes: not while the shopping list is written (its notes of the days would land
+    """For moving, emptying or deleting dishes and courses: not while the shopping list is written (its notes of the days would land
     under the old day) – waits a little, then says so."""
     return _list_lock(error=lambda _text: plan.Unavailable(_("The shopping list is being written right now – please try "
                                                               "again in a moment.")))
@@ -1450,9 +1450,11 @@ def route(c, method, p, q, d, own=None):
         return None
     if p == "/course" and method == "POST":
         # menu: starter, side, dessert for the day's dish (recipe or free text)
-        return plan.course_add(d.get("date"), d.get("kind"), who, d.get("recipe_id"), d.get("text"))
+        with _plan_lock():
+            return plan.course_add(d.get("date"), d.get("kind"), who, d.get("recipe_id"), d.get("text"))
     if p == "/course/away" and method == "POST":
-        return plan.course_remove(d.get("id"), who)
+        with _plan_lock():
+            return plan.course_remove(d.get("id"), who)
     if p == "/recipes/classification" and method == "POST":
         # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
         plan.check_who(who)
@@ -1937,10 +1939,14 @@ def route(c, method, p, q, d, own=None):
         # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
         # no voice satellite; the lines come from the shopping list in HA, never from the request
         import retailers
+
+        def entries_now():        # not while a list is written: the old entries stand next to the new ones, both would be sent
+            with _plan_lock():
+                return open_shopping_entries()
         if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
             raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
         try:                                     # the list is read inside the send's lock, the newest one
-            return retailers.send(str(d.get("retailer") or ""), open_shopping_entries, again=d.get("again") is True)
+            return retailers.send(str(d.get("retailer") or ""), entries_now, again=d.get("again") is True)
         except retailers.Error as e:
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":

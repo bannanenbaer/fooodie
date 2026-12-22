@@ -127,6 +127,8 @@ class Ha(unittest.TestCase):
         self.assertFalse([c for c in calls if c[0] == "check_item"])          # not readable again: nothing checked off
         # the add that failed may have arrived: checked off too – but two of that text (another store): left alone
         for there, want in (([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], [{"name": "Reis", "store": "A"}]),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "note": "glutenfrei"}], []),            # someone's change (Copilot)
+                            ([{"name": "Kaffee"}, {"name": "Reis", "for_whom": "Anna"}], []),
                             ([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}, {"name": "Reis", "store": "B"}], [])):
             calls.clear()
             with mock.patch.object(ha, "call_service", side_effect=failing), \

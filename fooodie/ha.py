@@ -203,7 +203,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     wrong = write.texts()
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
-    rest = _take_off(entity, write.outdated(), others=bool(new["items"]))
+    rest = _take_off(entity, write.outdated(), others=bool(new["items"]), stay=write.holds.values())
     _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
@@ -268,7 +268,7 @@ def _shown_late(unsure, pending, fill):
             uid, now, was = e["uid"], e["summary"], known.get(e["uid"])
             if uid in res:
                 continue
-            if was is None and _reads_same(text, now) and (_note(text) or not _note(now)):       # (a note: someone's, Copilot)
+            if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):       # (a note: someone's, Copilot)
                 res |= _left_entries({uid: now}, known.values())
                 break
             if was is not None and adds_up and now != was and _is_sum(was, text, now) and _grew_by(was, text, now):
@@ -334,12 +334,15 @@ def _rename(entity, uid, text):
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
 
-def _take_off(entity, entries, others=False, limit=None):
+def _take_off(entity, entries, others=False, limit=None, stay=()):
     """Take these entries (uid -> text) off the list, until the list shows that they are gone (a removal carried out
     late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
     there is asked for again – not one edited by someone meanwhile (Copilot); while the list cannot be read, it is only
-    looked at. others: there are other entries for sure – an empty list is then one not loaded yet. Given up after a
-    while (limit: seconds) -> the entries still there."""
+    looked at. others: there are other entries for sure – an empty list is then one not loaded yet. stay: the texts
+    that stay – an entry of the same product goes only while another one is there: who deleted that one or ticked it off
+    saw both, and the last one is never taken away (Copilot). Given up after a while (limit: seconds) -> the entries
+    still there."""
+    twins = {u for u, x in _left_entries(entries, stay).items() if x[2]}
     end, ask = time.monotonic() + (LOOK_TIME if limit is None else limit), True
     while entries:
         if ask:
@@ -353,6 +356,8 @@ def _take_off(entity, entries, others=False, limit=None):
             if there is not None:
                 now = {e["uid"]: e["summary"] for e in there}
                 entries = {u: s for u, s in entries.items() if now.get(u) == s}
+                products = [_words(s) for u, s in now.items() if u not in entries]
+                entries = {u: s for u, s in entries.items() if u not in twins or _words(s) in products}
             if not entries:
                 return {}
         if time.monotonic() >= end:
@@ -429,12 +434,12 @@ def _alike(text, stored):
     """Whether a list may have stored text this way: no other product (“Salz und Pfeffer” is not “2 Salz”, “Zwiebeln” not
     “4 Rote Zwiebeln”, Copilot) and no note of someone (“Milch (laktosefrei)”)."""
     words = _words(stored)
-    return bool(words) and words == _words(text) and (_note(text) or not _note(stored))
+    return bool(words) and words == _words(text) and _notes(stored) <= _notes(text)
 
 
-def _note(text):
-    """Whether an entry has words in brackets."""
-    return bool(re.search(r"\([^()]*[^\W\d_]", text))
+def _notes(text):
+    """The words an entry has in brackets (“je 400 g”; a number alone is no note)."""
+    return {w for note in re.findall(r"\(([^()]*)", str(text)) if re.search(r"[^\W\d_]", note) for w in re.findall(r"\w+", _key(note))}
 
 
 def _is_sum(old, text, now):
@@ -445,7 +450,7 @@ def _is_sum(old, text, now):
         return int(m.group(1) or 1) if m else 0
     if count(old) and count(now) == count(old) + 1:
         return True
-    return _alike(text, old) and _words(now) == _words(old) and (_note(old) or not _note(now))
+    return _alike(text, old) and _words(now) == _words(old) and _notes(now) <= _notes(old)
 
 
 def _reads_same(a, b):
@@ -599,7 +604,10 @@ class _Write:
         """The old entries to take off (uid -> text): those that stand for no new one. One ticked off, deleted or edited
         meanwhile is not this write's to remove (Copilot)."""
         now = self.seen
-        return {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s} | self._doubles(now)
+        old = {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s}
+        twins = {u for u, x in _left_entries(old, self.holds.values()).items() if x[2]}
+        products = [_words(s) for u, s in now.items() if u not in old]        # (the new one deleted already: the old one stays)
+        return {u: s for u, s in old.items() if u not in twins or _words(s) in products} | self._doubles(now)
 
     def unsure(self):
         """What was added and is not on the list so far, for _unsure (after take_back)."""
@@ -633,7 +641,7 @@ class _Write:
         if there is not None:
             for uid, text in back.items():
                 _rename(self.entity, uid, text)
-            off = _take_off(self.entity, off, others=len(every) > len(off))
+            off = _take_off(self.entity, off, others=len(every) > len(off), stay=self.before.values())
         after = self._entries() if back else {}
         texts = now if after is None else after
         back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
@@ -651,7 +659,7 @@ def _check_off_new(pending, added):
         fresh = [i for i in external_items() if str(i.get("name") or "").strip().casefold() not in names]
         for text in dict.fromkeys(t.strip().casefold() for t in added):
             match = [i for i in fresh if text in (external_label(i).strip().casefold(), str(i.get("name") or "").strip().casefold())]
-            if len(match) != 1:
+            if len(match) != 1 or match[0].get("note") or match[0].get("for_whom"):       # (someone's change, Copilot)
                 continue
             data = {"name": match[0]["name"]}
             if match[0].get("store"):

@@ -13,6 +13,7 @@ import bought
 import db
 import ha
 import plan
+import shopping
 from tests.test_bought import B, Base, recipe
 
 TODAY = dt.date(2026, 12, 21)
@@ -50,6 +51,19 @@ class TakenOverOnlyOnceWritten(Base):
         self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))       # stored now
         self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 0)
 
+    def test_marked_again_while_the_list_is_written(self):
+        # Copilot: the mark set during the write was cleared with the one just put on the list
+        def write(entity, items, written, **_fill):
+            new = items([])
+            shopping.is_all("Milch")
+            return new
+        self.fill(write)
+        self.assertTrue(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"])
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items([])) or got[0])
+        self.assertEqual(got[0]["items"], ["Milch"])                          # once more, and then done
+        self.assertFalse(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"])
+
     def test_a_rebuild_takes_the_days_again(self):
         self.fill(lambda entity, items, written, **_fill: items([]))
         got = []
@@ -75,11 +89,11 @@ class TakenOverOnlyOnceWritten(Base):
 
     def test_moving_or_emptying_waits_while_the_list_is_written(self):
         # independent review: a day moved while the list is written would get its notes under the old day
-        import shopping
         day = (TODAY + dt.timedelta(days=1)).isoformat()
         vid = db.one("SELECT id FROM suggestions")["id"]
         for path, body in (("/plan/move", {"author": day, "after": (TODAY + dt.timedelta(days=2)).isoformat()}),
-                           ("/day/empty", {"date": day}), ("/suggestion/delete", {"id": vid})):
+                           ("/day/empty", {"date": day}), ("/suggestion/delete", {"id": vid}),
+                           ("/course", {"date": day, "kind": "dessert", "text": "Eis"}), ("/course/away", {"id": 1})):
             with self.subTest(path), mock.patch.object(api, "FILL_WAIT", 0.01):
                 with shopping.FILL_LOCK, self.assertRaises(plan.Unavailable) as said:
                     api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
