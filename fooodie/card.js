@@ -837,6 +837,8 @@ class AppleFooodieCard extends HTMLElement {
     this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
     this._timerPage().cards.add(this);
     if (this._memMissed) this._rememberAgain();
+    // a recipe left open while the card was off the page (another view): the servings may have changed meanwhile
+    if (this.shadowRoot) for (const z of this.shadowRoot.querySelectorAll(".servings")) if (z._refresh) z._refresh();
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
@@ -1154,12 +1156,29 @@ class AppleFooodieCard extends HTMLElement {
   _mem(name, value) {
     try { localStorage.setItem("fooodie_" + name, JSON.stringify(value)); } catch (e) { /* never mind */ }
     if (window.__fooodieRemembered) window.__fooodieRemembered[name] = value;
+    else if (name !== "servings") (window.__fooodieMemEarly = window.__fooodieMemEarly || {})[name] = value;   // wins over the answer
     if (!this._who || (name === "servings" && !window.__fooodieRemembered)) return;
-    const z = (window.__fooodieMemTs = window.__fooodieMemTs || {});
-    clearTimeout(z[name]);
-    z[name] = setTimeout(() => this._api("remember", { name, value }).catch((e) => {
-      if (e && e.status === 400) this._message(e.message, true);        // refused: gone after a reload, so say it (else: next time)
-    }), 600);
+    this._memSave(name, value);
+  }
+  // one save of a setting at a time, the latest value last: a slow earlier one never arrives after it. Not reached (a
+  // network error, the app restarting): again every 30 s, for five minutes
+  _memSave(name, value, wait = 600, tries = 10) {
+    const all = (window.__fooodieMemSaves = window.__fooodieMemSaves || {}), z = (all[name] = all[name] || {});
+    z.next = { value, tries };
+    if (z.busy) return;
+    clearTimeout(z.timer);
+    z.timer = setTimeout(async () => {
+      const now = z.next;
+      let pause = 600;
+      z.next = null; z.busy = true;
+      try { await _withDeadline(this._api("remember", { name, value: now.value }), 180000); } catch (e) {
+        const status = Number(e && e.status) || 0;
+        if (status === 400) this._message(e.message, true);        // refused: gone after a reload, so say it
+        else if (!z.next && now.tries > 1 && (!status || status >= 500)) { z.next = { value: now.value, tries: now.tries - 1 }; pause = 30000; }
+      }
+      z.busy = false;
+      if (z.next) this._memSave(name, z.next.value, pause, z.next.tries);
+    }, wait);
   }
   async _rememberLoad() {
     if (!this._who || window.__fooodieRemembered) return;
@@ -1180,12 +1199,15 @@ class AppleFooodieCard extends HTMLElement {
           if (v !== null) {
             s[n] = JSON.parse(v);
             if (n === "servings") s[n] = AppleFooodieCard.servingsKept(s[n], null, 0, 0, AppleFooodieCard.servingsOpen());    // a big old map: small enough to keep
-            this._api("remember", { name: n, value: s[n] }).catch(() => {});
+            this._memSave(n, s[n], 0);
           }
         } catch (e) { /* never mind */ }
       }
     }
     window.__fooodieRemembered = s;
+    const chosen = window.__fooodieMemEarly || {};         // chosen on this page before the answer: stays, and is saved
+    window.__fooodieMemEarly = null;
+    for (const n of Object.keys(chosen)) this._mem(n, chosen[n]);
     const early = window.__fooodieServingsEarly;           // changed on this page before the answer
     if (early) {
       window.__fooodieServingsEarly = null;
@@ -3043,7 +3065,7 @@ class AppleFooodieCard extends HTMLElement {
     let last = 0;
     const reveal = () => { const n = last = this._servingsMap()[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
     // (only a number that changed: a redraw of the cooking mode takes a note being typed with it)
-    z._refresh = () => { if ((this._servingsMap()[r.id] || base) === last) return; reveal(); atChange(this._factor(r)); };
+    z._refresh = () => { window.__fooodieServingsOpen.set(z, String(r.id)); if ((this._servingsMap()[r.id] || base) === last) return; reveal(); atChange(this._factor(r)); };
     // (known again: the card may have been off the page for a while)
     const put = (d) => { window.__fooodieServingsOpen.set(z, String(r.id)); this._servingsChange(r, d); };
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
@@ -3392,6 +3414,8 @@ class AppleFooodieCard extends HTMLElement {
       // the same step drawn anew (servings changed by another card or the server's answer): the note being typed stays (Copilot)
       const note = drawn === i ? k.querySelector(".notes textarea") : null;
       const noteAt = note && note === this.shadowRoot.activeElement ? [note.selectionStart, note.selectionEnd] : null;
+      // and what was scrolled stays where it was read
+      const parts = [".c-middle", ".c-sheet", ".c-ingr"], where = drawn === i ? parts.map((x) => (k.querySelector(x) || {}).scrollTop || 0) : [];
       drawn = i;
       k.replaceChildren();
       if (inside && !focused && !typing) k.focus({ preventScroll: true });   // the keys stay in cooking mode (Escape, arrows)
@@ -3503,6 +3527,7 @@ class AppleFooodieCard extends HTMLElement {
       paintTimers();
       if (focused && focused.chip.isConnected) focused.chip.focus();
       if (noteAt) { note.focus({ preventScroll: true }); note.setSelectionRange(...noteAt); }
+      where.forEach((top, x) => { const part = top && k.querySelector(parts[x]); if (part) part.scrollTop = top; });
     };
     draw();
     syncCooking("open", i);

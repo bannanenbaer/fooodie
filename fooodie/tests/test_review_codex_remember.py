@@ -161,6 +161,49 @@ class ServerNotAnswering(unittest.TestCase):
 })();''')
         self.assertEqual(r, {"shown": ["too much"], "sent": 2})
 
+    def test_saves_go_one_after_the_other(self):
+        # Copilot: a slow first save arrived after the second one – the older value stayed on the server
+        r = card_test.run(PAGE + '''
+(async () => {
+  window.__fooodieRemembered = {};
+  const waits = [], open = [];
+  globalThis.setTimeout = (f, ms) => { timers.push(f); waits.push(ms); return timers.length; };
+  const got = [];
+  a._api = b._api = (path, d) => { got.push(JSON.parse(JSON.stringify(d.value))); return new Promise((ok, no) => open.push({ ok, no })); };
+  a._servingsChange(one, 1); due(); await settle();
+  b._servingsChange(one, 1); b._servingsChange(one, 1); due(); await settle();
+  const during = got.length;
+  open[0].ok({}); await settle(); due(); await settle();
+  open[1].no(new Error("offline")); await settle(); due(); await settle();          // not reached: once more, later
+  open[2].no(Object.assign(new Error("no"), { status: 403 })); await settle(); due(); await settle();
+  console.log(JSON.stringify({ during, got, later: waits.filter((x) => x === 30000).length }));
+})();''')
+        self.assertEqual(r, {"during": 1, "got": [{"1": 5}, {"1": 7}, {"1": 7}], "later": 1})
+
+    def test_a_server_that_stays_away_is_not_asked_for_ever(self):
+        r = card_test.run(PAGE + '''
+(async () => {
+  window.__fooodieRemembered = {};
+  refuse = new Error("offline");
+  a._servingsChange(one, 1);
+  for (let i = 0; i < 40; i++) { await due(); await settle(); }
+  console.log(JSON.stringify(sent.length));
+})();''')
+        self.assertEqual(r, 10)
+
+    def test_a_view_chosen_before_the_answer_stays(self):
+        # review: the answer, now asked for again after a failure, put the card back to the view saved before
+        r = card_test.run(PAGE + '''
+(async () => {
+  const load = a._rememberLoad();
+  refuse = new Error("starting");
+  a._mem("view", "recipes"); await due();
+  refuse = null;
+  answer.ok({ view: "week", sorting: "new" }); await load; await due();
+  console.log(JSON.stringify({ now: window.__fooodieRemembered, last: sent.pop() }));
+})();''')
+        self.assertEqual(r, {"now": {"view": "recipes", "sorting": "new"}, "last": {"name": "view", "value": "recipes"}})
+
     def test_only_recipes_shown_now_are_exempt(self):
         # review: every recipe ever opened was – a wall panel never reloaded grew past what the server takes
         r = card_test.run(PAGE + '''
