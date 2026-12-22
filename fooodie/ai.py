@@ -23,8 +23,11 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 BUSY = runtime.get("OLLAMA_BUSY_FILE", "")
 GEMINI_MODEL = runtime.get("GEMINI_MODEL", "gemini-2.5-flash")
 _lock = threading.Lock()
-def on__wait():
-    """Replaced by the import job (progress display “waiting for the AI”)."""
+def idle():
+    """Nothing to show while waiting for the AI (the default of on__wait)."""
+
+
+on__wait = idle          # replaced by an import job while it runs (progress “waiting for the AI”), then put back
 
 
 def own_lock_cleanup():
@@ -43,6 +46,13 @@ class BusyLock:
     def __enter__(self):
         _lock.acquire()
         self.own = False
+        try:
+            return self._wait()
+        except BaseException:          # never left locked (every later AI call would wait for good – Gemini 3.1)
+            self.__exit__()
+            raise
+
+    def _wait(self):
         end_date = time.time() + 600
         while True:
             while os.path.exists(BUSY) and time.time() < end_date:

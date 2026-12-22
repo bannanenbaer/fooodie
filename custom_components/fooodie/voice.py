@@ -54,7 +54,8 @@ class Voice:
                  "ingredient": slots.get("ingredient") or "", "language": user_input.language or "",
                  "device": user_input.satellite_id or user_input.device_id or ""}
             user_id = user_input.context.user_id if user_input.context else None
-            fut = self.fooodie.job("voice:%s" % id(user_input), self.fooodie.assist_answer, d, user_id)
+            fut = self.fooodie.job("voice:%s" % id(user_input), self.fooodie.assist_answer, d, user_id,
+                                   pool=self.fooodie.voice_pool)
             text = await fut if fut is not None else None
             return text or NO_ANSWER
         return answer

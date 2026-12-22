@@ -209,12 +209,18 @@ def _chromium_pdf(text):
                    "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/ms-playwright"),
                    "WS_NO_BUFFER_UTIL": "1", "WS_NO_UTF_8_VALIDATE": "1"}
             # our own script without a shell, as pwuser like the import browser; the temporary folder is its working folder
-            p = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],
-                               input=json.dumps({"html": text}), capture_output=True, text=True, timeout=90, cwd=tempfile.gettempdir(),
-                               env=env, user="pwuser", group="pwuser", extra_groups=[], check=False)
-            a = json.loads(p.stdout or "{}")
+            with subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "print_run.py")],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=tempfile.gettempdir(),
+                                  env=env, user="pwuser", group="pwuser", extra_groups=[],
+                                  start_new_session=True) as p:      # its own group, ended with driver and browser like an import's
+                try:
+                    out, said = p.communicate(json.dumps({"html": text}), timeout=90)
+                except BaseException:
+                    recipe_import.browser_end(p)
+                    raise
+            a = json.loads(out or "{}")
             if "pdf" not in a:
-                raise RuntimeError(a.get("error") or (p.stderr or "")[-300:] or "no PDF")
+                raise RuntimeError(a.get("error") or (said or "")[-300:] or "no PDF")
             return base64.b64decode(a["pdf"])
         return render_pdf(text)
     finally:
