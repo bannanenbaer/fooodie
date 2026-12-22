@@ -32,8 +32,12 @@ permissions:
 
 jobs:
   run:
-    name: Run under AppArmor (amd64)
-    runs-on: ubuntu-latest
+    name: Run under AppArmor (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:             # two generations of kernel and AppArmor: Home Assistant runs on many
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,5 +45,27 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build --tag fooodie-check fooodie
+      # for finding the cause only, goes again: which feature set makes "network inet stream" work on this kernel
+      - name: AppArmor and the network (diagnosis)
+        run: |
+          grep -v '^#' /etc/apparmor/parser.conf || true
+          ls /etc/apparmor.d/abi || true
+          sudo sh -c 'grep -r . /sys/kernel/security/apparmor/features/network*' || true
+          try() {   # name, line before the profile, network rule, options for the parser
+            printf '%s\nprofile %s flags=(attach_disconnected) {\n  file,\n  capability,\n  %s\n}\n' "$2" "$1" "$3" > "/tmp/$1"
+            if sudo apparmor_parser --replace --skip-cache ${4:-} "/tmp/$1"; then
+              sudo aa-exec -p "$1" -- python3 -c 'import socket; socket.socket().close()' && echo "$1: works" || echo "$1: refused"
+            else
+              echo "$1: does not load"
+            fi
+          }
+          sudo dmesg --clear
+          try t-plain "" "network inet stream,"
+          try t-bare "" "network,"
+          for v in 3.0 4.0 5.0; do
+            try "t-abi-$v" "abi <abi/$v>," "network inet stream,"
+            try "t-features-$v" "" "network inet stream," "--policy-features=/etc/apparmor.d/abi/$v"
+          done
+          sudo dmesg | grep 'apparmor="DENIED"' | tail -n 20 || true
       - name: Run it as Home Assistant does
         run: bash tools/container_check.sh fooodie-check

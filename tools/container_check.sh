@@ -13,9 +13,15 @@ cd "$(dirname "$0")/.."
 image=$1
 name=fooodie-check
 
-fail() { echo "::error::$*"; docker logs "$name" 2>&1 | tail -n 50 || true; exit 1; }
 # what the profile refused, from the kernel's log
 refused() { sudo dmesg | grep 'apparmor="DENIED"' | grep 'profile="fooodie' || true; }
+fail() {
+  echo "::error::$*"
+  docker logs "$name" 2>&1 | tail -n 50 || true
+  echo "refused by AppArmor so far:"
+  refused | tail -n 30
+  exit 1
+}
 processes() { docker top "$name" -eo pid,ppid,stat,args; }
 # ended processes nobody waited for, seen from inside: "docker top" leaves them out
 zombies() {
@@ -168,6 +174,9 @@ settled() {   # until the browser's processes are gone
 }
 
 if grep -Eq '^init:[[:space:]]*false' fooodie/config.yaml; then echo "::error::config.yaml turns Docker's init off"; exit 1; fi
+uname -r
+sudo apparmor_parser --version | head -n 1
+sudo dmesg --clear
 sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 # Ubuntu alone forbids the browser's sandbox (user namespaces) to programs without a rule for it; Home Assistant OS does not
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
