@@ -213,6 +213,9 @@ def check(now, send, open_list, ticked=None):
     if thaw_due or (new_quarter and _prep_round(now)):
         with runtime.keep_going():
             _prepare_send(today, send)
+    if new_quarter:                      # what an earlier write of the shopping list could not take off
+        with runtime.keep_going():
+            shopping.tidy()
     if new_quarter:                      # fresh things shortly before: onto the list when their day is near (off by default)
         with runtime.keep_going():
             shopping.fresh_send()

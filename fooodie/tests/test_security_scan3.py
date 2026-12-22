@@ -133,7 +133,7 @@ class NasFolder(unittest.TestCase):
             with mock.patch.object(recipe_import, "IMAGES", vm), mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), \
                     mock.patch.object(recipe_import, "nas_needed", return_value=True), \
                     mock.patch.object(recipe_import, "write_folder", return_value=os.path.join(nas, "images")), \
-                    mock.patch.object(recipe_import, "target_folder", return_value=12), \
+                    mock.patch.object(recipe_import, "target_folder", side_effect=[None, 12]), \
                     mock.patch.object(recipe_import, "write_safely") as write, mock.patch("os.close") as close, \
                     mock.patch.object(server, "_backup"), mock.patch("time.sleep", side_effect=stop):
                 with self.assertRaises(RuntimeError):

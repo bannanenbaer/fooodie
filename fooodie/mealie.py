@@ -187,8 +187,7 @@ def _expiry(z, who):
                             with runtime.keep_going():      # without a picture is fine
                                 b = z.image(r["id"])
                                 if b:
-                                    recipe_import.image_save(rid, b)
-                                    db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
+                                    recipe_import.image_add(rid, b)
                         state["new"] += 1
                     if copying.error is not None:
                         state["error"].append("%s: %s" % (slug, str(copying.error)[:120]))

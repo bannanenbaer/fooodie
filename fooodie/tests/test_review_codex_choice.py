@@ -55,6 +55,9 @@ class Choice(Shopping):
         self.assertTrue(any("Hähnchen" in t for t in res["items"]))
         res = shopping.compute([], start=day(1), days=1, remember=False, days_choice=[day(1)])
         self.assertEqual(len(res["items"]), 4)
+        # a script naming a whole day and a meal of it: both count
+        res = shopping.compute([], start=day(1), days=1, remember=False, days_choice=[day(1), "%s|%d" % (day(1), -gid)])
+        self.assertEqual(len(res["items"]), 4)
 
     def test_a_shrunk_window_keeps_the_ticked_fresh_thing(self):
         plan.suggest(day(4), self.soup, B)
@@ -76,18 +79,20 @@ class FreshBeforePreparation(Shopping):
         self.on(2)
 
     def test_not_held_once_the_preparation_is_near(self):
-        plan.suggest(day(5), self.roast, B)                                    # marinate from day 2 at the latest
-        res = shopping.compute([], start=day(0), days=7)
+        plan.suggest(day(7), self.roast, B)                                    # marinated from day 2 on
+        res = shopping.compute([], start=day(0), days=8)
         self.assertEqual(res["held"], [])                                     # the beef goes on the list now
         self.assertTrue(any("Hähnchen" in t for t in res["items"]))
 
     def test_held_rows_are_due_by_the_preparation(self):
-        plan.suggest(day(7), self.roast, B)                                    # latest start: day 4
-        shopping.compute([], start=day(0), days=8)
+        plan.suggest(day(10), self.roast, B)                                   # first start, with its reminder: day 5
+        shopping.compute([], start=day(0), days=11)
         self.assertEqual([r["name"] for r in db.rows("SELECT name FROM fresh_later")], ["hähnchenbrust"])
         self.assertEqual(shopping._due_rows(), [])
         with mock.patch.object(plan, "today", return_value=fresh.TODAY + fresh.dt.timedelta(days=2)):
-            self.assertEqual([r["name"] for r in shopping._due_rows()], ["hähnchenbrust"])   # day 2 + 2 >= day 4
+            self.assertEqual(shopping._due_rows(), [])
+        with mock.patch.object(plan, "today", return_value=fresh.TODAY + fresh.dt.timedelta(days=3)):
+            self.assertEqual([r["name"] for r in shopping._due_rows()], ["hähnchenbrust"])   # day 3 + 2 >= day 5
 
 
 STEP1 = r"""
@@ -122,9 +127,36 @@ class CardStep1(unittest.TestCase):
         self.assertEqual(r["old server"], [["2026-12-22"], ["2026-12-22"]])                    # no key: the day
 
 
+STEP2 = r"""
+const out = {};
+for (const [name, held] of [["none held", []], ["held", [{ name: "sahne", token: "fresh:sahne@7", text: "200 ml Sahne", recipe: "Suppe" }]]]) {
+  const el = (tag, cls, text) => ({ tag, cls, text, kids: [], checked: false, on: {}, isConnected: true, style: {},
+    append(...x) { this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
+    addEventListener(ev, fn) { this.on[ev] = fn; },
+    querySelectorAll() { return this.kids.flatMap((k) => (k.tag === "input" ? [k] : k.querySelectorAll ? k.querySelectorAll() : [])); } });
+  const buttons = {}, sent = [];
+  const result = { sections: [{ name: "Gemuese", post: [{ name: "kartoffel", text: "1 kg Kartoffeln", recipes: ["Suppe"] }] }],
+                   items: [], left_out: [], held, fresh_days: 2, days: [] };
+  const c = card({ _c: {}, _start: null, _days: () => 7, _window: () => el("div"), _el: el, _message: () => {}, _to: () => {},
+    _button: (text, fn, cls) => { buttons[text] = fn; return el("button", cls, text); }, _pantryOn: () => false,
+    _meter: () => ({ el: el("div"), put() {} }), _run: async (fn) => fn(),
+    _api: async (path, body) => {
+      if (path === "shopping/preview") return { job: "j" };
+      if (path === "shopping/preview/j") return { done: true, progress: 100, result };
+      if (path === "shopping/fill") { sent.push(body.classify); return { entries: 1, days: [] }; }
+      return { pantry: [] };
+    } });
+  Object.defineProperty(c, "_may", { value: false });
+  await c._f_shopping2({ days_choice: ["2026-12-22|7"] });
+  await buttons[Object.keys(buttons).find((t) => t.includes("🛒"))]();
+  out[name] = sent;
+}
+console.log(JSON.stringify(out));"""
+
+
 @unittest.skipUnless(card_test.NODE, "node not installed")
-class CardChoice(unittest.TestCase):
-    def test_the_card_sends_one_token_per_row(self):
-        src = open(card_test.CARD, encoding="utf-8").read()
-        self.assertIn('const tok = (t) => (t.key != null ? `${t.date}|${t.key}` : t.date);', src)
-        self.assertIn('classify.push("shown:");', src)
+class CardStep2(unittest.TestCase):
+    def test_the_confirmation_says_which_held_boxes_it_showed(self):
+        r = card_test.run(STEP2)
+        self.assertEqual(r["none held"], [["kartoffel", "shown:"]])
+        self.assertEqual(r["held"], [["kartoffel", "fresh:sahne@7", "shown:fresh:sahne@7", "shown:"]])

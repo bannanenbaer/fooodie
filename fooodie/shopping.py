@@ -6,6 +6,10 @@
 import contextlib
 import contextvars
 import datetime as dt
+import json
+import math
+import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -214,13 +218,8 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
 
 
 def _picked(days_choice, d, key):
-    """Was this meal chosen explicitly (a meal "<date>|<key>", or its whole day from an older card)?"""
-    if days_choice is None:
-        return False
-    meals = {str(t) for t in days_choice if "|" in str(t)}
-    if any(t.startswith(d + "|") for t in meals):
-        return "%s|%s" % (d, key) in meals
-    return d in days_choice
+    """Was this meal chosen explicitly (as "<date>|<key>", or with its whole day)?"""
+    return days_choice is not None and (d in days_choice or "%s|%s" % (d, key) in days_choice)
 
 
 def _chosen(days_choice, d, key):
@@ -235,7 +234,7 @@ def _day_chosen(days_choice, d):
 
 # ---------------------------------------------------------------- fresh shortly before (off by default)
 def fresh_days():
-    """Days before cooking that fresh things come onto the list – None while the setting is off."""
+    """Days before cooking or preparing that fresh things come onto the list – None while the setting is off."""
     import settings
     return int(settings.value("fresh_days")) if settings.value("fresh_later") else None
 
@@ -253,12 +252,12 @@ def _hold(d, later, remember, key, release):
 
 
 def _needed_by(d, key):
-    """The day the fresh things of a meal are needed: the last day its preparation can begin (marinating 3 to 5 days:
-    4 days before – Codex 5), else the meal's day."""
+    """The day the fresh things of a meal are needed: the first day its preparation can begin, when the reminder for it
+    comes (marinating 3 to 5 days: 5 days before – Codex 5), else the meal's day."""
     day = dt.date.fromisoformat(d)
     meal = _meal(d, key)
     lead = prep.lead(_steps(d, key), meal[1]) if meal else None
-    return prep.start_days(day, lead)[1] if lead else day
+    return prep.start_days(day, lead)[0] if lead else day
 
 
 def _steps(d, key):
@@ -354,6 +353,7 @@ def fresh_send():
     if not FILL_LOCK.acquire(blocking=False):
         return 0
     try:
+        catch_up()
         rows = _due_rows()                   # read inside the lock: a list made a moment ago took its rows along
         if not rows:
             return 0
@@ -370,9 +370,24 @@ def fresh_send():
         # every row for the next round (never added twice, never lost)
         rel = Release()
         with deferred():                     # a write failing half-way: the list as before, every row kept
-            ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written)
+            ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written,
+                                 fill="fresh")
             rel.finish()
         return len(sent)
+    finally:
+        FILL_LOCK.release()
+
+
+def tidy():
+    """Background job (reminders): entries an earlier write could not take off the list go now (ha.tidy)."""
+    if not FILL_LOCK.acquire(blocking=False):
+        return
+    try:
+        import ha
+        entity = (runtime.get("FOOODIE_LIST") or "").strip()
+        catch_up()
+        if entity and ha.available():
+            ha.tidy(entity)
     finally:
         FILL_LOCK.release()
 
@@ -421,25 +436,74 @@ def _write(sql, *a):
         pending.append((sql, a))
 
 
+_unstored: list[tuple[str, tuple[Any, ...]]] = []        # notes of a written list that could not be stored so far
+
+
+def _notes_file():
+    """Where such notes wait as well, so that a restart does not forget them: next to the database."""
+    return db.PATH + ".notes"
+
+
+def _notes_keep():
+    """The database does not take them: into the file. The last one marks these notes as stored, so a file that could not
+    be removed afterwards is not taken in twice."""
+    import recipe_import
+    _unstored.append(("INSERT OR REPLACE INTO remembered VALUES ('_system','shopping_notes',?)", (secrets.token_hex(8),)))
+    if db.PATH != ":memory:":
+        with runtime.keep_going():         # (a full disk may refuse this, too: then only a restart loses them)
+            recipe_import.write_safely(_notes_file(), json.dumps(_unstored).encode(), 0o600)
+
+
+def _notes_from_file():
+    """After a restart: what an earlier run could not store."""
+    with open(_notes_file(), encoding="utf-8") as f:
+        try:
+            notes = [(str(sql), tuple(a)) for sql, a in json.load(f)]
+            mark = notes[-1][1][0]
+        except (ValueError, TypeError, IndexError):          # damaged: nothing to go by
+            return []
+    done = db.one("SELECT value FROM remembered WHERE who='_system' AND name='shopping_notes'")
+    return [] if done and done["value"] == mark else notes
+
+
+def catch_up():
+    """Store the notes of a list that is written – also those left from an earlier one (disk full, database locked):
+    computed without them, the next list would add the same meals once more (CodeRabbit). Fails like the database does:
+    then nothing is written to the list either. Under FILL_LOCK."""
+    kept = os.path.exists(_notes_file())
+    if kept and not _unstored:
+        _unstored.extend(_notes_from_file())
+    if _unstored:
+        with db.transaction():
+            for sql, a in _unstored:
+                db.run(sql, *a)
+        _unstored.clear()
+    if kept:
+        with contextlib.suppress(OSError):
+            os.remove(_notes_file())
+
+
 @contextlib.contextmanager
 def deferred():
     """What making the list remembers is stored only once Home Assistant has the whole list (Codex 3): a write failing
     on the way leaves it undone – the list itself is put back as it was (ha.shopping_list_new) – so the next try finds
     the same dishes, run-out things and held-back rows again. Stored together in one transaction afterwards; none is
     open while Home Assistant is asked."""
+    catch_up()
     pending: list[tuple[str, tuple[Any, ...]]] = []
     token = _deferred.set(pending)
     try:
         yield
     finally:
         _deferred.reset(token)
+    _unstored.extend(pending)
     try:
-        with db.transaction():
-            for sql, a in pending:
-                db.run(sql, *a)
-    except sqlite3.Error as e:         # the list is written, the app's note of it not: the next fill may add it again
+        catch_up()
+    except sqlite3.Error as e:
+        # the list is written, only the app's note of it is not: no error – it would invite to try again, and chosen days
+        # are added whatever was noted. Stored before anything is computed or a day is moved
         print(_("The shopping list was written, but remembering it failed: %s") % e, flush=True)
-        raise
+        _notes_keep()
 
 
 def _forget(rows):
@@ -517,17 +581,19 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
         for k in pantry.low() if stock else []:
             if not any(x["name"] == k["ingredient"] for x in parts):
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
-                              "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
+                              # whole packages, rounded up (2.5 missing: 3 – round() gave 2)
+                              "amount": k["missing"] if k["unit"] != "stk" else max(1, math.ceil(k["missing"] - 1e-9)),
                               "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
                               "display": ingredients.display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                               "known": True, "mz": None})
     except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
-    for r in db.rows("SELECT name FROM pantry WHERE used_up=1") if stock else []:
+    for r in db.rows("SELECT name, used_up FROM pantry WHERE used_up>0") if stock else []:
         if not any(x["name"] == r["name"] for x in parts):
             parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
         if remember:
-            _write("UPDATE pantry SET used_up=0 WHERE name=?", r["name"])
+            # only the mark on the list now: one set again while it is written stays for the next time (Copilot)
+            _write("UPDATE pantry SET used_up=0 WHERE name=? AND used_up=?", r["name"], r["used_up"])
     if classify is not None:
         classify = set(classify)
         parts = [x for x in parts if x.get("present") or x.get("ticked") or x["name"] in classify]
@@ -556,7 +622,12 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     recipe_names = set()
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
-            r = db.recipe(v["recipe_id"])
+            key = v["recipe_id"]
+            if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
+                g = db.one("SELECT recipe_id, text FROM courses WHERE id=?", -key) or {}
+                r = db.recipe(g["recipe_id"]) if g.get("recipe_id") else {"ingredients": [g["text"]] if g.get("text") else []}
+            else:
+                r = db.recipe(key)
             for z in (r or {}).get("ingredients") or []:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}
@@ -595,7 +666,7 @@ def for_text(recipes):
 def is_all(name):
     n = ingredients.split(name)
     key = n[0]["name"] if n else name.lower()
-    db.run("INSERT INTO pantry (name, staple, used_up) VALUES (?,NULL,1) ON CONFLICT(name) DO UPDATE SET used_up=1", key)
+    db.run("INSERT INTO pantry (name, staple, used_up) VALUES (?,NULL,1) ON CONFLICT(name) DO UPDATE SET used_up=COALESCE(used_up,0)+1", key)
     return key
 
 

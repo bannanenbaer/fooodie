@@ -150,7 +150,7 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7)
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=2)), \
                 mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: [
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written, **_fill: [
                     written(t) for t in items([])["items"]]) as new:
             shopping.home(day(4), True, B)
             self.assertEqual(shopping.fresh_send(), 0)
@@ -201,7 +201,7 @@ class Later(Base):
         plan.suggest(day(5), self.curry, B)
         shopping.compute([], start=day(0), days=7)
 
-        def half(entity, items, written):
+        def half(entity, items, written, **_fill):
             new = items([])
             written(next(x for x in new["items"] if "hnchen" in x))
             raise RuntimeError("down")
@@ -212,7 +212,7 @@ class Later(Base):
         self.assertEqual(self.held(), [(day(5), self.curry, "hähnchenbrust"), (day(5), self.curry, "koriander")])
         with mock.patch.object(plan, "today", return_value=TODAY + dt.timedelta(days=4)), \
                 mock.patch.object(ha, "available", return_value=True), mock.patch.object(api, "_items", return_value="todo.list"), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: items([])):
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written, **_fill: items([])):
             self.assertTrue(api.shopping_fill(days=3, start=day(4), days_choice=[day(5)], new=True)["ok"])
         self.assertEqual(self.held(), [])                                      # written as a whole: gone
 
@@ -295,7 +295,7 @@ class Later(Base):
             self.assertEqual(shopping.fresh_send(), 0)                         # a list being made: the next round
         self.assertEqual(len(self.held()), 2)                                  # kept for the next round
 
-        def rewrite(entity, items, written):
+        def rewrite(entity, items, written, **_fill):
             self.assertEqual(entity, "todo.list")
             new = items(["Brot"])
             for t in new["items"]:
@@ -321,7 +321,7 @@ class Later(Base):
         shopping.compute([], start=day(0), days=7)
         settings.current["fresh_later"] = False
         with mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: [written(t) for t in items([])["items"]]) as new:
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written, **_fill: [written(t) for t in items([])["items"]]) as new:
             self.assertEqual(shopping.fresh_send(), 2)
         self.assertTrue([x for x in new.call_args.args[1]([])["items"] if "hnchen" in x])
         self.assertEqual(self.held(), [])
@@ -362,7 +362,7 @@ class Later(Base):
         db.run("INSERT INTO fresh_later VALUES (?,?,?,?,?,?)", day(3), en, "ground beef", "Burger", 1.0, "en")
         seen = []
 
-        def rewrite(entity, items, written):
+        def rewrite(entity, items, written, **_fill):
             seen.append(items(["2 Zwiebeln"])["items"])
             for t in seen[-1]:
                 written(t)
@@ -404,13 +404,13 @@ class Later(Base):
         plan.suggest(day(4), self.curry, B)
         shopping.compute([], start=day(0), days=7)
 
-        def before(entity, items, written):
+        def before(entity, items, written, **_fill):
             items([])
             raise RuntimeError("down")
 
         first = []
 
-        def during(entity, items, written):
+        def during(entity, items, written, **_fill):
             first.append(items([])["items"][0])
             written(first[0])
             raise RuntimeError("down")
@@ -424,7 +424,7 @@ class Later(Base):
         self.assertEqual(len(self.held()), 2)                                  # written half-way: all kept
         again = []
         with later, mock.patch.dict("os.environ", {"FOOODIE_LIST": "todo.list"}), mock.patch.object(ha, "available", return_value=True), \
-                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written: again.append(items([])) or again[0]):
+                mock.patch.object(ha, "shopping_list_new", side_effect=lambda e, items, written, **_fill: again.append(items([])) or again[0]):
             shopping.fresh_send()
         self.assertEqual(again[0]["items"][0], first[0])                       # the next round brings the same, once
         self.assertEqual(self.held(), [])
