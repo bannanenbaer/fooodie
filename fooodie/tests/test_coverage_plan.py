@@ -132,6 +132,10 @@ class Decision(Base):
         plan.suggest(d, self.dal, A, source="change", note="ohne Fleisch")
         plan.suggest(d, self.curry, "HA", source="voice", note="Sprachnotiz")
         self.assertEqual(plan.wish_text(d), "ohne Fleisch")
+        with mock.patch("db.rows", return_value=[{"source": "change", "note": "mag ich nicht"}, {"source": "change", "note": "vegetarisch"}]):
+            self.assertTrue(learning.wish(plan.wish_text(d))["without_meat"])       # “nicht” belongs to the first note only
+        with mock.patch("db.rows", return_value=[{"source": "change", "note": "vegetarisch"}, {"source": "change", "note": "mag ich nicht"}]):
+            self.assertTrue(learning.wish(plan.wish_text(d))["without_meat"])       # …and to the second
 
 
 # ---------------------------------------------------------------- plan: AI plan

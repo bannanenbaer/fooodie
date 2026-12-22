@@ -1,4 +1,8 @@
 {
+"without {0}": "zonder {0}",
+"Fooodie is not in the sidebar.": "Fooodie staat niet in de zijbalk.",
+"%d texts kept their old translation": "%d teksten hebben hun oude vertaling behouden",
+"The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "Het antwoord van de printer brak af – de pagina wordt misschien toch afgedrukt. Kijk eerst bij de printer voordat je opnieuw afdrukt.",
 "Too much to remember – this setting was not saved.": "Te veel om te onthouden – deze instelling is niet opgeslagen.",
 "The shopping list is being written right now – please try again in a moment.": "De boodschappenlijst wordt nu geschreven – probeer het zo meteen opnieuw.",
 "The shopping list in Home Assistant does not answer as it should – please try again in a moment.": "De boodschappenlijst in Home Assistant antwoordt niet zoals verwacht – probeer het zo meteen opnieuw.",
@@ -1221,6 +1225,8 @@
 "“{0}” deleted": "„{0}” verwijderd",
 "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 beslist” mag gerechten zonder stemming vastleggen en dagen leegmaken. De instellingen blijven bij de beheerders van Home Assistant.",
 "•••••• stored – type to replace": "•••••• opgeslagen – typ om te vervangen",
+"•••••• typed, not saved yet": "•••••• getypt, nog niet opgeslagen",
+"•••••• typed, not saved yet – fill in the rest": "•••••• getypt, nog niet opgeslagen – vul de rest in",
 "… and {0} more": "… en nog {0}",
 "… at": "… om",
 "… or paste an image link (right-click the image → copy image address)": "… of plak een afbeeldingslink (rechtsklik op de afbeelding → afbeeldingsadres kopiëren)",

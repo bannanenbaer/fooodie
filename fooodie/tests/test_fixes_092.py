@@ -253,7 +253,7 @@ class TriageFixes(unittest.TestCase):
 
         def day(n):
             return {"date": "2027-01-%02d" % n}
-        with mock.patch.object(runtime, "spawn", side_effect=lambda f, *a: started.append(a)), \
+        with mock.patch.object(runtime, "spawn", side_effect=lambda f, *a: started.append(a) or True), \
                 mock.patch.object(recipe_search, "MAX_PER_DAY", 3):
             self.assertEqual(recipe_search.launch("anna", "2027-01-01", 7, [day(1), day(2)]), ["2027-01-01", "2027-01-02"])
             recipe_search._finished([day(1), day(2)])          # the job is done – the daily budget stays used

@@ -538,7 +538,7 @@ Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"})
 Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.": "Ein paar Dinge kann nur die Fooodie-App: Rezeptseiten öffnen, die ihr Rezept erst im Browser aufbauen (nimm stattdessen das Lesezeichen oder füge den Text ein), den Text in Fotos selbst erkennen (hier muss die KI das Foto lesen) und Bilder auf einem Netzwerkspeicher ablegen."});
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
-Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
+Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "•••••• typed, not saved yet": "•••••• eingetippt, noch nicht gespeichert", "•••••• typed, not saved yet – fill in the rest": "•••••• eingetippt, noch nicht gespeichert – bitte den Rest ausfüllen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
 Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "Früher", "Later period": "Späterer Zeitraum", "Later": "Später", "Paste a recipe link": "Link zum Rezept einfügen", "Separate several links with spaces, or use ▾ for one per line": "Mehrere Links mit Leerzeichen trennen oder mit ▾ untereinander"});
@@ -554,6 +554,7 @@ Object.assign(FOOODIE_DE, {"Welcome to Fooodie": "Willkommen bei Fooodie", "Do y
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
 Object.assign(FOOODIE_DE, {"Design": "Design", "Use the Home Assistant theme": "HA-Theme übernehmen", "Fooodie's own": "Fooodie-eigenes"});
+Object.assign(FOOODIE_DE, {"Fooodie is not in the sidebar.": "Fooodie ist nicht in der Seitenleiste.", "No access to Fooodie – please ask an admin.": "Kein Zugriff auf Fooodie – bitte einen Admin fragen.", "without {0}": "ohne {0}"});
 Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "🐞 Fehler melden", "💡 Suggest an idea": "💡 Idee vorschlagen", "Please add logs yourself and remove personal data first.": "Logs bitte selbst einfügen und persönliche Daten vorher entfernen.", "Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.": "Öffnet ein Formular auf GitHub in einem neuen Tab. Vorausgefüllt werden nur die Version von Fooodie und Home Assistant, die Sprache und der Browser."});
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
@@ -621,6 +622,15 @@ function fooodieRecipeLanguage(r) {
     .sort((a, b) => b[1] - a[1]);
   return points[0][1] >= 5 && points[0][1] >= 2 * points[1][1] ? points[0][0] : "";
 }
+// the sidebar address of Fooodie: the integration's panel, else the app's (its own address since Home Assistant 2026.2:
+// panel “app” with config.addon, before “custom” with config.ingress); null when neither is there
+function fooodiePanelPath(panels, integration = false) {
+  const slugOf = (x) => String((x && x.config && (x.config.addon || x.config.ingress)) || "");
+  const hit = Object.entries(panels).find(([, x]) => x && ["app", "custom"].includes(x.component_name) && /(?:^|_)fooodie$/.test(slugOf(x)));
+  const app = hit ? "/" + (hit[1].url_path || hit[0]) : null;
+  // a card talks to the integration or to the app: its own panel first (both installed while moving over)
+  return integration ? (panels.fooodie ? "/fooodie" : app) : (app || (panels.fooodie ? "/fooodie" : null));
+}
 function T(s, ...values) {
   let key = s;
   if (Array.isArray(s)) key = s.reduce((a, x, i) => a + (i ? "{" + (i - 1) + "}" : "") + x, "");
@@ -630,7 +640,8 @@ function T(s, ...values) {
   return values.length ? text.replace(/\{(\d+)\}/g, (m, i) => (values[+i] !== undefined ? values[+i] : m)) : text;
 }
 
-const FOOODIE_BOOKMARK = T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
+// translated when it is used, not when the script loads (the language is known only later – Gemini 4.3)
+const fooodieBookmark = () => T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
 // 2 s black, silent mini video (16×16) – keeps iPads/iPhones awake without wake lock
 const AWAKE_VIDEO = "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAXCbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAlt0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHTbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT5zdGJsAAAAunN0c2QAAAAAAAAAAQAAAKphdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMGF2Y0MBQsAK/+EAF2dCwAqmEXsBEAAAAwAQAAADACDxImEYAQAGaMhCDxMgAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAClgAAApYAAAAGHN0dHMAAAAAAAAAAQAAAAIAAEAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAKLAAAACwAAABhzdGNvAAAAAAAAAAIAAAYHAAAIsgAAApF0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAACAAAAAAAAB9AAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAEAAABAAAAAAIJbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAfQAAAQoBVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAABtG1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABeHN0YmwAAAB+c3RzZAAAAAAAAAABAAAAbm1wNGEAAAAAAAAAAQAAAAAAAAAAAAEAEAAAAAAfQAAAAAAANmVzZHMAAAAAA4CAgCUAAgAEgICAF0AVAAAAAAAfQAAAAT8FgICABRWIVuUABoCAgAECAAAAFGJ0cnQAAAAAAAAfQAAAAT8AAAAgc3R0cwAAAAAAAAACAAAAEAAABAAAAAABAAACgAAAAChzdHNjAAAAAAAAAAIAAAABAAAAAQAAAAEAAAACAAAACAAAAAEAAABYc3RzegAAAAAAAAAAAAAAEQAAABUAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAHHN0Y28AAAAAAAAAAwAABfIAAAiSAAAIvQAAABpzZ3BkAQAAAHJvbGwAAAACAAAAAf//AAAAHHNiZ3AAAAAAcm9sbAAAAAEAAAARAAAAAQAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAALzbWRhdN4CAExhdmM2MC4zMS4xMDIAAjBADgAAAnQGBf//cNxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xNiBkZWJsb2NrPTE6LTM6LTMgYW5hbHlzZT0weDE6MHgxMzEgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0yLjAwOjAuNzAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
 
@@ -1087,7 +1098,7 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookCleanup?.(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+      this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
       if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
@@ -1556,7 +1567,7 @@ class AppleFooodieCard extends HTMLElement {
       if (fooodieRefusals(snapSource) !== refusals || fooodieRefusedAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
-      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
@@ -1578,6 +1589,7 @@ class AppleFooodieCard extends HTMLElement {
       return;
     } catch (e) {
       this._error = String(e.message || e); this._dataState = null;
+      this._refused = Number(e && e.status) === 403;
       refusal(e);                                // also when it came from elsewhere (the device check)
     }
     this._loading = false; this._loadSoon();
@@ -1972,7 +1984,9 @@ class AppleFooodieCard extends HTMLElement {
     return [iso === h ? T("Today") : iso === m ? T("Tomorrow") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" }), d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "long" })];
   }
   _sidebar() {
-    history.pushState(null, "", "/local_familie_essen");
+    const to = fooodiePanelPath((this._h && this._h.panels) || {}, this._int);   // Gemini 1.5: no fixed old address
+    if (!to) { this._message(T("Fooodie is not in the sidebar."), true); return; }
+    history.pushState(null, "", to);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
@@ -1990,9 +2004,10 @@ class AppleFooodieCard extends HTMLElement {
     }
     k.replaceChildren();
     k.className = `card g-${this._c.size}${this._wide ? " wide" : ""}`;
-    if (this._error && !this._plan && /^Kein Zugriff/.test(this._error)) {
+    if (this._error && !this._plan && this._refused) {          // the server's 403, in any language (Gemini 4.1)
       const b = this._el("div", "empty closed"); b.append(this._el("div", "i-symbol", "🔒"), this._el("h3", null, T("No access to Fooodie")),
-        this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")));
+        this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")),
+        ...(this._error === T("No access to Fooodie – please ask an admin.") ? [] : [this._el("div", "small", this._error)]));   // the server's own reason (a device not confirmed, an unknown name …)
       k.append(b); return;
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
@@ -2177,7 +2192,7 @@ class AppleFooodieCard extends HTMLElement {
       const tools = group_name();
       if (s.ai !== false) tools.append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"));   // no AI set up: no AI button
       tools.append(this._wk("plus", T("Recipe"), () => { this._show("import"); }), this._wk("basket", T("Shopping"), () => { this._show("shopping"); }, "green"));
-      if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
+      if (s.without_source || s.preview) group_name().append(this._wk("items", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
       // the language is chosen in Settings → System (no “EN/DE” chip in the bar any more – it pushed the gear out on phones)
       const g3 = group_name();
       g3.append(this._wk("help", "", () => { this._show("admin"); }, null, T("Help")));
@@ -2483,7 +2498,7 @@ class AppleFooodieCard extends HTMLElement {
   _statusChip(t, g) {
     const kind = { fixed: [T("📌 fixed"), "blue"], majority: [T("✓ majority"), "green"], most: [T("✓ most votes"), "green"], drawn: [T("🎲 drawn"), "purple"],
       pending: [T("⏳ open"), "orange"], rejected: [T("✗ rejected"), "red"] }[t.status];
-    if (kind) return this._el("span", "statuschip " + kind[1], kind[0]);
+    if (kind) return this._el("span", "status-chip " + kind[1], kind[0]);      // the class the styles know (Gemini 4.2)
     if (t.status === "listed") return this._el("span", "status-chip grey", g.source === "ai" ? T("✨ AI plan") : T("Suggestion"));
     return null;
   }
@@ -2824,17 +2839,62 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- filtering recipes (adding, making the plan yourself, recipes page)
   // the search text understands “kein Fleisch”/“vegetarisch” and “ohne Pilze”; searches title and ingredients.
   _searchUnderstand(text) {
-    let t = ` ${(text || "").toLowerCase()} `;
-    const res = { veggie: false, withoutFish: false, without: [], terms: [], understood: [] };
-    const veg = /\s(?:(?:kein|keine|keinen|ohne)\s+fleisch|vegetarisch\w*|veggie|vegan\w*)(?=\s)/g;
-    if (veg.test(t)) { res.veggie = true; res.understood.push(T("without meat")); t = t.replace(veg, " "); }
-    if (/\s(?:vegetarisch|veggie|vegan)/.test(` ${(text || "").toLowerCase()}`)) res.withoutFish = true;
-    t = t.replace(/\s(?:kein|keine|keinen|ohne)\s+([^\s,]+)/g, (_, w) => {
-      if (w === "fish") res.withoutFish = true; else res.without.push(w.length > 4 ? w.replace(/(en|n|e)$/, "") : w);      // “Pilze” -> “pilz”, “Reis” stays
-      res.understood.push("ohne " + w); return " ";
+    let t = this._negatedOut(` ${(text || "").toLowerCase()} `);
+    // understood: for the screen, translated; wish: the same as typed, for the server (it reads German and English)
+    // whole: words of “without” so short that they hide only the word itself (“eggs” hides no eggplant)
+    const res = { veggie: false, withoutFish: false, without: [], whole: new Set(), terms: [], understood: [], wish: [] };
+    const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,.;:?!)–—])/g;
+    if (/\s(?:vegetari|veggie|vegan)/.test(t)) res.withoutFish = true;         // “Vegetarier”, “vegan-freundlich”, too
+    t = t.replace(veg, (m) => { res.wish.push(m.trim()); return " "; });
+    if (res.wish.length) { res.veggie = true; res.understood.push(T("without meat")); }
+    t = t.replace(/\s(kein|keine|keinen|ohne|no|without)\s+([^\s,]+)/g, (_, not, w) => {
+      // German and English (Gemini 4.4), each word cut by its own language's plural – a German rule on an English word
+      // cut “chicken” to “chick” and hid every chickpea recipe: “Pilze” -> “pilz”, “Reis” stays; “mushrooms” ->
+      // “mushroom”, “tomatoes” -> “tomato”, “eggs” -> “egg”; “…ies” has two singulars (“cherry”, “cookie”): both
+      const english = not === "no" || not === "without";
+      const stems = english ? (w.length < 4 ? [w] : /ies$/.test(w) ? [w.slice(0, -3) + "y", w.slice(0, -1)]
+        : /([sxzo]|ch|sh)es$/.test(w) ? [w.slice(0, -2)] : [w.replace(/([^s])s$/, "$1")])
+        : [w.length <= 4 ? w : w.replace(/(en|n|e)$/, "")];      // no lookbehind: older Safari cannot run it
+      if (w === "fisch" || w === "fish") res.withoutFish = true; else {
+        res.without.push(...stems);
+        if (english) for (const x of stems) if (x.length < 4 && /^\p{L}+$/u.test(x)) res.whole.add(x);
+      }
+      res.understood.push(T`without ${w}`); res.wish.push(`${not} ${w}`); return " ";
     });
-    res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
+    res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && /[\p{L}\p{N}]/u.test(w) && !this._filler_word.has(w));
     return res;
+  }
+  // “not vegetarian again”, “nicht ohne Fleisch”: no wish for a dish without meat, but none for meat only either – taken
+  // out before the words are looked for. “nicht ohne Pilze” wants the mushrooms: searched like “Pilze”. “keine vegetarische
+  // Lasagne”: a lasagne, but not that one – searched like “Lasagne”; “ohne vegane Wurst” leaves out the sausage.
+  // Every repetition has a limit (a long text takes no longer than its length); the server reads the same: learning.py
+  _negatedOut(text) {
+    const fill = "(?:\\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|mal|wirklich|oft|viel|ein\\p{L}*|again|always|only|just|too|so|a|an|any|more|another|really|often|much|want|like)){0,3}";
+    const veg = "(?:vegetari|veggie|vegan)\\p{L}*", never = "nichts?|nie(?:mals)?|not|never|\\p{L}*n['’]t";
+    const both = `(?:\\s*(?:und|oder|noch|and|or|nor|/)\\s*${veg}){0,4}`;        // “not vegetarian or vegan”
+    const dish = "(?:\\s+(?!(?:ohne|kein\\p{L}*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)(?!\\p{L}))(\\p{L}[\\p{L}-]*))?";
+    // “Ideen zu vegetarischen Gerichten” is a wish, “zu vegetarisch” and “zu oft …” are none
+    const zu = "zu(?=\\s+(?:(?:oft|viel)\\s|(?:vegetarisch|vegan|veggie)(?!\\p{L})))";
+    const not = `(${never}|kein\\p{L}*|ohne|weniger|${zu}|schon\\s+wieder|no|non|without|less|too)`;
+    // “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
+    const after = "(?:\\s*[,.;:?!(–—-]{1,3}\\s*|\\s+)(?:(?:bitte|please|lieber|rather|heute|today|mal|mag\\s+ich|will\\s+ich|möchte\\s+ich)\\s+){0,4}(?:nicht|not|nein|no)"
+      + "(?:,?\\s+(?:bitte|please|danke|thanks|thank\\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\\s*(?:[,.;:?!)|–—]|$))";
+    // “warum nicht mal vegetarisch?” and “ab und zu vegetarisch” are wishes: their “nicht” and “zu” mean something else
+    const none = `\\s(?:ab\\s+und\\s+zu(?!\\p{L})|(?:warum|wieso|weshalb|why)\\s+(?:nicht|not)${fill}(?=[\\s-]+(?:${veg}|(?:ohne|kein\\p{L}*|without|no)\\s)))`;
+    const anyDish = /^(?:bitte|gerichte?n?|essen|rezepte?n?|mahlzeit(?:en)?|sachen|zeug|dish(?:es)?|food|meals?|recipes?|dinner|lunch|stuff|heute|morgen|today|tonight|tomorrow|mal|danke|thanks)$/;
+    return text.replace(new RegExp(none, "gu"), " ").replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ")
+      // “vegetarische Lasagne bitte nicht”: one word between, only after the German ending
+      .replace(new RegExp(`\\s(?:vegetarisch|vegan)e[nmrs]?(?:\\s+(?:und|oder)\\s+${veg}){0,4}${dish}${after}`, "gu"), (_, noun) => (!noun || anyDish.test(noun) ? " " : ` ${noun}`))
+      .replace(new RegExp(`\\s${not}${fill}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please)){0,3}${dish}`, "gu"), (_, no, what, noun) => {
+        if (!noun || anyDish.test(noun)) return " ";
+        const its = no === "without" || (no === "ohne" && !/(?:vegetarisch|vegan)$/.test(what));   // “ohne vegetarisch, Curry”: the curry is wanted
+        return its ? ` ${no} ${noun}` : ` ${noun}`;
+      }).replace(new RegExp(`\\s(?:${never})${fill}\\s+(?:ohne|kein\\p{L}*|without|no)\\s+(?:any\\s+)?([^\\s,]+)`, "gu"),
+        (_, w) => (/^(?:fleisch|meat)(?!\p{L})/u.test(w) ? " " : ` ${w}`));
+  }
+  // does the text have a word of “without …”? whole: only the word itself, singular or plural
+  _has_without(text, w, whole) {
+    return whole.has(w) ? new RegExp(`(^|[^\\p{L}])${w}s?(?!\\p{L})`, "u").test(text) : text.includes(w);
   }
   get _filler_word() {
     return new Set(["mit", "und", "oder", "für", "rezept", "rezepte", "heute", "morgen", "bitte", "mal", "was", "etwas", "anderes", "andere",
@@ -2879,7 +2939,7 @@ class AppleFooodieCard extends HTMLElement {
       const has = (r, w) => r.title.toLowerCase().includes(w) || (r.zt || "").includes(w);
       let l = items.filter((r) => [...isOn].every((id) => (r.f || []).includes(id))
         && (!q.veggie || !r.meat) && (!q.withoutFish || r.meat !== "fish")
-        && q.without.every((w) => !has(r, w)) && q.terms.every((w) => has(r, w)));
+        && !q.without.some((w) => this._has_without(r.title.toLowerCase(), w, q.whole) || this._has_without(r.zt || "", w, q.whole)) && q.terms.every((w) => has(r, w)));
       if (q.terms.length) {          // hits in the title first, then only in the ingredients
         const inTitle = (r) => q.terms.every((w) => r.title.toLowerCase().includes(w));
         l = [...l.filter(inTitle), ...l.filter((r) => !inTitle(r))];
@@ -3158,15 +3218,24 @@ class AppleFooodieCard extends HTMLElement {
   async _cookFromPlan(id, date) {
     const from = this.shadowRoot.activeElement;      // before loading: the button that was pressed
     this._cookLoading = (this._cookLoading || 0) + 1;      // a count: another start (or _cooking_mode) keeps its own mark
+    const gone = this._cookGone;
     let rz;
     try {
       rz = this._rcache[id] || await this._run(() => this._api(`recipe/${id}`), false);
     } finally {
       this._cookLoading -= 1;              // _cooking_mode, called right after, sets its own mark before it waits
     }
+    if (gone !== this._cookGone) return;   // the card was taken away while the recipe loaded
     if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
   }
 
+  // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
+  // good; it would hide the page's scroll bars for good – Gemini 3.4)
+  _cookEnd() {
+    this._cookRun = (this._cookRun || 0) + 1;
+    this._cookGone = (this._cookGone || 0) + 1;      // also for a start from the plan, which has no run of its own yet
+    this._cookCleanup?.();
+  }
   // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
   async _cooking_mode(r0, date, from = this.shadowRoot.activeElement) {
     this._cookCleanup?.();
@@ -4170,7 +4239,7 @@ class AppleFooodieCard extends HTMLElement {
     }
     // 🤖 the AI picks another dish – “Why?” counts as a wish (“No meat”, “too elaborate”) and it learns from it
     f.append(this._button(change ? T("🤖 AI: suggest something else") : T("🤖 AI: suggest a dish"), async () => {
-      const reason = (note.value.trim() || this._searchUnderstand(term.value).understood.join(", ")) || null;
+      const reason = (note.value.trim() || this._searchUnderstand(term.value).wish.join(", ")) || null;
       const r = await this._run(() => this._api("plan/ai_day", { date, reason, fixed: sameFixed }));
       if (!r) return;
       this._pending = date; this._to(); this._render();
@@ -5740,9 +5809,11 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 };
 
 // Saves at once (text fields after a short pause) – no “Save” button to forget
-// onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies)
+// onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
+// it gets what was not saved, without what was changed again meanwhile, and what did go through before
 AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
-  const pending = {};
+  const pending = {}, through = {};              // through: what the last successful save of each setting sent
+  const sent = {};                               // sent: what the last save of each setting sent, answered or not
   let clock = null, loud = false;
   let running = Promise.resolve(true), stale = false;   // stale: a save failed and the stored values could not be read back
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
@@ -5762,10 +5833,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
     if (status) status.textContent = T("Saving …");
+    Object.assign(sent, fresh);
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     const wasStale = stale;
     if (r) {
+      Object.assign(through, fresh);
       stale = false;                                      // the answer holds every stored value
       // changed again while this save was on its way: the newer value stays (it is saved next)
       for (const [k, v] of Object.entries(r.values || {})) if (!(k in pending)) values[k] = v; if (status && status._seq === mine) status.textContent = r.saved ? T("✓ Saved – applies immediately") : T("✓ Applied (not saved permanently)"); }
@@ -5782,11 +5855,12 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
         for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
         stale = false;
       } catch (x) { stale = true; }                       // offline: the dialog may show what is not stored – “Try” waits
-      onRefused();
+      onRefused(Object.fromEntries(Object.entries(fresh).filter(([k]) => !(k in pending))), through);
     }
     return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
+  mem.sent = sent;
   // everything shown is stored: also edits made while this flush ran (a readback redraws, a tap comes in)
   mem.now = async () => {
     let ok = await send();
@@ -5849,6 +5923,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         if (key === "notify") this._settNotifyEdited = true;
         if ((switches.has(key) && opens(key) !== before) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
+      save.sent = mem.sent;                       // the provider list asks which keys a save has already taken along
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
     }
@@ -5928,7 +6003,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     status.textContent = "";
     // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
     // (the phones read back are what is stored: an earlier change saved in this dialog stays what applies)
-    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
+    mem = mem || this._settSaver(e.values, status, (lost, through) => {
+      this._providersLost(e.fields, lost, through);
+      return this._settCat ? render_view(this._settCat) : render_list();
+    });   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
@@ -5965,6 +6043,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
       : wasName && [...content.querySelectorAll(FOCUSABLE)].find((x) => (x.getAttribute("aria-label") || x.textContent) === wasName);
     const to = back || (fromList && content.querySelector(".sett-back"));
     if (to) to.focus({ preventScroll: true });
+    if (to && to.type === "password") to.setSelectionRange(to.value.length, to.value.length);   // half a key: typing goes on at its end
   };
   const areas = GROUPS.filter(([, , , members]) => members.some((k) => kats.some(([x]) => x === k)));
   for (const [g, icon, name] of areas) {
@@ -5996,14 +6075,52 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
 };
 
 // ---------- AI providers: list with kind, address, model, key; order = order asked
+// a refused save (lost: its values): handed to the field, the list drawn next keeps the keys typed for it – not those
+// that were saved before (through) and only went along again: they are stored
+AppleFooodieCard.prototype._providersLost = function (fields, lost, through) {
+  for (const fd of fields) if (fd.field_type === "providers" && lost && lost[fd.key]) {
+    const saved = (through && through[fd.key]) || [];
+    fd.refused = lost[fd.key].map((a) => (saved.some((x) => x.id === a.id && x.kind === a.kind && x.url === a.url && x.key === a.key) ? { ...a, key: "" } : a));
+  }
+};
 AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const kinds = fd.kinds || {};
-  const items = start.map((a) => ({ ...a, key: "" }));
+  const pick = (a) => ({ id: a.id, kind: a.kind, url: a.url || "", model: a.model || "", key: a.key || "", is_set: !!a.is_set });
+  const origin = (u) => { try { return new URL(u).origin; } catch (x) { return ""; } };
+  // drawn again before a save was answered, start is what this list sent: its key stays (Gemini 1.1).
+  // sent: the last complete state – it stays stored while the provider is being changed
+  const items = start.map((a) => { const x = pick({ ...a, is_set: a.is_set || !!a.key }); return { ...x, sent: x }; });
+  // key and “stored” mark from an earlier state, but only of the same service – a key never goes to another one
+  const keyFrom = (a, old) => {
+    const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
+    a.key = same ? old.key : ""; a.is_set = !!same && old.is_set;
+  };
   const box = this._el("div", "provider-list");
   // only complete providers are saved (no error messages while still typing); new ones get their id at once
   const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "compatible" || a.model); };
-  const send = () => mem(fd.key, items.filter(done).map((a) => ({ id: a.id, kind: a.kind, url: a.url || "", model: a.model || "", key: a.key || "" })));
+  // what is typed for a provider that is not complete yet, or in a field not left yet (live), is not saved: it lives with
+  // the field of this opened dialog (nowhere else) and is there again when the settings are drawn anew
+  // a save that was refused (or never arrived): the stored values are shown again, but a typed key stays, marked as not
+  // saved, with the service and address it was typed for – sent again with the next change of the list
+  const kept = new Map((fd.unfinished || []).map(([i, a]) => [a.id, [i, a]]));
+  (fd.refused || []).forEach((a, i) => {
+    const mine = kept.get(a.id);
+    if (a.key && !(mine && !done(mine[1]))) kept.set(a.id, [i, { ...a, live: mine && mine[1].live, refused: true }]);
+  });
+  delete fd.refused;
+  for (const [i, a] of [...kept.values()].sort((x, y) => x[0] - y[0])) {
+    const at = items.findIndex((x) => x.id === a.id), old = at < 0 ? undefined : items[at].sent;
+    const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
+    if (at < 0) items.splice(i, 0, { ...a, sent: undefined, is_set: !!a.key });
+    else if (!done(a) || a.refused) items[at] = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
+    else if (same) items[at].live = a.live;          // stored otherwise meanwhile: what was being typed does not go there
+  }
+  const typing = (a, name) => !!a.live && a.live[name] !== undefined;
+  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a) || a.refused || (a.live && Object.keys(a.live).length)); };
+  // (what is sent now is newer than what was refused: a field taken away in the middle of a key sends once more)
+  const send = () => { delete fd.refused; items.forEach((a) => { a.refused = false; }); keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
   const draw = () => {
+    keep();
     box.replaceChildren();
     items.forEach((a, i) => {
       const [name, withUrl, withKey, modelStd, urlStd] = kinds[a.kind] || [a.kind, false, false, "", ""];
@@ -6013,7 +6130,11 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       kind.setAttribute("aria-label", T("AI provider"));
       for (const [w, x] of Object.entries(kinds)) { const o = this._el("option", null, T(x[0])); o.value = w; kind.append(o); }
       kind.value = a.kind;
-      kind.addEventListener("change", () => { a.kind = kind.value; a.model = ""; a.url = ""; send(); draw(); });
+      // another kind has its own key; back to the one still stored (a slip): everything as it was
+      kind.addEventListener("change", () => {
+        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "", live: undefined, refused: false });
+        send(); draw();
+      });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
       const down = this._button("↓", () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; send(); draw(); }, "button small"); down.disabled = i === items.length - 1; down.title = T("Ask later");
       const away = this._button("✕", () => { items.splice(i, 1); send(); draw(); }, "button small"); away.title = T("Remove provider");
@@ -6021,25 +6142,80 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       header.append(this._el("span", "provider-no", String(i + 1)), kind, up, down, away);
       k.append(header);
       const fields = this._el("div", "provider-fields");
+      let keyTake = null;
+      // a value counts when its field is left; until then each letter is only remembered for a new drawing
+      const entry = (el, name, commit) => {
+        const take = () => {
+          if (typing(a, name)) { a.live = { ...a.live }; delete a.live[name]; }
+          commit();
+          hint();
+          if (keyTake && typing(a, "key")) keyTake();       // a key shown again after a new drawing counts with the next change
+        };
+        el.addEventListener("input", () => { a.live = { ...a.live, [name]: el.value }; keep(); });
+        el.addEventListener("change", take);
+        if (typing(a, name)) {
+          el.value = a.live[name];
+          // no “change” comes when nothing more is typed; a field left because it is drawn anew does not count
+          el.addEventListener("blur", () => setTimeout(() => { if (el.isConnected && typing(a, name)) take(); }, 0));
+        }
+        return take;
+      };
+      const s2 = withKey || a.kind === "compatible" ? Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off" }) : null;
+      // typedHere: the key was typed in this drawing; one only shown again belongs to the address it was typed for
+      let typedHere = false;
+      const hint = () => {
+        if (!s2) return;
+        const open = a.key && !done(a) ? T("•••••• typed, not saved yet – fill in the rest") : a.refused ? T("•••••• typed, not saved yet") : "";
+        s2.placeholder = open || (a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")));
+        s2.title = open;                             // the field shows dots then, not its placeholder
+      };
+      hint();
+      // a typed key is there again (as dots), not an empty field: drawn anew in the middle of a key, typing goes on with it –
+      // Chrome says “change” for a field it takes away, so half a key counts as typed. A saved one comes back without its key
+      if (s2) s2.value = a.key || "";
       if (withUrl) {
         const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
-        u.addEventListener("change", () => { a.url = u.value.trim(); send(); if (a.kind === "ollama") modelsLoad(); });
+        entry(u, "url", () => {
+          // keyAt: where a typed key belongs, also while the address is empty or half typed
+          const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
+          // another server: the key of the old one does not go there – one typed in the field right here does, unless a save
+          // has taken it to the old one meanwhile (CodeRabbit on #220)
+          const stored = ((mem.sent && mem.sent[fd.key]) || []).some((x) => x.id === a.id && x.kind === a.kind && x.key === a.key && origin(x.url) === before);
+          if (before && before !== origin(a.url) && (!typedHere || stored)) {
+            if (typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; }
+            keyFrom(a, a.sent); a.keyAt = ""; if (s2) s2.value = a.key; hint();
+          }
+          else if (a.key) a.keyAt = origin(a.url) || a.keyAt;
+          send(); if (a.kind === "ollama") modelsLoad();
+        });
         fields.append(u);
       }
       const m = Object.assign(this._el("input", "input"), { value: a.model || "", placeholder: modelStd ? T("Model, e.g. ") + modelStd : T("Model name") });
       m.setAttribute("list", "fooodie-models-" + i);
       const dl = this._el("datalist"); dl.id = "fooodie-models-" + i;
-      m.addEventListener("change", () => { a.model = m.value.trim(); send(); });
+      entry(m, "model", () => { a.model = m.value.trim(); send(); });
       fields.append(m, dl);
       const modelsLoad = async () => {
         if (a.kind !== "ollama" || !/^https?:\/\//.test(a.url || "")) return;
         try { const r = await this._api(`ai/models?url=${encodeURIComponent(a.url)}`); dl.replaceChildren(...(r.models || []).map((x) => Object.assign(this._el("option"), { value: x }))); } catch (e) { /* not reachable */ }
       };
       modelsLoad();
-      if (withKey || a.kind === "compatible") {
-        const s2 = Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off",
-          placeholder: a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")) });
-        s2.addEventListener("change", () => { a.key = s2.value.trim(); if (a.key) a.is_set = true; send(); a.key = ""; });
+      if (s2) {
+        // the key stays with the provider: one not complete yet (no model) or a save still waiting (900 ms) sends it
+        // later – never an empty key instead (Gemini 1.1). Emptied again: as before it was typed
+        // (was: the state before, kept with the field of this dialog – the list may be drawn anew in between)
+        const was = fd.was = fd.was || new Map();
+        keyTake = entry(s2, "key", () => {
+          const key = s2.value.trim();
+          if (key) { if (!a.key) was.set(a.id, a.sent); typedHere = true; a.key = key; a.is_set = true; a.keyAt = origin(a.url); }
+          else if (a.key) {
+            const before = was.has(a.id) ? was.get(a.id) : { ...a.sent, key: "" };
+            typedHere = false; keyFrom(a, before); a.keyAt = "";
+            // another service stood here before: it was replaced by the save meanwhile and does not come back
+            if (!before || (before.kind === a.kind && origin(before.url) === origin(a.url))) a.sent = before;
+          }
+          send();
+        });
         fields.append(s2);
       }
       k.append(fields);
@@ -6047,7 +6223,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
     });
     if (!items.length) box.append(this._el("div", "small", T("No own providers – Fooodie uses the AI from Home Assistant above.")));
     const plus = this._button(T("＋ Add provider"), () => { items.push({ id: "a" + Date.now().toString(36), kind: "ollama", url: "", model: "" }); draw(); }, "button small provider-plus");
-    plus.type = "button";
+    plus.type = "button"; plus.disabled = items.length >= 10;       // the server takes ten (providers.py): one more would block every save
     box.append(plus);
   };
   draw();
@@ -6059,11 +6235,12 @@ AppleFooodieCard.prototype._bookmarkBox = function (f, withTitle) {
   if (withTitle) f.append(this._el("h4", null, T("Bookmarklet “To Fooodie”")));
   f.append(this._el("div", "small", T("Use it to get recipes from sites that block automatic downloads: open the recipe in your browser as usual, tap the bookmark – it copies the recipe data (with picture and source) – and paste it here under “＋ Recipe → Paste recipe text”. Works on any recipe page.")));
   const a = this._el("a", "button blue bm-link", T("🔖 To Fooodie"));
-  a.href = FOOODIE_BOOKMARK; a.title = T("Drag into the bookmarks bar");
+  const bookmark = fooodieBookmark();
+  a.href = bookmark; a.title = T("Drag into the bookmarks bar");
   a.addEventListener("click", (x) => { x.preventDefault(); this._message(T("Don't tap here – drag it into the bookmarks or copy the code (see below).")); });
-  const code = this._el("textarea", "input bm-code"); code.value = FOOODIE_BOOKMARK; code.rows = 3; code.readOnly = true; code.hidden = true;
+  const code = this._el("textarea", "input bm-code"); code.value = bookmark; code.rows = 3; code.readOnly = true; code.hidden = true;
   const z = this._el("div", "row"); z.append(a, this._button(T("Copy code"), () => {
-    const t = this._el("textarea"); t.value = FOOODIE_BOOKMARK; this.shadowRoot.append(t); t.select();
+    const t = this._el("textarea"); t.value = bookmark; this.shadowRoot.append(t); t.select();
     let ok = false; try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
     t.remove();
     if (ok) this._message(T("Code copied")); else { code.hidden = false; code.select(); }
@@ -6099,8 +6276,13 @@ AppleFooodieCard.prototype._mealieBox = function (f) {
   const showState = (s) => {
     mstand.textContent = s.total ? T`${s.text} (${s.completed} of ${s.total})` + ((s.error || []).length ? T` · ${s.error.length} errors` : "") : (s.text || "");
     mbutton.disabled = !!s.running;
-    if (s.running) setTimeout(async () => { try { showState(await this._api("mealie")); } catch (x) { /* later */ } }, 2000);
+    if (s.running) setTimeout(poll, 2000);
     else if (s.done) { this._rz = null; this._ts = 0; this._load(); }
+  };
+  // one failed question (Home Assistant just reloading) does not end it: asked again while this box is on screen
+  const poll = async () => {
+    let s; try { s = await this._api("mealie"); } catch (x) { if (this.shadowRoot.contains(mstand)) setTimeout(poll, 3000); return; }
+    showState(s);
   };
   mz.append(mtext, murl, mtoken, mbutton, mstand);
   f.append(mz);
@@ -6121,10 +6303,14 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. Six languages are built in – the AI can translate Fooodie into any other.`));
   const launch = async (code, button, line, fresh = false) => {
     button.disabled = true;
-    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), fresh }), false);
+    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), new: fresh }), false);
     if (!r) { button.disabled = false; return; }
     const check = async () => {
-      let st; try { st = await this._api(`language/${code}/state`); } catch (x) { return; }
+      let st;
+      try { st = await this._api(`language/${code}/state`); } catch (x) {      // just reloading: asked again, not stuck with a grey button
+        if (this.shadowRoot.contains(line)) setTimeout(check, 3000); else button.disabled = false;
+        return;
+      }
       line.textContent = T`${name(code)}: ${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.error ? " · " + st.error : "");
       if (st.running && this.shadowRoot.contains(line)) setTimeout(check, 3000);
       else { button.disabled = false; delete (window.__fooodieTr || {})[code]; await this._trLoad(true); }
@@ -6139,12 +6325,12 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
     const there = (s.present || []).includes(code);
     const go = this._button(there ? T("✨ Translate missing texts") : T`✨ Translate Fooodie into ${name(code)}`, () => launch(code, go, line), there ? "button" : "button blue");
     rowEl.append(this._el("b", null, name(code)), go);
-    if (there) rowEl.append(this._button(T("✏️ Edit translation"), () => this._show("translation", { code }), "button"),
-      this._button(T("🔄 Translate everything again"), () => {
-        if (confirm(T("Translate all texts again with the AI? Texts you changed by hand stay as they are."))) launch(code, go, line, true);
-      }, "button"));
+    if (there) rowEl.append(this._button(T("✏️ Edit translation"), () => this._show("translation", { code }), "button"));
+    if (there && !with_.includes(code)) rowEl.append(this._button(T("🔄 Translate everything again"), () => {     // (shipped texts come before the AI's)
+      if (confirm(T("Translate all texts again with the AI? Texts you changed by hand stay as they are."))) launch(code, go, line, true);
+    }, "button"));
     target.append(rowEl, line);
-    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
+    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.error ? " · " + st.error : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
   };
   if (with_.length) box.append(this._el("div", "small", T("✓ Built in, nothing to do:") + " " + ["en", "de", ...with_].map(name).join(", ")));
   const languages = [...new Set([...(s.present || []), ...(ha && !["en", "de"].includes(ha) ? [ha] : [])])].filter((c) => !with_.includes(c));

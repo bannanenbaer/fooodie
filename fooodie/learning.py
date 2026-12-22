@@ -17,16 +17,46 @@ FEATURE_FACTOR = 0.35
 FEATURE_LIMITS = (-3.0, 1.5)
 
 REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
-    (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarian|veggie|vegan", "fl:meat"),
-    (r"(kein|keinen|ohne|weniger)\s+fisch", "fl:fish"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta", "bl:nudeln"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel", "bl:kartoffel"),
-    (r"(kein|keinen|ohne|weniger|nicht\s+schon\s+wieder)\s+reis", "bl:reis"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|\b(no|without|less)\s+meat\b|vegetari|veggie|vegan", "fl:meat"),
+    (r"(kein(en?)?|ohne|weniger)\s+fisch|\b(no|without|less)\s+fish\b", "fl:fish"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta|\b(no|without|less)\s+noodles", "bl:nudeln"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel|\b(no|without|less)\s+potato", "bl:kartoffel"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+reis|\b(no|without|less)\s+rice\b", "bl:reis"),
     (r"aufw(e|ä)ndig|zu\s+lange|dauert|keine\s+zeit|zu\s+viel\s+arbeit|zu\s+kompliziert", "eff:"),
     (r"teuer|zu\s+viel\s+geld", "cost:"),
     (r"schon\s+(wieder|gehabt|oft)|zu\s+oft|letzte\s+woche|gerade\s+erst", "kind:"),
     (r"mag\s+(ich|er|sie|keiner|niemand)\s+nicht|schmeckt\s+(nicht|keinem)|eklig|nicht\s+lecker|keine\s+lust", "recipe"),
 ]
+
+# every repetition has a limit: a long text (“vegan/vegan/…”) takes no longer than its length
+_FILL = (r"(?:\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|mal|wirklich|oft|viel|ein\w*|again|always|only|just|too|so|an?|any"
+         r"|more|another|really|often|much|want|like)){0,3}")
+_NEVER = r"nichts?|nie(?:mals)?|not|never|\w*n['’]t"
+_VEGGIE = r"(?:vegetari|veggie|vegan)\w*"
+# “Ideen zu vegetarischen Gerichten” is a wish, “zu vegetarisch” and “zu oft …” are none
+_TOO = r"zu(?=\s+(?:(?:oft|viel)\s|(?:vegetarisch|vegan|veggie)(?!\w)))"
+_NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|{_TOO}|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
+               rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE}){{0,4}}")
+# “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian. “|” stands between
+# two notes of a day (plan.wish_text) and is never crossed
+_AFTER = (r"(?:\s*[,.;:?!(–—-]{1,3}\s*|\s+)(?:(?:bitte|please|lieber|rather|heute|today|mal|mag\s+ich|will\s+ich|möchte\s+ich)\s+){0,4}"
+          r"(?:nicht|not|nein|no)(?:,?\s+(?:bitte|please|danke|thanks|thank\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\s*(?:[,.;:?!)|–—]|$))")
+_VEGGIE_NOT = rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE}){{0,4}}{_AFTER}"
+# “vegetarische Lasagne bitte nicht”: one word between, only after the German ending (“Nudeln vegetarisch, Fisch nicht” is another matter)
+_VEGGIE_DISH_NOT = (rf"\b(?:vegetarisch|vegan)e[nmrs]?(?:\s+(?:und|oder)\s+{_VEGGIE}){{0,4}}"
+                    r"\s+(?!(?:ohne|kein\w*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)\b)"
+                    rf"[^\W\d_][\w-]*{_AFTER}")
+_NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
+# “warum nicht mal vegetarisch?” and “ab und zu vegetarisch” are wishes: their “nicht” and “zu” mean something else
+_NO_NEGATION = (rf"\b(?:ab\s+und\s+zu\b|(?:warum|wieso|weshalb|why)\s+(?:nicht|not){_FILL}(?=[\s-]+(?:{_VEGGIE}|(?:ohne|kein\w*|without|no)\s)))")
+
+
+def _not_turned_round(text):
+    """“not vegetarian again”, “vegetarisch bitte nicht”, “nicht ohne Fleisch” are the opposite wish: taken out before the
+    patterns look for the words (the search box does the same: _negatedOut in card.js)."""
+    for pattern in (_NO_NEGATION, _VEGGIE_NOT, _VEGGIE_DISH_NOT, _NOT_VEGGIE, _NOT_WITHOUT):
+        text = re.sub(pattern, " ", text)
+    return text
 
 
 def _table():
@@ -56,8 +86,9 @@ def _reason_features(text, mm):
     t = (text or "").lower()
     if not t.strip():
         return res
+    food = _not_turned_round(t)            # only for what is in the dish: “schon wieder”, “schmeckt nicht” count as typed
     for pattern, target in REASONS:
-        if not re.search(pattern, t):
+        if not re.search(pattern, food if target.startswith(("fl:", "bl:")) else t):
             continue
         if target == "recipe":
             res.append("recipe")
@@ -227,13 +258,13 @@ def overview():
 
 def wish(text):
     """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
-    t = (text or "").lower()
+    t = _not_turned_round((text or "").lower())
     sides: set[str] = set()
     w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": sides,
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}
     for pattern, target in REASONS[2:5]:
         if re.search(pattern, t):
             sides.add(target.split(":")[1])
-    if re.search(r"vegetarian|veggie|vegan", t):
+    if re.search(r"vegetari|veggie|vegan", t):
         w["without_fish"] = True
     return w

@@ -221,8 +221,9 @@ class PrintRun(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(recipe_print, "render_pdf", render), mock.patch.object(sys, "path", list(sys.path)), \
              mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out), \
-             playwright_module():
+             playwright_module(), mock.patch("signal.signal") as sig:            # not in this test process
             runpy.run_path(os.path.join(HERE, "print_run.py"))
+        self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)       # took too long: ends like an error, browser closed
         return json.loads(out.getvalue())
 
     def test_pdf_as_base64(self):
@@ -404,12 +405,9 @@ class Ipp(unittest.TestCase):
         printer._watched.holder = {"cut": True}
         self.addCleanup(setattr, printer._watched, "holder", None)
         c = printer._WatchedConnection("127.0.0.1", port, timeout=1)
-        c.connect()
-        try:
-            got = c.sock.recv(10)                                      # already shut: nothing more (Linux) …
-        except OSError:
-            got = b""                                                  # … or an error (Windows)
-        self.assertEqual(got, b"")
+        with self.assertRaises(TimeoutError):                          # nothing goes out any more
+            c.connect()
+        self.assertIsNone(printer._watched.holder.get("sock"))         # so it counts as not reached
         c.close()
         printer._watched.holder = None
         c = printer._WatchedConnection("127.0.0.1", port, timeout=1)   # outside _ipp: no watchdog

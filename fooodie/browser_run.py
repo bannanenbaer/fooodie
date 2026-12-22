@@ -8,6 +8,7 @@ the progress as “##<percent> <text>” to stderr. No credentials, no access to
 import base64
 import json
 import os
+import signal
 import sys
 
 
@@ -15,7 +16,14 @@ def _b64(x):
     return base64.b64encode(x).decode() if isinstance(x, (bytes, bytearray)) else None
 
 
+def _stop(_signum, _frame):
+    """SIGTERM (the import took too long, recipe_import.browser_end): end like an error – Playwright closes the browser
+    and its driver on the way out instead of leaving them behind when the group is killed."""
+    raise SystemExit(1)
+
+
 def main():
+    signal.signal(signal.SIGTERM, _stop)
     # started with python -I (isolated mode): the app's folder is not on the import path
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import recipe_import

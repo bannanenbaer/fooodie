@@ -345,8 +345,12 @@ class Providers(unittest.TestCase):
         self.assertRaises(ValueError, providers.merge, [{"kind": "ollama", "url": "ftp://x"}], [])
         self.assertRaises(ValueError, providers.merge, [{"kind": "gemini"}], [])
         self.assertRaises(ValueError, providers.merge, [{"kind": "compatible", "url": "https://x"}], [])
-        kept = providers.merge([{"id": "a2", "kind": "gemini", "key": ""}], [{"id": "a2", "key": "old"}])
+        kept = providers.merge([{"id": "a2", "kind": "gemini", "key": ""}], [{"id": "a2", "kind": "gemini", "key": "old"}])
         self.assertEqual(kept[0]["key"], "old")
+        # switched to another kind of service: the stored key does not go along (review on the Gemini UI fixes)
+        switched = providers.merge([{"id": "a2", "kind": "compatible", "url": "https://x", "model": "m", "key": ""}],
+                                   [{"id": "a2", "kind": "gemini", "key": "old"}])
+        self.assertEqual(switched[0]["key"], "")
 
     def test_question_every_kind(self):
         seen = []
