@@ -77,7 +77,7 @@ async def test_a_picture_that_cannot_be_read_is_not_found(hass: HomeAssistant, s
     core = hass.data[DOMAIN].core
     c = await hass_client()
     with patch.object(core.api, "handle", return_value=(200, ("image", "/nowhere.jpg"))), \
-            patch.object(core.api.recipe_import, "read_regular", side_effect=OSError("gone")) as read:
+            patch.object(core.api.recipe_import, "read_picture", side_effect=OSError("gone")) as read:
         r = await c.get("/api/fooodie/image/1.jpg")
     assert r.status == 404
     assert await r.json() == {"error": "not found"}
