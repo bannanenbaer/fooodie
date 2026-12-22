@@ -112,7 +112,7 @@ else:
 # browser_run.py crashes midway: driver and Chromium lose their parent. The script is frozen first, so that the browser is
 # known to be running at the moment of the kill (the import itself is over quickly)
 import_killed() {
-  local now try
+  local import now try
   for try in $(seq 20); do
     docker exec "$name" python3 -c '
 import recipe_import
@@ -120,6 +120,7 @@ try:
     recipe_import.page_load("http://127.0.0.1:9/", still=True)
 except RuntimeError:
     pass' > /dev/null 2>&1 &
+    import=$!
     # one root shell that looks and freezes at once: "docker top" and sudo in between took longer than the browser ran.
     # The brackets keep the patterns from matching that shell's own command line
     if sudo bash -c 'for _ in $(seq 500); do
@@ -129,10 +130,10 @@ except RuntimeError:
       exit 1'; then
       now=$(processes)
       sudo pkill -9 -f '[b]rowser_run' 2> /dev/null || true
-      wait
+      wait "$import" || true
       if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran (try $try)"; return; fi
     fi
-    wait
+    wait "$import" || true
     settled
   done
   fail "No running browser import was caught to kill"
@@ -197,6 +198,11 @@ headings() { docker exec -i "$name" python3 - "$@" < tools/headings_check.py; }
 site_starts() {
   sudo ip address add "$site/32" dev lo
   sudo python3 tools/headings_check.py serve "$site" "$hits" &
+  for _ in $(seq 50); do
+    if (exec 3<> "/dev/tcp/$site/80") 2> /dev/null; then return; fi
+    sleep 0.2
+  done
+  fail "The recipe site of this check does not answer"
 }
 headings_fetched() {
   for _ in $(seq 60); do     # it begins two minutes after the start, and waits a minute between two pages of a site
@@ -254,13 +260,13 @@ site_starts
 start --init --add-host "recipes.example:$site" --add-host "away.example:$site"
 headings seed
 answers
+headings_fetched             # before anything else uses the browser: the kill below must not hit the app's own fetch
+settled
 import_once
 settled
 printed
 settled
 import_killed
-settled
-headings_fetched
 settled
 processes
 for _ in $(seq 10); do       # the init may just be about to collect them

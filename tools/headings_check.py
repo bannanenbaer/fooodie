@@ -48,8 +48,9 @@ def serve(address, log):
 
 def seed():
     import db
+    # step_images: looked for already – else the job for the step pictures asks for the same pages
     for title, source, lines in (("Same", SITE + "/same", PLAIN), ("Changed", SITE + "/changed", CHANGED), ("Away", AWAY, PLAIN)):
-        db.run("INSERT INTO recipes (title, source, image, servings, minutes, ingredients, steps) VALUES (?,?,3,4,50,?,?)",
+        db.run("INSERT INTO recipes (title, source, image, servings, minutes, ingredients, steps, step_images) VALUES (?,?,3,4,50,?,?,'[]')",
                title, source, json.dumps(lines, ensure_ascii=False), json.dumps(STEPS, ensure_ascii=False))
 
 
