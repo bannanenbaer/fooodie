@@ -186,6 +186,7 @@ def shopping_list_new(entity, items, written=lambda text: None):
 
 LOOK_WAIT = 2             # seconds before looking at the list again
 LOOK_TIME = 30            # seconds after which waiting for the list is given up (each call may take as long again)
+LATE = 6                  # seconds a list may take to show a change (CalDAV, Habitica refresh in the background)
 
 
 def _not_written():
@@ -240,8 +241,7 @@ class _Write:
         self.seen = dict(self.before)                                 # all entries at the last look
         self.ours: set[str] = set()                                   # new entries of this write
         self.holds: dict[str, str] = {}                               # entry -> the new text it stands for
-        self.renamed: set[str] = set()                                # old entries given a new text by this write
-        self.summed: dict[str, str] = {}                              # … and the sum the list had made of it
+        self.summed: dict[str, str] = {}                              # old entries a new amount went into: the sum there
         self.open: list[str] = []                                     # added, but not found on the list yet
 
     def added(self, text):
@@ -257,19 +257,17 @@ class _Write:
             if uid:
                 self.open.pop()
                 if uid in self.before and uid not in self.holds:
-                    self.holds[uid] = text
-                    self.renamed.add(uid)
-                    self.summed[uid] = now[uid]
-                    with contextlib.suppress(Exception):         # its answer does not count: the list is read again
-                        call_service("todo", "update_item", {"entity_id": self.entity, "item": uid, "rename": text})
-                    now[uid] = text
-                else:                                # it holds another new text, or is someone else's: the sum of both
+                    self.holds[uid], self.summed[uid] = text, now[uid]           # gets its new text at the end
+                else:                                # it holds another new text, or is someone else's: the sum stays
                     self.holds[uid] = now[uid]
+                    self.summed.pop(uid, None)
         self.seen = now
 
     def _new_ones(self, now, alike):
         """Entries that are new on the list, for the texts still open: of the same text first, then one alike."""
-        for same in (lambda t, stored: _key(t) == _key(stored), alike):
+        # (not alike for a text an old entry has just like that: the list would store the new one the same way, too)
+        old = {_key(s) for u, s in self.before.items() if u not in self.holds}
+        for same in (lambda t, stored: _key(t) == _key(stored), lambda t, stored: _key(t) not in old and alike(t, stored)):
             for text in list(self.open):
                 uid = next((u for u, s in now.items() if u not in self.before and u not in self.ours and same(text, s)), None)
                 if uid:
@@ -277,26 +275,45 @@ class _Write:
                     self.holds[uid] = now[uid]       # (a list may store the text its own way)
                     self.open.remove(text)
 
+    def _wait(self, done):
+        """Look at the list until done(entries, late) -> the entries {uid: text}; Unavailable when that takes too long. An
+        empty list that must have entries is one not loaded yet."""
+        start = time.monotonic()
+        while True:
+            there, passed = _open_entries(self.entity), time.monotonic() - start
+            if there or (there is not None and not self.holds and not self.open):
+                now = {e["uid"]: e["summary"] for e in there}
+                if done(now, passed >= min(LATE, LOOK_TIME)):
+                    return now
+            if passed >= LOOK_TIME:
+                raise _not_written()
+            time.sleep(LOOK_WAIT)
+
+    def _all_there(self, now, late):
+        self._new_ones(now, lambda t, stored: _words(stored) <= _words(t) and bool(_words(stored)))
+        for text in list(self.open) if late else []:         # not just shown late: put into an entry of the same name
+            uid = next((u for u, s in now.items() if _key(s) == _key(text)), None)
+            if uid:
+                self.holds[uid] = now[uid]
+                self.open.remove(text)
+        # one that was there and is not any more: looked again – only being loaded, or ticked off by someone
+        return not self.open and (late or all(u in now for u in self.ours))
+
     def outdated(self):
         """Wait until the list shows every new entry -> the uids of the old ones to take off: those that stand for no new
         one. One ticked off, deleted or edited meanwhile is not this write's to remove (Copilot). Unavailable when not
         all turn up (an add answered “done” by an unavailable list) or the list cannot be read."""
-        end = time.monotonic() + LOOK_TIME
-        while True:
-            there = _open_entries(self.entity)
-            if there is not None:
-                now = {e["uid"]: e["summary"] for e in there}
-                self._new_ones(now, lambda t, stored: _words(stored) <= _words(t) and bool(_words(stored)))
-                for text in list(self.open):         # put into an entry of the same name
-                    uid = next((u for u, s in now.items() if _key(s) == _key(text)), None)
-                    if uid:
-                        self.holds[uid] = now[uid]
-                        self.open.remove(text)
-                if not self.open and all(now.get(u, self.holds[u]) == self.holds[u] for u in self.renamed):
-                    return [u for u, s in self.before.items() if u not in self.holds and now.get(u) == s]
-            if time.monotonic() >= end:
-                raise _not_written()
-            time.sleep(LOOK_WAIT)
+        now = self._wait(self._all_there)
+        sums = [u for u, text in self.summed.items() if now.get(u) == text]
+        for uid in sums:
+            self._rename(uid, self.holds[uid])
+        if sums:
+            now = self._wait(lambda now, _late: all(now.get(u, self.holds[u]) == self.holds[u] for u in sums))
+        return [u for u, s in self.before.items() if u not in self.holds and now.get(u) == s]
+
+    def _rename(self, uid, text):
+        with contextlib.suppress(Exception):         # its answer does not count: the list is read again
+            call_service("todo", "update_item", {"entity_id": self.entity, "item": uid, "rename": text})
 
     def take_back(self):
         """The write failed: its own entries come off again, an old one given a new text gets its old one back. One whose
@@ -305,10 +322,9 @@ class _Write:
         there = _open_entries(self.entity) or []
         now = {e["uid"]: e["summary"] for e in there}
         self._new_ones(now, lambda _t, _stored: False)
-        for uid in self.renamed:
-            if now.get(uid) in (self.holds[uid], self.summed.get(uid)):       # (edited by someone meanwhile: stays)
-                with contextlib.suppress(Exception):
-                    call_service("todo", "update_item", {"entity_id": self.entity, "item": uid, "rename": self.before[uid]})
+        for uid, text in self.summed.items():
+            if now.get(uid) in (self.holds[uid], text):       # (edited by someone meanwhile: stays)
+                self._rename(uid, self.before[uid])
         _take_off(self.entity, [u for u in self.ours if u in now])
 
 

@@ -123,14 +123,54 @@ class Write(unittest.TestCase):
         old = ["Zwiebeln", "Rote Zwiebeln", "Weiße Zwiebeln", "Becher", "7"]
         self.assertEqual(self.write(Counts(*old), old[::-1]), old)
         self.assertEqual(self.write(Counts(*old).on("add_item", 1, "refuse"), [*old, "Tee"], RuntimeError), old)
-        # edited by someone after it got its new text: the edit stays when the write fails
+        # edited by someone after the new amount went into it: the edit stays when the write fails
         def edited(todo):
             todo.items[0]["summary"] = "9 Eier (Bio)"
             return "refuse"
         self.assertEqual(self.write(Todo("3 Eier", sums=True).on("add_item", 2, edited), ["5 Eier", "1 Brot"], RuntimeError), ["9 Eier (Bio)"])
         # two new texts the list keeps as one: the sum of both stays
         self.assertEqual(self.write(Todo("1 Brot", sums=True), ["2 Eier", "3 Eier"]), ["5 Eier"])
-        self.assertEqual(self.write(Todo("1 Eier", sums=True), ["2 Eier", "3 Eier"]), ["5 Eier"])
+        self.assertEqual(self.write(Todo("1 Eier", sums=True), ["2 Eier", "3 Eier"]), ["6 Eier"])      # rather more than less
+
+    def test_a_list_that_shows_new_entries_late(self):
+        # review: CalDAV and Habitica refresh in the background – the old “Milch” was taken for the new one and stayed
+        class Late(Todo):
+            def __call__(self, domain, service, data=None, answer=False):
+                if service == "get_items":
+                    self.looks = [*getattr(self, "looks", [])[-1:], [dict(e) for e in self.items]]
+                    return {"service_response": {"todo.e": {"items": self.looks[0]}}}
+                return super().__call__(domain, service, data, answer)
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+        with mock.patch("time.monotonic", lambda: clock[0]), mock.patch("time.sleep", sleep):
+            self.assertEqual(self.write(Late("Milch"), ["Milch"], seconds=30), ["Milch"])
+            self.assertEqual(self.write(Late("2 Eier", "Brot", "Milch"), ["Brot", "2 Eier", "Milch"], seconds=30), ["Brot", "2 Eier", "Milch"])
+            clock[0] = 0
+            self.assertEqual(self.write(Todo("Milch", merges=True), ["Milch"], seconds=30), ["Milch"])
+            self.assertLess(clock[0], 10)                        # one that merges only takes a few seconds longer
+
+    def test_an_entry_gone_again_is_looked_for_once_more(self):
+        # review: loading again just then (empty, or without it) – nothing old comes off for it
+        gone = []
+
+        def hides(todo):
+            gone.append(todo.items.pop())
+
+        def back(todo):
+            todo.items.append(gone.pop())
+        todo = Todo("Milch: 1 l", "Salz").on("get_items", 4, hides).on("get_items", 5, back)
+        self.assertEqual(self.write(todo, ["Milch: 2 l", "Salz"], seconds=60), ["Milch: 2 l", "Salz"])
+        todo = Todo("Salz").on("get_items", 3, "empty")
+        self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
+
+    def test_someone_elses_similar_entry_shown_with_ours(self):
+        # review: “Zwiebeln” added by someone, shown with the first look – taken for “Rote Zwiebeln”, which came off
+        def partner(todo):
+            todo.items.append({"summary": "Zwiebeln", "uid": "theirs"})
+        todo = Todo("Rote Zwiebeln", "Brot", merges=True).on("add_item", 1, partner)
+        self.assertEqual(self.write(todo, ["Rote Zwiebeln", "Brot", "Eier"]), ["Rote Zwiebeln", "Brot", "Zwiebeln", "Eier"])
 
     def test_an_edit_while_an_entry_got_lost(self):
         # review: the edit of the old entry looked like the sum the list had made: overwritten, the write “done”
