@@ -32,6 +32,17 @@ class MergeKeepsShoppingMarks(unittest.TestCase):
         self.assertEqual(self.rows("left_out"), [("2026-12-24", self.keep, "reis")])
         self.assertEqual([r["recipe_id"] for r in db.rows("SELECT recipe_id FROM shopped")], [self.keep])
 
+    def test_a_day_at_home_stays_at_home(self):
+        # independent review: the mark names the day's dish by its recipe – merged away, the day was shopped for again
+        import plan
+        day = plan.today().isoformat()
+        plan.suggest(day, self.away, plan.voters()[0])
+        for date, what in ((day, plan.meals_of(day)), ("2026-12-01", "%d9:1@1.0|" % self.away)):
+            db.run("INSERT INTO home_days VALUES (?,?,?,?)", date, what, "A", 1.0)
+        preferences.merge(self.keep, self.away)
+        self.assertEqual(db.one("SELECT what FROM home_days WHERE date=?", day)["what"], plan.meals_of(day))
+        self.assertEqual(db.one("SELECT what FROM home_days WHERE date='2026-12-01'")["what"], "%d9:1@1.0|" % self.away)
+
     def test_a_failure_moves_nothing(self):
         db.run("INSERT INTO left_out VALUES (?,?,?)", "2026-12-24", self.away, "reis")
         db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-24", self.away, 1.0)

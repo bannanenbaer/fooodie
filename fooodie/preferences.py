@@ -24,6 +24,7 @@ from typing import Any
 
 import allergens
 import db as db
+import i18n
 import ingredients
 from i18n import _
 import runtime
@@ -748,7 +749,7 @@ def merge(keep, away):
     keep, away = int(keep), int(away)
     if keep == away:
         raise ValueError(_('The same recipe twice.'))
-    with db.transaction():           # every reference moved as one (Codex 11): a job in between sees one recipe or the other
+    with i18n.temporarily(i18n.language()), db.transaction():           # every reference moved as one (Codex 11): a job in between sees one recipe or the other
         # read inside: one of them deleted for good at the same moment must not take the other's references along
         a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
         if not a or not b:
@@ -762,6 +763,8 @@ def merge(keep, away):
         for table in ("shopped", "fresh_later", "left_out"):
             db.run("UPDATE OR IGNORE %s SET recipe_id=? WHERE recipe_id=?" % table, keep, away)
             db.run("DELETE FROM %s WHERE recipe_id=?" % table, away)
+        old = "%d:" % away            # “everything at home” names the day's dish first (plan.meals_of)
+        db.run("UPDATE home_days SET what=? || substr(what, ?) WHERE substr(what, 1, ?)=?", "%d:" % keep, len(old) + 1, len(old), old)
         db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
         db.run("UPDATE learn_log SET recipe_id=? WHERE recipe_id=?", keep, away)       # what was learned about it
         db.run("UPDATE OR IGNORE recipe_tags SET recipe_id=? WHERE recipe_id=?", keep, away)   # its filters (keep's win)

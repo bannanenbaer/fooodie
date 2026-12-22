@@ -160,6 +160,9 @@ def _upgrade(c):
     _counter_above(c, _image_ids())
     # courses of a recipe that is gone (older versions left them behind): before version 3 recipe ids were used again,
     # such a course would come back as another recipe (scan 2026-12-19 F24)
+    # the last course id given counts from the first start on, also when that course goes before a new one comes (plan._course_id)
+    c.execute("""INSERT OR IGNORE INTO remembered SELECT '_system', 'course_last_id', CAST(COALESCE(MAX(id), 0) AS TEXT)
+                 FROM courses""")
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
     # shopping marks of courses that are gone (removed with a recipe, or by an older version): nothing points at them
     for table in ("shopped", "fresh_later", "left_out"):

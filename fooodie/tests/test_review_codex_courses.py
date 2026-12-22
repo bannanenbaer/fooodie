@@ -45,6 +45,13 @@ class CourseKeys(Base):
         plan.course_remove(third, B)
         self.assertGreater(plan.course_add(day(2), "dessert", B, text="Eis")["id"], third)   # not given again
 
+    def test_an_older_databases_last_course_id_is_not_given_again(self):
+        # independent review: the course went before the first new one was numbered, and with it the only trace of its id
+        db.run("DELETE FROM remembered WHERE name='course_last_id'")
+        db.run("INSERT INTO courses (id, date, kind, text, who, ts) VALUES (5, ?, 'starter', 'Suppe', ?, 1.0)", day(1), B)
+        db._upgrade(db.con())                                               # what every start does
+        self.assertEqual(plan.course_add(day(1), "starter", B, text="Salat")["id"], 6)
+
     def test_a_rebuild_counts_a_course_once(self):
         plan.course_add(day(1), "side", B, text="100 g Reis")
         recipe_side = recipe("Salat", ["1 Gurke"])
@@ -57,16 +64,23 @@ class CourseKeys(Base):
     def test_moving_the_dish_or_emptying_the_day_keeps_the_courses_marks(self):
         gid = plan.course_add(day(1), "side", B, text="100 g Reis")["id"]
         shopping.compute([], start=day(1), days=1)
-        db.run("INSERT INTO left_out VALUES (?,?,?)", day(1), self.curry, "zucchini")
+        db.run("DELETE FROM shopped")
+        self.mark(day(1), -gid)
+        self.mark(day(1), self.curry)
+        soup = recipe("Suppe", ["1 Lauch"])
+        plan.suggest(day(3), soup, B)
+        self.mark(day(3), soup)
         plan.move(day(1), day(3), B)
-        self.assertEqual(self.shopped(day(1)), [-gid])                      # the side stays, so does its mark
-        self.assertEqual(self.shopped(day(3)), [self.curry])
-        self.assertEqual(db.one("SELECT date FROM left_out")["date"], day(3))
+        for table in ("shopped", "fresh_later", "left_out"):               # the side stays, so do its marks; the dishes swap
+            self.assertEqual({(r["date"], r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM %s" % table)},
+                             {(day(1), -gid), (day(1), soup), (day(3), self.curry)})
+        plan.move(day(1), day(4), B)
         plan.suggest(day(1), self.curry, B)
         db.run("INSERT INTO shopped VALUES (?,?,?)", day(1), self.curry, 1.0)
         with mock.patch.object(plan, "check_admin"):
             plan.day_empty(day(1), B)
         self.assertEqual(self.shopped(day(1)), [-gid])
+        self.assertEqual(self.marks(-gid), [1, 1, 1])
 
     def marks(self, key):
         return [db.one("SELECT COUNT(*) n FROM %s WHERE recipe_id=?" % t, key)["n"] for t in ("shopped", "fresh_later", "left_out")]

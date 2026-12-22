@@ -418,7 +418,7 @@ def course_add(date, kind, who, recipe_id=None, text=None):
 
 def course_remove(gid, who):
     check_who(who)
-    with db.transaction():           # the course and its shopping marks as one (Codex 6)
+    with i18n.temporarily(i18n.language()), db.transaction():           # the course and its shopping marks as one (Codex 6)
         g = db.one("SELECT * FROM courses WHERE id=?", int(gid))
         if not g:
             raise Error(_("Does not exist any more."))
