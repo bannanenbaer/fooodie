@@ -212,7 +212,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     twice = write.settle()
     rest = _take_off(entity, twice, others=bool(write.seen))
     old_ones = write.outdated()
-    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values())
+    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own)
     _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
     _remember_written(entity, own | write.known())
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
@@ -331,6 +331,8 @@ def _own_words(was, now):
         return False
     def words(t):
         return set(re.findall(r"[^\W\d_]+", _key(t)))
+    if "%" in now and "%" not in was:                # “Milch 3,5 %”
+        return True
     units = set(re.findall(r"\d\s*([^\W\d_]+)", _key(now))) if any(unit for _name, unit, _amount in _parts(now)) else set()
     # (“2 Zwiebeln” after “Zwiebel” says nothing new)
     return any(not _words(w) <= _words(now) for w in words(now) - words(was) - units)
@@ -374,7 +376,7 @@ def _rename(entity, uid, text):
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
 
-def _take_off(entity, entries, others=False, limit=None, stay=(), look=False):
+def _take_off(entity, entries, others=False, limit=None, stay=(), look=False, own=()):
     """Take these entries (uid -> text) off the list, until the list shows that they are gone (a removal carried out
     late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
     there is asked for again – not one edited by someone meanwhile (Copilot); while the list cannot be read, it is only
@@ -382,13 +384,13 @@ def _take_off(entity, entries, others=False, limit=None, stay=(), look=False):
     that stay – an entry of the same product goes only while another one is there: who deleted that one or ticked it off
     saw both, and the last one is never taken away (Copilot). look: something was renamed since the list was read – it
     is read again first, nothing goes when it cannot be (CodeRabbit). Given up after a while (limit: seconds) -> the
-    entries still there."""
+    entries still there. own: someone's own entries (_own_words), which never count as the other one."""
     twins = {u for u, x in _left_entries(entries, stay).items() if x[2]}
 
     def still(there):
         now = {e["uid"]: e["summary"] for e in there}
         same = {u: s for u, s in entries.items() if now.get(u) == s}
-        products = [_words(s) for u, s in now.items() if u not in same]
+        products = [_words(s) for u, s in now.items() if u not in same and u not in own]
         return {u: s for u, s in same.items() if u not in twins or _words(s) in products}
     if look:
         there = _open_entries(entity)
@@ -517,6 +519,7 @@ class _Write:
         self.entity = entity
         self.before = {e["uid"]: e["summary"] for e in pending}       # the old entries
         self.seen = {e["uid"]: e["summary"] for e in everything}      # all entries at the last look
+        self.own = self.seen.keys() - self.before.keys()              # someone's own (_own_words): not looked after here
         self.ours: set[str] = set()                                   # new entries of this write
         self.holds: dict[str, str] = {}                               # entry -> the new text it stands for
         self.summed: dict[str, str] = {}                              # entries to get the text in holds: the sum there now
@@ -652,7 +655,8 @@ class _Write:
     def settle(self):
         """While the list is written, an entry is on it twice, old and new. What someone did to one of the two counts: one
         ticked off -> the other is ticked off as well; one given another text -> the other goes. Only where both say the
-        same and nothing else on the list does – in doubt both stay. -> the entries to take off (uid -> text)."""
+        same and nothing else on the list does – in doubt both stay, as when it is another product now: a dish may need
+        the first one. -> the entries to take off (uid -> text)."""
         now, done = {}, set()
         with contextlib.suppress(Exception):
             r = call_service("todo", "get_items", {"entity_id": self.entity, "status": ["needs_action", "completed"]},
@@ -660,7 +664,7 @@ class _Write:
             there = r["service_response"][self.entity]["items"]
             now = {e["uid"]: e["summary"] for e in there if e.get("status") != "completed"}
             done = {e["uid"] for e in there if e.get("status") == "completed"}
-        if not now and not done:                     # not to be read now: both stay
+        if not now and not self.seen.keys() <= done:                  # not to be read now, or not loaded yet: both stay
             return {}
         self.seen = now
         texts = {u: s for u, s in self.before.items() if u not in self.holds}
@@ -677,13 +681,13 @@ class _Write:
                     with contextlib.suppress(Exception):         # it stays open then: rather twice than gone
                         call_service("todo", "update_item", {"entity_id": self.entity, "item": other, "status": "completed"})
                         del now[other]
-                elif one in now and now[one] != texts[one]:
+                elif one in now and now[one] != texts[one] and _words(now[one]) == _words(texts[one]):
                     off[other] = now.pop(other)
         return off
 
     def known(self):
         """The entries of the app with their texts, for _written: its own, and old ones someone changed meanwhile."""
-        return ({u: s for u, s in self.holds.items() if u in self.seen and u not in self.summed}
+        return ({u: s for u, s in self.holds.items() if u in self.seen}
                 | {u: s for u, s in self.before.items() if u not in self.holds and self.seen.get(u, s) != s})
 
     def outdated(self):
@@ -692,7 +696,7 @@ class _Write:
         now = self.seen
         old = {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s}
         twins = {u for u, x in _left_entries(old, self.holds.values()).items() if x[2]}
-        products = [_words(s) for u, s in now.items() if u not in old]        # (the new one deleted already: the old one stays)
+        products = [_words(s) for u, s in now.items() if u not in old and u not in self.own]        # (the new one deleted already: the old one stays)
         return {u: s for u, s in old.items() if u not in twins or _words(s) in products} | self._doubles(now)
 
     def unsure(self):

@@ -31,7 +31,7 @@ class ChangedMeanwhile(Writing):
         self.assertEqual(self.write(todo.on("get_items", 4, lambda t: t.tick("Ingwer", "new1")), ["Ingwer"]), [])
 
     def test_renamed(self):
-        for text in ("Ingwer (Bio)", "Ingwer: 200 g", "Zitronen"):
+        for text in ("Ingwer (Bio)", "Ingwer: 200 g"):
             for n in (1, 3):
                 self.assertEqual(self.change(Todo("Brot", "Ingwer"), lambda t, x=text: t.rename("Ingwer", x), n=n),
                                  sorted(["Brot", "Eier", text]))
@@ -39,6 +39,9 @@ class ChangedMeanwhile(Writing):
                              sorted(["Brot", "Eier", text]))
 
     def test_in_doubt_both_stay(self):
+        # another product now: a dish of this very fill may need the first one
+        self.assertEqual(self.change(Todo("Brot", "Ingwer"), lambda t: t.rename("Ingwer", "Zitronen")),
+                         ["Brot", "Eier", "Ingwer", "Zitronen"])
         # the fill needs more than was ticked off or renamed
         new = ["Eier", "Ingwer: 20 g", "Brot"]
         self.assertEqual(self.change(Todo("Brot", "Ingwer"), lambda t: t.tick("Ingwer"), new), ["Brot", "Eier", "Ingwer: 20 g"])
@@ -61,6 +64,13 @@ class ChangedMeanwhile(Writing):
         for what in ("refuse", "empty"):
             todo = Todo("Brot", "Ingwer").on("get_items", 6, what)
             self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
+        # only the ticked ones are shown: the rest is not loaded yet
+        def half(todo):
+            todo.half, todo.items = todo.items, []
+        def whole(todo):
+            todo.items = todo.half
+        todo = Todo("Brot", "Ingwer").on("get_items", 6, half).on("remove_item", 1, whole)
+        self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
         todo = Todo("Brot", "Ingwer").always("update_item", "refuse")
         self.assertEqual(self.change(todo, lambda t: t.tick("Ingwer")), ["Brot", "Eier", "Ingwer"])
 
@@ -86,10 +96,37 @@ class OwnWords(Writing):
         self.assertEqual(sorted(self.write(todo, lambda pending: pending)), ["Brot", "Ingwer (Bio)"])
         self.assertEqual(sorted(self.write(todo, [])), ["Ingwer (Bio)"])
 
+    def test_on_a_list_that_adds_up(self):
+        todo = Todo("3 Eier", "2 Brot", sums=True)
+        for _fill in range(2):
+            self.write(todo, ["3 Eier", "2 Brot"])
+        todo.rename("3 Eier", "3 Eier (Bio)")
+        self.assertEqual(sorted(self.write(todo, lambda pending: pending)), ["2 Brot", "3 Eier (Bio)"])
+
+    def test_is_never_taken_for_an_entry_of_the_app(self):
+        def kept():
+            todo = Todo("Brot", "Ingwer")
+            self.write(todo, ["Brot", "Ingwer"])
+            todo.rename("Ingwer", "Ingwer TEST")
+            return todo
+        # the write fails: what it added goes again, not theirs
+        self.assertEqual(sorted(self.write(kept().on("add_item", 4, "refuse"), ["Ingwer", "Eier"], RuntimeError)), ["Brot", "Ingwer TEST"])
+        # the new entry is deleted meanwhile: the old one stays, theirs is not its twin
+        def gone(todo):
+            todo.items = [e for e in todo.items if e["uid"] != "new6"]
+        for look in (4, 5, 6):                       # (6: when the old ones were asked to go, but have not gone yet)
+            todo = kept()
+            self.write(todo, ["Brot", "Ingwer: 20 g"])
+            self.assertEqual(len(todo.items), 3)
+            todo.on("get_items", todo.count["get_items"] + look, gone)
+            todo.on("remove_item", todo.count["remove_item"] + 1, "ignore")
+            self.assertIn("Ingwer: 20 g", self.write(todo, ["Brot", "Ingwer: 20 g"], seconds=1))
+
     def test_which_change_is_read_as_usual(self):
         for was, now, own in (("Ingwer", "Ingwer (Bio)", True), ("Ingwer", "Ingwer TEST geändert", True),
                               ("2 Becher Sahne (je 200 g)", "3 Becher Sahne (je 200 g)", False), ("Milch: 1 l", "Milch: 2 Liter", False),
-                              ("Ingwer", "Ingwer: 200 g", False), ("Ingwer", "Zitronen", False), ("Zwiebel", "2 Zwiebeln", False), ("Ingwer", "Ingwer", False),
+                              ("Ingwer", "Ingwer: 200 g", False), ("Ingwer", "Zitronen", False), ("Zwiebel", "2 Zwiebeln", False),
+                              ("Milch", "Milch 3,5 %", True), ("Ingwer", "Ingwer", False),
                               (None, "Ingwer (Bio)", False)):
             self.assertEqual(ha._own_words(was, now), own, now)
 
