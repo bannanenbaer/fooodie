@@ -13,6 +13,8 @@ import http.server
 import json
 import sys
 import time
+from collections.abc import Callable
+from typing import Any
 
 SITE = "http://recipes.example"
 AWAY = "http://away.example:81/bread"
@@ -81,5 +83,7 @@ def pause(log):
     expect("a minute between them", float(asked[1][0]) - float(asked[0][0]) >= 59, True)
 
 
+MODES: dict[str, Callable[..., Any]] = {"serve": serve, "seed": seed, "done": done, "verify": verify, "pause": pause}
+
 if __name__ == "__main__":
-    sys.exit({"serve": serve, "seed": seed, "done": done, "verify": verify, "pause": pause}[sys.argv[1]](*sys.argv[2:]))
+    sys.exit(MODES[sys.argv[1]](*sys.argv[2:]))
