@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Runs the built app image the way Home Assistant's Supervisor does – with Docker's init and under the app's own
-# AppArmor profile – and checks what no unit test can: the app starts, the import browser starts and ends, a browser
+# AppArmor profile – and checks what no unit test can: the app starts and answers, the import browser starts and ends, a browser
 # import that is killed leaves no zombie processes, AppArmor refuses nothing, and the app stops when asked to.
 # For .github/workflows/container.yml: Linux with AppArmor and root (sudo) – it loads a profile into the kernel.
 #   tools/container_check.sh <image>
@@ -44,6 +44,20 @@ start() {   # further options for docker run
     sleep 1
   done
   fail "The app does not answer on its port"
+}
+
+# not only an open port: the page, the card and the API (with its database) answer
+answers() {
+  docker exec "$name" python3 -c '
+import json, urllib.request
+for path in ("/", "/card.js", "/api/status"):
+    with urllib.request.urlopen("http://127.0.0.1:8098" + path, timeout=10) as r:
+        body = r.read()
+        print(path, r.status, len(body), "bytes")
+        if path.startswith("/api/"):
+            json.loads(body)
+        elif len(body) < 1000:
+            raise SystemExit(path + " is empty")' || fail "The app does not answer"
 }
 
 # An address of the local network is refused only once the browser runs: the whole start and end without the internet
@@ -122,6 +136,7 @@ if [[ -z "$(refused)" ]]; then fail "A refusal does not show up in the kernel's 
 echo "== as Home Assistant runs it: with the init"
 sudo dmesg --clear
 start --init
+answers
 import_once
 settled
 import_killed
