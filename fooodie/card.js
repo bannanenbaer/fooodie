@@ -2857,7 +2857,7 @@ class AppleFooodieCard extends HTMLElement {
         : [w.length <= 4 ? w : w.replace(/(en|n|e)$/, "")];      // no lookbehind: older Safari cannot run it
       if (w === "fisch" || w === "fish") res.withoutFish = true; else {
         res.without.push(...stems);
-        if (english && stems[0].length < 4 && /^\p{L}+$/u.test(stems[0])) res.whole.add(stems[0]);
+        if (english) for (const x of stems) if (x.length < 4 && /^\p{L}+$/u.test(x)) res.whole.add(x);
       }
       res.understood.push(T`without ${w}`); res.wish.push(`${not} ${w}`); return " ";
     });
@@ -6105,7 +6105,11 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         s2.addEventListener("change", () => {
           const key = s2.value.trim();
           if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; }
-          else if (typed) { typed = false; a.sent = before; keyFrom(a, before); hint(); }
+          else if (typed) {
+            typed = false; keyFrom(a, before); hint();
+            // another service stood here before: it was replaced by the save meanwhile and does not come back
+            if (!before || (before.kind === a.kind && origin(before.url) === origin(a.url))) a.sent = before;
+          }
           send();
         });
         fields.append(s2);

@@ -37,8 +37,8 @@ out.search = [s._searchUnderstand("vegetarian without mushrooms"), s._searchUnde
               s._searchUnderstand("no chicken without tomatoes no cherries ohne Gries")]
   .map((r) => ({ veggie: r.veggie, fish: r.withoutFish, without: r.without }));
 out.plural = s._searchUnderstand("no cookies no eggs without swiss no tea").without;
-const whole = s._searchUnderstand("no eggs without mushrooms no c++").whole;
-out.whole = [["1 egg", "egg"], ["2 eggs, milk", "egg"], ["1 eggplant", "egg"], ["2 big mushrooms", "mushroom"], ["c++", "c++"]]
+const whole = s._searchUnderstand("no eggs without mushrooms no c++ no pies").whole;
+out.whole = [["1 egg", "egg"], ["2 eggs, milk", "egg"], ["1 eggplant", "egg"], ["2 big mushrooms", "mushroom"], ["c++", "c++"], ["2 pieces", "pie"]]
   .map(([text, w]) => s._has_without(text, w, whole));
 // a comma right after the word; what the AI is told is what was typed, without the other search words
 out.wish = ["kein Fleisch, schnell", "no meat, quick", "pasta without fish", "Vegetarisch", "Curry"].map((x) => s._searchUnderstand(x))
@@ -67,7 +67,7 @@ class GeminiUi(unittest.TestCase):
                                        # chickpeas are not hidden by “no chicken”; “Gries” is no “gri” (Grill)
                                        {"veggie": False, "fish": False, "without": ["chicken", "tomato", "cherry", "cherrie", "gries"]}])
         self.assertEqual(r["plural"], ["cooky", "cookie", "egg", "swiss", "tea"])
-        self.assertEqual(r["whole"], [True, True, False, True, True])
+        self.assertEqual(r["whole"], [True, True, False, True, True, False])
         self.assertEqual(r["wish"], [[True, "kein fleisch"], [True, "no meat"], [False, "without fish"], [True, "vegetarisch"], [False, ""]])
         self.assertTrue(r["refused"])
 
@@ -166,8 +166,9 @@ l.kind("gemini"); l.key("g-key"); out.changed = short();
 // typed and emptied again: a new provider is not sent, a stored one keeps its key
 l = list([]); l.tap("＋ Add provider"); l.kind("openai"); l.key("sk-x"); l.key(""); out.emptiedNew = short();
 l = list(stored.slice(0, 1)); l.key("sk-x"); l.key(""); out.emptied = short();
-// …also after the provider was changed to another one meanwhile: back to that one, not to what was there at the start
+// …also after the provider was changed to another one meanwhile: that one was replaced and does not come back
 l = list(comp()); l.kind("openai"); l.key("sk-1"); l = list(sent); l.kind("gemini"); l.key("x"); l.key("y"); l.key(""); out.emptiedLater = short();
+l = list(comp()); l.kind("openai"); l.key("sk-1"); l.key(""); out.replaced = short();
 l = list(comp()); l.key(""); out.untouched = short();
 // another server: not the old key; the same one with another path: kept; a key typed in the field right here goes along
 l = list(comp()); l.url("https://a.example/v2"); out.path = [short(), l.keyHint()];
@@ -187,7 +188,8 @@ class ProviderList(unittest.TestCase):
         self.assertEqual(r["again"], ["openai||sk-new|true", gemini])
         self.assertEqual((r["slip"], r["back"], r["changed"]), ([openai], [openai], ["gemini||g-key|true"]))
         self.assertEqual((r["emptiedNew"], r["emptied"]), ([], [openai]))
-        self.assertEqual((r["emptiedLater"], r["untouched"]), (["openai||sk-1|true"], ["compatible|https://a.example/v1||true"]))
+        self.assertEqual(r["replaced"], ["openai||sk-1|true"])
+        self.assertEqual((r["emptiedLater"], r["untouched"]), (["gemini||y|true"], ["compatible|https://a.example/v1||true"]))
         self.assertEqual(r["path"], [["compatible|https://a.example/v2||true"], "•••••• stored – type to replace"])
         self.assertEqual(r["server"], [["compatible|http://b.example/v1||false"], "API key (if needed)"])
         self.assertEqual(r["typed"], ["compatible|http://b.example/v1|typed|true"])
