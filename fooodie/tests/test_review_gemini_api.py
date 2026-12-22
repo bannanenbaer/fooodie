@@ -6,6 +6,7 @@
 status values as migrate.py renamed them), 1.4 merging duplicates renames only a picture's file name – never a part of
 the folder's path – and does it without following a link on the share."""
 import os
+import threading
 from unittest import mock
 
 import api
@@ -78,9 +79,88 @@ class MergePictures(Base):
         with mock.patch.object(recipe_import, "IMAGES", self.share + os.sep), mock.patch.object(recipe_import, "DIR_FD", False):
             self.assertTrue(recipe_import.pictures_merge(self.away, self.keep, True))
         self.assertIn("%d.jpg" % self.keep, os.listdir(self.share))          # not removed again as a “stale copy”
-        self.assertEqual(recipe_import._distinct_folders([None, self.share, os.path.join(self.tmp, "gone"),
+        self.assertEqual(recipe_import.distinct_folders([None, self.share, os.path.join(self.tmp, "gone"),
                                                           os.path.join(self.tmp, "gone", ".")]),
                          [self.share, os.path.join(self.tmp, "gone")])       # not there: by its spelling
+
+    def test_a_slash_at_the_end_is_the_shares_folder_too(self):
+        # Copilot on #204: compared by its text “…/images/” counted as the local folder, opened following links
+        for target in (self.share, self.share + "/", self.share + "//"):
+            for nas in (self.nas, self.nas + "/"):
+                with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target), \
+                        mock.patch.object(recipe_import, "open_nas") as share, mock.patch.object(recipe_import, "open_folder") as local:
+                    recipe_import.target_folder(target)
+                self.assertEqual(share.call_args.args, ("images", self.nas), (target, nas))
+                local.assert_not_called()
+
+    def test_no_upload_or_move_in_between(self):
+        # Copilot on #204: merging, uploads and moving pictures to the share take turns – the version stored with them
+        waited = []
+
+        def merge(*_a):
+            t = threading.Thread(target=api._picture_set, args=(self.keep, b"new"))
+            t.start()
+            t.join(0.3)
+            waited.append((t, t.is_alive()))
+            return {"image_accept": True}
+        with mock.patch("preferences.merge", merge), mock.patch("preferences.duplicates", return_value=[]), \
+                mock.patch.object(recipe_import, "DIR_FD", False), \
+                mock.patch.object(recipe_import, "image_save", lambda rid, raw: write(os.path.join(self.local, "%d.jpg" % rid), raw)):
+            api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
+            thread, alive = waited[0]
+            thread.join(10)
+        self.assertTrue(alive)                                         # waited for the merge, then written: the newer one stays
+        with open(os.path.join(self.local, "%d.jpg" % self.keep), "rb") as f:
+            self.assertEqual(f.read(), b"new")
+
+    def test_a_picture_for_a_recipe_gone_meanwhile(self):
+        # merged into another while the AI painted or the link loaded: no files for nobody, and the reason is said
+        def gone(*_a, **_k):
+            db.run("DELETE FROM recipes WHERE id=?", self.keep)
+            return b"x", False
+        with mock.patch("image_ai.generate", gone), mock.patch.object(recipe_import, "image_save") as saved, \
+                mock.patch("traceback.print_exc"):
+            code, res = api.handle(self.me, "POST", "/recipe/%d/ai_image" % self.keep, {}, {})
+            self.assertEqual((code, res["error"]), (400, api._("Recipe %s does not exist.") % self.keep))
+            keep = self.keep = self.recipe("Noch einer")
+            with mock.patch("recipe_import.image_load", lambda _u: gone()[0]):
+                code, res = api.handle(self.me, "POST", "/recipe/%d/image" % keep, {}, {"url": "https://x.example/a.jpg"})
+            self.assertEqual((code, res["error"]), (400, api._("Recipe %s does not exist.") % keep))
+        saved.assert_not_called()
+
+    def test_a_picture_found_later_never_replaces_one(self):
+        # review: the PDF's or Mealie's picture is loaded for a while – one uploaded or taken over meanwhile stays
+        def save(rid, raw):
+            write(os.path.join(self.local, "%d.jpg" % rid), raw)
+        with mock.patch.object(recipe_import, "image_save", side_effect=save) as saved:
+            self.assertTrue(recipe_import.image_add(self.keep, b"pdf"))
+            self.assertEqual(db.recipe(self.keep)["image"], 1)
+            self.assertFalse(recipe_import.image_add(self.keep, b"later"))
+            self.assertFalse(recipe_import.image_add(99999, b"gone"))
+        self.assertEqual(saved.call_count, 1)
+
+    def test_deleting_waits_for_a_picture_being_written(self):
+        write(os.path.join(self.local, "%d.jpg" % self.keep), b"x")
+        t = threading.Thread(target=api.handle, args=(self.me, "POST", "/recipe/%d/delete" % self.keep, {}, {}))
+        with recipe_import.PICTURES:
+            t.start()
+            t.join(0.3)
+            self.assertTrue(t.is_alive())
+            write(os.path.join(self.local, "%d_small.jpg" % self.keep), b"x")     # the second file of the same picture
+        t.join(10)
+        self.assertFalse([n for n in os.listdir(self.local) if n.startswith("%d" % self.keep)])
+
+    def test_step_pictures_of_a_recipe_gone_meanwhile(self):
+        db.run("UPDATE recipes SET step_images='[]'")
+        db.run("UPDATE recipes SET step_images=NULL, source='https://x.example/r', steps='[\"Kochen\"]' WHERE id=?", self.keep)
+
+        def loaded(*_a):
+            db.run("DELETE FROM recipes WHERE id=?", self.keep)
+            return [b"x"]
+        with mock.patch.object(recipe_import, "step_images_by_page", loaded), \
+                mock.patch.object(recipe_import, "step_images_save") as saved:
+            self.assertEqual(api.step_images_once(), 5)
+        saved.assert_not_called()
 
     def test_no_picture_no_new_version(self):
         for d in (self.local, self.share):

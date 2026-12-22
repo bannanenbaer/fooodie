@@ -146,12 +146,14 @@ def target_folder(target):
     read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
     nas = (runtime.get("FOOODIE_NAS") or "").strip()
-    # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text
-    if target == IMAGES and not (nas and target == os.path.join(nas, "images")):
+    # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text –
+    # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
+    bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”
+    on_nas = bool(nas) and bare == os.path.join(nas.rstrip("/" + os.sep) or nas, "images")
+    if target == IMAGES and not on_nas:
         # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
-        bare = target.rstrip("/" + os.sep) or target           # “/x/images/” – the name is “images”, not “”
         return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
-    return open_nas(os.path.basename(target), os.path.dirname(target))
+    return open_nas(os.path.basename(bare), os.path.dirname(bare))
 
 
 def write_safely(path, data, mode=0o644, folder=None):
@@ -231,17 +233,23 @@ def _save(in_, name, **kw):
     in_ = in_.copy()
     in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
-    folder = target_folder(target)
-    try:
-        write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
-    finally:
-        if folder is not None:
-            os.close(folder)
-    for d in (IMAGES, nas_images()):
-        if d and d != target and os.path.lexists(os.path.join(d, name)):
-            # in that folder opened once, without following a link (a part of the share swapped for one would have the
-            # remove delete a file of that name elsewhere – Gemini 2.1)
-            _in_folder(d, name)
+    with PICTURES:
+        folder = target_folder(target)
+        try:
+            write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
+        finally:
+            if folder is not None:
+                os.close(folder)
+        for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
+            if os.path.lexists(os.path.join(d, name)):
+                # in that folder opened once, without following a link (a part of the share swapped for one would have
+                # the remove delete a file of that name elsewhere – Gemini 2.1)
+                _in_folder(d, name)
+
+# held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
+# recipe takes a picture over, its version): one of them in between would remove the only copy (Copilot on #204)
+PICTURES = threading.RLock()
+
 
 def pictures_merge(away, keep, take):
     """A recipe merged into another: away's picture and its small copy are renamed to keep's (take: keep had none) or
@@ -249,9 +257,10 @@ def pictures_merge(away, keep, take):
     a part of the folder's path (“/share/1tb” with recipe 1, Gemini 1.4), and in the folder opened once without following
     a link (target_folder): a part of the share swapped for a link meanwhile is refused, nothing outside is touched. A
     copy of keep's names left in a folder where nothing was moved is removed (it would hide the one taken over).
+    Under PICTURES, held by the caller together with what it decides and stores about the pictures.
     -> whether keep got a picture."""
     moved: list[tuple[str, str]] = []
-    folders = _distinct_folders([IMAGES, nas_images()])
+    folders = distinct_folders([nas_images(), IMAGES])        # the same folder: opened as the share's, the stricter way
     for d in folders:
         try:
             names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg")))
@@ -270,7 +279,7 @@ def pictures_merge(away, keep, take):
     return any(new == "%d.jpg" % keep for _d, new in moved)
 
 
-def _distinct_folders(paths):
+def distinct_folders(paths):
     """The picture folders, each once: the same folder named twice ("/share/images/" and "/share/images", Copilot on
     #204) would have its picture just renamed removed again as a stale copy."""
     res, seen = [], set()
@@ -1319,12 +1328,25 @@ def image_small(data, size, min_side=0):
 def image_save(rid, data):
     """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
-    with _IMAGE_LOCK:
+    with PICTURES, _IMAGE_LOCK:              # both files as one; always in this order
         in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
         _save(large, "%d.jpg" % rid, quality=85)
         _save(ImageOps.fit(in_, (480, 360)), "%d_small.jpg" % rid, quality=78)
+
+
+def image_add(rid, data):
+    """A picture found later (PDF, Mealie), only for a recipe that is still there and still has none: one set or taken
+    over meanwhile is never replaced (Copilot on #204). -> whether it was saved."""
+    import db
+    with PICTURES:
+        r = db.one("SELECT image FROM recipes WHERE id=?", rid)
+        if not r or r["image"]:
+            return False
+        image_save(rid, data)
+        db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
+    return True
 
 
 def _off_source(r, text, title):

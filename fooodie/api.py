@@ -968,8 +968,10 @@ def step_images_once(wait=True):
             images = recipe_import.step_images_by_page(r["source"], steps)
         except RuntimeError as e:       # page gone/blocked: remember as done
             print(_('Step pictures for recipe %d not fetched: %s') % (r["id"], str(e)[:120]), flush=True)
-    items = recipe_import.step_images_save(r["id"], images) if any(images) else []
-    db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(items), r["id"])
+    with recipe_import.PICTURES:            # deleted or merged while the page loaded: no files for nobody
+        still = db.one("SELECT 1 FROM recipes WHERE id=?", r["id"])
+        items = recipe_import.step_images_save(r["id"], images) if still and any(images) else []
+        db.run("UPDATE recipes SET step_images=? WHERE id=?", json.dumps(items), r["id"])
     if any(items):
         print(_('Step pictures for recipe %d: %d') % (r["id"], sum(1 for x in items if x)), flush=True)
     return 5
@@ -1143,24 +1145,25 @@ def _import_job(jid, j):
         keep = brands.kept(data["ingredients"])
         data["steps"] = [brands.plain(z, language, prose=True, keep=keep) if isinstance(z, str) else z
                          for z in [z for z in data.get("steps") or [] if z is not None and str(z).strip()][:150]]
-    if target:      # taking over from Mealie: replace the preliminary entry with the fresh data
-        old = db.recipe(target["id"])
-        data["mealie_slug"] = old["mealie_slug"]
-        data["image"] = bool(r["image"]) or bool(old["image"])
-        rid = db.save_recipe(data, target["id"])
-    else:
-        data["image"] = bool(r["image"])
-        rid = db.save_recipe(data)
-    if r["image"]:
-        saved = False
-        with runtime.keep_going():
-            recipe_import.image_save(rid, r["image"])
-            saved = True
-        if not saved:
-            db.run("UPDATE recipes SET image=0 WHERE id=?", rid)
-    if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
-        db.run("UPDATE recipes SET step_images=? WHERE id=?",
-              json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
+    with recipe_import.PICTURES:         # “has a picture” and its files as one: merged in between, it would be lost
+        old = db.recipe(target["id"]) if target else None        # (deleted or merged meanwhile: a new recipe)
+        if old:         # taking over from Mealie: replace the preliminary entry with the fresh data
+            data["mealie_slug"] = old["mealie_slug"]
+            data["image"] = bool(r["image"]) or bool(old["image"])
+            rid = db.save_recipe(data, old["id"])
+        else:
+            data["image"] = bool(r["image"])
+            rid = db.save_recipe(data)
+        if r["image"]:
+            saved = False
+            with runtime.keep_going():
+                recipe_import.image_save(rid, r["image"])
+                saved = True
+            if not saved:                    # an earlier picture is still there
+                db.run("UPDATE recipes SET image=? WHERE id=?", old["image"] if old else 0, rid)
+        if r.get("step_images") is not None:     # step pictures (also remember “none”, then they are not fetched later)
+            db.run("UPDATE recipes SET step_images=? WHERE id=?",
+                  json.dumps(recipe_import.step_images_save(rid, r["step_images"])), rid)
     if not (db.one("SELECT classification FROM recipes WHERE id=?", rid) or {}).get("classification"):
         classify.save(rid, classify.estimate(db.recipe(rid)), "rule")     # the AI refines it later
         classify.trigger()
@@ -1234,6 +1237,18 @@ def _picture(path):
         return recipe_import.read_regular(path)
     except OSError:
         return None
+
+
+def _picture_set(rid, raw):
+    """A recipe's new picture: the files and its version as one -> version. Not for a recipe that is gone meanwhile
+    (merged into another, deleted while the AI painted): its files would stay behind for nobody."""
+    with recipe_import.PICTURES:
+        if not db.one("SELECT 1 FROM recipes WHERE id=?", rid):
+            raise plan.Error(_("Recipe %s does not exist.") % rid)
+        recipe_import.image_save(rid, raw)
+        version = int(time.time())
+        db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
+    return version
 
 
 def _image_path(rid, small, step=None):
@@ -1489,13 +1504,14 @@ def route(c, method, p, q, d, own=None):
         plan.check_admin(c.sidebar_who or "")
         if p == "/duplicates/together" and method == "POST":
             keep, away = int(d["keep"]), int(d["away"])
-            try:
-                r = preferences.merge(keep, away)
-            except ValueError as e:
-                raise plan.Error(str(e)) from e
-            # the picture taken over (or dropped) by its file name only, without following a link on the share (Gemini 1.4)
-            if recipe_import.pictures_merge(away, keep, r["image_accept"]):
-                db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
+            with recipe_import.PICTURES:       # deciding, renaming and the new version as one: no upload or move in between
+                try:
+                    r = preferences.merge(keep, away)
+                except ValueError as e:
+                    raise plan.Error(str(e)) from e
+                # the picture taken over (or dropped) by its file name only, without following a link on the share (Gemini 1.4)
+                if recipe_import.pictures_merge(away, keep, r["image_accept"]):
+                    db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
             return {"ok": True, "duplicates": preferences.duplicates()}
         return {"duplicates": preferences.duplicates()}
     if p == "/mealie":
@@ -1612,12 +1628,13 @@ def route(c, method, p, q, d, own=None):
                         db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
                     db.run("DELETE FROM recipes WHERE id=?", rid)
             folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
-            for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
-                    [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
-                try:
-                    os.remove(pf)
-                except OSError:
-                    pass
+            with recipe_import.PICTURES:         # after one being written or moved right now: none stays behind
+                for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
+                        [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
+                    try:
+                        os.remove(pf)
+                    except OSError:
+                        pass
             return {"ok": True}
         if act == "edit" and method == "POST":
             # correct a recipe afterwards – the status (e.g. preview) stays as it is
@@ -1661,31 +1678,31 @@ def route(c, method, p, q, d, own=None):
             if len(raw) > MAX_FILE:
                 raise plan.Error(_('Image too large (max. 20 MB).'))
             saved = False
-            with runtime.keep_going():
-                recipe_import.image_save(rid, raw)
+            with runtime.keep_going() as outcome:
+                version = _picture_set(rid, raw)
                 saved = True
+            if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
+                raise outcome.error
             if not saved:
                 raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
-            version = int(time.time())
-            db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
             return {"image": version}
         if act == "ai_image" and method == "POST":
             # ✨ AI picture on request (mainly for recipes written by hand)
             plan.check_who(who)
             failure, saved = None, False
-            with runtime.keep_going():
+            with runtime.keep_going() as outcome:
                 try:
                     raw, whence = image_ai.generate(r)
-                    recipe_import.image_save(rid, raw)
+                    version = _picture_set(rid, raw)
                     saved = True
                 except image_ai.Error as e:
                     failure = e
             if failure:
                 raise plan.Error(str(failure)) from failure
+            if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
+                raise outcome.error
             if not saved:
                 raise plan.Error(_("The AI image could not be saved."))
-            version = int(time.time())
-            db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
             return {"image": version, "away": whence}
         if act == "translate":
             # only translate and return – it is saved in the editor

@@ -205,9 +205,8 @@ def pdf_images_catch_up():
                 if os.path.exists(p) and read.is_pdf(p):
                     b = read.pdf_image(p)
                     if b:
-                        recipe_import.image_save(r["id"], pathlib.Path(b).read_bytes())
-                        db.run("UPDATE recipes SET image=1 WHERE id=?", r["id"])
-                        print(_('Picture from PDF added for recipe %d') % r["id"], flush=True)
+                        if recipe_import.image_add(r["id"], pathlib.Path(b).read_bytes()):
+                            print(_('Picture from PDF added for recipe %d') % r["id"], flush=True)
                         break
 
 
@@ -300,17 +299,21 @@ def nas_care():
             if nas and os.path.isdir(nas):
                 if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
                     target = recipe_import.write_folder()
+                    if len(recipe_import.distinct_folders([target, recipe_import.IMAGES])) == 1:
+                        target = recipe_import.IMAGES       # the same folder, spelled another way: nothing to move
                     n = 0
                     # the NAS folder opened once without following a link at its name (F18): every picture goes into it
                     folder = None if target == recipe_import.IMAGES else recipe_import.target_folder(target)
                     try:
                         for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                            if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
-                                continue
-                            # never shutil.move: its copy follows a link planted at the target name on the share
-                            recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes(),
-                                                       folder=folder)
-                            os.remove(f)             # only after it is written into that very folder
+                            with recipe_import.PICTURES:       # one picture at a time: a merge or an upload waits only for it
+                                if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
+                                    continue
+                                # never shutil.move: its copy follows a link planted at the target name on the share
+                                recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes(),
+                                                           folder=folder)
+                                os.remove(f)             # only after it is written into that very folder
+                            time.sleep(0.001)            # lets a waiting merge or upload in (the lock is not fair)
                             n += 1
                     finally:
                         if folder is not None:
