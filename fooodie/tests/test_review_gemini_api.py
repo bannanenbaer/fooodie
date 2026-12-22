@@ -243,6 +243,20 @@ class MergePictures(Base):
                 self.assertEqual(share.call_args.args, ("images", self.nas), (target, nas))
                 local.assert_not_called()
 
+    def test_another_folder_on_the_share_is_trusted_no_more_than_its_own(self):
+        # Copilot on #204: a picture folder set below the share counted as local – opened following links, the share's too
+        for target, name in (("other", "other"), ("a/pictures/", os.path.join("a", "pictures")), ("/x", "x"), ("./y", "y"), ("", ".")):
+            for nas in (self.nas, self.nas + "/"):
+                target_ = self.nas + "/" + target
+                with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target_), \
+                        mock.patch.object(recipe_import, "open_nas") as share, mock.patch.object(recipe_import, "open_folder") as local:
+                    recipe_import.target_folder(target_)
+                self.assertEqual(share.call_args.args, (name, self.nas), (target_, nas))
+                local.assert_not_called()
+        for nas, target in ((self.nas, self.nas + "2/images"), ("", self.nas + "/images")):        # beside it, or no share: local
+            with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target):
+                self.assertIsNone(recipe_import.nas_place(target))
+
     def test_no_upload_or_move_in_between(self):
         # Copilot on #204: merging, uploads and moving pictures to the share take turns – the version stored with them
         with mock.patch.object(recipe_import, "image_save",

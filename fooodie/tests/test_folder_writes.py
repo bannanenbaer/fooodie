@@ -314,6 +314,20 @@ class NasPath(Base):
         with mock.patch.object(recipe_import, "DIR_FD", False):
             self.assertIsNone(recipe_import.open_nas("images"))
 
+    def test_a_folder_further_down_is_made_and_opened_the_same_way(self):
+        # Copilot on #204: “images/images” – both parts of one name, made one by one, none of them a link
+        nas = os.path.join(self.tmp, "nas3")
+        os.mkdir(nas)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}):
+            for name in ("images/images", "images/images", "."):
+                fd = recipe_import.open_nas(name, make=True)
+                self.assertEqual(os.path.normpath(self.fs.folders[fd]), os.path.normpath(os.path.join(os.path.realpath(nas), name)))
+                os.close(fd)
+            self.assertEqual(self.fs.folders, {})
+            self.fs.links.add(os.path.join(os.path.realpath(nas), "images"))
+            self.assertRaises(OSError, recipe_import.open_nas, "images/images")
+            self.assertEqual(self.fs.folders, {})
+
     def test_the_nas_path_is_resolved_once_when_the_setting_is_taken_in(self):
         """CodeRabbit on #175: the configured path is not resolved again later – a part of it swapped for a link
         afterwards (here: realpath now leads elsewhere) does not redirect the opening."""

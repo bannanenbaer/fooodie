@@ -117,7 +117,7 @@ def trust_nas(again=False, nas=None):
 
 
 def open_nas(child, nas=None, readable=False, make=False):
-    """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
+    """A folder in the NAS folder (“images”, “backup”, “fooodie/images”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
     (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
@@ -132,12 +132,18 @@ def open_nas(child, nas=None, readable=False, make=False):
             nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
+        *way, last = pathlib.PurePath(child).parts or (".",)
+        for part in way:
+            if make:
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(part, dir_fd=fd)
+            nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
         if make:
-            try:
-                os.mkdir(child, dir_fd=fd)
-            except FileExistsError:
-                pass
-        return os.open(child, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(last, dir_fd=fd)
+        return os.open(last, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
     finally:
         os.close(fd)
 
@@ -158,13 +164,15 @@ def target_folder(target):
 
 def nas_place(target):
     """A picture folder on the NAS -> (the NAS folder it lies in, its name); None for the local one – unless that is set
-    to the share's own picture folder."""
+    to a folder on the share, its own picture folder or another one (Copilot on #204)."""
     nas = (runtime.get("FOOODIE_NAS") or "").strip()
     # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text –
     # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
+    if target == IMAGES:
+        path, root = pathlib.PurePath(target), pathlib.PurePath(nas)       # (“//”, “/./” do not count either, “..” does)
+        return (str(root), str(path.relative_to(root))) if nas and path.is_relative_to(root) else None
     bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”
-    on_nas = bool(nas) and bare == os.path.join(nas.rstrip("/" + os.sep) or nas, "images")
-    return None if target == IMAGES and not on_nas else (os.path.dirname(bare), os.path.basename(bare))
+    return os.path.dirname(bare), os.path.basename(bare)
 
 
 def write_safely(path, data, mode=0o644, folder=None):
