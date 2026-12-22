@@ -329,6 +329,8 @@ def _own_words(was, now):
     product is read as usual."""
     if was is None or was == now or _words(was) != _words(now):
         return False
+    import unicodedata
+    was, now = (unicodedata.normalize("NFKC", t) for t in (was, now))          # (Mealie: “1 ¹/₂ Liter Milch”)
     def words(t):
         return set(re.findall(r"[^\W\d_]+", _key(t)))
     if "%" in now and "%" not in was:                # “Milch 3,5 %”

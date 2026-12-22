@@ -119,14 +119,16 @@ class OwnWords(Writing):
             self.write(todo, ["Brot", "Ingwer: 20 g"])
             self.assertEqual(len(todo.items), 3)
             todo.on("get_items", todo.count["get_items"] + look, gone)
-            todo.on("remove_item", todo.count["remove_item"] + 1, "ignore")
+            if look == 6:
+                todo.on("remove_item", todo.count["remove_item"] + 1, "ignore")
             self.assertIn("Ingwer: 20 g", self.write(todo, ["Brot", "Ingwer: 20 g"], seconds=1))
 
     def test_which_change_is_read_as_usual(self):
         for was, now, own in (("Ingwer", "Ingwer (Bio)", True), ("Ingwer", "Ingwer TEST geändert", True),
                               ("2 Becher Sahne (je 200 g)", "3 Becher Sahne (je 200 g)", False), ("Milch: 1 l", "Milch: 2 Liter", False),
                               ("Ingwer", "Ingwer: 200 g", False), ("Ingwer", "Zitronen", False), ("Zwiebel", "2 Zwiebeln", False),
-                              ("Milch", "Milch 3,5 %", True), ("Ingwer", "Ingwer", False),
+                              ("Milch", "Milch 3,5 %", True), ("Milch: 1,5 l", "1 ¹/₂ Liter Milch", False),
+                              ("Milch: 1,5 l", "1 ¹/₂ Liter Milch (Bio)", True), ("Mehl: 500 g", "¹/₂ kg Mehl", False), ("Ingwer", "Ingwer", False),
                               (None, "Ingwer (Bio)", False)):
             self.assertEqual(ha._own_words(was, now), own, now)
 
