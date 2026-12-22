@@ -203,7 +203,7 @@ def _ipp_request(op, uri, extra=b"", fmt=None, job=None):
 def _ipp_parse(body):
     """-> (status, {name: [values as str]}) – enough for printer-make-and-model and document-format-supported."""
     if len(body) < 8:
-        raise Error("no IPP answer")
+        raise Error("no IPP answer", "refused")
     status = struct.unpack(">H", body[2:4])[0]
     attrs: dict[str, list[str]] = {}
     i, last = 8, None
@@ -254,8 +254,10 @@ class _WatchedConnection(http.client.HTTPConnection):
             super().connect()
         if holder is not None:
             holder["sock"] = self.sock
-            if holder.get("cut"):               # the deadline passed while connecting
+            if holder.get("cut"):               # the deadline passed while connecting: nothing was sent, not reached
                 _cut(holder)
+                del holder["sock"]
+                raise TimeoutError("printer answer too slow")
 
 
 class _Watched(urllib.request.HTTPHandler):
@@ -308,14 +310,19 @@ def _ipp(host, port, path, data, timeout=20, addrs=None):
                 if not part:
                     if holder.get("cut"):          # the watchdog's cut ends a read with nothing on Linux: no answer
                         raise Error("printer answer too slow or too long")
+                    missing = getattr(r, "length", None)       # read1 ends quietly when Content-Length is not reached
+                    if missing:
+                        raise http.client.IncompleteRead(buf, missing)
                     return _ipp_parse(buf)
                 buf += part
             raise Error("printer answer too slow or too long")
     except (OSError, http.client.HTTPException) as e:
-        if holder.get("cut"):
+        unreached = holder.get("sock") is None and isinstance(e, urllib.error.URLError)      # nothing was sent
+        if holder.get("cut") and not unreached:
             raise Error("printer answer too slow or too long") from e
-        if holder.get("sock") is not None and isinstance(e, urllib.error.URLError) and isinstance(e.reason, OSError):
-            raise e.reason from e        # connected, then gone while sending: no “not reached” (urllib wraps both alike)
+        if not unreached and isinstance(e, urllib.error.URLError) and isinstance(e.reason, OSError):
+            # connected, then gone while sending: no “not reached” (urllib wraps both alike)
+            raise Error("connection broke off: %s" % e.reason) from e
         raise
     finally:
         watch.cancel()
@@ -344,7 +351,12 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addrs=None, refusals=Non
         except urllib.error.HTTPError as e:
             refusals.append("HTTP %s" % e.code)
             continue
-        except (Error, OSError, http.client.HTTPException, struct.error, ValueError):  # next path
+        except (Error, OSError) as e:              # no connection, hung up without a word, too slow: next path
+            if getattr(e, "kind", ""):
+                refusals.append(str(e))
+            continue
+        except (http.client.HTTPException, struct.error, ValueError):     # it is on, but what it said is no answer
+            refusals.append("answer not understood")
             continue
         if status < 0x0100:
             name = (attrs.get("printer-make-and-model") or attrs.get("printer-name") or [""])[0]

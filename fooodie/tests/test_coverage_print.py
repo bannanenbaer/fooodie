@@ -404,12 +404,9 @@ class Ipp(unittest.TestCase):
         printer._watched.holder = {"cut": True}
         self.addCleanup(setattr, printer._watched, "holder", None)
         c = printer._WatchedConnection("127.0.0.1", port, timeout=1)
-        c.connect()
-        try:
-            got = c.sock.recv(10)                                      # already shut: nothing more (Linux) …
-        except OSError:
-            got = b""                                                  # … or an error (Windows)
-        self.assertEqual(got, b"")
+        with self.assertRaises(TimeoutError):                          # nothing goes out any more
+            c.connect()
+        self.assertIsNone(printer._watched.holder.get("sock"))         # so it counts as not reached
         c.close()
         printer._watched.holder = None
         c = printer._WatchedConnection("127.0.0.1", port, timeout=1)   # outside _ipp: no watchdog

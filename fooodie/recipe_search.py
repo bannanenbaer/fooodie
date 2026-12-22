@@ -243,7 +243,7 @@ def launch(who, start, days, needed):
             _started.append(now)
         if needed:
             _jobs[0] += 1
-    if needed and not runtime.spawn_or(lambda: _finished(needed), _expiry, who, start, days, needed):
+    if needed and not runtime.spawn_or(lambda: _never_ran(needed, now), _expiry, who, start, days, needed):
         return []
     return [b["date"] for b in needed]
 
@@ -253,6 +253,15 @@ def _finished(needed):
         for b in needed:
             running.pop(b["date"], None)
         _jobs[0] = max(0, _jobs[0] - 1)
+
+
+def _never_ran(needed, started):
+    """No worker took the job: nothing was searched, so its days do not count for MAX_PER_DAY either."""
+    _finished(needed)
+    with _lock:
+        for _b in needed:
+            if started in _started:
+                _started.remove(started)
 
 
 def _wait(jobs, until):

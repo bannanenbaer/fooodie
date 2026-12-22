@@ -249,7 +249,8 @@ def preview_start(start, days, days_choice):
         if error:
             j.update(error=error, progress=100, step=_('Error'))
         j["done"] = True
-    runtime.spawn(go)
+    never = {"error": _("Too many requests at once – please try again in a moment."), "step": _('Error')}
+    runtime.spawn_or(lambda: j.update(never, progress=100, done=True), go)      # no worker: not “running” for ever
     return jid
 
 

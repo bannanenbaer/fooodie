@@ -118,6 +118,8 @@ class RealSocket(unittest.TestCase):
     def test_what_reaches_send(self):
         cut = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 100\r\n\r\n\x01\x01\x00"
         self.assertEqual(self.send(self.serve(cut)), "unclear")                   # Content-Length not reached
+        said_yes = cut[:-3] + b"\x01\x01\x00\x00\x00\x00\x00\x01\x03"
+        self.assertEqual(self.send(self.serve(said_yes)), "unclear")              # … after a success header (Copilot)
         self.assertEqual(self.send(self.serve(None)), "unclear")                  # closed without a status line
         self.assertEqual(self.send(self.serve(b"HTTP/1.1 500 Oops\r\nContent-Length: 0\r\n\r\n")), "refused")
         free = socket.socket()
@@ -126,13 +128,29 @@ class RealSocket(unittest.TestCase):
         free.close()                                                              # nobody listens there: off
         self.assertEqual(self.send(port), "off")
 
+    def test_deadline_before_the_connection(self):
+        # Copilot: the deadline passed while connecting – nothing was sent, so it is off, not “may be printing”
+        def slow(addrs, port, timeout, deadline=None):
+            printer._watched.holder["cut"] = True
+            if self.answers:
+                return socket.create_connection(("127.0.0.1", self.answers))
+            raise TimeoutError("timed out")
+        with mock.patch.object(printer, "_connect", slow):
+            self.answers = 0
+            self.assertEqual(self.send(631), "off")
+            self.answers = self.serve(None)                                       # connected just after the deadline
+            self.assertEqual(self.send(631), "off")
+
     def test_refused_when_asked_what_it_can_print(self):
         # Copilot: a printer answering that question with an error was reported as switched off
         doc = printer.Document(lambda: b"%PDF-1.4 x", lambda dpi: [])
         gone = urllib.error.URLError("no route")
-        http = urllib.error.HTTPError("http://x", 403, "no", None, None)        # type: ignore[arg-type]
-        for answers, kind in ((http, "refused"), ([(0x0403, {})] * 9, "refused"), ([gone] * 9, "off"),
-                              ([gone, http] + [gone] * 9, "refused")):
+        denied = urllib.error.HTTPError("http://x", 403, "no", None, None)        # type: ignore[arg-type]
+        for answers, kind in ((denied, "refused"), ([(0x0403, {})] * 9, "refused"), ([gone] * 9, "off"),
+                              ([gone, denied] + [gone] * 9, "refused"),
+                              ([http.client.IncompleteRead(b"x")] * 9, "refused"),       # it is on, but talks nonsense
+                              ([printer.Error("no IPP answer", "refused")] * 9, "refused"),
+                              ([http.client.RemoteDisconnected("bye")] * 9, "off"), ([printer.Error("too slow")] * 9, "off")):
             with self.subTest(kind=kind), mock.patch.object(printer, "_private", return_value=["127.0.0.1"]), \
                     mock.patch.object(printer, "_ipp", side_effect=answers), self.assertRaises(printer.Error) as e:
                 printer.send("192.168.1.20", doc)

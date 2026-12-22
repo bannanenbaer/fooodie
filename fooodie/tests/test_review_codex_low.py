@@ -177,8 +177,32 @@ class NoWorker(Base):
             with self.subTest(job), mock.patch.object(recipe_search, "_started", []), \
                     mock.patch.object(recipe_search.runtime, "spawn", return_value=job):
                 got = recipe_search.launch("anna", None, 7, [{"date": "2026-12-24"}])
+                self.assertEqual(recipe_search._started, [])       # nothing searched: the day's quota is not used up (Copilot)
             self.assertEqual(got, [] if job is None else ["2026-12-24"])
             self.assertEqual((recipe_search._jobs[0], recipe_search.running), (0, {}))
+
+    def test_shopping_preview(self):
+        # independent review: three previews without a worker blocked every further one until a restart
+        for job in self.starts():
+            with self.subTest(job), mock.patch.dict(api._previews, clear=True), \
+                    mock.patch.object(api.runtime, "spawn", return_value=job):
+                for _i in range(4):
+                    j = api._previews[api.preview_start(None, 7, None)]
+                    self.assertTrue(j["done"])
+                    self.assertEqual(j["error"], api._("Too many requests at once – please try again in a moment."))
+
+    def test_recipe_search_that_ran_counts(self):
+        import recipe_search
+        from concurrent.futures import Future
+        ran: Future = Future()
+        with mock.patch.object(recipe_search, "_started", []) as started, mock.patch.dict(recipe_search.running, clear=True), \
+                mock.patch.object(recipe_search, "_jobs", [0]), mock.patch.object(recipe_search.runtime, "spawn", return_value=ran):
+            recipe_search.launch("anna", None, 7, [{"date": "2026-12-24"}, {"date": "2026-12-25"}])
+            ran.set_result(None)
+            self.assertEqual(len(started), 2)
+            started.clear()                                    # older than a day by now: nothing left to give back
+            recipe_search._never_ran([{"date": "2026-12-24"}], 1.0)
+            self.assertEqual(started, [])
 
     def test_mealie(self):
         import mealie
