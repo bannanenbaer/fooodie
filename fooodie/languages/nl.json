@@ -1224,6 +1224,8 @@
 "“{0}” deleted": "„{0}” verwijderd",
 "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 beslist” mag gerechten zonder stemming vastleggen en dagen leegmaken. De instellingen blijven bij de beheerders van Home Assistant.",
 "•••••• stored – type to replace": "•••••• opgeslagen – typ om te vervangen",
+"•••••• typed, not saved yet": "•••••• getypt, nog niet opgeslagen",
+"•••••• typed, not saved yet – fill in the rest": "•••••• getypt, nog niet opgeslagen – vul de rest in",
 "… and {0} more": "… en nog {0}",
 "… at": "… om",
 "… or paste an image link (right-click the image → copy image address)": "… of plak een afbeeldingslink (rechtsklik op de afbeelding → afbeeldingsadres kopiëren)",

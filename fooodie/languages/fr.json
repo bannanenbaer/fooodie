@@ -1224,6 +1224,8 @@
 "“{0}” deleted": "« {0} » supprimé",
 "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "« 📌 décide » peut fixer des plats sans vote et vider des jours. Les réglages restent aux administrateurs de Home Assistant.",
 "•••••• stored – type to replace": "•••••• enregistrée – tape pour la remplacer",
+"•••••• typed, not saved yet": "•••••• saisie, pas encore enregistrée",
+"•••••• typed, not saved yet – fill in the rest": "•••••• saisie, pas encore enregistrée – complète le reste",
 "… and {0} more": "… et {0} de plus",
 "… at": "… à",
 "… or paste an image link (right-click the image → copy image address)": "… ou colle un lien d'image (clic droit sur l'image → copier l'adresse de l'image)",
