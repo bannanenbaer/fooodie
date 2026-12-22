@@ -79,8 +79,11 @@ class GeminiUi(unittest.TestCase):
             self.assertTrue(learning.wish(text)["without_fish"], text)
         self.assertEqual(learning.wish("no rice, without noodles, no potatoes")["without_side"], {"reis", "nudeln", "kartoffel"})
         for text in ("casino meat", "no meatballs", "schon wieder vegetarisch", "nicht schon wieder vegetarisch", "keine vegetarischen Gerichte",
-                     "not vegetarian again", "nicht vegan"):
+                     "not vegetarian again", "nicht vegan", "ohne vegetarisch", "not a vegetarian dish", "don't want vegetarian",
+                     "nicht vegetarisch oder vegan", "nicht ohne Fleisch", "not without meat", "nicht schon wieder ohne Fisch"):
             self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)
+        self.assertTrue(learning.wish("nicht vegan, kein Fleisch")["without_meat"])
+        self.assertEqual(learning.wish("nicht ohne Reis, keine Nudeln")["without_side"], {"nudeln"})
 
     def test_wiring(self):
         """4.3 lives inside a dialog that needs a whole Home Assistant around it: its wiring is checked."""

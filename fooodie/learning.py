@@ -28,6 +28,14 @@ REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
     (r"mag\s+(ich|er|sie|keiner|niemand)\s+nicht|schmeckt\s+(nicht|keinem)|eklig|nicht\s+lecker|keine\s+lust", "recipe"),
 ]
 
+_FILL = (r"(?:\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|ein\w*|again|always|only|just|too|so|an?|any|more|another"
+         r"|want|like)){0,3}")
+_NEVER = r"nichts?|nie|not|never|\w*n['’]t"
+_VEGGIE = r"(?:vegetari|veggie|vegan)\w*"
+_NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|zu|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
+               rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE})*")
+_NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
+
 
 def _table():
     """learn_log is in db.SCHEMA (nothing left to do here)."""
@@ -227,8 +235,10 @@ def overview():
 
 def wish(text):
     """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
-    # “not vegetarian again” is the opposite wish: taken out before the patterns look for “vegetarian”
-    t = re.sub(r"\b(nicht|kein\w*|zu|weniger|schon\s+wieder|not|no|less|too)\s+(schon\s+wieder\s+)?(vegetari|veggie|vegan)\w*", " ", (text or "").lower())
+    # “not vegetarian again”, “nicht ohne Fleisch” are the opposite wish: taken out before the patterns look for the words
+    # (the search box does the same: _negatedOut in card.js)
+    t = re.sub(_NOT_VEGGIE, " ", (text or "").lower())
+    t = re.sub(_NOT_WITHOUT, " ", t)
     sides: set[str] = set()
     w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": sides,
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}

@@ -2839,14 +2839,15 @@ class AppleFooodieCard extends HTMLElement {
   // ---------- filtering recipes (adding, making the plan yourself, recipes page)
   // the search text understands “kein Fleisch”/“vegetarisch” and “ohne Pilze”; searches title and ingredients.
   _searchUnderstand(text) {
-    let t = ` ${(text || "").toLowerCase()} `;
+    let t = this._negatedOut(` ${(text || "").toLowerCase()} `);
     // understood: for the screen, translated; wish: the same as typed, for the server (it reads German and English)
     // whole: words of “without” so short that they hide only the word itself (“eggs” hides no eggplant)
     const res = { veggie: false, withoutFish: false, without: [], whole: new Set(), terms: [], understood: [], wish: [] };
     const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,])/g;
+    const veggieWord = /\s(?:vegetari|veggie|vegan)/.test(t);
     t = t.replace(veg, (m) => { res.wish.push(m.trim()); return " "; });
     if (res.wish.length) { res.veggie = true; res.understood.push(T("without meat")); }
-    if (/\s(?:vegetari|veggie|vegan)/.test(` ${(text || "").toLowerCase()}`)) res.withoutFish = true;
+    if (veggieWord) res.withoutFish = true;
     t = t.replace(/\s(kein|keine|keinen|ohne|no|without)\s+([^\s,]+)/g, (_, not, w) => {
       // German and English (Gemini 4.4), each word cut by its own language's plural – a German rule on an English word
       // cut “chicken” to “chick” and hid every chickpea recipe: “Pilze” -> “pilz”, “Reis” stays; “mushrooms” ->
@@ -2863,6 +2864,21 @@ class AppleFooodieCard extends HTMLElement {
     });
     res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
     return res;
+  }
+  // “not vegetarian again”, “nicht ohne Fleisch”: no wish for a dish without meat, but none for meat only either – taken
+  // out before the words are looked for. “nicht ohne Pilze” wants the mushrooms: searched like “Pilze”
+  _negatedOut(text) {
+    const fill = "(?:\\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|ein\\p{L}*|again|always|only|just|too|so|a|an|any|more|another|want|like))";
+    const veg = "(?:vegetari|veggie|vegan)\\p{L}*", never = "nichts?|nie|not|never|\\p{L}*n['’]t";
+    const both = `(?:\\s*(?:und|oder|noch|and|or|nor|/)\\s*${veg})*`;        // “not vegetarian or vegan”
+    // the dish of “kein vegetarisches Curry”, “no vegetarian curry” belongs to it; the one of “nicht vegetarisch, Curry” is wanted
+    const dish = "(?:\\s+(?!(?:ohne|kein\\p{L}*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)(?!\\p{L}))(\\p{L}[\\p{L}-]*))?";
+    const not = `(${never}|kein\\p{L}*|ohne|weniger|zu(?=\\s+(?:vegetarisch|vegan|veggie)(?!\\p{L}))|schon\\s+wieder|no|non|without|less|too)`;
+    return text.replace(new RegExp(`\\s${not}${fill}{0,3}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please))*${dish}`, "gu"), (_, no, what, noun) => {
+      const its = /^(?:no|without)$/.test(no) || (/^(?:kein|ohne)/.test(no) && !/(?:vegetarisch|vegan)$/.test(what));
+      return noun && !its ? ` ${noun}` : " ";
+    }).replace(new RegExp(`\\s(?:${never})${fill}{0,3}\\s+(?:ohne|kein\\p{L}*|without|no)\\s+(?:any\\s+)?([^\\s,]+)`, "gu"),
+      (_, w) => (/^(?:fleisch|meat)(?!\p{L})/u.test(w) ? " " : ` ${w}`));
   }
   // does the text have a word of “without …”? whole: only the word itself, singular or plural
   _has_without(text, w, whole) {
@@ -6044,6 +6060,14 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   // drawn again before a save was answered, start is what this list sent: its key stays (Gemini 1.1).
   // sent: the last complete state – it stays stored while the provider is being changed
   const items = start.map((a) => { const x = pick({ ...a, is_set: a.is_set || !!a.key }); return { ...x, sent: x }; });
+  // what is typed for a provider that is not complete yet is not saved: it lives with the field of this opened dialog
+  // (nowhere else) and is there again when the settings are drawn anew – with its own kind and address, as typed
+  for (const [i, a] of fd.unfinished || []) {
+    const at = items.findIndex((x) => x.id === a.id), old = at < 0 ? undefined : items[at].sent;
+    const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
+    const x = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
+    if (at < 0) items.splice(i, 0, x); else items[at] = x;
+  }
   // key and “stored” mark from an earlier state, but only of the same service – a key never goes to another one
   const keyFrom = (a, old) => {
     const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
@@ -6052,8 +6076,10 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const box = this._el("div", "provider-list");
   // only complete providers are saved (no error messages while still typing); new ones get their id at once
   const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "compatible" || a.model); };
-  const send = () => mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean));
+  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a)); };
+  const send = () => { keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
   const draw = () => {
+    keep();
     box.replaceChildren();
     items.forEach((a, i) => {
       const [name, withUrl, withKey, modelStd, urlStd] = kinds[a.kind] || [a.kind, false, false, "", ""];
@@ -6065,7 +6091,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       kind.value = a.kind;
       // another kind has its own key; back to the one still stored (a slip): everything as it was
       kind.addEventListener("change", () => {
-        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false });
+        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "" });
         send(); draw();
       });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
@@ -6081,9 +6107,11 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       if (withUrl) {
         const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
         u.addEventListener("change", () => {
-          const before = origin(a.url); a.url = u.value.trim();
+          // keyAt: where a typed key belongs, also while the address is empty or half typed
+          const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
           // another server: the key of the old one does not go there – one typed in the field right here does
-          if (before && before !== origin(a.url) && !(s2 && s2.value.trim())) { keyFrom(a, a.sent); hint(); }
+          if (before && before !== origin(a.url) && !(s2 && s2.value.trim())) { keyFrom(a, a.sent); a.keyAt = ""; hint(); }
+          else if (a.key) a.keyAt = origin(a.url) || a.keyAt;
           send(); if (a.kind === "ollama") modelsLoad();
         });
         fields.append(u);
@@ -6104,9 +6132,9 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         let typed = false, before;
         s2.addEventListener("change", () => {
           const key = s2.value.trim();
-          if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; }
+          if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; a.keyAt = origin(a.url); }
           else if (typed) {
-            typed = false; keyFrom(a, before); hint();
+            typed = false; keyFrom(a, before); a.keyAt = ""; hint();
             // another service stood here before: it was replaced by the save meanwhile and does not come back
             if (!before || (before.kind === a.kind && origin(before.url) === origin(a.url))) a.sent = before;
           }
