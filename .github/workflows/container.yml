@@ -53,6 +53,7 @@ jobs:
           lines = open("fooodie/apparmor.txt", encoding="utf-8").read().splitlines()
           test = "import socket\ntry:\n    socket.socket().close(); print('works')\nexcept PermissionError: print('refused')"
           def attempt(name, kept, *options):
+              kept = [y for x in kept for y in ((x, "    /usr/bin/** rix,") if x.startswith("  profile browser") else (x,))]    # python, for the test
               text = re.sub(r"^profile fooodie ", "profile %s " % name, "\n".join(kept), flags=re.M)
               open("/tmp/" + name, "w", encoding="utf-8").write(text + "\n")
               r = subprocess.run(["sudo", "apparmor_parser", "--replace", "--skip-cache", *options, "/tmp/" + name], capture_output=True, text=True)
@@ -61,28 +62,27 @@ jobs:
               if r.stderr.strip() and name[0] != "w":
                   print("  parser:", r.stderr.strip()[:400])
               r = subprocess.run(["sudo", "aa-exec", "-p", name, "--", "/usr/bin/python3", "-I", "-c", test], capture_output=True, text=True)
-              return r.stdout.strip() or "error: " + r.stderr.strip()[-150:]
+              c = subprocess.run(["sudo", "aa-exec", "-p", name + "//browser", "--", "/usr/bin/python3", "-I", "-c", test], capture_output=True, text=True)
+              return "%s, browser %s" % (r.stdout.strip() or "error: " + r.stderr.strip()[-150:], c.stdout.strip() or "error: " + c.stderr.strip()[-150:])
           a = next(i for i, x in enumerate(lines) if x.startswith("  profile browser"))
           b = next(i for i in range(a, len(lines)) if lines[i] == "  }")
-          print("whole profile:", attempt("w-all", lines), flush=True)
-          alone = lines[:a] + lines[b + 1:]
-          print("without the browser's profile:", attempt("w-nobrowser", alone), flush=True)
-          base, names = "  #include <abstractions/base>", "  #include <abstractions/nameservice>"
-          net = [x for x in alone if x.startswith("  network ")]
-          small = ["#include <tunables/global>", "profile fooodie flags=(attach_disconnected) {", "  file,", "  capability,", "  network inet stream,"]
-          for what, kept, *options in (
-                  ("whole, parser's messages", lines), ("whole, no nameservice", [x for x in lines if x != names]),
-                  ("whole, no base and nameservice", [x for x in lines if x not in (base, names)]),
-                  ("no base, nameservice, browser", [x for x in alone if x not in (base, names)]),
-                  ("small", small + ["}"]), ("small + base", small + [base, "}"]), ("small + nameservice", small + [names, "}"]),
-                  ("small + all network lines", small + net + ["}"]), ("small + browser", small + lines[a:b + 1] + ["}"]),
-                  ("whole, abi 4.0 line", ["abi <abi/4.0>,"] + lines), ("whole, features 4.0", lines, "--policy-features=/etc/apparmor.d/abi/4.0")):
-              print("%s: %s" % (what, attempt("v-" + re.sub(r"\W+", "-", what), kept, *options)), flush=True)
-          for i, x in enumerate(alone):
-              if x.startswith("  ") and x.strip().endswith((",", ">")) and not x.strip().startswith("# "):
-                  got = attempt("w-%d" % i, alone[:i] + alone[i + 1:])
-                  if got != "refused" or "network" in x:
-                      print("without %r: %s" % (x.strip(), got), flush=True)
+          child, inc = lines[a:b + 1], lambda x: "#include <abstractions/" in x
+          deny = lambda x: x.strip().startswith("deny network")
+          def whole(kept):
+              return lines[:a] + kept + lines[b + 1:]
+          only = lambda n: [x for x in child if not inc(x) or "/" + n + ">" in x]
+          for what, kept in (
+                  ("whole", lines), ("browser without its includes", whole([x for x in child if not inc(x)])),
+                  ("browser with base only", whole(only("base"))), ("browser with nameservice only", whole(only("nameservice"))),
+                  ("browser with fonts only", whole(only("fonts"))),
+                  ("browser without its network denies", whole([x for x in child if not deny(x)])),
+                  ("browser without any network line", whole([x for x in child if "network" not in x])),
+                  ("no include at all", [x for x in lines if not inc(x)]),
+                  ("abi 3.0 line", ["abi <abi/3.0>,"] + lines), ("abi 4.0 line", ["abi <abi/4.0>,"] + lines),
+                  ("abi 3.0 line, browser without its includes", ["abi <abi/3.0>,"] + whole([x for x in child if not inc(x)])),
+                  ("network lines after the browser's profile", [x for x in lines[:a] if not x.startswith("  network ")] + child
+                   + [x for x in lines[:a] if x.startswith("  network ")] + lines[b + 1:])):
+              print("whole, %s: %s" % (what, attempt("v-" + re.sub(r"\W+", "-", what), kept)), flush=True)
           E
           grep -rnE '^[[:space:]]*abi' /etc/apparmor.d/abstractions/{base,nameservice,fonts} /etc/apparmor.d/tunables || true
           timeout 600 python3 /tmp/find.py || true
