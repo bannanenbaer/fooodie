@@ -4,6 +4,7 @@
 
 """External review (Gemini, 21.12.2026, UI findings 1.1, 1.2, 1.5, 4.1–4.4) on the card, run in node with stand-ins."""
 import os
+import time
 import unittest
 
 import learning
@@ -81,10 +82,20 @@ class GeminiUi(unittest.TestCase):
         for text in ("casino meat", "no meatballs", "schon wieder vegetarisch", "nicht schon wieder vegetarisch", "keine vegetarischen Gerichte",
                      "not vegetarian again", "nicht vegan", "ohne vegetarisch", "not a vegetarian dish", "don't want vegetarian",
                      "nicht vegetarisch oder vegan", "nicht ohne Fleisch", "not without meat", "nicht schon wieder ohne Fisch",
-                     "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "Vegetarisch oder vegan mag ich nicht!"):
+                     "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "Vegetarisch oder vegan mag ich nicht!",
+                     "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
+                     "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch"):
             self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)
-        for text in ("nicht vegan, kein Fleisch", "vegetarisch, nicht scharf", "vegetarisch und nicht so scharf", "vegetarisch nicht scharf"):
+        for text in ("nicht vegan, kein Fleisch", "vegetarisch, nicht scharf", "vegetarisch und nicht so scharf", "vegetarisch nicht scharf",
+                     "vegetarisch, nicht zu scharf", "vegetarisch, bitte nicht so viel Käse", "vegetarisch ohne vegane Wurst"):
             self.assertTrue(learning.wish(text)["without_meat"], text)
+
+    def test_a_long_text_takes_no_longer_than_its_length(self):
+        """100,000 characters took 11 s (quadratic); now some hundredths – the limit leaves room for a slow machine."""
+        start = time.process_time()
+        for part in ("vegan/", "vegan und ", "nicht so ", "vegetarisch, bitte ", " "):
+            learning.wish("vegan" + part * (100_000 // len(part)))
+        self.assertLess(time.process_time() - start, 3)
 
     def test_learning_reads_the_reason_the_same_way(self):
         has = ["fl:meat", "bl:reis", "kind:Curry"]

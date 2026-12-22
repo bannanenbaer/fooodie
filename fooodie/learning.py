@@ -28,15 +28,17 @@ REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
     (r"mag\s+(ich|er|sie|keiner|niemand)\s+nicht|schmeckt\s+(nicht|keinem)|eklig|nicht\s+lecker|keine\s+lust", "recipe"),
 ]
 
-_FILL = (r"(?:\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|ein\w*|again|always|only|just|too|so|an?|any|more|another"
-         r"|want|like)){0,3}")
-_NEVER = r"nichts?|nie|not|never|\w*n['’]t"
+# every repetition has a limit: a long text (“vegan/vegan/…”) takes no longer than its length
+_FILL = (r"(?:\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|mal|wirklich|oft|viel|ein\w*|again|always|only|just|too|so|an?|any"
+         r"|more|another|really|often|much|want|like)){0,3}")
+_NEVER = r"nichts?|nie(?:mals)?|not|never|\w*n['’]t"
 _VEGGIE = r"(?:vegetari|veggie|vegan)\w*"
 _NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|zu|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
-               rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE})*")
-# “vegetarisch bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
-_VEGGIE_NOT = (rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE})*(?:\s+(?:bitte|please|heute|today|mag\s+ich|will\s+ich|möchte\s+ich))*"
-               r"\s+(?:nicht|not|nein|no)(?:\s+(?:bitte|please|heute|today|schon|wieder|again|mehr))*(?=\s*(?:[,.;!?]|$))")
+               rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE}){{0,4}}")
+# “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
+_VEGGIE_NOT = (rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE}){{0,4}}(?:\s*[,–—-])?"
+               r"(?:\s+(?:bitte|please|lieber|rather|heute|today|mal|mag\s+ich|will\s+ich|möchte\s+ich)){0,4}\s+(?:nicht|not|nein|no)"
+               r"(?:\s+(?:bitte|please|danke|thanks|thank\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\s*(?:[,.;!?)]|$))")
 _NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
 
 

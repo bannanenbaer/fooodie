@@ -10,11 +10,15 @@ import unittest
 from tests import test_card_startup as card_test
 from tests import test_review_gemini_ui as gemini
 
+NOT_SAVED = "•••••• typed, not saved yet"
+FILL = NOT_SAVED + " – fill in the rest"
 NEUTRAL = ("nicht vegetarisch", "Nicht schon wieder vegetarisch!", "not vegetarian again", "kein vegetarisches Gericht",
-           "kein vegetarisches Curry", "no vegetarian curry", "ohne vegetarisch", "without vegetarian", "nichts Vegetarisches",
+           "keine vegetarischen Gerichte", "no vegetarian food", "ohne vegetarisch", "without vegetarian", "nichts Vegetarisches",
            "not a vegetarian dish", "don't want vegetarian", "nicht vegetarisch oder vegan", "non-vegetarian", "zu vegetarisch",
            "nicht ohne Fleisch", "not without meat", "not without any meat", "nicht schon wieder kein Fleisch",
-           "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "vegetarisch oder vegan mag ich nicht!")
+           "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "vegetarisch oder vegan mag ich nicht!",
+           "vegetarisch, bitte nicht", "vegetarisch, nein danke", "vegetarisch, nicht", "vegetarisch – lieber nicht", "niemals vegetarisch",
+           "nicht wirklich vegetarisch", "not really vegetarian", "vegetarisch lieber nicht", "vegetarisch heute mal nicht", "zu oft vegetarisch")
 #        text -> [veggie, without fish, without, search words, wish]
 WISH = {
     "vegetarisch": [True, True, [], [], "vegetarisch"],
@@ -26,6 +30,14 @@ WISH = {
     "kein vegetarisch Curry": [False, False, [], ["curry"], ""],
     "kein vegetarisches ohne Pilze": [False, False, ["pilz"], [], "ohne pilze"],
     "nicht vegetarisch, kein Fisch": [False, True, [], [], "kein fisch"],
+    # not that lasagne: any other one – never an empty search that shows every recipe
+    "keine vegetarische Lasagne": [False, False, [], ["lasagne"], ""],
+    "no vegetarian curry": [False, False, [], ["curry"], ""],
+    "vegetarisch ohne vegane Wurst": [True, True, ["wurst"], [], "vegetarisch, ohne wurst"],
+    "without vegan cheese": [False, False, ["cheese"], [], "without cheese"],
+    "ohne vegane Butter": [False, False, ["butter"], [], "ohne butter"],
+    "vegetarisch, nicht zu scharf": [True, True, [], ["scharf"], "vegetarisch"],
+    "vegetarisch, bitte nicht so viel Käse": [True, True, [], ["so", "viel", "käse"], "vegetarisch"],
     "vegetarisch, nicht scharf": [True, True, [], ["scharf"], "vegetarisch"],
     "vegetarisch und nicht so scharf": [True, True, [], ["so", "scharf"], "vegetarisch"],
     "ohne Pilze": [False, False, ["pilz"], [], "ohne pilze"],
@@ -34,6 +46,13 @@ WISH = {
     "nicht ohne Fisch, vegetarisch": [True, True, [], ["fisch"], "vegetarisch"],
     "Ideen zu vegetarischen Gerichten": [True, True, [], ["ideen", "gerichten"], "vegetarischen"],
 }
+
+# a long text takes no longer than its length (quadratic: many seconds)
+LONG = """
+const c = card({}), t0 = Date.now();
+for (const x of ["vegan/", "vegan und ", "nicht so ", "vegetarisch, bitte ", " "]) c._negatedOut(" vegan" + x.repeat(400000 / x.length));
+console.log(JSON.stringify(Date.now() - t0 < 3000));
+"""
 
 SEARCH = """
 const c = card({});
@@ -93,6 +112,23 @@ fd = {}; l = list(keyed, fd); l.type("key", "sk-2"); l.kind("gemini"); out.other
 // address and model half typed
 fd = {}; l = list(comp(), fd); l.type("url", "https://a.ex"); l.type("model", "ne");
 l = list(comp(), fd); out.fields = [l.field("url").value, l.field("model").value];
+// what the hint says: typed but not stored is not “stored”
+fd = {}; l = list([], fd); l.tap("＋ Add provider"); l.kind("compatible"); l.key("sk-1"); l = list(sent, fd); out.fill = l.keyHint();
+// a save is refused: the stored values come back, the typed key stays with its service and address, marked as not saved
+const lose = (stored) => { c0._providersLost([fd, { key: "x", field_type: "bool" }], { p: sent }); l = list(stored, fd); };
+const c0 = card({ _providersLost: card({})._providersLost || (() => {}) });
+fd = { field_type: "providers" }; l = list(keyed, fd); l.key("sk-new"); lose(keyed); out.refused = [l.keyHint()];
+l = list(keyed, fd); out.refused.push(l.keyHint(), !!fd.refused);         // drawn again (another tab and back): still there
+sent = null; l.model("m2"); out.again = sent && now();                         // the next change sends it again
+l = list(sent || [], fd); l.model("m3"); out.saved = (fd.unfinished || []).length;
+// a new one that was refused, before a stored one; its key does not follow to another address
+fd = { field_type: "providers" }; l = list(comp(), fd); l.tap("＋ Add provider"); l.kind("compatible", 1); l.key("sk-9", 1); l.model("m", 1);
+l.tap("↑", 1); l.url("https://n.example/v1"); lose(comp()); out.refusedNew = l.kinds().length;
+l.url("https://z.example/v1"); out.refusedUrl = now();
+// not typed: what is stored is shown; changed again meanwhile and not complete: that one stays
+fd = { field_type: "providers" }; l = list(comp(), fd); l.model("other"); lose(comp()); out.noKey = l.field("model").value;
+fd = { field_type: "providers" }; l = list(comp(), fd); l.key("sk-5"); const first = sent; l.model(""); sent = first; lose(comp());
+out.newer = [l.field("model").value, l.keyHint()];
 console.log(JSON.stringify(out));
 """
 DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  const field = (n) => find((e) => e.tag === "input" && (n === "key" ? e.type === "password"
@@ -108,12 +144,15 @@ DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  const field = (n) => 
 
 @unittest.skipUnless(card_test.NODE, "node not installed")
 class NegatedWish(unittest.TestCase):
+    def test_a_long_text_takes_no_longer_than_its_length(self):
+        self.assertTrue(card_test.run(LONG))
+
     def test_a_negated_wish_is_not_turned_round(self):
         texts = [*NEUTRAL, *WISH]
         got = dict(zip(texts, card_test.run(SEARCH % json.dumps(texts)), strict=True))
         for text in NEUTRAL:
             self.assertEqual(got[text][:3] + got[text][4:], [False, False, [], ""], text)
-            self.assertFalse([w for w in got[text][3] if w not in ("dish",)], text)
+            self.assertEqual(got[text][3], [], text)
         for text, want in WISH.items():
             self.assertEqual(got[text], want, text)
 
@@ -134,6 +173,11 @@ class UnfinishedProvider(unittest.TestCase):
         self.assertEqual(r["same"], ["compatible|https://a.example/v2|m|sk-1|true"])
         self.assertEqual(r["changing"], ["c compatible|https://a.example/v1|m||true"])
         self.assertEqual(r["hint"], "•••••• stored – type to replace")
+        self.assertEqual(r["fill"], FILL)
+        self.assertEqual(r["refused"], [NOT_SAVED, NOT_SAVED, False])
+        self.assertEqual((r["again"], r["saved"]), (["openai||m2|sk-new|true"], 0))
+        self.assertEqual((r["refusedNew"], r["refusedUrl"]), (2, ["compatible|https://z.example/v1|m||false", "c compatible|https://a.example/v1|m||true"]))
+        self.assertEqual((r["noKey"], r["newer"]), ("m", ["", FILL]))
         self.assertEqual(r["changed"], ["c compatible|https://a.example/v1|n||true"])
         self.assertEqual(r["otherHint"], "API key (if needed)")
         self.assertEqual(r["reopened"], [])

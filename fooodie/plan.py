@@ -746,7 +746,7 @@ def wish_text(d):
             parts += [m.group(1) for m in __import__("re").finditer(r"Wunsch: ([^·]+)", v["note"])]
         elif v["source"] in ("change", "manual", "plan"):
             parts.append(v["note"])
-    return ", ".join(parts)               # one note never negates the next (“mag ich nicht” + “vegetarisch”)
+    return "; ".join(parts)               # one note never negates the next (“mag ich nicht” + “vegetarisch”, also turned round)
 
 
 def ai_day(who, date, reason=None, fixed=False, do_search=None):
@@ -785,6 +785,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     it stays free and the web is searched for a well-rated recipe (afterwards the day fills itself).
     """
     days = days_limit(days)
+    reason = str(reason or "").strip()[:300] or None      # as long as a note, wherever it comes from (app, voice)
     import classify
     if who != HOUSEHOLD:
         check_who(who)
@@ -847,7 +848,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
         "SELECT v.recipe_id, r.title FROM suggestions v JOIN recipes r ON r.id=v.recipe_id WHERE v.date=?", d)} for d in empty}
     import learning
     # “Why?” for changes on this day (“No meat”, “too elaborate”) applies to the replacement on the same day
-    wish = {d: learning.wish(wish_text(d) + ", " + (reason or "")) for d in empty}
+    wish = {d: learning.wish(wish_text(d) + "; " + (reason or "")) for d in empty}
     # distribute activities (leftovers, eating out …) first – not if “something else” is wanted for a day
     act_choice = {}
     if not replace:

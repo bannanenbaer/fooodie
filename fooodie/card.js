@@ -538,7 +538,7 @@ Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"})
 Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.": "Ein paar Dinge kann nur die Fooodie-App: Rezeptseiten öffnen, die ihr Rezept erst im Browser aufbauen (nimm stattdessen das Lesezeichen oder füge den Text ein), den Text in Fotos selbst erkennen (hier muss die KI das Foto lesen) und Bilder auf einem Netzwerkspeicher ablegen."});
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
-Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
+Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "•••••• typed, not saved yet": "•••••• eingetippt, noch nicht gespeichert", "•••••• typed, not saved yet – fill in the rest": "•••••• eingetippt, noch nicht gespeichert – bitte den Rest ausfüllen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
 Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "Früher", "Later period": "Späterer Zeitraum", "Later": "Später", "Paste a recipe link": "Link zum Rezept einfügen", "Separate several links with spaces, or use ▾ for one per line": "Mehrere Links mit Leerzeichen trennen oder mit ▾ untereinander"});
@@ -2866,21 +2866,28 @@ class AppleFooodieCard extends HTMLElement {
     return res;
   }
   // “not vegetarian again”, “nicht ohne Fleisch”: no wish for a dish without meat, but none for meat only either – taken
-  // out before the words are looked for. “nicht ohne Pilze” wants the mushrooms: searched like “Pilze”
+  // out before the words are looked for. “nicht ohne Pilze” wants the mushrooms: searched like “Pilze”. “keine vegetarische
+  // Lasagne”: a lasagne, but not that one – searched like “Lasagne”; “ohne vegane Wurst” leaves out the sausage.
+  // Every repetition has a limit (a long text takes no longer than its length); the server reads the same: learning.py
   _negatedOut(text) {
-    const fill = "(?:\\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|ein\\p{L}*|again|always|only|just|too|so|a|an|any|more|another|want|like))";
-    const veg = "(?:vegetari|veggie|vegan)\\p{L}*", never = "nichts?|nie|not|never|\\p{L}*n['’]t";
-    const both = `(?:\\s*(?:und|oder|noch|and|or|nor|/)\\s*${veg})*`;        // “not vegetarian or vegan”
-    // the dish of “kein vegetarisches Curry”, “no vegetarian curry” belongs to it; the one of “nicht vegetarisch, Curry” is wanted
+    const fill = "(?:\\s+(?:schon|wieder|immer|nur|so|zu|ganz|rein|unbedingt|mehr|mal|wirklich|oft|viel|ein\\p{L}*|again|always|only|just|too|so|a|an|any|more|another|really|often|much|want|like)){0,3}";
+    const veg = "(?:vegetari|veggie|vegan)\\p{L}*", never = "nichts?|nie(?:mals)?|not|never|\\p{L}*n['’]t";
+    const both = `(?:\\s*(?:und|oder|noch|and|or|nor|/)\\s*${veg}){0,4}`;        // “not vegetarian or vegan”
     const dish = "(?:\\s+(?!(?:ohne|kein\\p{L}*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)(?!\\p{L}))(\\p{L}[\\p{L}-]*))?";
-    const not = `(${never}|kein\\p{L}*|ohne|weniger|zu(?=\\s+(?:vegetarisch|vegan|veggie)(?!\\p{L}))|schon\\s+wieder|no|non|without|less|too)`;
-    // “vegetarisch bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
-    const after = "(?:\\s+(?:bitte|please|heute|today|mag\\s+ich|will\\s+ich|möchte\\s+ich))*\\s+(?:nicht|not|nein|no)(?:\\s+(?:bitte|please|heute|today|schon|wieder|again|mehr))*(?=\\s*(?:[,.;!?]|$))";
-    return text.replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ").replace(new RegExp(`\\s${not}${fill}{0,3}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please))*${dish}`, "gu"), (_, no, what, noun) => {
-      const its = /^(?:no|without)$/.test(no) || (/^(?:kein|ohne)/.test(no) && !/(?:vegetarisch|vegan)$/.test(what));
-      return noun && !its ? ` ${noun}` : " ";
-    }).replace(new RegExp(`\\s(?:${never})${fill}{0,3}\\s+(?:ohne|kein\\p{L}*|without|no)\\s+(?:any\\s+)?([^\\s,]+)`, "gu"),
-      (_, w) => (/^(?:fleisch|meat)(?!\p{L})/u.test(w) ? " " : ` ${w}`));
+    // “Ideen zu vegetarischen Gerichten” is a wish, “zu vegetarisch” and “zu oft …” are none
+    const zu = "zu(?=\\s+(?:(?:oft|viel)\\s|(?:vegetarisch|vegan|veggie)(?!\\p{L})))";
+    const not = `(${never}|kein\\p{L}*|ohne|weniger|${zu}|schon\\s+wieder|no|non|without|less|too)`;
+    // “vegetarisch, bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
+    const after = "(?:\\s*[,–—-])?(?:\\s+(?:bitte|please|lieber|rather|heute|today|mal|mag\\s+ich|will\\s+ich|möchte\\s+ich)){0,4}\\s+(?:nicht|not|nein|no)"
+      + "(?:\\s+(?:bitte|please|danke|thanks|thank\\s+you|heute|today|schon|wieder|again|mehr)){0,4}(?=\\s*(?:[,.;!?)]|$))";
+    const anyDish = /^(?:gerichte?n?|essen|rezepte?n?|mahlzeit(?:en)?|sachen|zeug|dish(?:es)?|food|meals?|recipes?|dinner|lunch|stuff|heute|morgen|today|tonight|tomorrow|mal|danke|thanks)$/;
+    return text.replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ")
+      .replace(new RegExp(`\\s${not}${fill}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please)){0,3}${dish}`, "gu"), (_, no, what, noun) => {
+        if (!noun || anyDish.test(noun)) return " ";
+        const its = no === "without" || (no === "ohne" && !/(?:vegetarisch|vegan)$/.test(what));   // “ohne vegetarisch, Curry”: the curry is wanted
+        return its ? ` ${no} ${noun}` : ` ${noun}`;
+      }).replace(new RegExp(`\\s(?:${never})${fill}\\s+(?:ohne|kein\\p{L}*|without|no)\\s+(?:any\\s+)?([^\\s,]+)`, "gu"),
+        (_, w) => (/^(?:fleisch|meat)(?!\p{L})/u.test(w) ? " " : ` ${w}`));
   }
   // does the text have a word of “without …”? whole: only the word itself, singular or plural
   _has_without(text, w, whole) {
@@ -5799,7 +5806,8 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 };
 
 // Saves at once (text fields after a short pause) – no “Save” button to forget
-// onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies)
+// onRefused: a save that did not go through – the dialog shows what the server holds again (what you see is what applies);
+// it gets what was not saved, without what was changed again meanwhile
 AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   const pending = {};
   let clock = null, loud = false;
@@ -5841,7 +5849,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
         for (const [k, v] of Object.entries((await this._api("settings")).values || {})) if (!(k in pending)) values[k] = v;   // newer edits stay
         stale = false;
       } catch (x) { stale = true; }                       // offline: the dialog may show what is not stored – “Try” waits
-      onRefused();
+      onRefused(Object.fromEntries(Object.entries(fresh).filter(([k]) => !(k in pending))));
     }
     return !!r;
   };
@@ -5987,7 +5995,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
     status.textContent = "";
     // a save that did not go through: drawn again where you are (the list of areas on a phone, too)
     // (the phones read back are what is stored: an earlier change saved in this dialog stays what applies)
-    mem = mem || this._settSaver(e.values, status, () => (this._settCat ? render_view(this._settCat) : render_list()));   // one save queue for the whole dialog: saves never overtake
+    mem = mem || this._settSaver(e.values, status, (lost) => {
+      this._providersLost(e.fields, lost);
+      return this._settCat ? render_view(this._settCat) : render_list();
+    });   // one save queue for the whole dialog: saves never overtake
     if (narrow) {                                 // a phone: no tab bar – back to the list of areas, the area's name as heading
       const head = this._el("div", "sett-back-row");
       const back = this._button(T("‹ All settings"), () => render_list(g), "button small sett-back"); back.type = "button";
@@ -6055,6 +6066,10 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
 };
 
 // ---------- AI providers: list with kind, address, model, key; order = order asked
+// a refused save (lost: its values): handed to the field, the list drawn next keeps the keys typed for it
+AppleFooodieCard.prototype._providersLost = function (fields, lost) {
+  for (const fd of fields) if (fd.field_type === "providers" && lost && lost[fd.key]) fd.refused = lost[fd.key];
+};
 AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const kinds = fd.kinds || {};
   const pick = (a) => ({ id: a.id, kind: a.kind, url: a.url || "", model: a.model || "", key: a.key || "", is_set: !!a.is_set });
@@ -6072,16 +6087,24 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "compatible" || a.model); };
   // what is typed for a provider that is not complete yet, or in a field not left yet (live), is not saved: it lives with
   // the field of this opened dialog (nowhere else) and is there again when the settings are drawn anew
-  for (const [i, a] of fd.unfinished || []) {
+  // a save that was refused (or never arrived): the stored values are shown again, but a typed key stays, marked as not
+  // saved, with the service and address it was typed for – sent again with the next change of the list
+  const kept = new Map((fd.unfinished || []).map(([i, a]) => [a.id, [i, a]]));
+  (fd.refused || []).forEach((a, i) => {
+    const mine = kept.get(a.id);
+    if (a.key && !(mine && !done(mine[1]))) kept.set(a.id, [i, { ...a, live: mine && mine[1].live, refused: true }]);
+  });
+  delete fd.refused;
+  for (const [i, a] of [...kept.values()].sort((x, y) => x[0] - y[0])) {
     const at = items.findIndex((x) => x.id === a.id), old = at < 0 ? undefined : items[at].sent;
     const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
     if (at < 0) items.splice(i, 0, { ...a, sent: undefined, is_set: !!a.key });
-    else if (!done(a)) items[at] = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
+    else if (!done(a) || a.refused) items[at] = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
     else if (same) items[at].live = a.live;          // stored otherwise meanwhile: what was being typed does not go there
   }
   const typing = (a, name) => !!a.live && a.live[name] !== undefined;
-  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a) || (a.live && Object.keys(a.live).length)); };
-  const send = () => { keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
+  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a) || a.refused || (a.live && Object.keys(a.live).length)); };
+  const send = () => { items.forEach((a) => { a.refused = false; }); keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
   const draw = () => {
     keep();
     box.replaceChildren();
@@ -6095,7 +6118,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       kind.value = a.kind;
       // another kind has its own key; back to the one still stored (a slip): everything as it was
       kind.addEventListener("change", () => {
-        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "", live: undefined });
+        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "", live: undefined, refused: false });
         send(); draw();
       });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
@@ -6111,6 +6134,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         const take = () => {
           if (typing(a, name)) { a.live = { ...a.live }; delete a.live[name]; }
           commit();
+          hint();
           if (keyTake && typing(a, "key")) keyTake();       // a key shown again after a new drawing counts with the next change
         };
         el.addEventListener("input", () => { a.live = { ...a.live, [name]: el.value }; keep(); });
@@ -6123,7 +6147,8 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         return take;
       };
       const s2 = withKey || a.kind === "compatible" ? Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off" }) : null;
-      const hint = () => { if (s2) s2.placeholder = a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")); };
+      const hint = () => { if (s2) s2.placeholder = a.key && !done(a) ? T("•••••• typed, not saved yet – fill in the rest")
+        : a.refused ? T("•••••• typed, not saved yet") : a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")); };
       hint();
       if (withUrl) {
         const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });

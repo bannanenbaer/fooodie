@@ -29,6 +29,21 @@ console.log(JSON.stringify({ failed, afterFail, emptyTry, ok, drawn, days: value
 """)
         self.assertEqual(r, {"failed": False, "afterFail": 1, "emptyTry": False, "ok": True, "drawn": 2, "days": 5})
 
+    def test_what_was_refused_is_handed_on(self):
+        """The dialog keeps a typed key of it; what was changed again meanwhile is saved next and is not handed on."""
+        r = run(r"""
+const lost = []; let again = false;
+let mem;
+const c = card({ _run: async (fn) => { try { return await fn(); } catch (e) { return null; } }, _message: () => {},
+  _api: async (p, body) => { if (body) { if (!again) { again = true; mem("days", 5); } throw new Error("refused"); }
+    return { values: { days: 3, list: [] } }; } });
+mem = c._settSaver({}, { textContent: "" }, (x) => lost.push(x));
+mem("days", 4); mem("list", ["a"]);
+await mem.now();
+console.log(JSON.stringify(lost[0] || null));
+""")
+        self.assertEqual(r, {"list": ["a"]})
+
     def test_a_save_without_an_earlier_failure_draws_nothing(self):
         r = run(r"""
 let drawn = 0;
