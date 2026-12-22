@@ -1,0 +1,251 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Writing the shopping list to a To-do list of Home Assistant (external review Codex 2, Copilot on #202, a test on a
+real Home Assistant): the new entries go on first, the old ones come off only once the list shows the new ones; what
+counts is what the list shows, never the answer to a call. Whatever fails: never less on the list than before."""
+import unittest
+from unittest import mock
+
+import assist
+import db
+import ha
+import plan
+
+
+class Todo:
+    """A To-do list as Home Assistant keeps it. on(service, n, what): the n-th call of a service goes wrong – "refuse"
+    (error, nothing done), "late" (done, but an error), "ignore" (answered, nothing done: an unavailable list), or a
+    function called before it. merges: an added entry goes into one of the same name (Bring!). sums: … into the one of
+    the same product, the amounts added up (Mealie, “3 Eier”). own_names: the list stores names its own way."""
+    def __init__(self, *entries, merges=False, sums=False, own_names=None):
+        self.items = [{"summary": e, "uid": "old%d" % i} for i, e in enumerate(entries)]
+        self.merges, self.sums, self.own_names = merges, sums, own_names or (lambda t: t)
+        self.wrong, self.count, self.notes = {}, {}, {}
+
+    def on(self, service, n, what):
+        self.wrong[(service, n)] = what
+        return self
+
+    def always(self, service, what, start=1):
+        for n in range(start, 60):
+            self.on(service, n, what)
+        return self
+
+    def names(self):
+        return [e["summary"] for e in self.items]
+
+    def __call__(self, domain, service, data=None, answer=False):
+        n = self.count[service] = self.count.get(service, 0) + 1
+        what = self.wrong.get((service, n), "")
+        if callable(what):
+            what = what(self) or ""
+        if what == "refuse":
+            raise RuntimeError("refused %s %d" % (service, n))
+        if service == "get_items":
+            return {"service_response": {} if what == "missing" else
+                    {"todo.e": {"items": [] if what == "empty" else [dict(e) for e in self.items]}}}
+        if what != "ignore":
+            if service == "remove_item":
+                gone = data["item"][:1] if what == "one" else data["item"]
+                self.items = [e for e in self.items if e["uid"] not in gone]
+            elif service == "update_item":
+                for e in self.items:
+                    if e["uid"] == data["item"]:
+                        e["summary"] = data["rename"]
+            elif self.sums and (e := next((e for e in self.items if e["summary"].split()[-1] == data["item"].split()[-1]), None)):
+                e["summary"] = "%d %s" % (int(e["summary"].split()[0]) + int(data["item"].split()[0]), e["summary"].split()[-1])
+            else:
+                name = self.own_names(data["item"])
+                self.notes[name] = data.get("description")
+                if not (self.merges and name in self.names()):
+                    self.items.append({"summary": name, "uid": "new%d" % n})
+        if what in ("late", "one"):
+            raise TimeoutError("late %s %d" % (service, n))
+        return None
+
+
+class Write(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        for p in (mock.patch("time.sleep"), mock.patch.object(ha, "state", return_value={}), mock.patch.object(ha, "LOOK_TIME", 0)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write(self, todo, new, fails=None, seconds=0):
+        """Write new onto todo -> the names on it afterwards. fails: the error expected."""
+        with mock.patch.object(ha, "call_service", todo), mock.patch.object(ha, "LOOK_TIME", seconds):
+            if fails:
+                with self.assertRaises(fails) as e:
+                    ha.shopping_list_new("todo.e", lambda pending: {"items": new})
+                self.error = e.exception
+            else:
+                ha.shopping_list_new("todo.e", lambda pending: {"items": new})
+        return todo.names()
+
+    def test_the_new_list_in_its_order(self):
+        self.assertEqual(self.write(Todo("Milch", "Brot"), ["Brot", "Milch", "Eier"]), ["Brot", "Milch", "Eier"])
+        self.assertEqual(self.write(Todo("Milch", "Milch"), ["Milch"]), ["Milch"])                  # an old duplicate goes
+        self.assertEqual(self.write(Todo("Milch"), []), [])
+        todo = Todo()
+        self.assertEqual(self.write(todo, ["Milch"]), ["Milch"])
+        self.assertNotIn("remove_item", todo.count)                                              # nothing to take off
+
+    def test_a_list_that_merges_same_names(self):
+        self.assertEqual(sorted(self.write(Todo("Milch", "Brot", "Salz", merges=True), ["Brot", "Milch", "Eier"])),
+                         ["Brot", "Eier", "Milch"])
+        self.assertEqual(self.write(Todo("Milch", merges=True), ["Milch", "Milch"]), ["Milch"])
+
+    def test_a_list_that_adds_the_amounts_up(self):
+        # review: Mealie adds a new entry's amount to the one it has of that product – every fill failed and doubled it
+        self.assertEqual(self.write(Todo("3 Eier", "2 Zwiebeln", sums=True), ["1 Brot", "3 Eier"]), ["3 Eier", "1 Brot"])
+        self.assertEqual(self.write(Todo("3 Eier", sums=True), ["5 Eier"]), ["5 Eier"])
+        # the write fails: the old entry has its old amount again; so too when the list refuses the new text
+        todo = Todo("3 Eier", sums=True).on("add_item", 2, "refuse")
+        self.assertEqual(self.write(todo, ["5 Eier", "1 Brot"], RuntimeError), ["3 Eier"])
+        todo = Todo("3 Eier", sums=True).on("update_item", 1, "ignore")
+        self.assertEqual(self.write(todo, ["5 Eier"], plan.Unavailable, seconds=0), ["3 Eier"])
+        todo = Todo("3 Eier", "2 Zwiebeln", sums=True).on("update_item", 1, "refuse")
+        self.assertEqual(self.write(todo, ["5 Eier"], plan.Unavailable, seconds=0), ["3 Eier", "2 Zwiebeln"])
+
+    def test_products_alike_on_a_list_that_adds_up(self):
+        # review: paired by their words afterwards, “Rote Zwiebeln” took the entry of “Zwiebeln” – every fill failed; an
+        # entry that is only a unit or a number (“Becher”, “7”) was not recognised either
+        class Counts(Todo):
+            """Adding the same text again: “2 Zwiebeln” (Mealie)."""
+            def __call__(self, domain, service, data=None, answer=False):
+                e = next((e for e in self.items if e["summary"] == (data or {}).get("item")), None) if service == "add_item" else None
+                if e:
+                    e["summary"] = "2 " + e["summary"]
+                    return None
+                return super().__call__(domain, service, data, answer)
+        old = ["Zwiebeln", "Rote Zwiebeln", "Weiße Zwiebeln", "Becher", "7"]
+        self.assertEqual(self.write(Counts(*old), old[::-1]), old)
+        self.assertEqual(self.write(Counts(*old).on("add_item", 1, "refuse"), [*old, "Tee"], RuntimeError), old)
+        # edited by someone after it got its new text: the edit stays when the write fails
+        def edited(todo):
+            todo.items[0]["summary"] = "9 Eier (Bio)"
+            return "refuse"
+        self.assertEqual(self.write(Todo("3 Eier", sums=True).on("add_item", 2, edited), ["5 Eier", "1 Brot"], RuntimeError), ["9 Eier (Bio)"])
+        # two new texts the list keeps as one: the sum of both stays
+        self.assertEqual(self.write(Todo("1 Brot", sums=True), ["2 Eier", "3 Eier"]), ["5 Eier"])
+        self.assertEqual(self.write(Todo("1 Eier", sums=True), ["2 Eier", "3 Eier"]), ["5 Eier"])
+
+    def test_an_edit_while_an_entry_got_lost(self):
+        # review: the edit of the old entry looked like the sum the list had made: overwritten, the write “done”
+        def edited(todo):
+            todo.items[0]["summary"] = "Milch: 3 l"
+        todo = Todo("Milch: 1 l").on("add_item", 1, "ignore").on("get_items", 3, edited)
+        self.assertEqual(self.write(todo, ["Milch: 2 l"], plan.Unavailable), ["Milch: 3 l"])
+        # and someone's “Salz und Pfeffer” is not the salt that never arrived
+        todo = Todo("Salz: 1 kg").on("add_item", 1, "ignore")
+        todo.on("get_items", 3, lambda t: t.items.append({"summary": "Salz und Pfeffer", "uid": "theirs"}))
+        self.assertEqual(self.write(todo, ["Salz: 2 kg"], plan.Unavailable), ["Salz: 1 kg", "Salz und Pfeffer"])
+
+    def test_someone_elses_entry_does_not_stand_for_a_lost_one(self):
+        # review: “Tee” added meanwhile counted as the milk that never arrived – and the old milk came off
+        def tea(todo):
+            todo.items.append({"summary": "Tee", "uid": "theirs"})
+            return "ignore"
+        todo = Todo("Milch: 1 l", "Salz").on("add_item", 1, tea)
+        self.assertEqual(self.write(todo, ["Milch: 2 l", "Salz"], plan.Unavailable), ["Milch: 1 l", "Salz", "Tee"])
+
+    def test_edited_by_someone_meanwhile(self):
+        def edited(todo):
+            todo.items[0]["summary"] = "Salz (grob)"
+        self.assertEqual(self.write(Todo("Salz", "Brot").on("add_item", 1, edited), ["Eier"]), ["Salz (grob)", "Eier"])
+        todo = Todo("Salz", "Brot").on("add_item", 1, edited).on("add_item", 2, "refuse")           # also when it fails
+        self.assertEqual(self.write(todo, ["Eier", "Mehl"], RuntimeError), ["Salz (grob)", "Brot"])
+
+    def test_lists_that_cannot_be_written_now(self):
+        # not loaded yet (missing in the first answer); no removing at all: every write would only add
+        self.assertEqual(self.write(Todo("Salz").on("get_items", 1, "missing"), ["Eier"], plan.Unavailable), ["Salz"])
+        with mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 5}}):
+            self.assertEqual(self.write(Todo("Salz"), ["Eier"], plan.Unavailable), ["Salz"])
+            self.assertEqual(self.write(Todo(), ["Eier"]), ["Eier"])
+
+    def test_a_list_that_stores_names_its_own_way(self):
+        self.assertEqual(self.write(Todo("milch", own_names=str.lower), ["Milch", "Brot"]), ["milch", "brot"])
+        self.assertEqual(self.write(Todo("Salz", own_names=lambda t: t.split(":")[0]), ["Milch: 1 l", "Brot"]), ["Milch", "Brot"])
+
+    def test_an_add_that_fails_leaves_the_list_as_it_was(self):
+        old = ("Milch: 1 l", "Batterien", "Kaffee")
+        self.assertEqual(self.write(Todo(*old).on("add_item", 2, "refuse"), ["Milch: 2 l", "Brot", "Kaffee"], RuntimeError), list(old))
+        self.assertIn("refused add_item 2", str(self.error))                                    # the reason is kept
+        # one that arrived after all is left: it cannot be told from someone else's of the same text (Copilot)
+        self.assertEqual(self.write(Todo(*old).on("add_item", 2, "late"), ["Milch: 2 l", "Brot"], TimeoutError), [*old, "Brot"])
+        # the list gone by then: nothing more can be done – more on it, never less
+        self.assertEqual(self.write(Todo(*old).on("add_item", 2, "refuse").on("get_items", 3, "refuse"), ["Tee", "Brot"], RuntimeError),
+                         [*old, "Tee"])
+
+    def test_an_add_answered_but_not_done(self):
+        # an unavailable list answers “done”: nothing old may come off for an entry that never arrived (review)
+        self.assertEqual(self.write(Todo("Milch: 1 l", "Salz").on("add_item", 1, "ignore"), ["Milch: 2 l", "Salz"], plan.Unavailable),
+                         ["Milch: 1 l", "Salz"])
+        # it turns up a little later: waited for
+        self.assertEqual(self.write(Todo("Salz").on("get_items", 2, "empty").on("get_items", 3, "empty"), ["Milch"],
+                                    seconds=60), ["Milch"])
+        # not readable, or the list missing in the answer: nothing old comes off either
+        for what in ("refuse", "missing"):
+            self.assertEqual(self.write(Todo("Salz").on("get_items", 2, what).on("get_items", 3, what), ["Milch"],
+                                        plan.Unavailable), ["Salz"])
+
+    def test_a_removal_carried_out_late_is_done(self):
+        # seen on a real Home Assistant: every entry stood there twice, the next try added the amounts up (8 -> 16)
+        todo = Todo("8 Lachsfilets", "Kaffee").on("remove_item", 1, "late")
+        self.assertEqual(self.write(todo, ["3 Eier", "8 Lachsfilets", "Kaffee"]), ["3 Eier", "8 Lachsfilets", "Kaffee"])
+        self.assertEqual(todo.count["remove_item"], 1)
+
+    def test_a_removal_answered_but_not_done_is_asked_again(self):
+        for what in ("ignore", "refuse", "one"):
+            with self.subTest(what):
+                todo = Todo("Milch", "Salz").on("remove_item", 1, what)
+                self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
+                self.assertEqual(todo.count["remove_item"], 2)
+
+    def test_while_the_list_cannot_be_read_nothing_is_asked_again(self):
+        # reads: 1 start, 2 after adding, 3 the new ones there, 4 and 5 after the removal, 6 and 7 looking only
+        todo = Todo("Salz").on("remove_item", 1, "ignore")
+        todo.on("get_items", 4, "refuse").on("get_items", 5, "empty").on("get_items", 6, "missing")    # empty: not loaded yet
+        self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
+        self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 8))
+
+    def test_a_removal_that_keeps_failing_leaves_both(self):
+        for what in ("refuse", "ignore", "one"):
+            with self.subTest(what):
+                names = self.write(Todo("Brot", "Salz").always("remove_item", what), ["Eier"], plan.Unavailable)
+                self.assertEqual(names, ["Salz", "Eier"] if what == "one" else ["Brot", "Salz", "Eier"])
+
+    def test_what_others_do_meanwhile(self):
+        def bought(todo):
+            todo.items = [e for e in todo.items if e["summary"] != "Brot"]
+
+        def added(todo):
+            todo.items.append({"summary": "Tee", "uid": "theirs"})
+        # ticked off meanwhile: not put back, not asked for; added meanwhile: stays – also when the write fails
+        self.assertEqual(self.write(Todo("Brot", "Salz").on("add_item", 1, bought), ["Eier"]), ["Eier"])
+        self.assertEqual(self.write(Todo("Brot", "Salz").on("add_item", 1, added), ["Eier"]), ["Tee", "Eier"])
+        todo = Todo("Brot", "Salz").on("add_item", 1, bought).on("add_item", 2, "refuse")
+        self.assertEqual(self.write(todo, ["Eier", "Mehl"], RuntimeError), ["Salz"])
+        todo = Todo("Brot").on("add_item", 1, added).on("add_item", 2, "refuse")
+        self.assertEqual(self.write(todo, ["Eier", "Mehl"], RuntimeError), ["Brot", "Tee"])
+
+    def test_said_by_voice(self):
+        # review: Unavailable reached the voice answer uncaught – nothing was said
+        with mock.patch("assist.shopping", side_effect=plan.Unavailable("gleich noch einmal")):
+            self.assertEqual(assist.answer({"intent": "shopping"}, None, speaker=("household", None)), {"answer": "gleich noch einmal"})
+
+    def test_notes_and_reports(self):
+        todo, reported = Todo("Batterien"), []
+        todo.items[0]["description"] = "Rauchmelder"
+        with mock.patch.object(ha, "call_service", todo), \
+                mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 15 | 64}}):
+            ha.shopping_list_new("todo.e", lambda p: {"items": [*p, "Milch"], "descriptions": {"Milch": "Pfannkuchen"}},
+                                 written=lambda t: reported.append((t, t in todo.names())))
+        self.assertEqual(todo.notes, {"Batterien": "Rauchmelder", "Milch": "Pfannkuchen"})
+        self.assertEqual(reported, [("Batterien", True), ("Milch", True)])                       # once it is on the list
+
+
+if __name__ == "__main__":
+    unittest.main()

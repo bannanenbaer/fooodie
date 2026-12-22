@@ -172,8 +172,11 @@ class Ha(unittest.TestCase):
     def test_new_list_on_an_empty_todo_list(self):
         def call(domain, service, data=None, answer=False):
             calls.append((domain, service, data))
-            return {"service_response": {"todo.x": {"items": []}}} if service == "get_items" else None
-        calls = []
+            if service == "add_item":
+                on.append({"summary": data["item"], "uid": "1"})
+            return {"service_response": {"todo.x": {"items": list(on)}}} if service == "get_items" else None
+        calls: list = []
+        on: list = []
         with mock.patch("ha.call_service", side_effect=call), \
                 mock.patch("ha.state", return_value={"attributes": {"supported_features": 64}}), \
                 mock.patch("shopping.for_remembered", return_value={}), mock.patch("shopping.for_remember") as remember, \

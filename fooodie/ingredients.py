@@ -539,6 +539,11 @@ def _drop_second_amount(s):
     return first + " " + right[w:]
 
 
+def is_unit(word):
+    """Whether a word is a unit of an amount (“l”, “Bund”, “cups”)."""
+    return bool(_UNIT_RE.fullmatch(word))
+
+
 def _without_brackets(s):
     """Replace every “(…)” by a space (without a regex: linear also for many unclosed brackets)."""
     out, i = [], 0

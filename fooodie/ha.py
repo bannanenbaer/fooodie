@@ -14,6 +14,7 @@ import re
 import time
 import urllib.request
 import runtime
+from i18n import _
 
 URL = runtime.get("HA_URL", "http://supervisor/core/api")
 bridge = None
@@ -140,19 +141,25 @@ def shopping_list_new(entity, items, written=lambda text: None):
             raise
         return new
     r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    pending = (r.get("service_response") or {}).get(entity, {}).get("items", [])
+    there = (r.get("service_response") or {}).get(entity)
+    if there is None:                    # not loaded: its entries would turn up later and count as new ones
+        raise _not_written()
+    pending = there.get("items", [])
     import shopping
     old = dict(shopping.for_remembered())                      # do not lose the “for …” of entries that are already on it
     old.update({e["summary"]: e.get("description") for e in pending if e.get("description")})
     z = state(entity) or {}
-    can_description = bool(int((z.get("attributes") or {}).get("supported_features") or 0) & 64)   # TodoListEntityFeature.SET_DESCRIPTION
+    features = int((z.get("attributes") or {}).get("supported_features") or 0)
+    can_description = bool(features & 64)                # TodoListEntityFeature.SET_DESCRIPTION
+    if pending and features and not features & 2:        # TodoListEntityFeature.DELETE_TODO_ITEM: every write would only add
+        raise _not_written()
     new = items([e["summary"] for e in pending])
-    # the new entries go on first, in shop order, and only then the old ones come off (Copilot, Codex 2): a failure never
-    # leaves less on the list than before. An old entry with the same text as a new one goes too – sorting needs the new
-    # order. A failure half-way takes the new ones off again (the app keeps nothing of them either: shopping.deferred)
-    on: list[str] = []
-    t = None
-    removing: list[str] = []
+    # the new entries go on first, in shop order, and only once the list shows them all the old ones come off (Copilot,
+    # Codex 2): a failure never leaves less on the list than before. An old entry with the same text as a new one goes
+    # too – sorting needs the new order. Only what the list shows counts, never the answer to a call: a timeout may have
+    # been carried out, and for a list that is unavailable Home Assistant answers “done” and does nothing. A failure
+    # before the old ones come off takes the new ones off again; the app keeps nothing of them (shopping.deferred)
+    write = _Write(entity, pending)
     try:
         for t in new["items"]:
             d = {"entity_id": entity, "item": t}
@@ -160,18 +167,15 @@ def shopping_list_new(entity, items, written=lambda text: None):
             if desc and can_description:
                 d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
             call_service("todo", "add_item", d)
-            on.append(t)
-            t = None
-            written(on[-1])
-        if pending:
-            removing = _outdated(entity, pending, on)
-            if removing:
-                call_service("todo", "remove_item", {"entity_id": entity, "item": removing})
+            write.added(t)
+            written(t)
+        removing = write.outdated()
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
-        # the removal itself failed (a timeout may still be carried out later): the new entries stay (Copilot)
-        _roll_back(entity, pending, [] if removing else on, removing, old, can_description)
+        with contextlib.suppress(Exception):
+            write.take_back()
         raise
+    _take_off(entity, removing, others=bool(new["items"]))       # it keeps failing: both stay on the list – more, never less
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -180,63 +184,132 @@ def shopping_list_new(entity, items, written=lambda text: None):
     return new
 
 
-def _outdated(entity, pending, on):
-    """The old entries to take off once the new ones are on: read again – a list that merges an added entry into one of
-    the same name (Bring!, the Einkaufsliste) keeps the old one's uid, which must stay then. An old entry goes when its
-    text is not in the new list; of one that is, only as many old ones stay as the new list wants and has no new copy
-    of (an old duplicate goes). Not readable again: no new copy is counted – more on the list, never less."""
-    from collections import Counter
-    there = _open_entries(entity)
-    before = {e["uid"] for e in pending}
-    copies = Counter(e["summary"] for e in (there or []) if e["uid"] not in before)
-    still = None if there is None else {e["uid"] for e in there}
-    want = Counter(on)
-    kept: Counter = Counter()
-    off = []
-    for e in pending:
-        s = e["summary"]
-        if still is not None and e["uid"] not in still:
-            continue                 # ticked off or deleted by someone meanwhile: not this write's to remove (Copilot)
-        if kept[s] < max(0, want[s] - copies[s]):
-            kept[s] += 1
-        else:
-            off.append(e["uid"])
-    return off
+LOOK_WAIT = 2             # seconds before looking at the list again
+LOOK_TIME = 30            # seconds after which waiting for the list is given up (each call may take as long again)
 
 
-def _roll_back(entity, pending, on, removing, old, can_description):
-    """After a write that failed half-way: the list as it was before – never less on it (Copilot on #202). Read again
-    first; when Home Assistant does not answer, nothing more is done. Then, in this order:
-    1. an old entry this write tried to take off (removing) and that is gone goes back, with its note – not one someone
-       else ticked off or deleted meanwhile (it was not in removing);
-    2. only once every one is back: as many entries of each text this write added (on) come off again – only those
-       that were not on the list before. One whose add failed is left (it may have arrived, or be someone else's
-       entry of the same text: rather once more on the list than one less).
-    A failure on the way ends it there (best effort, never instead of the reported error): an old entry not put back
-    keeps the new ones on the list."""
-    from collections import Counter
-    with contextlib.suppress(Exception):
-        there = _open_entries(entity)
+def _not_written():
+    import plan
+    return plan.Unavailable(_("The shopping list in Home Assistant does not answer as it should – please try again in a "
+                              "moment."))
+
+
+def _take_off(entity, uids, others=False):
+    """Take the entries with these uids off the list, until the list shows that they are gone (a removal carried out
+    late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
+    there is asked for again; while the list cannot be read, it is only looked at. others: there are other entries for
+    sure – an empty list is then one not loaded yet. Given up after a while: Unavailable."""
+    end, ask = time.monotonic() + LOOK_TIME, True
+    while uids:
+        if ask:
+            with contextlib.suppress(Exception):         # its answer does not count, whatever a remote list raises
+                call_service("todo", "remove_item", {"entity_id": entity, "item": uids})
+        for wait in (0, LOOK_WAIT):                      # at once, and again a little later (a list that shows it late)
+            time.sleep(wait)
+            there = _open_entries(entity)
+            if others and not there:
+                there = None
+            if there is not None:
+                still = {e["uid"] for e in there}
+                uids = [u for u in uids if u in still]
+            if not uids:
+                return
+        if time.monotonic() >= end:
+            raise _not_written()
+        ask = there is not None
+
+
+def _key(text):
+    return str(text or "").strip().casefold()
+
+
+def _words(text):
+    """The words of an entry that name the product (without units, unless there is nothing else: “2 Becher”)."""
+    import ingredients
+    words = set(re.findall(r"[^\W\d_]+", _key(text)))
+    return {w for w in words if not ingredients.is_unit(w)} or words
+
+
+class _Write:
+    """What one write put on a To-do list, found out by looking at the list after each entry: a new entry is this
+    write's; a list may also add it to an old entry – of the same name (Bring!), or adding the amounts up (Mealie: that
+    one gets the new text)."""
+    def __init__(self, entity, pending):
+        self.entity = entity
+        self.before = {e["uid"]: e["summary"] for e in pending}       # the old entries
+        self.seen = dict(self.before)                                 # all entries at the last look
+        self.ours: set[str] = set()                                   # new entries of this write
+        self.holds: dict[str, str] = {}                               # entry -> the new text it stands for
+        self.renamed: set[str] = set()                                # old entries given a new text by this write
+        self.summed: dict[str, str] = {}                              # … and the sum the list had made of it
+        self.open: list[str] = []                                     # added, but not found on the list yet
+
+    def added(self, text):
+        self.open.append(text)
+        there = _open_entries(self.entity)
         if there is None:
-            return
-        still = {e["uid"] for e in there}
-        for e in pending:
-            if e["uid"] not in removing or e["uid"] in still:
-                continue
-            d = {"entity_id": entity, "item": e["summary"]}
-            desc = e.get("description") or old.get(e["summary"])
-            if desc and can_description:
-                d["description"] = desc
-            call_service("todo", "add_item", d)
-        before = {e["uid"] for e in pending}
-        ours = Counter(on)
-        off = []
-        for e in there:
-            if e["uid"] not in before and ours[e["summary"]] > 0:
-                ours[e["summary"]] -= 1
-                off.append(e["uid"])
-        if off:
-            call_service("todo", "remove_item", {"entity_id": entity, "item": off})
+            return                                   # not readable right now: looked for at the end
+        now = {e["uid"]: e["summary"] for e in there}
+        self._new_ones(now, lambda t, stored: bool(_words(t) & _words(stored)))
+        if self.open and self.open[-1] is text:
+            # changed at the very moment of adding: the new amount went into that entry
+            uid = next((u for u, s in self.seen.items() if now.get(u, s) != s and (_words(text) & _words(s) or _key(text) == _key(s))), None)
+            if uid:
+                self.open.pop()
+                if uid in self.before and uid not in self.holds:
+                    self.holds[uid] = text
+                    self.renamed.add(uid)
+                    self.summed[uid] = now[uid]
+                    with contextlib.suppress(Exception):         # its answer does not count: the list is read again
+                        call_service("todo", "update_item", {"entity_id": self.entity, "item": uid, "rename": text})
+                    now[uid] = text
+                else:                                # it holds another new text, or is someone else's: the sum of both
+                    self.holds[uid] = now[uid]
+        self.seen = now
+
+    def _new_ones(self, now, alike):
+        """Entries that are new on the list, for the texts still open: of the same text first, then one alike."""
+        for same in (lambda t, stored: _key(t) == _key(stored), alike):
+            for text in list(self.open):
+                uid = next((u for u, s in now.items() if u not in self.before and u not in self.ours and same(text, s)), None)
+                if uid:
+                    self.ours.add(uid)
+                    self.holds[uid] = now[uid]       # (a list may store the text its own way)
+                    self.open.remove(text)
+
+    def outdated(self):
+        """Wait until the list shows every new entry -> the uids of the old ones to take off: those that stand for no new
+        one. One ticked off, deleted or edited meanwhile is not this write's to remove (Copilot). Unavailable when not
+        all turn up (an add answered “done” by an unavailable list) or the list cannot be read."""
+        end = time.monotonic() + LOOK_TIME
+        while True:
+            there = _open_entries(self.entity)
+            if there is not None:
+                now = {e["uid"]: e["summary"] for e in there}
+                self._new_ones(now, lambda t, stored: _words(stored) <= _words(t) and bool(_words(stored)))
+                for text in list(self.open):         # put into an entry of the same name
+                    uid = next((u for u, s in now.items() if _key(s) == _key(text)), None)
+                    if uid:
+                        self.holds[uid] = now[uid]
+                        self.open.remove(text)
+                if not self.open and all(now.get(u, self.holds[u]) == self.holds[u] for u in self.renamed):
+                    return [u for u, s in self.before.items() if u not in self.holds and now.get(u) == s]
+            if time.monotonic() >= end:
+                raise _not_written()
+            time.sleep(LOOK_WAIT)
+
+    def take_back(self):
+        """The write failed: its own entries come off again, an old one given a new text gets its old one back. One whose
+        add failed is left (it may have arrived, or be someone else's entry of the same text: rather once more on the
+        list than one less, Copilot)."""
+        there = _open_entries(self.entity) or []
+        now = {e["uid"]: e["summary"] for e in there}
+        self._new_ones(now, lambda _t, _stored: False)
+        for uid in self.renamed:
+            if now.get(uid) in (self.holds[uid], self.summed.get(uid)):       # (edited by someone meanwhile: stays)
+                with contextlib.suppress(Exception):
+                    call_service("todo", "update_item", {"entity_id": self.entity, "item": uid, "rename": self.before[uid]})
+        _take_off(self.entity, [u for u in self.ours if u in now])
 
 
 def _check_off_new(pending, added):
@@ -260,11 +333,12 @@ def _check_off_new(pending, added):
 
 
 def _open_entries(entity):
-    """The open entries ({summary, uid}) of a To-do list as Home Assistant has them now, or None when it does not answer."""
+    """The open entries ({summary, uid}) of a To-do list as Home Assistant has them now, or None when it does not answer
+    (or without the list)."""
     with contextlib.suppress(Exception):
         r = call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
         return [{"summary": x["summary"], "uid": x["uid"]}
-                for x in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+                for x in r["service_response"][entity]["items"]]
     return None
 
 
