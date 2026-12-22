@@ -943,8 +943,14 @@ def _small_step_images_new():
             db.run("UPDATE recipes SET step_images=NULL WHERE id=?", rid)
         if new:
             print(_('Step pictures are fetched again in a larger size for %d recipes') % len(new), flush=True)
-        os.makedirs(recipe_import.IMAGES, exist_ok=True)
-        recipe_import.write_safely(brand, b"1")
+        # the local folder may be set to one on the share, too: made and opened without following a link (Copilot on #204)
+        recipe_import.make_folder(recipe_import.IMAGES)
+        folder = recipe_import.target_folder(recipe_import.IMAGES)
+        try:
+            recipe_import.write_safely(brand, b"1", folder=folder)
+        finally:
+            if folder is not None:
+                os.close(folder)
 
 
 def _imports_busy():

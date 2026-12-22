@@ -122,7 +122,10 @@ def open_nas(child, nas=None, readable=False, make=False):
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
     (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
-    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests)."""
+    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests).
+    A child that could lead out of the NAS folder (“..”, a root of its own) is refused: OSError (Copilot on #204)."""
+    if pathlib.PurePath(child).anchor or ".." in pathlib.PurePath(child).parts:
+        raise OSError("not a folder in the NAS folder")
     if not DIR_FD:
         return None
     real = pathlib.PurePath(trust_nas(nas=nas))
@@ -308,12 +311,17 @@ def nas_needed():
 
 def write_folder():
     d = nas_images() if nas_needed() else IMAGES
+    make_folder(d)
+    return d
+
+
+def make_folder(d):
+    """Make a picture folder if it is not there yet."""
     place = nas_place(d) if DIR_FD else None
     if place:                         # on the share: made in the NAS folder opened without following a link (Gemini 2.1)
         os.close(open_nas(place[1], place[0], make=True))
     else:
         os.makedirs(d, exist_ok=True)
-    return d
 
 
 def image_find(name):

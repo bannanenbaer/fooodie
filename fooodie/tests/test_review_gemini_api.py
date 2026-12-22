@@ -623,6 +623,41 @@ class NasWritesWithoutFollowingLinks(Base):
             opened.assert_called_once_with("images", nas, make=True)
             made.assert_not_called()
 
+    def test_a_folder_outside_the_share_by_dots_is_refused(self):
+        # Copilot on #204: opened part by part, “..” left the NAS folder
+        nas, outside = os.path.join(self.tmp, "nas"), os.path.join(self.tmp, "outside")
+        for d in (nas, outside):
+            os.makedirs(d)
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), \
+                mock.patch.object(recipe_import, "IMAGES", os.path.join(nas, "..", "outside", "images")), \
+                contextlib.ExitStack() as stack:
+            for p in FolderSystem().patches():
+                stack.enter_context(p)
+            for use in (recipe_import.write_folder, lambda: recipe_import.target_folder(recipe_import.IMAGES)):
+                self.assertRaisesRegex(OSError, "not a folder in the NAS folder", use)
+            for child in ("..", "a/../b", os.path.abspath(outside)):
+                self.assertRaisesRegex(OSError, "not a folder in the NAS folder", recipe_import.open_nas, child, nas, make=True)
+        self.assertEqual(os.listdir(outside), [])
+
+    def test_the_marker_of_the_step_pictures(self):
+        # Copilot on #204: made and written by its path – outside the share once the folder is swapped for a link
+        nas = os.path.join(self.tmp, "nas")
+        os.makedirs(nas)
+        images, fs = os.path.join(nas, "images"), FolderSystem()
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", images), \
+                mock.patch("builtins.print"), mock.patch("traceback.print_exc"), contextlib.ExitStack() as stack:
+            recipe_import.trust_nas(again=True)
+            for p in fs.patches():
+                stack.enter_context(p)
+            fs.links.add(images)                      # swapped for a link after the look at it
+            os.mkdir(images)
+            api._small_step_images_new()
+            self.assertEqual(os.listdir(images), [])
+            fs.links.clear()
+            api._small_step_images_new()
+            self.assertEqual(os.listdir(images), [".schrittbilder_large"])
+            self.assertFalse(fs.folders)              # every folder closed again
+
     def test_the_older_copy_goes_through_the_opened_folder(self):
         with mock.patch.object(recipe_import, "_remove_in", return_value=True) as removed, \
                 mock.patch.object(recipe_import, "nas_images", return_value=self.images + "_nas"), \
