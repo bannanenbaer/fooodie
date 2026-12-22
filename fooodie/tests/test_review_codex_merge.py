@@ -6,7 +6,9 @@
 what was left out as at home along with the plan – they pointed at the deleted recipe before (nothing came, the day was
 skipped). One the kept recipe already has for that day and name stays; nothing of the deleted one is left."""
 import unittest
+from unittest import mock
 
+import api
 import db
 import preferences
 
@@ -47,8 +49,9 @@ class MergeKeepsShoppingMarks(unittest.TestCase):
         db.run("INSERT INTO left_out VALUES (?,?,?)", "2026-12-24", self.away, "reis")
         db.run("INSERT INTO shopped VALUES (?,?,?)", "2026-12-24", self.away, 1.0)
         db.run("CREATE TRIGGER stop BEFORE DELETE ON recipes BEGIN SELECT RAISE(ABORT, 'locked'); END")
-        with self.assertRaises(db.sqlite3.Error):
-            preferences.merge(self.keep, self.away)
+        me = api.Caller(sidebar_who="Alex Example", sidebar_id="x", admin=True)
+        with mock.patch.object(api.plan, "check_admin"), self.assertRaises(db.sqlite3.Error):
+            api.route(me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
         self.assertEqual(self.rows("left_out"), [("2026-12-24", self.away, "reis")])     # as one: all or nothing
         self.assertEqual([r["recipe_id"] for r in db.rows("SELECT recipe_id FROM shopped")], [self.away])
 
@@ -63,9 +66,7 @@ class MergeKeepsShoppingMarks(unittest.TestCase):
         self.assertEqual(db.one("SELECT recipe_id FROM learn_log")["recipe_id"], self.keep)
 
     def test_not_while_a_list_is_written(self):
-        import api
         import shopping
-        from unittest import mock
         me = api.Caller(sidebar_who="Alex Example", sidebar_id="x", admin=True)
         with mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(api.plan, "check_admin"), shopping.FILL_LOCK, \
                 self.assertRaises(api.plan.Unavailable):

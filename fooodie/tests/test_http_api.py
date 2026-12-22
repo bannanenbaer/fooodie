@@ -935,8 +935,8 @@ class Recipes(Base):
         pathlib.Path(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % away)).write_bytes(jpeg())
         self.assertEqual(self.as_device(B, "/api/duplicates")[0], 400)
         self.assertEqual(self.ingress(A, "/api/duplicates")[0], 200)
-        with mock.patch("preferences.merge", return_value={"image_accept": True}):
-            self.assertEqual(self.ingress(A, "/api/duplicates/together", {"keep": keep, "away": away})[0], 200)
+        db.run("UPDATE recipes SET image=1 WHERE id=?", away)
+        self.assertEqual(self.ingress(A, "/api/duplicates/together", {"keep": keep, "away": away})[0], 200)
         self.assertTrue(os.path.exists(os.path.join(self.server.recipe_import.IMAGES, "%d.jpg" % keep)))
         with mock.patch("preferences.merge", side_effect=ValueError("same")):
             self.assertEqual(self.ingress(A, "/api/duplicates/together", {"keep": keep, "away": keep})[0], 400)

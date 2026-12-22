@@ -24,7 +24,6 @@ from typing import Any
 
 import allergens
 import db as db
-import i18n
 import ingredients
 from i18n import _
 import runtime
@@ -744,33 +743,32 @@ def duplicates():
 
 
 def merge(keep, away):
-    """Move everything from “away” to “keep” (plan, notes, ratings, shopping), then delete “away”. -> had_image"""
+    """Move everything from “away” to “keep” (plan, notes, ratings, shopping), then delete “away” – inside the caller's
+    transaction: every reference as one, a job in between sees one recipe or the other (Codex 11)."""
     _tables()
     keep, away = int(keep), int(away)
     if keep == away:
         raise ValueError(_('The same recipe twice.'))
-    with i18n.temporarily(i18n.language()), db.transaction():           # every reference moved as one (Codex 11): a job in between sees one recipe or the other
-        # read inside: one of them deleted for good at the same moment must not take the other's references along
-        a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
-        if not a or not b:
-            raise ValueError(_('Recipe does not exist.'))
-        db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
-        db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
-        db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
-        db.run("UPDATE OR IGNORE ratings SET recipe_id=? WHERE recipe_id=?", keep, away)
-        # the shopping marks of the day too – held back fresh things and what was left out as at home, not only
-        # “taken over” (Codex 11); one keep already has for that day and name stays, away's copy goes
-        for table in ("shopped", "fresh_later", "left_out"):
-            db.run("UPDATE OR IGNORE %s SET recipe_id=? WHERE recipe_id=?" % table, keep, away)
-            db.run("DELETE FROM %s WHERE recipe_id=?" % table, away)
-        old = "%d:" % away            # “everything at home” names the day's dish first (plan.meals_of)
-        db.run("UPDATE home_days SET what=? || substr(what, ?) WHERE substr(what, 1, ?)=?", "%d:" % keep, len(old) + 1, len(old), old)
-        db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
-        db.run("UPDATE learn_log SET recipe_id=? WHERE recipe_id=?", keep, away)       # what was learned about it
-        db.run("UPDATE OR IGNORE recipe_tags SET recipe_id=? WHERE recipe_id=?", keep, away)   # its filters (keep's win)
-        db.run("DELETE FROM recipe_tags WHERE recipe_id=?", away)
-        if not a["source"] and b["source"]:
-            db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
-        db.run("DELETE FROM ratings WHERE recipe_id=?", away)
-        db.run("DELETE FROM recipes WHERE id=?", away)
-    return {"image_accept": (not a["image"]) and bool(b["image"])}
+    # read inside it: one of them deleted for good at the same moment must not take the other's references along
+    a, b = db.one("SELECT * FROM recipes WHERE id=?", keep), db.one("SELECT * FROM recipes WHERE id=?", away)
+    if not a or not b:
+        raise ValueError(_('Recipe does not exist.'))
+    db.run("UPDATE suggestions SET recipe_id=? WHERE recipe_id=?", keep, away)
+    db.run("UPDATE courses SET recipe_id=? WHERE recipe_id=?", keep, away)      # menus too (scan 2026-12-19 F24)
+    db.run("UPDATE OR IGNORE comments SET recipe_id=? WHERE recipe_id=?", keep, away)
+    db.run("UPDATE OR IGNORE ratings SET recipe_id=? WHERE recipe_id=?", keep, away)
+    # the shopping marks of the day too – held back fresh things and what was left out as at home, not only
+    # “taken over” (Codex 11); one keep already has for that day and name stays, away's copy goes
+    for table in ("shopped", "fresh_later", "left_out"):
+        db.run("UPDATE OR IGNORE %s SET recipe_id=? WHERE recipe_id=?" % table, keep, away)
+        db.run("DELETE FROM %s WHERE recipe_id=?" % table, away)
+    old = "%d:" % away            # “everything at home” names the day's dish first (plan.meals_of)
+    db.run("UPDATE home_days SET what=? || substr(what, ?) WHERE substr(what, 1, ?)=?", "%d:" % keep, len(old) + 1, len(old), old)
+    db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
+    db.run("UPDATE learn_log SET recipe_id=? WHERE recipe_id=?", keep, away)       # what was learned about it
+    db.run("UPDATE OR IGNORE recipe_tags SET recipe_id=? WHERE recipe_id=?", keep, away)   # its filters (keep's win)
+    db.run("DELETE FROM recipe_tags WHERE recipe_id=?", away)
+    if not a["source"] and b["source"]:
+        db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
+    db.run("DELETE FROM ratings WHERE recipe_id=?", away)
+    db.run("DELETE FROM recipes WHERE id=?", away)
