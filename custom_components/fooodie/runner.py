@@ -48,6 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 API_WORKERS = 6                  # API requests answered at once (Fooodie's own threads, not Home Assistant's)
 _PREPARING = threading.Lock()    # one preparation at a time, also across a reload (the core's modules are the same)
+PREPARE_WAIT = 60                # seconds a preparation waits for the one before
 PREPARE_RETRY = (30, 60, 120, 300, 600, 900)   # seconds before the next try of a failed start; then once more and give up
 STOPPING = "Fooodie is stopping – try again in a moment."
 API_QUEUE = 24                   # requests running or waiting; more: 503
@@ -191,9 +192,13 @@ class Fooodie:
     def _prepare_alone(self) -> None:
         """Executor: a preparation still running for the Fooodie unloaded just now ends first (a thread cannot be
         cancelled) – otherwise it would mark an import the new one has just begun as interrupted."""
-        with _PREPARING:
+        if not _PREPARING.acquire(timeout=PREPARE_WAIT):       # it hangs (a share that no longer answers): said, tried again
+            raise TimeoutError("the preparation before a reload is still running")
+        try:
             if not self.stopping:
                 self._prepare()
+        finally:
+            _PREPARING.release()
 
     def _prepare(self) -> None:
         c = self.core

@@ -80,6 +80,8 @@ async def test_setup_registers_panel_card_and_view_then_unloads(hass: HomeAssist
     from custom_components.fooodie.bridge import BridgeError
     with pytest.raises(BridgeError):
         fooodie.core.ha.call("/states")
+    with pytest.raises(BridgeError):                      # a job that asked “available?” just before the stop
+        fooodie.core.ha.bridge.users()
     assert fooodie.core.ha.bridge.versions() == {}
     # nobody is remembered as “no admin” for the integration that is loaded again: not known is not the same as none
     from custom_components.fooodie.core import ha_users
@@ -199,6 +201,19 @@ async def test_a_start_that_ends_during_unloading_starts_no_timers(hass: HomeAss
     with patch.object(fooodie, "_prepare") as prepare:       # waited for the one before: not begun any more
         await hass.async_add_executor_job(fooodie._prepare_alone)
     assert not prepare.called
+
+
+async def test_a_hanging_old_preparation_is_said(hass: HomeAssistant) -> None:
+    from custom_components.fooodie import runner
+    from custom_components.fooodie.runner import Fooodie
+    fooodie = Fooodie(hass, "0")
+    with runner._PREPARING, patch.object(runner, "PREPARE_WAIT", 0.05), patch.object(fooodie, "_prepare") as prepare, \
+            pytest.raises(TimeoutError, match="still running"):
+        await hass.async_add_executor_job(fooodie._prepare_alone)
+    assert not prepare.called
+    with patch.object(fooodie, "_prepare") as prepare:       # it ended: the next try goes on
+        await hass.async_add_executor_job(fooodie._prepare_alone)
+    assert prepare.called
 
 
 async def test_no_further_try_while_unloading(hass: HomeAssistant) -> None:
