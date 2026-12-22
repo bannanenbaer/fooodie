@@ -361,6 +361,8 @@ class HeadingsOnly(Base):
     PAGE = ["## Marinade", "250 ml Rotwein", "1 Lorbeerblatt", "## Braten", "1 kg Rinderbraten", "400 ml Rinderfond"]
     GROUPED = ["## Marinade", *INGR[:2], "## Braten", *INGR[2:]]
 
+    passed = 0.0                                                     # seconds of the runs before (a restart)
+
     def run_(self, n, pages=None, checked=2, **more):
         """The loop with n sleeps; the pages come through the real groups_by_page. -> (addresses asked, sleeps)"""
         if checked:
@@ -372,16 +374,18 @@ class HeadingsOnly(Base):
             calls.append(s)
             return sleep(s)
         with mock.patch("time.sleep", side_effect=slept), mock.patch("time.monotonic", side_effect=lambda: clock[0]), \
+                mock.patch("time.time", side_effect=lambda: 1.8e9 + self.passed + clock[0]), \
                 mock.patch.object(server.api, "_imports_busy", return_value=False), mock.patch("ai.question_json") as asked, \
                 mock.patch("recipe_import.page_load", side_effect=pages or (lambda *a, **k: {"page": {"ingredients": self.PAGE}})) as load:
             with self.assertRaises(Stop):
                 server.api.groups_catch_up()
+        self.passed += clock[0]
         asked.assert_not_called()                                    # no AI at all
         return [c.args[0] for c in load.call_args_list], calls
 
     def row(self, rid):
         r = db.one("SELECT * FROM recipes WHERE id=?", rid)
-        return {k: v for k, v in r.items() if k not in ("groups_checked", "ingredients", "ingredients_before")}, json.loads(r["ingredients"])
+        return {k: v for k, v in r.items() if k not in ("groups_checked", "groups_tried", "ingredients", "ingredients_before")}, json.loads(r["ingredients"])
 
     def test_nothing_changed_by_hand_is_overwritten(self):
         own = {"title": "Omas Braten", "servings": 7, "minutes": 90, "steps": ["Mein eigener Schritt."], "source": "https://www.example.org/s"}
@@ -416,6 +420,35 @@ class HeadingsOnly(Base):
         self.assertFalse(db.headings_undo(rid))
         self.assertEqual(self.row(rid)[1][-1], "1 Prise Zimt")
 
+    def test_headings_written_by_hand_afterwards_stay(self):
+        rid = self.recipe(ingredients=self.INGR, source="https://www.example.org/s")
+        self.run_(4)
+        me, edit = mock.Mock(safe_who=A), "/recipe/%d/edit" % rid
+        self.assertTrue(server.api.route(me, "POST", edit, {}, {"who": A, "title": "Neuer Name"})["headings_undo"])
+        own = ["## Meine Beize", *self.GROUPED[1:]]
+        self.assertFalse(server.api.route(me, "POST", edit, {}, {"who": A, "ingredients": own})["headings_undo"])
+        self.assertFalse(db.headings_undo(rid))
+        self.assertEqual(self.row(rid)[1], own)
+
+    def test_saved_by_hand_while_the_page_loads(self):
+        rid = self.recipe(ingredients=self.INGR, source="https://a.example/1")
+        for answer in (RuntimeError("away"), None):
+            def page(*_a, answer=answer, **_k):
+                db.run("UPDATE recipes SET groups_checked=3")
+                if answer:
+                    raise answer
+                return {"page": {"ingredients": self.PAGE}}
+            with self.subTest(answer):
+                db.run("UPDATE recipes SET groups_tried=NULL")
+                self.assertEqual(len(self.run_(40, pages=page)[0]), 1)
+                self.assertEqual((self.row(rid)[1], db.one("SELECT groups_checked c FROM recipes")["c"]), (self.INGR, 3))
+
+    def test_restarts_do_not_use_up_the_tries(self):
+        self.recipe(ingredients=self.INGR, source="https://a.example/1")
+        away = {"pages": lambda *a, **k: (_ for _ in ()).throw(RuntimeError("away"))}
+        self.assertEqual([len(self.run_(3, checked=c, **away)[0]) for c in (2, None, None, None)], [1, 0, 0, 0])
+        self.assertEqual(len(self.run_(120, checked=None, **away)[0]), 2)
+
     def test_a_pause_per_site_other_sites_meanwhile(self):
         for u in ("https://www.a.example/1", "https://a.example/2", "https://b.example/1"):
             self.recipe(ingredients=self.INGR, source=u)
@@ -446,6 +479,15 @@ class HeadingsOnly(Base):
         self.assertEqual(self.row(own)[1][0], "## Eigenes")
         self.assertTrue(db.headings_undo(rid))
         self.assertEqual(self.row(rid)[1], capital)
+        pages = [RuntimeError("away"), {"page": {"ingredients": self.PAGE}}]                      # away once: still replaced later
+
+        def page(*_a, **_k):
+            if isinstance(pages[0], dict):
+                return pages[0]
+            raise pages.pop(0)
+        db.run("DELETE FROM recipes WHERE id=?", own)
+        self.run_(60, checked=1, pages=page)
+        self.assertEqual(self.row(rid)[1], self.GROUPED)
 
 
 class Nas(Base):

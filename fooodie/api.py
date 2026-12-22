@@ -1046,14 +1046,16 @@ def _headings_only_upper(ingr):
     return bool(header) and all(k.isupper() for k in header)
 
 
-def _headings_next(seen, later):
+def _headings_next(seen):
     """The next recipe whose headings are still to be fetched and whose web site may be asked again -> (row, seconds to
-    wait if there is none right now). seen: {site: last asked}, later: {recipe id: not before}."""
-    now, wait = time.monotonic(), 3600.0
-    for r in db.rows("""SELECT id, source, ingredients, groups_checked FROM recipes
+    wait if there is none right now). seen: {site: last asked}. A page that was away is not asked again for a day, a restart
+    included (groups_tried)."""
+    now, today, wait = time.monotonic(), time.time(), 3600.0
+    for r in db.rows("""SELECT id, source, ingredients, groups_checked, groups_tried FROM recipes
                         WHERE (groups_checked IS NULL OR groups_checked<=1) AND status='ok' AND source LIKE 'http%' ORDER BY id"""):
         site = classify.site_of(r["source"])
-        due = max(later.get(r["id"], now), seen.get(site, now - HEADINGS_SITE_GAP) + HEADINGS_SITE_GAP)
+        away = max(0, min(_DAY, (r["groups_tried"] or 0) + _DAY - today))
+        due = max(now + away, seen.get(site, now - HEADINGS_SITE_GAP) + HEADINGS_SITE_GAP)
         if due <= now:
             return dict(r, site=site), 0
         wait = min(wait, due - now)
@@ -1079,17 +1081,17 @@ def groups_catch_up():
     db.run("""UPDATE recipes SET groups_checked=NULL WHERE groups_checked IN (1, 2) AND ingredients NOT LIKE ?""",
            '%"' + ingredients.ABOUT + '%')
     seen: dict[str, float] = {}
-    later: dict[int, float] = {}
     time.sleep(120)
     while True:
         done = False
         with runtime.keep_going():
-            r, wait = _headings_next(seen, later)
+            r, wait = _headings_next(seen)
             if not r:
                 time.sleep(wait)
                 continue
             ingr = json.loads(r["ingredients"] or "[]")
-            plain = [z for z in ingr if not ingredients.is_heading(z)] if r["groups_checked"] == 1 and _headings_only_upper(ingr) else ingr
+            again = r["groups_checked"] in (1, -1, -2) and _headings_only_upper(ingr)          # (-1, -2: its page was away since)
+            plain = [z for z in ingr if not ingredients.is_heading(z)] if again else ingr
             if any(g in r["source"] for g in LOCKED) or len(plain) < 4 or any(ingredients.is_heading(z) for z in plain):
                 db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", r["id"])
                 continue
@@ -1110,7 +1112,7 @@ def groups_catch_up():
                 checked = min(r["groups_checked"] or 0, 0) - 1
             seen[r["site"]] = time.monotonic()       # the pause begins when the page is done
             if checked < 0:
-                later[r["id"]] = time.monotonic() + _DAY
+                db.run("UPDATE recipes SET groups_tried=? WHERE id=?", time.time(), r["id"])
                 if checked <= -HEADINGS_TRIES:
                     checked = 3
             new = [str(z)[:ingredients.LINE_MAX] for z in new]     # a heading of the page as long as a line may be (F8)
@@ -1118,10 +1120,12 @@ def groups_catch_up():
                 new = plain
             if any(ingredients.is_heading(z) for z in new):
                 # only if nothing changed since reading (e.g. being edited right now); the old list is kept with it
-                db.run("UPDATE recipes SET ingredients=?, ingredients_before=ingredients, groups_checked=3 WHERE id=? AND ingredients=?",
-                      json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"])
+                db.run("""UPDATE recipes SET ingredients=?, ingredients_before=ingredients, groups_checked=3
+                          WHERE id=? AND ingredients=? AND groups_checked IS ?""",
+                      json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"], r["groups_checked"])
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
-            db.run("UPDATE recipes SET groups_checked=? WHERE id=?", checked, r["id"])
+            # (saved by hand while the page was loading: that mark stays)
+            db.run("UPDATE recipes SET groups_checked=? WHERE id=? AND groups_checked IS ?", checked, r["id"], r["groups_checked"])
             time.sleep(5)
             done = True
         if not done:
@@ -1769,6 +1773,7 @@ def route(c, method, p, q, d, own=None):
             # correct a recipe afterwards – the status (e.g. preview) stays as it is
             if "title" in d and not str(d["title"]).strip():
                 raise plan.Error(_('The title must not be empty.'))
+            shown = list(r["ingredients"])
             for k in ("title", "source"):
                 if k in d:
                     r[k] = (str(d[k] or "").strip() or None) if k == "source" else str(d[k]).strip()
@@ -1786,6 +1791,9 @@ def route(c, method, p, q, d, own=None):
             if "ingredients" in d:             # written by hand: headings are never fetched for it (again)
                 db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
             saved = db.recipe(rid)
+            if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
+                db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
+                saved["headings_undo"] = False
             try:
                 return _recipe_shown(saved)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save

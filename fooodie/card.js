@@ -4651,7 +4651,13 @@ class AppleFooodieCard extends HTMLElement {
         this._button(T("↩ Ingredients as before"), async () => {
           const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}));
           if (!old) return;
-          this._rcache[old.id] = old; this._rz = null; this._message(T("Ingredients as before")); done(old);
+          // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
+          const typed = ingredientsRead();
+          const same = JSON.stringify(typed) === JSON.stringify(shown);
+          const lines = same ? old.ingredients : typed.filter((x) => !x.startsWith("##") || old.ingredients.includes(x) || !shown.includes(x));
+          zliste.replaceChildren(); for (const x of lines) lineNew(x); if (!zliste.children.length) lineNew("");
+          Object.assign(r, old); this._rcache[old.id] = r; this._rz = null; undo.remove(); this._message(T("Ingredients as before"));
+          zliste.querySelector("input").focus();        // the button is gone: the keyboard goes on at the ingredients
         }, "button small"));
       target.append(undo);
     }
@@ -4693,6 +4699,7 @@ class AppleFooodieCard extends HTMLElement {
     };
     for (const zz of (r.ingredients || [])) lineNew(zz);
     if (!zliste.children.length) lineNew("");
+    const shown = [...zliste.querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);

@@ -152,6 +152,8 @@ def _upgrade(c):
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
     if "ingredients_before" not in columns:                   # 0.9.3.4: the list before headings were fetched for it
         c.execute("ALTER TABLE recipes ADD COLUMN ingredients_before TEXT")
+    if "groups_tried" not in columns:                         # 0.9.3.4: when its page could not be reached last
+        c.execute("ALTER TABLE recipes ADD COLUMN groups_tried REAL")
     if c.execute("PRAGMA user_version").fetchone()[0] < 1:
         # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
         # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23). Once only: an
@@ -335,6 +337,7 @@ def recipe(rid, full=True):
     import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
+        r.pop("groups_tried", None)
         r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
         # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
         r["ingredients"] = [str(x)[:300] for x in json.loads(r["ingredients"] or "[]")][:200]
