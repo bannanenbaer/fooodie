@@ -429,11 +429,6 @@ def _notes_from_file():
     return [] if done and done["value"] == mark else notes
 
 
-def notes_left():
-    """Whether notes of a written list are still to be stored (catch_up)."""
-    return bool(_unstored) or os.path.exists(_notes_file())
-
-
 def catch_up():
     """Store the notes of a list that is written – also those left from an earlier one (disk full, database locked):
     computed without them, the next list would add the same meals once more (CodeRabbit). Fails like the database does:
@@ -590,7 +585,12 @@ def new_compute(pending, start=None, days=7, classify=None, days_choice=None):
     recipe_names = set()
     for d in days_list:
         for v in db.rows("SELECT recipe_id FROM shopped WHERE date=?", d):
-            r = db.recipe(v["recipe_id"])
+            key = v["recipe_id"]
+            if key < 0:               # a course: its recipe or its text (Codex 8 – it was added again on top)
+                g = db.one("SELECT recipe_id, text FROM courses WHERE id=?", -key) or {}
+                r = db.recipe(g["recipe_id"]) if g.get("recipe_id") else {"ingredients": [g["text"]] if g.get("text") else []}
+            else:
+                r = db.recipe(key)
             for z in (r or {}).get("ingredients") or []:
                 for x in ingredients.split(z):         # the base ingredient too: old entries (“Bohnen” instead of “Chili-Bohnen”)
                     recipe_names |= {x["name"], ingredients.VARIETY_BASE.get(x["name"][:80], x["name"])}

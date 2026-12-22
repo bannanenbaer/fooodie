@@ -145,6 +145,7 @@ const FOOODIE_DE = {
 "Link to the recipe – several separated by spaces or one per line": "Link zum Rezept – mehrere mit Leerzeichen oder untereinander",
 "List cleared or something missing? Tick it – then the dish goes on again.": "Liste geleert oder etwas fehlt? Haken setzen – dann kommt das Gericht noch einmal drauf.",
 "Loading dishes …": "Lade Gerichte …",
+"Try again": "Nochmal versuchen",
 "Loading meal plan …": "Lade Essensplan …",
 "Loading picture …": "Lade Bild …",
 "Loading recipes …": "Lade Rezepte …",
@@ -5031,7 +5032,15 @@ class AppleFooodieCard extends HTMLElement {
     this._retailerBar(cart).catch(() => {});   // shopping at retailers: only when one is switched on and ready
     const items = this._el("div", "shop-choice"); f.append(items);
     items.append(this._el("div", "small", T("Loading dishes …")));
-    const ans = await this._api("shopping", { present: [], ...z0, only_days: true });
+    let ans;
+    try { ans = await this._api("shopping", { present: [], ...z0, only_days: true }); }
+    catch (e) {
+      // most often the list is being written right now: said in the window, with a way on – not “Loading …” for good
+      const said = this._el("div", "small red", String(e.message || e));
+      said.setAttribute("role", "alert");
+      items.replaceChildren(said, this._button(T("Try again"), () => this._show("shopping", { back: true }), "button"));
+      return;
+    }
     const k = ans.days, already = ans.already || [], atHome = ans.at_home || [];
     if (!st.retry) st.retry = new Set();           // days already taken over that should go on the list once more anyway
     const chosen = () => [...k.map((t) => t.date).filter((d) => !st.daysOff.has(d)), ...already.map((t) => t.date).filter((d) => st.retry.has(d))];
