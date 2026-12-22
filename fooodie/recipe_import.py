@@ -241,7 +241,11 @@ def write_together(target, files, folder=None):
             try:
                 os.replace(name, tmp + ".old", **both)
             except FileNotFoundError:
-                kept[-1] = (name, None)
+                # no old one – or NFS did it, lost the answer and asked again: then it is there as old (Copilot on #204)
+                try:
+                    os.stat(tmp + ".old", follow_symlinks=False, **at)
+                except FileNotFoundError:
+                    kept[-1] = (name, None)
             os.replace(tmp, name, **both)
         kept += last
         try:

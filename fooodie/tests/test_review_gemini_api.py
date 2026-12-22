@@ -480,6 +480,32 @@ class NewPicture(Base):
         recipe_import.image_save(self.rid, jpeg())
         self.assertNotIn(self.files()[self.small], old.values())
 
+    @mock.patch("time.sleep", mock.Mock())
+    def test_moved_aside_but_answered_as_not_found(self):
+        """Copilot on #204: NFS repeats a rename whose answer got lost – done, yet “not found”. The old small one counted
+        as never there, was not put back after a later failure and stayed under its other name after a success."""
+        old = {self.large: b"old", self.small: b"old small"}
+        for n, data in old.items():
+            write(os.path.join(self.images, n), data)
+        real, calls, broken = os.replace, [], [6]
+
+        def nfs(*a, **kw):
+            calls.append(a)
+            if len(calls) in broken:
+                raise OSError(errno.EIO, "gone")
+            real(*a, **kw)
+            if len(calls) == 4:
+                raise FileNotFoundError(errno.ENOENT, "asked twice")
+        with mock.patch("os.replace", nfs), self.assertRaises(OSError):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(self.files(), old)
+        calls.clear()
+        broken.clear()
+        with mock.patch("os.replace", nfs):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(set(self.files()), set(old))
+        self.assertFalse(set(self.files().values()) & set(old.values()))
+
     def test_a_relative_folder(self):
         """CodeRabbit on #204: without folder handles the folder's name stood in front of the new files twice."""
         self.addCleanup(os.chdir, os.getcwd())
@@ -664,8 +690,10 @@ class NasWritesWithoutFollowingLinks(Base):
             self.assertFalse(fs.folders)              # every folder closed again
 
     def test_the_marker_without_folder_handles(self):
-        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("builtins.print"):      # Windows
+        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("builtins.print"), \
+                mock.patch("traceback.print_exc") as failed:      # Windows
             api._small_step_images_new()
+        failed.assert_not_called()
         self.assertEqual(os.listdir(self.images), [".schrittbilder_large"])
 
     def test_the_older_copy_goes_through_the_opened_folder(self):
