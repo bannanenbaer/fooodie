@@ -336,6 +336,19 @@ def fresh_send():
         FILL_LOCK.release()
 
 
+def tidy():
+    """Background job (reminders): entries an earlier write could not take off the list go now (ha.tidy)."""
+    if not FILL_LOCK.acquire(blocking=False):
+        return
+    try:
+        import ha
+        entity = (runtime.get("FOOODIE_LIST") or "").strip()
+        if entity and ha.available():
+            ha.tidy(entity)
+    finally:
+        FILL_LOCK.release()
+
+
 class Release:
     """Held-back rows that go once their entry is on the list: take() the new list and the rows, written(text) for each
     entry Home Assistant has (ha.shopping_list_new), finish() once the whole list is written (a name under no entry of
