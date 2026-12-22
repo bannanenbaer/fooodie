@@ -175,6 +175,9 @@ _ALT_TAIL = re.compile(r"(?:,\s*|\s+)(?:alternativ\w*|oder|statt|anstelle|ersatz
 _NAMED_FROM = re.compile(r"\b(?:von|vom|aus|from|of|der|des)\s+(?:(?:den|der|dem|des|the|einem|einer|a|an)\s+)?"
                          r"(?:[\d½¼¾.,/–-]+\s*)?(?:(?:gl(?:a|ä)s(?:ern?)?|dosen?|jars?|cans?|tins?)\s+(?:of\s+)?)?"
                          r"([A-Za-zÄÖÜäöüß-]{3,}(?:\s+[A-Za-zÄÖÜäöüß-]{2,}){0,4})", re.I)
+# how large a container is (“15-ounce can”, “400-g-Dose”, “14 oz. can”)
+_SIZE = re.compile(r"\b\d[\d.,/]*(?:\s*[–-]\s*\d[\d.,/]*)?[\s-]*(?:fluid |fl\.? )?(?:ounces?|oz|ml|cl|g|gr|grams?|gramm|kg|lbs?|pounds?|liter|l)\b\.?-?", re.I)
+_HOW_LARGE = re.compile(r"(?:klein|groß)\w*|small|large|big|one|two|three|zwei|drei|whole|ganzen?", re.I)
 _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:en)?|jars?|cans?|tins?)$", re.I)
 # bought on its own after all (“Aquafaba, gekauft”, “Gurkenlake aus der Flasche”) – “aus dem Glas” is the product's jar
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
@@ -290,11 +293,21 @@ def _itself(line):
     return line[:m.start()] if any(re.search(r"\w{3}", w) and not _CONTAINER.match(w) for w in rest) else line
 
 
+def _after_container(words):
+    """A source phrase without its container: “large can of white beans” -> of white beans, “white bean can” -> white bean.
+    Neither it nor its size is a product: “can” is no sign that the chickpea can is meant (Copilot on #192)."""
+    end = next((i for i, w in enumerate(words) if i and w.lower() in _PHRASE_END), len(words))
+    at = next((i for i, w in enumerate(words[:end]) if _CONTAINER.match(w)), None)
+    if at is None:
+        return words
+    return words[at + 1:] or [w for w in words[:at] if not _HOW_LARGE.fullmatch(w)]
+
+
 def _source_words(line):
     """The words of the first source phrase that names a product: “aus dem Glas mit Kapern”, “aus dem Glas (von
     Kapern)” -> Kapern; a container or a purpose (“zum Abschmecken”) names none."""
-    for m in _NAMED_FROM.finditer(line):
-        words = m.group(1).split()
+    for m in _NAMED_FROM.finditer(_SIZE.sub(" ", line)):
+        words = _after_container(m.group(1).split())
         while words and words[0].lower() in (_PHRASE_END - _PURPOSE) | _ARTICLES:
             words = words[1:]
         if words and not _CONTAINER.match(words[0]) and words[0].lower() not in _PURPOSE:
