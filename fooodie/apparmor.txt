@@ -2,10 +2,15 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+# The rules of AppArmor 3.0, whatever the host has. Without this line newer kernels (seen with 7.0) do not keep the app's
+# and the browser's network apart: "deny network inet" of the browser below took it from the app, too, which then did not
+# start. Every AppArmor since 3.0 has this file: Home Assistant OS (3.1), Debian 12 and 13, Ubuntu
+abi <abi/3.0>,
+
 #include <tunables/global>
 
 # AppArmor profile for Fooodie.
-# The app is a single Python process (no s6/bashio). It runs helper programs
+# The app is a single Python process (no s6/bashio) under Docker's init (process 1). It runs helper programs
 # (tesseract, pdftotext, pdftoppm, prlimit) and starts the import browser as a
 # separate process without root (browser_run.py -> Playwright driver -> Chromium).
 # Chromium gets its own child profile: network, /tmp and its own files only,
@@ -30,6 +35,8 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   signal (send, receive) peer=@{profile_name},
   signal (send) peer=@{profile_name}//browser,
   signal (receive) peer=unconfined,
+  # stopping the app: on hosts with AppArmor 4 the container runtime has a profile of its own
+  signal (receive) peer=runc,
 
   # System files, Python and its packages (read only)
   / r,
@@ -46,6 +53,10 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
   owner /proc/*/fd/ r,
   /dev/shm/** rwk,
   /dev/tty rw,
+
+  # Docker's init, process 1 (/sbin is a link to /usr/sbin in this image)
+  /usr/sbin/docker-init rix,
+  /sbin/docker-init rix,
 
   # Programs: Python, OCR/PDF tools, Playwright driver
   /bin/** rix,

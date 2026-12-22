@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Container
+# Runs the app image as Home Assistant does (Docker's init, the app's AppArmor profile loaded into the kernel) and checks
+# start, browser import, a killed import (no zombies left), stop and that AppArmor refuses nothing – tools/container_check.sh
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fooodie/Dockerfile"
+      - "fooodie/requirements.txt"
+      - "fooodie/config.yaml"
+      - "fooodie/apparmor.txt"
+      - "fooodie/*.py"
+      - "tools/container_check.sh"
+      - ".github/workflows/container.yml"
+  pull_request:
+    paths:
+      - "fooodie/Dockerfile"
+      - "fooodie/requirements.txt"
+      - "fooodie/config.yaml"
+      - "fooodie/apparmor.txt"
+      - "fooodie/*.py"
+      - "tools/container_check.sh"
+      - ".github/workflows/container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: Run under AppArmor (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:             # two generations of kernel and AppArmor: Home Assistant runs on many
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build --tag fooodie-check fooodie
+      - name: The profile is understood by older AppArmor versions, too
+        run: |
+          for debian in 12 13; do       # 3.0 and 4.1; Home Assistant OS has 3.1
+            docker run --rm -v "$PWD/fooodie/apparmor.txt:/profile:ro" "debian:$debian" sh -ec '
+              apt-get -qq update > /dev/null && apt-get -qq install -y --no-install-recommends apparmor > /dev/null 2>&1
+              apparmor_parser --version | head -n 1
+              apparmor_parser --skip-kernel-load --skip-cache --features-file=/etc/apparmor.d/abi/3.0 /profile && echo "loads"'
+          done
+      - name: Run it as Home Assistant does
+        run: bash tools/container_check.sh fooodie-check
