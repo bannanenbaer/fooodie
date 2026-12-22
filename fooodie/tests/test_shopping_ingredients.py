@@ -7,6 +7,7 @@ import os
 import unittest
 from unittest import mock
 
+import i18n
 import ingredients
 
 
@@ -190,6 +191,49 @@ class GeminiGentle(unittest.TestCase):
         ai._gemini.update(pause_until=0.0, count=ai.GEMINI_PRO_DAY)
         self.assertFalse(ai.gemini_free())          # Tageslimit
         ai._gemini.update(count=0)
+
+
+class HotDogBuns(unittest.TestCase):
+    """Benno, 20.12.2026: “4 Hot Dog Brötchen” was “Brötchen” on the list – the long rolls are a product of their own."""
+
+    def tearDown(self):
+        i18n.apply(None)
+
+    def test_every_spelling_is_one_item_apart_from_rolls(self):
+        found = items("4 Hot Dog Brötchen", "2 Hotdog-Brötchen", "1 Hotdogbrötchen", "1 Hot-Dog-Brötchen", "4 Brötchen",
+                      "4 Burgerbrötchen")
+        self.assertEqual(found, {"8 Hotdog-Brötchen": ingredients.BREAD, "4 Brötchen": ingredients.BREAD,
+                                 "4 Burgerbrötchen": ingredients.BREAD})
+        self.assertEqual(set(items("1 Hotdog Brötchen", "2 Hot-Dog Brötchen", "1 Hot Dog-Brötchen")), {"4 Hotdog-Brötchen"})
+
+    def test_one_piece_and_no_amount_are_written_well(self):
+        self.assertEqual(set(items("1 Hot Dog Brötchen")), {"1 Hotdogbrötchen"})
+        self.assertEqual(set(items("Hot Dog Brötchen")), {"Hotdogbrötchen"})
+        self.assertEqual(set(items("2 Pck. Hot Dog Brötchen")), {"2 Packung Hotdogbrötchen"})
+
+    def test_other_list_languages(self):
+        for language, lines, text in (("en", ("4 hot dog buns", "1 hotdog bun", "1 hot-dog bun"), "6 hot dog buns"),
+                                      ("en", ("1 hot dog bun",), "1 hot dog bun"),
+                                      ("es", ("4 panes de perrito caliente", "1 pan de hot dog", "1 pan para hot dog"),
+                                       "6 panes de perrito caliente"),
+                                      ("es", ("2 Pan para Hot Dog", "1 panes para hot-dog", "1 pan de hotdog", "1 panes para perritos calientes",
+                                              "1 pan para perritos"),
+                                       "6 panes de perrito caliente"),
+                                      ("fr", ("4 pains à hot-dog", "1 pain hot-dog", "1 pains hot dog"), "6 pains à hot-dog"),
+                                      ("nl", ("4 hotdogbroodjes", "1 hotdog-broodje", "1 hotdog broodjes"), "6 hotdogbroodjes"),
+                                      ("it", ("4 panini per hot dog", "2 pane per hot dog"), "6 panini per hot dog")):
+            with self.subTest(language):
+                i18n.apply(language)
+                self.assertEqual(items(*lines), {text: ingredients.BREAD})
+
+    def test_spanish_para_still_ends_other_names(self):
+        i18n.apply("es")
+        self.assertEqual(ingredients.split("200 g de salsa para perritos")[0]["name"], "salsa")
+        self.assertEqual(ingredients.split("2 mostaza para hot dog")[0]["name"], "mostaza")
+        # CodeRabbit on #192: all capitals too
+        for mixed in ("2 PaN para hot dog", "4 pAnEs para Hot Dog"):         # Copilot: any mix of capitals
+            self.assertEqual(ingredients.split(mixed)[0]["name"], ingredients.split(mixed.lower())[0]["name"])
+        self.assertEqual(ingredients.split("2 PAN para hot dog")[0]["name"], ingredients.split("2 pan para hot dog")[0]["name"])
 
 
 if __name__ == "__main__":
