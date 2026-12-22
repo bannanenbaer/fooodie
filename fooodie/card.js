@@ -718,11 +718,25 @@ class AppleFooodieCard extends HTMLElement {
   // each card changing a map of its own would save over the others' (review on #210)
   _servingsMap() {
     const g = window.__fooodieRemembered;
-    if (g) {
-      if (!g.servings) g.servings = this._remembered("servings", {});
-      return (this._servings = g.servings);
-    }
-    return (this._servings = this._servings || this._remembered("servings", {}));
+    let map = (g && g.servings) || window.__fooodieServings || this._remembered("servings", {});
+    if (g) g.servings = map;
+    window.__fooodieServings = map;              // also while the server has not answered, or could not
+    return (this._servings = map);
+  }
+  // the recipes whose servings are shown on this page right now (control -> id): closed ones no longer count
+  static servingsOpen() {
+    const all = window.__fooodieServingsOpen || new Map();
+    for (const z of [...all.keys()]) if (!z.isConnected) all.delete(z);
+    return new Set(all.values());
+  }
+  _servingsChange(r, d) {
+    const base = r.servings || 4, map = this._servingsMap();
+    const n = Math.max(1, Math.min(40, (map[r.id] || base) + d));
+    AppleFooodieCard.servingsInto(map, AppleFooodieCard.servingsKept(map, r.id, n, base, AppleFooodieCard.servingsOpen()));
+    // before the server's answer: put into its map then (_rememberLoad) – this one may lack what other devices saved
+    if (!window.__fooodieRemembered) (window.__fooodieServingsEarly = window.__fooodieServingsEarly || {})[r.id] = n === base ? null : n;
+    this._mem("servings", map);
+    return n / base;
   }
   // the same map changed in place: other cards on the page hold it too – a copy would save a stale one (Copilot)
   static servingsInto(map, kept) {
@@ -803,6 +817,7 @@ class AppleFooodieCard extends HTMLElement {
     this._clock = setInterval(() => { if (!document.hidden) this._load(); }, 2 * 60e3);
     this._tlook = setInterval(() => this._timersLook(), 20e3);   // a timer started on another device: seen within ~20 s
     this._timerPage().cards.add(this);
+    if (this._memMissed) this._rememberAgain();
     this._searchSoon();                          // put back after a rearrangement while the AI was searching
     if (this._twWanted) this._timersWatch();     // kitchen timers were shown before the rearrangement
     if (this._ro) this._ro.observe(this);
@@ -1120,16 +1135,24 @@ class AppleFooodieCard extends HTMLElement {
   _mem(name, value) {
     try { localStorage.setItem("fooodie_" + name, JSON.stringify(value)); } catch (e) { /* never mind */ }
     if (window.__fooodieRemembered) window.__fooodieRemembered[name] = value;
-    if (!this._who) return;
+    if (!this._who || (name === "servings" && !window.__fooodieRemembered)) return;
     const z = (window.__fooodieMemTs = window.__fooodieMemTs || {});
     clearTimeout(z[name]);
-    z[name] = setTimeout(() => this._api("remember", { name, value }).catch(() => { /* next time */ }), 600);
+    z[name] = setTimeout(() => this._api("remember", { name, value }).catch((e) => {
+      if (e && e.status === 400) this._message(e.message, true);        // refused: gone after a reload, so say it (else: next time)
+    }), 600);
   }
   async _rememberLoad() {
     if (!this._who || window.__fooodieRemembered) return;
     if (!window.__fooodieMemLoad) window.__fooodieMemLoad = this._api(`remember?who=${encodeURIComponent(this._who)}`).catch(() => null);
     const s = await window.__fooodieMemLoad;
-    if (!s || window.__fooodieRemembered) { if (s) this._rememberApply(); return; }
+    if (!s) {                            // the app starts just now: asked again a little later
+      window.__fooodieMemLoad = null;
+      clearTimeout(this._memAgain);
+      this._memAgain = setTimeout(() => this._rememberAgain(), 30000);
+      return;
+    }
+    if (window.__fooodieRemembered) { this._rememberApply(); return; }
     // First time: take over what was only remembered locally to the server
     for (const n of ["sorting", "view", "cook_images", "cook_landscape", "servings"]) {
       if (!(n in s)) {
@@ -1137,14 +1160,31 @@ class AppleFooodieCard extends HTMLElement {
           const v = localStorage.getItem("fooodie_" + n);
           if (v !== null) {
             s[n] = JSON.parse(v);
-            if (n === "servings") s[n] = AppleFooodieCard.servingsKept(s[n], null);    // a big old map: small enough to keep
+            if (n === "servings") s[n] = AppleFooodieCard.servingsKept(s[n], null, 0, 0, AppleFooodieCard.servingsOpen());    // a big old map: small enough to keep
             this._api("remember", { name: n, value: s[n] }).catch(() => {});
           }
         } catch (e) { /* never mind */ }
       }
     }
     window.__fooodieRemembered = s;
+    const early = window.__fooodieServingsEarly;           // changed on this page before the answer
+    if (early) {
+      window.__fooodieServingsEarly = null;
+      const map = s.servings || (s.servings = {});
+      for (const [id, n] of Object.entries(early)) {
+        AppleFooodieCard.servingsInto(map, AppleFooodieCard.servingsKept(map, id, n, null, AppleFooodieCard.servingsOpen()));
+      }
+      this._mem("servings", map);
+    }
     this._rememberApply();
+  }
+  // after a failed read (again when the card is put back); another card may have read them meanwhile
+  _rememberAgain() {
+    clearTimeout(this._memAgain);
+    this._memAgain = 0;
+    if (!this.isConnected) { this._memMissed = true; return; }
+    this._memMissed = false;
+    if (window.__fooodieRemembered) this._rememberApply(); else this._rememberLoad();
   }
   _rememberApply() {
     const s = window.__fooodieRemembered || {};
@@ -1156,7 +1196,10 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (s.sorting && s.sorting !== this._rsort) { this._rsort = s.sorting; fresh = true; }
     if (s.view && this._view !== undefined && s.view !== this._view && !this._levelOpen()) { this._view = s.view; fresh = true; }
-    if (s.servings) this._servings = s.servings;
+    if (s.servings) {
+      this._servings = s.servings;       // a recipe open already follows them (print and PDF go by them)
+      if (this.shadowRoot) this.shadowRoot.querySelectorAll("[data-servings]").forEach((u) => u._refreshServings && u._refreshServings());
+    }
     // the design of THIS person (also chosen on another device); none yet: the default – never the value another person
     // left in this browser
     if (typeof window.fooodieDesign === "function") window.fooodieDesign(s.design || "ha");
@@ -2982,9 +3025,10 @@ class AppleFooodieCard extends HTMLElement {
     const base = r.servings || 4;
     const z = this._el("div", "servings");
     const number = this._el("span", "p-number");
-    (window.__fooodieServingsOpen = window.__fooodieServingsOpen || new Set()).add(String(r.id));   // shown on this page now
-    const reveal = () => { const n = this._servings[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
-    const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); AppleFooodieCard.servingsInto(this._servings, AppleFooodieCard.servingsKept(this._servings, r.id, n, base, window.__fooodieServingsOpen)); this._mem("servings", this._servings); reveal(); atChange(n / base); };
+    AppleFooodieCard.servingsOpen();               // lets closed controls go (a wall panel is never reloaded)
+    (window.__fooodieServingsOpen = window.__fooodieServingsOpen || new Map()).set(z, String(r.id));
+    const reveal = () => { const n = this._servingsMap()[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
+    const put = (d) => { const f = this._servingsChange(r, d); reveal(); atChange(f); };
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
     if (!r.servings) z.append(this._el("span", "small", T("(recipe gives no number – 4 assumed)")));
     reveal();
@@ -3097,7 +3141,7 @@ class AppleFooodieCard extends HTMLElement {
     hidden.forEach(([x]) => { x.style.display = "none"; });
     e.append(k);
     k.tabIndex = -1; k.focus({ preventScroll: true });
-    let i = 0, allIngredients = false, lock = null, clock = null, factor = this._factor(r);
+    let i = 0, allIngredients = false, lock = null, clock = null, factor = 1;
     let unsubscribe = null, sessionOpen = true, listAsked = 0;   // listAsked: when the list applied last was asked for
     const syncCooking = (action, step = i) => this._api("assist/cooking", { action, recipe_id: r.id, step }).catch(() => {});
     const stopCooking = () => {
@@ -3319,6 +3363,7 @@ class AppleFooodieCard extends HTMLElement {
         });
     };
     const draw = () => {
+      factor = this._factor(r);          // the servings in the header may have changed since (another card, the server's answer)
       const focused = timers.find((t) => t.chip && t.chip === this.shadowRoot.activeElement);   // paging by keys: keep it
       const timerSheet = k.querySelector(".cook-sheet");   // the timer sheet stays open (and keeps what was typed)
       const typing = timerSheet && timerSheet.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
@@ -3328,7 +3373,7 @@ class AppleFooodieCard extends HTMLElement {
       if (timerSheet) queueMicrotask(() => { k.append(timerSheet); this._sheetInert(k, true); if (typing) typing.focus(); });   // and where you typed
       stepTimer = null;
       const header = this._el("div", "c-head");
-      header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, (f) => { factor = f; draw(); }),
+      header.append(this._el("div", "c-title", r.title), this._portionsChoice(r, () => draw()),
         this._button(allIngredients ? T("Ingredients for this step") : T("All ingredients"), () => { allIngredients = !allIngredients; draw(); }, "button"));
       const hasImages = r.image || (r.step_images || []).some(Boolean);
       if (hasImages) {

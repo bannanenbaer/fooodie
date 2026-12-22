@@ -98,3 +98,110 @@ for (let i = 1; i <= 150; i++) all[i] = 6;
 const kept = Card.servingsKept(all, 151, 8, 4, new Set(["1"]));
 console.log(JSON.stringify({ one: kept[1], two: kept[2] === undefined, last: kept[151], n: Object.keys(kept).length }));""")
         self.assertEqual(r, {"one": 6, "two": True, "last": 8, "n": 150})
+
+
+# two cards on a page; the answer to GET remember is given later (answer), what is sent is collected
+PAGE = '''
+const sent = [], shown = [], timers = [];
+let answer, asked = 0;
+globalThis.setTimeout = (f) => { timers.push(f); return timers.length; };
+globalThis.clearTimeout = (n) => { if (n) timers[n - 1] = null; };
+const due = async () => { for (const f of timers.splice(0)) if (f) await f(); for (let i = 0; i < 9; i++) await null; };
+let refuse = null;
+const api = (path, d) => {
+  if (d) { sent.push(JSON.parse(JSON.stringify(d))); return refuse ? Promise.reject(refuse) : Promise.resolve({ ok: true }); }
+  asked++; return new Promise((ok, no) => { answer = { ok, no }; });
+};
+const make = () => card({ _h: { user: { name: "Anna" } }, _api: api, _message: (t) => shown.push(t), _rememberApply() {}, isConnected: true });
+const settle = async () => { for (let i = 0; i < 9; i++) await null; };
+const one = { id: 1, servings: 4 }, two = { id: 2, servings: 4 };
+const a = make(), b = make();
+'''
+
+
+@unittest.skipUnless(card_test.NODE, "node not installed")
+class ServerNotAnswering(unittest.TestCase):
+    def test_changed_before_the_answer(self):
+        # review: a change made before the answer replaced what other devices had saved, or another card's change
+        r = card_test.run(PAGE + '''
+(async () => {
+  const load = Promise.all([a._rememberLoad(), b._rememberLoad()]);
+  a._servingsChange(one, 1); b._servingsChange(two, 2); b._servingsChange({ id: 3, servings: 4 }, 0);
+  await due();
+  const before = sent.length;
+  answer.ok({ language: "de", servings: { 3: 9, 9: 6 } });
+  await load; await due();
+  a._servingsChange(one, 1); await due();
+  console.log(JSON.stringify({ asked, before, sent: sent.map((x) => x.value), same: a._servingsMap() === b._servingsMap() }));
+})();''')
+        self.assertEqual(r, {"asked": 1, "before": 0, "same": True,
+                             "sent": [{"1": 5, "2": 6, "9": 6}, {"1": 6, "2": 6, "9": 6}]})
+
+    def test_asked_again_after_a_failure(self):
+        r = card_test.run(PAGE + '''
+(async () => {
+  const load = Promise.all([a._rememberLoad(), b._rememberLoad()]);
+  answer.no(new Error("starting")); await load;
+  a._servingsChange(one, 1); b._servingsChange(two, 2);
+  const again = due(); await settle();
+  answer.ok({}); await again; await settle(); await due();
+  console.log(JSON.stringify({ asked, sent: sent.filter((x) => x.name === "servings").map((x) => x.value).pop() }));
+})();''')
+        self.assertEqual(r, {"asked": 2, "sent": {"1": 5, "2": 6}})
+
+    def test_a_refused_setting_is_said(self):
+        r = card_test.run(PAGE + '''
+(async () => {
+  window.__fooodieRemembered = {};
+  refuse = Object.assign(new Error("too much"), { status: 400 });
+  a._servingsChange(one, 1); await due();
+  refuse = new Error("offline");
+  a._servingsChange(one, 1); await due();
+  console.log(JSON.stringify({ shown, sent: sent.length }));
+})();''')
+        self.assertEqual(r, {"shown": ["too much"], "sent": 2})
+
+    def test_only_recipes_shown_now_are_exempt(self):
+        # review: every recipe ever opened was – a wall panel never reloaded grew past what the server takes
+        r = card_test.run(PAGE + '''
+window.__fooodieRemembered = {};
+const open = window.__fooodieServingsOpen = new Map();
+const first = { isConnected: true };
+open.set(first, "1");
+for (let i = 1; i <= 400; i++) {
+  const z = { isConnected: true };
+  open.set(z, String(i));
+  a._servingsChange({ id: i, servings: 4 }, 1);
+  z.isConnected = false;
+}
+const map = a._servingsMap();
+console.log(JSON.stringify({ n: Object.keys(map).length, one: map[1], two: map[2] === undefined, last: map[400] }));''')
+        self.assertEqual(r, {"n": 150, "one": 5, "two": True, "last": 5})
+
+    def test_every_card_gets_them_after_a_failure(self):
+        # review: another card read them meanwhile – the waiting ones never applied language, sorting and view
+        r = card_test.run(PAGE + """
+(async () => {
+  const applied = [], again = [a, b];
+  a._rememberApply = () => applied.push("a"); b._rememberApply = () => applied.push("b");
+  const load = Promise.all(again.map((c) => c._rememberLoad()));
+  answer.no(new Error("starting")); await load;
+  b.isConnected = false;                                     // taken off the page while waiting
+  window.__fooodieRemembered = {};
+  await due();
+  const waiting = b._memMissed;
+  b.isConnected = true; b._rememberAgain();
+  console.log(JSON.stringify({ applied, waiting, missed: b._memMissed, asked }));
+})();""")
+        self.assertEqual(r, {"applied": ["a", "b"], "waiting": True, "missed": False, "asked": 1})
+
+    def test_an_open_recipe_follows_the_answer(self):
+        r = card_test.run("""
+let n = 0;
+window.fooodieDesign = undefined;
+window.__fooodieRemembered = { servings: { 1: 8 } };
+const c = card({ _h: { user: { name: "Anna" } }, _load() {}, _render() {},
+  shadowRoot: { querySelector: () => null, querySelectorAll: (q) => (q === "[data-servings]" ? [{ _refreshServings: () => n++ }, {}] : []) } });
+c._rememberApply();
+console.log(JSON.stringify({ n, servings: c._servings }));""")
+        self.assertEqual(r, {"n": 1, "servings": {"1": 8}})
