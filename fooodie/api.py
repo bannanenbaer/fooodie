@@ -577,8 +577,7 @@ def batch_import(urls, who, report=True, review=False):
         s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
     sid = "%d" % (time.time() * 1000)
     _batch[sid] = s
-    if not s["jobs"]:
-        _batch_report(sid)
+    _batch_finished(sid)              # a job may have ended before the batch was known (Codex 24) – or there is none
     return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"],
             "error_count": s["error_count"]}
 
@@ -620,9 +619,15 @@ def search_report(title, text):
 def _batch_check(jid):
     for sid, s in list(_batch.items()):
         if jid in s["jobs"]:
-            done = all((db.one("SELECT status FROM imports WHERE id=?", j) or {}).get("status") in ("done", "error") for j in s["jobs"])
-            if done:
-                _batch_report(sid)
+            _batch_finished(sid)
+
+
+def _batch_finished(sid):
+    """All jobs of the batch ended: report it – once (_batch_report takes the batch out; two at once: one gets it)."""
+    s = _batch.get(sid)
+    if s is not None and all((db.one("SELECT status FROM imports WHERE id=?", j) or {}).get("status") in ("done", "error")
+                             for j in s["jobs"]):
+        _batch_report(sid)
 
 
 def _phones():
