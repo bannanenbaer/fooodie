@@ -89,6 +89,25 @@ class Made(unittest.TestCase):
         self.assertFalse(any(ingredients.is_heading(z) for z in bought))
         self.assertEqual(len(bought), len(SAUERBRATEN) - 3)
 
+    def test_jar_liquid_other_forms_of_the_product(self):
+        # Copilot on #192: gherkins, products made of it, its own package, dry goods behind a comma, a source in the note
+        comes_with_it = [["4 gherkins", "2 tbsp pickle juice"], ["4 gherkins", "2 tbsp gherkin juice"],
+                         ["1 Dose Kichererbsen (abgetropft, trocken getupft)", "100 ml Aquafaba"],
+                         ["1 Dose Kichererbsen, geröstet", "100 ml Aquafaba"],
+                         ["1 can chickpeas, rinsed and dried", "aquafaba"],
+                         ["1 Glas Kapern", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"],
+                         ["1 Glas mit Gewürzgurken", "2 EL Gurkenwasser"], ["Gurken (aus dem Glas)", "2 EL Gurkenwasser"],
+                         ["Kichererbsen aus der Dose", "Aquafaba"], ["1 can of chickpeas", "aquafaba"],
+                         ["1 Dose Kichererbsen mit Kräutern", "Aquafaba"]]
+        for lines in comes_with_it:
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        bought = [["250 g Hummus aus Kichererbsen", "100 ml Aquafaba"], ["1 jar pickle relish", "2 tbsp pickle juice"],
+                  ["1 Dose Kichererbsen", "1 Packung Aquafaba"], ["1 Dose Kichererbsen", "100 ml Aquafaba (1 Packung)"],
+                  ["200 g Kichererbsen, getrocknet", "100 ml Aquafaba"],
+                  ["1 Dose Mais", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"]]
+        for lines in bought:
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+
     def test_the_liquid_of_a_jar_comes_with_the_jar(self):
         # Benno's potato salad, 20.12.2026: “40 ml Gewürzgurkenfond” next to “4 Gewürzgurke” was on the shopping list
         salad = ["600 g Kartoffel (festkochend)", "4 Gewürzgurke", "40 ml Weißweinessig", "40 ml Gewürzgurkenfond"]
