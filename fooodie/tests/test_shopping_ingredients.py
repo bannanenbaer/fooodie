@@ -115,9 +115,12 @@ class Description(unittest.TestCase):
 
         def call_service(domain, service, data=None, answer=False):
             calls.append((service, data))
-            if service == "get_items":
-                return {"service_response": {"todo.x": {"items": [{"summary": "Milch", "uid": "1", "description": "für Kaffee"}]}}}
-            return {}
+            if service == "add_item":
+                on.append({"summary": data["item"], "uid": "n%d" % len(calls)})
+            elif service == "remove_item":
+                on[:] = [e for e in on if e["uid"] not in data["item"]]
+            return {"service_response": {"todo.x": {"items": list(on)}}}
+        on = [{"summary": "Milch", "uid": "1", "description": "für Kaffee"}]
         import db as db
         import shopping
         db.reconnect(":memory:")

@@ -210,9 +210,10 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
     entity = _items()
     compute = shopping.new_compute if new and not only_sort else shopping.compute
     rel = shopping.Release()              # fresh things held back for a meal near now: their rows go once they are on it
-    new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
-        compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written)
-    rel.finish()
+    with shopping.deferred():             # taken over only once the whole list is written (Codex 3)
+        new = ha.shopping_list_new(entity, lambda pending: (lambda r: rel.take(r, r.get("release", [])))(
+            compute(pending, start=start, days=days, classify=classify, days_choice=days_choice)), written=rel.written, fill=not only_sort)
+        rel.finish()
     return {"ok": True, "entries": len(new["items"]), "days": new["days"], "left_out": new["left_out"]}
 
 
@@ -259,6 +260,13 @@ def shopping_tick_off(ingredient, name=None):
         if _items():
             ticked = ha.shopping_tick_off(_items(), ingredient, name)
     return ticked
+
+
+def _plan_lock():
+    """For moving, emptying or deleting dishes and courses: not while the shopping list is written (its notes of the days would land
+    under the old day) – waits a little, then says so."""
+    return _list_lock(error=lambda _text: plan.Unavailable(_("The shopping list is being written right now – please try "
+                                                              "again in a moment.")))
 
 
 @contextlib.contextmanager
@@ -816,7 +824,7 @@ def open_shopping_entries():
         r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
         found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
         lines = found.get("items") if isinstance(found, dict) else None
-        lines = [str(e.get("summary") or "") for e in lines if isinstance(e, dict)] if isinstance(lines, list) else None
+        lines = ha.counted(entity, lines) if isinstance(lines, list) else None
     if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
@@ -837,7 +845,7 @@ def open_shopping_list():
     if entity == ha.EINKAUFSLISTE:
         return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+    return ha.counted(entity, (r.get("service_response") or {}).get(entity, {}).get("items", []))
 
 
 def ticked_shopping_list():
@@ -1442,9 +1450,11 @@ def route(c, method, p, q, d, own=None):
         return None
     if p == "/course" and method == "POST":
         # menu: starter, side, dessert for the day's dish (recipe or free text)
-        return plan.course_add(d.get("date"), d.get("kind"), who, d.get("recipe_id"), d.get("text"))
+        with _plan_lock():
+            return plan.course_add(d.get("date"), d.get("kind"), who, d.get("recipe_id"), d.get("text"))
     if p == "/course/away" and method == "POST":
-        return plan.course_remove(d.get("id"), who)
+        with _plan_lock():
+            return plan.course_remove(d.get("id"), who)
     if p == "/recipes/classification" and method == "POST":
         # correct kind (main dish/cake …), effort, cost by hand – the AI then leaves it alone
         plan.check_who(who)
@@ -1737,7 +1747,8 @@ def route(c, method, p, q, d, own=None):
             return {"id": plan.change(d["date"], int(d["recipe_id"]), who, d.get("note"))}
         return {"id": plan.suggest(d["date"], int(d["recipe_id"]), who)}
     if p == "/plan/move" and method == "POST":
-        plan.move(d.get("author"), d.get("after"), who)
+        with _plan_lock():             # not while a list is written: its notes of the days would be stored under the old day
+            plan.move(d.get("author"), d.get("after"), who)
         return {"ok": True}
     if p == "/poll":
         if method == "POST":
@@ -1746,13 +1757,15 @@ def route(c, method, p, q, d, own=None):
     if p == "/suggestion/fixed" and method == "POST":
         return plan.fix(int(d["id"]), who, d.get("fixed", True) is not False)
     if p == "/day/empty" and method == "POST":
-        return plan.day_empty(d.get("date"), who)
+        with _plan_lock():
+            return plan.day_empty(d.get("date"), who)
     if p == "/plan/for_all" and method == "POST":
         return plan.for_all_approve(int(d["plan_id"]), who)
     if p == "/suggestion/delete" and method == "POST":
         if not d.get("id"):
             raise plan.Error(_('Please give the suggestion.'))
-        return plan.suggestion_delete(int(d["id"]), who)
+        with _plan_lock():
+            return plan.suggestion_delete(int(d["id"]), who)
     if p == "/suggestion/away" and method == "POST":
         plan.withdraw(int(d["id"]), who)
         return {"ok": True}
@@ -1926,10 +1939,14 @@ def route(c, method, p, q, d, own=None):
         # into a retailer's cart: only a person allowed to plan (checked above for every POST) – no automation's key,
         # no voice satellite; the lines come from the shopping list in HA, never from the request
         import retailers
+
+        def entries_now():        # not while a list is written: the old entries stand next to the new ones, both would be sent
+            with _plan_lock():
+                return open_shopping_entries()
         if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
             raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
         try:                                     # the list is read inside the send's lock, the newest one
-            return retailers.send(str(d.get("retailer") or ""), open_shopping_entries, again=d.get("again") is True)
+            return retailers.send(str(d.get("retailer") or ""), entries_now, again=d.get("again") is True)
         except retailers.Error as e:
             raise plan.Error(str(e)) from None
     if p == "/shopping/descriptions":

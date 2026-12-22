@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""External review (Codex, 21.12.2026, finding 3): making the list remembers the dishes as taken over and the run-out
+things as bought only once Home Assistant has the whole list. A write failing on the way leaves all of it undone, so the
+next try puts the same things on the list – nothing is lost, nothing comes twice (the list is put back as it was)."""
+import datetime as dt
+from unittest import mock
+
+import api
+import bought
+import db
+import ha
+import plan
+import shopping
+from tests.test_bought import B, Base, recipe
+
+TODAY = dt.date(2026, 12, 21)
+
+
+class TakenOverOnlyOnceWritten(Base):
+    def setUp(self):
+        super().setUp()
+        today = mock.patch.object(plan, "today", return_value=TODAY)
+        today.start()
+        self.addCleanup(today.stop)
+        self.curry = recipe("Curry", ["1 Zucchini", "200 g Reis"])
+        plan.suggest((TODAY + dt.timedelta(days=1)).isoformat(), self.curry, B)
+        db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('milch', NULL, 1)")    # marked “run out”
+
+    def fill(self, write, new=False):
+        with mock.patch.object(ha, "available", return_value=True), \
+                mock.patch.object(api, "_items", return_value="todo.list"), \
+                mock.patch.object(ha, "shopping_list_new", side_effect=write):
+            return api.shopping_fill(days=3, start=TODAY.isoformat(), new=new)
+
+    def test_a_failed_write_remembers_nothing(self):
+        def first_add_fails(entity, items, written, **_fill):
+            items([])
+            raise RuntimeError("down")
+        for new in (False, True):          # the rebuild does not forget what was taken over before either
+            with self.subTest(new=new), self.assertRaises(RuntimeError):
+                self.fill(first_add_fails, new=new)
+            self.assertIsNone(db.one("SELECT 1 FROM shopped"))
+            self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 1)
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items([])) or got[0])
+        self.assertTrue(any("Zucchini" in t for t in got[0]["items"]))
+        self.assertTrue(any("Milch" in t for t in got[0]["items"]))
+        self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))       # stored now
+        self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"], 0)
+
+    def test_marked_again_while_the_list_is_written(self):
+        # Copilot: the mark set during the write was cleared with the one just put on the list
+        def write(entity, items, written, **_fill):
+            new = items([])
+            shopping.is_all("Milch")
+            return new
+        self.fill(write)
+        self.assertTrue(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"])
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items([])) or got[0])
+        self.assertEqual(got[0]["items"], ["Milch"])                          # once more, and then done
+        self.assertFalse(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"])
+
+    def test_a_rebuild_takes_the_days_again(self):
+        self.fill(lambda entity, items, written, **_fill: items([]))
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items(["1 Zucchini", "Kaffee"])) or got[0], new=True)
+        self.assertEqual(sum("Zucchini" in t for t in got[0]["items"]), 1)    # computed again, not twice
+        self.assertTrue(any("Kaffee" in t for t in got[0]["items"]))         # added by hand: stays
+        self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))
+
+    def test_a_rebuild_keeps_what_is_at_home_noted(self):
+        # independent review: the rebuild's forgetting is stored first, the new notes after it – not the other way round
+        bought.note("200 g Reis", TODAY, kept=True)          # “I still have it”: left out, the reminder asks again later
+        self.fill(lambda entity, items, written, **_fill: items([]))
+        self.fill(lambda entity, items, written, **_fill: items([]), new=True)
+        self.assertEqual([(r["date"], r["name"]) for r in db.rows("SELECT * FROM left_out")],
+                         [((TODAY + dt.timedelta(days=1)).isoformat(), "reis")])
+
+    def test_storing_what_was_written_fails_loudly(self):
+        import sqlite3
+        with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("disk I/O error")), \
+                mock.patch("builtins.print") as said, self.assertRaises(sqlite3.OperationalError):
+            self.fill(lambda entity, items, written, **_fill: items([]))
+        self.assertIn("disk I/O error", said.call_args[0][0])                 # said, in whatever language
+
+    def test_moving_or_emptying_waits_while_the_list_is_written(self):
+        # independent review: a day moved while the list is written would get its notes under the old day
+        day = (TODAY + dt.timedelta(days=1)).isoformat()
+        vid = db.one("SELECT id FROM suggestions")["id"]
+        for path, body in (("/plan/move", {"author": day, "after": (TODAY + dt.timedelta(days=2)).isoformat()}),
+                           ("/day/empty", {"date": day}), ("/suggestion/delete", {"id": vid}),
+                           ("/course", {"date": day, "kind": "dessert", "text": "Eis"}), ("/course/away", {"id": 1})):
+            with self.subTest(path), mock.patch.object(api, "FILL_WAIT", 0.01):
+                with shopping.FILL_LOCK, self.assertRaises(plan.Unavailable) as said:
+                    api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
+                self.assertEqual(str(said.exception),       # its own message, in whatever language is on
+                                 api._("The shopping list is being written right now – please try again in a moment."))

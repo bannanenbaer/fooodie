@@ -1,4 +1,7 @@
 {
+ "The shopping list is being written right now – please try again in a moment.": "Die Einkaufsliste wird gerade geschrieben – bitte gleich noch einmal versuchen.",
+ "The shopping list in Home Assistant does not answer as it should – please try again in a moment.": "Die Einkaufsliste in Home Assistant antwortet nicht wie erwartet – bitte gleich noch einmal versuchen.",
+ "The shopping list was written, but remembering it failed: %s": "Die Einkaufsliste wurde geschrieben, aber das Merken ist fehlgeschlagen: %s",
  "These dishes are already part of another plan.": "Diese Gerichte gehören schon zu einem anderen Plan.",
  "%s on %s: %s today.": "%s am %s: heute %s.",
  "marinate": "marinieren",
