@@ -71,6 +71,30 @@ class Activities(unittest.TestCase):
                 activities.save(res + [{"name": "Sushi"}, bad])
             self.assertEqual([x["name"] for x in activities.items()], ["Reste-Tag", "Pizza bestellen"])
 
+    def test_a_save_from_an_older_list_overwrites_nothing(self):
+        # #152 review: two admins editing at once – the second save from the older list does not undo the first
+        start = activities.save([{"name": "Reste"}])
+        rev = start["revision"]
+        first = activities.save(start["activities"] + [{"name": "Pizza"}], rev)
+        self.assertNotIn("conflict", first)
+        self.assertNotEqual(first["revision"], rev)
+        late = activities.save(start["activities"] + [{"name": "Sushi"}], rev)       # read before the first save
+        self.assertTrue(late["conflict"])
+        self.assertEqual([a["name"] for a in late["activities"]], ["Reste", "Pizza"])
+        self.assertEqual(late["revision"], first["revision"])
+        self.assertEqual(activities.save(late["activities"], late["revision"])["revision"], first["revision"])   # nothing new
+        self.assertEqual([a["name"] for a in activities.save([{"name": "X"}])["activities"]], ["X"])   # an older card: as before
+        self.assertEqual(activities.listing()["revision"], activities.revision())
+        # independent review: what is read inside the transaction never takes activities._lock (held by a planner that
+        # waits for the database, it would deadlock)
+        import threading
+        done = []
+        with activities._lock:
+            t = threading.Thread(target=lambda: done.append(activities._listing()), daemon=True)
+            t.start()
+            t.join(5)
+        self.assertEqual(len(done), 1)
+
     def test_ai_plan_distributed(self):
         for i in range(30):
             recipe("Gericht %d" % i, ["%d g Nudeln" % (100 + i)])
