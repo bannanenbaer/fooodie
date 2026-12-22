@@ -515,7 +515,7 @@ class StepPictures(Base):
 
 class SeparateProcess(Base):
     def popen(self, stdout, stderr=(), hang=False):
-        p = mock.Mock()
+        p = mock.Mock(pid=4242)
         p.stdin = io.StringIO()
         p.stdin.close = lambda: None
         stderr_done = threading.Event()
@@ -536,7 +536,10 @@ class SeparateProcess(Base):
 
     def separated(self, stdout, stderr=(), hang=False, **kw):
         patch, p = self.popen(stdout, stderr, hang)
+        # the group is gone at once; never the real killpg: 4242 may be a process of this machine
         with patch, mock.patch.object(recipe_import, "separated", return_value=True), \
+                mock.patch("os.killpg", side_effect=ProcessLookupError, create=True), \
+                mock.patch("signal.SIGKILL", 9, create=True), \
                 mock.patch.object(recipe_import, "report") as rep:
             return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
 
