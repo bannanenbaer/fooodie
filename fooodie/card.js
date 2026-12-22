@@ -553,6 +553,7 @@ Object.assign(FOOODIE_DE, {"Welcome to Fooodie": "Willkommen bei Fooodie", "Do y
 Object.assign(FOOODIE_DE, {"🔄 Translate everything again": "🔄 Alles neu übersetzen", "Translate all texts again with the AI? Texts you changed by hand stay as they are.": "Alle Texte mit der KI neu übersetzen? Von Hand geänderte Texte bleiben, wie sie sind."});
 Object.assign(FOOODIE_DE, {"last cooked {0}": "zuletzt {0}"});
 Object.assign(FOOODIE_DE, {"Design": "Design", "Use the Home Assistant theme": "HA-Theme übernehmen", "Fooodie's own": "Fooodie-eigenes"});
+Object.assign(FOOODIE_DE, {"Fooodie is not in the sidebar.": "Fooodie ist nicht in der Seitenleiste.", "without {0}": "ohne {0}"});
 Object.assign(FOOODIE_DE, {"Feedback": "Rückmeldung", "🐞 Report a bug": "🐞 Fehler melden", "💡 Suggest an idea": "💡 Idee vorschlagen", "Please add logs yourself and remove personal data first.": "Logs bitte selbst einfügen und persönliche Daten vorher entfernen.", "Opens a form on GitHub in a new tab. Only the Fooodie and Home Assistant version, the language and the browser are filled in.": "Öffnet ein Formular auf GitHub in einem neuen Tab. Vorausgefüllt werden nur die Version von Fooodie und Home Assistant, die Sprache und der Browser."});
 Object.assign(FOOODIE_DE, {"Language": "Sprache", "On": "An", "✓ Built in, nothing to do:": "✓ Eingebaut, nichts zu tun:", "Advanced: correct a built-in language": "Für Fortgeschrittene: eingebaute Sprache korrigieren"});
 Object.assign(FOOODIE_DE, {"🌐 Translate into my language": "🌐 In meine Sprache übersetzen", "The AI translates title, ingredients and steps into {0}. Check it, then save.": "Die KI übersetzt Titel, Zutaten und Schritte (Sprache: {0}). Prüfe es, dann speichern.", "Translating … (takes about 10–60 seconds)": "Übersetze … (dauert etwa 10–60 Sekunden)", "Translated – please check, then save.": "Übersetzt – bitte prüfen, dann speichern.", "This recipe looks like it is in {0}.": "Das Rezept ist anscheinend auf {0}."});
@@ -620,6 +621,15 @@ function fooodieRecipeLanguage(r) {
     .sort((a, b) => b[1] - a[1]);
   return points[0][1] >= 5 && points[0][1] >= 2 * points[1][1] ? points[0][0] : "";
 }
+// the sidebar address of Fooodie: the integration's panel, else the app's (its own address since Home Assistant 2026.2:
+// panel “app” with config.addon, before “custom” with config.ingress); null when neither is there
+function fooodiePanelPath(panels, integration = false) {
+  const slugOf = (x) => String((x && x.config && (x.config.addon || x.config.ingress)) || "");
+  const hit = Object.entries(panels).find(([, x]) => x && ["app", "custom"].includes(x.component_name) && /(?:^|_)fooodie$/.test(slugOf(x)));
+  const app = hit ? "/" + (hit[1].url_path || hit[0]) : null;
+  // a card talks to the integration or to the app: its own panel first (both installed while moving over)
+  return integration ? (panels.fooodie ? "/fooodie" : app) : (app || (panels.fooodie ? "/fooodie" : null));
+}
 function T(s, ...values) {
   let key = s;
   if (Array.isArray(s)) key = s.reduce((a, x, i) => a + (i ? "{" + (i - 1) + "}" : "") + x, "");
@@ -629,7 +639,8 @@ function T(s, ...values) {
   return values.length ? text.replace(/\{(\d+)\}/g, (m, i) => (values[+i] !== undefined ? values[+i] : m)) : text;
 }
 
-const FOOODIE_BOOKMARK = T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
+// translated when it is used, not when the script loads (the language is known only later – Gemini 4.3)
+const fooodieBookmark = () => T('javascript:(()=>{const f=o=>{if(!o||typeof o!==\'object\')return null;if(Array.isArray(o)){for(const x of o){const r=f(x);if(r)return r}return null}const t=o[\'@type\'];if(t===\'Recipe\'||(Array.isArray(t)&&t.includes(\'Recipe\')))return o;return f(o[\'@graph\'])||f(o.mainEntity)};let r=null;for(const s of document.querySelectorAll(\'script[type="application/ld+json"]\')){try{r=f(JSON.parse(s.textContent));if(r)break}catch(e){}}const txt=r?JSON.stringify(Object.assign({},r,{url:location.href,image:(x=>typeof x===\'string\'?x:Array.isArray(x)?(typeof x[0]===\'string\'?x[0]:x[0]&&(x[0].url||x[0].contentUrl)):x&&(x.url||x.contentUrl))(r.image)||(document.querySelector(\'meta[property="og:image"]\')||{}).content})):location.href+\'\\n\\n\'+document.body.innerText.slice(0,20000);const ok=()=>alert(r?\'Recipe copied \u2713\\nIn Fooodie: \uFF0B Recipe \u2192 paste into \u201CPaste recipe text\u201D (Ctrl+V or long-press).\':\'No recipe data found \u2013 page text copied.\\nPaste it in Fooodie under \u201CPaste recipe text\u201D.\');const alt=()=>{const a=document.createElement(\'textarea\');a.value=txt;document.body.appendChild(a);a.select();document.execCommand(\'copy\');a.remove();ok()};navigator.clipboard?navigator.clipboard.writeText(txt).then(ok,alt):alt()})()');
 // 2 s black, silent mini video (16×16) – keeps iPads/iPhones awake without wake lock
 const AWAKE_VIDEO = "data:video/mp4;base64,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MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS00IHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NjAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIggL5z///h6KAAKvPwAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GaHAXznUABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw==";
 
@@ -1021,7 +1032,7 @@ class AppleFooodieCard extends HTMLElement {
     clearTimeout(this._goneTimer);
     this._goneTimer = setTimeout(() => {
       if (this.isConnected) return;
-      this._cookCleanup?.(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
+      this._cookEnd(); this._awakeOff(); clearInterval(this._timerDialogTick);   // gone for good: the timer window too
       if (this._timerDialog && this.shadowRoot.contains(this._timerDialog)) this._to();
       if (this._timerSnd) { this._timerSnd.close(); this._timerSnd = null; }   // iPhone/iPad allow only a few sound contexts
     }, 3000);
@@ -1438,7 +1449,7 @@ class AppleFooodieCard extends HTMLElement {
       if (fooodieRefusals(snapSource) !== refusals || fooodieRefusedAt(snapSource) >= loadStart) { this._loading = false; this._render(); this._loadAgain = true; this._loadSoon(); return; }
       const state = JSON.stringify([p, s, v]);
       const same = state === this._dataState && !this._error;      // not this._state – that is the import progress display
-      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._dataState = state;
+      this._plan = p; this._status = s; this._pantry = v; this._error = null; this._refused = false; this._dataState = state;
       this._fromSnap = false;                    // fresh on screen now: a later refusal elsewhere no longer takes it away
       // only for the source, period and language it was asked of (one changed meanwhile: not saved – its texts may differ)
       if (!stockFailed && snapSource === this._snapSource() && snapKey === this._snapKey()) this._snapshot(snapKey, state, loadStart);   // an incomplete load keeps the saved copy
@@ -1460,6 +1471,7 @@ class AppleFooodieCard extends HTMLElement {
       return;
     } catch (e) {
       this._error = String(e.message || e); this._dataState = null;
+      this._refused = Number(e && e.status) === 403;
       refusal(e);                                // also when it came from elsewhere (the device check)
     }
     this._loading = false; this._loadSoon();
@@ -1854,7 +1866,9 @@ class AppleFooodieCard extends HTMLElement {
     return [iso === h ? T("Today") : iso === m ? T("Tomorrow") : d.toLocaleDateString(fooodieLocale(), { weekday: "long" }), d.toLocaleDateString(fooodieLocale(), { day: "numeric", month: "long" })];
   }
   _sidebar() {
-    history.pushState(null, "", "/local_familie_essen");
+    const to = fooodiePanelPath((this._h && this._h.panels) || {}, this._int);   // Gemini 1.5: no fixed old address
+    if (!to) { this._message(T("Fooodie is not in the sidebar."), true); return; }
+    history.pushState(null, "", to);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
@@ -1872,9 +1886,10 @@ class AppleFooodieCard extends HTMLElement {
     }
     k.replaceChildren();
     k.className = `card g-${this._c.size}${this._wide ? " wide" : ""}`;
-    if (this._error && !this._plan && /^Kein Zugriff/.test(this._error)) {
+    if (this._error && !this._plan && this._refused) {          // the server's 403, in any language (Gemini 4.1)
       const b = this._el("div", "empty closed"); b.append(this._el("div", "i-symbol", "🔒"), this._el("h3", null, T("No access to Fooodie")),
-        this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")));
+        this._el("div", "small", T("An admin can add you in the app settings (voters or read_only).")),
+        ...(this._error === T("No access to Fooodie – please ask an admin.") ? [] : [this._el("div", "small", this._error)]));   // the server's own reason (a device not confirmed, an unknown name …)
       k.append(b); return;
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
@@ -2057,7 +2072,7 @@ class AppleFooodieCard extends HTMLElement {
       const tools = group_name();
       if (s.ai !== false) tools.append(this._wk("spark", T("AI plan"), () => this._aiPlan(), "purple"));   // no AI set up: no AI button
       tools.append(this._wk("plus", T("Recipe"), () => { this._show("import"); }), this._wk("basket", T("Shopping"), () => { this._show("shopping"); }, "green"));
-      if (s.without_source || s.preview) group_name().append(this._wk("list", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
+      if (s.without_source || s.preview) group_name().append(this._wk("items", T`Review ${s.without_source + s.preview}`, () => { this._show("review"); }, "orange"));
       // the language is chosen in Settings → System (no “EN/DE” chip in the bar any more – it pushed the gear out on phones)
       const g3 = group_name();
       g3.append(this._wk("help", "", () => { this._show("admin"); }, null, T("Help")));
@@ -2363,7 +2378,7 @@ class AppleFooodieCard extends HTMLElement {
   _statusChip(t, g) {
     const kind = { fixed: [T("📌 fixed"), "blue"], majority: [T("✓ majority"), "green"], most: [T("✓ most votes"), "green"], drawn: [T("🎲 drawn"), "purple"],
       pending: [T("⏳ open"), "orange"], rejected: [T("✗ rejected"), "red"] }[t.status];
-    if (kind) return this._el("span", "statuschip " + kind[1], kind[0]);
+    if (kind) return this._el("span", "status-chip " + kind[1], kind[0]);      // the class the styles know (Gemini 4.2)
     if (t.status === "listed") return this._el("span", "status-chip grey", g.source === "ai" ? T("✨ AI plan") : T("Suggestion"));
     return null;
   }
@@ -2706,12 +2721,18 @@ class AppleFooodieCard extends HTMLElement {
   _searchUnderstand(text) {
     let t = ` ${(text || "").toLowerCase()} `;
     const res = { veggie: false, withoutFish: false, without: [], terms: [], understood: [] };
-    const veg = /\s(?:(?:kein|keine|keinen|ohne)\s+fleisch|vegetarisch\w*|veggie|vegan\w*)(?=\s)/g;
+    const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=\s)/g;
     if (veg.test(t)) { res.veggie = true; res.understood.push(T("without meat")); t = t.replace(veg, " "); }
-    if (/\s(?:vegetarisch|veggie|vegan)/.test(` ${(text || "").toLowerCase()}`)) res.withoutFish = true;
-    t = t.replace(/\s(?:kein|keine|keinen|ohne)\s+([^\s,]+)/g, (_, w) => {
-      if (w === "fish") res.withoutFish = true; else res.without.push(w.length > 4 ? w.replace(/(en|n|e)$/, "") : w);      // “Pilze” -> “pilz”, “Reis” stays
-      res.understood.push("ohne " + w); return " ";
+    if (/\s(?:vegetari|veggie|vegan)/.test(` ${(text || "").toLowerCase()}`)) res.withoutFish = true;
+    t = t.replace(/\s(kein|keine|keinen|ohne|no|without)\s+([^\s,]+)/g, (_, not, w) => {
+      // German and English (Gemini 4.4), each word cut by its own language's plural – a German rule on an English word
+      // cut “chicken” to “chick” and hid every chickpea recipe: “Pilze” -> “pilz”, “Reis” stays; “mushrooms” ->
+      // “mushroom”, “tomatoes” -> “tomato”, “cherries” -> “cherry”
+      const english = not === "no" || not === "without";
+      const stem = w.length <= 4 ? w : english ? (/ies$/.test(w) ? w.replace(/ies$/, "y") : /([sxzo]|ch|sh)es$/.test(w) ? w.slice(0, -2) : w.replace(/s$/, ""))
+        : w.replace(/(en|n|e)$/, "");                // no lookbehind: older Safari cannot run it
+      if (w === "fisch" || w === "fish") res.withoutFish = true; else res.without.push(stem);
+      res.understood.push(T`without ${w}`); return " ";
     });
     res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
     return res;
@@ -3037,6 +3058,12 @@ class AppleFooodieCard extends HTMLElement {
     if (rz && (rz.steps || []).length) this._cooking_mode(rz, date, from); else if (rz) this._message(T("This recipe has no steps."));
   }
 
+  // cooking mode ends – also one still loading its recipe: its answer coming later opens nothing (the card is gone for
+  // good; it would hide the page's scroll bars for good – Gemini 3.4)
+  _cookEnd() {
+    this._cookRun = (this._cookRun || 0) + 1;
+    this._cookCleanup?.();
+  }
   // from: the control that started it, taken before anything is loaded (Tab pressed while waiting does not change it)
   async _cooking_mode(r0, date, from = this.shadowRoot.activeElement) {
     this._cookCleanup?.();
@@ -5864,7 +5891,8 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       kind.setAttribute("aria-label", T("AI provider"));
       for (const [w, x] of Object.entries(kinds)) { const o = this._el("option", null, T(x[0])); o.value = w; kind.append(o); }
       kind.value = a.kind;
-      kind.addEventListener("change", () => { a.kind = kind.value; a.model = ""; a.url = ""; send(); draw(); });
+      // another kind: its own key too – a key typed or kept for one service never goes to another (review)
+      kind.addEventListener("change", () => { a.kind = kind.value; a.model = ""; a.url = ""; a.key = ""; a.is_set = false; send(); draw(); });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
       const down = this._button("↓", () => { [items[i + 1], items[i]] = [items[i], items[i + 1]]; send(); draw(); }, "button small"); down.disabled = i === items.length - 1; down.title = T("Ask later");
       const away = this._button("✕", () => { items.splice(i, 1); send(); draw(); }, "button small"); away.title = T("Remove provider");
@@ -5890,7 +5918,9 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       if (withKey || a.kind === "compatible") {
         const s2 = Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off",
           placeholder: a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")) });
-        s2.addEventListener("change", () => { a.key = s2.value.trim(); if (a.key) a.is_set = true; send(); a.key = ""; });
+        // the key stays with the provider until the dialog is drawn anew from what is stored: a provider not complete
+        // yet (no model) or a save still waiting (900 ms) sends it later – never an empty key instead (Gemini 1.1)
+        s2.addEventListener("change", () => { a.key = s2.value.trim(); if (a.key) a.is_set = true; send(); });
         fields.append(s2);
       }
       k.append(fields);
@@ -5910,11 +5940,12 @@ AppleFooodieCard.prototype._bookmarkBox = function (f, withTitle) {
   if (withTitle) f.append(this._el("h4", null, T("Bookmarklet “To Fooodie”")));
   f.append(this._el("div", "small", T("Use it to get recipes from sites that block automatic downloads: open the recipe in your browser as usual, tap the bookmark – it copies the recipe data (with picture and source) – and paste it here under “＋ Recipe → Paste recipe text”. Works on any recipe page.")));
   const a = this._el("a", "button blue bm-link", T("🔖 To Fooodie"));
-  a.href = FOOODIE_BOOKMARK; a.title = T("Drag into the bookmarks bar");
+  const bookmark = fooodieBookmark();
+  a.href = bookmark; a.title = T("Drag into the bookmarks bar");
   a.addEventListener("click", (x) => { x.preventDefault(); this._message(T("Don't tap here – drag it into the bookmarks or copy the code (see below).")); });
-  const code = this._el("textarea", "input bm-code"); code.value = FOOODIE_BOOKMARK; code.rows = 3; code.readOnly = true; code.hidden = true;
+  const code = this._el("textarea", "input bm-code"); code.value = bookmark; code.rows = 3; code.readOnly = true; code.hidden = true;
   const z = this._el("div", "row"); z.append(a, this._button(T("Copy code"), () => {
-    const t = this._el("textarea"); t.value = FOOODIE_BOOKMARK; this.shadowRoot.append(t); t.select();
+    const t = this._el("textarea"); t.value = bookmark; this.shadowRoot.append(t); t.select();
     let ok = false; try { ok = document.execCommand("copy"); } catch (x) { ok = false; }
     t.remove();
     if (ok) this._message(T("Code copied")); else { code.hidden = false; code.select(); }
@@ -5972,7 +6003,8 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. Six languages are built in – the AI can translate Fooodie into any other.`));
   const launch = async (code, button, line, fresh = false) => {
     button.disabled = true;
-    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), fresh }), false);
+    // “new”: translate everything again (the server's name for it – Gemini 1.2)
+    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), new: fresh }), false);
     if (!r) { button.disabled = false; return; }
     const check = async () => {
       let st; try { st = await this._api(`language/${code}/state`); } catch (x) { return; }

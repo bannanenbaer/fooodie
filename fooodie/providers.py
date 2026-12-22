@@ -71,7 +71,9 @@ def merge(new, old):
         if KINDS[kind][1] and not x["url"].startswith(("http://", "https://")):
             raise ValueError("%s: please enter an address starting with http:// or https://" % KINDS[kind][0])
         key = str(a.get("key") or "").strip()[:500]
-        x["key"] = key or (old_ids.get(x["id"]) or {}).get("key") or ""
+        before = old_ids.get(x["id"]) or {}
+        # the stored key only for the same kind of service: switched to another, it never goes to that one (review)
+        x["key"] = key or (before.get("key") if before.get("kind") == kind else "") or ""
         if KINDS[kind][2] and not x["key"]:
             raise ValueError("%s: an API key is needed." % KINDS[kind][0])
         if kind == "compatible" and not x["model"]:
