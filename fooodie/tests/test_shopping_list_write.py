@@ -107,13 +107,31 @@ class Write(unittest.TestCase):
         # review: Mealie adds a new entry's amount to the one it has of that product – every fill failed and doubled it
         self.assertEqual(self.write(Todo("3 Eier", "2 Zwiebeln", sums=True), ["1 Brot", "3 Eier"]), ["3 Eier", "1 Brot"])
         self.assertEqual(self.write(Todo("3 Eier", sums=True), ["5 Eier"]), ["5 Eier"])
-        # the write fails: the old entry has its old amount again; so too when the list refuses the new text
+        # the write fails: the old entry has its old amount again
         todo = Todo("3 Eier", sums=True).on("add_item", 3, "refuse")
         self.assertEqual(self.write(todo, ["5 Eier", "1 Brot"], RuntimeError), ["3 Eier"])
-        todo = Todo("3 Eier", sums=True).on("update_item", 1, "ignore")
-        self.assertEqual(self.write(todo, ["5 Eier"], plan.Unavailable, seconds=0), ["3 Eier"])
-        todo = Todo("3 Eier", "2 Zwiebeln", sums=True).on("update_item", 1, "refuse")
-        self.assertEqual(self.write(todo, ["5 Eier"], plan.Unavailable, seconds=0), ["3 Eier", "2 Zwiebeln"])
+
+    def test_a_sum_that_keeps_its_text(self):
+        # Copilot: two sums, the first got its smaller text, then the list stopped following: the write failed and could
+        # not put the amount back – 1 egg instead of 3. Now all is on the list first: it counts, the text comes later
+        for what in ("ignore", "refuse"):
+            todo = Todo("3 Eier", "4 Milch", sums=True).always("update_item", what, 2)
+            names = self.write(todo, ["1 Eier", "2 Milch"])
+            self.assertEqual((names[0], len(names)), ("1 Eier", 2))
+            self.assertGreater(int(names[1].split()[0]), 4)
+            with mock.patch.object(ha, "call_service", todo):
+                self.assertEqual(ha.counted("todo.e", todo.items), ["1 Eier", "2 Milch"])          # what it stands for
+                todo.wrong = {}
+                ha.tidy("todo.e")
+            self.assertEqual(todo.names(), ["1 Eier", "2 Milch"])
+        # the list cannot be read any more after the new text: written, as far as known
+        class Gone(Todo):
+            def __call__(self, domain, service, data=None, answer=False):
+                if service == "get_items" and self.count.get("update_item"):
+                    raise TimeoutError("offline")
+                return super().__call__(domain, service, data, answer)
+        self.assertEqual(self.write(Gone("3 Eier", sums=True), ["1 Eier"]), ["1 Eier"])
+        self.assertEqual(ha._left_over("todo.e"), {"old0": ["5 Eier", "1 Eier", False]})
 
     def test_products_alike_on_a_list_that_adds_up(self):
         # review: paired by their words afterwards, “Rote Zwiebeln” took the entry of “Zwiebeln” – every fill failed; an
@@ -232,9 +250,10 @@ class Write(unittest.TestCase):
                                 (["1 ¹/₂ Liter Milch"], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
                                 (["4 Zwiebeln", "Tee"], ["500 g Mehl", "Tee", "1 Zwiebel"], ["1 Zwiebel", "500 Gramm Mehl", "Tee"])):
             self.assertEqual(self.write(Mealie(*old), new, seconds=30 if len(old) < 2 else 0), after, (old, new))
-        # one new text lost: the other entry, in the list's own spelling, gets its old amount back
+        # one new text lost: the entry keeps the sum for now
         todo = Mealie("900 Gramm Mehl", "2 Zwiebeln").on("update_item", 2, "ignore")
-        self.assertEqual(self.write(todo, ["700 g Mehl", "1 Zwiebel"], plan.Unavailable), ["900 Gramm Mehl", "2 Zwiebeln"])
+        self.assertEqual(self.write(todo, ["700 g Mehl", "1 Zwiebel"]), ["700 Gramm Mehl", "3 Zwiebeln"])
+        self.assertEqual([x[1] for x in ha._left_over("todo.e").values()], ["1 Zwiebel"])
 
     def test_entries_that_read_the_same(self):
         for a, b, same in (("500 Gramm Mehl", "500 g Mehl", True), ("8 Salz und Pfeffer", "4 Salz und Pfeffer", False), ("Tee", "tee ", True),
@@ -566,6 +585,97 @@ class Write(unittest.TestCase):
                                  written=lambda t: reported.append((t, t in todo.names())))
         self.assertEqual(todo.notes, {"Batterien": "Rauchmelder", "Milch": "Pfannkuchen"})
         self.assertEqual(reported, [("Batterien", True), ("Milch", True)])                       # once it is on the list
+
+    def test_a_small_amount_on_a_large_one(self):
+        # Copilot: measured by the total, 995 g after 1000 g passed as “2 g more” – someone's edit was overwritten
+        self.assertFalse(ha._grew_by("1000 g Mehl", "2 g Mehl", "995 g Mehl"))
+        self.assertFalse(ha._grew_by("1000 g Mehl", "2 g Mehl", "1009 g Mehl"))
+        self.assertTrue(ha._grew_by("1000 g Mehl", "2 g Mehl", "1002 g Mehl"))
+        def edited(todo):
+            next(e for e in todo.items if "Mehl" in e["summary"])["summary"] = "995 Mehl"
+            return "ignore"
+        todo = Todo("3 Eier", "1000 Mehl", sums=True).on("add_item", 3, edited)
+        self.assertEqual(self.write(todo, ["1 Eier", "2 Mehl"]), ["1 Eier", "995 Mehl"])
+
+    def test_someone_elses_amount_is_not_ours(self):
+        # Copilot: the add of “2 Eier” got lost while someone wrote “9 Eier” – taken for ours, and deleted afterwards
+        def nine(todo):
+            todo.items.append({"summary": "9 Eier", "uid": "theirs"})
+            return "ignore"
+        todo = Todo("Salz").on("add_item", 1, nine).on("add_item", 2, "refuse")
+        self.assertEqual(self.write(todo, ["2 Eier", "Brot"], RuntimeError), ["Salz", "9 Eier"])
+
+    def test_an_empty_look_while_undoing(self):
+        # Copilot: the removal got lost, then the list came empty for a moment – the eggs were forgotten, and counted again
+        class Empty(Todo):
+            def __call__(self, domain, service, data=None, answer=False):
+                if service == "get_items" and self.count.get("remove_item"):
+                    return {"service_response": {"todo.e": {"items": []}}}
+                return super().__call__(domain, service, data, answer)
+        todo = Empty("Salz").on("add_item", 2, "refuse").always("remove_item", "ignore")
+        self.assertEqual(self.write(todo, ["2 Eier", "Brot"], RuntimeError), ["Salz", "2 Eier"])
+        self.assertEqual([x[0] for x in ha._left_over("todo.e").values()], ["2 Eier"])
+        # already the first look of undoing: known from the look before
+        db.reconnect(":memory:")
+        def empty(todo):
+            todo.always("get_items", "empty", todo.count["get_items"] + 1)
+            return "refuse"
+        todo = Todo("Salz").on("add_item", 2, empty)
+        self.assertEqual(self.write(todo, ["2 Eier", "Brot"], RuntimeError), ["Salz", "2 Eier"])
+        self.assertEqual([x[0] for x in ha._left_over("todo.e").values()], ["2 Eier"])
+
+    def late(self, todo, entry, new):
+        """A write whose add gets no answer and turns up only after it was undone, then the next one -> what that counted."""
+        def lost(todo):
+            todo.wrong[("add_item", todo.count["add_item"])] = ""
+            raise TimeoutError("no answer")
+        self.write(todo.on("add_item", todo.count.get("add_item", 0) + 1, lost), new, TimeoutError)
+        entry(todo)
+        counted = []
+        self.write(todo, lambda pending: counted.extend(pending) or [*pending, *new])
+        return counted
+
+    def test_an_add_that_turns_up_after_it_was_undone(self):
+        # Copilot: a call that got no answer went on in Home Assistant – the next try took its entry for one of the list
+        def turns_up(todo):
+            todo.items.append({"summary": "2 Eier", "uid": "late"})
+        todo = Todo("Salz")
+        self.assertEqual(self.late(todo, turns_up, ["2 Eier"]), ["Salz"])
+        self.assertEqual(todo.names(), ["Salz", "2 Eier"])
+        # the job that tidies up leaves it alone: perhaps someone wrote it by hand after the failure
+        todo = Todo("Salz")
+        def tidied(todo):
+            turns_up(todo)
+            with mock.patch.object(ha, "call_service", todo):
+                ha.tidy("todo.e")
+            self.assertEqual(todo.names(), ["Salz", "2 Eier"])
+        self.assertEqual(self.late(todo, tidied, ["2 Eier"]), ["Salz"])
+        # an entry of that text that was there before counts; so does one after an hour
+        todo = Todo("2 Eier")
+        self.assertEqual(self.late(todo, lambda todo: None, ["2 Eier"]), ["2 Eier"])
+        def much_later(todo):
+            turns_up(todo)
+            db.run("UPDATE remembered SET value=replace(value, ?, ?) WHERE name='list_left_over'",
+                   str(ha._unsure("todo.e")[0][3]), "1")
+        self.assertEqual(self.late(Todo("Salz"), much_later, ["2 Eier"]), ["Salz", "2 Eier"])
+
+    def test_an_amount_added_after_it_was_undone(self):
+        # … and on a list that adds up, into the old entry
+        todo = Todo("4 Milch", "3 Eier", sums=True)
+        def lost(todo):
+            raise TimeoutError("no answer")
+        self.write(todo.on("add_item", 3, lost), ["5 Milch", "2 Eier"], TimeoutError)
+        self.assertEqual(sorted(todo.names()), ["3 Eier", "4 Milch"])
+        next(e for e in todo.items if "Eier" in e["summary"])["summary"] = "5 Eier"
+        counted = []
+        self.write(todo, lambda pending: counted.extend(pending) or pending)
+        self.assertEqual(sorted(counted), ["3 Eier", "4 Milch"])
+
+    def test_two_that_turn_up(self):
+        known, now = {"a": "Salz"}, [{"uid": u, "summary": "2 Eier"} for u in ("b", "c", "d")]
+        unsure = [["2 Eier", False, known, 0], ["2 Eier", False, known, 0]]
+        self.assertEqual(sorted(ha._shown_late(unsure, now)), ["b", "c"])
+        self.assertEqual(ha._shown_late(unsure, [{"uid": "a", "summary": "Salz"}]), {})
 
 
 if __name__ == "__main__":
