@@ -57,6 +57,7 @@ FILE_RULE = re.compile(r"^(?:audit\s+)?(?:allow\s+)?(deny\s+)?(?:owner\s+)?(\S+)
 # every line that is no file rule, exactly as it stands: a new one (a capability, a network or signal rule, an include
 # with rules of its own, a second rule on the same line) fails the check until it is reviewed and added here
 KNOWN = {
+    "abi <abi/3.0>,",
     "#include <tunables/global>", "#include <abstractions/base>", "#include <abstractions/nameservice>",
     "#include <abstractions/fonts>",
     "profile fooodie flags=(attach_disconnected,mediate_deleted) {", "profile browser flags=(attach_disconnected,mediate_deleted) {",
@@ -66,13 +67,14 @@ KNOWN = {
     "network inet stream,", "network inet6 stream,", "network inet dgram,", "network inet6 dgram,", "network unix,",
     "network netlink raw,", "deny network inet,", "deny network inet6,",
     "ptrace (read, trace) peer=@{profile_name},",
-    "signal,", "signal (receive) peer=unconfined,", "signal (send) peer=@{profile_name}//browser,",
+    "signal,", "signal (receive) peer=unconfined,", "signal (receive) peer=runc,", "signal (send) peer=@{profile_name}//browser,",
     "signal (send, receive) peer=@{profile_name},",
 }
 # the only places code may be mapped from: the browser itself and the system libraries – all read-only
 MAPPABLE = {"/ms-playwright/**", "/lib/**", "/lib64/**", "/usr/lib/**", "/usr/local/lib/**"}
 # the only programs that may be started: system tools, the Playwright driver and the browser – all read-only
-EXECUTABLE = {"/bin/**", "/usr/bin/**", "/usr/local/bin/**", "/usr/local/lib/python3*/dist-packages/playwright/driver/node",
+EXECUTABLE = {"/usr/sbin/docker-init", "/sbin/docker-init", "/bin/**", "/usr/bin/**", "/usr/local/bin/**",
+              "/usr/local/lib/python3*/dist-packages/playwright/driver/node",
               "/usr/lib/python3/dist-packages/playwright/driver/node", "/ms-playwright/**"}
 
 
@@ -94,6 +96,7 @@ ALLOWED_MAIN = {
     'signal (send, receive) peer=@{profile_name},',
     'signal (send) peer=@{profile_name}//browser,',
     'signal (receive) peer=unconfined,',
+    'signal (receive) peer=runc,',
     '/ r,',
     '/etc/** r,',
     '/usr/** r,',
@@ -108,6 +111,8 @@ ALLOWED_MAIN = {
     'owner /proc/*/fd/ r,',
     '/dev/shm/** rwk,',
     '/dev/tty rw,',
+    '/usr/sbin/docker-init rix,',
+    '/sbin/docker-init rix,',
     '/bin/** rix,',
     '/usr/bin/** rix,',
     '/usr/local/bin/** rix,',
@@ -204,7 +209,8 @@ class Browser(unittest.TestCase):
             self.assertEqual(len(got), len(set(got)))
         # nothing but these two profiles and the tunables: no third profile, hat or rule outside them
         self.assertEqual(set(PARTS), {"main", "browser", "outside"})
-        self.assertEqual(PARTS["outside"], ["#include <tunables/global>"])
+        # the abi line first: without it "deny network inet" of the browser reaches the app on newer kernels
+        self.assertEqual(PARTS["outside"], ["abi <abi/3.0>,", "#include <tunables/global>"])
 
     def test_the_deny_rules_are_all_still_there(self):
         # a deny that goes away widens nothing today, but it is a promise of this profile: removing one is a change

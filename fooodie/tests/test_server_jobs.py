@@ -539,10 +539,12 @@ class Start(Base):
         with mock.patch("threading.Thread") as th, mock.patch.object(server, "Server") as srv, \
                 mock.patch("ha.available", return_value=True), mock.patch("settings.value", return_value="on"), \
                 mock.patch("classify.rules_catch_up"), mock.patch("classify.recheck"), mock.patch("pantry.setup"), \
-                mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "import_queue") as q:
+                mock.patch("ai.own_lock_cleanup"), mock.patch.object(server.api, "import_queue") as q, \
+                mock.patch("signal.signal"), mock.patch("os._exit") as end:
             th.side_effect = lambda target=None, **kw: started.append(target) or mock.Mock()
-            server.main()
-        srv.return_value.serve_forever.assert_called_once()
+            server.run()
+        srv.return_value.serve.assert_called_once()
+        end.assert_called_once_with(0)
         q.put.assert_called_once_with(waiting)
         self.assertIn(server.api.import_worker, started)
         self.assertIn(server._assist_refresh, started)

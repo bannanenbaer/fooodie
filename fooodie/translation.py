@@ -339,7 +339,14 @@ def _run(code, texts, question, retry=False, anew=False):
         import ai
 
         def question(p):
-            return ai.question_json(p, urgent=True)   # AI in HA first (faster than a small local model)
+            try:
+                return ai.question_json(p, urgent=True, check=an_object)   # AI in HA first (faster than a small local model)
+            except ai.Unusable:            # from none of the AIs: these texts stay missing, the others go on
+                return None, ""
+
+        def an_object(answer):
+            if not isinstance(answer, dict) or not answer:
+                raise ai.Unusable(_("an answer of another form"))
     try:
         d = _load(_path(code))
         pending = [t for t in texts if anew or not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again

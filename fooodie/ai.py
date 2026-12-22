@@ -211,8 +211,55 @@ def ha_gemini_json(prompt):
     return data if isinstance(data, dict) else _json_off(data)
 
 
-def question_json(prompt, images=None, urgent=False):
+class Unusable(RuntimeError):
+    """An AI answered, but nothing can be done with it: the next one is asked."""
+
+
+def label(source):
+    """The name of an AI for people (source: as question_json gives it)."""
+    import providers
+    if source != "ha":
+        return providers.KINDS[source][0].split(" (")[0] if source in providers.KINDS else str(source)
+    return "Google Gemini (Home Assistant)" if re.search("google|gemini", _ha_ai(), re.I) else _('AI from Home Assistant')
+
+
+def _ask(name, f, prompt, images, check):
+    """The answer of one AI, looked at by check – what it cannot use counts as no answer (Unusable)."""
+    try:
+        answer = f(prompt, images=images) if images else f(prompt)
+    except json.JSONDecodeError as e:
+        raise Unusable("%s: %s" % (name, _('no JSON in the answer'))) from e
+    if check:
+        try:
+            check(answer)
+        except (Unusable, ValueError) as e:
+            raise Unusable("%s: %s" % (name, e)) from e
+    return answer
+
+
+def has(key, kind=list):
+    """A check for question_json: the answer is an object with this field of this kind."""
+    def check(answer):
+        if not isinstance(answer, dict) or not isinstance(answer.get(key), kind):
+            raise Unusable(_('an answer of another form'))
+    return check
+
+
+def about(names):
+    """A check for question_json: the answer is an object about at least one of these names (upper or lower case)."""
+    asked = {str(n).strip().lower() for n in names}
+
+    def check(answer):
+        if not isinstance(answer, dict) or not asked & {str(k).strip().lower() for k in answer}:
+            raise Unusable(_('an answer of another form'))
+    return check
+
+
+def question_json(prompt, images=None, urgent=False, check=None, change=None):
     """Ollama (local) first, then Gemini via HA, then Gemini with our own key. -> (answer, source).
+    check(answer): raises Unusable or ValueError if nothing can be done with the answer – then the next AI gets the same
+    prompt, each at most once. change(name): called before another AI tries it. Unusable if at least one answered, but none
+    of use; RuntimeError if none answered.
     urgent: someone is waiting for the result (e.g. shopping list) – then Gemini via HA first while the quota lasts,
     because Ollama on the NAS CPU can take minutes. Images only go to Ollama or our own key."""
     import providers
@@ -229,19 +276,29 @@ def question_json(prompt, images=None, urgent=False):
             raise RuntimeError(_('Photos and PDFs need an AI of your own that reads pictures – the AI from Home Assistant '
                                  'cannot. Add one in the settings under “Planning & AI”.'))
         raise RuntimeError(_('No AI set up – choose one in the settings under “Planning & AI”.'))
-    error = []
-    for name, f in ways:
+    error: list[str] = []
+    unusable = False
+    for i, (name, f) in enumerate(ways):
+        if i and change:
+            change(label(name))
         try:
-            return (f(prompt, images=images) if images else f(prompt)), name
+            return _ask(name, f, prompt, images, check), name
+        except Unusable as e:           # it answered: not asked a second time
+            unusable = True
+            error.append(str(e))
+            print(_('Unusable AI answer – %s') % e, flush=True)
         except providers.ERRORS as e:   # every failure means: next option
             error.append("%s: %s" % (name, e))
             rest = _gemini["pause_until"] - time.time()
             if urgent and f is ha_gemini_json and 0 < rest <= 90:      # briefly overloaded: wait once and try again
                 time.sleep(rest)
                 try:
-                    return f(prompt), name
+                    return _ask(name, f, prompt, None, check), name
                 except providers.ERRORS as e2:
+                    unusable = unusable or isinstance(e2, Unusable)
                     error.append("%s: %s" % (name, e2))
+    if unusable:
+        raise Unusable(" | ".join(error))
     raise RuntimeError(_('AI not reachable – ') + " | ".join(error))
 
 
