@@ -221,20 +221,19 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
 
 
 _previews: dict[str, dict[str, Any]] = {}       # job -> {progress, step, done, result, error} (in memory only, the last 20)
+_previews_lock = threading.Lock()
 
 
 def preview_start(start, days, days_choice):
-    if sum(1 for x in _previews.values() if not x["done"]) >= 3:
-        raise plan.Error(_('Calculations are already running – please wait a moment.'))
     jid = secrets.token_hex(6)
-    j = _previews[jid] = {"progress": 2, "step": _('Starting …'), "done": False, "result": None, "error": None}
-    for old in list(_previews)[:-20]:
-        _previews.pop(old, None)
+    with _previews_lock:              # counted and entered as one: starts at the same moment do not pass the limit together
+        if sum(1 for x in _previews.values() if not x["done"]) >= 3:
+            raise plan.Error(_('Calculations are already running – please wait a moment.'))
+        j = _previews[jid] = {"progress": 2, "step": _('Starting …'), "done": False, "result": None, "error": None}
+        for old in list(_previews)[:-20]:
+            _previews.pop(old, None)
 
-    language = i18n.language()
-
-    def go():
-        i18n.apply(language)        # threads do not inherit the language of the request
+    def go():                       # in the language of the request (spawn_or)
         error = _('Calculation failed')
         with runtime.keep_going() as outcome:
             try:
@@ -250,7 +249,8 @@ def preview_start(start, days, days_choice):
         if error:
             j.update(error=error, progress=100, step=_('Error'))
         j["done"] = True
-    runtime.spawn(go)
+    never = {"error": _("Too many requests at once – please try again in a moment."), "step": _('Error')}
+    runtime.spawn_or(lambda: j.update(never, progress=100, done=True), go)      # no worker: not “running” for ever
     return jid
 
 
@@ -598,10 +598,9 @@ def batch_import(urls, who, report=True, review=False):
     s["error_count"] = len(s["error"])      # all of them: the list below may be shortened
     if len(s["error"]) > BATCH_ERRORS:       # a pasted text of many words: a short list, not one line per word
         s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
-    sid = "%d" % (time.time() * 1000)
+    sid = secrets.token_hex(6)        # not the time: two batches in the same millisecond would share it
     _batch[sid] = s
-    if not s["jobs"]:
-        _batch_report(sid)
+    _batch_finished(sid)              # a job may have ended before the batch was known (Codex 24) – or there is none
     return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"],
             "error_count": s["error_count"]}
 
@@ -643,9 +642,15 @@ def search_report(title, text):
 def _batch_check(jid):
     for sid, s in list(_batch.items()):
         if jid in s["jobs"]:
-            done = all((db.one("SELECT status FROM imports WHERE id=?", j) or {}).get("status") in ("done", "error") for j in s["jobs"])
-            if done:
-                _batch_report(sid)
+            _batch_finished(sid)
+
+
+def _batch_finished(sid):
+    """All jobs of the batch ended: report it – once (_batch_report takes the batch out; two at once: one gets it)."""
+    s = _batch.get(sid)
+    if s is not None and all((db.one("SELECT status FROM imports WHERE id=?", j) or {}).get("status") in ("done", "error")
+                             for j in s["jobs"]):
+        _batch_report(sid)
 
 
 def _phones():
@@ -728,6 +733,8 @@ def _printer_error(e):
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
             "format": _("The printer takes no format Fooodie can send (PDF, PWG raster or AirPrint)."),
             "refused": _("The printer refused the print job."),
+            "unclear": _("The printer's answer broke off – the page may be printing. Please look at the printer before "
+                         "printing again."),
             "address": _("The printer address is not valid or not in the home network.")}.get(getattr(e, "kind", ""))
     return plan.Error((text + " (%s)" % e) if text else _("Printing failed: %s") % e)
 
@@ -1519,6 +1526,8 @@ def route(c, method, p, q, d, own=None):
                 return translation.state(code)
             if act == "check":
                 return {"hints": translation.check(code)}
+        except translation.NotStarted:         # “busy”, not an error of the app
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment.")) from None
         except ValueError as e:
             raise plan.Error(str(e)) from e
         return None

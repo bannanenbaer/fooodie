@@ -10,6 +10,7 @@ import os
 import struct
 import subprocess
 import unittest
+import urllib.error
 from unittest import mock
 
 import printer
@@ -210,7 +211,7 @@ class Send(unittest.TestCase):
                 raise OSError()
             return 0, self.info
         if self.status == "down":
-            raise OSError()
+            raise urllib.error.URLError(ConnectionRefusedError())   # what urllib really raises when it cannot connect
         self.jobs.append(data)
         return self.status, {}
 
@@ -251,7 +252,7 @@ class Send(unittest.TestCase):
     def test_raw_port_takes_the_pdf_without_postscript(self):
         self.assertEqual(printer.send("192.168.1.20:9100", self.doc), "raw-pdf")
         self.assertEqual(self.jobs, [("raw", b"%PDF")])
-        with mock.patch.object(printer, "_send_raw", side_effect=OSError()), self.assertRaises(printer.Error) as e:
+        with mock.patch.object(printer, "_send_raw", side_effect=printer.Error("no", "off")), self.assertRaises(printer.Error) as e:
             printer.send("192.168.1.20:9100", self.doc)
         self.assertEqual(e.exception.kind, "off")
 
