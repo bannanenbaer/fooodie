@@ -245,15 +245,20 @@ def deduct(ingredient_list):
 
 
 def cooked(date, who):
+    """Mark the day as cooked and take its dish out of the stock – one step (Codex 4): pressing “Cooked” twice at once
+    deducts once, the second is told the day is done; a failure on the way leaves the stock as it was. The minimum
+    stock is checked by the caller afterwards, outside."""
     plan.check_who(who)
-    if db.one("SELECT 1 FROM cooked WHERE date=?", date):
-        raise plan.Error(_('This day is already marked as cooked.'))
-    rid = plan.winner_recipe(date)
-    if not rid:
-        raise plan.Error(_('No dish is fixed for this day.'))
-    r = db.recipe(rid)
-    away = deduct(r["ingredients"])
-    db.run("INSERT INTO cooked VALUES (?,?,?)", date, rid, time.time())
+    # the language fixed before the lock: with “auto” finding it may ask Home Assistant – never under the lock
+    with i18n.temporarily(i18n.language()), db.transaction():
+        if db.one("SELECT 1 FROM cooked WHERE date=?", date):
+            raise plan.Error(_('This day is already marked as cooked.'))
+        rid = plan.winner_recipe(date)
+        if not rid:
+            raise plan.Error(_('No dish is fixed for this day.'))
+        r = db.recipe(rid)
+        away = deduct(r["ingredients"])
+        db.run("INSERT INTO cooked VALUES (?,?,?)", date, rid, time.time())
     return {"deducted": away}
 
 
