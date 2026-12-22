@@ -118,7 +118,8 @@ def home(date, on, who):
 def compute(present, start=None, days=7, remember=True, classify=None, days_choice=None, progress=None, only_days=False):
     """present: open entries of the HA list (texts); they always stay.
     selection: names of the ingredients from the plan/minimum stock that should go on the list (None = all).
-    days_choice: only take these days (date) from the plan (None = all). Deselected days stay open and come later.
+    days_choice: only take these from the plan (None = all): meals as "<date>|<key>" (key: the dish's recipe id, a
+    course's -id – Codex 7), or whole days as "<date>" (an older card). Deselected ones stay open and come later.
     progress(percent, text): for the bar in the app (optional).
     -> {items, sections (with item: name/text), days, left_out}."""
     days = 0 if str(days) == "0" else plan.days_limit(days)
@@ -139,14 +140,14 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
             lines_all = {"": list(present or [])}       # one group per recipe (F40)
             days_all = [(start_d + dt.timedelta(days=i)).isoformat() for i in range(int(days))]
             for d in days_all:
-                if (days_choice is None or d in days_choice) and d not in homes:
+                if _day_chosen(days_choice, d) and d not in homes:
                     _day_lines(d, lines_all)
             report(20, _('Understanding ingredients …'))
             ingredients_ai.prepare(lines_all)
             # a marked day whose meals changed meanwhile is shopped for after all – prepared like the others
             late: dict[str, list[str]] = {"": []}
             for d in sorted(homes - home_dates()):
-                if days_choice is None or d in days_choice:
+                if _day_chosen(days_choice, d):
                     _day_lines(d, late)
             if late != {"": []}:
                 ingredients_ai.prepare(late)
@@ -170,13 +171,14 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         # menu (starter, sides, dessert): own entries, so that later additions still get onto the list
         for g in plan.courses(d):
             key = -g["id"]
-            if db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d, key) and (days_choice is None or d not in days_choice):
+            if db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d, key) and not _picked(days_choice, d, key):
+                already.append({"date": d, "key": key, "title": "+ " + g["title"], "course": g["kind"]})
                 continue
-            if days_choice is not None and d not in days_choice:
+            if not _chosen(days_choice, d, key):
                 continue
             large = db.recipe(g["recipe_id"]) if g["recipe_id"] else None
             lines = large["ingredients"] if large else [g["text"]]
-            new_days.append({"date": d, "title": "+ " + g["title"], "course": g["kind"]})
+            new_days.append({"date": d, "key": key, "title": "+ " + g["title"], "course": g["kind"]})
             hold = (held, classify, "+ " + g["title"]) if _hold(d, later, remember, key, release) else None
             for z in prep.to_buy(lines):          # no headings, nothing the recipe makes itself (“Sud der Marinade”)
                 for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(g["recipe_id"]) if large else ""):
@@ -188,13 +190,13 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
         if not rid or (db.one("SELECT status FROM recipes WHERE id=?", rid) or {}).get("status") == "activity":
             continue                     # leftovers, eating out …: nothing to buy
         # already taken over -> only if the day is chosen explicitly (e.g. the list was emptied)
-        if db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d, rid) and (days_choice is None or d not in days_choice):
-            already.append({"date": d, "title": db.recipe(rid)["title"]})
+        if db.one("SELECT 1 FROM shopped WHERE date=? AND recipe_id=?", d, rid) and not _picked(days_choice, d, rid):
+            already.append({"date": d, "key": rid, "title": db.recipe(rid)["title"]})
             continue
-        if days_choice is not None and d not in days_choice:
+        if not _chosen(days_choice, d, rid):
             continue
         r = db.recipe(rid)
-        new_days.append({"date": d, "title": r["title"]})
+        new_days.append({"date": d, "key": rid, "title": r["title"]})
         hold = (held, classify, r["title"]) if _hold(d, later, remember, rid, release) else None
         for z in prep.to_buy(r["ingredients"]):
             for x in ingredients_ai.split(z, ingredients_ai.recipe_scope(rid)):
@@ -215,9 +217,24 @@ def compute(present, start=None, days=7, remember=True, classify=None, days_choi
     return res
 
 
+def _picked(days_choice, d, key):
+    """Was this meal chosen explicitly (as "<date>|<key>", or with its whole day)?"""
+    return days_choice is not None and (d in days_choice or "%s|%s" % (d, key) in days_choice)
+
+
+def _chosen(days_choice, d, key):
+    """Is this meal taken (no choice: every one)?"""
+    return days_choice is None or _picked(days_choice, d, key)
+
+
+def _day_chosen(days_choice, d):
+    """Is any meal of this day taken?"""
+    return days_choice is None or d in days_choice or any(str(t).startswith(d + "|") for t in days_choice)
+
+
 # ---------------------------------------------------------------- fresh shortly before (off by default)
 def fresh_days():
-    """Days before cooking that fresh things come onto the list – None while the setting is off."""
+    """Days before cooking or preparing that fresh things come onto the list – None while the setting is off."""
     import settings
     return int(settings.value("fresh_days")) if settings.value("fresh_later") else None
 
@@ -226,12 +243,29 @@ def _hold(d, later, remember, key, release):
     """Hold back the fresh things of this meal? Then what was held back before is chosen again below (a box unticked now
     is no longer held). Not when it is near enough: what was held back for it comes with the rest now – its rows go
     once its entry is on the list (release; the job does not add it a second time, and still can if writing fails)."""
-    far = later is not None and (dt.date.fromisoformat(d) - plan.today()).days > later
+    far = later is not None and (_needed_by(d, key) - plan.today()).days > later
     if remember and far:
         _write("DELETE FROM fresh_later WHERE date=? AND recipe_id=?", d, key)
     elif remember:
         release += [dict(r) for r in db.rows("SELECT * FROM fresh_later WHERE date=? AND recipe_id=?", d, key)]
     return far
+
+
+def _needed_by(d, key):
+    """The day the fresh things of a meal are needed: the first day its preparation can begin, when the reminder for it
+    comes (marinating 3 to 5 days: 5 days before – Codex 5), else the meal's day."""
+    day = dt.date.fromisoformat(d)
+    meal = _meal(d, key)
+    lead = prep.lead(_steps(d, key), meal[1]) if meal else None
+    return prep.start_days(day, lead)[0] if lead else day
+
+
+def _steps(d, key):
+    """The steps of a meal's recipe (a course's recipe; a text course has none)."""
+    if key > 0:
+        return (db.recipe(key) or {}).get("steps") or []
+    g = db.one("SELECT recipe_id FROM courses WHERE id=?", -key) or {}
+    return (db.recipe(g["recipe_id"]) or {}).get("steps") or [] if g.get("recipe_id") else []
 
 
 def _meal(d, key):
@@ -252,7 +286,10 @@ def _due_rows():
     later = fresh_days()
     if later is None:
         return db.rows("SELECT * FROM fresh_later ORDER BY date")
-    return db.rows("SELECT * FROM fresh_later WHERE date<=? ORDER BY date", (plan.today() + dt.timedelta(days=later)).isoformat())
+    near = plan.today() + dt.timedelta(days=later)
+    # by the day the things are needed – a preparation's start, not the meal's day (Codex 5); a row no longer planned
+    # counts by its own day (_held then deals with it)
+    return [r for r in db.rows("SELECT * FROM fresh_later ORDER BY date") if _needed_by(r["date"], r["recipe_id"]) <= near]
 
 
 def _held(rows):
