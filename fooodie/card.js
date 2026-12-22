@@ -6236,7 +6236,8 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
       if (r.skipped) return;
       if (r.conflict) {                             // changed by someone else meanwhile: theirs is shown
         rev = r.revision; conflicts++; dirty = false; clearTimeout(clock); clock = null;
-        if (ours) this._actDraft = null;
+        // whichever save of this opening met it: a kept draft is older than the list shown now (Copilot on #203)
+        if (opening === this._settOpening) this._actDraft = null;
         items.splice(0, items.length, ...r.activities.map((x) => ({ ...x })));
         save.disabled = true; draw();
         this._message(T("Changed by someone else meanwhile – shown again."), true);
