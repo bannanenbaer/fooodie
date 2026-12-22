@@ -21,7 +21,7 @@ aiohappyeyeballs==2.7.1 \
 aiohasupervisor==0.11.0 \
     --hash=sha256:7afdfe309f3a1204aee450160845dc79cbc145ad40a976c76b153adf60e00b44 \
     --hash=sha256:e53651e335c2a016aef53b633958415ecc60861b0a1464a756d20c891fa398f3
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 aiohttp==3.14.5 \
     --hash=sha256:0133c3c3b54a0bf1e71fa5c1ad95c93f07fd54e24ef1fe182f5122e1573d2bf1 \
     --hash=sha256:038c2c7e8caa26b6c8423779b5eaf1893904048a512c19b32fe841ffa5592b50 \
@@ -934,7 +934,7 @@ ciso8601==2.4.1 \
     # via
     #   hass-nabucasa
     #   homeassistant
-coverage==7.18.0 \
+coverage[toml]==7.18.0 \
     --hash=sha256:019291ddc4e663c4e3c9ca2e93b4928333d117019c9760b827b287dd8f88e1c2 \
     --hash=sha256:041b7da73462294b32e63d85556a58f28465e3b5b368069553d3e4f5414852e6 \
     --hash=sha256:04551c389f9941280d58ca7b43fb81c9be68e50e91d6fe020ec0196a69b82b4e \
@@ -1394,7 +1394,7 @@ gazetteer-matcher==1.2.0 \
     --hash=sha256:a8b47792898cc081d5f29b4548fa82ebdc69294549347ba83f8e12a3e9c3118a \
     --hash=sha256:ed50d674d451324708f2a0c48f068b7cb1201be5d049eae856d7b635b987fb93 \
     --hash=sha256:f0a7a105f9cb4c1933916ef6af56bf9a263a8a263cb22dafe94c949e696a337a
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 grpcio==1.86.0 \
     --hash=sha256:0108144acfc20b248ff6c015fa08aaf74d4f8c306f652d51a1d84dfe8f84c8d5 \
     --hash=sha256:03d72aae6f35a5b6b6f00fe077153e2ddeb47cd936d791f0a236b587a425816f \
@@ -1474,7 +1474,7 @@ hass-nabucasa==2.9.1 \
 hassil==3.13.1 \
     --hash=sha256:815fe5555275a49cb4e0413ad7182c419dfa39480fbec2e1c8776f29218869b3 \
     --hash=sha256:b9b8369dee961b44dabf2adec83064971875fe0dfc070459ac001a78bdc2a994
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 home-assistant-bluetooth==2.0.0 \
     --hash=sha256:3febd16b194812b156024d9bc8ce8ec7622cdd8d159047cac504cc77ca034ea1 \
     --hash=sha256:8d7c2ac48c303adacad73cb6cdfe7710f2fccd2a367d4c3106acf301b0d22b91
@@ -1482,12 +1482,12 @@ home-assistant-bluetooth==2.0.0 \
 home-assistant-frontend==20261125.7 \
     --hash=sha256:2b39eb9d0d38b666a9b793fc3943f9da1437c30af509e4e266cc5beb0c4760c5 \
     --hash=sha256:6c3734714842bb91bc51505759209adcc5d3d63a21ebe1cf5424875a7a8722d8
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 home-assistant-intents==2026.12.1 \
     --hash=sha256:4c2761a5c1d41fd6ee3ad5e0c87721ddc0541bc9d6ab15c1e53debfb0c908a63 \
     --hash=sha256:77fc34bfa72d8f2071b692018c38af9ed14d09e1966575fe3e6c0a4553f68458
     # via
-    #   -r tools/requirements-integration.in
+    #   -r requirements-integration.in
     #   gazetteer-matcher
 homeassistant==2026.12.3 \
     --hash=sha256:4a2be11880af83af6b5aa4d05f11a5925c552f5f565e5c212b5cd8a1c502155d \
@@ -2211,7 +2211,7 @@ mypy==2.5.0 \
     --hash=sha256:f7ec6245a9ee03908fd4d90a2d497dc28c40ba21cbe8f5051aacc8c8aafd3f74 \
     --hash=sha256:fe22c1860dcdc573f5165d8cedd8fc2dea7f10a2a0d0d990f256d568316b1bbb \
     --hash=sha256:fe61ae93be7742cb0c973a7120564d4b643a61b2f281c0a623a9f3127083c03d
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 mypy-extensions==1.2.0 \
     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768 \
     --hash=sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51
@@ -2380,9 +2380,7 @@ pillow==13.0.0 \
     --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
     --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b \
     --hash=sha256:ffea6b2986a797c84b6d1d27d4f43e0b83c73fc16281a930891cd237cf0d08fe
-    # via
-    #   --override tools/requirements-integration-overrides.txt
-    #   homeassistant
+    # via homeassistant
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
@@ -2677,7 +2675,7 @@ pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
     # via pytest
-pyjwt==2.15.1 \
+pyjwt[crypto]==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
     # via
@@ -2717,10 +2715,10 @@ pyopenssl==26.4.0 \
     # via
     #   acme
     #   homeassistant
-pypdf==7.4.1 \
-    --hash=sha256:0704ea479dc0c794e559dfc90fa0855abf13b92dc3a8c67ceef09b77b822391a \
-    --hash=sha256:b4bea2fabd23f45eb2857fa96260314b8303e65d9d2e616b73f7ab81147724b8
-    # via -r tools/requirements-integration.in
+pypdf==7.4.2 \
+    --hash=sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7 \
+    --hash=sha256:f1051628b0743fbbb547b7d2a2cfac8a66dafd038605502b8a0f5fd815ce9f59
+    # via -r requirements-integration.in
 pyrfc3339==2.1.2 \
     --hash=sha256:87a8c8567da96b618e5604e9a9e9bf6eaaa9cf676181b78edb63d29a00f110f9 \
     --hash=sha256:c2db465c924229de372e1480da8c32d9b9658b39485daa2fc5467e263f5eb3be
@@ -2757,7 +2755,7 @@ pytest-asyncio==1.5.0 \
 pytest-cov==7.1.0 \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 pytest-freezer==0.4.9 \
     --hash=sha256:21bf16bc9cc46bf98f94382c4b5c3c389be7056ff0be33029111ae11b3f1c82a \
     --hash=sha256:8b6c50523b7d4aec4590b52bfa5ff766d772ce506e2bf4846c88041ea9ccae59
@@ -2765,7 +2763,7 @@ pytest-freezer==0.4.9 \
 pytest-homeassistant==2026.12.3 \
     --hash=sha256:2517e94dfaecb260f5fae987b70541191697b8b7851c337e674408351ea6b70b \
     --hash=sha256:a3d8e6380257f73114ea736d954a0f4527676b66ad74ade1ef20a72f33ac20e6
-    # via -r tools/requirements-integration.in
+    # via -r requirements-integration.in
 pytest-socket==0.8.1 \
     --hash=sha256:2f57787914ad2e1308d09ce141b95c3e55741fbb4fb7b7556593a6b063e0c9c7 \
     --hash=sha256:f9846bed1dcd96eed459e5e14795bbaf96715cf4e827891fe70773817ecb8ed4
@@ -3125,7 +3123,6 @@ typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
     # via
-    #   anyio
     #   grpcio
     #   homeassistant
     #   mashumaro
