@@ -5,6 +5,7 @@
 ## Niet uitgebracht
 - **⚠ Vóór het bijwerken: AppArmor 3.0 of nieuwer is vereist.** Home Assistant OS heeft het al (18.4, 18.5 en de voorversie van 19.0: AppArmor 3.1.7), daar hoef je niets te doen. Draait Home Assistant op een eigen Linux, kijk dan met `sudo apparmor_parser --version`: Debian vanaf 12 en Ubuntu vanaf 22.04 hebben het. Oudere systemen zoals Debian 11 of Ubuntu 20.04 kunnen het beveiligingsprofiel van Fooodie niet meer laden, en de app start daar mogelijk niet – werk eerst het systeem bij.
 - **Stoppen:** de app sluit zichzelf nu af als Home Assistant hem stopt, in plaats van na 10 seconden te worden afgebroken; een lopende wijziging krijgt tot 8 seconden. Afgelopen hulpprocessen van de importbrowser blijven niet meer hangen.
+- **Boodschappenlijst gewijzigd terwijl ze wordt geschreven:** een regel die je in die paar seconden afvinkt of hernoemt, staat er daarna niet nog een keer. Eigen woorden bij een regel van Fooodie („Gember (bio)”) blijven staan als de lijst opnieuw wordt gevuld of gesorteerd; wat een recept nodig heeft, krijgt dan een eigen regel.
 
 ## 0.9.3.3 – kookwekkers die doorlopen en zich aankondigen, nieuwe functies standaard uit
 - **Eigen wekkers:** de ⏱-knop in de balk zet eigen wekkers – één keer, „elke 30 minuten, 4 keer” of „dagelijks om 18:00, 3 dagen” – en wie een push krijgt als hij afgaat (alleen wie mag plannen; een kiosktablet nooit). Stapwekkers begrijpen nu ook minuten en uren in het Engels, Frans, Spaans, Italiaans en Nederlands, en „1 uur 30 minuten”.

@@ -5,6 +5,7 @@
 ## Sin publicar
 - **⚠ Antes de actualizar: se necesita AppArmor 3.0 o posterior.** Home Assistant OS ya lo trae (18.4, 18.5 y la versión preliminar de 19.0: AppArmor 3.1.7), así que ahí no hay nada que hacer. Si Home Assistant funciona en un Linux propio, míralo con `sudo apparmor_parser --version`: Debian desde 12 y Ubuntu desde 22.04 lo tienen. Los sistemas más antiguos, como Debian 11 o Ubuntu 20.04, ya no pueden cargar el perfil de protección de Fooodie y es posible que la app no arranque: actualiza antes el sistema.
 - **Detener:** la app termina ahora por sí misma cuando Home Assistant la detiene, en lugar de cortarse a los 10 segundos; un cambio en curso tiene hasta 8 segundos. Los procesos auxiliares terminados del navegador de importación ya no se quedan colgados.
+- **Lista de la compra, cambiada mientras se escribe:** una entrada que marcas o renombras en esos pocos segundos ya no vuelve a aparecer al lado. Tus propias palabras en una entrada de Fooodie («Jengibre (bio)») se conservan al volver a llenar u ordenar la lista; lo que necesita una receta recibe entonces su propia entrada.
 
 ## 0.9.3.3 – temporizadores que siguen y se anuncian, funciones nuevas desactivadas de inicio
 - **Temporizadores propios:** el botón ⏱ de la barra crea temporizadores propios – una vez, «cada 30 minutos, 4 veces» o «cada día a las 18:00, 3 días» – y a quién avisar por push (solo quien puede planificar; nunca una tableta quiosco). Los temporizadores de paso entienden ahora minutos y horas en inglés, francés, español, italiano y neerlandés, y «1 hora 30 minutos».
