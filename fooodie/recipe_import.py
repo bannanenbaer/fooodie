@@ -227,16 +227,24 @@ def image_find(name):
 
 def _save(in_, name, **kw):
     """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
+    _store(name, _jpeg(in_, **kw))
+
+
+def _jpeg(in_, **kw):
     import io
-    target = write_folder()
     b = io.BytesIO()
     in_ = in_.copy()
     in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
+    return b.getvalue()
+
+
+def _store(name, data):
+    target = write_folder()
     with PICTURES:
         folder = target_folder(target)
         try:
-            write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
+            write_safely(os.path.join(target, name), data, folder=folder)
         finally:
             if folder is not None:
                 os.close(folder)
@@ -244,39 +252,75 @@ def _save(in_, name, **kw):
             if os.path.lexists(os.path.join(d, name)):
                 # in that folder opened once, without following a link (a part of the share swapped for one would have
                 # the remove delete a file of that name elsewhere – Gemini 2.1)
-                _in_folder(d, name)
+                _remove_in(d, name)
+
 
 # held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
 # recipe takes a picture over, its version): one of them in between would remove the only copy (Copilot on #204)
 PICTURES = threading.RLock()
 
 
-def pictures_merge(away, keep, take):
-    """A recipe merged into another: away's picture and its small copy are renamed to keep's (take: keep had none) or
-    removed; away's step pictures are removed either way – keep keeps its own steps. Only the file name changes, never
-    a part of the folder's path (“/share/1tb” with recipe 1, Gemini 1.4), and in the folder opened once without following
-    a link (target_folder): a part of the share swapped for a link meanwhile is refused, nothing outside is touched. A
-    copy of keep's names left in a folder where nothing was moved is removed (it would hide the one taken over).
-    Under PICTURES, held by the caller together with what it decides and stores about the pictures.
-    -> whether keep got a picture."""
-    moved: list[tuple[str, str]] = []
-    folders = distinct_folders([nas_images(), IMAGES])        # the same folder: opened as the share's, the stricter way
-    for d in folders:
+def picture_data(name):
+    """A picture file's bytes, first on the VM, then on the NAS; None: at neither place. OSError when that cannot be told
+    right now (share not mounted – its empty folder may be there –, a read error): then the picture is not gone."""
+    import stat
+    nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    for d in [IMAGES, nas_images()] if nas else [IMAGES]:
+        if d is None or (d != IMAGES and not os.path.isdir(d)):
+            raise OSError("the picture folder on the NAS cannot be reached")
+        path = os.path.join(d, name)
         try:
-            names = sorted(n for n in os.listdir(d) if n == "%d.jpg" % away or (n.startswith("%d_" % away) and n.endswith(".jpg")))
-        except OSError:
-            names = []
-        for n in names:
-            new = str(keep) + n[len(str(away)):]
-            if take and n in ("%d.jpg" % away, "%d_small.jpg" % away) and _in_folder(d, n, new):
-                moved.append((d, new))
-            elif not (take and n in ("%d.jpg" % away, "%d_small.jpg" % away)):
-                _in_folder(d, n)
-    for _d, new in moved:
-        for other in folders:
-            if (other, new) not in moved and os.path.lexists(os.path.join(other, new)):
-                _in_folder(other, new)
-    return any(new == "%d.jpg" % keep for _d, new in moved)
+            if stat.S_ISREG(os.lstat(path).st_mode):              # never a link planted on the share
+                return read_regular(path)
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def pictures_take(away, keep):
+    """The picture of recipe away also as keep's, which has none: copied, away's files stay until the recipes are
+    merged – so a merge that stops half-way, even with the app, can simply be tried again (Copilot on #204). Only the
+    file name differs, never a part of the folder's path (“/share/1tb” with recipe 1, Gemini 1.4).
+    Under PICTURES, held by the caller together with the merge. -> whether there was one; OSError: it cannot be
+    taken over right now, nothing of it is left."""
+    from PIL import ImageOps
+    data = picture_data("%d.jpg" % away)
+    if data is None:
+        return False
+    try:
+        try:
+            with _IMAGE_LOCK:                  # the small copy is made anew: away's may be missing or out of reach
+                small = _jpeg(ImageOps.fit(image_small(data, 1600), (480, 360)), quality=78)
+        except (OSError, ValueError, SyntaxError):         # a damaged file (cut off, no picture): taken over as it is, no reason not to merge
+            small = data
+        for name, content in (("%d.jpg" % keep, data), ("%d_small.jpg" % keep, small)):
+            _store(name, content)
+            if picture_data(name) != content:                   # an old one at the other place would hide it
+                raise OSError("an old picture cannot be removed")
+    except BaseException:
+        pictures_remove(keep, steps=False)
+        raise
+    return True
+
+
+def pictures_remove(rid, steps=True):
+    """Remove a recipe's picture files (steps: its step pictures, too). What cannot be removed is only logged: ids are
+    never used again (db._image_ids), so no other recipe gets it."""
+    names = {"%d.jpg" % rid, "%d_small.jpg" % rid}
+    for d in distinct_folders([nas_images(), IMAGES]) if steps else []:
+        try:
+            names |= {n for n in os.listdir(d) if re.fullmatch(r"%d_s\d+\.jpg" % rid, n)}
+        except OSError:                               # not there, or not to be listed
+            continue
+    left = _remove_files(sorted(names))
+    if left:
+        print("Pictures not removed:", ", ".join(left), flush=True)
+
+
+def _remove_files(names):
+    """Remove these picture files at both places -> those still there."""
+    there = [(d, n) for d in distinct_folders([nas_images(), IMAGES]) for n in names if os.path.lexists(os.path.join(d, n))]
+    return [n for d, n in there if not _remove_in(d, n)]
 
 
 def distinct_folders(paths):
@@ -297,22 +341,17 @@ def distinct_folders(paths):
     return res
 
 
-def _in_folder(d, name, new=None):
-    """Rename name to new (or remove it, new None) in picture folder d – opened once without following a link, only a
-    real file. -> whether it was done."""
+def _remove_in(d, name):
+    """Remove a file in picture folder d – opened once without following a link, only a real file. -> whether it was
+    done."""
     try:
         folder = target_folder(d)
     except OSError:
         return False                          # a link on the way: nothing touched there
     try:
-        if folder is None:
-            if not regular_file(os.path.join(d, name)):
-                return False
-            os.replace(os.path.join(d, name), os.path.join(d, new)) if new else os.remove(os.path.join(d, name))
-        else:
-            if not regular_file(name, folder):
-                return False
-            os.replace(name, new, src_dir_fd=folder, dst_dir_fd=folder) if new else os.remove(name, dir_fd=folder)
+        if not regular_file(os.path.join(d, name), folder):
+            return False
+        os.remove(os.path.join(d, name)) if folder is None else os.remove(name, dir_fd=folder)
         return True
     except OSError:
         return False

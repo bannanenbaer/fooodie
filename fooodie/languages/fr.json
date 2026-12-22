@@ -940,6 +940,7 @@
 "Too many invalid keys – please wait a few minutes.": "Trop de clés non valides – veuillez patienter quelques minutes.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Les clés ne peuvent pas être vérifiées pour le moment (stockage illisible) – veuillez réessayer dans un instant.",
 "Allergies cannot be saved right now (storage not readable) – please try again in a moment.": "Les allergies ne peuvent pas être enregistrées pour le moment (stockage illisible) – réessaie dans un instant.",
+"The picture cannot be taken over right now (storage not readable) – nothing was merged, please try again in a moment.": "L’image ne peut pas être reprise pour le moment (stockage illisible) – rien n’a été fusionné, réessaie dans un instant.",
 "Too many requests at once – please try again in a moment.": "Trop de requêtes en même temps – veuillez réessayer dans un instant.",
 "Tools": "Outils",
 "Tortellini in cream sauce": "Tortellini à la crème",

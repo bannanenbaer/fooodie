@@ -739,7 +739,7 @@ def duplicates():
 
 
 def merge(keep, away):
-    """Move everything from “away” to “keep” (plan, notes, ratings, shopping), then delete “away”. -> had_image"""
+    """Move everything from “away” to “keep” (plan, notes, ratings, shopping), then delete “away”."""
     _tables()
     keep, away = int(keep), int(away)
     if keep == away:
@@ -757,4 +757,3 @@ def merge(keep, away):
         db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
     db.run("DELETE FROM ratings WHERE recipe_id=?", away)
     db.run("DELETE FROM recipes WHERE id=?", away)
-    return {"image_accept": (not a["image"]) and bool(b["image"])}

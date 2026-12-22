@@ -1504,14 +1504,25 @@ def route(c, method, p, q, d, own=None):
         plan.check_admin(c.sidebar_who or "")
         if p == "/duplicates/together" and method == "POST":
             keep, away = int(d["keep"]), int(d["away"])
-            with recipe_import.PICTURES:       # deciding, renaming and the new version as one: no upload or move in between
+            with recipe_import.PICTURES:       # deciding, copying and the new version as one: no upload, move or delete in between
+                a, b = db.recipe(keep), db.recipe(away)
                 try:
-                    r = preferences.merge(keep, away)
-                except ValueError as e:
-                    raise plan.Error(str(e)) from e
-                # the picture taken over (or dropped) by its file name only, without following a link on the share (Gemini 1.4)
-                if recipe_import.pictures_merge(away, keep, r["image_accept"]):
-                    db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
+                    taken = bool(a and b and keep != away and b["image"] and not a["image"]) and recipe_import.pictures_take(away, keep)
+                except OSError as e:           # nothing merged yet: it can be tried again (Copilot)
+                    raise plan.Unavailable(_("The picture cannot be taken over right now (storage not readable) – nothing was merged, "
+                                             "please try again in a moment.")) from e
+                try:
+                    with db.transaction():
+                        preferences.merge(keep, away)
+                        if taken:
+                            db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
+                except BaseException as e:
+                    if taken:
+                        recipe_import.pictures_remove(keep, steps=False)
+                    if isinstance(e, ValueError):
+                        raise plan.Error(str(e)) from e
+                    raise
+                recipe_import.pictures_remove(away)
             return {"ok": True, "duplicates": preferences.duplicates()}
         return {"duplicates": preferences.duplicates()}
     if p == "/mealie":
@@ -1608,33 +1619,27 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_('Recipe does not exist.'))
             return recipe_short(fresh)
         if act in ("discard", "delete"):
-            if act == "discard":
-                # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
-                with db.transaction():  # and nothing of it left behind: a reused id never inherits it (scan 2026-12-19 F24)
-                    if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
-                        raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
-                    for t in ("ratings", "comments", "shopped", "courses"):
-                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-            else:
-                # delete for good: admins only; not while it is in the plan today or later
-                plan.check_admin(who)
-                with db.transaction():   # check and delete as one: a course added meanwhile is never deleted with it
-                    planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM "
-                                     "courses WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1",
-                                     rid, str(plan.today()), rid, str(plan.today()))
-                    if planned:          # a course of a menu, too (scan 2026-12-19 F24)
-                        raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
-                    for t in ("ratings", "comments", "shopped", "courses"):
-                        db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
-                    db.run("DELETE FROM recipes WHERE id=?", rid)
-            folder = [d for d in (recipe_import.IMAGES, recipe_import.nas_images()) if d]
-            with recipe_import.PICTURES:         # after one being written or moved right now: none stays behind
-                for pf in [os.path.join(d, "%d%s.jpg" % (rid, e)) for d in folder for e in ("", "_small")] + \
-                        [f for d in folder for f in glob.glob(os.path.join(d, "%d_s*.jpg" % rid))]:
-                    try:
-                        os.remove(pf)
-                    except OSError:
-                        pass
+            with recipe_import.PICTURES:      # recipe and files as one: not while it is merged or gets a picture (Copilot)
+                if act == "discard":
+                    # check and delete in one statement: a recipe accepted a moment ago (another tap or device) is not lost
+                    with db.transaction():  # and nothing of it left behind: a reused id never inherits it (scan 2026-12-19 F24)
+                        if not db.changed("DELETE FROM recipes WHERE id=? AND status='preview'", rid):
+                            raise plan.Error(_('Only freshly imported recipes (preview) can be discarded.'))
+                        for t in ("ratings", "comments", "shopped", "courses"):
+                            db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
+                else:
+                    # delete for good: admins only; not while it is in the plan today or later
+                    plan.check_admin(who)
+                    with db.transaction():   # check and delete as one: a course added meanwhile is never deleted with it
+                        planned = db.one("SELECT date FROM suggestions WHERE recipe_id=? AND date>=? UNION SELECT date FROM "
+                                         "courses WHERE recipe_id=? AND date>=? ORDER BY date LIMIT 1",
+                                         rid, str(plan.today()), rid, str(plan.today()))
+                        if planned:          # a course of a menu, too (scan 2026-12-19 F24)
+                            raise plan.Error(_('Still in the plan (%s) – replace it there first, then delete.') % planned["date"])
+                        for t in ("ratings", "comments", "shopped", "courses"):
+                            db.run("DELETE FROM %s WHERE recipe_id=?" % t, rid)
+                        db.run("DELETE FROM recipes WHERE id=?", rid)
+                recipe_import.pictures_remove(rid)
             return {"ok": True}
         if act == "edit" and method == "POST":
             # correct a recipe afterwards – the status (e.g. preview) stays as it is

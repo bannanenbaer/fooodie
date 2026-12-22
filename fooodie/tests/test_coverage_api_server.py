@@ -399,12 +399,11 @@ class Routes(Base):
 
     def test_duplicates_without_picture_takeover(self):
         os.makedirs(self.images)
-        picture = os.path.join(self.images, "9.jpg")
+        keep, away = self.recipe("Behalten", image=5), self.recipe("Weg", image=6)
+        picture = os.path.join(self.images, "%d.jpg" % away)
         write(picture, b"x")
-        keep = self.recipe("Behalten", image=5)
-        with mock.patch("preferences.merge", return_value={"image_accept": False}), \
-                mock.patch("preferences.duplicates", return_value=[]), mock.patch("os.remove", side_effect=OSError()):
-            code, res = api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": keep, "away": 9})
+        with mock.patch("os.remove", side_effect=OSError()):
+            code, res = api.handle(self.me, "POST", "/duplicates/together", {}, {"keep": keep, "away": away})
         self.assertEqual((code, res), (200, {"ok": True, "duplicates": []}))
         self.assertTrue(os.path.exists(picture))           # could not be removed: no crash
         self.assertEqual(db.recipe(keep)["image"], 5)        # no picture taken over: the version stays
