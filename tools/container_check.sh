@@ -111,27 +111,26 @@ else:
 # browser_run.py crashes midway: driver and Chromium lose their parent. The script is frozen first, so that the browser is
 # known to be running at the moment of the kill (the import itself is over quickly)
 import_killed() {
-  local pid now
-  for _ in $(seq 20); do
+  local now try
+  for try in $(seq 20); do
     docker exec "$name" python3 -c '
 import recipe_import
 try:
     recipe_import.page_load("http://127.0.0.1:9/", still=True)
 except RuntimeError:
     pass' > /dev/null 2>&1 &
-    for _ in $(seq 100); do
-      if pgrep -f '/ms-playwright/.*--remote-debugging-pipe' > /dev/null; then
-        pid=$(processes | awk 'NR > 1 && /browser_run/ && !found { found = $1 } END { print found }')
-        if [[ -n "$pid" ]] && sudo kill -STOP "$pid" 2> /dev/null; then
-          now=$(processes)
-          sudo kill -9 "$pid" 2> /dev/null || true
-          wait
-          if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran"; return; fi
-        fi
-        break
-      fi
-      sleep 0.05
-    done
+    # one root shell that looks and freezes at once: "docker top" and sudo in between took longer than the browser ran.
+    # The brackets keep the patterns from matching that shell's own command line
+    if sudo bash -c 'for _ in $(seq 1000); do
+        if pgrep -f "/[m]s-playwright/.*--remote-debugging-pipe" > /dev/null; then pkill -STOP -f "[b]rowser_run"; exit; fi
+        sleep 0.01
+      done
+      exit 1'; then
+      now=$(processes)
+      sudo pkill -9 -f '[b]rowser_run' 2> /dev/null || true
+      wait
+      if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran (try $try)"; return; fi
+    fi
     wait
     settled
   done
