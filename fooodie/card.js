@@ -3076,8 +3076,11 @@ class AppleFooodieCard extends HTMLElement {
       field.placeholder = step == null ? T("Note on the recipe – e.g. “less salt next time”") : T("Note on this step …");
       const save = this._button(T("Save note"), async () => {
         const text = field.value.trim();
+        if (field._saving) return;             // sent already with the button drawn before (Copilot): not twice
         if (!text) { this._message(T("Write the note in the field first.")); field.focus(); return; }
+        field._saving = true;
         const x = await this._run(() => this._api(`recipe/${r.id}/comment`, { text, step: step ?? null }), false);
+        field._saving = false;
         if (x && field.value.trim() === text) field.value = "";          // the field may be kept (typed)
         if (x) { r.comments = [...(r.comments || []), { id: x.id, who: this._who, text, step: step ?? null, ts: Date.now() / 1000 }]; this._message(T("Note saved")); afterSave(); }
       }, "button");

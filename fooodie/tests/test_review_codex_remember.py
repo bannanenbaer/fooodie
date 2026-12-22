@@ -230,7 +230,9 @@ const field = (w) => w.kids.find((x) => x.tag === "textarea");
   typed.value = "less salt";
   const again = a._notes(one, 0, () => {}, typed);
   const kept = field(again) === typed && typed.value;
-  await save();
+  const first = save();
+  a._notes(one, 0, () => {}, typed);            // drawn anew while it is being saved: a second tap sends nothing
+  await save(); await first;
   console.log(JSON.stringify({ kept, after: typed.value, saved: one.comments.map((x) => x.text) }));
 })();""")
         self.assertEqual(r, {"kept": "less salt", "after": "", "saved": ["less salt"]})
