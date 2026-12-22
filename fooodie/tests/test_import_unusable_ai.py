@@ -181,6 +181,27 @@ class NextAi(Ais):
             r, who = recipe_import.off_images_with_ai(["a.jpg"])
         self.assertEqual((r["ingredients"], who), (["200 g Linsen", "2 EL Öl"], "Google Gemini"))
 
+    def test_a_photo_with_one_ingredient_under_a_heading_is_not_enough(self):
+        with self.ask(dict(GOOD, ingredients={"Teig": ["200 g Mehl"]}), dict(GOOD, ingredients={"Teig": ["200 g Mehl", "2 Eier"]})), \
+                mock.patch("read.jpeg_b64", return_value="b64"):
+            r, who = recipe_import.off_images_with_ai(["a.jpg"])
+        self.assertEqual((r["ingredients"], who), (["## Teig", "200 g Mehl", "2 Eier"], "Google Gemini"))
+        self.assertIn("1 Zutaten, 2 Schritte", self.out.getvalue())
+
+    def test_recipe_data_is_not_sent_to_an_ai(self):
+        data = json.dumps({"@type": "Recipe", "name": "Dal", "recipeIngredient": GOOD["ingredients"], "description": "Schnell gemacht. " * 20})
+        with self.ask(GOOD), self.assertRaisesRegex(RuntimeError, "zu wenig Text"):
+            recipe_import.off_pasted(data)
+        self.assertEqual(self.asked, [])
+
+    def test_recipe_data_without_a_name(self):
+        data = json.dumps({"@type": "Recipe", "recipeIngredient": GOOD["ingredients"], "recipeInstructions": ["Kochen, bis alles weich ist."],
+                           "description": "Ein Dal, wie es bei uns jeden Freitag auf den Tisch kommt."})
+        with self.ask(GOOD):
+            r = recipe_import.off_pasted(data)
+        self.assertEqual((r["title"], r["ingredients"], len(r["steps"])), ("Rezept ohne Namen", GOOD["ingredients"], 1))
+        self.assertEqual(self.asked, [])                          # all is there, and there is no name to be found
+
     def test_an_overloaded_ai_that_then_answers_nonsense(self):
         def busy(prompt):
             if self.asked:
@@ -234,12 +255,21 @@ class OtherPlaces(Ais):
         self.assertEqual(len(self.asked), 4)                      # once more with the hint, as before
 
     def test_translation_of_the_interface(self):
-        for answers, packages in ((({}, []), 1), (({}, {"x": "y"}), 2)):
+        for answers, packages in ((({}, []), 1), (({}, {"error": "busy"}), 1), (({"error": "busy"}, {"Save": "%s"}), 2)):
             with self.subTest(answers), self.ask(*answers), mock.patch.object(translation, "_write"), \
                     mock.patch.object(translation, "_load", return_value={}), mock.patch.object(translation, "_read", return_value={}), \
                     mock.patch.dict(translation._state, {"pt": {"running": True, "error": None}}):
                 translation._run("pt", ["Save"], None)
                 self.assertEqual((translation._state["pt"]["error"], translation._state["pt"]["done_packages"]), (None, packages))
+
+    def test_an_error_object_is_no_translation(self):
+        # the next AI gets its turn, for the terms and for the texts
+        with self.ask({"error": "busy"}, {"week": "semana", "Save": "Guardar"}), mock.patch.object(translation, "_write") as write, \
+                mock.patch.object(translation, "_load", return_value={}), mock.patch.object(translation, "_read", return_value={}), \
+                mock.patch.dict(translation._state, {"pt": {"running": True, "error": None}}):
+            translation._run("pt", ["Save"], None)
+        self.assertEqual([who for who, _prompt in self.asked], ["ollama", "gemini"] * 2)
+        self.assertEqual([c.args[1] for c in write.call_args_list], [{"week": "semana"}, {"Save": "Guardar"}])
 
     def test_voice_sentences(self):
         with self.ask({"days": 1}, {"sentences": [], "days": 2}), self.assertRaises(ai.Unusable):
@@ -280,6 +310,20 @@ class ClearText(unittest.TestCase):
         self.assertEqual(recipe_text.read(steps + "1. Rühren\nund ruhen.\n\ngut so\n2. Braten.\n\nGuten Appetit!")["steps"],
                          ["Rühren und ruhen. gut so", "Braten."])
         self.assertEqual(len(recipe_text.read(steps + "- Rühren\n- Braten")["steps"]), 2)
+        # behind the last number: a wish goes, a tip stays, an instruction is never lost
+        for behind, kept in (("30 Minuten backen.", ["30 Minuten backen."]), ("Mit Salz bestreuen.\n\nGuten Appetit!", ["Mit Salz bestreuen."]),
+                             ("Tipp: Schmeckt\nauch kalt.", ["Tipp: Schmeckt auch kalt."]), ("Guten Appetit! 😊", []),
+                             ("Ich wünsche euch\nguten Appetit!", []), ("Quelle: example.org", ["Quelle: example.org"]), ("🍽️", []), ("---", [])):
+            with self.subTest(behind):
+                self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Formen.\n\n" + behind)["steps"], ["Rühren.", "Formen.", *kept])
+        # a list of ingredients among the steps: an AI has to say, else the peanuts were missing from the ingredients
+        for more in ("Für die Soße:\n50 g Erdnüsse\n2 EL Sojasoße", "Soße:\n- 1 EL Senf\n- 2 EL Öl", "Dressing\n100 ml Sahne", "50 g Nüsse", "2 Eier",
+                     "Soße: 50 g Erdnüsse, 2 EL Sojasoße",
+                     "Für die Soße:\nErdnüsse 50 g\nSojasoße 2 EL", "Zutaten für die Soße:\nErdnüsse", "100 g Zauberpulver"):
+            for gap in ("\n\n", "\n"):
+                with self.subTest(more, gap=gap):
+                    self.assertIsNone(recipe_text.read(steps + "1. Rühren.\n2. Formen." + gap + more))
+        self.assertIsNone(recipe_text.read(steps + "- Rühren\n- Braten\n- 50 g Erdnüsse"))
         for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",
@@ -303,6 +347,47 @@ class ClearText(unittest.TestCase):
                      "Zutaten\nMehl\nZucker\nSalz\nZubereitung\n1. a\n2. b"):
             with self.subTest(text):
                 self.assertIsNone(recipe_text.read(text))
+
+    def test_ingredients_among_the_steps(self):
+        # as a step they would be missing from the ingredients, and from the allergy check: an AI has to say
+        missing = ("50 g Erdnüsse", "2 EL Sojasoße.", "250 g Erdnüsse, gehackt.", "200 g krabben", "50 g weizen", "2 semmeln",
+                   "50 g Butter, zerlassen", "50 g Butter zerlassen", "50 g Käse in würfeln", "1 EL Öl zum braten",
+                   "Soße: 50 g Erdnüsse, 2 EL Sojasoße", "Erdnüsse 50 g", "Erdnüsse ca. 50 g.", "Erdnüsse (50 g), gehackt", "Erdnüsse 50 g gehackt",
+                   "Eier 2", "je 50 g Erdnüsse", "+ 50 g Nüsse", "(50 g Nüsse)", "„50 g Nüsse“", "🥜 50 g Erdnüsse", "etwa 50 g Erdnüsse",
+                   "1 1/2 EL Erdnussmus", "1 ½ EL Erdnussmus", "½ TL Senf", "2 - 3 Eier", "50 - 60 g Erdnüsse", "1 gehäufter EL Erdnussmus",
+                   "1 (50 g) Packung Erdnüsse", "1 Glas Tahin", "2 x 50 g Erdnüsse", "2 eggs", "100 g peanuts, chopped.", "50 g de cacahuètes",
+                   "1 eetlepel sojasaus", "Zutaten für die Soße:", "200 g Mehl sieben", "1 c. peanut butter", "10 dag Erdnüsse",
+                   "1 Portion Erdnüsse", "2x50 g Erdnüsse", "2×50 g Erdnüsse", "2x 50 g Erdnüsse", "1½ EL Erdnussmus", "1⁄2 TL Senf", "2 bis 3 Eier",
+                   "1 to 2 eggs", "Senf ½ TL", "Senf 1 1/2 TL", "Senf 1½ TL.", "Senf 2 – 3 TL", "Senf 1 bis 2 TL", "Erdnüsse 2x50 g",
+                   "Erdnüsse (2 x 50 g)", "Eier 2-3")
+        steps = ("Rühren.", "Milch kochen", "30 Minuten backen.", "Etwa 90 Minuten sanft ziehen lassen", "180 Grad vorheizen", "180 °C Umluft",
+                 "180°C", "2-mal wenden", "1/2 Stunde ruhen lassen", "2 - 3 Std. kühlen", "Mit 50 g Nüssen bestreuen.",
+                 "Tipp: Mit 50 g Nüssen bestreuen", "Add 200 g flour.", "Bake for 30 minutes.", "20 minutes in the oven", "300 kcal", "4 Portionen",
+                 "5 von 5 Sternen", "Die Nudeln in 2 l Wasser garen.", "Guten Hunger", "400 F for 20 minutes", "30 bis 40 Minuten backen",
+                 "1½ Stunden ruhen lassen", "Ofen auf 180–200 °C heizen")
+        text = "Zutaten\n1 Ei\n2 EL Mehl\n3 g Salz\n50 g Nüsse\n1 l Milch\n1 kg Nudeln\nZubereitung\n"
+        for lines, kept in ((missing, False), (steps, True)):
+            for z in lines:
+                for layout in ("1. Rühren.\n2. Braten.\n3. %s", "1. Rühren.\n2. Braten.\n\n%s", "- Rühren\n- Braten\n- %s"):
+                    with self.subTest(z, layout=layout):
+                        r = recipe_text.read(text + layout % z)
+                        self.assertEqual(r and r["steps"][-1], z if kept else None)
+
+    def test_a_food_only_in_the_steps(self):
+        # however the amount is written: what is not among the ingredients would be missing from the allergy check
+        text = ("Nudeln\nZutaten\n500 g Nudeln\n2 EL Öl\n1 Zwiebel\n1 TL Salz\n200 g Mehl\nZubereitung\n"
+                "1. Die Nudeln in 2 l Wasser 10 Minuten kochen.\n2. Die Zwiebel braten.\n3. %s")
+        for z in ("Erdnüsse 50 g, fein gehackt", "Erdnüsse 2 Handvoll", "Für den Dip 2 Handvoll Erdnüsse zerstoßen.", "Für die Soße 50 g Erdnüsse",
+                  "Soße (50 g Erdnüsse, 2 EL Öl)", "Erdnüsse 10 dag", "Erdnüsse [50 g]", "max. 50 g Erdnüsse", "Dann 50 g gehackte Erdnüsse unterheben.",
+                  "Mit 2 EL Sojasoße abschmecken.", "Mehl 200 g, Erdnüsse 50 g", "Erdnüsse ... 50 g", "Eier (2)", "Eier x2", "Add 50 g peanuts and stir.",
+                  "Dann 1 Ei unterrühren.", "Dann 1 Pck. Erdnüsse unterheben.", "Erdnüsse zerstoßen und darüber streuen."):
+            with self.subTest(z):
+                self.assertIsNone(recipe_text.read(text % z))
+        for z in ("Das Mehl 5 Minuten rühren.", "Bei 180 °C 20 Minuten backen.", "Die Nudeln mit 1 TL Salz würzen.", "In 4 Stücke schneiden.",
+                  "Mit Reis servieren.", "Die Spaghetti in 4 l Salzwasser garen.", "Auf 2 Bleche verteilen.", "Dann 3 EL Mehl darüber stäuben.",
+                  "Die Karotten fein hacken und salzen."):
+            with self.subTest(z):
+                self.assertEqual(recipe_text.read(text % z)["steps"][2], z)
 
     def test_names_of_dishes(self):
         for before, title in ((["Ein Rezept für einen klassischen Eintopf."], "Eintopf"), (["Das Rezept für die Familie, einfach."], ""),
@@ -359,6 +444,16 @@ class AnswerForms(unittest.TestCase):
             with self.subTest(wrong):
                 self.assertRaises(recipe_text.Form, recipe_text.lines_from, wrong)
 
+    def test_small_amounts(self):
+        for amount, line in ((0.0004, "0.0004 kg Safran"), (0.00001, "0.00001 kg Safran"), (0.5, "0.5 kg Safran"), (0.1 + 0.2, "0.3 kg Safran"),
+                             (200.0, "200 kg Safran"), (1.0005, "1 kg Safran"), (0.0, "Safran"), (1e-06, "0.000001 kg Safran")):
+            with self.subTest(amount):
+                self.assertEqual(recipe_text.lines_from([{"name": "Safran", "quantity": amount, "unit": "kg"}]), [line])
+
+        for amount in (-0.5, 1e-300, float("nan"), float("inf")):
+            with self.subTest(amount), self.assertRaises(recipe_text.Form):
+                recipe_text.lines_from([{"name": "Safran", "quantity": amount, "unit": "kg"}])
+
     def test_steps(self):
         for given, out in (("1. Rühren. 2. Braten.", ["Rühren.", "Braten."]), ("Rühren.\nBraten.", ["Rühren.", "Braten."]),
                            ({"1": "Rühren.", "2": "Braten."}, ["Rühren.", "Braten."]), ({"text": "Rühren."}, ["Rühren."]),
@@ -389,18 +484,24 @@ class WriteItYourself(unittest.TestCase):
         self.assertEqual((half["title"], half["ingredients"], half["steps"]), ("Dal", ["200 g Linsen"], ["Kochen."]))
         self.assertEqual(recipe_text.draft("Linsen kochen.\n\nWürzen.")["steps"], ["Linsen kochen.", "Würzen."])
 
+    def test_data_is_no_text(self):
+        for text, data in (('{"@type": "Recipe"}', True), ('[{"@type": "Recipe"}]', True), ("[Familienrezept] Dal", False),
+                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ("[{\"a\": 1},", True), ("Dal", False)):
+            with self.subTest(text[:30]):
+                self.assertIs(recipe_text.is_data(text), data)
+
     def test_a_failed_import_gives_the_text_back(self):
         db.reconnect(":memory:")
         with mock.patch.object(api.import_queue, "put"), mock.patch.object(ai, "question_json", side_effect=ai.Unusable("x")), \
                 contextlib.redirect_stdout(io.StringIO()):
-            jid = api.import_trigger(None, "Anna", text=FLOWING)
+            jid = api.import_trigger(None, "Anna", text="[Familienrezept] " + FLOWING)
             data = api.import_trigger(None, "Anna", text='{"@type": "Recipe"}')
             photo = db.run("INSERT INTO imports (who, status, ts, text) VALUES ('Anna', 'error', 1, ?)", api.MARKER + '["/x/1.jpg"]')
             api.import_run(jid)
             api.import_run(data)
         c = mock.Mock(safe_who="Anna")
         j = self.job(jid, c)
-        self.assertEqual((j["status"], j["draft"]["steps"]), ("error", [FLOWING]))
+        self.assertEqual((j["status"], j["draft"]["steps"]), ("error", ["[Familienrezept] " + FLOWING]))
         self.assertNotIn("text", j)
         self.assertNotIn("draft", self.job(data, c))
         self.assertNotIn("draft", self.job(photo, c))                 # the list of the uploaded files is internal

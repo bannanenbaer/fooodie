@@ -1882,7 +1882,7 @@ def route(c, method, p, q, d, own=None):
         if j:
             t = j.pop("text", None) or ""
             # a pasted text nothing could read: the form for own recipes starts with it
-            if j["status"] == "error" and t and not t.startswith((MARKER, "{", "[")):
+            if j["status"] == "error" and t and not t.startswith(MARKER) and not recipe_text.is_data(t):
                 j["draft"] = recipe_text.draft(t)
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:

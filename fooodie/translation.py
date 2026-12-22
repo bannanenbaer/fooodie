@@ -338,25 +338,27 @@ def _run(code, texts, question, retry=False, anew=False):
     if question is None:
         import ai
 
-        def question(p):
+        def ask(p, wanted):
+            def usable(a):                 # {"error": "busy"} is an object, too, but no translation
+                if not isinstance(a, dict) or not any(isinstance(a.get(en), str) and a[en].strip() for en in wanted):
+                    raise ai.Unusable(_("an answer of another form"))
             try:
-                return ai.question_json(p, urgent=True, check=an_object)   # AI in HA first (faster than a small local model)
+                return ai.question_json(p, urgent=True, check=usable)      # AI in HA first (faster than a small local model)
             except ai.Unusable:            # from none of the AIs: these texts stay missing, the others go on
                 return None, ""
-
-        def an_object(answer):
-            if not isinstance(answer, dict) or not answer:
-                raise ai.Unusable(_("an answer of another form"))
+    else:
+        def ask(p, wanted):
+            return question(p)
     try:
         d = _load(_path(code))
         pending = [t for t in texts if anew or not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
         terms = _read(_path(code, ".glossary"))
         if pending and (not terms or (anew and not retry)):       # started over: new terms, the old ones if none come
             try:
-                answer, _source = question("Translate these terms of “Fooodie”, a family meal-planning app, from English into %s. "
+                answer, _source = ask("Translate these terms of “Fooodie”, a family meal-planning app, from English into %s. "
                                      "Pick the most natural everyday word for a family app and keep it short.\n"
                                      "Answer ONLY as a JSON object {\"English term\": \"translation\"}.\nTerms:\n%s"
-                                     % (name(code), json.dumps(TERMS, ensure_ascii=False)))
+                                     % (name(code), json.dumps(TERMS, ensure_ascii=False)), TERMS)
             except RuntimeError:          # it also works without a glossary
                 answer = None
             if isinstance(answer, dict):
@@ -379,7 +381,7 @@ def _run(code, texts, question, retry=False, anew=False):
                           "These texts were translated before but failed a check (formal address, left in English, wrong script, "
                           "placeholders or emoji missing, far too long) – translate them carefully.\n" if again else "",
                           json.dumps(package, ensure_ascii=False, indent=0)))
-            answer, _source = question(prompt)
+            answer, _source = ask(prompt, package)
             bad = []
             if isinstance(answer, dict):
                 for en in package:

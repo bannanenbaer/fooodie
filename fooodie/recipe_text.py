@@ -5,7 +5,9 @@
 """Recipes as text: a clearly structured pasted text is read without an AI, and the answer of an AI is brought into one
 form (ingredient lines, steps) or refused – never stored half-understood (a text taken apart into letters, lost amounts)."""
 import re
+from decimal import Decimal
 
+import allergens
 import ingredients
 
 _REFS = re.compile(r"[ \t]{0,3}\[\d{1,3}(?:[ \t]*[,;–-][ \t]*\d{1,3}){0,40}\]")          # “[1, 2, 3]”: sources named by an AI chat
@@ -167,6 +169,49 @@ def _ingredients(lines):
     return ingredients.groups_normal(out)
 
 
+# every way to write an amount: “1 1/2”, “2x50”, “2 – 3”, “1½”, “30 bis 40” – read as one number before the patterns below look
+_NUMBER = r"[\d¼-¾⅐-⅞]"
+_ONE_AMOUNT = re.compile(_NUMBER + r"(?:(?:[ \t.,/⁄–—x×-]{1,6}|[ \t]{0,3}(?:bis|oder|to|or|à|a|o|ou|tot|of)[ \t]{1,3})?" + _NUMBER +
+                         r"){0,40}", re.I)
+# “50 g Erdnüsse”, “1 1/2 EL …”, “2 - 3 Eier”, “🥜 etwa 50 g …”, “1 (50 g) Packung …” – and the first word behind the number
+_COUNTED = re.compile(r"^(?:[^\w]|(?:je|jeweils|etwa|circa|ca|rund|noch|gut|knapp)\b){0,20}(?:\d|[½¼¾⅓⅔⅛])(?:[^\w]|\d|[½¼¾⅓⅔⅛]|x\b){0,20}([^\W\d_]+)", re.I)
+# numbers of something else: times, temperatures, portions, stars
+_NO_FOOD = re.compile(r"[hcfx]|min|minut\w{0,3}|minuut|std|stunden?|sek|sekunden?|sec|seconds?|seg|segundos?|hours?|heures?|uur|horas?|or[ae]|grad|grados?|"
+                      r"gradi|degr[eé]s?|degrees?|graden|tagen?|tage|days?|jours?|d[ií]as?|giorn[oi]|dag|dagen|wochen?|weeks?|portion\w{0,3}|person\w{0,3}|"
+                      r"servings?|people|porcion\w{0,2}|racion\w{0,2}|porzion[ei]|porties?|kcal|kj|cal|mal|times|von|of|sternen?|stars?|kommentare?|"
+                      r"comments?", re.I)
+# of these, some are measures, too: “1 c peanuts”, “10 dag Erdnüsse”, “1 Portion Reis” – a food behind the word decides
+_MAYBE_FOOD = re.compile(r"^\W{0,20}[\d½¼¾⅓⅔⅛][\d.,/ ½¼¾⅓⅔⅛–-]{0,20}(?:[cfx]|dag|portion\w{0,3}|person\w{0,3}|von)\b(.*)", re.I)
+# “Erdnüsse 50 g”, “Erdnüsse (ca. 50 g), gehackt”
+_AMOUNT_LAST = re.compile(r"^([^\d.:!?]{2,40}?)[ \t(]+(?:ca\.?[ \t]*)?\d[\d.,/–-]{0,12}"
+                          r"(?:[ \t]?(" + _UNITS + r")(?!\w)\)?(?:,[ \t]*\w{3,20}|[ \t]+(?:ge|ver|zer)\w{2,20})?)?$", re.I)
+
+
+
+
+def _is_ingredient(line):
+    """A line of the preparation that begins or ends with an amount of something. As a step, an ingredient would be missing from
+    the ingredients – and from the allergy check. “200 g Mehl sieben” is a real step, but telling the two apart by words fails
+    too often (“200 g krabben”): the whole text is then read by an AI."""
+    z = _NUMBERED.sub("", line)
+    if z.endswith(":") and _WORD_INGREDIENTS.match(z):
+        return True
+    z = _ONE_AMOUNT.sub("1", z.rstrip(" .!…,;"))
+    last = _AMOUNT_LAST.match(z)
+    if last and (last.group(2) or ingredients.catalog_hits(last.group(1).lower())):
+        return True
+    maybe = _MAYBE_FOOD.match(z)
+    if maybe and ingredients.catalog_hits(maybe.group(1).lower()):
+        return True
+    return any(m and not _NO_FOOD.fullmatch(m.group(1)) for m in map(_COUNTED.match, [z, *ingredient_lines(z)]))
+
+
+def _unlisted(steps, listed):
+    """Do the steps name an allergen that no ingredient holds (“Für den Dip 2 Handvoll Erdnüsse zerstoßen”)? However the amount is written:
+    the allergy check looks at the ingredients only and would miss it."""
+    return any(any(map(g.hits, steps)) and not any(map(g.hits, listed)) for g in allergens.GROUPS.values())
+
+
 def _steps(lines):
     """The steps, or None if it is not clear where one ends."""
     if any(_INGREDIENTS.match(z) or _STEPS.match(z) for z in lines):           # a second part with a list of its own
@@ -175,13 +220,15 @@ def _steps(lines):
     if any(_NUMBERED.match(_bare(z)) for z in lines[end:]):                    # the note was in the middle
         return None
     lines = lines[:end]
+    if any(_is_ingredient(z) for z in map(_bare, lines)):
+        return None
     numbers = [int(m.group(1)) for m in map(_NUMBERED.match, map(_bare, lines)) if m]
     if numbers:
         if numbers != list(range(1, len(numbers) + 1)):       # counted anew per part: which part is which, an AI has to say
             return None
         out: list[str] = []
         after: list[str] = []                                  # after the last number and an empty line: “Guten Appetit!”
-        gap = False
+        gap = fresh = False
         for z in lines:
             t = _bare(z)
             if _NUMBERED.match(t):
@@ -191,14 +238,19 @@ def _steps(lines):
                 out.append(_NUMBERED.sub("", t))
                 gap = False
             elif not t:
-                gap = True
+                gap = fresh = True
             elif not out:
                 return None                                    # text before the first number
             elif gap:
-                after.append(t)
+                if after and not fresh:
+                    after[-1] += " " + t                       # one paragraph, broken into lines
+                else:
+                    after.append(t)
+                fresh = False
             else:
                 out[-1] += " " + t
-        return out if len(" ".join(after)) <= 200 else None
+        after = [z for z in after if re.search(r"\w", z)]             # “---”
+        return out + ingredients.after_steps(out, after) if len(" ".join(after)) <= 200 else None
     filled = [z for z in lines if z.strip()]
     out = [_bare(z) for z in filled]
     if filled and all(_BULLET.match(z) for z in filled):
@@ -253,7 +305,14 @@ def read(text):
     # hardly an amount: is it a list at all? An amount on a line of its own: which ingredient is it for?
     if sum(1 for z in real if _AMOUNT.search(z)) < 0.4 * len(real) or any(_AMOUNT_ONLY.match(z) for z in real):
         return None
+    if _unlisted(steps, real):
+        return None
     return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": servings_in([head, *before])}
+
+
+def is_data(text):
+    """Recipe data (JSON) instead of a text to read – “[Family recipe]” is a text."""
+    return bool(re.match(r'\{\s*"|\[\s*\{', text))
 
 
 def draft(text):
@@ -337,9 +396,10 @@ def _word(v):
     if isinstance(v, bool) or not isinstance(v, (str, int, float)):
         raise Form("a value of another kind")
     if isinstance(v, float):
-        if v != v or abs(v) > 1e9:
+        if v != 0 and not 1e-6 <= v <= 1e9:                            # NaN, too
             raise Form("an amount that is no number")
-        v = ("%.3f" % v).rstrip("0").rstrip(".")
+        # 200.0 -> “200”; a small amount (0.0004 kg) must not become nothing
+        v = ("%.3f" % v).rstrip("0").rstrip(".") if abs(v) >= 1 else format(Decimal("%.3g" % v), "f")
     return re.sub(r"\s+", " ", str(v)).strip()
 
 

@@ -708,8 +708,17 @@ def steps_clean(steps):
 
 
 
+def _count(items):
+    """How many ingredients, headings (“## Dough”) not counted."""
+    return sum(1 for z in items or [] if not ingredients.is_heading(z))
+
+
+def _enough(items):
+    return _count(items) >= 2
+
+
 def complete(r):
-    return bool(r and r.get("title") and len(r.get("ingredients") or []) >= 2 and r.get("steps"))
+    return bool(r and r.get("title") and _enough(r.get("ingredients")) and r.get("steps"))
 
 
 AI_PROMPT = (
@@ -1630,7 +1639,7 @@ def _off_source(r, text, title):
         hint = _('Read without AI – please check briefly.')
     old = r or {}
     r = {"title": old.get("title") or k["title"] or _('Recipe without a name'),
-         "ingredients": old.get("ingredients") if len(old.get("ingredients") or []) >= 2 else k["ingredients"],
+         "ingredients": old.get("ingredients") if _enough(old.get("ingredients")) else k["ingredients"],
          "steps": old.get("steps") or k["steps"], "servings": old.get("servings") or k["servings"],
          "minutes": old.get("minutes")}
     return r, hint
@@ -1695,6 +1704,8 @@ def off_pasted(text, url=None):
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
+    if r and not r.get("title") and _enough(r.get("ingredients")) and r.get("steps"):
+        r["title"] = _('Recipe without a name')         # all else is there, and no AI could find a name in the data either
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
         url = (r or {}).get("url") or (m.group(1) if m else None)
@@ -1705,7 +1716,7 @@ def off_pasted(text, url=None):
         r = own
         r["title"] = r["title"] or _('Recipe without a name')
         print(_('Recipe read without AI: %d ingredients, %d steps')
-              % (sum(1 for z in own["ingredients"] if not ingredients.is_heading(z)), len(own["steps"])), flush=True)
+              % (_count(own["ingredients"]), len(own["steps"])), flush=True)
     if not r and len(text) < 150:                   # pasted text is read by the AI only: say so, not just “too little”
         raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
     read_so = r
@@ -1750,7 +1761,7 @@ def off_images_with_ai(image_paths):
         r = _answer(a)
         if not complete(r):             # “no recipe”, too: another model may read a photo this one cannot
             raise ai.Unusable(_('incomplete: %s') % _('%d ingredients, %d steps') % (
-                len((r or {}).get("ingredients") or []), len((r or {}).get("steps") or [])))
+                _count((r or {}).get("ingredients")), len((r or {}).get("steps") or [])))
     try:
         res, source = ai.question_json(IMAGE_PROMPT, images=pictures, check=usable, change=_next_ai)
         usable(res)
