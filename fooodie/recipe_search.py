@@ -106,7 +106,7 @@ def ideas(b, n=4):
         a, _x = ai.question_json(
             _('Suggest %d different dish names (just the name, e.g. "Lentil dal"): %s. Not these (already exist): %s. Answer only as JSON: '
               '{"dishes": ["..."]}') % (
-                n, "; ".join(wish), "; ".join([x for x in shown if x][:150])))
+                n, "; ".join(wish), "; ".join([x for x in shown if x][:150])), check=ai.has("dishes"))
         new = [str(g).strip() for g in (a or {}).get("dishes") or [] if 3 <= len(str(g).strip()) <= 60]
         new = once([g for g in new[:3 * n] if fresh(g)])
     except (RuntimeError, AttributeError, TypeError):      # AI not reachable, or an answer of another shape

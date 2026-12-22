@@ -134,7 +134,7 @@ def _ask(target, key, pending):
               "exactly the numbers given.\nLines (JSON):\n%s"
               % (language, units, language, json.dumps({str(i + 1): z for i, z in enumerate(pending)}, ensure_ascii=False)))
     try:
-        answer, source = ai.question_json(prompt, urgent=True)
+        answer, source = ai.question_json(prompt, urgent=True, check=ai.about(range(1, len(pending) + 1)))
     except RuntimeError as e:          # without AI the line stays as it is
         print(_("Ingredient lines via AI failed: %s") % e, flush=True)
         return 0

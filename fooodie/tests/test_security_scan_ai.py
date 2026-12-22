@@ -43,7 +43,7 @@ class ClassifyPrompt(unittest.TestCase):
         good = recipe("Spaghetti Bolognese", ["500 g Hackfleisch", "400 g Spaghetti"])
         seen = []
 
-        def question(prompt):
+        def question(prompt, check=None):
             seen.append(prompt)
             return {"recipes": [{"id": good, "kind": "main", "effort": "simple", "cost": "medium"}]}, "test"
         with mock.patch("ai.question_json", side_effect=question):
@@ -86,7 +86,7 @@ class SiteBatches(unittest.TestCase):
         b = db.save_recipe({"title": "Gulasch", "ingredients": ["Rind"], "steps": ["x"], "source": "https://good.example/b"})
         seen = []
 
-        def question(prompt):
+        def question(prompt, check=None):
             seen.append([x["id"] for x in json.loads(prompt.split("Recipes (JSON):\n", 1)[1])])
             return {"recipes": []}, "test"
         with mock.patch("ai.question_json", side_effect=question), mock.patch("ai.configured", return_value=True):
@@ -105,7 +105,7 @@ class FilterPrompt(unittest.TestCase):
         f = next(x for x in filters.rows() if x["id"] == fid)
         seen = []
 
-        def question(prompt):
+        def question(prompt, check=None):
             seen.append(prompt)
             return {"fits": [a]}, "test"
         with mock.patch("ai.question_json", side_effect=question):

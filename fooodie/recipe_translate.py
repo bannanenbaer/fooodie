@@ -73,10 +73,16 @@ def translate(r, target, question=None):
         raise Error(_("This language is not available."))
     if not (r.get("ingredients") or r.get("steps")):
         raise Error(_("The recipe has no ingredients or steps to translate."))
-    question = question or (lambda p: ai.question_json(p, urgent=True)[0])
+
+    def check(a):
+        if wrong := verify(r, a):
+            raise ai.Unusable(str(wrong))
+    question = question or (lambda p: ai.question_json(p, urgent=True, check=check)[0])
     for retry in (False, True):
         try:
             a = question(_prompt(r, target, retry))
+        except ai.Unusable:            # every AI answered wrongly: once more with a hint
+            continue
         except RuntimeError as e:
             raise Error(_("The AI could not translate the recipe: %s") % e) from e
         if not verify(r, a):

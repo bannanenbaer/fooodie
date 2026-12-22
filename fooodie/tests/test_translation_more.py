@@ -119,7 +119,7 @@ class Launch(Base):
     def test_without_question_the_ai_in_ha_is_asked_first(self):
         translation._state["fr"] = {"running": True}
 
-        def answer(p, urgent=False):
+        def answer(p, urgent=False, check=None):
             if p.startswith("Translate these terms"):
                 return {"week": "semaine"}, "ha"
             return {"Week": "Semaine"}, "ha"

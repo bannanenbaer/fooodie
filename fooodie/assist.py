@@ -634,7 +634,13 @@ def _ai_generate(code, question=None):
     """Create sentences and day words for an AI language; only what passed the check is saved."""
     import ai
     import translation
-    question = question or (lambda p: ai.question_json(p)[0])
+
+    def check(a):
+        try:
+            _sentences(a)
+        except Error as e:
+            raise ai.Unusable(str(e)) from e
+    question = question or (lambda p: ai.question_json(p, check=check)[0])
     prompt = ("Translate these voice commands for the Home Assistant voice assistant from English into %s. They use Home Assistant's "
               "sentence template syntax: [optional words], (alternative|words), {slot}. Keep the syntax and keep every {slot} name exactly "
               "({day} = a day, {dish} = a dish, {ingredient} = an ingredient); never put two {slots} directly next to each other; "
@@ -644,21 +650,29 @@ def _ai_generate(code, question=None):
               "day_after_tomorrow, yesterday, next, [monday … sunday]]}.\n%s"
               % (translation.name(code), json.dumps(S.SENTENCES["en"], ensure_ascii=False)))
     a = question(prompt)
+    good = _sentences(a)
+    os.makedirs(os.path.dirname(_ai_file(code)), exist_ok=True)
+    with io.open(_ai_file(code), "w", encoding="utf-8") as f:
+        json.dump({"sentences": good, "days": a["days"], "ts": time.time()}, f, ensure_ascii=False, indent=0)
+    return good
+
+
+def _sentences(a):
+    """The sentences of an AI's answer that passed the check; Error if there are too few or no day words."""
     if not isinstance(a, dict) or not S.check_days(a.get("days")):
         raise Error("AI answer unusable (day words)")
     good = {}
+    given = a.get("sentences")
+    given = given if isinstance(given, dict) else {}
     for k in S.INTENTS:
         templates = S.SENTENCES["en"][k]
         space = set().union(*[set(S.PLACEHOLDER.findall(v)) for v in templates])
-        items = [x.strip() for x in (a.get("sentences") or {}).get(k) or [] if isinstance(x, str)]
+        items = [x.strip() for x in given.get(k) or [] if isinstance(x, str)]
         items = [x for x in items if not S.check_sentence(x) and set(S.PLACEHOLDER.findall(x)) <= space]
         if items:
             good[k] = items[:8]
     if len(good) < len(S.INTENTS) * 2 // 3:
         raise Error("AI answer unusable (too few sentences)")
-    os.makedirs(os.path.dirname(_ai_file(code)), exist_ok=True)
-    with io.open(_ai_file(code), "w", encoding="utf-8") as f:
-        json.dump({"sentences": good, "days": a["days"], "ts": time.time()}, f, ensure_ascii=False, indent=0)
     return good
 
 
