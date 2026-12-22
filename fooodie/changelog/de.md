@@ -5,6 +5,8 @@
 ## Unveröffentlicht
 - **⚠ Vor dem Update – AppArmor 3.0 oder neuer ist Voraussetzung.** Home Assistant OS bringt es mit (18.4, 18.5 und die Vorabversion von 19.0: AppArmor 3.1.7), dort ist nichts zu tun. Läuft Home Assistant auf einem eigenen Linux, sieh mit `sudo apparmor_parser --version` nach: Debian ab 12 und Ubuntu ab 22.04 haben es. Ältere Systeme wie Debian 11 oder Ubuntu 20.04 können das Schutzprofil von Fooodie nicht mehr laden, und die App startet dort möglicherweise nicht – aktualisiere zuerst das System.
 - **Stoppen:** Die App beendet sich jetzt selbst, wenn Home Assistant sie stoppt, statt nach 10 Sekunden abgeschossen zu werden; eine laufende Änderung bekommt bis zu 8 Sekunden. Beendete Hilfsprozesse des Import-Browsers bleiben nicht mehr liegen.
+- **KI-Bild eines Gerichts:** Es zeigt jetzt, was im Gericht ist. Die Bild-KI bekommt die Hauptzutaten auf Englisch (Fleisch, Gemüse, Nudeln, Beilagen; kein Wasser, Salz oder Gewürz), die Art des Gerichts und die Vorgabe, Suppe und Eintopf in einer Schale und Kuchen auf einer Kuchenplatte zu zeigen. Nicht zufrieden? Unter „🖼 Bild ändern“ gibt es „✨ Neues KI-Bild“.
+- **Gruppenüberschriften der Zutaten** („Brühe & Fleisch“) stehen bündig mit der Liste und ragen nicht mehr links heraus.
 
 ## 0.9.3.3 – Kochtimer, die weiterlaufen und sich ansagen, neue Funktionen standardmäßig aus
 - **Eigene Timer:** Der ⏱-Knopf in der Leiste stellt eigene Timer – einmal, „alle 30 Minuten, 4-mal“ oder „täglich um 18:00, 3 Tage“ – und wer per Push erinnert wird (nur wer planen darf; ein Kiosk-Tablet nie). Schritt-Timer verstehen jetzt auch Minuten und Stunden auf Englisch, Französisch, Spanisch, Italienisch und Niederländisch sowie „1 Stunde 30 Minuten“.

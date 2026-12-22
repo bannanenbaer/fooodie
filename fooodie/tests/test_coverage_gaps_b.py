@@ -23,8 +23,8 @@ from unittest import mock
 import activities
 import ai
 import db
+import dish_picture
 import i18n
-import image_ai
 import ingredients
 import ingredients_ai
 import ingredients_en
@@ -88,9 +88,9 @@ class ImportFallbacks(unittest.TestCase):
             runpy.run_path(os.path.join(HERE, "image_ai.py"), run_name="__main__")
         text = json.loads(out.getvalue())
         self.assertIn('"Kartoffelpuffer"', text)
-        self.assertIn("made with Kartoffeln, Zwiebel", text)
-        self.assertEqual(text, image_ai.description({"title": "Kartoffelpuffer",
-                                                     "ingredients": ["500 g Kartoffeln", "2 EL Öl", "1 Zwiebel, gewürfelt"]}))
+        self.assertIn("made with potato, onion", text)
+        self.assertEqual(text, dish_picture.description({"title": "Kartoffelpuffer",
+                                                         "ingredients": ["500 g Kartoffeln", "2 EL Öl", "1 Zwiebel, gewürfelt"]}))
 
 
 # ---------------------------------------------------------------- activities

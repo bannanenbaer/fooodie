@@ -5,6 +5,8 @@
 ## Non pubblicato
 - **⚠ Prima di aggiornare: serve AppArmor 3.0 o successivo.** Home Assistant OS lo include già (18.4, 18.5 e l'anteprima di 19.0: AppArmor 3.1.7), quindi lì non c'è nulla da fare. Se Home Assistant gira su un tuo Linux, controlla con `sudo apparmor_parser --version`: Debian dalla 12 e Ubuntu dalla 22.04 ce l'hanno. I sistemi più vecchi come Debian 11 o Ubuntu 20.04 non possono più caricare il profilo di protezione di Fooodie e l'app potrebbe non avviarsi: aggiorna prima il sistema.
 - **Arresto:** l'app ora termina da sola quando Home Assistant la ferma, invece di essere interrotta dopo 10 secondi; una modifica in corso ha fino a 8 secondi. I processi ausiliari terminati del browser di importazione non restano più appesi.
+- **Immagine IA di un piatto:** ora mostra cosa c'è nel piatto. L'IA per le immagini riceve gli ingredienti principali in inglese (carne, verdure, pasta, contorni; niente acqua, sale o spezie), il tipo di piatto e l'indicazione di servire zuppe e stufati in una ciotola e le torte su un piatto da torta. Non ti piace? In «🖼 Cambia immagine» c'è «✨ Nuova immagine IA».
+- **I titoli dei gruppi di ingredienti** («Brodo e carne») sono allineati con la lista e non sporgono più a sinistra.
 
 ## 0.9.3.3 – timer che continuano e si annunciano, nuove funzioni spente di default
 - **Timer propri:** il pulsante ⏱ nella barra imposta timer propri – una volta, «ogni 30 minuti, 4 volte» o «ogni giorno alle 18:00, 3 giorni» – e chi riceve un push quando suona (solo chi può pianificare; mai un tablet kiosk). I timer dei passi capiscono ora minuti e ore in inglese, francese, spagnolo, italiano e olandese, e «1 ora 30 minuti».

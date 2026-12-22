@@ -1279,6 +1279,8 @@
 "✗ rejected": "✗ rifiutato",
 "✨ AI": "✨ IA",
 "✨ AI image": "✨ Immagine IA",
+"✨ New AI image": "✨ Nuova immagine IA",
+"Replaces the picture shown now.": "Sostituisce l’immagine attuale.",
 "✨ AI plan": "✨ Piano IA",
 "✨ Painting image …": "✨ Dipingo l'immagine …",
 "✨ Retranslate flagged texts ({0})": "✨ Ritraduci i testi con avviso ({0})",
