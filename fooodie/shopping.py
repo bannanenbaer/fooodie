@@ -6,7 +6,10 @@
 import contextlib
 import contextvars
 import datetime as dt
+import json
 import math
+import os
+import secrets
 import sqlite3
 import threading
 import time
@@ -399,15 +402,48 @@ def _write(sql, *a):
 _unstored: list[tuple[str, tuple[Any, ...]]] = []        # notes of a written list that could not be stored so far
 
 
+def _notes_file():
+    """Where such notes wait as well, so that a restart does not forget them: next to the database."""
+    return db.PATH + ".notes"
+
+
+def _notes_keep():
+    """The database does not take them: into the file. The last one marks these notes as stored, so a file that could not
+    be removed afterwards is not taken in twice."""
+    import recipe_import
+    _unstored.append(("INSERT OR REPLACE INTO remembered VALUES ('_system','shopping_notes',?)", (secrets.token_hex(8),)))
+    if db.PATH != ":memory:":
+        with runtime.keep_going():         # (a full disk may refuse this, too: then only a restart loses them)
+            recipe_import.write_safely(_notes_file(), json.dumps(_unstored).encode(), 0o600)
+
+
+def _notes_from_file():
+    """After a restart: what an earlier run could not store."""
+    with open(_notes_file(), encoding="utf-8") as f:
+        try:
+            notes = [(str(sql), tuple(a)) for sql, a in json.load(f)]
+            mark = notes[-1][1][0]
+        except (ValueError, TypeError, IndexError):          # damaged: nothing to go by
+            return []
+    done = db.one("SELECT value FROM remembered WHERE who='_system' AND name='shopping_notes'")
+    return [] if done and done["value"] == mark else notes
+
+
 def catch_up():
     """Store the notes of a list that is written – also those left from an earlier one (disk full, database locked):
     computed without them, the next list would add the same meals once more (CodeRabbit). Fails like the database does:
     then nothing is written to the list either. Under FILL_LOCK."""
+    kept = os.path.exists(_notes_file())
+    if kept and not _unstored:
+        _unstored.extend(_notes_from_file())
     if _unstored:
         with db.transaction():
             for sql, a in _unstored:
                 db.run(sql, *a)
         _unstored.clear()
+    if kept:
+        with contextlib.suppress(OSError):
+            os.remove(_notes_file())
 
 
 @contextlib.contextmanager
@@ -430,6 +466,7 @@ def deferred():
         # the list is written, only the app's note of it is not: no error – it would invite to try again, and chosen days
         # are added whatever was noted. Stored before anything is computed or a day is moved
         print(_("The shopping list was written, but remembering it failed: %s") % e, flush=True)
+        _notes_keep()
 
 
 def _forget(rows):
