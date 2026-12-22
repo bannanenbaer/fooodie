@@ -93,7 +93,7 @@ except RuntimeError:
         pid=$(processes | awk 'NR > 1 && /browser_run/ && !found { found = $1 } END { print found }')
         if [[ -n "$pid" ]] && sudo kill -STOP "$pid" 2> /dev/null; then
           now=$(processes)
-          sudo kill -9 "$pid"
+          sudo kill -9 "$pid" 2> /dev/null || true
           wait
           if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran"; return; fi
         fi
@@ -120,10 +120,11 @@ def browser():
     for path in glob.glob("/proc/[0-9]*/cmdline"):
         try:
             with open(path, "rb") as f:
-                if b"--remote-debugging-pipe" in f.read():
-                    return True
+                line = f.read()
         except OSError:
-            pass
+            continue
+        if line.startswith(b"/ms-playwright/") and b"--remote-debugging-pipe" in line:      # not this script itself
+            return True
     return False
 
 communicate = subprocess.Popen.communicate
@@ -131,22 +132,23 @@ communicate = subprocess.Popen.communicate
 def cut_off(p, input=None, timeout=None):
     if timeout != 90:
         return communicate(p, input, timeout)
+    p.stdin.write(input)          # returns once the script has read (nearly) all of it
+    p.stdin.close()
     end = time.monotonic() + 60
     while time.monotonic() < end:
-        try:
-            communicate(p, input, 0.05)
-        except subprocess.TimeoutExpired:
-            input = None          # handed over once; Python goes on with it by itself
-            if browser():
-                raise
-        else:
-            raise SystemExit("the print sheet was finished before it could be cut off")
+        if browser():
+            raise subprocess.TimeoutExpired(p.args, timeout)
+        if p.poll() is not None:
+            raise SystemExit("the print sheet ended before it could be cut off")
+        time.sleep(0.02)
     raise SystemExit("the browser of the print sheet never ran")
 
 for i in range(100):          # gone from the first sheet
     if not browser():
         break
     time.sleep(0.1)
+else:
+    raise SystemExit("the browser of the first print sheet is still there")
 subprocess.Popen.communicate = cut_off
 try:
     recipe_print._chromium_pdf("<p>Test</p>" * 100000)
