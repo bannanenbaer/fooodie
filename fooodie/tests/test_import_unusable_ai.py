@@ -324,9 +324,6 @@ class ClearText(unittest.TestCase):
                 with self.subTest(more, gap=gap):
                     self.assertIsNone(recipe_text.read(steps + "1. Rühren.\n2. Formen." + gap + more))
         self.assertIsNone(recipe_text.read(steps + "- Rühren\n- Braten\n- 50 g Erdnüsse"))
-        self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Milch kochen\n\n200 ml Wasser angießen.")["steps"],
-                         ["Rühren.", "Milch kochen", "200 ml Wasser angießen."])
-        self.assertEqual(len(recipe_text.read(steps + "1. 200 g Mehl sieben\n2. 2 Eier trennen")["steps"]), 2)
         for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",
@@ -350,6 +347,28 @@ class ClearText(unittest.TestCase):
                      "Zutaten\nMehl\nZucker\nSalz\nZubereitung\n1. a\n2. b"):
             with self.subTest(text):
                 self.assertIsNone(recipe_text.read(text))
+
+    def test_ingredients_among_the_steps(self):
+        # as a step they would be missing from the ingredients, and from the allergy check: an AI has to say
+        missing = ("50 g Erdnüsse", "2 EL Sojasoße.", "250 g Erdnüsse, gehackt.", "200 g krabben", "50 g weizen", "2 semmeln",
+                   "50 g Butter, zerlassen", "50 g Butter zerlassen", "50 g Käse in würfeln", "1 EL Öl zum braten",
+                   "Soße: 50 g Erdnüsse, 2 EL Sojasoße", "Erdnüsse 50 g", "Erdnüsse ca. 50 g.", "Erdnüsse (50 g), gehackt", "Erdnüsse 50 g gehackt",
+                   "Eier 2", "je 50 g Erdnüsse", "+ 50 g Nüsse", "(50 g Nüsse)", "„50 g Nüsse“", "🥜 50 g Erdnüsse", "etwa 50 g Erdnüsse",
+                   "1 1/2 EL Erdnussmus", "1 ½ EL Erdnussmus", "½ TL Senf", "2 - 3 Eier", "50 - 60 g Erdnüsse", "1 gehäufter EL Erdnussmus",
+                   "1 (50 g) Packung Erdnüsse", "1 Glas Tahin", "2 x 50 g Erdnüsse", "2 eggs", "100 g peanuts, chopped.", "50 g de cacahuètes",
+                   "1 eetlepel sojasaus", "Zutaten für die Soße:", "200 g Mehl sieben", "1 c. peanut butter", "10 dag Erdnüsse",
+                   "1 Portion Erdnüsse")
+        steps = ("Rühren.", "Milch kochen", "30 Minuten backen.", "Etwa 90 Minuten sanft ziehen lassen", "180 Grad vorheizen", "180 °C Umluft",
+                 "180°C", "2-mal wenden", "1/2 Stunde ruhen lassen", "2 - 3 Std. kühlen", "Mit 50 g Nüssen bestreuen.",
+                 "Tipp: Mit 50 g Nüssen bestreuen", "Add 200 g flour.", "Bake for 30 minutes.", "20 minutes in the oven", "300 kcal", "4 Portionen",
+                 "5 von 5 Sternen", "Die Nudeln in 2 l Wasser garen.", "Guten Hunger", "400 F for 20 minutes")
+        text = "Zutaten\n1 Ei\n2 EL Mehl\n3 g Salz\nZubereitung\n"
+        for lines, kept in ((missing, False), (steps, True)):
+            for z in lines:
+                for layout in ("1. Rühren.\n2. Braten.\n3. %s", "1. Rühren.\n2. Braten.\n\n%s", "- Rühren\n- Braten\n- %s"):
+                    with self.subTest(z, layout=layout):
+                        r = recipe_text.read(text + layout % z)
+                        self.assertEqual(r and r["steps"][-1], z if kept else None)
 
     def test_names_of_dishes(self):
         for before, title in ((["Ein Rezept für einen klassischen Eintopf."], "Eintopf"), (["Das Rezept für die Familie, einfach."], ""),

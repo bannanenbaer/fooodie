@@ -38,7 +38,6 @@ _AMOUNT_ONLY = re.compile(r"^(?:ca\.?[ \t]*)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔�
 _MEASURE = re.compile(r"^(?:" + _UNITS + r")\.?$", re.I)
 _PREPARED = re.compile(r"^(?:in|fein|grob|klein|gut|leicht|finely|roughly|cut|en|à|a|al|in)\b", re.I)
 _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾⅓⅔⅛.,/–-]{0,12}[ \t]*[^\W\d_]")
-_AMOUNT_LAST = re.compile(r"^[^\d.:!?]{2,40}[ \t(]\d[\d.,/–-]{0,12}[ \t]?(?:" + _UNITS + r")\)?$", re.I)     # “Erdnüsse 50 g”
 _WITH_UNIT = re.compile(r"\d[ \t]?(?:" + _UNITS + r")(?!\w)", re.I)
 _SERVINGS = re.compile(r"(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?[ \t]*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)|"
                        r"\bserves[ \t]+(\d{1,2})", re.I)
@@ -169,6 +168,37 @@ def _ingredients(lines):
     return ingredients.groups_normal(out)
 
 
+# “50 g Erdnüsse”, “1 1/2 EL …”, “2 - 3 Eier”, “🥜 etwa 50 g …”, “1 (50 g) Packung …” – and the first word behind the number
+_COUNTED = re.compile(r"^(?:[^\w]|(?:je|jeweils|etwa|circa|ca|rund|noch|gut|knapp)\b){0,20}(?:\d|[½¼¾⅓⅔⅛])(?:[^\w]|\d|[½¼¾⅓⅔⅛]|x\b){0,20}([^\W\d_]+)", re.I)
+# numbers of something else: times, temperatures, portions, stars
+_NO_FOOD = re.compile(r"[hcfx]|min|minut\w{0,3}|minuut|std|stunden?|sek|sekunden?|sec|seconds?|seg|segundos?|hours?|heures?|uur|horas?|or[ae]|grad|grados?|"
+                      r"gradi|degr[eé]s?|degrees?|graden|tagen?|tage|days?|jours?|d[ií]as?|giorn[oi]|dag|dagen|wochen?|weeks?|portion\w{0,3}|person\w{0,3}|"
+                      r"servings?|people|porcion\w{0,2}|racion\w{0,2}|porzion[ei]|porties?|kcal|kj|cal|mal|times|von|of|sternen?|stars?|kommentare?|"
+                      r"comments?", re.I)
+# of these, some are measures, too: “1 c peanuts”, “10 dag Erdnüsse”, “1 Portion Reis” – a food behind the word decides
+_MAYBE_FOOD = re.compile(r"^\W{0,20}[\d½¼¾⅓⅔⅛][\d.,/ ½¼¾⅓⅔⅛–-]{0,20}(?:[cfx]|dag|portion\w{0,3}|person\w{0,3}|von)\b(.*)", re.I)
+# “Erdnüsse 50 g”, “Erdnüsse (ca. 50 g), gehackt”
+_AMOUNT_LAST = re.compile(r"^([^\d.:!?]{2,40}?)[ \t(]+(?:ca\.?[ \t]*)?\d[\d.,/–-]{0,12}"
+                          r"(?:[ \t]?(" + _UNITS + r")(?!\w)\)?(?:,[ \t]*\w{3,20}|[ \t]+(?:ge|ver|zer)\w{2,20})?)?$", re.I)
+
+
+def _is_ingredient(line):
+    """A line of the preparation that begins or ends with an amount of something. As a step, an ingredient would be missing from
+    the ingredients – and from the allergy check. “200 g Mehl sieben” is a real step, but telling the two apart by words fails
+    too often (“200 g krabben”): the whole text is then read by an AI."""
+    z = _NUMBERED.sub("", line)
+    if z.endswith(":") and _WORD_INGREDIENTS.match(z):
+        return True
+    z = z.rstrip(" .!…,;")
+    last = _AMOUNT_LAST.match(z)
+    if last and (last.group(2) or ingredients.catalog_hits(last.group(1).lower())):
+        return True
+    maybe = _MAYBE_FOOD.match(z)
+    if maybe and ingredients.catalog_hits(maybe.group(1).lower()):
+        return True
+    return any(m and not _NO_FOOD.fullmatch(m.group(1)) for m in map(_COUNTED.match, [z, *ingredient_lines(z)]))
+
+
 def _steps(lines):
     """The steps, or None if it is not clear where one ends."""
     if any(_INGREDIENTS.match(z) or _STEPS.match(z) for z in lines):           # a second part with a list of its own
@@ -177,11 +207,7 @@ def _steps(lines):
     if any(_NUMBERED.match(_bare(z)) for z in lines[end:]):                    # the note was in the middle
         return None
     lines = lines[:end]
-    # “Für die Soße: 50 g Erdnüsse” among the steps: as a step it would be missing from the ingredients – and for the allergies
-    if any(_LISTED.match(x) and (_WITH_UNIT.search(x) or ingredients.catalog_hits(x.lower()))
-           for z in map(_bare, lines) if not _NUMBERED.match(z) and not re.search(r"[.!?…][)\"“”’']?$", z) for x in ingredient_lines(z)):
-        return None
-    if any(_AMOUNT_LAST.match(z) or z.endswith(":") and _WORD_INGREDIENTS.match(z) for z in map(_bare, lines)):
+    if any(_is_ingredient(z) for z in map(_bare, lines)):
         return None
     numbers = [int(m.group(1)) for m in map(_NUMBERED.match, map(_bare, lines)) if m]
     if numbers:
