@@ -218,12 +218,33 @@ const open = (c, recipe) => { const v = { f: [] }; c._el = node; c._button = (t,
 })();""")
         self.assertEqual(r, {"before": [[1.25], [1.25], [], []], "after": [[], [], [2], [], [1.5]]})
 
+    def test_a_note_being_typed_stays(self):
+        # Copilot: the cooking mode drawn anew by another card's change made a new, empty field; a saved note must not stay
+        r = card_test.run(PAGE + """
+const el = (tag, cls, text) => ({ tag, value: "", kids: [], append(...k) { this.kids.push(...k); }, focus() {} });
+a._el = el; a._plan = { voters: ["Anna"] }; a._message = () => {}; a._run = (f) => f(); a._api = async () => ({ id: 5 });
+let save; a._button = (t, f) => { save = f; return el(); };
+const field = (w) => w.kids.find((x) => x.tag === "textarea");
+(async () => {
+  const typed = field(a._notes(one, 0, () => {}));
+  typed.value = "less salt";
+  const again = a._notes(one, 0, () => {}, typed);
+  const kept = field(again) === typed && typed.value;
+  await save();
+  console.log(JSON.stringify({ kept, after: typed.value, saved: one.comments.map((x) => x.text) }));
+})();""")
+        self.assertEqual(r, {"kept": "less salt", "after": "", "saved": ["less salt"]})
+
     def test_many_changes_before_the_answer(self):
         # Copilot: put in one by one, the one set back freed its place too late, and the last one changed was cut again
         r = card_test.run("""
 const full = (from) => Object.fromEntries(Array.from({ length: 150 }, (_, i) => [from + i, 6]));
-const back = Card.servingsMerge(full(2), { 1: 5, 100: null });
-const late = Card.servingsMerge(full(100), { 300: 5, 5: 7 });
+const back = Card.servingsMerge(full(2), new Map([["1", 5], ["100", null]]));
+const late = Card.servingsMerge(full(100), new Map([["300", 5], ["5", 7]]));
+// no answer for long, 500 recipes changed: the latest 150, one open now always among them – the server refuses more
+window.__fooodieServingsOpen = new Map([[{ isConnected: true }, "900"]]);
+const many = Card.servingsMerge({ 900: 3, 901: 3 }, new Map(Array.from({ length: 500 }, (_, i) => [String(500 - i), 6])));
 console.log(JSON.stringify({ back: [Object.keys(back).length, back[1], back[2], 100 in back],
-                             late: [Object.keys(late).length, late[5], late[300], 100 in late] }));""")
-        self.assertEqual(r, {"back": [150, 5, 6, False], "late": [150, 7, 5, False]})
+                             late: [Object.keys(late).length, late[5], late[300], 100 in late],
+                             many: [Object.keys(many).length, many[900], 901 in many, many[1], many[149], 150 in many] }));""")
+        self.assertEqual(r, {"back": [150, 5, 6, False], "late": [150, 7, 5, False], "many": [150, 3, False, 6, 6, False]})
