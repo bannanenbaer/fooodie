@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Lead time (marinating days ahead) and parts made in the recipe itself (“Sud der Marinade”)."""
+import time
 import datetime as dt
 import unittest
 from unittest import mock
@@ -88,6 +89,214 @@ class Made(unittest.TestCase):
         self.assertIn("400 ml Rinderfond aus dem Glas (Alternativ Rinderbrühe)", bought)
         self.assertFalse(any(ingredients.is_heading(z) for z in bought))
         self.assertEqual(len(bought), len(SAUERBRATEN) - 3)
+
+    def test_jar_liquid_other_forms_of_the_product(self):
+        # Copilot on #192: gherkins, products made of it, its own package, dry goods behind a comma, a source in the note
+        comes_with_it = [["4 gherkins", "2 tbsp pickle juice"], ["4 gherkins", "2 tbsp gherkin juice"],
+                         ["1 Dose Kichererbsen (abgetropft, trocken getupft)", "100 ml Aquafaba"],
+                         ["1 Dose Kichererbsen, geröstet", "100 ml Aquafaba"],
+                         ["1 can chickpeas, rinsed and dried", "aquafaba"],
+                         ["1 Glas Kapern", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"],
+                         ["1 Glas mit Gewürzgurken", "2 EL Gurkenwasser"], ["Gurken (aus dem Glas)", "2 EL Gurkenwasser"],
+                         ["Kichererbsen aus der Dose", "Aquafaba"], ["1 can of chickpeas", "aquafaba"],
+                         ["1 Dose Kichererbsen mit Kräutern", "Aquafaba"], ["1/4 cup dill pickle chips", "2 tbsp pickle juice"],
+                         ["1 Dose Kichererbsen", "Aquafaba aus 1 Dose Kichererbsen"], ["1 Dose Kichererbsen", "Aquafaba, aus der Dose"]]
+        for lines in comes_with_it:
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        bought = [["250 g Hummus aus Kichererbsen", "100 ml Aquafaba"], ["1 jar pickle relish", "2 tbsp pickle juice"],
+                  ["1 Dose Kichererbsen", "1 Packung Aquafaba"], ["1 Dose Kichererbsen", "100 ml Aquafaba (1 Packung)"],
+                  ["200 g Kichererbsen, getrocknet", "100 ml Aquafaba"], ["250 g Kichererbsen (über Nacht eingeweicht)", "100 ml Aquafaba"],
+                  ["200 g chickpeas, soaked overnight", "aquafaba"], ["200 g Kichererbsen (Trockengewicht)", "100 ml Aquafaba"],
+                  ["1 Dose Kichererbsen", "1 Pck. Aquafaba"], ["1 Dose Kichererbsen", "Aquafaba, 1 Packung"],
+                  ["1 Dose Kichererbsen", "200 ml Aquafaba (1 kleine Packung)"], ["1 Dose Kichererbsen", "Aquafaba (Tetrapack)"],
+                  ["1 Dose Kichererbsen", "1 Dose Aquafaba"], ["1 can chickpeas", "1 can aquafaba"],
+                  ["4 Gewürzgurken", "1 kleine Flasche Gurkenwasser"], ["4 pickles", "1 small bottle pickle juice"],
+                  ["200 g Kichererbsen Nudeln", "100 ml Aquafaba"], ["1 bag chickpea chips", "aquafaba"], ["1 tsp pickle powder", "2 tbsp pickle juice"],
+                  ["1 Dose Mais", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"]]
+        for lines in bought:
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+
+    def test_only_the_liquid_itself_and_only_from_what_lies_in_one(self):
+        # Copilot on #192: too much on the list beats an ingredient that is missing
+        can, gherkins = "1 Dose Kichererbsen", "4 Gewürzgurken"
+        for source, line in ((can, "200 g vegane Mayonnaise mit Aquafaba"), (can, "200 g Aquafaba-Mayonnaise"),
+                             (can, "200 g aquafaba mayonnaise"), (can, "2 Aquafaba Kuchen"), (can, "Mayonnaise (Aquafaba)"),
+                             (can, "1 l Wasser mit Aquafaba"), (can, "Saft-Schorle mit Aquafaba"),
+                             (gherkins, "500 g Hähnchenbrust (in Gurkenwasser mariniert)"),
+                             ("1 Glas Senf", "3 EL Einlegeflüssigkeit"), ("1 Glas Honig", "2 EL Abtropfwasser"),
+                             # a second ingredient in the line, another product or source after it (independent review)
+                             (can, "Aquafaba und 200 g Zucker"), (can, "6 EL Aquafaba, 150 g Zucker"), (can, "Aquafaba (mit 200 g Zucker)"),
+                             (gherkins, "Gurkenwasser, Senf, Mayonnaise"), (gherkins, "Gurkenwasser/Weißweinessig"),
+                             (can, "aquafaba, 1 cup sugar"), (can, "Aquafaba für Baiser, 200 g Zucker"), (can, "aquafaba, sucre"),
+                             (can, "aquafaba for meringue, plus 1 cup sugar"), (can, "Aquafaba zum Backen und Zucker"),
+                             (can, "Aquafaba für Baiser mit 200 g Zucker"), (gherkins, "Gurkenwasser zum Abschmecken mit Salz"),
+                             ("4 pickles", "pickle juice from the jar with 1 tsp sugar"), (can, "Aquafaba zum Binden 200 g Zucker"),
+                             (gherkins, "Gurkenwasser aus dem Glas 1 TL Senf"), ("4 pickles", "pickle juice for brining 2 chicken breasts"),
+                             (can, "Aquafaba zum Binden\n200 g Zucker"), (can, "Aquafaba aus der Dose. 200 g Zucker"),
+                             (can, "Aquafaba aus der Dose • Zucker"), (can, "Aquafaba für Baiser–200 g Zucker"), (can, "Aquafaba für Baiser ½ TL Weinstein"),
+                             (gherkins, "Gurkenwasser nach Geschmack Salz"), (can, "aquafaba to taste salt"),
+                             (gherkins, "Gurkenwasser u. Senf"), (gherkins, "Etwas Dill, Gurkenwasser"),
+                             ("4 pickles", "2 tbsp dill, 2 tbsp pickle juice"), (gherkins, "Etwas; Gurkenwasser"),
+                             # the container or its size taken for the product (Copilot)
+                             ("1 can chickpeas", "100 ml aquafaba from a 15-ounce can of white beans"),
+                             ("1 can chickpeas", "aquafaba from a 15 oz. can white beans"),
+                             ("1 large can chickpeas", "aquafaba from a large can of white beans"),
+                             ("2 cans chickpeas", "aquafaba from the white bean can"),
+                             ("1 can no salt added chickpeas", "aquafaba from a can of no salt added white beans"),
+                             ("1 can low sodium chickpeas", "aquafaba from a large can of low sodium white beans"),
+                             (can, "Aquafaba aus einer 400-g-Dose weißer Bohnen"), (can, "Aquafaba aus einer kleinen Dose weiße Bohnen"),
+                             (can, "100 ml Saft, 3 EL Aquafaba"), (can, "Aquafaba (Pulver)"), (can, "Aquafaba als Pulver"),
+                             (can, "aquafaba whipped cream"), (can, "Aquafaba (weiße Bohnen)"),
+                             ("1 Glas Senf", "Einlegeflüssigkeit vom Senf"), ("1 Glas Honig, 2 Zwiebeln", "Einlegeflüssigkeit"),
+                             ("1 Dose Kaffeebohnen", "Einlegeflüssigkeit"), ("1 Dose passierte Tomaten", "Abtropfwasser"),
+                             ("1 Dose Bohnen/Kichererbsen", "Aquafaba"), ("1 jar lime pickle", "2 tbsp pickle juice"),
+                             ("1 Glas Olivencreme", "Einlegeflüssigkeit"), ("1 jar pepper sauce", "2 tbsp brine from the jar")):
+            with self.subTest(line, kept=True):
+                self.assertEqual(prep.to_buy([source, line]), [source, line])
+        for source, line in ((can, "Flüssigkeit (Aquafaba)"), (can, "Etwas Aquafaba zum Binden"), (can, "3 tbsp reserved aquafaba"),
+                             (can, "6 EL Aquafaba, steif geschlagen"), (gherkins, "2 Esslöffel kaltes Gurkenwasser"),
+                             (can, "100ml Aquafaba"), (can, "Aquafaba 100 ml"), (gherkins, "3 bis 4 EL Gurkenwasser"),
+                             (can, "½ cup (120ml) aquafaba"), (can, "Aquafaba (ca. 100 ml), optional"), (can, "aquafaba at room temperature"),
+                             ("4 pickles", "2 tbsp dill pickle juice"), (can, "1,5 EL Aquafaba aus 1 Dose Kichererbsen (400 g)"),
+                             ("1 can chickpeas", "aquafaba from a 15-ounce can of chickpeas"),
+                             ("1 can chickpeas", "aquafaba from the chickpea can"), ("1 can chickpeas", "aquafaba from a large can"),
+                             (can, "Aquafaba aus einer kleinen Dose Kichererbsen"), (gherkins, "Gurkenwasser nach Geschmack"),
+                             ("1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"), (can, "Kichererbsenwasser/Aquafaba"),
+                             (can, "Flüssigkeit aus der Dose (Aquafaba)"), ("1 Glas Schattenmorellen", "Einlegeflüssigkeit"),
+                             ("1 Glas Kapern", "3 EL Einlegeflüssigkeit"), ("1 Dose Mais", "50 ml Abtropfwasser"),
+                             ("1 jar olives", "2 tbsp brine from the jar")):
+            with self.subTest(line, kept=False):
+                self.assertEqual(prep.to_buy([source, line]), [source])
+
+    def test_a_line_from_the_net_is_not_searched_for_minutes(self):
+        long = "3 EL Aquafaba " + "(" * 40_000
+        start = time.monotonic()
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", long]), ["1 Dose Kichererbsen", long])
+        self.assertLess(time.monotonic() - start, 5)                   # (it took half a minute)
+
+    def test_the_liquid_of_a_jar_comes_with_the_jar(self):
+        # Benno's potato salad, 20.12.2026: “40 ml Gewürzgurkenfond” next to “4 Gewürzgurke” was on the shopping list
+        salad = ["600 g Kartoffel (festkochend)", "4 Gewürzgurke", "40 ml Weißweinessig", "40 ml Gewürzgurkenfond"]
+        self.assertEqual(prep.to_buy(salad), salad[:3])
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "Abtropfflüssigkeit der Kichererbsen", "3 EL Einlegeflüssigkeit",
+                                      "Gurkenfond aus dem Glas", "1 Glas Cornichons"]), ["1 Dose Kichererbsen", "1 Glas Cornichons"])
+        # nothing in the recipe brings the jar or can: the liquid itself is bought
+        alone = ["3 Eiweiß", "Aquafaba (von 1 Dose Kichererbsen)", "4 Hähnchenschenkel", "500 ml Gurkenwasser", "2 cups pickle juice",
+                 "1 Salatgurke"]                                            # a fresh cucumber has no jar
+        self.assertEqual(prep.to_buy(alone), alone)
+        # bought on its own after all
+        bought = ["1 Dose Kichererbsen", "Aquafaba, gekauft", "4 Gewürzgurken", "Gurkenlake aus der Flasche", "250 ml Aquafaba (Packung)"]
+        self.assertEqual(prep.to_buy(bought), bought)
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "2 EL Einlegeflüssigkeit"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["2 Dosentomaten", "50 ml Abtropfflüssigkeit"]), ["2 Dosentomaten"])
+        self.assertEqual(prep.to_buy(["1 can of beans", "brine from the jar"]), ["1 can of beans"])
+        # CodeRabbit on #192: an unnamed liquid with nothing bought in a jar, can or pack is bought itself
+        for lines in (["3 EL Einlegeflüssigkeit"], ["50 ml Abtropfwasser", "2 Zwiebeln"], ["## Glas", "3 EL Einlegeflüssigkeit"],
+                      ["2 Pck. Vanillezucker", "3 EL Einlegeflüssigkeit"], ["1 Packung Spaghetti", "50 ml Abtropfwasser"],
+                      ["200 g Glasnudeln", "3 EL Einlegeflüssigkeit"], ["1 cup olives (you can use capers)", "brine from the jar"]):
+            self.assertEqual(prep.to_buy(lines), [z for z in lines if not z.startswith("##")], lines)
+        # CodeRabbit on #192: chickpea flour or a heading brings no can; a liquid from the shop is bought
+        for lines in (["100 g Kichererbsenmehl", "100 ml Aquafaba"], ["## Kichererbsen", "100 ml Aquafaba"],
+                      ["1 Dose Kichererbsen", "100 ml Aquafaba aus dem Supermarkt"], ["4 Gewürzgurken", "Gurkenwasser aus dem Beutel"]):
+            self.assertEqual(prep.to_buy(lines)[-1], lines[-1], lines)
+        self.assertEqual(prep.to_buy(["2 Dosen Kichererbsen", "100 ml Aquafaba"]), ["2 Dosen Kichererbsen"])
+        # CodeRabbit on #192: a glass of a drink brings no liquid; a can whose note names its liquid still brings it
+        for lines in (["1 Glas Weißwein", "3 EL Einlegeflüssigkeit"], ["2 Gläser Milch", "50 ml Abtropfwasser"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        self.assertEqual(prep.to_buy(["1 Glas Weißwein", "1 Dose Mais", "3 EL Einlegeflüssigkeit"]),
+                         ["1 Glas Weißwein", "1 Dose Mais"])
+        self.assertEqual(prep.to_buy(["1 Glas Rotwein-Dosenbirnen", "3 EL Einlegeflüssigkeit"]), ["1 Glas Rotwein-Dosenbirnen"])
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen (Aquafaba aufheben)", "100 ml Aquafaba"]),
+                         ["1 Dose Kichererbsen (Aquafaba aufheben)"])
+        # the liquid named only in a note is still the liquid; a jar packed in a drink is a jar
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Flüssigkeit (Aquafaba)"]), ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["4 Gewürzgurken", "3 EL Flüssigkeit (Gurkenwasser)"]), ["4 Gewürzgurken"])
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", "100 ml Kichererbsenwasser"]), ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
+                         ["1 Dose Kichererbsen"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Flüssigkeit (Einlegeflüssigkeit) aus dem Glas"]), ["1 Glas Kapern"])
+        # CodeRabbit on #192: an alternative in a note is not bought; a named source must be bought; a quantity range
+        alt = ["1 Dose Mais (Alternative: Kichererbsen)", "Aquafaba (von 1 Dose Kichererbsen)"]
+        self.assertEqual(prep.to_buy(alt), alt)
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "3 EL Einlegeflüssigkeit von Kapern"]),
+                         ["1 Dose Mais", "3 EL Einlegeflüssigkeit von Kapern"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Einlegeflüssigkeit von den Kapern"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "brine from the jar"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["1–2 EL Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
+                         ["1 Dose Kichererbsen"])
+        for lines in (["1 Dose Mais", "Einlegeflüssigkeit aus 1 Glas Kapern"], ["1 Dose Mais, alternativ Kichererbsen", "Aquafaba"],
+                      ["1 Dose Mais oder Kichererbsen", "Aquafaba"], ["1 Glas Olivenöl", "Einlegeflüssigkeit von Oliven"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        self.assertEqual(prep.to_buy(["1 Glas Oliven", "Einlegeflüssigkeit aus 1 Glas Oliven"]), ["1 Glas Oliven"])
+        self.assertEqual(prep.to_buy(["1 bis 2 EL Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen", "1 Dose Kichererbsen"]),
+                         ["1 Dose Kichererbsen"])
+        # CodeRabbit on #192 (third round): a genitive names the source; "from the store" is bought; a part made here
+        # or a describing note is no can
+        for lines in (["1 Dose Mais", "3 EL Einlegeflüssigkeit der Kapern"], ["1 Dose Kichererbsen", "100 ml Aquafaba from the store"],
+                      ["200 g Kichererbsen aus der Marinade", "100 ml Aquafaba"], ["250 g Hummus (aus Kichererbsen)", "100 ml Aquafaba"]):
+            self.assertEqual(prep.to_buy(lines)[-1], lines[-1], lines)
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "3 EL Einlegeflüssigkeit der Kapern"]), ["1 Glas Kapern"])
+        self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Einlegeflüssigkeit"]), ["Gurken (aus dem Glas)"])
+        # CodeRabbit on #192 (fourth round): a dry form or another product brings no liquid; a qualified liquid
+        for lines in (["1 Packung geröstete Kichererbsen", "100 ml Aquafaba"], ["250 g Gewürzgurken-Kartoffelsalat", "2 EL Gurkenwasser"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Dose Kichererbsen", "100 ml aufgefangene Flüssigkeit (Aquafaba) aus 1 Dose Kichererbsen"],
+                      ["1 can chickpeas", "100 ml reserved liquid (aquafaba) from 1 can chickpeas"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        self.assertEqual(prep.to_buy(["1 Glas Gurken in Wasser", "2 EL Gurkenwasser"]), ["1 Glas Gurken in Wasser"])
+        # CodeRabbit on #192 (fifth round): the product of a source phrase, not its adjective; an alternative liquid; a
+        # dry product in both fallbacks
+        for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit von roten Zwiebeln"], ["4 Gewürzgurken", "100 ml Aquafaba (statt Gurkenwasser)"],
+                      ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit"], ["1 Dose geröstete Erdnüsse", "3 EL Einlegeflüssigkeit von Erdnüssen"],
+                      ["1 jar roasted peppers", "liquid of pickled onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        # CodeRabbit on #192 (seventh round): every check without alternatives; a named source before the family
+        for lines in (["1 Dose Kichererbsen", "100 ml Aquafaba (statt gekauftem Eiweiß)"], ["1 Dose Kichererbsen oder Aquafaba", "100 ml Aquafaba"],
+                      ["1 Dose Kichererbsen (alternativ getrocknete Kichererbsen)", "100 ml Aquafaba"],
+                      ["4 Gewürzgurken", "Abtropfwasser der Gewürzgurken"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        # CodeRabbit on #192 (eighth round): a purpose after the container; a source alias of the family
+        for lines in (["4 Gewürzgurken", "2 EL Gurkenwasser aus dem Glas zum Abschmecken"], ["4 Cornichons", "2 EL Abtropfwasser der Cornichons"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "2 EL Abtropfwasser der Cornichons"])[-1], "2 EL Abtropfwasser der Cornichons")
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "Einlegeflüssigkeit aus dem Glas mit Kapern"])[-1], "Einlegeflüssigkeit aus dem Glas mit Kapern")
+        self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"]), ["1 Glas Kapern"])
+        cut = ["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit"]          # cut off: with what?
+        self.assertEqual(prep.to_buy(cut), cut)
+        # CodeRabbit on #192 (tenth round): the whole source phrase; inflections only; an English first capital
+        for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"],
+                      ["1 Glas Maisöl", "3 EL Einlegeflüssigkeit von Mais"], ["1 jar green peppers", "brine from the jar of Green onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Glas Rotkohl", "Einlegeflüssigkeit von Kapern aus dem Glas"], ["1 Dose Mais", "Abtropfwasser von Kichererbsen aus der Dose"],
+                      ["1 Dose Mais", "Einlegeflüssigkeit aus dem Glas von den Kapern"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        for lines in (["1 Dose Mais", "3 EL Einlegeflüssigkeit von Mais"], ["1 Glas Kaper", "3 EL Einlegeflüssigkeit von Kapern"],
+                      ["1 Glas Champignons", "Abtropfwasser der Champignon"],
+                      ["1 Glas Zwiebeln", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        beans = ["1 Dose Kichererbsen", "100 ml Aquafaba von weißen Bohnen"]
+        self.assertEqual(prep.to_buy(beans), beans)
+        self.assertEqual(prep.to_buy(["1 Dose weiße Bohnen", "100 ml Aquafaba von weißen Bohnen"]), ["1 Dose weiße Bohnen"])
+        # CodeRabbit on #192 (sixth round): an alternative is no jar liquid; "ohne" ends the source; English head noun
+        for lines in (["1 Glas Kapern", "100 ml Gemüsebrühe (statt Gurkenwasser)"], ["1 Glas Salz", "3 EL Einlegeflüssigkeit von Kapern ohne Salz"],
+                      ["1 jar green peppers", "brine from the jar of green onions"]):
+            self.assertEqual(prep.to_buy(lines), lines, lines)
+        self.assertEqual(prep.to_buy(["1 Dose Mais", "Abtropfwasser vom Mais zum Binden"]), ["1 Dose Mais"])
+        kapern = "3 EL Einlegeflüssigkeit von Kapern zum Mais"
+        self.assertEqual(prep.to_buy(["1 Dose Mais", kapern])[-1], kapern)
+        for lines in (["1 Glas rote Zwiebeln", "3 EL Einlegeflüssigkeit von roten Zwiebeln"],
+                      ["1 Glas Kapern", "3 EL Einlegeflüssigkeit von eingelegten Kapern"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        for dry in ("Kichererbsen (getrocknet, eingeweicht)", "Kichererbsen (400 g, getrocknet)"):
+            self.assertEqual(prep.to_buy([dry, "100 ml Aquafaba"])[-1], "100 ml Aquafaba", dry)
+        for lines in (["2 cans chickpeas, drained and patted dry", "aquafaba"], ["1 Dose Kichererbsen, trocken getupft", "100 ml Aquafaba"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        for lines in (["1 Glas Champignons in Wasser", "50 ml Abtropfwasser"],
+                      ["1 Glas Sauerkirschen (mit Saft)", "3 EL Einlegeflüssigkeit"]):
+            self.assertEqual(prep.to_buy(lines), lines[:1], lines)
+        self.assertEqual(prep.to_buy(["1 Glas Gurken", "2 EL Gurkenwasser"]), ["1 Glas Gurken"])
+        self.assertEqual(prep.to_buy(["Gurken (aus dem Glas)", "2 EL Gurkenwasser"]), ["Gurken (aus dem Glas)"])
+        self.assertFalse(prep.made_here("40 ml Gewürzgurkenfond"))      # no part the recipe makes – only one it need not buy
 
     def test_an_earlier_part_by_its_heading(self):
         self.assertEqual(prep.to_buy(["## Für die Beize", "1 l Wasser", "## Braten", "1 kg Rind", "Beize", "Salz"]),
@@ -278,6 +487,49 @@ class RecipeView(unittest.TestCase):
             self.assertNotIn("date", api._lead_shown(r))
         self.assertIsNone(api._lead_shown(db.recipe(recipe("Suppe", ["1 Zwiebel"]))))
         self.assertEqual(api._lead_shown({"steps": ["Über Nacht einweichen."], "ingredients": []})["max"], 1)
+
+    def test_plain_brine(self):
+        self.assertEqual(prep.to_buy(["1 can corn, brine reserved", "2 tbsp brine"]), ["1 can corn, brine reserved"])
+        self.assertEqual(prep.to_buy(["1 jar pickles, pickle brine reserved", "2 tbsp pickle juice"]), ["1 jar pickles, pickle brine reserved"])
+        self.assertEqual(prep.to_buy(["1 jar olives", "brine to taste"]), ["1 jar olives"])
+        # Copilot on #192: “brine” alone was left on the list although the pickles bring it
+        for jar in ("1 jar pickles", "1 jar pickles in a light brine", "1 jar pickles, sliced in the jar",
+                    "1 jar pickles in brine", "1 jar of pickles, brine reserved", "1 can olives (in brine)",
+                    "2 jars gherkins with their brine"):
+            for brine in ("brine", "1/2 cup brine", "3 tbsp reserved brine", "2 tbsp Brine from the jar", "50 ml pickle brine"):
+                if "olives" in jar and "pickle" in brine:
+                    continue
+                with self.subTest(jar=jar, brine=brine):
+                    self.assertEqual(prep.to_buy([jar, brine]), [jar])
+        # nothing that brings it, another product, or its own source line: it stays
+        for lines in (["brine"], ["4 chicken breasts", "2 cups brine"], ["1 jar honey", "brine"], ["1 jar pickles", "200 g brine shrimp"],
+                      ["1 can olives", "50 ml pickle brine"], ["1 cup brine from 1 jar of pickles"], ["1 jar pickles", "1 bag brine mix"],
+                      ["1 jar pickles", "brine, 200 g sugar"],
+                      # Copilot: packed in something else, wherever the line says so
+                      ["1 jar olives in oil", "1/2 cup brine"], ["1 jar olives (in olive oil)", "brine"], ["1 jar capers, oil-packed", "brine"],
+                      ["1 Glas Oliven in Olivenöl", "2 tbsp brine"], ["1 jar capers in salt", "brine"], ["1 jar marinated feta", "brine"],
+                      ["1 jar tapenade with olives", "brine"], ["1 jar olives in garlic marinade", "brine"],
+                      # independent review: the salt water for meat – a can of corn brings no brine
+                      ["1 can corn", "brine"], ["1 can diced tomatoes", "4 cups brine"], ["1 jar pickles", "brine for the chicken"],
+                      ["1 jar olives", "brine to cover the chicken"], ["1 jar honey, 2 olives", "brine"]):
+            with self.subTest(lines):
+                self.assertEqual(prep.to_buy(lines), lines)
+
+    def test_jars_that_may_hold_no_brine(self):
+        # independent review: only a jar whose every word is known brings brine – an unknown one costs one line too many
+        for jar in ("1 jar olives, not in brine", "1 jar olives without brine", "1 jar capers (no brine)", "1 jar olives, brine discarded",
+                    "1 Glas Oliven ohne Lake", "1 jar honey and olives", "1 jar mayonnaise, pickles", "1 jar olives/capers",
+                    "1 jar feta dressing", "1 jar pickle mayo", "1 jar candied jalapeños", "1 can fried pickles", "1 jar salted capers",
+                    "1 jar vacuum-packed olives", "1 jar olives in something new"):
+            with self.subTest(jar=jar):
+                self.assertEqual(prep.to_buy([jar, "1/2 cup brine"]), [jar, "1/2 cup brine"])
+        for jar in ("1 jar pitted green olives, drained", "1 can (15 oz) sliced black olives", "1 kleines Glas Kapern", "1 jar olives in their brine",
+                    "1 can tuna in brine", "1 jar dill pickle spears", "1 Glas Oliven in Lake"):
+            with self.subTest(jar=jar):
+                self.assertEqual(prep.to_buy([jar, "1/2 cup brine"]), [jar])
+        for brine in ("5% brine", "1 l brine (5%)", "brine für das Hähnchen", "brine zum Einlegen"):         # made at home
+            with self.subTest(brine=brine):
+                self.assertEqual(prep.to_buy(["1 jar olives", brine]), ["1 jar olives", brine])
 
 
 if __name__ == "__main__":

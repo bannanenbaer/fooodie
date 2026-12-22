@@ -15,6 +15,7 @@ from typing import Any
 
 import settings
 import db as db
+import i18n
 import ingredients
 from i18n import _
 import runtime
@@ -137,34 +138,49 @@ def suggest(date, recipe_id, who, source="manual", plan_id=None, note=None, ball
     date = iso(date_near(date))
     if note is not None:
         note = str(note).strip()[:300] or None       # shown to everyone in plan, poll and TV
+    # looked up, added and voted for as one (Codex 13); the language fixed first – never looked up under the lock
+    with i18n.temporarily(i18n.language()), db.transaction():
+        return _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot)[0]
+
+
+def _suggest_rows(date, recipe_id, who, source, plan_id, note, ballot):
+    """suggest() inside a transaction the caller holds -> (id, the suggestion that was there already or None)."""
     if not db.one("SELECT id FROM recipes WHERE id=? AND status<>'preview'", recipe_id):
         raise Error(_('Recipe %s does not exist.') % recipe_id)
-    old = db.one("SELECT id FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
+    old = db.one("SELECT * FROM suggestions WHERE date=? AND recipe_id=?", date, recipe_id)
     vid = old["id"] if old else db.run(
         "INSERT INTO suggestions (date, recipe_id, author, ts, source, plan_id, note) VALUES (?,?,?,?,?,?,?)",
         date, recipe_id, who, time.time(), source, plan_id, note)
     if ballot and who in voters():
-        vote(vid, who, "yes")
-    return vid
+        _vote_rows(vid, date, who, "yes")
+    return vid, old
 
 
 def vote(vid, who, value):
     check_who(who)
-    v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
-    if not v:
-        raise Error(_('Suggestion does not exist.'))
+    if value not in (None, "", "away") and value not in VALUES:
+        raise Error(_('Vote must be ja, nein or unbedingt.'))
+    # looked up, the other yes dropped and this one stored as one: two votes of the same person at once (two devices)
+    # leave one yes per day (Codex 13); the replacement after a no only once it is stored
+    with i18n.temporarily(i18n.language()), db.transaction():
+        v = db.one("SELECT * FROM suggestions WHERE id=?", vid)
+        if not v:
+            raise Error(_('Suggestion does not exist.'))
+        _vote_rows(vid, v["date"], who, value)
+    if value == "no":
+        fallback(v["date"], who)
+
+
+def _vote_rows(vid, date, who, value):
+    """The votes of a vote, inside a transaction the caller holds."""
     if value in (None, "", "away"):
         db.run("DELETE FROM votes WHERE suggestion_id=? AND who=?", vid, who)
         return
-    if value not in VALUES:
-        raise Error(_('Vote must be ja, nein or unbedingt.'))
     if value in ("yes", "must"):
         # Everybody is for only one dish per day – the other yes vote is dropped.
         db.run("""DELETE FROM votes WHERE who=? AND value IN ('yes','must') AND suggestion_id IN
-                 (SELECT id FROM suggestions WHERE date=? AND id<>?)""", who, v["date"], vid)
+                 (SELECT id FROM suggestions WHERE date=? AND id<>?)""", who, date, vid)
     db.run("INSERT OR REPLACE INTO votes (suggestion_id, who, value, ts) VALUES (?,?,?,?)", vid, who, value, time.time())
-    if value == "no":
-        fallback(v["date"], who)
 
 
 MAX_FALLBACK = 4      # at most this many AI suggestions per day on its own – after that the family decides by hand
@@ -208,9 +224,10 @@ def move(author, after, who):
         for i in b:
             db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
         # move days already put on the shopping list along, so nothing ends up on it twice
-        ua = db.rows("SELECT * FROM shopped WHERE date=?", author)
-        ub = db.rows("SELECT * FROM shopped WHERE date=?", after)
-        db.run("DELETE FROM shopped WHERE date IN (?,?)", author, after)
+        # only the dishes' rows: the courses stay on their day, and so do theirs (Codex 9)
+        ua = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", author)
+        ub = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", after)
+        db.run("DELETE FROM shopped WHERE date IN (?,?) AND recipe_id>0", author, after)
         for r in ua:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
         for r in ub:
@@ -223,6 +240,12 @@ def move(author, after, who):
         for r, d in [(r, after) for r in fa] + [(r, author) for r in fb]:
             db.run("INSERT OR IGNORE INTO fresh_later VALUES (?,?,?,?,?,?)", d, r["recipe_id"], r["name"], r["title"],
                    r["ts"], r["lang"])
+        # what was left out as at home goes along too (the reminder asks for it on the dish's day)
+        la = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", author)
+        lb = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", after)
+        db.run("DELETE FROM left_out WHERE date IN (?,?) AND recipe_id>0", author, after)
+        for r, d in [(r, after) for r in la] + [(r, author) for r in lb]:
+            db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", d, r["recipe_id"], r["name"])
 
 
 def fix(vid, who, fixed=True):
@@ -244,13 +267,17 @@ def day_empty(date, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
-    gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
-    for v in gone:
-        db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
-    db.run("DELETE FROM suggestions WHERE date=?", date)
-    db.run("DELETE FROM shopped WHERE date=?", date)
-    if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
-        db.run("DELETE FROM home_days WHERE date=?", date)
+    with db.transaction():           # as one: a job in between sees the day whole or empty
+        gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
+        for v in gone:
+            db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
+        db.run("DELETE FROM suggestions WHERE date=?", date)
+        # the dishes' shopping marks go with them; the courses stay – and their marks (Codex 9)
+        db.run("DELETE FROM shopped WHERE date=? AND recipe_id>0", date)
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id>0", date)
+        db.run("DELETE FROM left_out WHERE date=? AND recipe_id>0", date)
+        if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
+            db.run("DELETE FROM home_days WHERE date=?", date)
     return day(date)
 
 
@@ -324,6 +351,7 @@ def withdraw(vid, who):
                 raise Error(_("Past days can no longer be changed."))
         if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
             raise Error(_("Others are already in favour – please don't withdraw it any more."))
+        # the shopping marks stay: its things are still on the list – suggested again, they are not bought twice
         db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
         db.run("DELETE FROM suggestions WHERE id=?", vid)
 
@@ -340,10 +368,12 @@ def suggestion_delete(vid, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_suggestion(v, who)
-    db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
-    db.run("DELETE FROM suggestions WHERE id=?", vid)
-    if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
-        db.run("DELETE FROM shopped WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"])   # shopping may compute again
+    with db.transaction():
+        db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
+        db.run("DELETE FROM suggestions WHERE id=?", vid)
+        if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
+            for table in ("shopped", "fresh_later", "left_out"):          # shopping may compute the dish again, as after day_empty
+                db.run("DELETE FROM %s WHERE date=? AND recipe_id=?" % table, v["date"], v["recipe_id"])
     return day(v["date"])
 
 
@@ -368,7 +398,8 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     if not recipe_id and not text:
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
-    with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
+    # check and insert as one: two sides at once cannot pass the limit (the language first: it may ask Home Assistant)
+    with i18n.temporarily(i18n.language()), db.transaction():
         # a preview can still be discarded – a course must not point at it then (as suggest, scan 2026-12-19 F24);
         # checked inside: a recipe deleted for good at the same moment leaves no course behind
         if recipe_id and not db.one("SELECT 1 FROM recipes WHERE id=? AND status<>'preview'", int(recipe_id)):
@@ -378,20 +409,44 @@ def course_add(date, kind, who, recipe_id=None, text=None):
                                          WHERE g.date=? AND g.kind='side' AND (g.recipe_id IS NULL OR r.id IS NOT NULL)""",
                                       date)["n"] >= SIDES_MAX:
             raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
-        if kind != "side":
-            db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced
-        gid = db.run("INSERT INTO courses (date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?)",
-                     date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
+        if kind != "side":            # starter/dessert: one per day, replaced – with its shopping marks (Codex 6)
+            for g in db.rows("SELECT id FROM courses WHERE date=? AND kind=?", date, kind):
+                _course_forget(g["id"])
+            db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)
+        gid = _course_id()
+        _course_forget(gid)           # nothing left over under this key from older versions
+        db.run("INSERT INTO courses (id, date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?,?)",
+               gid, date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
     return {"id": gid, "courses": courses(date)}
 
 
 def course_remove(gid, who):
     check_who(who)
-    g = db.one("SELECT * FROM courses WHERE id=?", int(gid))
-    if not g:
-        raise Error(_("Does not exist any more."))
-    db.run("DELETE FROM courses WHERE id=?", g["id"])
+    with i18n.temporarily(i18n.language()), db.transaction():           # the course and its shopping marks as one (Codex 6)
+        g = db.one("SELECT * FROM courses WHERE id=?", int(gid))
+        if not g:
+            raise Error(_("Does not exist any more."))
+        db.run("DELETE FROM courses WHERE id=?", g["id"])
+        _course_forget(g["id"])
     return {"courses": courses(g["date"])}
+
+
+def _course_forget(gid):
+    """The shopping marks of a course (key -id): taken over, held back, left out – gone with it, inside the caller's
+    transaction. Its id is never given again (_course_id), so a new course inherits nothing."""
+    db.run("DELETE FROM shopped WHERE recipe_id=?", -int(gid))
+    db.run("DELETE FROM fresh_later WHERE recipe_id=?", -int(gid))
+    db.run("DELETE FROM left_out WHERE recipe_id=?", -int(gid))
+
+
+def _course_id():
+    """A new course id, never one used before: SQLite gives the highest deleted one again (Codex 6). The last one given
+    is remembered; inside the caller's transaction."""
+    last = db.one("SELECT value FROM remembered WHERE who='_system' AND name='course_last_id'")
+    top = db.one("SELECT MAX(id) m FROM courses")["m"] or 0
+    gid = max(int(last["value"]) if last else 0, top) + 1
+    db.run("INSERT OR REPLACE INTO remembered VALUES ('_system','course_last_id',?)", str(gid))
+    return gid
 
 
 def day(date):
@@ -603,13 +658,30 @@ def manual_plan(who, mapping):
     for d in mapping:
         if not -1 <= (_date(d) - today()).days <= 90:
             raise Error(_('Only days from today (up to three months ahead).'))
-    days = sorted(mapping)
-    pid = db.run("INSERT INTO plans (kind, author, start, end_date, ts) VALUES ('manual',?,?,?,?)", who, days[0], days[-1], time.time())
-    for d in days:
-        suggest(d, int(mapping[d]), who, source="plan", plan_id=pid)
-    db.run("INSERT OR REPLACE INTO approvals VALUES (?,?,?)", pid, who, time.time())
+    try:                              # every input read first: nothing is stored for a plan that cannot be made (Codex 14)
+        chosen = {iso(date_near(d)): int(mapping[d]) for d in mapping}
+    except (TypeError, ValueError) as e:
+        raise Error(_('Recipe %s does not exist.') % ", ".join(str(v) for v in mapping.values())) from e
+    if len(chosen) != len(mapping):  # the same day written twice ("2026-12-23" and "2026-W52-3"): one dish would vanish
+        raise Error(_('Invalid date.'))
+    days = sorted(chosen)
+    with i18n.temporarily(i18n.language()), db.transaction():           # the plan, its suggestions, votes and approval as one: an error stores none of it
+        pid = db.run("INSERT INTO plans (kind, author, start, end_date, ts) VALUES ('manual',?,?,?,?)",
+                     who, days[0], days[-1], time.time())
+        taken = 0
+        for d in days:
+            vid, old = _suggest_rows(d, chosen[d], who, "plan", pid, None, True)
+            if old is None:
+                taken += 1
+            elif old["plan_id"] is None:  # suggested before without a plan: it is part of this one now (Codex 15)
+                db.run("UPDATE suggestions SET plan_id=? WHERE id=?", pid, vid)
+                taken += 1
+            # in another plan already: stays there (that plan is not changed)
+        if not taken:
+            raise Error(_('These dishes are already part of another plan.'))
+        db.run("INSERT OR REPLACE INTO approvals VALUES (?,?,?)", pid, who, time.time())
     info = plan_info(pid)
-    info["hints"] = variety([(d, db.recipe(int(mapping[d]))) for d in days])
+    info["hints"] = variety([(d, db.recipe(chosen[d])) for d in days])
     return info
 
 
@@ -726,10 +798,7 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     if not recipes:
         raise Error(_('No recipes yet.'))
     import preferences
-    try:
-        entries = preferences.planning_entries()
-    except (ImportError, OSError, ValueError):     # without key/library: plan without preferences
-        entries = []
+    entries = allergy_entries()                   # allergies that cannot be read: nothing is planned (raises Error)
     W = voters()
     hits = {r["id"]: preferences.hits(r, entries) for r in recipes} if entries else {}
     recipes = [r for r in recipes if not (hits.get(r["id"]) or {}).get("allergy")]     # allergy: never in the plan
@@ -964,15 +1033,35 @@ def ai_plan(who, start=None, days=7, rnd=None, do_search=None, replace=None, rea
     return info
 
 
+def allergy_entries():
+    """The preferences for planning. Allergies stored but not readable here (key gone, storage or library missing, an
+    entry changed, or the store not even readable whether any are there): Error – rather plan nothing than a dish
+    someone must not eat (fail safe, Codex). Nothing stored, or only dislikes that cannot be read: planned as before."""
+    import preferences
+    try:
+        return preferences.planning_entries()
+    except (ImportError, OSError, ValueError, sqlite3.Error) as e:     # a locked/unreadable store too (Copilot)
+        try:
+            # IS NOT: a row whose kind is missing (damaged) counts as an allergy too – NULL <> 'dislike' is not true (Copilot)
+            stored = bool(db.one("SELECT 1 FROM preferences WHERE kind IS NOT 'dislike' LIMIT 1"))
+        except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing
+            stored = True
+        if stored:
+            raise Error(_("Allergies cannot be read right now – nothing is planned. If this lasts, please enter them "
+                          "again.")) from e
+        return []
+
+
 def overview(start=None, days=7, who=None):
     days = days_limit(days)
     import recipe_search
     import preferences
     start = _date(start) if start else today()
     try:
-        entries = preferences.planning_entries()
-    except (ImportError, OSError, ValueError):     # without key/library: without preferences
-        entries = []
+        entries = allergy_entries()
+        unknown = False
+    except Error:                                 # allergies that cannot be read: a general hint (no names – Codex 1)
+        entries, unknown = [], True
     stars = preferences.sections()
     res = []
     for i in range(days):
@@ -993,4 +1082,9 @@ def overview(start=None, days=7, who=None):
     plan_ids = {v["plan_id"] for t in res for v in t["suggestions"] if v["plan_id"]}
     plans = [plan_info(p) for p in sorted(plan_ids)]
     sequence = [(t["date"], db.recipe(t["recipe_id"]) if t.get("recipe_id") else None) for t in res]
-    return {"days": res, "plans": plans, "hints": variety(sequence), "voters": voters(), "admins": admins()}
+    hints = variety(sequence)
+    if unknown:
+        hints.insert(0, {"days": [], "kind": "allergy",       # shown open, in the small card too
+                         "text": _("Allergies cannot be checked right now – the plan may hold a dish someone must not "
+                                   "eat. If this lasts, please enter them again.")})
+    return {"days": res, "plans": plans, "hints": hints, "voters": voters(), "admins": admins()}

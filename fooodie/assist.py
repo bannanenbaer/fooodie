@@ -577,7 +577,7 @@ def answer(d, fill, speaker=None, changed=None):
             s = ballot(person, dish, day, {"vote_for": "yes", "vote_against": "no"}.get(a, a), code)
         if before is not None and _planning_state() != before:
             changed.append(a)            # suggestions or votes really changed (planning a suggested dish again does not)
-    except (Error, plan.Error) as e:
+    except (Error, plan.Error, plan.Unavailable) as e:      # “… please try again in a moment” is said, too
         s = str(e)
     return {"answer": s}
 

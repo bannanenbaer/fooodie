@@ -204,7 +204,7 @@ console.log(JSON.stringify({step1: step1.days.map((t) => t.title), recipes: [...
         self.assertEqual(r["step1"][:3], ["+ Greek salad with feta", "Spaghetti Bolognese", "Pizza Margherita"])   # menu first, like the app
         self.assertEqual(set(r["recipes"]), {"Spaghetti Bolognese", "Greek salad with feta"})
         self.assertEqual(r["fill"], [1, ["+ Greek salad with feta", "Spaghetti Bolognese"]])
-        self.assertEqual(r["already"], ["Spaghetti Bolognese"])
+        self.assertEqual(r["already"], ["+ Greek salad with feta", "Spaghetti Bolognese"])     # the side too, like the server
         self.assertNotIn("salt", r["pantry"])
         self.assertTrue(r["out"]["ingredient"])
         self.assertEqual(r["ean"], [400, {"error": "Not available in the demo."}])     # no fake success for a scanned package
