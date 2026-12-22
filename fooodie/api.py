@@ -1411,10 +1411,10 @@ def route(c, method, p, q, d, own=None):
         if method == "POST":
             configure_check(c)
             try:
-                return activities.save(d.get("activities"))
+                return activities.save(d.get("activities"), d.get("revision"))
             except ValueError as e:
                 raise plan.Error(str(e)) from e
-        return {"activities": activities.items(), "frequency": activities.frequency_names()}
+        return activities.listing()
     if p == "/setup":
         # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
         configure_check(c)
