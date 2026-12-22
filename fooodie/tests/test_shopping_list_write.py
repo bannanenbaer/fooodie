@@ -475,6 +475,22 @@ class Write(unittest.TestCase):
         db.run("UPDATE remembered SET value='x' WHERE name='list_left_over'")
         self.assertEqual(ha._left_over("todo.e"), {})
 
+    def test_changed_while_an_amount_is_put_back(self):
+        # CodeRabbit: read before the renames, taken off after them – an entry someone edited meanwhile went, too
+        def edited(todo):
+            todo.items[1]["summary"] = "Tee (grün)"
+        for wrong, want in ((edited, ["3 Eier", "Tee (grün)"]), (None, ["3 Eier"])):
+            todo = Todo("5 Eier", "Tee")
+            ha._remember_left("todo.e", {"old0": ["5 Eier", "3 Eier", False], "old1": ["Tee", None, False]})
+            if wrong:
+                todo.on("update_item", 1, wrong)
+            self.assertEqual(self.tidy(todo), want)
+        # not to be read after the rename: nothing is taken off, and tried again next time
+        todo = Todo("5 Eier", "Tee").on("get_items", 2, "refuse")
+        ha._remember_left("todo.e", {"old0": ["5 Eier", "3 Eier", False], "old1": ["Tee", None, False]})
+        self.assertEqual((self.tidy(todo), todo.count.get("remove_item")), (["3 Eier", "Tee"], None))
+        self.assertEqual(self.tidy(todo), ["3 Eier"])
+
     def test_a_failed_write_that_could_not_be_undone(self):
         # its new entries stay: not counted by the next try, which adds the same meal again
         todo = Todo("1 Salz").on("add_item", 2, "refuse").always("remove_item", "ignore")

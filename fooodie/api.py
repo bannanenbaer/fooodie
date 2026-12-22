@@ -262,11 +262,24 @@ def shopping_tick_off(ingredient, name=None):
     return ticked
 
 
-def _plan_lock():
+@contextlib.contextmanager
+def _plan_lock(only_read=False):
     """For moving, emptying or deleting dishes and courses: not while the shopping list is written (its notes of the days would land
-    under the old day) – waits a little, then says so."""
-    return _list_lock(error=lambda _text: plan.Unavailable(_("The shopping list is being written right now – please try "
-                                                              "again in a moment.")))
+    under the old day) – waits a little, then says so. Notes of a written list that could not be stored so far are stored
+    first; only_read (the list on paper, in a cart) does without."""
+    with _list_lock(error=lambda _text: plan.Unavailable(_("The shopping list is being written right now – please try "
+                                                          "again in a moment."))):
+        if not only_read:
+            shopping.catch_up()
+        yield
+
+
+def _notes_stored():
+    """Before a list is computed or recipes are merged: what a written list could not store so far (shopping.catch_up).
+    Nothing left – as good as always: no waiting for a list being written."""
+    if shopping.notes_left():
+        with _plan_lock():
+            pass
 
 
 @contextlib.contextmanager
@@ -1494,6 +1507,7 @@ def route(c, method, p, q, d, own=None):
         plan.check_admin(c.sidebar_who or "")
         if p == "/duplicates/together" and method == "POST":
             keep, away = int(d["keep"]), int(d["away"])
+            _notes_stored()
             try:
                 r = preferences.merge(keep, away)
             except ValueError as e:
@@ -1841,7 +1855,8 @@ def route(c, method, p, q, d, own=None):
         if script and not (runtime.get("FOOODIE_PRINTER") or "").strip() and not d.get("printer"):
             ha.call_service("script", script.replace("script.", "", 1))       # the own print script of the setup
             return {"ok": True}
-        items = open_shopping_list()
+        with _plan_lock(only_read=True):        # not while a list is written: old and new entries stand next to each other (CodeRabbit)
+            items = open_shopping_list()
         if not items:                                # no blank sheet: say which list was empty
             return {"failed": True, "empty": True,
                     "error": _("The shopping list %s is empty – nothing printed.") % (_items() or "–")}
@@ -1941,7 +1956,7 @@ def route(c, method, p, q, d, own=None):
         import retailers
 
         def entries_now():        # not while a list is written: the old entries stand next to the new ones, both would be sent
-            with _plan_lock():
+            with _plan_lock(only_read=True):
                 return open_shopping_entries()
         if c.api_key or not c.safe_who or (c.from_ha and not c.sidebar_who):
             raise plan.Error(_("Only a person who may plan can send the shopping list to a retailer."))
@@ -1968,6 +1983,7 @@ def route(c, method, p, q, d, own=None):
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):
             raise plan.Error(_('tage_wahl must be a list of days.'))
+        _notes_stored()
         return {"job": preview_start(d.get("start"), plan.days_limit(d.get("days")), tw)}
     m = re.match(r"^/shopping/preview/(\w+)$", p)
     if m:
@@ -1981,6 +1997,7 @@ def route(c, method, p, q, d, own=None):
         tw = d.get("days_choice")
         if tw is not None and not isinstance(tw, list):
             raise plan.Error(_('tage_wahl must be a list of days.'))
+        _notes_stored()
         if d.get("only_days"):
             return shopping.compute([], d.get("start"), plan.days_limit(d.get("days")),
                                      remember=False, only_days=True)
