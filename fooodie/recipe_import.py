@@ -170,7 +170,8 @@ def nas_place(target):
     # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
     if target == IMAGES:
         path, root = pathlib.PurePath(target), pathlib.PurePath(nas)       # (“//”, “/./” do not count either, “..” does)
-        return (str(root), str(path.relative_to(root))) if nas and path.is_relative_to(root) else None
+        # nas as it is set: its real path is remembered under that spelling since the start (trust_nas, Copilot on #204)
+        return (nas, str(path.relative_to(root))) if nas and path.is_relative_to(root) else None
     bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”
     return os.path.dirname(bare), os.path.basename(bare)
 

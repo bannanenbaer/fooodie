@@ -240,7 +240,7 @@ class MergePictures(Base):
                 with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target), \
                         mock.patch.object(recipe_import, "open_nas") as share, mock.patch.object(recipe_import, "open_folder") as local:
                     recipe_import.target_folder(target)
-                self.assertEqual(share.call_args.args, ("images", self.nas), (target, nas))
+                self.assertEqual(share.call_args.args, ("images", nas), (target, nas))
                 local.assert_not_called()
 
     def test_another_folder_on_the_share_is_trusted_no_more_than_its_own(self):
@@ -251,8 +251,15 @@ class MergePictures(Base):
                 with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target_), \
                         mock.patch.object(recipe_import, "open_nas") as share, mock.patch.object(recipe_import, "open_folder") as local:
                     recipe_import.target_folder(target_)
-                self.assertEqual(share.call_args.args, (name, self.nas), (target_, nas))
+                self.assertEqual(share.call_args.args, (name, nas), (target_, nas))
                 local.assert_not_called()
+        # Copilot on #204: the folder trusted at the start counts, however it is spelled – never resolved again later
+        nas = os.path.join(os.path.dirname(self.nas), ".", os.path.basename(self.nas))
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", self.share), \
+                mock.patch.dict(recipe_import._TRUSTED, clear=True):
+            trusted = recipe_import.trust_nas()
+            with mock.patch("os.path.realpath", return_value="elsewhere"):
+                self.assertEqual(recipe_import.trust_nas(nas=recipe_import.nas_place(self.share)[0]), trusted)
         for nas, target in ((self.nas, self.nas + "2/images"), ("", self.nas + "/images")):        # beside it, or no share: local
             with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target):
                 self.assertIsNone(recipe_import.nas_place(target))
