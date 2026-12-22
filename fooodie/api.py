@@ -66,6 +66,7 @@ from i18n import _
 
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
+DAYS_CHOICE_MAX = 400    # dishes and courses chosen for one shopping list (7 days × a few each – far above)
 REMEMBER_MAX = 4000        # characters of one remembered setting (JSON); the card keeps its servings below it
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
@@ -1872,7 +1873,7 @@ def route(c, method, p, q, d, own=None):
         return plan.approve(int(d["plan_id"]), who)
     if p == "/shopping/fill" and method == "POST":
         tw = d.get("days_choice")
-        if tw is not None and not isinstance(tw, list):
+        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
             raise plan.Error(_('tage_wahl must be a list of days.'))
         # impatient taps (or a script started twice): one fill at a time, the same request within FILL_REPEAT
         # seconds gets the answer of the first instead of filling again
@@ -2029,7 +2030,7 @@ def route(c, method, p, q, d, own=None):
     if p == "/shopping/preview" and method == "POST":
         # preview in the background with progress (the AI classification can take a while) -> {job}
         tw = d.get("days_choice")
-        if tw is not None and not isinstance(tw, list):
+        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
             raise plan.Error(_('tage_wahl must be a list of days.'))
         _notes_stored()
         return {"job": preview_start(d.get("start"), plan.days_limit(d.get("days")), tw)}
@@ -2043,7 +2044,7 @@ def route(c, method, p, q, d, own=None):
         return shopping.home(d.get("date"), d.get("home") is True, who)
     if p == "/shopping" and method == "POST":
         tw = d.get("days_choice")
-        if tw is not None and not isinstance(tw, list):
+        if tw is not None and (not isinstance(tw, list) or len(tw) > DAYS_CHOICE_MAX):
             raise plan.Error(_('tage_wahl must be a list of days.'))
         _notes_stored()
         if d.get("only_days"):
