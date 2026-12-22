@@ -57,6 +57,7 @@ FILE_RULE = re.compile(r"^(?:audit\s+)?(?:allow\s+)?(deny\s+)?(?:owner\s+)?(\S+)
 # every line that is no file rule, exactly as it stands: a new one (a capability, a network or signal rule, an include
 # with rules of its own, a second rule on the same line) fails the check until it is reviewed and added here
 KNOWN = {
+    "abi <abi/3.0>,",
     "#include <tunables/global>", "#include <abstractions/base>", "#include <abstractions/nameservice>",
     "#include <abstractions/fonts>",
     "profile fooodie flags=(attach_disconnected,mediate_deleted) {", "profile browser flags=(attach_disconnected,mediate_deleted) {",
@@ -64,7 +65,7 @@ KNOWN = {
     "capability setgid,", "capability setuid,", "capability kill,", "capability sys_admin,", "capability sys_chroot,",
     "deny capability sys_ptrace,",
     "network inet stream,", "network inet6 stream,", "network inet dgram,", "network inet6 dgram,", "network unix,",
-    "network netlink raw,",
+    "network netlink raw,", "deny network inet,", "deny network inet6,",
     "ptrace (read, trace) peer=@{profile_name},",
     "signal,", "signal (receive) peer=unconfined,", "signal (receive) peer=runc,", "signal (send) peer=@{profile_name}//browser,",
     "signal (send, receive) peer=@{profile_name},",
@@ -133,6 +134,7 @@ ALLOWED_MAIN = {
 }
 ALLOWED_BROWSER = {
     '#include <abstractions/base>',
+    '#include <abstractions/nameservice>',
     '#include <abstractions/fonts>',
     'network unix,',
     'network netlink raw,',
@@ -173,6 +175,8 @@ DENIED_MAIN = {
     'deny /ms-playwright/** wl,',
 }
 DENIED_BROWSER = {
+    'deny network inet,',
+    'deny network inet6,',
     'deny capability sys_ptrace,',
     'deny /dev/dri/ r,',
     'deny /dev/dri/** rw,',
@@ -205,7 +209,8 @@ class Browser(unittest.TestCase):
             self.assertEqual(len(got), len(set(got)))
         # nothing but these two profiles and the tunables: no third profile, hat or rule outside them
         self.assertEqual(set(PARTS), {"main", "browser", "outside"})
-        self.assertEqual(PARTS["outside"], ["#include <tunables/global>"])
+        # the abi line first: without it "deny network inet" of the browser reaches the app on newer kernels
+        self.assertEqual(PARTS["outside"], ["abi <abi/3.0>,", "#include <tunables/global>"])
 
     def test_the_deny_rules_are_all_still_there(self):
         # a deny that goes away widens nothing today, but it is a promise of this profile: removing one is a change
@@ -229,11 +234,11 @@ class Browser(unittest.TestCase):
 
     def test_no_ip_sockets(self):
         # F29: Playwright speaks over a pipe and the app answers every page request – a renderer reaches no network.
-        # Nothing allows them: no rule of its own, and not abstractions/nameservice, which has them for inet and inet6
-        self.assertEqual([r for r in rules(BROWSER) if "network" in r], ["network unix,", "network netlink raw,"])
-        self.assertNotIn("#include <abstractions/nameservice>", rules(BROWSER))
-        # and no "deny network inet": on newer kernels (seen with 7.0) that takes the network from the whole app (above: no
-        # network rule but the two) – tools/container_check.sh tries both, the app's socket and the browser's
+        # abstractions/nameservice, included above, allows inet and inet6: only a deny rule takes them away again
+        self.assertFalse([r for r in rules(BROWSER) if r.startswith("network inet")])
+        for rule in ("deny network inet,", "deny network inet6,"):
+            self.assertIn(rule, rules(BROWSER))
+        self.assertIn("network unix,", rules(BROWSER))
 
     def test_no_file_may_be_mapped_executable_from_tmp_or_shm(self):
         # F25: a file written to /tmp, /dev/shm or $HOME must not be loaded as code – nor through a broader glob, a

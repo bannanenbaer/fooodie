@@ -45,44 +45,13 @@ jobs:
           persist-credentials: false
       - name: Build the image
         run: docker build --tag fooodie-check fooodie
-      # for finding the cause only, goes again: which rule of the app's own profile refuses the socket
-      - name: AppArmor and the network (diagnosis)
+      - name: The profile is understood by older AppArmor versions, too
         run: |
-          cat > /tmp/find.py <<'E'
-          import re, subprocess
-          lines = open("fooodie/apparmor.txt", encoding="utf-8").read().splitlines()
-          test = "import socket\ntry:\n    socket.socket().close(); print('works')\nexcept PermissionError: print('refused')"
-          def attempt(name, kept, *options):
-              kept = [y for x in kept for y in ((x, "    /usr/bin/** rix,") if x.startswith("  profile browser") else (x,))]    # python, for the test
-              text = re.sub(r"^profile fooodie ", "profile %s " % name, "\n".join(kept), flags=re.M)
-              open("/tmp/" + name, "w", encoding="utf-8").write(text + "\n")
-              r = subprocess.run(["sudo", "apparmor_parser", "--replace", "--skip-cache", *options, "/tmp/" + name], capture_output=True, text=True)
-              if r.returncode:
-                  return "does not load: " + r.stderr.strip()[-150:]
-              if r.stderr.strip() and name[0] != "w":
-                  print("  parser:", r.stderr.strip()[:400])
-              r = subprocess.run(["sudo", "aa-exec", "-p", name, "--", "/usr/bin/python3", "-I", "-c", test], capture_output=True, text=True)
-              c = subprocess.run(["sudo", "aa-exec", "-p", name + "//browser", "--", "/usr/bin/python3", "-I", "-c", test], capture_output=True, text=True)
-              return "%s, browser %s" % (r.stdout.strip() or "error: " + r.stderr.strip()[-150:], c.stdout.strip() or "error: " + c.stderr.strip()[-150:])
-          a = next(i for i, x in enumerate(lines) if x.startswith("  profile browser"))
-          b = next(i for i in range(a, len(lines)) if lines[i] == "  }")
-          child, inc = lines[a:b + 1], lambda x: "#include <abstractions/" in x
-          deny = lambda x: x.strip().startswith("deny network")
-          def whole(kept):
-              return lines[:a] + kept + lines[b + 1:]
-          only = lambda n: [x for x in child if not inc(x) or "/" + n + ">" in x]
-          mark = next(i for i, x in enumerate(child) if x == "    network unix,")
-          more = lambda *rules: whole(child[:mark] + ["    " + x for x in rules] + child[mark:])
-          names = "#include <abstractions/nameservice>"
-          for what, kept in (
-                  ("as it is now", lines), ("deny inet and inet6 (before)", more(names, "deny network inet,", "deny network inet6,")),
-                  ("deny inet", more("deny network inet,")), ("deny inet6", more("deny network inet6,")),
-                  ("deny inet stream", more("deny network inet stream,")), ("deny inet stream and dgram", more("deny network inet stream,", "deny network inet dgram,")),
-                  ("nameservice, deny inet stream", more(names, "deny network inet stream,")),
-                  ("nameservice, no deny", more(names))):
-              print("whole, %s: %s" % (what, attempt("v-" + re.sub(r"\W+", "-", what), kept)), flush=True)
-          E
-          grep -rnE '^[[:space:]]*abi' /etc/apparmor.d/abstractions/{base,nameservice,fonts} /etc/apparmor.d/tunables || true
-          timeout 600 python3 /tmp/find.py || true
+          for debian in 12 13; do       # 3.0 and 4.1; Home Assistant OS has 3.1
+            docker run --rm -v "$PWD/fooodie/apparmor.txt:/profile:ro" "debian:$debian" sh -ec '
+              apt-get -qq update > /dev/null && apt-get -qq install -y --no-install-recommends apparmor > /dev/null 2>&1
+              apparmor_parser --version | head -n 1
+              apparmor_parser --skip-kernel-load --skip-cache --features-file=/etc/apparmor.d/abi/3.0 /profile && echo "loads"'
+          done
       - name: Run it as Home Assistant does
         run: bash tools/container_check.sh fooodie-check

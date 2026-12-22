@@ -2,6 +2,11 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+# The rules of AppArmor 3.0, whatever the host has. Without this line newer kernels (seen with 7.0) do not keep the app's
+# and the browser's network apart: "deny network inet" of the browser below took it from the app, too, which then did not
+# start. Every AppArmor since 3.0 has this file: Home Assistant OS (3.1), Debian 12 and 13, Ubuntu
+abi <abi/3.0>,
+
 #include <tunables/global>
 
 # AppArmor profile for Fooodie.
@@ -93,13 +98,14 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
 
   profile browser flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
+    #include <abstractions/nameservice>
     #include <abstractions/fonts>
 
     # no IP sockets: Playwright speaks to Chromium over a pipe, every page request is answered by the app itself
     # (_awake) and anything else goes to a dead proxy – a compromised renderer must not reach the HA network or the
-    # LAN (scan 2026-12-19 F29). They are refused because no rule allows them: abstractions/nameservice, which does, must
-    # not come in here. And no "deny network inet": on newer kernels (seen with 7.0) that line in this child profile takes
-    # the network from the whole app, which then does not start (tools/container_check.sh checks both)
+    # LAN (scan 2026-12-19 F29). Denied outright: abstractions/nameservice above allows them, and a deny wins
+    deny network inet,
+    deny network inet6,
     network unix,
     network netlink raw,
 
