@@ -1,5 +1,6 @@
 {
 "Too much to remember – this setting was not saved.": "Te veel om te onthouden – deze instelling is niet opgeslagen.",
+"These dishes are already part of another plan.": "Deze gerechten horen al bij een ander plan.",
 "More settings ({0})": "Meer instellingen ({0})",
 "Fewer settings": "Minder instellingen",
 "‹ All settings": "‹ Alle instellingen",
@@ -206,6 +207,7 @@
 "Activities": "Activiteiten",
 "Activities can only be changed in the “Fooodie” sidebar.": "Activiteiten kun je alleen in de zijbalk „Fooodie” wijzigen.",
 "Activities saved": "Activiteiten opgeslagen",
+"Changed by someone else meanwhile – shown again.": "Intussen door iemand anders gewijzigd – opnieuw getoond.",
 "Add": "Toevoegen",
 "Add to stock": "Aan de voorraad toevoegen",
 "Add without barcode": "Toevoegen zonder barcode",
@@ -940,6 +942,8 @@
 "Too many invalid keys – please wait a few minutes.": "Te veel ongeldige sleutels – wacht een paar minuten.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Sleutels kunnen nu niet worden gecontroleerd (opslag niet leesbaar) – probeer het zo opnieuw.",
 "Allergies cannot be saved right now (storage not readable) – please try again in a moment.": "Allergieën kunnen nu niet worden opgeslagen (opslag niet leesbaar) – probeer het zo opnieuw.",
+"Allergies cannot be read right now – nothing is planned. If this lasts, please enter them again.": "Allergieën kunnen nu niet worden gelezen – er wordt niets gepland. Blijft dit zo, voer ze dan opnieuw in.",
+"Allergies cannot be checked right now – the plan may hold a dish someone must not eat. If this lasts, please enter them again.": "Allergieën kunnen nu niet worden gecontroleerd – het plan kan een gerecht bevatten dat iemand niet mag eten. Blijft dit zo, voer de allergieën dan opnieuw in.",
 "Too many requests at once – please try again in a moment.": "Te veel verzoeken tegelijk – probeer het zo opnieuw.",
 "Tools": "Gereedschap",
 "Tortellini in cream sauce": "Tortellini in roomsaus",

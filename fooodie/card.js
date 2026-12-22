@@ -541,7 +541,7 @@ Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•
 Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: nicht eingerichtet", ", offloaded {0} MB": ", ausgelagert {0} MB", "Offload storage: {0}": "Speicher ausgelagert: {0}"});
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
 Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "Früher", "Later period": "Späterer Zeitraum", "Later": "Später", "Paste a recipe link": "Link zum Rezept einfügen", "Separate several links with spaces, or use ▾ for one per line": "Mehrere Links mit Leerzeichen trennen oder mit ▾ untereinander"});
-Object.assign(FOOODIE_DE, {"No cooking on this day – nothing to buy.": "Heute wird nicht gekocht – nichts einzukaufen.", "No cooking on this day": "Kein Kochen an diesem Tag", "Activities": "Aktivitäten", "Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.": "Tage ohne Kochen, z. B. Reste oder Essen gehen. Die KI plant sie so oft ein wie hier eingestellt – nur an den gewählten Tagen und nie zwei direkt hintereinander. Selbst eintragen geht immer über „Etwas anderes vorschlagen“.", "Could not load activities.": "Aktivitäten nicht abrufbar.", "Save activities": "Aktivitäten speichern", "Activities saved": "Aktivitäten gespeichert", "Icon": "Symbol", "e.g. Order pizza": "z. B. Pizza bestellen", "Name": "Name", "Remove?": "Entfernen?", "Remove activity – days already planned stay": "Aktivität entfernen – schon geplante Tage bleiben", "How often the AI suggests it": "Wie oft die KI sie vorschlägt", "AI plans:": "KI plant:", "on": "an", "No activities – the AI plans dishes only.": "Keine Aktivitäten – die KI plant nur Gerichte.", "＋ Activity": "＋ Aktivität", "Mon": "Mo", "Tue": "Di", "Wed": "Mi", "Thu": "Do", "Fri": "Fr", "Sat": "Sa", "Sun": "So"});
+Object.assign(FOOODIE_DE, {"No cooking on this day – nothing to buy.": "Heute wird nicht gekocht – nichts einzukaufen.", "No cooking on this day": "Kein Kochen an diesem Tag", "Activities": "Aktivitäten", "Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.": "Tage ohne Kochen, z. B. Reste oder Essen gehen. Die KI plant sie so oft ein wie hier eingestellt – nur an den gewählten Tagen und nie zwei direkt hintereinander. Selbst eintragen geht immer über „Etwas anderes vorschlagen“.", "Could not load activities.": "Aktivitäten nicht abrufbar.", "Save activities": "Aktivitäten speichern", "Activities saved": "Aktivitäten gespeichert", "Changed by someone else meanwhile – shown again.": "Inzwischen von jemand anderem geändert – neu angezeigt.", "Icon": "Symbol", "e.g. Order pizza": "z. B. Pizza bestellen", "Name": "Name", "Remove?": "Entfernen?", "Remove activity – days already planned stay": "Aktivität entfernen – schon geplante Tage bleiben", "How often the AI suggests it": "Wie oft die KI sie vorschlägt", "AI plans:": "KI plant:", "on": "an", "No activities – the AI plans dishes only.": "Keine Aktivitäten – die KI plant nur Gerichte.", "＋ Activity": "＋ Aktivität", "Mon": "Mo", "Tue": "Di", "Wed": "Mi", "Thu": "Do", "Fri": "Fr", "Sat": "Sa", "Sun": "So"});
 Object.assign(FOOODIE_DE, {"✨ AI image": "✨ KI-Bild", "✨ Painting image …": "✨ Bild wird gemalt …", "AI image saved": "KI-Bild gespeichert", "AI image saved (free service Pollinations)": "KI-Bild gespeichert (kostenloser Dienst Pollinations)", "The AI paints a matching photo of the dish (takes about 10–60 seconds)": "Die KI malt ein passendes Foto zum Gericht (dauert etwa 10–60 Sekunden)"});
 Object.assign(FOOODIE_DE, {"Automatic": "Automatisch", "Free (Pollinations)": "Kostenlos (Pollinations)", "Off": "Aus"});
 Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste –", "– no to-do list in Home Assistant yet –": "– noch keine To-do-Liste in Home Assistant –", "Saving …": "Speichere …", "✓ Saved – applies immediately": "✓ Gespeichert – gilt sofort", "✓ Applied (not saved permanently)": "✓ Übernommen (nicht dauerhaft gespeichert)", "Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.": "Namen wie in Home Assistant. Diese Einstellungen können nur Administratoren von Home Assistant öffnen.", "nobody": "niemand", "everything there": "alles da", "nothing": "nichts", " · last backup: {0}": " · letzte Sicherung: {0}", "🧭 Run the setup again": "🧭 Einrichtung nochmal starten", "Bookmarklet “To Fooodie”": "Lesezeichen „Zu Fooodie“", "How do I set it up?": "Wie richte ich es ein?", "Translation": "Übersetzung", "{0}: {1} of {2} texts translated": "{0}: {1} von {2} Texten übersetzt", "{0} of {1} texts translated": "{0} von {1} Texten übersetzt", "✨ Translate missing texts": "✨ Fehlende Texte übersetzen", "✨ Translate Fooodie into {0}": "✨ Fooodie auf {0} übersetzen", "✏️ Edit translation": "✏️ Übersetzung bearbeiten", "Language code, e.g. fr": "Sprachcode, z. B. fr", "✨ Translate": "✨ Übersetzen", "Please enter a two-letter language code, e.g. fr, es, it, nl.": "Bitte einen zweibuchstabigen Sprachcode eingeben, z. B. fr, es, it, nl.", "Another language:": "Weitere Sprache:", "Edit translation": "Übersetzung bearbeiten", "change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.": "Texte ändern und speichern. Deine Änderungen bleiben, auch wenn die KI neu übersetzt. Platzhalter in geschweiften Klammern oder mit % unverändert lassen.", "Search …": "Suchen …", "Only untranslated": "Nur Unübersetztes", "Translation saved": "Übersetzung gespeichert", "… {0} more – narrow it down with the search.": "… {0} weitere – mit der Suche eingrenzen.", "Welcome to Fooodie": "Willkommen bei Fooodie", "👥 People": "👥 Personen", "Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.": "Fooodie plant das Essen gemeinsam: alle stimmen ab, die KI macht Vorschläge, die Einkaufsliste füllt sich von selbst. Ein paar Fragen, dann geht's los – alles lässt sich später unter ⚙ Einstellungen ändern.", "Who plans and votes?": "Wer plant und stimmt ab?", "May fix dishes without a vote and clear days": "Darf Gerichte ohne Abstimmung festlegen und Tage leeren", "📌 decides": "📌 entscheidet", "No people found in Home Assistant.": "Keine Personen in Home Assistant gefunden.", "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 entscheidet“ darf Gerichte ohne Abstimmung festlegen und Tage leeren. Die Einstellungen bleiben bei den Administratoren von Home Assistant.", "✨ AI": "✨ KI", "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "Die KI liest Rezepte aus Text und Fotos, plant abwechslungsreiche Wochen, sortiert die Einkaufsliste und kann Fooodie übersetzen. Wähle eine – am einfachsten eine, die schon in Home Assistant eingerichtet ist (Fooodie sieht ihren Schlüssel nie).", "Test the AI": "KI testen", "Asking the AI …": "Frage die KI …", "✓ The AI answers ({0}).": "✓ Die KI antwortet ({0}).", "✗ No answer: {0}": "✗ Keine Antwort: {0}", "no AI set up": "keine KI eingerichtet", "Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.": "Ohne KI geht Fooodie trotzdem – Rezepte von Seiten mit Rezeptdaten, selbst geschrieben, planen und abstimmen.", "🛒 Shopping list": "🛒 Einkaufsliste", "Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.": "Fooodie setzt die Zutaten der geplanten Gerichte auf eine To-do-Liste in Home Assistant – die eingebaute Einkaufsliste, Bring!, Todoist … Gleiche Zutaten werden zusammengerechnet und nach Abteilungen sortiert.", "📥 Recipes": "📥 Rezepte", "Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).": "Bring deine Rezepte mit: aus Mealie in einem Rutsch oder später mit ＋ Rezept (Link, Text, Foto, PDF oder selbst geschrieben).", "💾 Storage": "💾 Speicher", "Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.": "Rezeptbilder brauchen Platz. Läuft Home Assistant auf einer kleinen Platte, kann Fooodie sie auf einen Netzwerkspeicher (NAS) auslagern. Den legst du in Home Assistant unter Einstellungen → System → Speicher → „Netzwerkspeicher hinzufügen“ an (Verwendung „Share“) und wählst ihn hier aus.", "🌍 Language": "🌍 Sprache", "✅ Done": "✅ Fertig", "Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.": "Fooodie ist bereit. Als Nächstes ein paar Rezepte mit ＋ Rezept hinzufügen, dann die ✨ KI die Woche planen lassen oder selbst Gerichte vorschlagen. Alles hier Eingestellte lässt sich unter ⚙ Einstellungen ändern.", "← Back": "← Zurück", "Skip": "Überspringen", "Next →": "Weiter →", "Start with Fooodie": "Mit Fooodie loslegen", "Fooodie is set up – have fun!": "Fooodie ist eingerichtet – viel Spaß!", "Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Planning) and paste it below.": "Manche Seiten sperren automatische Abrufe: Rezept im eigenen Browser öffnen, mit dem Lesezeichen kopieren (⚙ Einstellungen → Planen) und unten einfügen.", "With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Planning.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Für Seiten, die Importe sperren, gibt es unter ⚙ Einstellungen → Planen ein Lesezeichen.", "recipe": "Rezept", "No recipes yet": "Noch keine Rezepte", "Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.": "Füge die ersten Rezepte hinzu: Link, Rezepttext oder Foto einfügen – oder selbst schreiben.", "Google": "Google"});
@@ -741,6 +741,8 @@ class AppleFooodieCard extends HTMLElement {
     if (id != null && n !== base) res[id] = n;
     return res;
   }
+  // the plan's hints: [shown open always (allergies that cannot be checked), the rest (folded, not in the small card)]
+  static splitHints(hints) { return [(hints || []).filter((x) => x.kind === "allergy"), (hints || []).filter((x) => x.kind !== "allergy")]; }
   static getConfigForm() {
     return { schema: [
       { name: "size", selector: { select: { mode: "dropdown", options: [
@@ -1915,6 +1917,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     if (this._error && !this._plan) { k.append(this._el("div", "empty", T("Fooodie not reachable: ") + this._error)); return; }
     if (!this._plan) { k.append(this._el("div", "empty", T("Loading meal plan …"))); return; }
+    // allergies that cannot be checked (Codex 1): always open, in every size (calendar and TV too – Copilot), not folded
+    for (const h of AppleFooodieCard.splitHints(this._plan.hints)[0]) k.append(this._el("div", "hints", "⚠︎ " + h.text));
     if (this._c.size === "calendar") { this._calendar(k); return; }
     if (this._c.size === "tv") { this._tvView(k); return; }
     const compact = this._c.size === "compact";
@@ -1942,7 +1946,7 @@ class AppleFooodieCard extends HTMLElement {
       k.append(b);
     }
     // hints (meat twice …): one collapsed line instead of a stack of boxes above “Today”; the days carry a ⚠︎ (0.9.2)
-    const hints = this._plan.hints || [];
+    const [, hints] = AppleFooodieCard.splitHints(this._plan.hints);
     if (!compact && hints.length) {
       const box = this._el("details", "hints");
       box.append(this._el("summary", null, hints.length === 1 ? T("⚠︎ 1 hint") : T`⚠︎ ${hints.length} hints`));
@@ -6250,6 +6254,9 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   const draft = this._actDraft, opening = this._settOpening;
   const items = (draft || data.activities).map((x) => ({ ...x }));
   let clock = null, dirty = false, round = 0;
+  // the list this editor started from: a save from an older one does not overwrite another admin's edit (the server
+  // answers with the list as it is now – shown again, this editor's change dropped with a message)
+  let rev = draft ? this._actDraftRev : data.revision, conflicts = 0;
   // one queue for all saves: a change made while one is under way is sent after it, with the ids it brought back
   const send = () => {
     clearTimeout(clock); clock = null; dirty = false;
@@ -6258,13 +6265,27 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
     // (e.g. a new activity without a name yet) goes out with its own save, not with this one
     const asked = items.map((x) => ({ x, name: x.name, emoji: x.emoji, frequency: x.frequency, weekdays: [...(x.weekdays || [])] }));
     const sent = asked.map((a) => a.x);             // the ids that come back belong to these, even if one is removed meanwhile
-    const p = Promise.resolve(this._actPending).catch(() => null).then(() => this._run(() => this._api("activities",
-      // the id only now: a new activity gets it from the save before this one
-      { activities: asked.map((a) => ({ id: a.x.id, name: a.name, emoji: a.emoji, frequency: a.frequency, weekdays: a.weekdays })) }), false));
+    const seen = conflicts;                         // queued before a conflict: its values are older than the list shown now
+    const p = Promise.resolve(this._actPending).catch(() => null).then(() => (seen !== conflicts ? { skipped: true } : this._run(() => this._api("activities",
+      // the id and the revision only now: a new activity gets its id from the save before this one, and so the revision
+      { activities: asked.map((a) => ({ id: a.x.id, name: a.name, emoji: a.emoji, frequency: a.frequency, weekdays: a.weekdays })),
+        revision: rev }), false)));
     this._actPending = p;
     return p.then((r) => {
       const ours = mine === round && opening === this._settOpening;
-      if (!r) { if (mine === round) save.disabled = false; if (ours) this._actDraft = items; return; }   // not saved: “Save” stays for trying again
+      if (!r) { if (mine === round) save.disabled = false; if (ours) { this._actDraft = items; this._actDraftRev = rev; } return; }   // not saved: “Save” stays for trying again
+      if (r.skipped) return;
+      if (r.conflict) {                             // changed by someone else meanwhile: theirs is shown
+        rev = r.revision; conflicts++; dirty = false; clearTimeout(clock); clock = null;
+        // whichever save of this opening met it: a kept draft is older than the list shown now (Copilot on #203)
+        if (opening === this._settOpening) this._actDraft = null;
+        items.splice(0, items.length, ...r.activities.map((x) => ({ ...x })));
+        save.disabled = true; draw();
+        this._message(T("Changed by someone else meanwhile – shown again."), true);
+        return;
+      }
+      rev = r.revision;
+      if (this._actDraft === items) this._actDraftRev = rev;   // a draft kept meanwhile goes on from this save
       r.activities.forEach((x, i) => { if (sent[i]) Object.assign(sent[i], { id: x.id, recipe_id: x.recipe_id }); });
       if (ours && !dirty) this._actDraft = null;   // edited since (a draft kept by a redraw): it stays
       if (mine === round && !dirty && !clock) save.disabled = true;   // do not rebuild: whoever is typing keeps the cursor
@@ -6278,7 +6299,7 @@ AppleFooodieCard.prototype._activitiesConfigure = async function (f) {
   this._actFlush = () => {
     if (!dirty) return;
     if (valid()) send();
-    else if (opening === this._settOpening) { clearTimeout(clock); clock = null; this._actDraft = items; }
+    else if (opening === this._settOpening) { clearTimeout(clock); clock = null; this._actDraft = items; this._actDraftRev = rev; }
   };
   const changed = () => {            // like the other settings: save right away (shortly after typing), the button stays as a fallback
     save.disabled = false; dirty = true; clearTimeout(clock);

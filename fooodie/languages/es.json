@@ -1,5 +1,6 @@
 {
 "Too much to remember – this setting was not saved.": "Demasiado para recordar: este ajuste no se ha guardado.",
+"These dishes are already part of another plan.": "Estos platos ya forman parte de otro plan.",
 "More settings ({0})": "Más ajustes ({0})",
 "Fewer settings": "Menos ajustes",
 "‹ All settings": "‹ Todos los ajustes",
@@ -206,6 +207,7 @@
 "Activities": "Actividades",
 "Activities can only be changed in the “Fooodie” sidebar.": "Las actividades solo se pueden cambiar en la barra lateral «Fooodie».",
 "Activities saved": "Actividades guardadas",
+"Changed by someone else meanwhile – shown again.": "Otra persona lo cambió mientras tanto: se muestra de nuevo.",
 "Add": "Añadir",
 "Add to stock": "Añadir a la despensa",
 "Add without barcode": "Añadir sin código de barras",
@@ -940,6 +942,8 @@
 "Too many invalid keys – please wait a few minutes.": "Demasiadas claves no válidas: espera unos minutos.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Ahora mismo no se pueden comprobar las claves (almacenamiento no legible): inténtalo de nuevo en un momento.",
 "Allergies cannot be saved right now (storage not readable) – please try again in a moment.": "Ahora mismo no se pueden guardar las alergias (almacenamiento no legible): inténtalo de nuevo en un momento.",
+"Allergies cannot be read right now – nothing is planned. If this lasts, please enter them again.": "Ahora mismo no se pueden leer las alergias: no se planifica nada. Si sigue así, vuelve a introducirlas.",
+"Allergies cannot be checked right now – the plan may hold a dish someone must not eat. If this lasts, please enter them again.": "Ahora mismo no se pueden comprobar las alergias: el plan puede incluir un plato que alguien no debe comer. Si sigue así, vuelve a introducir las alergias.",
 "Too many requests at once – please try again in a moment.": "Demasiadas solicitudes a la vez: inténtalo de nuevo en un momento.",
 "Tools": "Herramientas",
 "Tortellini in cream sauce": "Tortellini en salsa de nata",
