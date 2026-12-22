@@ -69,48 +69,74 @@ class Ha(unittest.TestCase):
         with mock.patch.object(ha, "call", side_effect=OSError()):
             self.assertIsNone(ha.state("todo.x"))
 
-    def test_shopping_list_new_and_tick_off(self):
-        db.reconnect(":memory:")
+    def test_tick_off(self):                 # (writing the list: test_shopping_list_write)
         items = {"service_response": {"todo.e": {"items": [{"summary": "Milch", "uid": "u1", "description": "für Kuchen"},
                                                            {"summary": "2 Zwiebeln", "uid": "u2"}]}}}
-        calls = []
-
-        def call_service(domain, service, data=None, answer=False):
-            calls.append((service, data))
-            return items if service == "get_items" else None
-        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
-                mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}):
-            new = ha.shopping_list_new("todo.e", lambda pending: {"items": pending + ["Brot"], "descriptions": {"Brot": "für Toast"}})
-            self.assertEqual(new["items"], ["Milch", "2 Zwiebeln", "Brot"])
-            added = {d["item"]: d.get("description") for s, d in calls if s == "add_item"}
-            self.assertEqual(added, {"Milch": "für Kuchen", "2 Zwiebeln": None, "Brot": "für Toast"})
+        with mock.patch.object(ha, "call_service", return_value=items):
             self.assertEqual(ha.shopping_tick_off("todo.e", "zwiebel"), "2 Zwiebeln")
             self.assertEqual(ha.shopping_tick_off("todo.e", "x", name="Vollmilch 1 l"), "Milch")
             self.assertIsNone(ha.shopping_tick_off("todo.e", "nichts"))
 
-    def test_shopping_list_new_reports_each_entry_once_it_is_on_the_list(self):
-        # #194: written(text) after each entry – removed first, then added one by one; a failure stops the reports there
-        items = {"service_response": {"todo.e": {"items": [{"summary": "Milch", "uid": "u1"}]}}}
-        order, written = [], []
-
-        def call_service(domain, service, data=None, answer=False):
-            order.append(service if service != "add_item" else data["item"])
-            if service == "add_item" and data["item"] == "Lachs":
-                raise RuntimeError("down")
-            return items if service == "get_items" else None
-        with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
-                mock.patch.object(ha, "state", return_value={}), self.assertRaises(RuntimeError):
-            ha.shopping_list_new("todo.e", lambda pending: {"items": pending + ["Brot", "Lachs", "Dill"]},
-                                 written=lambda t: written.append((t, list(order))))
-        self.assertEqual(order, ["get_items", "remove_item", "Milch", "Brot", "Lachs"])
-        self.assertEqual([t for t, _ in written], ["Milch", "Brot"])
-        self.assertEqual(written[0][1][-1], "Milch")                           # reported after it was added
-
+    def test_einkaufsliste_reports_each_entry_once_it_is_on_the_list(self):
         seen = []
         response = {"service_response": {"items": [{"name": "Milch"}]}}
         with mock.patch.object(ha, "call_service", return_value=response):
             ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot"]}, written=seen.append)
         self.assertEqual(seen, ["Milch", "Brot"])                              # already there counts as on the list
+
+    def test_einkaufsliste_failing_half_way_checks_off_what_it_added(self):
+        # the integration merges an added entry into one of the same name: that one is someone's and stays
+        items = [{"name": "Kaffee"}, {"name": "Hackfleisch", "quantity": "1 kg", "store": "A"}]
+        calls = []
+
+        def call_service(domain, service, payload=None, answer=False):
+            calls.append((service, payload))
+            if service == "get_items":
+                return {"service_response": {"items": [dict(x) for x in items]}}
+            if service == "add_item":
+                if payload["name"] == "Reis":
+                    raise OSError("down")
+                if payload["name"] == "Brot":
+                    items.append({"name": "Brot", "store": "B"})
+            return None
+        with mock.patch.object(ha, "call_service", side_effect=call_service), self.assertRaises(OSError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": pending + ["Brot", "500 g Hackfleisch", "Reis"]})
+        self.assertEqual([p for s, p in calls if s == "check_item"], [{"name": "Brot", "store": "B"}])   # not the Hackfleisch
+        # a check-off failing does not stop the others; the list not readable again: nothing checked off
+        calls.clear()
+        items[:] = [{"name": "Kaffee"}]
+
+        def failing(domain, service, payload=None, answer=False):
+            calls.append((service, payload))
+            if service == "get_items":
+                return {"service_response": {"items": [dict(x) for x in items]}}
+            if service == "add_item":
+                if payload["name"] == "Reis":
+                    raise OSError("down")
+                items.append({"name": payload["name"]})
+            if service == "check_item":
+                raise OSError("not found")
+            return None
+        with mock.patch.object(ha, "call_service", side_effect=failing), self.assertRaises(OSError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Brot", "Eier", "Reis"]})
+        self.assertEqual([p["name"] for s, p in calls if s == "check_item"], ["Brot", "Eier"])
+        calls.clear()
+        with mock.patch.object(ha, "call_service", side_effect=failing), \
+                mock.patch.object(ha, "external_items", side_effect=[[{"name": "Kaffee"}], OSError("gone")]), self.assertRaises(OSError):
+            ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Tee", "Reis"]})
+        self.assertFalse([c for c in calls if c[0] == "check_item"])          # not readable again: nothing checked off
+        # the add that failed may have arrived: checked off too – but two of that text (another store): left alone
+        for there, want in (([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], [{"name": "Reis", "store": "A"}]),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "note": "glutenfrei"}], []),            # someone's change (Copilot)
+                            ([{"name": "Kaffee"}, {"name": "Reis", "for_whom": "Anna"}], []),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "quantity": "2x"}], []),                   # (CodeRabbit)
+                            ([{"name": "Kaffee"}, {"name": "Reis", "quantity": "1x"}], [{"name": "Reis"}]),   # as the integration has it
+                            ([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}, {"name": "Reis", "store": "B"}], [])):
+            calls.clear()
+            with mock.patch.object(ha, "call_service", side_effect=failing), \
+                    mock.patch.object(ha, "external_items", side_effect=[[{"name": "Kaffee"}], there]), self.assertRaises(OSError):
+                ha.shopping_list_new(ha.EINKAUFSLISTE, lambda pending: {"items": ["Reis"]})
+            self.assertEqual([p for s, p in calls if s == "check_item"], want)
 
     def test_optional_einkaufsliste_adapter(self):
         calls = []

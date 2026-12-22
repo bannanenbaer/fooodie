@@ -347,6 +347,14 @@ class MergePictures(Base):
             self.assertFalse(recipe_import.image_add(99999, b"gone"))
         self.assertEqual(saved.call_count, 1)
 
+    def test_no_merge_while_the_list_is_written(self):
+        # CodeRabbit on #202: the list's notes would be stored for the deleted recipe, and the meal added once more
+        with mock.patch.object(api, "FILL_WAIT", 0.01), api._FILL_LOCK, self.assertRaises(plan.Unavailable):
+            api.route(self.me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
+        self.assertTrue(db.recipe(self.away))
+        self.merge()
+        self.assertFalse(db.recipe(self.away))
+
     def test_deleting_waits_for_a_picture_being_written(self):
         write(os.path.join(self.local, "%d.jpg" % self.keep), b"x")
         t = threading.Thread(target=api.handle, args=(self.me, "POST", "/recipe/%d/delete" % self.keep, {}, {}))
