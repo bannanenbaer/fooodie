@@ -8,6 +8,7 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie hat die Zutaten um Zwischenüberschriften von der Rezeptseite ergänzt.", "↩ Ingredients as before": "↩ Zutaten wie vorher", "Ingredients as before": "Zutaten wie vorher",
 "Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 "No printer set": "Kein Drucker eingestellt", 
@@ -4644,6 +4645,16 @@ class AppleFooodieCard extends HTMLElement {
     const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
+    if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
+      const undo = this._el("div", "row");
+      undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
+        this._button(T("↩ Ingredients as before"), async () => {
+          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}));
+          if (!old) return;
+          this._rcache[old.id] = old; this._rz = null; this._message(T("Ingredients as before")); done(old);
+        }, "button small"));
+      target.append(undo);
+    }
     const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); target.append(l); return el; };
     const title = field(T("Title"), Object.assign(this._el("input", "input"), { value: r.title || "" }));
     const numbers = this._el("div", "row");

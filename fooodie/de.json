@@ -157,7 +157,6 @@
  "Give a recipe and a filter.": "Rezept und Filter angeben.",
  "Google Gemini API key": "Google-Gemini-API-Schlüssel",
  "Goulash": "Gulasch",
- "Headings for recipe %d not fetched: %s": "Überschriften für Rezept %d nicht geholt: %s",
  "Headings for recipe %d: %d": "Überschriften für Rezept %d: %d",
  "Home Assistant did not accept the automation: %s": "Home Assistant hat die Automation nicht angenommen: %s",
  "Home Assistant has no AI that can create images": "In Home Assistant gibt es keine KI, die Bilder erzeugen kann",
@@ -623,5 +622,6 @@
  "Thaw reminder": "Erinnerung zum Auftauen",
  "In the evening, when meat or fish is planned for the next day": "Abends, wenn für den nächsten Tag Fleisch oder Fisch geplant ist",
  "Please name what you still have.": "Bitte nenne, was du noch hast.",
- "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Noch kein Drucker eingestellt – ein Home-Assistant-Admin wählt ihn unter ⚙ Einstellungen → Einkauf → Weitere Einstellungen."
+ "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Noch kein Drucker eingestellt – ein Home-Assistant-Admin wählt ihn unter ⚙ Einstellungen → Einkauf → Weitere Einstellungen.",
+ "The ingredients were changed since – nothing to undo.": "Die Zutaten wurden seitdem geändert – nichts zum Zurückholen."
 }

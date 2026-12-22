@@ -422,7 +422,6 @@
 "Group (optional) – only one filter of a group is on at a time": "Groep (optioneel) – per groep is maar één filter tegelijk aan",
 "Group “{0}”": "Groep „{0}”",
 "HTML differs": "HTML anders dan het origineel",
-"Headings for recipe %d not fetched: %s": "Tussenkoppen voor recept %d niet opgehaald: %s",
 "Headings for recipe %d: %d": "Tussenkoppen voor recept %d: %d",
 "Help": "Help",
 "Hold the package in front of the camera …": "Houd de verpakking voor de camera …",
@@ -1489,5 +1488,9 @@
 "I still have it": "Heb ik nog",
 "To the shopping list": "Naar de boodschappenlijst",
 "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Nog geen printer ingesteld – een Home Assistant-beheerder kiest er een bij ⚙ Instellingen → Boodschappen → Meer instellingen.",
-"No printer set": "Geen printer ingesteld"
+"No printer set": "Geen printer ingesteld",
+"The ingredients were changed since – nothing to undo.": "De ingrediënten zijn sindsdien gewijzigd – niets om terug te halen.",
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie heeft tussenkopjes van de receptpagina aan de ingrediënten toegevoegd.",
+"↩ Ingredients as before": "↩ Ingrediënten als eerder",
+"Ingredients as before": "Ingrediënten als eerder"
 }

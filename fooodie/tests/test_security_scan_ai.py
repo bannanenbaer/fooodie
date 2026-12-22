@@ -70,16 +70,16 @@ class SiteBatches(unittest.TestCase):
         self.assertEqual(classify.batches(ids, 8), [[ids[0], ids[2]], [ids[1], ids[5]], [ids[3]], [ids[4]], [ids[6]]])
         self.assertEqual(classify.batches(ids[:3] + [ids[5]], 1), [[ids[0]], [ids[2]], [ids[1]], [ids[5]]])
         self.assertEqual(classify.batches([], 8), [])
-        self.assertEqual(classify._site("evil.example/recipe"), "evil.example")          # no scheme: the same site
-        self.assertEqual(classify._site("https://www.evil.example/a"), "evil.example")
-        self.assertEqual(classify._site("http://[broken"), "?http://[broken")             # no address: its own group
-        self.assertEqual(classify._site("  "), "")
-        self.assertEqual(classify._site(None), "")
-        self.assertEqual(classify._site("/"), "?/")                                        # no host: its own group
-        self.assertNotEqual(classify._site("evil.example/x"), classify._site(None))        # never with the own recipes
-        self.assertEqual(classify._site("Grandma: first"), "?Grandma: first")             # a label, no address
-        self.assertNotEqual(classify._site("Grandma: first"), classify._site("Grandma: second"))
-        self.assertEqual(classify._site("evil.example:8080/x"), "evil.example")
+        self.assertEqual(classify.site_of("evil.example/recipe"), "evil.example")          # no scheme: the same site
+        self.assertEqual(classify.site_of("https://www.evil.example/a"), "evil.example")
+        self.assertEqual(classify.site_of("http://[broken"), "?http://[broken")             # no address: its own group
+        self.assertEqual(classify.site_of("  "), "")
+        self.assertEqual(classify.site_of(None), "")
+        self.assertEqual(classify.site_of("/"), "?/")                                        # no host: its own group
+        self.assertNotEqual(classify.site_of("evil.example/x"), classify.site_of(None))        # never with the own recipes
+        self.assertEqual(classify.site_of("Grandma: first"), "?Grandma: first")             # a label, no address
+        self.assertNotEqual(classify.site_of("Grandma: first"), classify.site_of("Grandma: second"))
+        self.assertEqual(classify.site_of("evil.example:8080/x"), "evil.example")
 
     def test_once_asks_per_site(self):
         a = db.save_recipe({"title": "Dal", "ingredients": ["Linsen"], "steps": ["x"], "source": "https://evil.example/a"})

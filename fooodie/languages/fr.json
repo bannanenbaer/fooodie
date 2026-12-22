@@ -422,7 +422,6 @@
 "Group (optional) – only one filter of a group is on at a time": "Groupe (facultatif) – un seul filtre par groupe est actif à la fois",
 "Group “{0}”": "Groupe « {0} »",
 "HTML differs": "HTML différent de l’original",
-"Headings for recipe %d not fetched: %s": "Sous-titres de la recette %d non récupérés : %s",
 "Headings for recipe %d: %d": "Sous-titres de la recette %d : %d",
 "Help": "Aide",
 "Hold the package in front of the camera …": "Tiens l'emballage devant la caméra …",
@@ -1489,5 +1488,9 @@
 "I still have it": "J'en ai encore",
 "To the shopping list": "Vers la liste de courses",
 "No printer set yet – a Home Assistant administrator chooses one under ⚙ Settings → Shopping → More settings.": "Aucune imprimante définie – un administrateur Home Assistant la choisit dans ⚙ Réglages → Courses → Plus de réglages.",
-"No printer set": "Aucune imprimante définie"
+"No printer set": "Aucune imprimante définie",
+"The ingredients were changed since – nothing to undo.": "Les ingrédients ont été modifiés depuis – rien à annuler.",
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie a ajouté aux ingrédients les sous-titres de la page de la recette.",
+"↩ Ingredients as before": "↩ Ingrédients comme avant",
+"Ingredients as before": "Ingrédients comme avant"
 }
