@@ -136,7 +136,9 @@ class Migration(unittest.TestCase):
         self.assertTrue(os.path.exists(path + migrate.BACKUP_SUFFIX))       # copy of the old database
         for old, (new, _c) in migrate.TABLES.items():                       # every row is still there
             with self.subTest(new):
-                self.assertEqual(db.one('SELECT COUNT(*) n FROM "%s"' % new)["n"], counts[old], new)
+                own = new == "remembered"         # one row more there: the last course id (db._upgrade)
+                self.assertEqual(db.one('SELECT COUNT(*) n FROM "%s"' % new)["n"], counts[old] + own, new)
+        self.assertEqual(db.one("SELECT value FROM remembered WHERE name='course_last_id'")["value"], "1")
         r = db.recipe(1)
         # imported from photos (import 1): origin “pasted” since the scan of 2026-12-19 (F23)
         self.assertEqual((r["title"], r["source"], r["image"], r["servings"], r["minutes"], r["status"], r["origin"], r["hint"]),

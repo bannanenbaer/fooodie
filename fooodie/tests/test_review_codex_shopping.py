@@ -6,6 +6,7 @@
 things as bought only once Home Assistant has the whole list. A write failing on the way leaves all of it undone, so the
 next try puts the same things on the list – nothing is lost, nothing comes twice (the list is put back as it was)."""
 import datetime as dt
+import os
 from unittest import mock
 
 import api
@@ -17,6 +18,10 @@ import shopping
 from tests.test_bought import B, Base, recipe
 
 TODAY = dt.date(2026, 12, 21)
+
+
+def notes_left():
+    return bool(shopping._unstored) or os.path.exists(shopping._notes_file())
 
 
 class TakenOverOnlyOnceWritten(Base):
@@ -88,7 +93,7 @@ class TakenOverOnlyOnceWritten(Base):
                 mock.patch("builtins.print") as said:
             res = self.fill(lambda entity, items, written, **_fill: items([]))
         self.assertTrue(res["ok"])               # an error would invite to try again: chosen days are added once more then
-        self.assertTrue(shopping.notes_left())
+        self.assertTrue(shopping._unstored)
         return said
 
     def test_stored_before_a_day_moves_or_is_offered(self):
@@ -104,14 +109,20 @@ class TakenOverOnlyOnceWritten(Base):
                 with mock.patch.object(api, "preview_start", return_value="x"), mock.patch.object(plan, "check_who"), \
                         mock.patch.object(plan, "check_admin"):
                     api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
-                self.assertFalse(shopping.notes_left())
+                self.assertFalse(shopping._unstored)
                 self.assertEqual([(r["date"], r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM shopped")],
                                  [(other if path in ("/plan/move", "/duplicates/together") else day,
                                    keep if path == "/duplicates/together" else self.curry)])
 
+    def test_no_days_offered_while_a_list_is_written(self):
+        # independent review: a second person was offered the day being written just then – its ingredients came twice
+        for path, body in (("/shopping", {"only_days": True}), ("/shopping", {}), ("/shopping/preview", {})):
+            with self.subTest(path, **body), mock.patch.object(api, "FILL_WAIT", 0.01), shopping.FILL_LOCK, \
+                    self.assertRaises(plan.Unavailable):
+                api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
+
     def test_a_restart_does_not_forget_what_could_not_be_stored(self):
         # CodeRabbit: held in memory only, the notes were gone after a restart, and the next fill added the meal once more
-        import os
         import shutil
         import tempfile
         tmp = tempfile.mkdtemp()
@@ -127,13 +138,13 @@ class TakenOverOnlyOnceWritten(Base):
         plan.suggest((TODAY + dt.timedelta(days=1)).isoformat(), self.curry, B)
         self.not_stored()
         restart()
-        self.assertTrue(shopping.notes_left())
+        self.assertTrue(notes_left())
         with open(path + ".notes", "rb") as f:
             kept = f.read()
         got = []
         self.fill(lambda entity, items, written, **_fill: got.append(items(["1 Zucchini", "200 g Reis"])) or got[0])
         self.assertEqual(sorted(got[0]["items"]), ["1 Zucchini", "Reis: 200 g"])                   # not twice
-        self.assertFalse(shopping.notes_left())
+        self.assertFalse(notes_left())
         # a file that could not be removed is not taken in again: the day may have been taken back meanwhile
         for left in (kept, b"[]", b"{", b"[1]"):
             with self.subTest(left):
@@ -143,7 +154,7 @@ class TakenOverOnlyOnceWritten(Base):
                 restart()
                 shopping.catch_up()
                 self.assertIsNone(db.one("SELECT 1 FROM shopped"))
-                self.assertFalse(shopping.notes_left())
+                self.assertFalse(notes_left())
 
     def test_storing_what_was_written_fails_loudly(self):
         import sqlite3

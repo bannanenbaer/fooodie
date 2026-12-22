@@ -280,11 +280,10 @@ def _plan_lock(only_read=False):
 
 
 def _notes_stored():
-    """Before a list is computed: what a written list could not store so far (shopping.catch_up).
-    Nothing left – as good as always: no waiting for a list being written."""
-    if shopping.notes_left():
-        with _plan_lock():
-            pass
+    """Before a list is computed for someone: not while one is written (its days would be offered once more, and their
+    ingredients added twice), and with what a written one could not store so far (shopping.catch_up)."""
+    with _plan_lock():
+        pass
 
 
 @contextlib.contextmanager
@@ -1578,7 +1577,7 @@ def route(c, method, p, q, d, own=None):
                     # not while a list is written: its notes would point at the deleted recipe, the meal be added again (CodeRabbit
                     # on #202). Locked here only: copying on a slow share must not hold up the list. Nothing that holds the
                     # list lock may want PICTURES (always in this order)
-                    with _plan_lock(), db.transaction():
+                    with i18n.temporarily(i18n.language()), _plan_lock(), db.transaction():
                         preferences.merge(keep, away)
                         if taken:
                             db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
