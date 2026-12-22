@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Runs the built app image the way Home Assistant's Supervisor does – with Docker's init and under the app's own
-# AppArmor profile – and checks what no unit test can: the app starts and answers, the import browser starts and ends, a browser
-# import that is killed leaves no zombie processes, AppArmor refuses nothing, and the app stops when asked to.
+# AppArmor profile – and checks what no unit test can: the app starts and answers, the import browser starts and ends, a print sheet
+# is made, a browser import that is killed leaves no zombie processes, AppArmor refuses nothing, and the app stops when asked to.
 # For .github/workflows/container.yml: Linux with AppArmor and root (sudo) – it loads a profile into the kernel.
 #   tools/container_check.sh <image>
 set -euo pipefail
@@ -30,8 +30,8 @@ for path in glob.glob("/proc/[0-9]*/stat"):
         pass
 print(n)'
 }
-# the import browser, the driver that steers it and the script that starts both, as they run now
-browser() { processes | tail -n +2 | grep -E 'ms-playwright|playwright/driver|browser_run' || true; }
+# the browser of imports and print sheets, the driver that steers it and the script that starts both, as they run now
+browser() { processes | tail -n +2 | grep -E 'ms-playwright|playwright/driver|browser_run|print_run' || true; }
 
 # seccomp=unconfined: as the Supervisor starts apps (the browser's own sandbox needs it)
 start() {   # further options for docker run
@@ -103,6 +103,23 @@ except RuntimeError:
   fail "No running browser import was caught to kill"
 }
 
+# The print sheet uses the same browser: one PDF, and one that is cut off while the browser works
+printed() {
+  docker exec "$name" python3 -c '
+import subprocess, recipe_print
+if not recipe_print._chromium_pdf("<p>Test</p>").startswith(b"%PDF"):
+    raise SystemExit("no PDF")
+print("print sheet: PDF made")
+communicate = subprocess.Popen.communicate
+subprocess.Popen.communicate = lambda p, input=None, timeout=None: communicate(p, input, 1 if timeout == 90 else timeout)
+try:
+    recipe_print._chromium_pdf("<p>Test</p>" * 200000)
+except subprocess.TimeoutExpired:
+    print("print sheet: cut off")
+else:
+    raise SystemExit("the print sheet was not cut off")' || fail "The print sheet did not work as expected"
+}
+
 settled() {   # until the browser's processes are gone
   for _ in $(seq 20); do
     if [[ -z "$(browser)" ]]; then return; fi
@@ -138,6 +155,8 @@ sudo dmesg --clear
 start --init
 answers
 import_once
+settled
+printed
 settled
 import_killed
 settled
