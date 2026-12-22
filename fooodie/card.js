@@ -731,10 +731,13 @@ class AppleFooodieCard extends HTMLElement {
     for (const k of Object.keys(map)) if (!(k in kept)) delete map[k];
     return Object.assign(map, kept);
   }
-  static servingsKept(all, id, n, base) {
+  static servingsKept(all, id, n, base, open = new Set()) {
     const res = Object.fromEntries(Object.entries(all || {}).filter(([k]) => String(k) !== String(id)));
-    const others = Object.keys(res);             // the one just changed always stays
-    for (const k of others.slice(0, Math.max(0, others.length - (id != null && n !== base ? 149 : 150)))) delete res[k];
+    // the one just changed always stays, and so do recipes shown on this page now (another card has one open: its
+    // amounts, print and PDF go by it – Copilot)
+    const others = Object.keys(res).filter((k) => !open.has(String(k)));
+    const room = Math.max(0, 150 - (id != null && n !== base ? 1 : 0) - (Object.keys(res).length - others.length));
+    for (const k of others.slice(0, Math.max(0, others.length - room))) delete res[k];
     if (id != null && n !== base) res[id] = n;
     return res;
   }
@@ -2975,8 +2978,9 @@ class AppleFooodieCard extends HTMLElement {
     const base = r.servings || 4;
     const z = this._el("div", "servings");
     const number = this._el("span", "p-number");
+    (window.__fooodieServingsOpen = window.__fooodieServingsOpen || new Set()).add(String(r.id));   // shown on this page now
     const reveal = () => { const n = this._servings[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
-    const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); AppleFooodieCard.servingsInto(this._servings, AppleFooodieCard.servingsKept(this._servings, r.id, n, base)); this._mem("servings", this._servings); reveal(); atChange(n / base); };
+    const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); AppleFooodieCard.servingsInto(this._servings, AppleFooodieCard.servingsKept(this._servings, r.id, n, base, window.__fooodieServingsOpen)); this._mem("servings", this._servings); reveal(); atChange(n / base); };
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
     if (!r.servings) z.append(this._el("span", "small", T("(recipe gives no number – 4 assumed)")));
     reveal();

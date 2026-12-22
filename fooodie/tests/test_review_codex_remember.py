@@ -88,3 +88,13 @@ a._servings[1] = 8; b._servings[2] = 3;
 console.log(JSON.stringify({ same: a._servings === b._servings && a._servings === window.__fooodieRemembered.servings,
                              map: window.__fooodieRemembered.servings }));""")
         self.assertEqual(r, {"same": True, "map": {"1": 8, "2": 3}})
+
+
+    def test_a_recipe_open_elsewhere_is_never_cut(self):
+        # Copilot on #210: 150 kept, a 151st changed – recipe 1 is open in another card and keeps its servings
+        r = card_test.run("""
+let all = {};
+for (let i = 1; i <= 150; i++) all[i] = 6;
+const kept = Card.servingsKept(all, 151, 8, 4, new Set(["1"]));
+console.log(JSON.stringify({ one: kept[1], two: kept[2] === undefined, last: kept[151], n: Object.keys(kept).length }));""")
+        self.assertEqual(r, {"one": 6, "two": True, "last": 8, "n": 150})
