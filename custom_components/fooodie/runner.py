@@ -31,7 +31,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 
-from .bridge import Bridge, BridgeError
+from .bridge import Bridge, BridgeError, Stopped
 from .const import (
     AI_ROUND_EVERY,
     AI_TRIGGER_CHECK,
@@ -47,6 +47,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 API_WORKERS = 6                  # API requests answered at once (Fooodie's own threads, not Home Assistant's)
+PREPARE_RETRY = (30, 60, 120, 300, 600, 900)   # seconds before the next try of a failed start; then once more and give up
 API_QUEUE = 24                   # requests running or waiting; more: 503
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
                 "reminders", "settings", "timers", "announce")
@@ -67,6 +68,8 @@ class Fooodie:
         self.www = os.path.join(HERE, "www")
         self.core: Any = None
         self.ready = asyncio.Event()
+        self.start_error: str | None = None     # the last failed preparation (it is tried again – PREPARE_RETRY)
+        self.stopping = False                     # unloading: requests are turned away at once (Gemini 3.2)
         self.pool: ThreadPoolExecutor | None = None
         self.timer_pool: ThreadPoolExecutor | None = None      # kitchen timers: never behind an import or the AI
         # API requests in a pool of their own: a request that waits (a lock, the AI) never holds Home Assistant's shared
@@ -140,9 +143,22 @@ class Fooodie:
         return fut
 
     async def async_prepare(self) -> None:
-        """After setup, in the background: migrations, clean-up, hooks, then the timers."""
+        """After setup, in the background: migrations, clean-up, hooks, then the timers. A failure (the database
+        locked or on a share not there yet, a migration that cannot finish) is tried again after a while, longer each
+        time (Codex 18) – meanwhile the API says so at once instead of waiting; the timers start once, after success.
+        Unloading the integration cancels the waiting."""
         start = time.perf_counter()
-        await self.hass.async_add_executor_job(self._prepare)
+        for wait in (*PREPARE_RETRY, None):
+            try:
+                await self.hass.async_add_executor_job(self._prepare)
+                break
+            except Exception as e:          # any failure: logged with its traceback, tried again (see ruff.toml)
+                self.start_error = str(e) or e.__class__.__name__
+                _LOGGER.exception("Fooodie could not start – trying again%s", " in %d s" % wait if wait else " no more")
+                if wait is None:
+                    return
+                await asyncio.sleep(wait)
+        self.start_error = None
         self.timings["prepare_ms"] = round((time.perf_counter() - start) * 1000, 1)
         self.ready.set()
         h = self.hass
@@ -234,6 +250,11 @@ class Fooodie:
     async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
                         language: str) -> tuple[int, Any, str]:
         """One API request in the executor -> (status, body, kind): kind "json" or "image" (bytes), "file" (a path)."""
+        if self.stopping:                                    # the pools are being shut down: not one more job
+            return 503, json.dumps({"error": "Fooodie is stopping – try again in a moment."}).encode(), "json"
+        if not self.ready.is_set() and self.start_error:      # failed, tried again later: said at once, no 20 s wait
+            return 503, json.dumps({"error": "Fooodie could not start (%s) – it tries again by itself; see the Home "
+                                             "Assistant log." % self.start_error[:200]}).encode(), "json"
         if not self.ready.is_set():
             try:
                 await asyncio.wait_for(self.ready.wait(), 20)
@@ -294,6 +315,7 @@ class Fooodie:
             self.voice.set(triggers)
 
     async def async_stop(self) -> None:
+        self.stopping = True
         for u in self._unsubs:
             u()
         self._unsubs.clear()
@@ -309,7 +331,7 @@ class Fooodie:
             pool, self.api_pool = self.api_pool, None
             await self.hass.async_add_executor_job(_shutdown, pool)
         if self.core is not None:
-            self.core.ha.bridge = None
+            self.core.ha.bridge = Stopped()      # a job that outlived the shutdown fails as the core expects
 
 
 def _shutdown(pool: ThreadPoolExecutor, timeout: float = 10) -> None:

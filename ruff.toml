@@ -36,3 +36,6 @@ ignore = [
 # retailers._call: a retailer integration's action raises its own exception types through the bridge (Picnic's no-match
 # error is a plain Exception); one line the retailer refuses is “not found”, the press goes on with the next lines
 "fooodie/retailers.py" = ["BLE001"]
+# runner.async_prepare: a failed start (migration, database) is logged with its traceback and tried again, whatever it
+# raised – an uncaught one would leave the integration "starting" for good (Codex 18)
+"custom_components/fooodie/runner.py" = ["BLE001"]

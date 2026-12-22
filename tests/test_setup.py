@@ -13,6 +13,7 @@ import sqlite3
 import threading
 from unittest.mock import patch
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant import config_entries
@@ -75,7 +76,14 @@ async def test_setup_registers_panel_card_and_view_then_unloads(hass: HomeAssist
     assert not any(u.startswith("/fooodie_static/card.js") for u in hass.data[DATA_EXTRA_MODULE_URL].urls)
     assert DOMAIN not in hass.data
     assert fooodie.pool is None
-    assert fooodie.core.ha.bridge is None
+    # a job that outlived the shutdown gets the error the core handles, a late request a clear 503 (Gemini 3.2)
+    from custom_components.fooodie.bridge import BridgeError
+    with pytest.raises(BridgeError):
+        fooodie.core.ha.call("/states")
+    assert fooodie.core.ha.bridge.versions() == {} and fooodie.core.ha.bridge.users() == []
+    assert fooodie.core.ha.bridge.voice(None) is None
+    status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "en")
+    assert (status, json.loads(body)["error"]) == (503, "Fooodie is stopping – try again in a moment.")
     # set up again in the same run: views are not registered twice, the stored settings come back
     assert await hass.config_entries.async_setup(setup_fooodie.entry_id)
     await hass.async_block_till_done()
@@ -118,6 +126,52 @@ async def test_migrations_run_in_the_background(hass: HomeAssistant, hass_admin_
     assert job["status"] == "error"
     assert "Interrupted" in job["error"]
     assert fooodie.timings["prepare_ms"] > 0
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_failed_start_is_said_and_tried_again(hass: HomeAssistant, hass_admin_user) -> None:
+    """Codex 18: a preparation that fails once (a locked database) is not left “starting” for good – the API says so
+    at once, the next try succeeds, the timers start once."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    from custom_components.fooodie import runner
+    from custom_components.fooodie.runner import Fooodie
+    real, tries = Fooodie._prepare, []
+
+    def once_locked(self: Fooodie) -> None:
+        tries.append(1)
+        if len(tries) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        real(self)
+    with patch.object(Fooodie, "_prepare", once_locked), patch.object(runner, "PREPARE_RETRY", (0.2,)), \
+            patch.object(runner, "async_track_time_interval", wraps=runner.async_track_time_interval) as track:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        fooodie = hass.data[DOMAIN]
+        for _ in range(50):
+            if fooodie.start_error:
+                break
+            await asyncio.sleep(0.02)
+        status, body, _kind = await fooodie.async_api(hass_admin_user, "GET", "/status", {}, {}, "en")
+        assert status == 503
+        assert "database is locked" in json.loads(body)["error"]     # at once, not after 20 s
+        await asyncio.wait_for(fooodie.ready.wait(), 10)
+    assert len(tries) == 2
+    assert fooodie.start_error is None
+    assert track.call_count == 6                                       # the timers, once
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_start_that_keeps_failing_gives_up(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
+    from custom_components.fooodie import runner
+    from custom_components.fooodie.runner import Fooodie
+    with patch.object(Fooodie, "_prepare", side_effect=OSError("share offline")), patch.object(runner, "PREPARE_RETRY", (0.05,)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        fooodie = hass.data[DOMAIN]
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert not fooodie.ready.is_set()
+    assert fooodie.start_error == "share offline"
     await hass.config_entries.async_unload(entry.entry_id)
 
 
