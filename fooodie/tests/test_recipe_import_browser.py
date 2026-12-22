@@ -572,8 +572,10 @@ class SeparateProcess(Base):
             out = io.StringIO()
             load = mock.patch.object(recipe_import, "page_load_direct", return_value=result, side_effect=error)
             with load, fake_playwright(FakePage())[0], mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), \
-                    mock.patch("sys.stderr", io.StringIO()):
+                    mock.patch("sys.stderr", io.StringIO()), mock.patch("signal.signal") as sig:     # not in this test process
                 runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
+            # SIGTERM (the import took too long) ends it like an error: Playwright closes the browser on the way out
+            self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)
             return json.loads(out.getvalue())
         a = run(json.dumps({"url": "u", "language": "en"}), {"image": b"i", "step_images": [b"s", None]})
         self.assertEqual(a["ok"]["step_images"][1], None)
