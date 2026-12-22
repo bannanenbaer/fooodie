@@ -79,7 +79,7 @@ class Launch(Base):
             with mock.patch.object(translation, "check", return_value=[{"en": "Save", "manual": False, "with_": False}]):
                 translation.launch("fr", only_hints=True)
                 work()
-            self.assertEqual(run.call_args[0][1:], (["Save"], None, True))
+            self.assertEqual((run.call_args[0][1:], run.call_args[1]), ((["Save"], None, True), {"anew": True}))
             translation._state["fr"]["running"] = False
             translation.launch("fr", new=True)
             work()

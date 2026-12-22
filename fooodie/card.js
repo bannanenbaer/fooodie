@@ -6107,7 +6107,7 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
   box.append(this._el("div", "small", T`Home Assistant language: ${ha ? name(ha) : "?"}. Six languages are built in – the AI can translate Fooodie into any other.`));
   const launch = async (code, button, line, fresh = false) => {
     button.disabled = true;
-    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), fresh }), false);
+    const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), new: fresh }), false);
     if (!r) { button.disabled = false; return; }
     const check = async () => {
       let st; try { st = await this._api(`language/${code}/state`); } catch (x) { return; }
@@ -6125,12 +6125,12 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
     const there = (s.present || []).includes(code);
     const go = this._button(there ? T("✨ Translate missing texts") : T`✨ Translate Fooodie into ${name(code)}`, () => launch(code, go, line), there ? "button" : "button blue");
     rowEl.append(this._el("b", null, name(code)), go);
-    if (there) rowEl.append(this._button(T("✏️ Edit translation"), () => this._show("translation", { code }), "button"),
-      this._button(T("🔄 Translate everything again"), () => {
-        if (confirm(T("Translate all texts again with the AI? Texts you changed by hand stay as they are."))) launch(code, go, line, true);
-      }, "button"));
+    if (there) rowEl.append(this._button(T("✏️ Edit translation"), () => this._show("translation", { code }), "button"));
+    if (there && !with_.includes(code)) rowEl.append(this._button(T("🔄 Translate everything again"), () => {     // (shipped texts come before the AI's)
+      if (confirm(T("Translate all texts again with the AI? Texts you changed by hand stay as they are."))) launch(code, go, line, true);
+    }, "button"));
     target.append(rowEl, line);
-    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
+    if (there) this._api(`language/${code}/state`).then((st) => { line.textContent = T`${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.error ? " · " + st.error : "") + (st.hints ? " · " + T`Check: ${st.hints} hints` : ""); }).catch(() => {});
   };
   if (with_.length) box.append(this._el("div", "small", T("✓ Built in, nothing to do:") + " " + ["en", "de", ...with_].map(name).join(", ")));
   const languages = [...new Set([...(s.present || []), ...(ha && !["en", "de"].includes(ha) ? [ha] : [])])].filter((c) => !with_.includes(c));

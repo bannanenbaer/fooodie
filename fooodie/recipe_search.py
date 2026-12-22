@@ -243,12 +243,8 @@ def launch(who, start, days, needed):
             _started.append(now)
         if needed:
             _jobs[0] += 1
-    if needed:
-        try:
-            runtime.spawn(_expiry, who, start, days, needed)
-        except BaseException:
-            _finished(needed)
-            raise
+    if needed and not runtime.spawn_or(lambda: _finished(needed), _expiry, who, start, days, needed):
+        return []
     return [b["date"] for b in needed]
 
 

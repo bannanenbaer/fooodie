@@ -49,6 +49,22 @@ def spawn(target, *args):
     return t
 
 
+def spawn_or(undo, target, *args):
+    """spawn(target, *args) for a job whose start left a mark such as “running”: undo() takes it back if no worker ever
+    runs the job – Home Assistant stopping (False), the start failing, or a reload dropping it while it waits."""
+    try:
+        job = spawn(target, *args)
+    except BaseException:
+        undo()
+        raise
+    if job is None:
+        undo()
+        return False
+    if hasattr(job, "add_done_callback"):        # the integration's worker pool (the app's thread always runs)
+        job.add_done_callback(lambda f: undo() if f.cancelled() else None)
+    return True
+
+
 class Outcome:
     """What keep_going() caught: error is None when the block ran through."""
 

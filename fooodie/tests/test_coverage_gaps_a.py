@@ -335,7 +335,7 @@ class Translation(unittest.TestCase):
             self.assertEqual(self.read("fr.json"), {"Save": "Enregistrer"})        # untouched until the job runs
             spawn.call_args[0][0](*spawn.call_args[0][1:])
         self.assertEqual(sorted(os.listdir(self.folder)), ["fr.json", "fr.json.alt"])
-        self.assertEqual(self.read("fr.json"), {})
+        self.assertEqual(self.read("fr.json"), {"Save": "Enregistrer"})       # in use until the new one is there
 
     def test_answer_that_is_no_object(self):
         self.write("fr.glossary.json", {"meal plan": "menu"})

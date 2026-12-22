@@ -16,6 +16,7 @@ from tests.test_translation_more import Base
 
 class TranslationStart(Base):
     def test_a_failed_start_is_not_running(self):
+        self.write("fr.json", {"Save": "Enregistrer"})
         def at_once(target, *args):
             target(*args)
             return mock.Mock(spec=["start"])
@@ -71,9 +72,82 @@ class TranslationStart(Base):
             for so_far in ({}, {"Save": "Sauver"}):
                 self.write("fr.json", so_far)
                 translation._prepare("fr", None, True, False)
-                self.assertEqual(translation._read(os.path.join(self.folder, "fr.json")), {})
-                self.assertEqual(translation._read(os.path.join(self.folder, "fr.json.alt")), {"Save": "Enregistrer", "Week": "Semaine"})
+                self.assertEqual(translation._read(os.path.join(self.folder, "fr.json")), so_far)
+                self.assertEqual(translation._read(os.path.join(self.folder, "fr.json.alt")),
+                                 {"Save": "Enregistrer", "Week": "Semaine", **so_far})
                 self.assertEqual(translation._read(os.path.join(self.folder, "fr.glossary.json.alt")), {"meal plan": "menu"})
+
+    def test_again_keeps_the_old_text_until_the_new_one_is_there(self):
+        # independent review: “Translate everything again” without an AI turned the whole interface back to English
+        old = {"Save": "Enregistrer", "Week": "Semaine"}
+        self.write("fr.json", old)
+        self.write("fr.glossary.json", {"meal plan": "menu"})
+        shown = []
+
+        def broken(p):
+            shown.append((translation.state("fr")["done"], dict(translation.texts("fr"))))
+            raise RuntimeError("no AI set up")
+
+        def half(p):
+            if p.startswith("Translate these terms"):
+                return {}, "t"
+            if "failed a check" in p:
+                return broken(p)
+            return {"Save": "Sauvegarder"}, "t"
+        with mock.patch.object(translation, "sources", return_value=["Save", "Week", "Shipped"]), \
+                mock.patch.object(translation, "bundled", return_value={"Shipped": "Fourni"}), \
+                mock.patch.object(translation, "check", return_value=[{"en": e, "manual": False, "with_": False} for e in old]), \
+                mock.patch.object(translation.runtime, "spawn", side_effect=lambda f, *a: f(*a) or mock.Mock(spec=["start"])):
+            for how in ({"new": True}, {"only_hints": True}):
+                translation.launch("fr", question=broken, **how)
+                self.assertEqual(translation._state["fr"]["error"], "no AI set up")
+                self.assertEqual(translation.texts("fr"), {**old, "Shipped": "Fourni"})
+            self.assertEqual(translation.launch("fr", question=half, new=True)["done"], 3)      # over: all there again
+            self.assertEqual(shown[-1], (1, {**old, "Save": "Sauvegarder", "Shipped": "Fourni"}))  # meanwhile: the renewed ones
+            self.assertEqual(translation.texts("fr"), {**old, "Save": "Sauvegarder", "Shipped": "Fourni"})
+            glossary = os.path.join(self.folder, "fr.glossary.json")
+            self.assertEqual(translation._read(glossary), {"meal plan": "menu"})     # kept: no new terms came
+            # a run that renews only some, or nothing, says so; the flagged texts show no count of their own
+            for how, answer, kept in (({"new": True}, {"Save": "Sauver", "recipe": "recette"}, 1), ({"new": True}, ["?"], 2),
+                                      ({"only_hints": True}, {"Save": "Garder"}, 1)):
+                translation.launch("fr", question=lambda p, answer=answer: (answer, "t"), **how)
+                self.assertIn(str(kept), translation._state["fr"]["error"])
+                self.assertEqual("renewed" in translation._state["fr"], "new" in how)
+            self.assertEqual(translation._read(glossary), {"recipe": "recette"})
+            self.assertEqual(translation.texts("fr"), {**old, "Save": "Garder", "Shipped": "Fourni"})
+            asked = mock.Mock(side_effect=broken)
+            with mock.patch.object(translation, "bundled", return_value={**old, "Shipped": "Fourni"}):
+                translation.launch("fr", question=asked, new=True)
+            asked.assert_not_called()                  # a built-in language: the AI's texts would never be shown
+
+    def test_notes_in_the_language_of_the_request(self):
+        import i18n
+        self.addCleanup(i18n.apply, i18n.language())
+        i18n.apply("de")
+
+        def worker(f):
+            i18n.apply("en")                       # left behind by the job before
+            f()
+            self.assertEqual(i18n.language(), "en")
+            i18n.apply("de")
+            return mock.Mock(spec=["start"])
+        with mock.patch.object(translation, "sources", return_value=["Save"]), \
+                mock.patch.object(translation.runtime, "spawn", side_effect=worker):
+            translation.launch("pl", question=lambda p: (["?"], "t"), new=True)
+        self.assertIn("haben ihre alte", translation._state["pl"]["error"])
+
+    def test_unreadable_texts_are_not_written_over(self):
+        # independent review: a file that could not be read for a moment counted as empty – and was emptied
+        self.write("fr.json", {"Save": "Enregistrer"})
+        locked = mock.patch.object(translation, "open", side_effect=PermissionError("locked"), create=True)
+        with mock.patch.object(translation, "sources", return_value=["Save"]):
+            for how in ({"new": True}, {"only_hints": True}, {}):
+                with self.subTest(how), locked, mock.patch.object(translation, "check", return_value=[]), \
+                        mock.patch.object(translation.runtime, "spawn", side_effect=lambda f, *a: f(*a) or mock.Mock(spec=["start"])):
+                    translation.launch("fr", question=lambda p: ({}, "t"), **how)
+                self.assertIn("locked", translation._state["fr"]["error"])
+                self.assertFalse(translation._state["fr"]["running"])
+                self.assertEqual(translation._read(os.path.join(self.folder, "fr.json")), {"Save": "Enregistrer"})
 
     def test_a_late_cancel_does_not_end_the_next_run(self):
         from concurrent.futures import Future
@@ -87,6 +161,33 @@ class TranslationStart(Base):
             self.assertTrue(translation._state["fr"]["running"])
             self.assertIsNone(translation._state["fr"]["error"])
         translation._state["fr"]["running"] = False
+
+
+class NoWorker(Base):
+    """Independent review: the other jobs that mark themselves “running” – no worker, or dropped while they wait."""
+    def starts(self):
+        from concurrent.futures import Future
+        dropped: Future = Future()
+        dropped.cancel()
+        return (None, dropped)
+
+    def test_recipe_search(self):
+        import recipe_search
+        for job in self.starts():
+            with self.subTest(job), mock.patch.object(recipe_search, "_started", []), \
+                    mock.patch.object(recipe_search.runtime, "spawn", return_value=job):
+                got = recipe_search.launch("anna", None, 7, [{"date": "2026-12-24"}])
+            self.assertEqual(got, [] if job is None else ["2026-12-24"])
+            self.assertEqual((recipe_search._jobs[0], recipe_search.running), (0, {}))
+
+    def test_mealie(self):
+        import mealie
+        for job in self.starts():
+            with self.subTest(job), mock.patch.dict(mealie.state), mock.patch.object(mealie, "access"), \
+                    mock.patch.object(mealie.runtime, "spawn", return_value=job):
+                r = mealie.launch("http://m", "t", "anna")
+                self.assertFalse(r["running"])
+                self.assertEqual(r["text"], mealie._("Too many requests at once – please try again in a moment."))
 
 
 class BatchImport(Base):

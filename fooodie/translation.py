@@ -17,7 +17,9 @@ import re
 import threading
 import time
 from typing import Any, TypedDict
+import i18n
 import runtime
+from i18n import _
 
 FOLDER = runtime.get("FOOODIE_LANGUAGES", "/data/languages")
 WITH = runtime.get("FOOODIE_LANGUAGES_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "languages"))
@@ -81,12 +83,20 @@ def _path(code, kind=""):
     return safe_path(FOLDER, code, kind + ".json")
 
 
-def _read(path):
+def _load(path):
+    """The stored texts – {} if there are none; OSError if they are there but cannot be read (then never write over them)."""
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
-        return {str(k): str(v) for k, v in d.items()} if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in d.items()} if isinstance(d, dict) else {}
+
+
+def _read(path):
+    try:
+        return _load(path)
+    except OSError:
         return {}
 
 
@@ -264,6 +274,9 @@ def state(code):
     done = len([t for t in q if t in texts(code)])
     s.update(total=len(q), done=done, name=name(code))
     s.setdefault("running", False)
+    renewed = s.pop("renewed", None)
+    if s["running"] and renewed is not None:
+        s["done"] = renewed
     if not s["running"]:
         s["hints"] = len(check(code))
     return s
@@ -282,16 +295,16 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         if (_state.get(code) or {}).get("running"):
             return state(code)
         mine = _state[code] = {"running": True, "error": None, "start": time.time()}
-    try:                              # a failure before the job runs must not leave it “running” for good (Codex 23)
-        job = runtime.spawn(_job, mine, code, js_texts, question, new, only_hints)
-        if job is None:               # the integration stopping: no worker took it
-            raise NotStarted("the translation could not be started – Home Assistant is stopping")
-    except BaseException as e:
-        mine.update(running=False, error=str(e)[:300] or e.__class__.__name__)
-        raise
-    if hasattr(job, "add_done_callback"):        # the integration: reloaded while it waited for a free worker, it never runs
-        # (mine: the state of this start – a later one has its own, which this must not end)
-        job.add_done_callback(lambda f: f.cancelled() and mine.update(running=False, error="cancelled"))
+    # a start that gets no worker must not leave it “running” for good (Codex 23); mine: the state of this start – a later
+    # one has its own, which a late cancel of this one must not end
+    busy = _("Too many requests at once – please try again in a moment.")
+    language = i18n.language()
+
+    def job():
+        with i18n.temporarily(language):         # the worker has another one, maybe that of the job before
+            _job(mine, code, js_texts, question, new, only_hints)
+    if not runtime.spawn_or(lambda: mine.update(running=False, error=busy), job):
+        raise NotStarted("the translation could not be started – Home Assistant is stopping")
     return state(code)
 
 
@@ -306,47 +319,36 @@ def _job(mine, code, js_texts, question, new, only_hints):
         if texts is None:
             mine["running"] = False
     if texts is not None:
-        _run(code, texts, question, only_hints)
+        _run(code, texts, question, only_hints, anew=new or only_hints)
 
 
 def _prepare(code, js_texts, new, only_hints):
-    """The texts to translate; files made ready (new: started over, the old version kept; only_hints: those again)."""
-    texts = sources(js_texts)
+    """The texts to translate (new: all again, only_hints: those with a hint) – what is stored stays in use until its
+    new translation is there: without an AI, or when a run breaks off, nothing is lost."""
+    with_ = bundled(code)             # shipped texts come before the AI's: translating them would change nothing
+    texts = [t for t in sources(js_texts) if t not in with_]
     if new:
-        def full(p):
-            d = _read(p)
-            return sum(1 for t in texts if d.get(t))
-        # the old version stays as a backup – unless a start before broke off early: then the fuller one there stays
-        if full(_path(code)) >= full(_path(code) + ".alt"):
-            for p in (_path(code), _path(code, ".glossary")):
-                if os.path.exists(p):
-                    os.replace(p, p + ".alt")
-        _write(_path(code), {})
-        _cache.pop(code, None)
-    if not new:                       # shipped texts already apply – only what is missing there
-        with_ = bundled(code)
-        texts = [t for t in texts if t not in with_]
+        # the old version goes into the backup, text by text
+        for p in (_path(code), _path(code, ".glossary")):
+            if os.path.exists(p):
+                _write(p + ".alt", {**_load(p + ".alt"), **_load(p)})
     if only_hints:                  # translate again only the texts with a hint (not those changed by hand)
         texts = [h["en"] for h in check(code) if not h["manual"] and not h["with_"]]
-        d = _read(_path(code))
-        for en in texts:
-            d.pop(en, None)
-        _write(_path(code), d)
-        _cache.pop(code, None)
     return texts
 
 
-def _run(code, texts, question, retry=False):
+def _run(code, texts, question, retry=False, anew=False):
+    """anew: also the texts that have a translation (retry: with the hint that they failed a check)."""
     if question is None:
         import ai
 
         def question(p):
             return ai.question_json(p, urgent=True)   # AI in HA first (faster than a small local model)
     try:
-        d = _read(_path(code))
-        pending = [t for t in texts if not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
+        d = _load(_path(code))
+        pending = [t for t in texts if anew or not (d.get(t) and _same_markup(t, d[t]))]   # rejected markup: translate again
         terms = _read(_path(code, ".glossary"))
-        if pending and not terms:
+        if pending and (not terms or (anew and not retry)):       # started over: new terms, the old ones if none come
             try:
                 answer, _source = question("Translate these terms of “Fooodie”, a family meal-planning app, from English into %s. "
                                      "Pick the most natural everyday word for a family app and keep it short.\n"
@@ -355,11 +357,13 @@ def _run(code, texts, question, retry=False):
             except RuntimeError:          # it also works without a glossary
                 answer = None
             if isinstance(answer, dict):
-                terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()}
+                terms = {k: str(v).strip() for k, v in answer.items() if k in TERMS and isinstance(v, str) and v.strip()} or terms
                 _write(_path(code, ".glossary"), terms)
         glossary = "; ".join("%s = %s" % (k, v) for k, v in sorted(terms.items()))
         packages = [(pending[i:i + PACKAGE], retry) for i in range(0, len(pending), PACKAGE)]
-        n = 0
+        n = renewed = 0
+        if anew and not retry:
+            _state[code]["renewed"] = 0           # the progress shown: the old texts are all still there
         while packages:
             package, again = packages.pop(0)
             n += 1
@@ -385,7 +389,14 @@ def _run(code, texts, question, retry=False):
                 packages.append((bad, True))
             _write(_path(code), d)
             _state[code]["done_packages"] = n
-    except (RuntimeError, OSError, ValueError) as e:   # what was translated so far stays, starting again continues
+            if isinstance(answer, dict):
+                renewed += len(package) - len(bad)
+            if "renewed" in _state[code]:
+                _state[code]["renewed"] = renewed
+        if anew and renewed < len(pending):       # no usable answer for them: not to be taken for a success
+            _state[code]["error"] = _("%d texts kept their old translation") % (len(pending) - renewed)
+    # what was translated so far stays: “missing texts” continues there, “everything again” starts at the first text
+    except (RuntimeError, OSError, ValueError) as e:
         _state[code]["error"] = str(e)[:300]
     finally:
         _state[code]["running"] = False
