@@ -166,10 +166,10 @@ class ServerNotAnswering(unittest.TestCase):
         r = card_test.run(PAGE + '''
 window.__fooodieRemembered = {};
 const open = window.__fooodieServingsOpen = new Map();
-const first = { isConnected: true };
+const first = { isConnected: true, _refresh() {} };
 open.set(first, "1");
 for (let i = 1; i <= 400; i++) {
-  const z = { isConnected: true };
+  const z = { isConnected: true, _refresh() {} };
   open.set(z, String(i));
   a._servingsChange({ id: i, servings: 4 }, 1);
   z.isConnected = false;
@@ -195,13 +195,35 @@ console.log(JSON.stringify({ n: Object.keys(map).length, one: map[1], two: map[2
 })();""")
         self.assertEqual(r, {"applied": ["a", "b"], "waiting": True, "missed": False, "asked": 1})
 
-    def test_an_open_recipe_follows_the_answer(self):
+    def test_every_open_view_follows(self):
+        # Copilot: another card showing the recipe kept the old number and amounts – but printed by the new ones; so did
+        # one open when the server's answer arrived
+        r = card_test.run(PAGE + """
+const node = () => ({ isConnected: true, append() {}, textContent: "" });
+const views = [];
+const open = (c, recipe) => { const v = { f: [] }; c._el = node; c._button = (t, f) => { v[t] = f; return node(); };
+  v.z = c._portionsChoice(recipe, (f) => v.f.push(f)); views.push(v); return v; };
+(async () => {
+  const load = a._rememberLoad();
+  const first = open(a, one), second = open(b, one), other = open(b, two), closed = open(b, one);
+  closed.z.isConnected = false;
+  first["+"]();
+  const before = views.map((v) => v.f.splice(0));
+  answer.ok({ servings: { 2: 8 } }); await load;
+  // review: unchanged numbers draw nothing anew (the cooking mode would lose a note); a card back on the page works again
+  const after = views.map((v) => v.f.splice(0));
+  first.z.isConnected = false; Card.servingsOpen(); first.z.isConnected = true;
+  first["+"]();
+  console.log(JSON.stringify({ before, after: [...after, first.f] }));
+})();""")
+        self.assertEqual(r, {"before": [[1.25], [1.25], [], []], "after": [[], [], [2], [], [1.5]]})
+
+    def test_many_changes_before_the_answer(self):
+        # Copilot: put in one by one, the one set back freed its place too late, and the last one changed was cut again
         r = card_test.run("""
-let n = 0;
-window.fooodieDesign = undefined;
-window.__fooodieRemembered = { servings: { 1: 8 } };
-const c = card({ _h: { user: { name: "Anna" } }, _load() {}, _render() {},
-  shadowRoot: { querySelector: () => null, querySelectorAll: (q) => (q === "[data-servings]" ? [{ _refreshServings: () => n++ }, {}] : []) } });
-c._rememberApply();
-console.log(JSON.stringify({ n, servings: c._servings }));""")
-        self.assertEqual(r, {"n": 1, "servings": {"1": 8}})
+const full = (from) => Object.fromEntries(Array.from({ length: 150 }, (_, i) => [from + i, 6]));
+const back = Card.servingsMerge(full(2), { 1: 5, 100: null });
+const late = Card.servingsMerge(full(100), { 300: 5, 5: 7 });
+console.log(JSON.stringify({ back: [Object.keys(back).length, back[1], back[2], 100 in back],
+                             late: [Object.keys(late).length, late[5], late[300], 100 in late] }));""")
+        self.assertEqual(r, {"back": [150, 5, 6, False], "late": [150, 7, 5, False]})
