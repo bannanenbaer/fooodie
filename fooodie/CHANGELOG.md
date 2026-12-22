@@ -2,6 +2,10 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
+## Unreleased
+- **⚠ Before you update – AppArmor 3.0 or newer is required.** Home Assistant OS has it (18.4, 18.5 and the preview of 19.0: AppArmor 3.1.7), so there is nothing to do there. If you run Home Assistant on a Linux of your own, look with `sudo apparmor_parser --version`: Debian 12 and newer and Ubuntu 22.04 and newer have it. Older systems such as Debian 11 or Ubuntu 20.04 cannot load Fooodie's protection profile any more, and the app may not start – update the system first.
+- **Stopping:** the app now ends by itself when Home Assistant stops it, instead of being killed after 10 seconds; a change under way gets up to 8 seconds. Finished helper processes of the import browser no longer stay behind.
+
 ## 0.9.3.3 – kitchen timers that keep running and announce themselves, new features off by default
 - **Own timers:** the ⏱ button in the bar sets timers of your own – once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may plan; a kiosk tablet never). Step timers now also understand minutes and hours in English, French, Spanish, Italian and Dutch, and “1 hour 30 minutes”.
 - **Kitchen timers:** a step timer now rings like an egg timer, the screen edge pulses red and the phone vibrates until you tap the timer. For a time range (“10–12 minutes”) the lower value is used.

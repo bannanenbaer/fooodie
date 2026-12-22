@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
+## Non pubblicato
+- **⚠ Prima di aggiornare: serve AppArmor 3.0 o successivo.** Home Assistant OS lo include già (18.4, 18.5 e l'anteprima di 19.0: AppArmor 3.1.7), quindi lì non c'è nulla da fare. Se Home Assistant gira su un tuo Linux, controlla con `sudo apparmor_parser --version`: Debian dalla 12 e Ubuntu dalla 22.04 ce l'hanno. I sistemi più vecchi come Debian 11 o Ubuntu 20.04 non possono più caricare il profilo di protezione di Fooodie e l'app potrebbe non avviarsi: aggiorna prima il sistema.
+- **Arresto:** l'app ora termina da sola quando Home Assistant la ferma, invece di essere interrotta dopo 10 secondi; una modifica in corso ha fino a 8 secondi. I processi ausiliari terminati del browser di importazione non restano più appesi.
+
 ## 0.9.3.3 – timer che continuano e si annunciano, nuove funzioni spente di default
 - **Timer propri:** il pulsante ⏱ nella barra imposta timer propri – una volta, «ogni 30 minuti, 4 volte» o «ogni giorno alle 18:00, 3 giorni» – e chi riceve un push quando suona (solo chi può pianificare; mai un tablet kiosk). I timer dei passi capiscono ora minuti e ore in inglese, francese, spagnolo, italiano e olandese, e «1 ora 30 minuti».
 - **Timer da cucina:** un timer di passo ora suona come un contaminuti, il bordo dello schermo pulsa di rosso e il telefono vibra finché non tocchi il timer. Per un intervallo («10–12 minuti») vale il valore più basso.
