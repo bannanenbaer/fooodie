@@ -52,6 +52,31 @@ start() {   # further options for docker run
   fail "The app does not answer on its port"
 }
 
+# The app may use the network, the browser may not: both profiles tried on this host under other names, with Python in
+# the place of Chromium (allowed to run in the browser's profile for this only)
+sockets() {
+  local copy got
+  copy=$(mktemp)
+  sed -E 's/^profile fooodie /profile fooodie-try /; s#^  profile browser .*#&\n    /usr/bin/** rix,#' fooodie/apparmor.txt > "$copy"
+  sudo apparmor_parser --replace --skip-cache "$copy"
+  for who in fooodie-try fooodie-try//browser; do
+    got=$(sudo aa-exec -p "$who" -- /usr/bin/python3 -I -c '
+import socket
+for family in (socket.AF_INET, socket.AF_INET6):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+        try:
+            socket.socket(family, kind).close()
+            print("yes", end=" ")
+        except PermissionError:
+            print("no", end=" ")') || fail "Python did not run in the profile $who"
+    echo "IP sockets of $who (TCP UDP, v4 v6): $got"
+    if [[ "$who" == */browser && "$got" != "no no no no " ]]; then fail "The import browser gets a network socket"; fi
+    if [[ "$who" != */browser && "$got" != "yes yes yes yes " ]]; then fail "The profile refuses the app its network"; fi
+  done
+  sudo apparmor_parser --remove "$copy"
+  rm -f "$copy"
+}
+
 # not only an open port: the page, the card and the API (with its database) answer
 answers() {
   docker exec "$name" python3 -c '
@@ -182,6 +207,9 @@ sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 sudo sysctl -q -w kernel.printk_ratelimit=0
 trap 'docker rm -fv "$name" > /dev/null 2>&1 || true' EXIT
+
+echo "== the profile: network for the app, none for the browser"
+sockets
 
 echo "== control: without the init the check must find zombies"
 start

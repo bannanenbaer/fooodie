@@ -93,14 +93,13 @@ profile fooodie flags=(attach_disconnected,mediate_deleted) {
 
   profile browser flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
-    #include <abstractions/nameservice>
     #include <abstractions/fonts>
 
     # no IP sockets: Playwright speaks to Chromium over a pipe, every page request is answered by the app itself
     # (_awake) and anything else goes to a dead proxy – a compromised renderer must not reach the HA network or the
-    # LAN (scan 2026-12-19 F29). Denied outright: abstractions/nameservice above allows them, and a deny wins
-    deny network inet,
-    deny network inet6,
+    # LAN (scan 2026-12-19 F29). They are refused because no rule allows them: abstractions/nameservice, which does, must
+    # not come in here. And no "deny network inet": on newer kernels (seen with 7.0) that line in this child profile takes
+    # the network from the whole app, which then does not start (tools/container_check.sh checks both)
     network unix,
     network netlink raw,
 

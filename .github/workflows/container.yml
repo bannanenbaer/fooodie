@@ -71,17 +71,15 @@ jobs:
           def whole(kept):
               return lines[:a] + kept + lines[b + 1:]
           only = lambda n: [x for x in child if not inc(x) or "/" + n + ">" in x]
+          mark = next(i for i, x in enumerate(child) if x == "    network unix,")
+          more = lambda *rules: whole(child[:mark] + ["    " + x for x in rules] + child[mark:])
+          names = "#include <abstractions/nameservice>"
           for what, kept in (
-                  ("whole", lines), ("browser without its includes", whole([x for x in child if not inc(x)])),
-                  ("browser with base only", whole(only("base"))), ("browser with nameservice only", whole(only("nameservice"))),
-                  ("browser with fonts only", whole(only("fonts"))),
-                  ("browser without its network denies", whole([x for x in child if not deny(x)])),
-                  ("browser without any network line", whole([x for x in child if "network" not in x])),
-                  ("no include at all", [x for x in lines if not inc(x)]),
-                  ("abi 3.0 line", ["abi <abi/3.0>,"] + lines), ("abi 4.0 line", ["abi <abi/4.0>,"] + lines),
-                  ("abi 3.0 line, browser without its includes", ["abi <abi/3.0>,"] + whole([x for x in child if not inc(x)])),
-                  ("network lines after the browser's profile", [x for x in lines[:a] if not x.startswith("  network ")] + child
-                   + [x for x in lines[:a] if x.startswith("  network ")] + lines[b + 1:])):
+                  ("as it is now", lines), ("deny inet and inet6 (before)", more(names, "deny network inet,", "deny network inet6,")),
+                  ("deny inet", more("deny network inet,")), ("deny inet6", more("deny network inet6,")),
+                  ("deny inet stream", more("deny network inet stream,")), ("deny inet stream and dgram", more("deny network inet stream,", "deny network inet dgram,")),
+                  ("nameservice, deny inet stream", more(names, "deny network inet stream,")),
+                  ("nameservice, no deny", more(names))):
               print("whole, %s: %s" % (what, attempt("v-" + re.sub(r"\W+", "-", what), kept)), flush=True)
           E
           grep -rnE '^[[:space:]]*abi' /etc/apparmor.d/abstractions/{base,nameservice,fonts} /etc/apparmor.d/tunables || true
