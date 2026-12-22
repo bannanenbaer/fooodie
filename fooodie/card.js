@@ -4789,7 +4789,7 @@ class AppleFooodieCard extends HTMLElement {
       }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
       ai.title = T("The AI paints a matching photo of the dish (takes about 10–60 seconds)");
       if (r.image) {
-        const row = this._el("div", "row");
+        const row = this._el("div", "row new-ai");
         row.append(ai, this._el("span", "small", T("Replaces the picture shown now.")));
         form.append(row); w.append(openEl, form);
       } else w.append(openEl, ai, form);
@@ -6989,6 +6989,7 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .c-ingr-head { font-size:13px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color: var(--ef-muted); margin-bottom:6px; }
 li.i-group { list-style:none; margin:10px 0 2px; font-weight:700; opacity:.85; }
 li.i-group:first-child { margin-top:0; }
+.new-ai { margin-top:10px; }
 .c-ingr ul { padding-left:0; }      /* the dots stand in the box's own left padding, headings and lines below “All ingredients” */
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
 .c-made-list { margin-top:8px; }
