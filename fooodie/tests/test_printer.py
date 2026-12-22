@@ -149,7 +149,7 @@ class PrintList(unittest.TestCase):
             printer.print_list("192.168.1.20:631", "Liste", ITEMS)
 
     def test_nothing_answers(self):
-        with mock.patch.object(printer, "_send_raw", side_effect=OSError()), self.assertRaises(printer.Error):
+        with mock.patch.object(printer, "_send_raw", side_effect=printer.Error("no", "off")), self.assertRaises(printer.Error):
             printer.print_list("192.168.1.20", "Liste", ITEMS)
 
 

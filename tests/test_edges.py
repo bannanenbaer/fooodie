@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import pytest
@@ -67,6 +68,10 @@ async def test_ai_rounds_only_do_what_was_triggered(hass: HomeAssistant, setup_f
 async def test_a_fooodie_that_never_started_stops_quietly(hass: HomeAssistant) -> None:
     f = Fooodie(hass, "1")
     assert f.spawn(print) is None                # no pool: nothing runs
+    f.pool = ThreadPoolExecutor(1)
+    f.pool.shutdown()
+    assert f.spawn(print) is None                # shut down between the look and the start: the same
+    f.pool = None
     f._voice_set({"x": 1})                       # no voice assistant wired: nothing to tell
     await f.async_stop()
     assert f.pool is None

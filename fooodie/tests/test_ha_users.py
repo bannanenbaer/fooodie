@@ -243,6 +243,9 @@ class FreshRuns(unittest.TestCase):
     def test_run_age(self):
         import datetime as dt
         now = dt.datetime.now(dt.timezone.utc)
+        started = mock.patch.object(ha_users, "STARTED", now.timestamp() - 60)     # not the same tick of the clock as “now”
+        started.start()
+        self.addCleanup(started.stop)
         self.assertTrue(ha_users._run_fresh({"timestamp": {"start": now.isoformat()}}))
         self.assertTrue(ha_users._run_fresh({"timestamp": {"start": now.replace(tzinfo=None).isoformat()}}))
         self.assertFalse(ha_users._run_fresh({"timestamp": {"start": (now - dt.timedelta(minutes=5)).isoformat()}}))

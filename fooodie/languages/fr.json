@@ -1,6 +1,8 @@
 {
 "without {0}": "sans {0}",
 "Fooodie is not in the sidebar.": "Fooodie n’est pas dans la barre latérale.",
+"%d texts kept their old translation": "%d textes ont gardé leur ancienne traduction",
+"The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "La réponse de l’imprimante s’est interrompue – la page est peut-être en cours d’impression. Regarde l’imprimante avant de relancer l’impression.",
 "Too much to remember – this setting was not saved.": "Trop de choses à mémoriser – ce réglage n’a pas été enregistré.",
 "The shopping list is being written right now – please try again in a moment.": "La liste de courses est en cours d’écriture – merci de réessayer dans un instant.",
 "The shopping list in Home Assistant does not answer as it should – please try again in a moment.": "La liste de courses de Home Assistant ne répond pas comme prévu – merci de réessayer dans un instant.",

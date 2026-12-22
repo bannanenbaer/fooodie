@@ -328,11 +328,14 @@ class Translation(unittest.TestCase):
 
     def test_new_without_glossary(self):
         self.write("fr.json", {"Save": "Enregistrer"})
-        with mock.patch.object(translation, "sources", return_value=["Save"]), mock.patch("runtime.spawn") as spawn:
+        with mock.patch.object(translation, "sources", return_value=["Save"]), mock.patch("runtime.spawn") as spawn, \
+                mock.patch.object(translation, "_run"):
             translation.launch("fr", new=True)
-        spawn.assert_called_once()
+            spawn.assert_called_once()
+            self.assertEqual(self.read("fr.json"), {"Save": "Enregistrer"})        # untouched until the job runs
+            spawn.call_args[0][0](*spawn.call_args[0][1:])
         self.assertEqual(sorted(os.listdir(self.folder)), ["fr.json", "fr.json.alt"])
-        self.assertEqual(self.read("fr.json"), {})
+        self.assertEqual(self.read("fr.json"), {"Save": "Enregistrer"})       # in use until the new one is there
 
     def test_answer_that_is_no_object(self):
         self.write("fr.glossary.json", {"meal plan": "menu"})

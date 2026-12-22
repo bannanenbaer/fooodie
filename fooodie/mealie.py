@@ -160,7 +160,8 @@ def launch(url, token, who):
         z = access(url, token)
         state.update({"running": True, "done": False, "total": 0, "completed": 0, "new": 0, "already": 0, "error": [],
                       "text": _("Reading the recipe list …")})
-    runtime.spawn(_expiry, z, who)
+    busy = _("Too many requests at once – please try again in a moment.")
+    runtime.spawn_or(lambda: state.update({"running": False, "text": busy}), _expiry, z, who)
     return dict(state)
 
 

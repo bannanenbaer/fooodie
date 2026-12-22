@@ -73,6 +73,7 @@ class PrinterAddress(unittest.TestCase):
     def test_the_connection_goes_to_the_address_not_the_name(self):
         # a real connection: the name cannot be resolved at all, the checked address answers – the URL keeps the name
         import http.server
+        import socket
         import threading
         hosts = []
 
@@ -88,14 +89,27 @@ class PrinterAddress(unittest.TestCase):
 
             def log_message(self, *a):
                 pass
-        srv = http.server.HTTPServer(("127.0.0.1", 0), Printer)
-        threading.Thread(target=srv.handle_request, daemon=True).start()
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Printer)        # listens from here on: no waiting for it to be ready
+        serving = threading.Thread(target=srv.handle_request, daemon=True)
+        serving.start()
+        real, tried = socket.create_connection, []
+
+        def connect(address, timeout=None):
+            # the first address refuses here and never leaves this machine: in some networks (proxy, VPN) somebody
+            # answers for 192.0.2.1 and hangs up – RemoteDisconnected (external review, Manus)
+            tried.append(address[0])
+            if address[0] == "192.0.2.1":
+                raise ConnectionRefusedError()
+            return real(address, timeout)
         try:
-            status, _attrs = printer._ipp("drucker.invalid", srv.server_port, "/ipp/print", b"x",
-                                          addrs=["192.0.2.1", "127.0.0.1"])     # the first does not answer: the next
+            with only_for(printer, "socket", "create_connection", side_effect=connect):
+                status, _attrs = printer._ipp("drucker.invalid", srv.server_port, "/ipp/print", b"x",
+                                              addrs=["192.0.2.1", "127.0.0.1"])     # the first does not answer: the next
+            serving.join(10)
+            self.assertFalse(serving.is_alive())
         finally:
             srv.server_close()
-        self.assertEqual(status, 0)
+        self.assertEqual((status, tried), (0, ["192.0.2.1", "127.0.0.1"]))
         self.assertEqual(hosts, ["drucker.invalid:%d" % srv.server_port])
 
 
@@ -142,8 +156,9 @@ class MappedAddresses(unittest.TestCase):
         # scan review: each address must not get the full timeout of its own
         with only_for(printer, "socket", "create_connection", side_effect=OSError("timed out")) as cc, \
                 only_for(printer, "time", "monotonic", side_effect=[100.0, 100.0, 104.0, 107.0]):
-            with self.assertRaises(TimeoutError):
+            with self.assertRaises(printer.Error) as e:
                 printer._send_raw(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 9100, b"x", timeout=6)
+        self.assertEqual(e.exception.kind, "off")                               # nothing was sent
         self.assertEqual([c.args[1] for c in cc.call_args_list], [6, 2.0])
 
     def test_dual_stack_printer_keeps_its_home_address(self):
