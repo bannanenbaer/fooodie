@@ -77,9 +77,10 @@ else:
   if [[ "$out" != *"Chromium sandbox: on"* ]]; then fail "Chromium runs without its sandbox"; fi
 }
 
-# The app ends a browser import that takes too long by killing browser_run.py; driver and Chromium lose their parent
+# browser_run.py crashes midway: driver and Chromium lose their parent. The script is frozen first, so that the browser is
+# known to be running at the moment of the kill (the import itself is over quickly)
 import_killed() {
-  local pid
+  local pid now
   for _ in $(seq 20); do
     docker exec "$name" python3 -c '
 import recipe_import
@@ -90,32 +91,67 @@ except RuntimeError:
     for _ in $(seq 100); do
       if pgrep -f '/ms-playwright/.*--remote-debugging-pipe' > /dev/null; then
         pid=$(processes | awk 'NR > 1 && /browser_run/ && !found { found = $1 } END { print found }')
-        if [[ -n "$pid" ]] && sudo kill -9 "$pid" 2> /dev/null; then
+        if [[ -n "$pid" ]] && sudo kill -STOP "$pid" 2> /dev/null; then
+          now=$(processes)
+          sudo kill -9 "$pid"
           wait
-          return
+          if [[ "$now" == *--remote-debugging-pipe* ]]; then echo "import cut off while its browser ran"; return; fi
         fi
         break
       fi
       sleep 0.05
     done
     wait
+    settled
   done
   fail "No running browser import was caught to kill"
 }
 
-# The print sheet uses the same browser: one PDF, and one that is cut off while the browser works
+# The print sheet uses the same browser: one PDF, and one that the app itself ends for taking too long – "too long" is the
+# moment its browser runs, so that there is something to end
 printed() {
   docker exec "$name" python3 -c '
-import subprocess, recipe_print
+import glob, subprocess, time, recipe_print
 if not recipe_print._chromium_pdf("<p>Test</p>").startswith(b"%PDF"):
     raise SystemExit("no PDF")
 print("print sheet: PDF made")
+
+def browser():
+    for path in glob.glob("/proc/[0-9]*/cmdline"):
+        try:
+            with open(path, "rb") as f:
+                if b"--remote-debugging-pipe" in f.read():
+                    return True
+        except OSError:
+            pass
+    return False
+
 communicate = subprocess.Popen.communicate
-subprocess.Popen.communicate = lambda p, input=None, timeout=None: communicate(p, input, 1 if timeout == 90 else timeout)
+
+def cut_off(p, input=None, timeout=None):
+    if timeout != 90:
+        return communicate(p, input, timeout)
+    end = time.monotonic() + 60
+    while time.monotonic() < end:
+        try:
+            communicate(p, input, 0.05)
+        except subprocess.TimeoutExpired:
+            input = None          # handed over once; Python goes on with it by itself
+            if browser():
+                raise
+        else:
+            raise SystemExit("the print sheet was finished before it could be cut off")
+    raise SystemExit("the browser of the print sheet never ran")
+
+for i in range(100):          # gone from the first sheet
+    if not browser():
+        break
+    time.sleep(0.1)
+subprocess.Popen.communicate = cut_off
 try:
-    recipe_print._chromium_pdf("<p>Test</p>" * 200000)
+    recipe_print._chromium_pdf("<p>Test</p>" * 100000)
 except subprocess.TimeoutExpired:
-    print("print sheet: cut off")
+    print("print sheet: cut off while its browser ran")
 else:
     raise SystemExit("the print sheet was not cut off")' || fail "The print sheet did not work as expected"
 }
