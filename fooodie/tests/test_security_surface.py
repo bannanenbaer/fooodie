@@ -122,6 +122,9 @@ class VotersAndReadOnly(unittest.TestCase):
         env = mock.patch.dict(os.environ)                  # apply() also sets the environment: back afterwards
         env.start()
         self.addCleanup(env.stop)
+        waiting = mock.patch.dict(settings._unsaved, clear=True)     # what a start without settings left to be stored
+        waiting.start()
+        self.addCleanup(waiting.stop)
         self.addCleanup(settings.current.clear)
         settings.current.update(voters=["Alex", "Kim"], read_only=[], admins=["Alex"])
         os.environ.update(FOOODIE_VOTERS="Alex,Kim", FOOODIE_READ_ONLY="")    # what the app uses: set from them

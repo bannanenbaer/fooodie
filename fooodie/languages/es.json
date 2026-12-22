@@ -1,4 +1,6 @@
 {
+"without {0}": "sin {0}",
+"Fooodie is not in the sidebar.": "Fooodie no está en la barra lateral.",
 "%d texts kept their old translation": "%d textos han conservado su traducción anterior",
 "The printer's answer broke off – the page may be printing. Please look at the printer before printing again.": "La respuesta de la impresora se cortó: puede que la página se esté imprimiendo. Mira la impresora antes de volver a imprimir.",
 "Too much to remember – this setting was not saved.": "Demasiado para recordar: este ajuste no se ha guardado.",

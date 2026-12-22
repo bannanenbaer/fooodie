@@ -17,11 +17,11 @@ FEATURE_FACTOR = 0.35
 FEATURE_LIMITS = (-3.0, 1.5)
 
 REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
-    (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarian|veggie|vegan", "fl:meat"),
-    (r"(kein|keinen|ohne|weniger)\s+fisch", "fl:fish"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta", "bl:nudeln"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel", "bl:kartoffel"),
-    (r"(kein|keinen|ohne|weniger|nicht\s+schon\s+wieder)\s+reis", "bl:reis"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|\b(no|without|less)\s+meat\b|vegetari|veggie|vegan", "fl:meat"),
+    (r"(kein(en?)?|ohne|weniger)\s+fisch|\b(no|without|less)\s+fish\b", "fl:fish"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta|\b(no|without|less)\s+noodles", "bl:nudeln"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel|\b(no|without|less)\s+potato", "bl:kartoffel"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+reis|\b(no|without|less)\s+rice\b", "bl:reis"),
     (r"aufw(e|ä)ndig|zu\s+lange|dauert|keine\s+zeit|zu\s+viel\s+arbeit|zu\s+kompliziert", "eff:"),
     (r"teuer|zu\s+viel\s+geld", "cost:"),
     (r"schon\s+(wieder|gehabt|oft)|zu\s+oft|letzte\s+woche|gerade\s+erst", "kind:"),
@@ -227,13 +227,14 @@ def overview():
 
 def wish(text):
     """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
-    t = (text or "").lower()
+    # “not vegetarian again” is the opposite wish: taken out before the patterns look for “vegetarian”
+    t = re.sub(r"\b(nicht|kein\w*|zu|weniger|schon\s+wieder|not|no|less|too)\s+(schon\s+wieder\s+)?(vegetari|veggie|vegan)\w*", " ", (text or "").lower())
     sides: set[str] = set()
     w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": sides,
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}
     for pattern, target in REASONS[2:5]:
         if re.search(pattern, t):
             sides.add(target.split(":")[1])
-    if re.search(r"vegetarian|veggie|vegan", t):
+    if re.search(r"vegetari|veggie|vegan", t):
         w["without_fish"] = True
     return w
