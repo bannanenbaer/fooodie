@@ -1,5 +1,8 @@
 {
 "Too much to remember – this setting was not saved.": "Trop de choses à mémoriser – ce réglage n’a pas été enregistré.",
+"The shopping list is being written right now – please try again in a moment.": "La liste de courses est en cours d’écriture – merci de réessayer dans un instant.",
+"The shopping list in Home Assistant does not answer as it should – please try again in a moment.": "La liste de courses de Home Assistant ne répond pas comme prévu – merci de réessayer dans un instant.",
+"The shopping list was written, but remembering it failed: %s": "La liste de courses a été écrite, mais son enregistrement a échoué : %s",
 "These dishes are already part of another plan.": "Ces plats font déjà partie d’un autre plan.",
 "More settings ({0})": "Plus de réglages ({0})",
 "Fewer settings": "Moins de réglages",
