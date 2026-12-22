@@ -144,7 +144,3 @@ def scanned(ingredient, now=None):
             db.run("DELETE FROM scan_recent WHERE ts<?", now - SCAN_HOURS * 3600)
             db.run("INSERT INTO scan_recent VALUES (?,?)", ingredient, now)
 
-
-def left_out(date, key, name):
-    """Remember that a meal's ingredient was left off the list as at home – the reminder asks again once it is used up."""
-    db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", date, key, name)
