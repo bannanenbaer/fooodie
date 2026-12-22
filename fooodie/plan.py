@@ -1003,7 +1003,8 @@ def allergy_entries():
         return preferences.planning_entries()
     except (ImportError, OSError, ValueError, sqlite3.Error) as e:     # a locked/unreadable store too (Copilot)
         try:
-            stored = bool(db.one("SELECT 1 FROM preferences WHERE kind<>'dislike' LIMIT 1"))
+            # IS NOT: a row whose kind is missing (damaged) counts as an allergy too – NULL <> 'dislike' is not true (Copilot)
+            stored = bool(db.one("SELECT 1 FROM preferences WHERE kind IS NOT 'dislike' LIMIT 1"))
         except sqlite3.Error:          # not even that readable (locked, disk): could be there – rather nothing
             stored = True
         if stored:

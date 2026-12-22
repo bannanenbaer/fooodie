@@ -74,6 +74,14 @@ class AllergiesFailSafe(Base):
             self.assertRaises(plan.Error, plan.allergy_entries)
             self.assertEqual(plan.overview(days=1, who=A)["hints"][0]["kind"], "allergy")
 
+    def test_a_row_without_a_kind_counts_as_an_allergy(self):
+        # Copilot on #206: kind NULL (damaged) – NULL <> 'dislike' is not true, the probe must still find it
+        db.run("DELETE FROM preferences")
+        db.run("INSERT INTO preferences (who, kind, value, ts) VALUES (?,?,?,?)", B, None, "broken", 1.0)
+        with mock.patch("builtins.print"), self.assertRaises(plan.Error):
+            plan.ai_plan(A, days=1, rnd=self.rnd, do_search=False)
+        self.assertEqual(plan.overview(days=1, who=A)["hints"][0]["kind"], "allergy")
+
     def test_nothing_stored_plans_as_before(self):
         db.run("DELETE FROM preferences")
         with mock.patch("preferences.planning_entries", side_effect=OSError("key not readable")):
