@@ -83,8 +83,9 @@ def merge(new, old):
             raise ValueError("%s: please enter an address starting with http:// or https://" % KINDS[kind][0])
         key = str(a.get("key") or "").strip()[:500]
         before = old_ids.get(x["id"]) or {}
-        # the stored key only for the same service: another kind or another server never gets it (review)
-        same = before.get("kind") == kind and (not KINDS[kind][1] or _origin(before.get("url")) == _origin(x["url"]))
+        # the stored key only for the same service: another kind or another server never gets it (review) – and not when
+        # the browser says there is none any more (what the settings show is what applies)
+        same = a.get("is_set") is not False and before.get("kind") == kind and (not KINDS[kind][1] or _origin(before.get("url")) == _origin(x["url"]))
         x["key"] = key or (before.get("key") if same else "") or ""
         if KINDS[kind][2] and not x["key"]:
             raise ValueError("%s: an API key is needed." % KINDS[kind][0])

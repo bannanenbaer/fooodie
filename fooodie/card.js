@@ -2841,7 +2841,8 @@ class AppleFooodieCard extends HTMLElement {
   _searchUnderstand(text) {
     let t = ` ${(text || "").toLowerCase()} `;
     // understood: for the screen, translated; wish: the same as typed, for the server (it reads German and English)
-    const res = { veggie: false, withoutFish: false, without: [], terms: [], understood: [], wish: [] };
+    // whole: words of “without” so short that they hide only the word itself (“eggs” hides no eggplant)
+    const res = { veggie: false, withoutFish: false, without: [], whole: new Set(), terms: [], understood: [], wish: [] };
     const veg = /\s(?:(?:kein|keine|keinen|ohne|no|without)\s+(?:fleisch|meat)|vegetarisch\w*|vegetarian|veggie|vegan\w*)(?=[\s,])/g;
     t = t.replace(veg, (m) => { res.wish.push(m.trim()); return " "; });
     if (res.wish.length) { res.veggie = true; res.understood.push(T("without meat")); }
@@ -2854,11 +2855,18 @@ class AppleFooodieCard extends HTMLElement {
       const stems = english ? (w.length < 4 ? [w] : /ies$/.test(w) ? [w.slice(0, -3) + "y", w.slice(0, -1)]
         : /([sxzo]|ch|sh)es$/.test(w) ? [w.slice(0, -2)] : [w.replace(/([^s])s$/, "$1")])
         : [w.length <= 4 ? w : w.replace(/(en|n|e)$/, "")];      // no lookbehind: older Safari cannot run it
-      if (w === "fisch" || w === "fish") res.withoutFish = true; else res.without.push(...stems);
+      if (w === "fisch" || w === "fish") res.withoutFish = true; else {
+        res.without.push(...stems);
+        if (english && stems[0].length < 4 && /^\p{L}+$/u.test(stems[0])) res.whole.add(stems[0]);
+      }
       res.understood.push(T`without ${w}`); res.wish.push(`${not} ${w}`); return " ";
     });
     res.terms = t.split(/[\s,]+/).filter((w) => w.length > 1 && !this._filler_word.has(w));
     return res;
+  }
+  // does the text have a word of “without …”? whole: only the word itself, singular or plural
+  _has_without(text, w, whole) {
+    return whole.has(w) ? new RegExp(`(^|[^\\p{L}])${w}s?(?!\\p{L})`, "u").test(text) : text.includes(w);
   }
   get _filler_word() {
     return new Set(["mit", "und", "oder", "für", "rezept", "rezepte", "heute", "morgen", "bitte", "mal", "was", "etwas", "anderes", "andere",
@@ -2903,7 +2911,7 @@ class AppleFooodieCard extends HTMLElement {
       const has = (r, w) => r.title.toLowerCase().includes(w) || (r.zt || "").includes(w);
       let l = items.filter((r) => [...isOn].every((id) => (r.f || []).includes(id))
         && (!q.veggie || !r.meat) && (!q.withoutFish || r.meat !== "fish")
-        && q.without.every((w) => !has(r, w)) && q.terms.every((w) => has(r, w)));
+        && !q.without.some((w) => this._has_without(r.title.toLowerCase(), w, q.whole) || this._has_without(r.zt || "", w, q.whole)) && q.terms.every((w) => has(r, w)));
       if (q.terms.length) {          // hits in the title first, then only in the ingredients
         const inTitle = (r) => q.terms.every((w) => r.title.toLowerCase().includes(w));
         l = [...l.filter(inTitle), ...l.filter((r) => !inTitle(r))];
@@ -6034,8 +6042,8 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const pick = (a) => ({ id: a.id, kind: a.kind, url: a.url || "", model: a.model || "", key: a.key || "", is_set: !!a.is_set });
   const origin = (u) => { try { return new URL(u).origin; } catch (x) { return ""; } };
   // drawn again before a save was answered, start is what this list sent: its key stays (Gemini 1.1).
-  // first: as drawn; sent: the last complete state – it stays stored while the provider is being changed
-  const items = start.map((a) => { const x = pick({ ...a, is_set: a.is_set || !!a.key }); return { ...x, first: x, sent: x }; });
+  // sent: the last complete state – it stays stored while the provider is being changed
+  const items = start.map((a) => { const x = pick({ ...a, is_set: a.is_set || !!a.key }); return { ...x, sent: x }; });
   // key and “stored” mark from an earlier state, but only of the same service – a key never goes to another one
   const keyFrom = (a, old) => {
     const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
@@ -6093,9 +6101,11 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       if (s2) {
         // the key stays with the provider: one not complete yet (no model) or a save still waiting (900 ms) sends it
         // later – never an empty key instead (Gemini 1.1). Emptied again: as before it was typed
+        let typed = false, before;
         s2.addEventListener("change", () => {
-          a.key = s2.value.trim(); a.is_set = true;
-          if (!a.key) { a.sent = a.first; keyFrom(a, a.first); hint(); }
+          const key = s2.value.trim();
+          if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; }
+          else if (typed) { typed = false; a.sent = before; keyFrom(a, before); hint(); }
           send();
         });
         fields.append(s2);

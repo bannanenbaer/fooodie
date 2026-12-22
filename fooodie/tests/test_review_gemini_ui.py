@@ -37,6 +37,9 @@ out.search = [s._searchUnderstand("vegetarian without mushrooms"), s._searchUnde
               s._searchUnderstand("no chicken without tomatoes no cherries ohne Gries")]
   .map((r) => ({ veggie: r.veggie, fish: r.withoutFish, without: r.without }));
 out.plural = s._searchUnderstand("no cookies no eggs without swiss no tea").without;
+const whole = s._searchUnderstand("no eggs without mushrooms no c++").whole;
+out.whole = [["1 egg", "egg"], ["2 eggs, milk", "egg"], ["1 eggplant", "egg"], ["2 big mushrooms", "mushroom"], ["c++", "c++"]]
+  .map(([text, w]) => s._has_without(text, w, whole));
 // a comma right after the word; what the AI is told is what was typed, without the other search words
 out.wish = ["kein Fleisch, schnell", "no meat, quick", "pasta without fish", "Vegetarisch", "Curry"].map((x) => s._searchUnderstand(x))
   .map((r) => [r.veggie, r.wish.join(", ")]);
@@ -64,6 +67,7 @@ class GeminiUi(unittest.TestCase):
                                        # chickpeas are not hidden by “no chicken”; “Gries” is no “gri” (Grill)
                                        {"veggie": False, "fish": False, "without": ["chicken", "tomato", "cherry", "cherrie", "gries"]}])
         self.assertEqual(r["plural"], ["cooky", "cookie", "egg", "swiss", "tea"])
+        self.assertEqual(r["whole"], [True, True, False, True, True])
         self.assertEqual(r["wish"], [[True, "kein fleisch"], [True, "no meat"], [False, "without fish"], [True, "vegetarisch"], [False, ""]])
         self.assertTrue(r["refused"])
 
@@ -74,7 +78,9 @@ class GeminiUi(unittest.TestCase):
         for text in ("ohne fisch", "no fish", "without fish", "vegetarisch"):
             self.assertTrue(learning.wish(text)["without_fish"], text)
         self.assertEqual(learning.wish("no rice, without noodles, no potatoes")["without_side"], {"reis", "nudeln", "kartoffel"})
-        self.assertFalse(learning.wish("casino meat")["without_meat"])
+        for text in ("casino meat", "no meatballs", "schon wieder vegetarisch", "nicht schon wieder vegetarisch", "keine vegetarischen Gerichte",
+                     "not vegetarian again", "nicht vegan"):
+            self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)
 
     def test_wiring(self):
         """4.3 lives inside a dialog that needs a whole Home Assistant around it: its wiring is checked."""
@@ -150,6 +156,7 @@ const list = (start) => {
 };
 const short = () => sent.map((a) => `${a.kind}|${a.url}|${a.key}|${a.is_set}`);
 const out = {};
+const comp = () => [{ id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true }];
 const stored = [{ id: "a", kind: "openai", model: "m", is_set: true }, { id: "b", kind: "gemini", model: "", is_set: true }];
 // drawn again from what was just sent (a switch with details, a quick change of tab): nobody is lost, the typed key stays
 let l = list(stored); l.key("sk-new"); l = list(sent); l.tap("↓"); out.redraw = short(); l = list(sent); l.tap("↓"); out.again = short();
@@ -159,12 +166,14 @@ l.kind("gemini"); l.key("g-key"); out.changed = short();
 // typed and emptied again: a new provider is not sent, a stored one keeps its key
 l = list([]); l.tap("＋ Add provider"); l.kind("openai"); l.key("sk-x"); l.key(""); out.emptiedNew = short();
 l = list(stored.slice(0, 1)); l.key("sk-x"); l.key(""); out.emptied = short();
+// …also after the provider was changed to another one meanwhile: back to that one, not to what was there at the start
+l = list(comp()); l.kind("openai"); l.key("sk-1"); l = list(sent); l.kind("gemini"); l.key("x"); l.key("y"); l.key(""); out.emptiedLater = short();
+l = list(comp()); l.key(""); out.untouched = short();
 // another server: not the old key; the same one with another path: kept; a key typed in the field right here goes along
-const comp = [{ id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true }];
-l = list(comp); l.url("https://a.example/v2"); out.path = [short(), l.keyHint()];
+l = list(comp()); l.url("https://a.example/v2"); out.path = [short(), l.keyHint()];
 l.url("http://b.example/v1"); out.server = [short(), l.keyHint()];
-l = list(comp); l.key("typed"); l.url("http://b.example/v1"); out.typed = short();
-l = list(comp); l.key("typed"); l = list(sent); l.url("http://b.example/v1"); out.typedBefore = short();
+l = list(comp()); l.key("typed"); l.url("http://b.example/v1"); out.typed = short();
+l = list(comp()); l.key("typed"); l = list(sent); l.url("http://b.example/v1"); out.typedBefore = short();
 console.log(JSON.stringify(out));
 """
 
@@ -178,6 +187,7 @@ class ProviderList(unittest.TestCase):
         self.assertEqual(r["again"], ["openai||sk-new|true", gemini])
         self.assertEqual((r["slip"], r["back"], r["changed"]), ([openai], [openai], ["gemini||g-key|true"]))
         self.assertEqual((r["emptiedNew"], r["emptied"]), ([], [openai]))
+        self.assertEqual((r["emptiedLater"], r["untouched"]), (["openai||sk-1|true"], ["compatible|https://a.example/v1||true"]))
         self.assertEqual(r["path"], [["compatible|https://a.example/v2||true"], "•••••• stored – type to replace"])
         self.assertEqual(r["server"], [["compatible|http://b.example/v1||false"], "API key (if needed)"])
         self.assertEqual(r["typed"], ["compatible|http://b.example/v1|typed|true"])
@@ -194,5 +204,8 @@ class StoredKey(unittest.TestCase):
             self.assertEqual(key(same), "sk-old", same)
         for other in ("https://b.example/v1", "http://a.example/v1", "https://a.example:8443/v1", "https://a.example:abc/v1"):
             self.assertEqual(key(other), "", other)
+        gone = {"id": "c", "kind": "compatible", "url": "https://a.example/v1", "model": "m", "is_set": False}
+        self.assertEqual(providers.merge([gone], old)[0]["key"], "")                   # shown as “no key”: then there is none
+        self.assertEqual(providers.merge([dict(gone, is_set=True)], old)[0]["key"], "sk-old")
         broken = [dict(old[0], url="http://a:abc")]
         self.assertEqual(key("http://a:abc", broken), "sk-old")
