@@ -155,7 +155,7 @@ def _ingredients(lines):
             out.append(ingredients.ABOUT + t.rstrip(":").strip())
             continue
         got = ingredient_lines(z)
-        if not marked and got == [t] and not _AMOUNT.search(t):              # “Für den Teig”, “Salz”, “Belag” – which is which?
+        if got == [t] and not _AMOUNT.search(t) and (not marked or _FOR_PART.match(t)):              # “Für den Teig”, “Salz”, “Belag” – which is which?
             known = ingredients.catalog_hits(t.lower())
             if _FOR_PART.match(t) and not known:
                 got = [ingredients.ABOUT + t]
@@ -351,7 +351,7 @@ def _amount(d):
     a, u = _word(amount), _word(unit)
     if a == "0":                                                      # “to taste”, as some write it
         a = u = ""
-    if not a and any(_AMOUNT_KEY.match(str(k).strip()) and k not in _QUANTITY and _AMOUNT.match(str(v)) for k, v in d.items()):
+    if not a and any(_AMOUNT_KEY.match(str(k).strip()) and str(k).strip().lower() not in _QUANTITY and _AMOUNT.match(str(v)) for k, v in d.items()):
         raise Form("an amount under an unknown name")
     if a:                                                             # {"quantity": "200 g", "unit": "g"}: once is enough
         return (a if not u or re.search(r"(?:^|[\s\d])" + re.escape(u) + r"(?!\w)", a, re.I) else a + " " + u), ""
