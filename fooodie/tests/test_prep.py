@@ -133,7 +133,7 @@ class Made(unittest.TestCase):
                              ("4 pickles", "pickle juice from the jar with 1 tsp sugar"), (can, "Aquafaba zum Binden 200 g Zucker"),
                              (gherkins, "Gurkenwasser aus dem Glas 1 TL Senf"), ("4 pickles", "pickle juice for brining 2 chicken breasts"),
                              (can, "Aquafaba zum Binden\n200 g Zucker"), (can, "Aquafaba aus der Dose. 200 g Zucker"),
-                             (can, "Aquafaba aus der Dose • Zucker"), (can, "Aquafaba für Baiser–200 g Zucker"),
+                             (can, "Aquafaba aus der Dose • Zucker"), (can, "Aquafaba für Baiser–200 g Zucker"), (can, "Aquafaba für Baiser ½ TL Weinstein"),
                              (gherkins, "Gurkenwasser nach Geschmack Salz"), (can, "aquafaba to taste salt"),
                              (gherkins, "Gurkenwasser u. Senf"), (gherkins, "Etwas Dill, Gurkenwasser"),
                              ("4 pickles", "2 tbsp dill, 2 tbsp pickle juice"), (gherkins, "Etwas; Gurkenwasser"),

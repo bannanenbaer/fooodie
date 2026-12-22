@@ -233,8 +233,8 @@ _AFTER_LIQUID = re.compile(r"(?:steif|geschlagen\w*|aufgeschlagen\w*|aufgefangen
                            r"\w*warm\w*|optional|evtl|ca|etwa|whipped|beaten|reserved|chilled|cold|saved)", re.I)
 # where it comes from (“aus 1 Dose Kichererbsen”, “from a 15-ounce can”) and what for: any words, but no other amount – that
 # would be a second ingredient (“Aquafaba zum Binden 200 g Zucker”)
-_FROM_OR_FOR = re.compile(r"\s*(?:(?:aus|von|vom|der|des|from|of)\b(?:\s+(?:a|an|the|einer|einem|der|dem))?(?:\s+[\d.,/½¼¾-]+)?|"
-                          r"(?:zum|zur|für|for|to(?!\s+taste))\b)\D*$", re.I)
+_FROM_OR_FOR = re.compile(r"\s*(?:(?:aus|von|vom|der|des|from|of)\b(?:\s+(?:a|an|the|einer|einem|der|dem))?(?:\s+[\d.,/½¼¾⅓⅔-]+)?|"
+                          r"(?:zum|zur|für|for|to(?!\s+taste))\b)[^\d½¼¾⅓⅔]*$", re.I)
 _TO_TASTE = re.compile(r"\s*(?:nach (?:geschmack|belieben|bedarf)|bei bedarf|to taste|as needed|at room temperature)\s*$", re.I)
 _NEXT_PART = re.compile(r"[,;:()|•\n–—]|\.\s|\s-\s")
 _NEW_ITEM = re.compile(r"[;|•\n]|,(?!\d)")
