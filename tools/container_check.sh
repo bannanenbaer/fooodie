@@ -121,7 +121,7 @@ except RuntimeError:
     pass' > /dev/null 2>&1 &
     # one root shell that looks and freezes at once: "docker top" and sudo in between took longer than the browser ran.
     # The brackets keep the patterns from matching that shell's own command line
-    if sudo bash -c 'for _ in $(seq 1000); do
+    if sudo bash -c 'for _ in $(seq 500); do
         if pgrep -f "/[m]s-playwright/.*--remote-debugging-pipe" > /dev/null; then pkill -STOP -f "[b]rowser_run"; exit; fi
         sleep 0.01
       done
