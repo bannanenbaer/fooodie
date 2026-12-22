@@ -654,9 +654,19 @@ class NasWritesWithoutFollowingLinks(Base):
             api._small_step_images_new()
             self.assertEqual(os.listdir(images), [])
             fs.links.clear()
-            api._small_step_images_new()
+            os.rmdir(images)                          # made again through the NAS folder, not by its path
+            with mock.patch("os.makedirs") as made, \
+                    mock.patch.object(recipe_import, "write_safely", wraps=recipe_import.write_safely) as wrote:
+                api._small_step_images_new()
+            made.assert_not_called()
+            self.assertIsNotNone(wrote.call_args[1]["folder"])
             self.assertEqual(os.listdir(images), [".schrittbilder_large"])
             self.assertFalse(fs.folders)              # every folder closed again
+
+    def test_the_marker_without_folder_handles(self):
+        with mock.patch.object(recipe_import, "DIR_FD", False), mock.patch("builtins.print"):      # Windows
+            api._small_step_images_new()
+        self.assertEqual(os.listdir(self.images), [".schrittbilder_large"])
 
     def test_the_older_copy_goes_through_the_opened_folder(self):
         with mock.patch.object(recipe_import, "_remove_in", return_value=True) as removed, \
