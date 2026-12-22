@@ -5,6 +5,7 @@
 """External review (Gemini, 21.12.2026), API and data: 1.3 the recipes page lists every recipe one can cook from (the
 status values as migrate.py renamed them), 1.4 merging duplicates renames only a picture's file name – never a part of
 the folder's path – and does it without following a link on the share."""
+import contextlib
 import os
 import threading
 from unittest import mock
@@ -286,38 +287,67 @@ class MergePictures(Base):
 
 
 class NewPicture(Base):
-    def test_a_failed_write_keeps_the_old_picture(self):
-        # Copilot on #204: the large one was replaced already when the small copy failed – the original lost
-        rid = self.recipe("Dal", image=3)
+    """Copilot on #204: the large picture was replaced already when the small copy failed, or the other way round – the
+    original lost, or an old picture next to a new small copy."""
+    def setUp(self):
+        super().setUp()
+        self.rid = self.recipe("Dal", image=3)
+        self.large, self.small = "%d.jpg" % self.rid, "%d_small.jpg" % self.rid
         os.makedirs(self.images)
-        old, large, small = jpeg(50, 40), "%d.jpg" % rid, "%d_small.jpg" % rid
-        real = recipe_import._store
 
-        def files():
-            res = []
-            for n in (large, small):
-                with open(os.path.join(self.images, n), "rb") as f:
-                    res.append(f.read())
-            return res
-        for bad in (large, small):
-            write(os.path.join(self.images, large), old)
-            write(os.path.join(self.images, small), b"old small")
+    def files(self):
+        res = {}
+        for n in os.listdir(self.images):
+            with open(os.path.join(self.images, n), "rb") as f:
+                res[n] = f.read()
+        return res
 
-            def store(name, data, bad=bad):
-                if name == bad:
-                    raise OSError("full")
-                real(name, data)
-            with mock.patch.object(recipe_import, "_store", store), self.assertRaises(OSError):
-                recipe_import.image_save(rid, jpeg())
-            self.assertEqual(files(), [old, b"old small"], bad)
-        # the first picture, and an old one that cannot be read right now: nothing to put back
-        # – the new small copy goes again, it would hide the one on a share that comes back
-        with mock.patch.object(recipe_import, "_store", lambda name, data: store(name, data, large)), \
-                mock.patch.object(recipe_import, "picture_data", side_effect=OSError("offline")), self.assertRaises(OSError):
-            recipe_import.image_save(rid, jpeg())
-        self.assertEqual(os.listdir(self.images), [large])
-        recipe_import.image_save(rid, jpeg())
-        self.assertNotIn(b"old small", files())
+    def fails(self, function, when, module=os):
+        """image_save while the function raises for the calls (counted from 1) that when() names."""
+        real, calls = getattr(module, function), []
+
+        def broken(*a, **kw):
+            calls.append(a)
+            if when(len(calls)):
+                raise OSError("full")
+            return real(*a, **kw)
+        with mock.patch.object(module, function, broken), self.assertRaises(OSError):
+            recipe_import.image_save(self.rid, jpeg())
+        return self.files()
+
+    def test_a_failed_write_keeps_the_old_pair(self):
+        old = {self.large: b"old", self.small: b"old small"}
+        for n, data in old.items():
+            write(os.path.join(self.images, n), data)
+        for n in (1, 2):                      # the disk is full at the first or the second new file, and stays so
+            self.assertEqual(self.fails("write_safely", lambda i, n=n: i >= n, recipe_import), old, n)
+        for n in (1, 2, 3, 4, 5):             # new files next to their places (1, 2), small aside (3), small (4), large (5)
+            self.assertEqual(self.fails("replace", lambda i, n=n: i == n), old, n)
+        # even putting the small one back fails: its old file is still there
+        left = self.fails("replace", lambda i: i >= 5)
+        self.assertEqual(left.pop(self.large), b"old")
+        self.assertIn(b"old small", left.values())
+        recipe_import.image_save(self.rid, jpeg())
+        self.assertNotIn(self.files()[self.small], old.values())
+
+    def test_the_first_picture(self):
+        self.assertEqual(self.fails("replace", lambda i: i == 5), {})
+        recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(set(self.files()), {self.large, self.small})
+        recipe_import.image_save(self.rid, jpeg())                         # over an old pair: nothing else stays
+        self.assertEqual(set(self.files()), {self.large, self.small})
+
+    def test_in_the_folder_opened_once(self):
+        fs = FolderSystem()
+        write(os.path.join(self.images, self.small), b"old small")
+        with contextlib.ExitStack() as stack:
+            for p in fs.patches():
+                stack.enter_context(p)
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(set(self.files()), {self.large, self.small})
+        for c in fs.calls:
+            if c[0] in ("replace", "remove"):
+                self.assertTrue(None not in c and os.sep not in c[1], c)
 
 
 class RemovedWithoutFollowingLinks(Base):
@@ -381,6 +411,19 @@ class NasWritesWithoutFollowingLinks(Base):
         opened.assert_called_once_with("images", nas, make=True)
         closed.assert_called_once_with(7)
         made.assert_not_called()
+
+    def test_the_local_folder_set_to_the_share_folder(self):
+        # Copilot on #204: made by its path then – a NAS folder swapped for a link got the picture folder elsewhere
+        nas = os.path.join(self.tmp, "nas")
+        for end in ("", os.sep):
+            images = os.path.join(nas, "images") + end
+            with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "nas_needed", return_value=False), \
+                    mock.patch.object(recipe_import, "IMAGES", images), mock.patch.object(recipe_import, "DIR_FD", True), \
+                    mock.patch.object(recipe_import, "open_nas", side_effect=OSError("a link")) as opened, \
+                    mock.patch("os.makedirs") as made, self.assertRaises(OSError):
+                recipe_import.write_folder()
+            opened.assert_called_once_with("images", nas, make=True)
+            made.assert_not_called()
 
     def test_the_older_copy_goes_through_the_opened_folder(self):
         with mock.patch.object(recipe_import, "_remove_in", return_value=True) as removed, \

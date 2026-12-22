@@ -148,15 +148,23 @@ def target_folder(target):
     a link on the way (someone on the share could swap a part for one after nas_images() looked, F18). The setting is not
     read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
+    place = nas_place(target)
+    if place is None:
+        # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
+        bare = target.rstrip("/" + os.sep) or target
+        return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
+    return open_nas(place[1], place[0])
+
+
+def nas_place(target):
+    """A picture folder on the NAS -> (the NAS folder it lies in, its name); None for the local one – unless that is set
+    to the share's own picture folder."""
     nas = (runtime.get("FOOODIE_NAS") or "").strip()
     # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text –
     # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
     bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”
     on_nas = bool(nas) and bare == os.path.join(nas.rstrip("/" + os.sep) or nas, "images")
-    if target == IMAGES and not on_nas:
-        # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
-        return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
-    return open_nas(os.path.basename(bare), os.path.dirname(bare))
+    return None if target == IMAGES and not on_nas else (os.path.dirname(bare), os.path.basename(bare))
 
 
 def write_safely(path, data, mode=0o644, folder=None):
@@ -196,6 +204,44 @@ def write_safely(path, data, mode=0o644, folder=None):
             os.close(folder)
 
 
+def write_together(target, files, folder=None):
+    """Write files (name, bytes) that belong together into target, all or none (Copilot on #204): every new one lies next
+    to its place before the first takes it – a full disk is met while the old ones are untouched –, and changing places
+    needs no room, nor does putting an old one back. folder: target opened once (target_folder)."""
+    if len(files) == 1:
+        write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
+        return
+    at = {} if folder is None else {"dir_fd": folder}
+    both = {} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}
+    names = [os.path.join(target, name) if folder is None else name for name, _data in files]
+    new = ["%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4)) for name in names]
+    kept: list[tuple[str, str | None]] = []             # taken places -> where the old file is meanwhile
+    try:
+        for tmp, (_name, data) in zip(new, files, strict=True):
+            write_safely(os.path.join(target, tmp), data, folder=folder)
+        for name, tmp in zip(names[:-1], new, strict=False):
+            old: str | None = tmp + ".old"
+            try:
+                os.replace(name, old, **both)
+            except FileNotFoundError:
+                old = None
+            kept.append((name, old))
+            os.replace(tmp, name, **both)
+        os.replace(new[-1], names[-1], **both)           # the last one in a single step
+    except BaseException:
+        for name, old in kept:
+            with contextlib.suppress(OSError):           # (not put back: it is still there as old)
+                os.replace(old, name, **both) if old else os.remove(name, **at)
+        for tmp in new:
+            with contextlib.suppress(OSError):
+                os.remove(tmp, **at)
+        raise
+    for _name, old in kept:
+        if old:
+            with contextlib.suppress(OSError):
+                os.remove(old, **at)
+
+
 def free_mb(path):
     try:
         st = os.statvfs(path)
@@ -213,8 +259,9 @@ def nas_needed():
 
 def write_folder():
     d = nas_images() if nas_needed() else IMAGES
-    if d != IMAGES and DIR_FD:        # on the share: made in the NAS folder opened without following a link (Gemini 2.1)
-        os.close(open_nas(os.path.basename(d), os.path.dirname(d), make=True))
+    place = nas_place(d) if DIR_FD else None
+    if place:                         # on the share: made in the NAS folder opened without following a link (Gemini 2.1)
+        os.close(open_nas(place[1], place[0], make=True))
     else:
         os.makedirs(d, exist_ok=True)
     return d
@@ -243,19 +290,25 @@ def _jpeg(in_, **kw):
 
 
 def _store(name, data):
+    _store_together([(name, data)])
+
+
+def _store_together(files):
+    """Store these picture files (name, bytes), all or none."""
     target = write_folder()
     with PICTURES:
         folder = target_folder(target)
         try:
-            write_safely(os.path.join(target, name), data, folder=folder)
+            write_together(target, files, folder)
         finally:
             if folder is not None:
                 os.close(folder)
         for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
-            if os.path.lexists(os.path.join(d, name)):
-                # in that folder opened once, without following a link (a part of the share swapped for one would have
-                # the remove delete a file of that name elsewhere – Gemini 2.1)
-                _remove_in(d, name)
+            for name, _data in files:
+                if os.path.lexists(os.path.join(d, name)):
+                    # in that folder opened once, without following a link (a part of the share swapped for one would
+                    # have the remove delete a file of that name elsewhere – Gemini 2.1)
+                    _remove_in(d, name)
 
 
 # held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
@@ -1380,19 +1433,9 @@ def image_save(rid, data):
         in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
-        small = "%d_small.jpg" % rid
-        try:
-            before = picture_data(small)
-        except OSError:                     # not to be told right now (share offline): it is found there again later
-            before = None
-        # the large one last: when a write fails, the recipe's own picture is still there, and its small copy again (Copilot)
-        _save(ImageOps.fit(in_, (480, 360)), small, quality=78)
-        try:
-            _save(large, "%d.jpg" % rid, quality=85)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                _remove_files([small]) if before is None else _store(small, before)
-            raise
+        # together: when a write fails, the recipe's own picture is still there with its small copy (Copilot)
+        _store_together([("%d_small.jpg" % rid, _jpeg(ImageOps.fit(in_, (480, 360)), quality=78)),
+                         ("%d.jpg" % rid, _jpeg(large, quality=85))])
 
 
 def image_add(rid, data):
