@@ -1099,6 +1099,12 @@ def _kinds(steps, keep=()):
     return kinds
 
 
+def tips_after(steps, rest):
+    """What stands behind the last step: its tips, without closing wishes; None if any of it may be something to do."""
+    kinds = _kinds([*steps, *rest])[len(steps):]
+    return None if "step" in kinds else [z for z, k in zip(rest, kinds, strict=True) if k == "tip"]
+
+
 def _trivia_at(last):
     """Where the trivia starts in the last cooking step – only after cooking text, and without a time or temperature."""
     m = _INFO.search(last)

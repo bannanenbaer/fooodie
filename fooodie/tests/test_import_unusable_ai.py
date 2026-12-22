@@ -181,6 +181,19 @@ class NextAi(Ais):
             r, who = recipe_import.off_images_with_ai(["a.jpg"])
         self.assertEqual((r["ingredients"], who), (["200 g Linsen", "2 EL Öl"], "Google Gemini"))
 
+    def test_a_photo_with_one_ingredient_under_a_heading_is_not_enough(self):
+        with self.ask(dict(GOOD, ingredients={"Teig": ["200 g Mehl"]}), dict(GOOD, ingredients={"Teig": ["200 g Mehl", "2 Eier"]})), \
+                mock.patch("read.jpeg_b64", return_value="b64"):
+            r, who = recipe_import.off_images_with_ai(["a.jpg"])
+        self.assertEqual((r["ingredients"], who), (["## Teig", "200 g Mehl", "2 Eier"], "Google Gemini"))
+
+    def test_recipe_data_without_a_name(self):
+        data = json.dumps({"@type": "Recipe", "recipeIngredient": GOOD["ingredients"], "recipeInstructions": ["Kochen, bis alles weich ist."],
+                           "description": "Ein Dal, wie es bei uns jeden Freitag auf den Tisch kommt."})
+        with self.ask(GOOD):
+            r = recipe_import.off_pasted(data)
+        self.assertEqual((r["title"], r["ingredients"]), ("Dal", GOOD["ingredients"]))
+
     def test_an_overloaded_ai_that_then_answers_nonsense(self):
         def busy(prompt):
             if self.asked:
@@ -234,12 +247,21 @@ class OtherPlaces(Ais):
         self.assertEqual(len(self.asked), 4)                      # once more with the hint, as before
 
     def test_translation_of_the_interface(self):
-        for answers, packages in ((({}, []), 1), (({}, {"x": "y"}), 2)):
+        for answers, packages in ((({}, []), 1), (({}, {"error": "busy"}), 1), (({"error": "busy"}, {"Save": "%s"}), 2)):
             with self.subTest(answers), self.ask(*answers), mock.patch.object(translation, "_write"), \
                     mock.patch.object(translation, "_load", return_value={}), mock.patch.object(translation, "_read", return_value={}), \
                     mock.patch.dict(translation._state, {"pt": {"running": True, "error": None}}):
                 translation._run("pt", ["Save"], None)
                 self.assertEqual((translation._state["pt"]["error"], translation._state["pt"]["done_packages"]), (None, packages))
+
+    def test_an_error_object_is_no_translation(self):
+        # the next AI gets its turn, for the terms and for the texts
+        with self.ask({"error": "busy"}, {"week": "semana", "Save": "Guardar"}), mock.patch.object(translation, "_write") as write, \
+                mock.patch.object(translation, "_load", return_value={}), mock.patch.object(translation, "_read", return_value={}), \
+                mock.patch.dict(translation._state, {"pt": {"running": True, "error": None}}):
+            translation._run("pt", ["Save"], None)
+        self.assertEqual([who for who, _prompt in self.asked], ["ollama", "gemini"] * 2)
+        self.assertEqual([c.args[1] for c in write.call_args_list], [{"week": "semana"}, {"Save": "Guardar"}])
 
     def test_voice_sentences(self):
         with self.ask({"days": 1}, {"sentences": [], "days": 2}), self.assertRaises(ai.Unusable):
@@ -280,7 +302,11 @@ class ClearText(unittest.TestCase):
         self.assertEqual(recipe_text.read(steps + "1. Rühren\nund ruhen.\n\ngut so\n2. Braten.\n\nGuten Appetit!")["steps"],
                          ["Rühren und ruhen. gut so", "Braten."])
         self.assertEqual(len(recipe_text.read(steps + "- Rühren\n- Braten")["steps"]), 2)
-        for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
+        # behind the last number: a wish goes, a tip stays, an instruction is never lost
+        self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Braten.\n\nTipp: Schmeckt auch kalt.\nGuten Appetit!")["steps"],
+                         ["Rühren.", "Braten.", "Tipp: Schmeckt auch kalt."])
+        for unclear in ("1. Rühren.\n2. Formen.\n\n30 Minuten backen.", "1. Rühren.\n2. Formen.\n\nMit Salz bestreuen.\nGuten Appetit!",
+                        "Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",
                         "- Rühren und ruhen lassen.\nBraten und dann servieren.",
@@ -359,6 +385,12 @@ class AnswerForms(unittest.TestCase):
             with self.subTest(wrong):
                 self.assertRaises(recipe_text.Form, recipe_text.lines_from, wrong)
 
+    def test_small_amounts(self):
+        for amount, line in ((0.0004, "0.0004 kg Safran"), (0.00001, "0.00001 kg Safran"), (0.5, "0.5 kg Safran"), (0.1 + 0.2, "0.3 kg Safran"),
+                             (200.0, "200 kg Safran"), (1.0005, "1 kg Safran"), (0.0, "Safran")):
+            with self.subTest(amount):
+                self.assertEqual(recipe_text.lines_from([{"name": "Safran", "quantity": amount, "unit": "kg"}]), [line])
+
     def test_steps(self):
         for given, out in (("1. Rühren. 2. Braten.", ["Rühren.", "Braten."]), ("Rühren.\nBraten.", ["Rühren.", "Braten."]),
                            ({"1": "Rühren.", "2": "Braten."}, ["Rühren.", "Braten."]), ({"text": "Rühren."}, ["Rühren."]),
@@ -389,18 +421,24 @@ class WriteItYourself(unittest.TestCase):
         self.assertEqual((half["title"], half["ingredients"], half["steps"]), ("Dal", ["200 g Linsen"], ["Kochen."]))
         self.assertEqual(recipe_text.draft("Linsen kochen.\n\nWürzen.")["steps"], ["Linsen kochen.", "Würzen."])
 
+    def test_data_is_no_text(self):
+        for text, data in (('{"@type": "Recipe"}', True), ('[{"@type": "Recipe"}]', True), ("[Familienrezept] Dal", False),
+                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ("[" * 100000, False), ("Dal", False)):
+            with self.subTest(text[:30]):
+                self.assertIs(recipe_text.is_data(text), data)
+
     def test_a_failed_import_gives_the_text_back(self):
         db.reconnect(":memory:")
         with mock.patch.object(api.import_queue, "put"), mock.patch.object(ai, "question_json", side_effect=ai.Unusable("x")), \
                 contextlib.redirect_stdout(io.StringIO()):
-            jid = api.import_trigger(None, "Anna", text=FLOWING)
+            jid = api.import_trigger(None, "Anna", text="[Familienrezept] " + FLOWING)
             data = api.import_trigger(None, "Anna", text='{"@type": "Recipe"}')
             photo = db.run("INSERT INTO imports (who, status, ts, text) VALUES ('Anna', 'error', 1, ?)", api.MARKER + '["/x/1.jpg"]')
             api.import_run(jid)
             api.import_run(data)
         c = mock.Mock(safe_who="Anna")
         j = self.job(jid, c)
-        self.assertEqual((j["status"], j["draft"]["steps"]), ("error", [FLOWING]))
+        self.assertEqual((j["status"], j["draft"]["steps"]), ("error", ["[Familienrezept] " + FLOWING]))
         self.assertNotIn("text", j)
         self.assertNotIn("draft", self.job(data, c))
         self.assertNotIn("draft", self.job(photo, c))                 # the list of the uploaded files is internal

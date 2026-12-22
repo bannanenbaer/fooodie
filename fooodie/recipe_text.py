@@ -4,7 +4,9 @@
 
 """Recipes as text: a clearly structured pasted text is read without an AI, and the answer of an AI is brought into one
 form (ingredient lines, steps) or refused – never stored half-understood (a text taken apart into letters, lost amounts)."""
+import json
 import re
+from decimal import Decimal
 
 import ingredients
 
@@ -198,7 +200,9 @@ def _steps(lines):
                 after.append(t)
             else:
                 out[-1] += " " + t
-        return out if len(" ".join(after)) <= 200 else None
+        # a closing wish is no step, a tip is shown as one; anything else may be something to do: an AI has to say
+        tips = ingredients.tips_after(out, after)
+        return None if tips is None else out + tips
     filled = [z for z in lines if z.strip()]
     out = [_bare(z) for z in filled]
     if filled and all(_BULLET.match(z) for z in filled):
@@ -254,6 +258,17 @@ def read(text):
     if sum(1 for z in real if _AMOUNT.search(z)) < 0.4 * len(real) or any(_AMOUNT_ONLY.match(z) for z in real):
         return None
     return {"title": title_of(before), "ingredients": items, "steps": steps, "servings": servings_in([head, *before])}
+
+
+def is_data(text):
+    """Recipe data (JSON) instead of a text to read – “[Family recipe]” is a text."""
+    if not text.startswith(("{", "[")):
+        return False
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) or any(isinstance(x, dict) for x in data)
 
 
 def draft(text):
@@ -339,7 +354,8 @@ def _word(v):
     if isinstance(v, float):
         if v != v or abs(v) > 1e9:
             raise Form("an amount that is no number")
-        v = ("%.3f" % v).rstrip("0").rstrip(".")
+        # 200.0 -> “200”; a small amount (0.0004 kg) must not become nothing
+        v = ("%.3f" % v).rstrip("0").rstrip(".") if abs(v) >= 1 else format(Decimal("%.3g" % abs(v)), "f")
     return re.sub(r"\s+", " ", str(v)).strip()
 
 

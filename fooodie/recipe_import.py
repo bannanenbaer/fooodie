@@ -708,8 +708,13 @@ def steps_clean(steps):
 
 
 
+def _enough(items):
+    """At least two ingredients, headings (“## Dough”) not counted."""
+    return sum(1 for z in items or [] if not ingredients.is_heading(z)) >= 2
+
+
 def complete(r):
-    return bool(r and r.get("title") and len(r.get("ingredients") or []) >= 2 and r.get("steps"))
+    return bool(r and r.get("title") and _enough(r.get("ingredients")) and r.get("steps"))
 
 
 AI_PROMPT = (
@@ -1630,7 +1635,7 @@ def _off_source(r, text, title):
         hint = _('Read without AI – please check briefly.')
     old = r or {}
     r = {"title": old.get("title") or k["title"] or _('Recipe without a name'),
-         "ingredients": old.get("ingredients") if len(old.get("ingredients") or []) >= 2 else k["ingredients"],
+         "ingredients": old.get("ingredients") if _enough(old.get("ingredients")) else k["ingredients"],
          "steps": old.get("steps") or k["steps"], "servings": old.get("servings") or k["servings"],
          "minutes": old.get("minutes")}
     return r, hint
@@ -1709,7 +1714,7 @@ def off_pasted(text, url=None):
     if not r and len(text) < 150:                   # pasted text is read by the AI only: say so, not just “too little”
         raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
     read_so = r
-    r, hint = _off_source(read_so, text if not read_so else "", None)
+    r, hint = _off_source(read_so, text, None)
     if own and read_so is own:
         hint = _('Read without AI – please check briefly.')
     r["source"] = url
