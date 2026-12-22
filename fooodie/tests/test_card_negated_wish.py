@@ -154,6 +154,10 @@ for (const start of [keyed, [{ id: "h", kind: "compatible", url: "", model: "", 
 fd = {}; page.kids = []; sent = keyed; l = show(() => sent); more(l, "made-up"); l = show(() => sent); l.key(""); out.emptiedAgain = now();
 fd = {}; page.kids = []; sent = comp(); l = show(() => sent); more(l, "made-up"); l = show(() => sent);
 const shownAgain = l.field("key").value; l.url("https://b.example/v1"); out.moved = [shownAgain, now(), l.field("key").value];
+// a save is refused while its key is being typed on: the longer one stays and is sent, not the refused one
+fd = { field_type: "providers" }; page.kids = []; sent = keyed; l = show(() => sent); l.key("K1"); const refusedSave = sent;
+more(l, "K2"); c0._providersLost([fd], { p: refusedSave }); l = show(() => sent);
+out.longer = [l.field("key").value]; l.model("m2"); out.longer.push(now());
 // saved: the stored values come without the key, the field is empty
 fd = {}; page.kids = []; sent = keyed; l = show(() => sent); l.key("sk-1"); l = show(() => keyed); out.stored = [l.field("key").value, l.field("key").title];
 // ten at most, as the server
@@ -219,6 +223,7 @@ class UnfinishedProvider(unittest.TestCase):
                                        ["made-up-", FILL], ["compatible|https://n.example/v1|m|made-up-test-2|true"]])
         self.assertEqual(r["emptiedAgain"], ["openai||m||true"])
         self.assertEqual(r["moved"], ["made-up", ["c compatible|https://b.example/v1|m||false"], ""])
+        self.assertEqual(r["longer"], ["K1K2", ["openai||m2|K1K2|true"]])
         self.assertEqual(r["stored"], ["", ""])
         self.assertEqual((r["partly"], r["full"]), (["•••••• stored – type to replace", NOT_SAVED], [10, 10]))
         self.assertEqual(r["refused"], [NOT_SAVED, NOT_SAVED, False])

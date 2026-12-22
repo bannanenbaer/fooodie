@@ -6113,7 +6113,8 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   }
   const typing = (a, name) => !!a.live && a.live[name] !== undefined;
   const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a) || a.refused || (a.live && Object.keys(a.live).length)); };
-  const send = () => { items.forEach((a) => { a.refused = false; }); keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
+  // (what is sent now is newer than what was refused: a field taken away in the middle of a key sends once more)
+  const send = () => { delete fd.refused; items.forEach((a) => { a.refused = false; }); keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
   const draw = () => {
     keep();
     box.replaceChildren();
