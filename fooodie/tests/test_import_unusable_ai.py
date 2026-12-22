@@ -318,11 +318,15 @@ class ClearText(unittest.TestCase):
                 self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Formen.\n\n" + behind)["steps"], ["Rühren.", "Formen.", *kept])
         # a list of ingredients among the steps: an AI has to say, else the peanuts were missing from the ingredients
         for more in ("Für die Soße:\n50 g Erdnüsse\n2 EL Sojasoße", "Soße:\n- 1 EL Senf\n- 2 EL Öl", "Dressing\n100 ml Sahne", "50 g Nüsse", "2 Eier",
-                     "Soße: 50 g Erdnüsse, 2 EL Sojasoße"):
+                     "Soße: 50 g Erdnüsse, 2 EL Sojasoße",
+                     "Für die Soße:\nErdnüsse 50 g\nSojasoße 2 EL", "Zutaten für die Soße:\nErdnüsse", "100 g Zauberpulver"):
             for gap in ("\n\n", "\n"):
                 with self.subTest(more, gap=gap):
                     self.assertIsNone(recipe_text.read(steps + "1. Rühren.\n2. Formen." + gap + more))
         self.assertIsNone(recipe_text.read(steps + "- Rühren\n- Braten\n- 50 g Erdnüsse"))
+        self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Milch kochen\n\n200 ml Wasser angießen.")["steps"],
+                         ["Rühren.", "Milch kochen", "200 ml Wasser angießen."])
+        self.assertEqual(len(recipe_text.read(steps + "1. 200 g Mehl sieben\n2. 2 Eier trennen")["steps"]), 2)
         for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",

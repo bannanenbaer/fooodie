@@ -38,6 +38,7 @@ _AMOUNT_ONLY = re.compile(r"^(?:ca\.?[ \t]*)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔�
 _MEASURE = re.compile(r"^(?:" + _UNITS + r")\.?$", re.I)
 _PREPARED = re.compile(r"^(?:in|fein|grob|klein|gut|leicht|finely|roughly|cut|en|à|a|al|in)\b", re.I)
 _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾⅓⅔⅛.,/–-]{0,12}[ \t]*[^\W\d_]")
+_AMOUNT_LAST = re.compile(r"^[^\d.:!?]{2,40}[ \t(]\d[\d.,/–-]{0,12}[ \t]?(?:" + _UNITS + r")\)?$", re.I)     # “Erdnüsse 50 g”
 _WITH_UNIT = re.compile(r"\d[ \t]?(?:" + _UNITS + r")(?!\w)", re.I)
 _SERVINGS = re.compile(r"(\d{1,2})(?:[ \t]*[-–][ \t]*\d{1,2})?[ \t]*(?:portion|person|serving|people|ración|racion|porcion|porzion|portie)|"
                        r"\bserves[ \t]+(\d{1,2})", re.I)
@@ -179,6 +180,8 @@ def _steps(lines):
     # “Für die Soße: 50 g Erdnüsse” among the steps: as a step it would be missing from the ingredients – and for the allergies
     if any(_LISTED.match(x) and (_WITH_UNIT.search(x) or ingredients.catalog_hits(x.lower()))
            for z in map(_bare, lines) if not _NUMBERED.match(z) and not re.search(r"[.!?…][)\"“”’']?$", z) for x in ingredient_lines(z)):
+        return None
+    if any(_AMOUNT_LAST.match(z) or z.endswith(":") and _WORD_INGREDIENTS.match(z) for z in map(_bare, lines)):
         return None
     numbers = [int(m.group(1)) for m in map(_NUMBERED.match, map(_bare, lines)) if m]
     if numbers:
