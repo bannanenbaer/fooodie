@@ -247,11 +247,17 @@ def write_together(target, files, folder=None):
 
 
 def _holds(path, data, folder):
-    """Whether a picture file has exactly these bytes; cannot be told: no."""
-    try:
-        return read_regular(path, folder=folder) == data
-    except OSError:
-        return False
+    """Whether a picture file has exactly these bytes. A share that just failed is asked again for a few seconds: the
+    small copy is only put back once it is known which large one is there (Copilot). Not to be told at all: no."""
+    for wait in (0, 1, 2, 4):
+        time.sleep(wait)
+        try:
+            return read_regular(path, folder=folder) == data
+        except FileNotFoundError:
+            return False
+        except OSError:
+            continue
+    return False
 
 
 def free_mb(path):

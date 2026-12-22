@@ -315,6 +315,7 @@ class NewPicture(Base):
             recipe_import.image_save(self.rid, jpeg())
         return self.files()
 
+    @mock.patch("time.sleep", mock.Mock())
     def test_a_failed_write_keeps_the_old_pair(self):
         old = {self.large: b"old", self.small: b"old small"}
         for n, data in old.items():
@@ -354,6 +355,22 @@ class NewPicture(Base):
         self.assertFalse(set(self.files().values()) & set(old.values()))
         for name, data in old.items():
             write(os.path.join(self.images, name), data)
+        # … and also when the share cannot be read at first (Copilot): else a new large picture stood next to the old small one
+        calls.clear()
+        read, asked = recipe_import.read_regular, []
+
+        def back_soon(*a, **kw):
+            asked.append(a)
+            if len(asked) < 3:
+                raise OSError("offline")
+            return read(*a, **kw)
+        with mock.patch("os.replace", late), mock.patch.object(recipe_import, "read_regular", back_soon):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(len(asked), 3)
+        self.assertFalse(set(self.files().values()) & set(old.values()))
+        for name, data in old.items():
+            write(os.path.join(self.images, name), data)
+        self.assertFalse(recipe_import._holds(os.path.join(self.images, "none.jpg"), b"", None))
         # even putting the small one back fails: its old file is still there
         left = self.fails("replace", lambda i: i >= 5)
         self.assertEqual(left.pop(self.large), b"old")
