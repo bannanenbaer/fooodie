@@ -1,4 +1,5 @@
 {
+"These dishes are already part of another plan.": "Ces plats font déjà partie d’un autre plan.",
 "More settings ({0})": "Plus de réglages ({0})",
 "Fewer settings": "Moins de réglages",
 "‹ All settings": "‹ Tous les réglages",
@@ -940,6 +941,8 @@
 "Too many invalid keys – please wait a few minutes.": "Trop de clés non valides – veuillez patienter quelques minutes.",
 "Keys cannot be checked right now (storage not readable) – please try again in a moment.": "Les clés ne peuvent pas être vérifiées pour le moment (stockage illisible) – veuillez réessayer dans un instant.",
 "Allergies cannot be saved right now (storage not readable) – please try again in a moment.": "Les allergies ne peuvent pas être enregistrées pour le moment (stockage illisible) – réessaie dans un instant.",
+"Allergies cannot be read right now – nothing is planned. If this lasts, please enter them again.": "Les allergies ne peuvent pas être lues pour le moment – rien n’est planifié. Si cela persiste, merci de les saisir à nouveau.",
+"Allergies cannot be checked right now – the plan may hold a dish someone must not eat. If this lasts, please enter them again.": "Les allergies ne peuvent pas être vérifiées pour le moment – le plan peut contenir un plat que quelqu’un ne doit pas manger. Si cela persiste, merci de saisir à nouveau les allergies.",
 "Too many requests at once – please try again in a moment.": "Trop de requêtes en même temps – veuillez réessayer dans un instant.",
 "Tools": "Outils",
 "Tortellini in cream sauce": "Tortellini à la crème",
