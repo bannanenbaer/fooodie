@@ -314,6 +314,8 @@ def _ipp(host, port, path, data, timeout=20, addrs=None):
     except (OSError, http.client.HTTPException) as e:
         if holder.get("cut"):
             raise Error("printer answer too slow or too long") from e
+        if holder.get("sock") is not None and isinstance(e, urllib.error.URLError) and isinstance(e.reason, OSError):
+            raise e.reason from e        # connected, then gone while sending: no “not reached” (urllib wraps both alike)
         raise
     finally:
         watch.cancel()
@@ -358,8 +360,15 @@ def _send_raw(addrs, port, data, timeout=20):
     # would end the document and run what follows as PJL/PostScript (F8)
     if UEL in data:
         raise Error("document contains printer commands", "format")
-    with _connect(addrs, port, timeout, deadline=time.monotonic() + timeout) as s:   # all addresses together: one timeout
-        s.sendall(data)
+    try:
+        conn = _connect(addrs, port, timeout, deadline=time.monotonic() + timeout)      # all addresses together: one timeout
+    except OSError as e:
+        raise Error("printer does not answer on port 9100", "off") from e
+    with conn as s:
+        try:
+            s.sendall(data)
+        except OSError as e:           # it may print while it receives: pages may be out already
+            raise Error("connection broke off while sending: %s" % e, "unclear") from e
 
 
 # ---------------------------------------------------------------- raster (PWG 5102.4 and Apple URF – the same run coding)
@@ -506,10 +515,7 @@ def send(address, doc):
     host, port, path = parse(address)
     addrs = _private(host)                   # every connection goes to one of these checked addresses (F33)
     if port == RAW_PORT:                     # the address names port 9100: its printer understands PostScript or PDF
-        try:
-            _send_raw(addrs, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
-        except OSError as e:
-            raise Error("printer does not answer on port 9100", "off") from e
+        _send_raw(addrs, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
         return "raw-ps" if doc.ps else "raw-pdf"
     port = port or IPP_PORT
     info = ipp_info(host, port, path, addrs=addrs)
@@ -541,11 +547,12 @@ def send(address, doc):
         status, _ = _ipp(host, port, p, request, timeout=60, addrs=addrs)
     except urllib.error.HTTPError as e:      # it answered with an HTTP error: refused
         raise Error("HTTP %s" % e.code, "refused") from e
-    except urllib.error.URLError as e:       # not connected or gone while sending (urllib wraps only these): off
-        raise Error("no answer while sending: %s" % e.reason, "off") from e
+    except urllib.error.URLError as e:       # not connected: off
+        raise Error("not reached: %s" % e.reason, "off") from e
     except (Error, OSError, http.client.HTTPException, struct.error, ValueError) as e:
-        # the job went out, the answer broke off, came garbled or too late (closed without a status line, reset,
-        # Content-Length not reached, cut by the deadline): it may be printing – said so, never sent again (Codex 22)
+        # the job went out in part (a printer may print while it receives) or whole, the answer broke off, came garbled
+        # or too late (closed without a status line, reset, Content-Length not reached, cut by the deadline): it may be
+        # printing – said so, never sent again (Codex 22)
         raise Error("answer broke off: %s" % (str(e) or e.__class__.__name__), "unclear") from e
     if status >= 0x0100:
         raise Error("IPP status 0x%04x" % status, "refused")

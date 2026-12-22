@@ -1398,10 +1398,10 @@ def route(c, method, p, q, d, own=None):
         if method == "POST":
             configure_check(c)
             try:
-                return activities.save(d.get("activities"))
+                return activities.save(d.get("activities"), d.get("revision"))
             except ValueError as e:
                 raise plan.Error(str(e)) from e
-        return {"activities": activities.items(), "frequency": activities.frequency_names()}
+        return activities.listing()
     if p == "/setup":
         # first start: guided setup (people, AI, shopping list, recipes, storage) – HA admins only
         configure_check(c)
@@ -1444,6 +1444,8 @@ def route(c, method, p, q, d, own=None):
                 return translation.state(code)
             if act == "check":
                 return {"hints": translation.check(code)}
+        except translation.NotStarted:         # “busy”, not an error of the app
+            raise plan.Unavailable(_("Too many requests at once – please try again in a moment.")) from None
         except ValueError as e:
             raise plan.Error(str(e)) from e
         return None

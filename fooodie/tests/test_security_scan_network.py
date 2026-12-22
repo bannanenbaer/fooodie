@@ -156,8 +156,9 @@ class MappedAddresses(unittest.TestCase):
         # scan review: each address must not get the full timeout of its own
         with only_for(printer, "socket", "create_connection", side_effect=OSError("timed out")) as cc, \
                 only_for(printer, "time", "monotonic", side_effect=[100.0, 100.0, 104.0, 107.0]):
-            with self.assertRaises(TimeoutError):
+            with self.assertRaises(printer.Error) as e:
                 printer._send_raw(["192.168.1.20", "192.168.1.21", "192.168.1.22"], 9100, b"x", timeout=6)
+        self.assertEqual(e.exception.kind, "off")                               # nothing was sent
         self.assertEqual([c.args[1] for c in cc.call_args_list], [6, 2.0])
 
     def test_dual_stack_printer_keeps_its_home_address(self):

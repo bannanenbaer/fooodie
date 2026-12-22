@@ -78,6 +78,42 @@ class RealSocket(unittest.TestCase):
             printer.send("192.168.1.20", printer.Document(lambda: b"%PDF-1.4 x", lambda dpi: []))
         return e.exception.kind
 
+    def test_gone_while_sending(self):
+        # independent review: a printer may print while it receives – reported as “off”, one printed the pages again
+        class Gone:
+            """A connection that is there, and breaks off in the middle of the document."""
+            error: Exception = ConnectionResetError("gone")
+
+            def sendall(self, data):
+                raise self.error
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.close()
+
+            def close(self):
+                pass
+
+            def shutdown(self, how):
+                pass
+
+            def setsockopt(self, *a):
+                pass
+        for error in (ConnectionResetError("gone"), TimeoutError("stalled")):
+            gone = Gone()
+            gone.error = error
+            with self.subTest(error), mock.patch.object(printer, "_connect", return_value=gone):
+                self.assertEqual(self.send(631), "unclear")
+                with mock.patch.object(printer, "_private", return_value=["127.0.0.1"]), self.assertRaises(printer.Error) as e:
+                    printer.send("192.168.1.20:9100", printer.Document(lambda: b"%PDF-1.4 x", lambda dpi: []))
+                self.assertEqual(e.exception.kind, "unclear")
+
+    def test_cut_by_the_deadline(self):
+        with mock.patch.object(printer, "_ipp", side_effect=printer.Error("printer answer too slow or too long")):
+            self.assertEqual(self.send(631), "unclear")
+
     def test_what_reaches_send(self):
         cut = b"HTTP/1.1 200 OK\r\nContent-Type: application/ipp\r\nContent-Length: 100\r\n\r\n\x01\x01\x00"
         self.assertEqual(self.send(self.serve(cut)), "unclear")                   # Content-Length not reached

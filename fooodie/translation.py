@@ -269,6 +269,10 @@ def state(code):
     return s
 
 
+class NotStarted(RuntimeError):
+    """No worker took the job (Home Assistant is stopping)."""
+
+
 def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     """Start the translation in the background (only what is missing; new=True: everything except texts changed by hand).
     ask(prompt) -> (dict, source) – default: ai.question_json."""
@@ -280,11 +284,14 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
         _state[code] = {"running": True, "error": None, "start": time.time()}
     try:                              # a failure before the job runs must not leave it “running” for good (Codex 23)
         texts = _prepare(code, js_texts, new, only_hints)
-        if runtime.spawn(_run, code, texts, question, only_hints) is None:   # the integration stopping: no worker took it
-            raise RuntimeError("the translation could not be started – Home Assistant is stopping")
+        job = runtime.spawn(_run, code, texts, question, only_hints)
+        if job is None:               # the integration stopping: no worker took it
+            raise NotStarted("the translation could not be started – Home Assistant is stopping")
     except BaseException as e:
         _state[code].update(running=False, error=str(e)[:300] or e.__class__.__name__)
         raise
+    if hasattr(job, "add_done_callback"):        # the integration: reloaded while it waited for a free worker, it never runs
+        job.add_done_callback(lambda f: f.cancelled() and _state[code].update(running=False, error="cancelled"))
     return state(code)
 
 

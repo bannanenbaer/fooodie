@@ -22,7 +22,8 @@ class TranslationStart(Base):
         self.assertFalse(translation._state["fr"]["running"])
         self.assertIn("disk full", translation._state["fr"]["error"])
         th.assert_not_called()
-        with mock.patch.object(translation, "sources", return_value=["Save"]), mock.patch("threading.Thread") as th:
+        with mock.patch.object(translation, "sources", return_value=["Save"]), \
+                mock.patch("threading.Thread", return_value=mock.Mock(spec=["start"])) as th:       # (a thread has no callback)
             self.assertTrue(translation.launch("fr", new=True)["running"])     # the next start: exactly one job
         self.assertEqual(th.call_count, 1)
         # the integration stopping: no worker takes the job – not left running either
@@ -31,6 +32,21 @@ class TranslationStart(Base):
                 mock.patch.object(translation.runtime, "spawn", return_value=None), self.assertRaises(RuntimeError):
             translation.launch("fr")
         self.assertFalse(translation._state["fr"]["running"])
+        with mock.patch.object(translation, "sources", return_value=["Save"]), mock.patch.object(api, "configure_check"), \
+                mock.patch.object(translation.runtime, "spawn", return_value=None), self.assertRaises(api.plan.Unavailable):
+            api.route(api.Caller(), "POST", "/language/fr/translate", {}, {})              # “try again”, not HTTP 500
+
+    def test_cancelled_while_waiting_for_a_worker(self):
+        # independent review: the integration reloaded – the job in its queue never ran and stayed “running” for good
+        from concurrent.futures import Future
+        for cancel in (True, False):
+            job: Future = Future()
+            with self.subTest(cancel), mock.patch.object(translation, "sources", return_value=["Save"]), \
+                    mock.patch.object(translation.runtime, "spawn", return_value=job):
+                self.assertTrue(translation.launch("fr")["running"])
+                job.cancel() if cancel else job.set_result(None)
+            self.assertEqual(translation._state["fr"]["running"], not cancel)              # (a job that ran says so itself)
+            translation._state["fr"]["running"] = False
 
 
 class BatchImport(Base):
