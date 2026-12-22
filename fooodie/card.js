@@ -4885,13 +4885,16 @@ class AppleFooodieCard extends HTMLElement {
     const ans = await this._api("shopping", { present: [], ...z0, only_days: true });
     const k = ans.days, already = ans.already || [], atHome = ans.at_home || [];
     if (!st.retry) st.retry = new Set();           // days already taken over that should go on the list once more anyway
-    const chosen = () => [...k.map((t) => t.date).filter((d) => !st.daysOff.has(d)), ...already.map((t) => t.date).filter((d) => st.retry.has(d))];
+    // one choice per dish or course ("date|key"): a new side ticked must not bring back the main dish deselected on
+    // that day, nor one taken over before (Codex 7); an older server sends no key – then the day
+    const tok = (t) => (t.key != null ? `${t.date}|${t.key}` : t.date);
+    const chosen = () => [...k.map(tok).filter((x) => !st.daysOff.has(x)), ...already.map(tok).filter((x) => st.retry.has(x))];
     const next = this._button(T("Next →"), () => this._show("shopping2", { days_choice: chosen() }), "button wide blue");
     // “whole day at home” (off by default): the day is done for the shopping list; tapping again takes it back
     const home = (t, on) => this._button(on ? T("🏠 All at home") : T("↺ Not all at home"), async () => {
       // the plan is loaded again (its “all at home” buttons show the new state)
       if (await this._run(() => this._api("shopping/home", { date: t.date, home: on }))) {
-        if (!on) st.daysOff.delete(t.date);         // taken back: the day is ticked again
+        if (!on) for (const x of [...st.daysOff]) if (x === t.date || x.startsWith(t.date + "|")) st.daysOff.delete(x);   // taken back: the day is ticked again
         // only while this chooser is still open: the user may have closed it or opened something else meanwhile
         if (f.isConnected) this._show("shopping", { back: true });
       }
@@ -4912,22 +4915,23 @@ class AppleFooodieCard extends HTMLElement {
       items.replaceChildren(this._el("h4", null, T("Dishes")));
       if (!k.length) { items.append(this._el("div", "small", already.length || atHome.length ? T("No new dishes.") : T("No dishes in this period."))); }
       else {
-        const all = this._button(st.daysOff.size ? T("Select all") : T("None"), () => {
-          if (st.daysOff.size) st.daysOff.clear(); else k.forEach((t) => st.daysOff.add(t.date));
+        const off = k.some((t) => st.daysOff.has(tok(t)));      // only rows shown count (a stale token does not)
+        const all = this._button(off ? T("Select all") : T("None"), () => {
+          if (off) st.daysOff.clear(); else k.forEach((t) => st.daysOff.add(tok(t)));
           paint();
         }, "link");
         items.append(all);
-        for (const t of k) items.append(line(t, !st.daysOff.has(t.date), (isOn) => { if (isOn) st.daysOff.delete(t.date); else st.daysOff.add(t.date); }, true));
+        for (const t of k) items.append(line(t, !st.daysOff.has(tok(t)), (isOn) => { if (isOn) st.daysOff.delete(tok(t)); else st.daysOff.add(tok(t)); }, true));
       }
       if (already.length) {
         items.append(this._el("h4", null, T("Already put on the list once")));
         items.append(this._el("div", "small", T("List cleared or something missing? Tick it – then the dish goes on again.")));
-        const allS = this._button(already.every((t) => st.retry.has(t.date)) ? T("None") : T("Select all"), () => {
-          if (already.every((t) => st.retry.has(t.date))) st.retry.clear(); else already.forEach((t) => st.retry.add(t.date));
+        const allS = this._button(already.every((t) => st.retry.has(tok(t))) ? T("None") : T("Select all"), () => {
+          if (already.every((t) => st.retry.has(tok(t)))) st.retry.clear(); else already.forEach((t) => st.retry.add(tok(t)));
           paint();
         }, "link");
         items.append(allS);
-        for (const t of already) items.append(line(t, st.retry.has(t.date), (isOn) => { if (isOn) st.retry.add(t.date); else st.retry.delete(t.date); }));
+        for (const t of already) items.append(line(t, st.retry.has(tok(t)), (isOn) => { if (isOn) st.retry.add(tok(t)); else st.retry.delete(tok(t)); }));
       }
       if (atHome.length) {
         items.append(this._el("h4", null, T("Everything at home")));
@@ -5010,6 +5014,7 @@ class AppleFooodieCard extends HTMLElement {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
       // which held boxes the preview showed (ticked or not): a plain ticked name then means the meals shown for the list
       classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
+      classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
       if (r) {
         this._shoppingState = null; this._to();
