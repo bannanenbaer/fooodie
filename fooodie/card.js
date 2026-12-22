@@ -2874,7 +2874,9 @@ class AppleFooodieCard extends HTMLElement {
     // the dish of “kein vegetarisches Curry”, “no vegetarian curry” belongs to it; the one of “nicht vegetarisch, Curry” is wanted
     const dish = "(?:\\s+(?!(?:ohne|kein\\p{L}*|nicht|no|not|without|mit|with|und|and|oder|or|aber|but|sondern)(?!\\p{L}))(\\p{L}[\\p{L}-]*))?";
     const not = `(${never}|kein\\p{L}*|ohne|weniger|zu(?=\\s+(?:vegetarisch|vegan|veggie)(?!\\p{L}))|schon\\s+wieder|no|non|without|less|too)`;
-    return text.replace(new RegExp(`\\s${not}${fill}{0,3}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please))*${dish}`, "gu"), (_, no, what, noun) => {
+    // “vegetarisch bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
+    const after = "(?:\\s+(?:bitte|please|heute|today|mag\\s+ich|will\\s+ich|möchte\\s+ich))*\\s+(?:nicht|not|nein|no)(?:\\s+(?:bitte|please|heute|today|schon|wieder|again|mehr))*(?=\\s*(?:[,.;!?]|$))";
+    return text.replace(new RegExp(`\\s${veg}${both}${after}`, "gu"), " ").replace(new RegExp(`\\s${not}${fill}{0,3}[\\s-]+(${veg}${both})(?:\\s+(?:again|wieder|bitte|please))*${dish}`, "gu"), (_, no, what, noun) => {
       const its = /^(?:no|without)$/.test(no) || (/^(?:kein|ohne)/.test(no) && !/(?:vegetarisch|vegan)$/.test(what));
       return noun && !its ? ` ${noun}` : " ";
     }).replace(new RegExp(`\\s(?:${never})${fill}{0,3}\\s+(?:ohne|kein\\p{L}*|without|no)\\s+(?:any\\s+)?([^\\s,]+)`, "gu"),
@@ -6060,14 +6062,6 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   // drawn again before a save was answered, start is what this list sent: its key stays (Gemini 1.1).
   // sent: the last complete state – it stays stored while the provider is being changed
   const items = start.map((a) => { const x = pick({ ...a, is_set: a.is_set || !!a.key }); return { ...x, sent: x }; });
-  // what is typed for a provider that is not complete yet is not saved: it lives with the field of this opened dialog
-  // (nowhere else) and is there again when the settings are drawn anew – with its own kind and address, as typed
-  for (const [i, a] of fd.unfinished || []) {
-    const at = items.findIndex((x) => x.id === a.id), old = at < 0 ? undefined : items[at].sent;
-    const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
-    const x = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
-    if (at < 0) items.splice(i, 0, x); else items[at] = x;
-  }
   // key and “stored” mark from an earlier state, but only of the same service – a key never goes to another one
   const keyFrom = (a, old) => {
     const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
@@ -6076,7 +6070,17 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
   const box = this._el("div", "provider-list");
   // only complete providers are saved (no error messages while still typing); new ones get their id at once
   const done = (a) => { const x = kinds[a.kind] || []; return (!x[1] || /^https?:\/\//.test(a.url || "")) && (!x[2] || a.key || a.is_set) && (a.kind !== "compatible" || a.model); };
-  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a)); };
+  // what is typed for a provider that is not complete yet, or in a field not left yet (live), is not saved: it lives with
+  // the field of this opened dialog (nowhere else) and is there again when the settings are drawn anew
+  for (const [i, a] of fd.unfinished || []) {
+    const at = items.findIndex((x) => x.id === a.id), old = at < 0 ? undefined : items[at].sent;
+    const same = old && old.kind === a.kind && origin(old.url) === origin(a.url);
+    if (at < 0) items.splice(i, 0, { ...a, sent: undefined, is_set: !!a.key });
+    else if (!done(a)) items[at] = { ...a, sent: old, is_set: !!a.key || (!!same && old.is_set) };
+    else if (same) items[at].live = a.live;          // stored otherwise meanwhile: what was being typed does not go there
+  }
+  const typing = (a, name) => !!a.live && a.live[name] !== undefined;
+  const keep = () => { fd.unfinished = items.map((a, i) => [i, { ...a }]).filter(([, a]) => !done(a) || (a.live && Object.keys(a.live).length)); };
   const send = () => { keep(); mem(fd.key, items.map((a) => { if (done(a)) a.sent = pick(a); return a.sent; }).filter(Boolean)); };
   const draw = () => {
     keep();
@@ -6091,7 +6095,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       kind.value = a.kind;
       // another kind has its own key; back to the one still stored (a slip): everything as it was
       kind.addEventListener("change", () => {
-        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "" });
+        Object.assign(a, a.sent && a.sent.kind === kind.value ? a.sent : { kind: kind.value, model: "", url: "", key: "", is_set: false }, { keyAt: "", live: undefined });
         send(); draw();
       });
       const up = this._button("↑", () => { [items[i - 1], items[i]] = [items[i], items[i - 1]]; send(); draw(); }, "button small"); up.disabled = i === 0; up.title = T("Ask earlier");
@@ -6101,14 +6105,32 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       header.append(this._el("span", "provider-no", String(i + 1)), kind, up, down, away);
       k.append(header);
       const fields = this._el("div", "provider-fields");
+      let keyTake = null;
+      // a value counts when its field is left; until then each letter is only remembered for a new drawing
+      const entry = (el, name, commit) => {
+        const take = () => {
+          if (typing(a, name)) { a.live = { ...a.live }; delete a.live[name]; }
+          commit();
+          if (keyTake && typing(a, "key")) keyTake();       // a key shown again after a new drawing counts with the next change
+        };
+        el.addEventListener("input", () => { a.live = { ...a.live, [name]: el.value }; keep(); });
+        el.addEventListener("change", take);
+        if (typing(a, name)) {
+          el.value = a.live[name];
+          // no “change” comes when nothing more is typed; a field left because it is drawn anew does not count
+          el.addEventListener("blur", () => setTimeout(() => { if (el.isConnected && typing(a, name)) take(); }, 0));
+        }
+        return take;
+      };
       const s2 = withKey || a.kind === "compatible" ? Object.assign(this._el("input", "input"), { type: "password", autocomplete: "off" }) : null;
       const hint = () => { if (s2) s2.placeholder = a.is_set ? T("•••••• stored – type to replace") : (withKey ? T("API key") : T("API key (if needed)")); };
       hint();
       if (withUrl) {
         const u = Object.assign(this._el("input", "input"), { value: a.url || "", placeholder: T("Address, e.g. ") + urlStd });
-        u.addEventListener("change", () => {
+        entry(u, "url", () => {
           // keyAt: where a typed key belongs, also while the address is empty or half typed
           const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
+          if (before && before !== origin(a.url) && typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; s2.value = ""; }   // typed for the old one
           // another server: the key of the old one does not go there – one typed in the field right here does
           if (before && before !== origin(a.url) && !(s2 && s2.value.trim())) { keyFrom(a, a.sent); a.keyAt = ""; hint(); }
           else if (a.key) a.keyAt = origin(a.url) || a.keyAt;
@@ -6119,7 +6141,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
       const m = Object.assign(this._el("input", "input"), { value: a.model || "", placeholder: modelStd ? T("Model, e.g. ") + modelStd : T("Model name") });
       m.setAttribute("list", "fooodie-models-" + i);
       const dl = this._el("datalist"); dl.id = "fooodie-models-" + i;
-      m.addEventListener("change", () => { a.model = m.value.trim(); send(); });
+      entry(m, "model", () => { a.model = m.value.trim(); send(); });
       fields.append(m, dl);
       const modelsLoad = async () => {
         if (a.kind !== "ollama" || !/^https?:\/\//.test(a.url || "")) return;
@@ -6130,7 +6152,7 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         // the key stays with the provider: one not complete yet (no model) or a save still waiting (900 ms) sends it
         // later – never an empty key instead (Gemini 1.1). Emptied again: as before it was typed
         let typed = false, before;
-        s2.addEventListener("change", () => {
+        keyTake = entry(s2, "key", () => {
           const key = s2.value.trim();
           if (key) { if (!typed) before = a.sent; typed = true; a.key = key; a.is_set = true; a.keyAt = origin(a.url); }
           else if (typed) {

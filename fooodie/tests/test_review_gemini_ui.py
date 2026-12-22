@@ -80,9 +80,22 @@ class GeminiUi(unittest.TestCase):
         self.assertEqual(learning.wish("no rice, without noodles, no potatoes")["without_side"], {"reis", "nudeln", "kartoffel"})
         for text in ("casino meat", "no meatballs", "schon wieder vegetarisch", "nicht schon wieder vegetarisch", "keine vegetarischen Gerichte",
                      "not vegetarian again", "nicht vegan", "ohne vegetarisch", "not a vegetarian dish", "don't want vegetarian",
-                     "nicht vegetarisch oder vegan", "nicht ohne Fleisch", "not without meat", "nicht schon wieder ohne Fisch"):
+                     "nicht vegetarisch oder vegan", "nicht ohne Fleisch", "not without meat", "nicht schon wieder ohne Fisch",
+                     "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "Vegetarisch oder vegan mag ich nicht!"):
             self.assertFalse(learning.wish(text)["without_meat"] or learning.wish(text)["without_fish"], text)
-        self.assertTrue(learning.wish("nicht vegan, kein Fleisch")["without_meat"])
+        for text in ("nicht vegan, kein Fleisch", "vegetarisch, nicht scharf", "vegetarisch und nicht so scharf", "vegetarisch nicht scharf"):
+            self.assertTrue(learning.wish(text)["without_meat"], text)
+
+    def test_learning_reads_the_reason_the_same_way(self):
+        has = ["fl:meat", "bl:reis", "kind:Curry"]
+        for text in ("nicht vegetarisch", "not vegetarian", "nicht ohne Fleisch", "ohne vegetarisch", "kein vegetarisches", "vegetarisch bitte nicht",
+                     "nicht ohne Reis"):
+            self.assertEqual(learning._reason_features(text, has), [], text)
+        self.assertEqual(learning._reason_features("nicht schon wieder vegetarisch", has), ["kind:Curry"])
+        self.assertEqual(learning._reason_features("schmeckt nicht ohne Fleisch, kein Reis", has), ["bl:reis", "recipe"])
+        self.assertEqual(learning._reason_features("vegetarisch, nicht scharf", has), ["fl:meat"])
+
+    def test_the_server_reads_the_side(self):
         self.assertEqual(learning.wish("nicht ohne Reis, keine Nudeln")["without_side"], {"nudeln"})
 
     def test_wiring(self):

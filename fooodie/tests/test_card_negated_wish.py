@@ -13,7 +13,8 @@ from tests import test_review_gemini_ui as gemini
 NEUTRAL = ("nicht vegetarisch", "Nicht schon wieder vegetarisch!", "not vegetarian again", "kein vegetarisches Gericht",
            "kein vegetarisches Curry", "no vegetarian curry", "ohne vegetarisch", "without vegetarian", "nichts Vegetarisches",
            "not a vegetarian dish", "don't want vegetarian", "nicht vegetarisch oder vegan", "non-vegetarian", "zu vegetarisch",
-           "nicht ohne Fleisch", "not without meat", "not without any meat", "nicht schon wieder kein Fleisch")
+           "nicht ohne Fleisch", "not without meat", "not without any meat", "nicht schon wieder kein Fleisch",
+           "vegetarisch bitte nicht", "vegetarisch nicht", "vegetarian please not", "vegetarisch oder vegan mag ich nicht!")
 #        text -> [veggie, without fish, without, search words, wish]
 WISH = {
     "vegetarisch": [True, True, [], [], "vegetarisch"],
@@ -25,6 +26,8 @@ WISH = {
     "kein vegetarisch Curry": [False, False, [], ["curry"], ""],
     "kein vegetarisches ohne Pilze": [False, False, ["pilz"], [], "ohne pilze"],
     "nicht vegetarisch, kein Fisch": [False, True, [], [], "kein fisch"],
+    "vegetarisch, nicht scharf": [True, True, [], ["scharf"], "vegetarisch"],
+    "vegetarisch und nicht so scharf": [True, True, [], ["so", "scharf"], "vegetarisch"],
     "ohne Pilze": [False, False, ["pilz"], [], "ohne pilze"],
     "kein Fisch": [False, True, [], [], "kein fisch"],
     "nicht ohne Pilze": [False, False, [], ["pilze"], ""],
@@ -49,7 +52,7 @@ const keyed = [{ id: "a", kind: "openai", model: "m", is_set: true }];
 let fd = {}, l = list(keyed, fd);
 l.tap("＋ Add provider"); l.kind("compatible", 1); l.key("sk-1", 1); out.half = now();
 l = list(sent, fd); l.url("https://n.example/v1"); out.address = now();
-l = list(sent, fd); l.model("big", 1); out.complete = [now(), fd.unfinished.length];
+l = list(sent, fd); l.model("big", 1); out.complete = [now(), (fd.unfinished || []).length];
 l = list(sent, fd); l.tap("↓"); out.afterwards = now();
 // before a stored one: its place stays
 fd = {}; l = list(keyed, fd); l.tap("＋ Add provider"); l.kind("compatible", 1); l.key("sk-1", 1); l.tap("↑", 1);
@@ -70,11 +73,37 @@ l = list(sent, fd); out.hint = l.keyHint(); l.model("n"); out.changed = now();
 fd = {}; l = list(comp(), fd); l.model(""); l.url("https://b.example/v1"); l = list(sent, fd); out.otherHint = l.keyHint();
 // another opening of the dialog has a field of its own: nothing typed before is there
 fd = {}; l = list([], fd); l.tap("＋ Add provider"); l.kind("openai"); l = list(sent, {}); out.reopened = l.kinds();
+// a field not left yet: every letter is remembered, none is sent; drawn anew it is there and counts once the field is left
+const wait = () => new Promise((ok) => setTimeout(ok, 5));
+fd = {}; sent = null; l = list(keyed, fd); l.type("key", "sk-ha"); let old = l.field("key"); l = list(keyed, fd);
+if (old.on.blur) old.on.blur();                     // the old drawing goes: that does not count as left
+await wait(); out.typing = [l.field("key").value, sent];
+l.leave("key"); await wait(); out.left = sent && now();
+// drawn twice; the old drawing's field loses the focus because it goes
+fd = {}; sent = null; l = list(keyed, fd); l.type("key", "sk-ha"); l = list(keyed, fd); l.gone("key"); await wait(); out.gone = sent;
+// the model is changed next: the key counts as well; another address: it does not go there; the same server: it does
+for (const [name, act] of Object.entries({ model: (x) => x.model("n"),
+  otherUrl: (x) => x.url("https://b.example/v1"), sameUrl: (x) => x.url("https://a.example/v2") })) {
+  fd = {}; l = list(comp(), fd); l.type("key", "sk-2"); l = list(comp(), fd); act(l); out[name] = [now(), l.field("key").value];
+}
+// stored for another address meanwhile, another kind: gone
+fd = {}; l = list(comp(), fd); l.type("key", "sk-2");
+l = list([{ ...comp()[0], url: "https://b.example/v1" }], fd); out.elsewhere = l.field("key").value;
+fd = {}; l = list(keyed, fd); l.type("key", "sk-2"); l.kind("gemini"); out.otherKind = l.field("key").value;
+// address and model half typed
+fd = {}; l = list(comp(), fd); l.type("url", "https://a.ex"); l.type("model", "ne");
+l = list(comp(), fd); out.fields = [l.field("url").value, l.field("model").value];
 console.log(JSON.stringify(out));
 """
-DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  return { kinds: () => find((e) => e.tag === "select").map((e) => e.value),
+DRAFTS = DRAFTS.replace('  return { key: (v, i = 0)', '''  const field = (n) => find((e) => e.tag === "input" && (n === "key" ? e.type === "password"
+    : e.type !== "password" && String(e.placeholder).startsWith("Address") === (n === "url")))[0];
+  const fire = (n, what) => { const e = field(n); if (e.on[what]) e.on[what](); };
+  return { field, leave: (n) => { field(n).isConnected = true; fire(n, "blur"); }, gone: (n) => { field(n).isConnected = false; fire(n, "blur"); },
+    type: (n, v) => { field(n).value = v; fire(n, "input"); }, kinds: () => find((e) => e.tag === "select").map((e) => e.value),
     model: (v, i = 0) => set(find((e) => e.tag === "input" && e.type !== "password" && !String(e.placeholder).startsWith("Address"))[i], v),
-    key: (v, i = 0)''')
+    key: (v, i = 0)''').replace(  # a missing field (without the fix) is no crash: the comparison says it
+    "const set = (el, v) => { el.value", "const set = (el, v) => { if (!el) return; el.value").replace(
+    '"password")[0].placeholder', '"password")[0]?.placeholder').replace("=== t)[i].tap()", "=== t).slice(i, i + 1).forEach((b) => b.disabled || b.tap())")
 
 
 @unittest.skipUnless(card_test.NODE, "node not installed")
@@ -108,3 +137,8 @@ class UnfinishedProvider(unittest.TestCase):
         self.assertEqual(r["changed"], ["c compatible|https://a.example/v1|n||true"])
         self.assertEqual(r["otherHint"], "API key (if needed)")
         self.assertEqual(r["reopened"], [])
+        self.assertEqual((r["typing"], r["left"], r["gone"]), (["sk-ha", None], ["openai||m|sk-ha|true"], None))
+        self.assertEqual(r["model"], [["c compatible|https://a.example/v1|n|sk-2|true"], "sk-2"])
+        self.assertEqual(r["otherUrl"], [["c compatible|https://b.example/v1|m||false"], ""])
+        self.assertEqual(r["sameUrl"], [["c compatible|https://a.example/v2|m|sk-2|true"], "sk-2"])
+        self.assertEqual((r["elsewhere"], r["otherKind"], r["fields"]), ("", "", ["https://a.ex", "ne"]))

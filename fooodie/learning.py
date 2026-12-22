@@ -34,7 +34,18 @@ _NEVER = r"nichts?|nie|not|never|\w*n['’]t"
 _VEGGIE = r"(?:vegetari|veggie|vegan)\w*"
 _NOT_VEGGIE = (rf"\b(?:{_NEVER}|kein\w*|ohne|zu|weniger|schon\s+wieder|no|non|without|less|too){_FILL}[\s-]+{_VEGGIE}"
                rf"(?:\s*(?:und|oder|noch|and|or|nor|/)\s*{_VEGGIE})*")
+# “vegetarisch bitte nicht”: only at the end of the part – “vegetarisch, nicht scharf” stays vegetarian
+_VEGGIE_NOT = (rf"\b{_VEGGIE}(?:\s*(?:und|oder|and|or|/)\s*{_VEGGIE})*(?:\s+(?:bitte|please|heute|today|mag\s+ich|will\s+ich|möchte\s+ich))*"
+               r"\s+(?:nicht|not|nein|no)(?:\s+(?:bitte|please|heute|today|schon|wieder|again|mehr))*(?=\s*(?:[,.;!?]|$))")
 _NOT_WITHOUT = rf"\b(?:{_NEVER}){_FILL}\s+(?:ohne|kein\w*|without|no)\s+(?:any\s+)?\w+"
+
+
+def _not_turned_round(text):
+    """“not vegetarian again”, “vegetarisch bitte nicht”, “nicht ohne Fleisch” are the opposite wish: taken out before the
+    patterns look for the words (the search box does the same: _negatedOut in card.js)."""
+    for pattern in (_VEGGIE_NOT, _NOT_VEGGIE, _NOT_WITHOUT):
+        text = re.sub(pattern, " ", text)
+    return text
 
 
 def _table():
@@ -64,8 +75,9 @@ def _reason_features(text, mm):
     t = (text or "").lower()
     if not t.strip():
         return res
+    food = _not_turned_round(t)            # only for what is in the dish: “schon wieder”, “schmeckt nicht” count as typed
     for pattern, target in REASONS:
-        if not re.search(pattern, t):
+        if not re.search(pattern, food if target.startswith(("fl:", "bl:")) else t):
             continue
         if target == "recipe":
             res.append("recipe")
@@ -235,10 +247,7 @@ def overview():
 
 def wish(text):
     """“Why?” text of a day -> requirements for the replacement on exactly this day (e.g. “No meat” -> without meat)."""
-    # “not vegetarian again”, “nicht ohne Fleisch” are the opposite wish: taken out before the patterns look for the words
-    # (the search box does the same: _negatedOut in card.js)
-    t = re.sub(_NOT_VEGGIE, " ", (text or "").lower())
-    t = re.sub(_NOT_WITHOUT, " ", t)
+    t = _not_turned_round((text or "").lower())
     sides: set[str] = set()
     w = {"without_meat": bool(re.search(REASONS[0][0], t)), "without_fish": bool(re.search(REASONS[1][0], t)), "without_side": sides,
          "simple": bool(re.search(REASONS[5][0], t)), "cheap": bool(re.search(REASONS[6][0], t))}
