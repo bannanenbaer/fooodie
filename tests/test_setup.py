@@ -11,7 +11,7 @@ import json
 import os
 import sqlite3
 import threading
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -80,7 +80,11 @@ async def test_setup_registers_panel_card_and_view_then_unloads(hass: HomeAssist
     from custom_components.fooodie.bridge import BridgeError
     with pytest.raises(BridgeError):
         fooodie.core.ha.call("/states")
-    assert fooodie.core.ha.bridge.versions() == {} and fooodie.core.ha.bridge.users() == []
+    assert fooodie.core.ha.bridge.versions() == {}
+    # nobody is remembered as “no admin” for the integration that is loaded again: not known is not the same as none
+    from custom_components.fooodie.core import ha_users
+    ha_users._cache.update({"ts": 0, "user": None})
+    assert ha_users.user() is None
     assert fooodie.core.ha.bridge.voice(None) is None
     status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "en")
     assert (status, json.loads(body)["error"]) == (503, "Fooodie is stopping – try again in a moment.")
@@ -154,6 +158,9 @@ async def test_a_failed_start_is_said_and_tried_again(hass: HomeAssistant, hass_
         status, body, _kind = await fooodie.async_api(hass_admin_user, "GET", "/status", {}, {}, "en")
         assert status == 503
         assert "database is locked" in json.loads(body)["error"]     # at once, not after 20 s
+        assert "tries again by itself" in json.loads(body)["error"]
+        _status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "en")
+        assert "database is locked" not in json.loads(body)["error"]    # the reason is for administrators
         await asyncio.wait_for(fooodie.ready.wait(), 10)
     assert len(tries) == 2
     assert fooodie.start_error is None
@@ -172,7 +179,92 @@ async def test_a_start_that_keeps_failing_gives_up(hass: HomeAssistant) -> None:
         await hass.async_block_till_done(wait_background_tasks=True)
     assert not fooodie.ready.is_set()
     assert fooodie.start_error == "share offline"
+    status, body, _kind = await fooodie.async_api(None, "GET", "/status", {}, {}, "en")
+    assert (status, json.loads(body)["error"]) == (503, "Fooodie could not start – reload the integration; see the Home "
+                                                        "Assistant log.")
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_start_that_ends_during_unloading_starts_no_timers(hass: HomeAssistant) -> None:
+    from custom_components.fooodie import runner
+    from custom_components.fooodie.runner import Fooodie
+    fooodie = Fooodie(hass, "0")
+
+    def unloaded_meanwhile() -> None:
+        fooodie.stopping = True
+    with patch.object(fooodie, "_prepare", unloaded_meanwhile), patch.object(runner, "async_track_time_interval") as track:
+        await fooodie.async_prepare()
+    assert track.call_count == 0
+    assert not fooodie.ready.is_set()
+    with patch.object(fooodie, "_prepare") as prepare:       # waited for the one before: not begun any more
+        await hass.async_add_executor_job(fooodie._prepare_alone)
+    assert not prepare.called
+
+
+async def test_no_further_try_while_unloading(hass: HomeAssistant) -> None:
+    """The wait for the next try ends while the integration is being unloaded: the preparation does not begin again."""
+    from custom_components.fooodie import runner
+    from custom_components.fooodie.runner import Fooodie
+    fooodie = Fooodie(hass, "0")
+    with patch.object(fooodie, "_prepare", side_effect=OSError("locked")) as prepare, patch.object(runner, "PREPARE_RETRY", (0.05, 0.05)):
+        run = hass.async_create_task(fooodie.async_prepare())
+        await asyncio.wait_for(fooodie.settled.wait(), 10)
+        await fooodie.async_stop()
+        await asyncio.wait_for(run, 10)
+    assert prepare.call_count == 1
+    assert not fooodie.ready.is_set()
+
+
+async def test_a_waiting_request_hears_of_the_failure(hass: HomeAssistant) -> None:
+    """A request that came before the first try failed is answered then, not after 20 seconds; the same when unloading."""
+    from custom_components.fooodie.runner import Fooodie
+    for reason, text in (("failed", "could not start"), ("stopped", "is stopping")):
+        fooodie = Fooodie(hass, "0")
+        request = hass.async_create_task(fooodie.async_api(None, "GET", "/status", {}, {}, "en"))
+        await asyncio.sleep(0)
+        assert not request.done()
+        if reason == "failed":
+            fooodie.start_error = "locked"
+            fooodie.settled.set()
+        else:
+            await fooodie.async_stop()
+        status, body, _kind = await asyncio.wait_for(request, 5)
+        assert status == 503
+        assert text in json.loads(body)["error"]
+
+
+async def test_voice_sentences_stay_removed_after_unloading(hass: HomeAssistant) -> None:
+    from custom_components.fooodie.runner import Fooodie
+    fooodie = Fooodie(hass, "0")
+    fooodie.voice = Mock()
+    fooodie._voice_set({"x": ["y"]})
+    await fooodie.async_stop()
+    fooodie._voice_set({"x": ["y"]})                    # a preparation still running: too late
+    fooodie._voice_set(None)                             # taking them away always works
+    assert [c.args[0] for c in fooodie.voice.set.call_args_list] == [{"x": ["y"]}, None, None]
+
+
+async def test_a_queued_request_is_answered_when_unloading(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:
+    """All workers busy: a request still queued when Fooodie stops gets the 503; one whose sender left just ends."""
+    from custom_components.fooodie import runner
+    fooodie = hass.data[DOMAIN]
+    gate = threading.Event()
+
+    def busy(*_a: object) -> tuple[int, bytes, str]:
+        gate.wait(10)
+        return 200, b"{}", "json"
+    with patch.object(fooodie, "_api", busy):
+        running = [hass.async_create_task(fooodie.async_api(None, "GET", "/x", {}, {}, "en")) for _ in range(runner.API_WORKERS)]
+        gone, queued = (hass.async_create_task(fooodie.async_api(None, "GET", "/x", {}, {}, "en")) for _ in range(2))
+        await asyncio.sleep(0.05)
+        gone.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await gone
+        fooodie.api_pool.shutdown(wait=False, cancel_futures=True)
+        status, body, _kind = await asyncio.wait_for(queued, 5)
+        assert (status, json.loads(body)["error"]) == (503, runner.STOPPING)
+        gate.set()
+        assert [r[0] for r in await asyncio.gather(*running)] == [200] * runner.API_WORKERS
 
 
 async def test_app_on_the_same_home_assistant_raises_an_issue(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

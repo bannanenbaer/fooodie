@@ -135,14 +135,14 @@ class AtHome(Base):
         self.assertIn(day(3), shopping.home_dates())
 
     def test_a_course_with_a_reused_id_is_another_meal(self):
-        # CodeRabbit on #195: SQLite may give a new course the id of the removed one
+        # CodeRabbit on #195: SQLite may give a new course the id of the removed one (since Codex 6 it is not given again)
         settings.current["home_days"] = True
         gid = plan.courses(day(1))[0]["id"]
         shopping.home(day(1), True, B)
         plan.course_remove(gid, B)
-        with mock.patch.object(plan.time, "time", return_value=4e9):
-            again = plan.course_add(day(1), "dessert", B, text="1 Becher Pudding")["id"]
-        self.assertEqual(again, gid)
+        # given again (older versions, or a database put back): another meal all the same – by its time
+        db.run("INSERT INTO courses (id, date, kind, text, who, ts) VALUES (?,?,?,?,?,?)", gid, day(1), "dessert",
+               "1 Becher Pudding", B, 4e9)
         self.assertFalse(plan.day(day(1))["at_home"])
         self.assertEqual(shopping.home_dates(), set())
 

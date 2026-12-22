@@ -47,7 +47,9 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 API_WORKERS = 6                  # API requests answered at once (Fooodie's own threads, not Home Assistant's)
+_PREPARING = threading.Lock()    # one preparation at a time, also across a reload (the core's modules are the same)
 PREPARE_RETRY = (30, 60, 120, 300, 600, 900)   # seconds before the next try of a failed start; then once more and give up
+STOPPING = "Fooodie is stopping – try again in a moment."
 API_QUEUE = 24                   # requests running or waiting; more: 503
 CORE_MODULES = ("runtime", "api", "ai", "assist", "classify", "db", "filters", "ha", "i18n", "pantry", "plan", "recipe_search",
                 "reminders", "settings", "timers", "announce")
@@ -68,7 +70,9 @@ class Fooodie:
         self.www = os.path.join(HERE, "www")
         self.core: Any = None
         self.ready = asyncio.Event()
+        self.settled = asyncio.Event()            # the wait for the start is over: ready, failed or stopping
         self.start_error: str | None = None     # the last failed preparation (it is tried again – PREPARE_RETRY)
+        self.start_given_up = False               # the last try failed too: only loading the integration again helps
         self.stopping = False                     # unloading: requests are turned away at once (Gemini 3.2)
         self.pool: ThreadPoolExecutor | None = None
         self.timer_pool: ThreadPoolExecutor | None = None      # kitchen timers: never behind an import or the AI
@@ -112,6 +116,9 @@ class Fooodie:
         # what a call through the bridge raises besides network errors: a failing service (also invalid service data)
         # and a path the integration does not answer
         mods.ha.ERRORS = (*mods.ha.ERRORS, HomeAssistantError, vol.Invalid, BridgeError)
+        # a job that outlived the last unloading may have stored “language not known” for five minutes
+        mods.i18n.ha_language_forget()
+        mods.api.ha_language_forget()
         return mods
 
     # ------------------------------------------------------------------ background work
@@ -148,19 +155,26 @@ class Fooodie:
         time (Codex 18) – meanwhile the API says so at once instead of waiting; the timers start once, after success.
         Unloading the integration cancels the waiting."""
         start = time.perf_counter()
-        for wait in (*PREPARE_RETRY, None):
+        waits = iter(PREPARE_RETRY)
+        while not self.stopping:            # Home Assistant cancels this only once the unloading is done
             try:
-                await self.hass.async_add_executor_job(self._prepare)
+                await self.hass.async_add_executor_job(self._prepare_alone)
                 break
-            except Exception as e:          # any failure: logged with its traceback, tried again (see ruff.toml)
+            except Exception as e:          # any failure: logged with its traceback, tried again
+                wait = next(waits, None)
                 self.start_error = str(e) or e.__class__.__name__
-                _LOGGER.exception("Fooodie could not start – trying again%s", " in %d s" % wait if wait else " no more")
+                self.start_given_up = wait is None
+                self.settled.set()
+                _LOGGER.exception("Fooodie could not start – %s", "giving up" if wait is None else "trying again in %d s" % wait)
                 if wait is None:
                     return
                 await asyncio.sleep(wait)
+        if self.stopping:                    # unloaded meanwhile: no timers any more, nobody would end them
+            return
         self.start_error = None
         self.timings["prepare_ms"] = round((time.perf_counter() - start) * 1000, 1)
         self.ready.set()
+        self.settled.set()
         h = self.hass
         self._unsubs += [
             async_track_time_interval(h, self._tick_imports, IMPORT_EVERY, name="fooodie imports", cancel_on_shutdown=True),
@@ -173,6 +187,13 @@ class Fooodie:
         ]
         self._tick_timers()                # a timer that ran out while Home Assistant was down rings right away
         self._tick_imports()               # imports that were waiting before a restart
+
+    def _prepare_alone(self) -> None:
+        """Executor: a preparation still running for the Fooodie unloaded just now ends first (a thread cannot be
+        cancelled) – otherwise it would mark an import the new one has just begun as interrupted."""
+        with _PREPARING:
+            if not self.stopping:
+                self._prepare()
 
     def _prepare(self) -> None:
         c = self.core
@@ -250,16 +271,14 @@ class Fooodie:
     async def async_api(self, user: Any, method: str, path: str, q: dict[str, str], data: dict[str, Any],
                         language: str) -> tuple[int, Any, str]:
         """One API request in the executor -> (status, body, kind): kind "json" or "image" (bytes), "file" (a path)."""
-        if self.stopping:                                    # the pools are being shut down: not one more job
-            return 503, json.dumps({"error": "Fooodie is stopping – try again in a moment."}).encode(), "json"
-        if not self.ready.is_set() and self.start_error:      # failed, tried again later: said at once, no 20 s wait
-            return 503, json.dumps({"error": "Fooodie could not start (%s) – it tries again by itself; see the Home "
-                                             "Assistant log." % self.start_error[:200]}).encode(), "json"
-        if not self.ready.is_set():
+        if not self.ready.is_set() and not self._refusal(user):
             try:
-                await asyncio.wait_for(self.ready.wait(), 20)
+                await asyncio.wait_for(self.settled.wait(), 20)
             except TimeoutError:
                 return 503, json.dumps({"error": "Fooodie is still starting – try again in a moment."}).encode(), "json"
+        refusal = self._refusal(user)                       # also when it failed or stopped while this request waited
+        if refusal:
+            return 503, json.dumps({"error": refusal}).encode(), "json"
         pool = self.api_pool
         with self._open_lock:
             room = pool is not None and self.api_open < API_QUEUE
@@ -271,10 +290,28 @@ class Fooodie:
         # its place is free when the job ends (or is cancelled before it began) – not when the request that waited for it
         # goes away: a job already running keeps its worker, and the queue must keep counting it (F10)
         job.add_done_callback(self._api_free)
-        code, body, kind = await asyncio.wrap_future(job)
+        try:
+            code, body, kind = await asyncio.wrap_future(job)
+        except asyncio.CancelledError:
+            task = asyncio.current_task()
+            if task is None or task.cancelling():            # the request went away
+                raise
+            # the job was dropped while it waited for a worker: Fooodie is being unloaded
+            return 503, json.dumps({"error": STOPPING}).encode(), "json"
         if method == "POST" and code == 200 and (path.startswith("/import") or path.endswith("/new_import")):
             self._tick_imports()            # start the import right away instead of on the next timer round
         return code, body, kind
+
+    def _refusal(self, user: Any) -> str | None:
+        """Why no request is taken now: being unloaded, or the start failed (said at once, no wait)."""
+        if self.stopping:                                    # the pools are being shut down: not one more job
+            return STOPPING
+        if self.ready.is_set() or not self.start_error:
+            return None
+        # the reason may name paths of the server: for administrators only
+        why = " (%s)" % self.start_error[:200] if getattr(user, "is_admin", False) else ""
+        then = "reload the integration" if self.start_given_up else "it tries again by itself"
+        return "Fooodie could not start%s – %s; see the Home Assistant log." % (why, then)
 
     def _api_free(self, _job: Any) -> None:
         with self._open_lock:
@@ -290,7 +327,7 @@ class Fooodie:
             return code, os.path.join(self.www, res[1]), "file"
         if isinstance(res, tuple) and res[0] == "image":
             try:          # read here without following a link (the share is writable by other apps)
-                return code, c.api.recipe_import.read_regular(res[1]), "image"
+                return code, c.api.recipe_import.read_picture(res[1]), "image"
             except OSError:
                 return 404, json.dumps({"error": "not found"}).encode(), "json"
         return code, json.dumps(res, ensure_ascii=False).encode(), "json"
@@ -311,11 +348,13 @@ class Fooodie:
         return c.api.assist_answer(d, speaker)["answer"]
 
     def _voice_set(self, triggers: dict | None) -> None:
-        if self.voice is not None:
+        # a preparation or request still running while unloading must not register the sentences again
+        if self.voice is not None and not (self.stopping and triggers):
             self.voice.set(triggers)
 
     async def async_stop(self) -> None:
         self.stopping = True
+        self.settled.set()                     # requests waiting for the start are answered now
         for u in self._unsubs:
             u()
         self._unsubs.clear()
