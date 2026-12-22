@@ -506,6 +506,26 @@ class NewPicture(Base):
         recipe_import.image_save(self.rid, jpeg())                         # over an old pair: nothing else stays
         self.assertEqual(set(self.files()), {self.large, self.small})
 
+    @mock.patch("time.sleep", mock.Mock())
+    def test_a_first_picture_nobody_can_confirm_is_taken_back(self):
+        """Review: carried out, answered with an error and never readable again – no large picture stays alone."""
+        real, read, calls = os.replace, recipe_import.read_regular, []
+
+        def late(*a, **kw):
+            calls.append(a)
+            real(*a, **kw)
+            if len(calls) == 5:
+                raise OSError(errno.EIO, "timed out")
+
+        def offline(*a, **kw):
+            if len(calls) >= 5:
+                raise OSError(errno.EIO, "offline")
+            return read(*a, **kw)
+        with mock.patch("os.replace", late), mock.patch.object(recipe_import, "read_regular", offline), \
+                self.assertRaises(OSError):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(self.files(), {})
+
     def test_in_the_folder_opened_once(self):
         fs = FolderSystem()
         write(os.path.join(self.images, self.small), b"old small")
