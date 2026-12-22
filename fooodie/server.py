@@ -54,6 +54,7 @@ _options_load()
 migrate.nas(os.environ.get("FOOODIE_NAS"))
 import re
 import socket
+import sys
 import sqlite3
 import threading
 import time
@@ -74,6 +75,8 @@ import recipe_search
 import reminders
 import runtime
 import settings
+import shopping
+import signal
 import announce
 import timers
 import ai
@@ -564,7 +567,12 @@ class Handler(BaseHTTPRequestHandler):
         self._go("GET")
 
     def do_POST(self):
-        self._go("POST")
+        with getattr(self.server, "writing", contextlib.nullcontext)() as refused:
+            if refused:                    # on a connection kept open: nothing new is begun any more
+                self.close_connection = True
+                self._header(503, "text/plain", 0)
+                return
+            self._go("POST")
 
     def _go(self, method):
         self._key_gone = False             # the handler serves several requests of one connection
@@ -789,12 +797,42 @@ class Handler(BaseHTTPRequestHandler):
         return {"key": db.rows("SELECT id, name, who, permission, created, last_used FROM api_keys ORDER BY created DESC")}
 
 
+STOP_TIME = 8               # seconds a change may still take when the app is stopped
+
+
 class Server(ThreadingHTTPServer):
     def __init__(self, *a, **kw):
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         self._per_address: dict[str, int] = {}
         self._count = threading.Lock()
+        self._writes = 0                    # requests that change something, being answered now
+        self._stopping = False
         super().__init__(*a, **kw)
+
+    @contextlib.contextmanager
+    def writing(self):
+        """Around a request that changes something -> whether it is refused, because the app is stopping."""
+        with self._count:
+            self._writes += 1
+        try:
+            yield self._stopping
+        finally:
+            with self._count:
+                self._writes -= 1
+
+    def stop(self, *_signal):
+        """Home Assistant stops the app (SIGTERM; killed about 10 s later): no new changes; serve() then ends."""
+        self._stopping = True
+        threading.Thread(target=self.shutdown, daemon=True).start()        # (not from the thread that serves)
+
+    def serve(self):
+        """Serve until stop(). A change under way, e.g. of the shopping list, may finish – as long as there is time. The
+        jobs in the background that write the list are waited for, too, and begin no other one (its lock is kept)."""
+        self.serve_forever()
+        end = time.monotonic() + STOP_TIME
+        while self._writes and time.monotonic() < end:
+            time.sleep(0.1)
+        shopping.FILL_LOCK.acquire(timeout=max(0, end - time.monotonic()))
 
     def _take(self, address):
         """A connection slot. The sidebar (Supervisor) has its own reserve; any other address at most PER_ADDRESS
@@ -884,8 +922,18 @@ def main():
     recipe_search.report = api.search_report
     plan.SEARCH = recipe_search.launch
     print(_('fooodie running on port %d') % PORT, flush=True)
-    Server(("0.0.0.0", PORT), Handler).serve_forever()  # inside the app container: Supervisor/HA reach it on the internal network
+    srv = Server(("0.0.0.0", PORT), Handler)
+    signal.signal(signal.SIGTERM, srv.stop)
+    srv.serve()  # inside the app container: Supervisor/HA reach it on the internal network
+
+
+def run():
+    """The app until it is stopped – then it ends at once, not held up by announcements still being spoken (Python would
+    wait for their threads)."""
+    main()
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":
-    main()
+    run()
