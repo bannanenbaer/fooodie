@@ -53,6 +53,7 @@ def _same_markup(en, tr):
 
 
 _lock = threading.Lock()
+_files = threading.RLock()              # one writer at a time: jobs of two languages share _js.json, two people edit one language
 _state: dict[str, dict[str, Any]] = {}  # code -> {running, done, total, error}
 _cache: dict[str, tuple[float, dict[str, str]]] = {}  # code -> (mtime, dict)
 
@@ -103,9 +104,10 @@ def _read(path):
 def _write(path, d):
     os.makedirs(FOLDER, exist_ok=True)
     tmp = path + ".neu"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=0, sort_keys=True)
-    os.replace(tmp, path)
+    with _files:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=0, sort_keys=True)
+        os.replace(tmp, path)
 
 
 def _codes(folder):
@@ -406,18 +408,19 @@ def edit(code, changes):
     """Changed by hand: {english: text} (empty = the AI translation again)."""
     if not valid(code) or code in ("en", "de") or not isinstance(changes, dict):
         raise ValueError("Invalid change.")
-    manual = _read(_path(code, ".hand"))
-    for en, new in list(changes.items())[:2000]:
-        new = str(new or "").strip()[:2000]
-        if not new:
-            manual.pop(en, None)
-        elif _fits(en, new):
-            manual[en] = new
-        else:
-            raise ValueError("Placeholders such as {0} or %s must stay in the text: " + en[:80])
-    _write(_path(code, ".hand"), manual)
-    if not os.path.exists(_path(code)):
-        _write(_path(code), {})
+    with _files:                        # read, changed and written as one – not at all if the file cannot be read
+        manual = _load(_path(code, ".hand"))
+        for en, new in list(changes.items())[:2000]:
+            new = str(new or "").strip()[:2000]
+            if not new:
+                manual.pop(en, None)
+            elif _fits(en, new):
+                manual[en] = new
+            else:
+                raise ValueError("Placeholders such as {0} or %s must stay in the text: " + en[:80])
+        _write(_path(code, ".hand"), manual)
+        if not os.path.exists(_path(code)):
+            _write(_path(code), {})
     _cache.pop(code, None)
     return items(code)
 

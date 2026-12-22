@@ -220,15 +220,17 @@ def shopping_fill(only_sort=False, days=None, start=None, classify=None, days_ch
 
 
 _previews: dict[str, dict[str, Any]] = {}       # job -> {progress, step, done, result, error} (in memory only, the last 20)
+_previews_lock = threading.Lock()
 
 
 def preview_start(start, days, days_choice):
-    if sum(1 for x in _previews.values() if not x["done"]) >= 3:
-        raise plan.Error(_('Calculations are already running – please wait a moment.'))
     jid = secrets.token_hex(6)
-    j = _previews[jid] = {"progress": 2, "step": _('Starting …'), "done": False, "result": None, "error": None}
-    for old in list(_previews)[:-20]:
-        _previews.pop(old, None)
+    with _previews_lock:              # counted and entered as one: starts at the same moment do not pass the limit together
+        if sum(1 for x in _previews.values() if not x["done"]) >= 3:
+            raise plan.Error(_('Calculations are already running – please wait a moment.'))
+        j = _previews[jid] = {"progress": 2, "step": _('Starting …'), "done": False, "result": None, "error": None}
+        for old in list(_previews)[:-20]:
+            _previews.pop(old, None)
 
     language = i18n.language()
 
@@ -599,7 +601,7 @@ def batch_import(urls, who, report=True, review=False):
     s["error_count"] = len(s["error"])      # all of them: the list below may be shortened
     if len(s["error"]) > BATCH_ERRORS:       # a pasted text of many words: a short list, not one line per word
         s["error"][BATCH_ERRORS:] = ["… (+%d)" % (len(s["error"]) - BATCH_ERRORS)]
-    sid = "%d" % (time.time() * 1000)
+    sid = secrets.token_hex(6)        # not the time: two batches in the same millisecond would share it
     _batch[sid] = s
     _batch_finished(sid)              # a job may have ended before the batch was known (Codex 24) – or there is none
     return {"batch": sid, "imports": len(s["jobs"]), "jobs": list(s["jobs"]), "already_there": s["already"], "error": s["error"],

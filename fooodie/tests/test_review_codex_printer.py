@@ -61,11 +61,17 @@ class RealSocket(unittest.TestCase):
             with c:
                 head = b""
                 while b"\r\n\r\n" not in head:
-                    head += c.recv(4096)
+                    part = c.recv(4096)
+                    if not part:                     # hung up before sending anything: done (Copilot)
+                        return
+                    head += part
                 top, body = head.split(b"\r\n\r\n", 1)
                 length = int(next(x.split(b":")[1] for x in top.split(b"\r\n") if x.lower().startswith(b"content-length")))
                 while len(body) < length:
-                    body += c.recv(65536)
+                    part = c.recv(65536)
+                    if not part:
+                        return
+                    body += part
                 if answer:
                     c.sendall(answer)
         threading.Thread(target=one, daemon=True).start()

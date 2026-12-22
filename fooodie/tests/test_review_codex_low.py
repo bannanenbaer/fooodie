@@ -52,6 +52,68 @@ class TranslationStart(Base):
             self.assertEqual(translation._state["fr"]["running"], not cancel)              # (a job that ran says so itself)
             translation._state["fr"]["running"] = False
 
+    def together(self, *jobs):
+        """Run the jobs at the same time -> the errors they ended with."""
+        import threading
+        errors = []
+
+        def run(job):
+            try:
+                job()
+            except (OSError, ValueError, RuntimeError, api.plan.Error) as e:
+                errors.append(e)
+        threads = [threading.Thread(target=run, args=(j,)) for j in jobs]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        self.assertFalse(any(t.is_alive() for t in threads))
+        return errors
+
+    def test_two_languages_at_once(self):
+        # Copilot: both jobs write the card's texts to _js.json – one took the other's unfinished file away
+        real, writing, most = os.replace, [], []
+
+        def slow(a, b):
+            writing.append(a)
+            most.append(len(writing))
+            time.sleep(0.05)
+            writing.remove(a)
+            real(a, b)
+        with mock.patch.object(translation.os, "replace", side_effect=slow):
+            self.assertEqual(self.together(*[lambda: translation.sources(["Save", "Week"])] * 4), [])
+        self.assertEqual(most, [1] * 4)                       # never two at the same unfinished file
+
+    def test_two_edits_at_once(self):
+        real = translation._load
+
+        def slow(path):
+            d = real(path)
+            time.sleep(0.05)
+            return d
+        with mock.patch.object(translation, "_load", side_effect=slow), mock.patch.object(translation, "items"):
+            self.assertEqual(self.together(lambda: translation.edit("fr", {"Save": "Garder"}),
+                                           lambda: translation.edit("fr", {"Week": "Semaine"})), [])
+        self.assertEqual(real(translation._path("fr", ".hand")), {"Save": "Garder", "Week": "Semaine"})
+
+    def test_an_unreadable_file_is_not_written_over(self):
+        # independent review: all texts changed by hand were gone when the file could not be read for a moment
+        translation.edit("fr", {"Save": "Garder"})
+        with mock.patch.object(translation, "_load", side_effect=PermissionError("busy")), self.assertRaises(OSError):
+            translation.edit("fr", {"Week": "Semaine"})
+        self.assertEqual(translation._load(translation._path("fr", ".hand")), {"Save": "Garder"})
+
+    def test_previews_at_once_keep_the_limit(self):
+        # independent review: the limit of 3 was counted and entered without a lock
+        class Slow(dict):
+            def values(self):
+                found = list(super().values())
+                time.sleep(0.02)
+                return found
+        with mock.patch.object(api, "_previews", Slow()), mock.patch.object(api.runtime, "spawn", return_value=mock.Mock(spec=[])):
+            errors = self.together(*[lambda: api.preview_start(None, 7, None)] * 6)
+            self.assertEqual((len(api._previews), len(errors)), (3, 3))
+
     def test_a_start_without_a_worker_keeps_the_files(self):
         # Copilot: the files were emptied before a worker was sure; the next start put the empty file over the backup
         from concurrent.futures import Future
@@ -221,6 +283,14 @@ class BatchImport(Base):
         p = mock.patch.dict(api._batch, clear=True)      # batches other tests left behind (same ids) do not count
         p.start()
         self.addCleanup(p.stop)
+
+    def test_two_batches_at_the_same_moment(self):
+        # independent review: the id was the time in milliseconds – the first batch never reported
+        with mock.patch.object(api.time, "time", return_value=1.0), mock.patch.object(api.plan, "check_who"), \
+                mock.patch.object(api, "import_trigger", side_effect=[1, 2]), mock.patch.object(api, "_batch_finished"):
+            for x in "ab":
+                api.batch_import("https://example.org/" + x, "anna")
+        self.assertEqual(sorted(s["jobs"] for s in api._batch.values()), [[1], [2]])
 
     def test_a_job_ending_before_the_batch_is_known_still_reports_once(self):
         def trigger(url, who, auto=True):
