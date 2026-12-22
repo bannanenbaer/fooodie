@@ -7,10 +7,17 @@ Reads {"html"} from stdin, writes {"pdf": base64} or {"error"} to stdout. No cre
 import base64
 import json
 import os
+import signal
 import sys
 
 
+def _stop(_signum, _frame):
+    """SIGTERM (the sheet took too long, recipe_import.browser_end): end like an error – Playwright closes the browser."""
+    raise SystemExit(1)
+
+
 def main():
+    signal.signal(signal.SIGTERM, _stop)
     # started with python -I (isolated mode): the app's folder is not on the import path
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import recipe_print

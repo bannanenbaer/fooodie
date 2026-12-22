@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import tempfile
 import threading
 import time
@@ -499,6 +500,41 @@ def _remove_in(d, name):
     finally:
         if folder is not None:
             os.close(folder)
+
+
+def browser_end(p):
+    """The browser script and what it started ended, and the script waited for (no orphans holding memory, no zombie –
+    Gemini 2.2). The script runs in a process group of its own with Playwright's driver; Chromium has a group of its own
+    that the driver ends itself on SIGTERM (and removes its temporary profile) – so first SIGTERM to the script's group,
+    a moment for that, then SIGKILL for whatever is left."""
+    import subprocess
+    group = getattr(os, "killpg", None)        # not on Windows: the script alone
+    if not group:
+        with contextlib.suppress(OSError):
+            p.kill()
+    else:
+        with contextlib.suppress(OSError):
+            group(p.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.wait(5)
+        # the script ends at once (its SIGTERM closes the browser – browser_run), but the driver may still be closing:
+        # the group is watched until it is empty, a moment at most, then whatever is left is killed (review)
+        end = time.monotonic() + 5
+        while time.monotonic() < end and _group_alive(group, p.pid):
+            time.sleep(0.1)
+        with contextlib.suppress(OSError):
+            group(p.pid, signal.SIGKILL)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(10)
+
+
+def _group_alive(group, pgid):
+    """Is a process of the group still there? (signal 0 only asks)"""
+    try:
+        group(pgid, 0)
+    except OSError:                # ProcessLookupError: all gone; PermissionError: not ours any more
+        return False
+    return True
 
 
 BROWSER = threading.Lock()      # import and catching up step pictures never at the same time with Chromium
@@ -1157,7 +1193,8 @@ def page_load(url, steps=None, still=False, only_page=False):
         # our own script without a shell; the temporary folder is only the working folder of the browser process
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
-                             user="pwuser", group="pwuser", extra_groups=[], text=True)
+                             user="pwuser", group="pwuser", extra_groups=[], text=True,
+                             start_new_session=True)    # its own group with Playwright's driver (see browser_end)
         # all three are pipes, so always set
         stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
         off: list[str] = []
@@ -1183,13 +1220,18 @@ def page_load(url, steps=None, still=False, only_page=False):
         fs = [threading.Thread(target=progress, daemon=True), threading.Thread(target=result, daemon=True)]
         for f in fs:
             f.start()
-        stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
-        stdin.close()
         try:
+            stdin.write(json.dumps({"url": url, "steps": steps, "still": still, "only_page": only_page, "language": language}))
+            stdin.close()
             p.wait(timeout=300)
         except subprocess.TimeoutExpired:
-            p.kill()
+            browser_end(p)
             raise RuntimeError(_("The page took too long (over 5 minutes).")) from None
+        except OSError as e:                  # the script ended before it read the job (BrokenPipeError)
+            browser_end(p)
+            fs[1].join(10)
+            print("Import browser:\n" + "\n".join(error_text), flush=True)    # why it ended (it said so on stderr)
+            raise RuntimeError(_("The import browser crashed.")) from e
         fs[1].join(10)
     try:
         a = json.loads((off or [""])[0] or "{}")

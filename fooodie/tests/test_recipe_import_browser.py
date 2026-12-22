@@ -515,7 +515,7 @@ class StepPictures(Base):
 
 class SeparateProcess(Base):
     def popen(self, stdout, stderr=(), hang=False):
-        p = mock.Mock()
+        p = mock.Mock(pid=4242)
         p.stdin = io.StringIO()
         p.stdin.close = lambda: None
         stderr_done = threading.Event()
@@ -536,7 +536,10 @@ class SeparateProcess(Base):
 
     def separated(self, stdout, stderr=(), hang=False, **kw):
         patch, p = self.popen(stdout, stderr, hang)
+        # the group is gone at once; never the real killpg: 4242 may be a process of this machine
         with patch, mock.patch.object(recipe_import, "separated", return_value=True), \
+                mock.patch("os.killpg", side_effect=ProcessLookupError, create=True), \
+                mock.patch("signal.SIGKILL", 9, create=True), \
                 mock.patch.object(recipe_import, "report") as rep:
             return recipe_import.page_load("https://www.example.org/dal", **kw), rep, p
 
@@ -572,8 +575,11 @@ class SeparateProcess(Base):
             out = io.StringIO()
             load = mock.patch.object(recipe_import, "page_load_direct", return_value=result, side_effect=error)
             with load, fake_playwright(FakePage())[0], mock.patch("sys.stdin", io.StringIO(stdin)), mock.patch("sys.stdout", out), \
-                    mock.patch("sys.stderr", io.StringIO()):
+                    mock.patch("sys.stderr", io.StringIO()), mock.patch.object(recipe_import, "report"), \
+                    mock.patch("signal.signal") as sig:     # neither the handler nor its report stays in this test process
                 runpy.run_path(os.path.join(os.path.dirname(recipe_import.__file__), "browser_run.py"))
+            # SIGTERM (the import took too long) ends it like an error: Playwright closes the browser on the way out
+            self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)
             return json.loads(out.getvalue())
         a = run(json.dumps({"url": "u", "language": "en"}), {"image": b"i", "step_images": [b"s", None]})
         self.assertEqual(a["ok"]["step_images"][1], None)
