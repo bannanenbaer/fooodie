@@ -714,8 +714,6 @@ function fooodieStepMinutes(text) {
 }
 
 class AppleFooodieCard extends HTMLElement {
-  // the servings chosen per recipe as remembered for the person: only those that differ from the recipe, at most 150
-  // (the oldest recipes – lowest ids – go first; the server stores a setting whole or not at all – Codex 16)
   // the servings remembered for the person: ONE map for every card on the page (also before any was remembered) –
   // each card changing a map of its own would save over the others' (review on #210)
   _servingsMap() {
@@ -731,6 +729,8 @@ class AppleFooodieCard extends HTMLElement {
     for (const k of Object.keys(map)) if (!(k in kept)) delete map[k];
     return Object.assign(map, kept);
   }
+  // the servings chosen per recipe as remembered for the person: only those that differ from the recipe, at most 150
+  // (the oldest recipes – lowest ids – go first; the server stores a setting whole or not at all – Codex 16)
   static servingsKept(all, id, n, base, open = new Set()) {
     const res = Object.fromEntries(Object.entries(all || {}).filter(([k]) => String(k) !== String(id)));
     // the one just changed always stays, and so do recipes shown on this page now (another card has one open: its
