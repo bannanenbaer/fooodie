@@ -4,6 +4,7 @@
 
 """Shopping list: open entries from HA + ingredients of the planned dishes -> added up, sorted by section."""
 import datetime as dt
+import math
 import sqlite3
 import threading
 import time
@@ -436,7 +437,8 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
         for k in pantry.low() if stock else []:
             if not any(x["name"] == k["ingredient"] for x in parts):
                 parts.append({"original": k["ingredient"], "recipe": _('Minimum stock'),
-                              "amount": k["missing"] if k["unit"] != "stk" else max(1, round(k["missing"])),
+                              # whole packages, rounded up (2.5 missing: 3 – round() gave 2)
+                              "amount": k["missing"] if k["unit"] != "stk" else max(1, math.ceil(k["missing"] - 1e-9)),
                               "unit": None if k["unit"] == "stk" else k["unit"], "name": k["ingredient"],
                               "display": ingredients.display(k["ingredient"] if ingredients.entry(k["ingredient"]) else None, k["ingredient"]),
                               "known": True, "mz": None})
