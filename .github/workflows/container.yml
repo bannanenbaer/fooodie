@@ -13,9 +13,7 @@ on:
       - "fooodie/requirements.txt"
       - "fooodie/config.yaml"
       - "fooodie/apparmor.txt"
-      - "fooodie/server.py"
-      - "fooodie/browser_run.py"
-      - "fooodie/recipe_import.py"
+      - "fooodie/*.py"
       - "tools/container_check.sh"
       - ".github/workflows/container.yml"
   pull_request:
@@ -24,9 +22,7 @@ on:
       - "fooodie/requirements.txt"
       - "fooodie/config.yaml"
       - "fooodie/apparmor.txt"
-      - "fooodie/server.py"
-      - "fooodie/browser_run.py"
-      - "fooodie/recipe_import.py"
+      - "fooodie/*.py"
       - "tools/container_check.sh"
       - ".github/workflows/container.yml"
   workflow_dispatch:
@@ -41,6 +37,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build the image
         run: docker build --tag fooodie-check fooodie
       - name: Run it as Home Assistant does

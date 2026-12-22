@@ -10,6 +10,7 @@ import os
 import pathlib
 import queue
 import shutil
+import signal
 import socketserver
 import tempfile
 import threading
@@ -29,6 +30,7 @@ import plan
 from i18n import _
 import recipe_import
 import server
+import shopping
 
 NAMES = os.environ["FOOODIE_VOTERS"]
 A, B = NAMES.split(",")[:2]
@@ -553,8 +555,10 @@ class ServerJobs(Base):
                 mock.patch("os.path.isdir", return_value=True), \
                 mock.patch("os.chmod", side_effect=OSError() if chmod_error else None) as chmod, mock.patch("builtins.print"):
             th.side_effect = lambda target=None, **kw: started.append(target) or mock.Mock()
-            server.main()
-        srv.return_value.serve_forever.assert_called_once()
+            with mock.patch("signal.signal") as stop:
+                server.main()
+        srv.return_value.serve.assert_called_once()
+        stop.assert_called_once_with(signal.SIGTERM, srv.return_value.stop)
         chmod.assert_called_once_with("/data", 0o700)
         return started
 
@@ -585,6 +589,52 @@ class HandlerDirect(Base):
             with mock.patch.dict(os.environ, {"FOOODIE_LOG": "1"}):
                 h.log_message("%s", "x")
             lm.assert_called_once_with("%s", "x")
+
+    def test_stopped_while_a_change_is_under_way(self):
+        # under Docker's init the app ends at once when it is stopped: a list being written would stay half done
+        begun, finish, done = threading.Event(), threading.Event(), []
+
+        def slow(h, method):
+            begun.set()
+            finish.wait(5)
+            done.append(method)
+            h._header(204, "text/plain", 0)
+        for wait, expected in ((5, ["POST"]), (0, [])):
+            begun.clear()
+            finish.clear()
+            done.clear()
+            srv = server.Server(("127.0.0.1", 0), server.Handler)
+            with mock.patch.object(server.Handler, "_go", slow), mock.patch.object(server, "STOP_TIME", wait):
+                serving = threading.Thread(target=srv.serve, daemon=True)
+                serving.start()
+                client = threading.Thread(target=lambda url="http://127.0.0.1:%d/x" % srv.server_address[1]:
+                                          urllib.request.urlopen(url, b"{}").close(), daemon=True)
+                client.start()
+                self.assertTrue(begun.wait(5))
+                srv.stop(signal.SIGTERM, None)
+                if wait:
+                    serving.join(0.5)
+                    self.assertTrue(serving.is_alive())        # waits for it
+                    finish.set()
+                serving.join(5)
+                self.assertFalse(serving.is_alive())
+                self.assertEqual(done, expected)
+                finish.set()
+                client.join(5)
+            srv.server_close()
+            shopping.FILL_LOCK.release()                        # (kept until the app has ended)
+
+    def test_nothing_new_is_begun_while_stopping(self):
+        srv = server.Server(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        srv._stopping = True                                   # a connection kept open is still served
+        with mock.patch.object(server.Handler, "_go") as go, self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen("http://127.0.0.1:%d/x" % srv.server_address[1], b"{}")
+        self.assertEqual(e.exception.code, 503)
+        e.exception.close()
+        go.assert_not_called()
+        srv.shutdown()
+        srv.server_close()
 
     def test_server_quiet_on_hung_up_clients(self):
         s = server.Server.__new__(server.Server)

@@ -17,13 +17,26 @@ fail() { echo "::error::$*"; docker logs "$name" 2>&1 | tail -n 50 || true; exit
 # what the profile refused, from the kernel's log
 refused() { sudo dmesg | grep 'apparmor="DENIED"' | grep 'profile="fooodie' || true; }
 processes() { docker top "$name" -eo pid,ppid,stat,args; }
-zombies() { processes | awk 'NR > 1 && $3 ~ /^Z/' | wc -l; }
+# ended processes nobody waited for, seen from inside: "docker top" leaves them out
+zombies() {
+  docker exec "$name" python3 -c '
+import glob
+n = 0
+for path in glob.glob("/proc/[0-9]*/stat"):
+    try:
+        with open(path) as f:
+            n += f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        pass
+print(n)'
+}
 # the import browser, the driver that steers it and the script that starts both, as they run now
-browser() { processes | awk 'NR > 1 && $3 !~ /^Z/' | grep -E 'ms-playwright|playwright/driver|browser_run' || true; }
+browser() { processes | tail -n +2 | grep -E 'ms-playwright|playwright/driver|browser_run' || true; }
 
+# seccomp=unconfined: as the Supervisor starts apps (the browser's own sandbox needs it)
 start() {   # further options for docker run
   docker rm -fv "$name" > /dev/null 2>&1 || true
-  docker run -d --name "$name" --security-opt apparmor=fooodie -v /data -v /share "$@" "$image" > /dev/null
+  docker run -d --name "$name" --security-opt apparmor=fooodie --security-opt seccomp=unconfined -v /data -v /share "$@" "$image" > /dev/null
   for _ in $(seq 60); do
     if docker exec "$name" python3 -c 'import socket; socket.create_connection(("127.0.0.1", 8098), 2).close()' 2> /dev/null; then
       return
@@ -35,7 +48,8 @@ start() {   # further options for docker run
 
 # An address of the local network is refused only once the browser runs: the whole start and end without the internet
 import_once() {
-  docker exec "$name" python3 -c '
+  local out
+  out=$(docker exec "$name" python3 -c '
 import recipe_import
 try:
     recipe_import.page_load("http://127.0.0.1:9/", still=True)
@@ -43,7 +57,10 @@ except RuntimeError as e:
     if str(e) != recipe_import._("Addresses in the local network are not imported."):
         raise
 else:
-    raise SystemExit("the address was not refused")' || fail "The import browser did not start or end as expected"
+    raise SystemExit("the address was not refused")') || fail "The import browser did not start or end as expected"
+  echo "$out"
+  # without it the app starts Chromium again unprotected, and the profile's rules for the sandbox would go untested
+  if [[ "$out" != *"Chromium sandbox: on"* ]]; then fail "Chromium runs without its sandbox"; fi
 }
 
 # The app ends a browser import that takes too long by killing browser_run.py; driver and Chromium lose their parent
@@ -81,7 +98,7 @@ settled() {   # until the browser's processes are gone
   fail "The import browser is still running"
 }
 
-grep -q '^init: true$' fooodie/config.yaml || { echo "::error::config.yaml does not ask for Docker's init"; exit 1; }
+if grep -Eq '^init:[[:space:]]*false' fooodie/config.yaml; then echo "::error::config.yaml turns Docker's init off"; exit 1; fi
 sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 # Ubuntu alone forbids the browser's sandbox (user namespaces) to programs without a rule for it; Home Assistant OS does not
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -98,7 +115,8 @@ if [[ "$count" -eq 0 ]]; then fail "No zombies without the init – this check w
 
 echo "== control: a refusal must be seen"
 sudo dmesg --clear
-docker exec "$name" cat /etc/shadow > /dev/null 2>&1 && fail "The profile is not in force"
+docker exec "$name" cat /proc/1/attr/current | grep -q '^fooodie (enforce)' || fail "The app does not run under its profile"
+docker exec "$name" cat /var/lib/dpkg/status > /dev/null 2>&1 && fail "The profile is not in force"
 if [[ -z "$(refused)" ]]; then fail "A refusal does not show up in the kernel's log"; fi
 
 echo "== as Home Assistant runs it: with the init"
@@ -109,13 +127,18 @@ settled
 import_killed
 settled
 processes
-count=$(zombies)
+for _ in $(seq 10); do       # the init may just be about to collect them
+  count=$(zombies)
+  if [[ "$count" -eq 0 ]]; then break; fi
+  sleep 1
+done
 if [[ "$count" -ne 0 ]]; then fail "$count zombie processes are left"; fi
+if [[ "$(docker inspect -f '{{.State.Running}}' "$name")" != true ]]; then fail "The app has ended by itself"; fi
 begin=$SECONDS
 docker stop -t 10 "$name" > /dev/null
 code=$(docker inspect -f '{{.State.ExitCode}}' "$name")
 echo "stopped after $((SECONDS - begin)) s with exit code $code"
-if [[ "$code" -eq 137 ]]; then fail "The app had to be killed to stop"; fi
+if [[ "$code" -ne 0 ]]; then fail "The app did not end by itself when asked to stop"; fi
 found=$(refused)
 if [[ -n "$found" ]]; then
   echo "$found"

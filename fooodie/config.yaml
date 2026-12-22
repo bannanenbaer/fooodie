@@ -13,9 +13,9 @@ image: "ghcr.io/bannanenbaer/{arch}-fooodie"
 arch:
   - amd64
   - aarch64
-# Docker's small init as process 1: it collects the ended processes of the import browser (Chromium leaves some behind that
-# nobody else waits for – they would add up as zombies) and passes the stop signal on
-init: true
+# No "init: false": Docker's small init is process 1 then (Home Assistant's default). It collects the ended processes of the
+# import browser (Chromium leaves some behind that nobody else waits for – they would add up as zombies) and passes the
+# stop signal on
 # Sidebar panel via Ingress (works over https / Nabu Casa too)
 ingress: true
 ingress_port: 8098

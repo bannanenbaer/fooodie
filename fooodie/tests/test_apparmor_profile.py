@@ -66,7 +66,7 @@ KNOWN = {
     "network inet stream,", "network inet6 stream,", "network inet dgram,", "network inet6 dgram,", "network unix,",
     "network netlink raw,", "deny network inet,", "deny network inet6,",
     "ptrace (read, trace) peer=@{profile_name},",
-    "signal,", "signal (receive) peer=unconfined,", "signal (send) peer=@{profile_name}//browser,",
+    "signal,", "signal (receive) peer=unconfined,", "signal (receive) peer=runc,", "signal (send) peer=@{profile_name}//browser,",
     "signal (send, receive) peer=@{profile_name},",
 }
 # the only places code may be mapped from: the browser itself and the system libraries – all read-only
@@ -95,6 +95,7 @@ ALLOWED_MAIN = {
     'signal (send, receive) peer=@{profile_name},',
     'signal (send) peer=@{profile_name}//browser,',
     'signal (receive) peer=unconfined,',
+    'signal (receive) peer=runc,',
     '/ r,',
     '/etc/** r,',
     '/usr/** r,',
