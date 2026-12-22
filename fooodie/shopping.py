@@ -329,7 +329,8 @@ def fresh_send():
         # every row for the next round (never added twice, never lost)
         rel = Release()
         with deferred():                     # a write failing half-way: the list as before, every row kept
-            ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written)
+            ha.shopping_list_new(entity, lambda pending: rel.take(fresh_due(pending, rows, held), sent), written=rel.written,
+                                 fill="fresh")
             rel.finish()
         return len(sent)
     finally:

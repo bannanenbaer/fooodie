@@ -697,11 +697,52 @@ class Write(unittest.TestCase):
         self.write(todo, lambda pending: [*pending, "2 Brot"])
         self.assertEqual(sorted(todo.names()), ["2 Brot", "4 Milch", "5 Eier"])
 
+    def test_a_note_or_another_unit_is_someone_elses(self):
+        # Copilot: “2 Eier (Bio)” was taken for the lost “2 Eier”, “2 TL” for the lost “2 EL” – and taken off
+        todo = Todo("Salz").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
+        self.write(todo, ["2 Eier", "Brot"], RuntimeError)
+        todo.items.append({"summary": "2 Eier (Bio)", "uid": "hand"})
+        counted = []
+        self.write(todo, lambda pending: counted.extend(pending) or pending)
+        self.assertEqual((counted, todo.names()), (["Salz", "2 Eier (Bio)"], ["Salz", "2 Eier (Bio)"]))
+        todo = Todo("Salz").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
+        todo.on("get_items", 2, lambda t: t.items.append({"summary": "2 TL Cranberrys", "uid": "hand"}))
+        self.write(todo, ["Cranberrys: 2 EL", "Brot"], RuntimeError)
+        self.assertEqual(todo.names(), ["Salz", "2 TL Cranberrys"])
+        self.assertFalse(ha._same_amount("2 Dosen Tomaten", "2 Tomaten"))
+        self.assertTrue(ha._same_amount("500 g flour", "500 grams flour"))              # a unit the app does not know
+
+    def test_the_new_text_set_by_someone_before_it_is_ours_to_set(self):
+        # Copilot: 3 eggs, 5 wanted, the list says 13 – someone makes it 5, then the write fails: theirs, not 3 again
+        for text in ("5 Eier", "5 Eier (Bio)"):
+            def someone(todo, text=text):
+                todo.items[0]["summary"] = text
+                return "refuse"
+            self.assertEqual(self.write(Todo("3 Eier", sums=True).on("add_item", 3, someone), ["5 Eier", "1 Brot"], RuntimeError), [text])
+
+    def test_fresh_things_that_turn_up_late(self):
+        # Copilot: tried again by the job, they were added to what had turned up meanwhile: 4 eggs instead of 2
+        def tried(first):
+            db.reconnect(":memory:")
+            todo = Todo("Salz").on("add_item", 1, "ignore").on("add_item", 2, "refuse")
+            self.write(todo, ["Salz", "2 Eier"], RuntimeError, fill=first)
+            unsure = ha._unsure("todo.e")
+            self.assertEqual([x[4] for x in unsure], [first])
+            unsure[0][0] = "2 Eier"
+            ha._remember_left("todo.e", {}, unsure)
+            todo.items.append({"summary": "2 Eier", "uid": "late"})
+            counted = []
+            self.write(todo, lambda pending: counted.extend(pending) or [*pending, "2 Eier"], fill="fresh")
+            return counted
+        self.assertEqual(tried("fresh"), ["Salz"])
+        # what a fill of the meals left out is not brought by them: it stays
+        self.assertEqual(tried(True), ["Salz", "2 Eier"])
+
     def test_two_that_turn_up(self):
         known, now = {"a": "Salz"}, [{"uid": u, "summary": "2 Eier"} for u in ("b", "c", "d")]
-        unsure = [["2 Eier", False, known, 0], ["2 Eier", False, known, 0]]
-        self.assertEqual(sorted(ha._shown_late(unsure, now)), ["b", "c"])
-        self.assertEqual(ha._shown_late(unsure, [{"uid": "a", "summary": "Salz"}]), {})
+        unsure = [["2 Eier", False, known, 0, True], ["2 Eier", False, known, 0, True]]
+        self.assertEqual(sorted(ha._shown_late(unsure, now, True)), ["b", "c"])
+        self.assertEqual(ha._shown_late(unsure, [{"uid": "a", "summary": "Salz"}], True), {})
 
 
 if __name__ == "__main__":

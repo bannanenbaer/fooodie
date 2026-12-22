@@ -123,7 +123,8 @@ def state(entity_id):
 
 def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     """Replace HA to-do entries or add missing ingredients to the shared Einkaufsliste. written(text): called for each
-    entry of the new list once it is on the list. fill: the meals not on the list yet are put on it (not just sorted)."""
+    entry of the new list once it is on the list. fill: the meals not on the list yet are put on it (not just sorted);
+    "fresh": only their fresh things held back before."""
     if entity == EINKAUFSLISTE:
         pending = external_items()
         new = items([external_label(item) for item in pending if external_label(item)])
@@ -157,7 +158,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
         raise _not_written()
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
-    shown = _shown_late(unsure, pending) if fill else {}
+    shown = _shown_late(unsure, pending, fill) if fill else {}
     left = shown | _left_over(entity)
     gone, texts = _left_there(left, pending)
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
@@ -195,7 +196,8 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
             # (one left over already keeps what was to become of it then: the amount before the first failure)
             back = write.take_back()
             keep = {u: x for u, x in left.items() if u not in shown}         # (still unsure, not for tidy)
-            _remember_left(entity, keep | {u: [x[0], *left.get(u, x)[1:]] for u, x in back.items()}, unsure + write.unsure())
+            _remember_left(entity, keep | {u: [x[0], *left.get(u, x)[1:]] for u, x in back.items()},
+                           unsure + [[*x, fill] for x in write.unsure()])
         raise
     # all is on the list: what follows only tidies up – an amount reduced before that could not be put back (Copilot)
     wrong = write.texts()
@@ -249,21 +251,24 @@ def _left_kept(entity):
 
 def _unsure(entity):
     """What a failed write added and the list did not show (no answer, or a list that shows it late): it may still turn
-    up -> [[text, whether the list adds up, the entries then (uid -> text), when]]."""
+    up -> [[text, whether the list adds up, the entries then (uid -> text), when, what the write was: fill]]."""
     return [x for x in _left_kept(entity).get("unsure") or [] if 0 <= time.time() - x[3] < UNSURE_TIME]
 
 
-def _shown_late(unsure, pending):
+def _shown_late(unsure, pending, fill):
     """Those of them that are on the list now, as _left_over keeps them. Only the next fill goes by it, which puts the
     meals on anew; sorting and the job that tidies up leave such an entry alone: someone may have written it by hand
-    after the failure (review)."""
+    after the failure (review). The fresh things that follow (fill "fresh") know only their own again: they do not bring
+    what a fill of the meals left out."""
     res: dict[str, list] = {}
-    for text, adds_up, known, _when in unsure:
+    for text, adds_up, known, _when, by in unsure:
+        if fill == "fresh" and by != "fresh":
+            continue
         for e in pending:
             uid, now, was = e["uid"], e["summary"], known.get(e["uid"])
             if uid in res:
                 continue
-            if was is None and _reads_same(text, now):
+            if was is None and _reads_same(text, now) and (_note(text) or not _note(now)):       # (a note: someone's, Copilot)
                 res |= _left_entries({uid: now}, known.values())
                 break
             if was is not None and adds_up and now != was and _is_sum(was, text, now) and _grew_by(was, text, now):
@@ -397,8 +402,20 @@ def _close(a, b):
 
 
 def _same_amount(text, stored):
-    """Whether stored has the amount of text (“9 Eier” is someone else's, not “2 Eier”, Copilot), or a list left it out."""
-    return not (re.search(r"\d", stored) or any(x[2] is not None for x in _parts(stored))) or _close(_amount(text), _amount(stored))
+    """Whether stored has the amount of text (“9 Eier” is someone else's, not “2 Eier”, nor “2 TL” of what are “2 EL”,
+    Copilot), or a list left it out."""
+    if not (re.search(r"\d", stored) or any(x[2] is not None for x in _parts(stored))):
+        return True
+    units = [_unit(text), _unit(stored)]
+    return (units[0] == units[1] or "?" in units) and _close(_amount(text), _amount(stored))
+
+
+def _unit(text):
+    """The unit of an entry as the app reads it, "" without one, "?" when it has a word the app cannot place (a list may
+    write a unit out its own way: “500 grams flour”)."""
+    unit = " ".join(str(x[1] or "") for x in _parts(text)).strip()
+    more = len(re.findall(r"[^\W\d_]+", str(text))) > sum(len(re.findall(r"[^\W\d_]+", x[0] or "")) for x in _parts(text))
+    return unit or ("?" if more else "")
 
 
 def _words(text):
@@ -609,8 +626,8 @@ class _Write:
         self._new_ones(now, lambda _t, _stored: False)
         self.seen = every = now
         doubles = self._doubles(now)
-        now = {u: s for u, s in now.items() if s in (self.holds.get(u), self.summed.get(u))        # (edited by someone: stays)
-               or (u in self.summed and _reads_same(s, self.holds[u]))}
+        # edited by someone since: stays – a sum has not got its new text yet, so whoever wrote that one, it is theirs (Copilot)
+        now = {u: s for u, s in now.items() if s == self.summed.get(u, self.holds.get(u))}
         back = {u: self.was[u] for u in self.summed if u in now and u not in self.ours}
         off = {u: s for u, s in now.items() if u in self.ours} | doubles
         if there is not None:
