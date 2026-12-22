@@ -220,8 +220,9 @@ def write_safely(path, data, mode=0o644, folder=None):
 
 def write_together(target, files, folder=None):
     """Write files (name, bytes) that belong together into target, all or none (Copilot on #204): every new one lies next
-    to its place before the first takes it, and so does a copy of the last old one – a full disk is met while the old
-    ones are untouched –, and changing places needs no room, nor does putting an old one back.
+    to its place before the first takes it, and so does a copy of every old one – a full disk is met while the old ones
+    are untouched –, and changing places needs no room, nor does putting an old one back. Each takes its place in a
+    single step: whoever reads meanwhile finds the old one or the new one, never none (Copilot on #204).
     folder: target opened once (target_folder)."""
     if len(files) == 1:
         write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
@@ -230,26 +231,17 @@ def write_together(target, files, folder=None):
     both = {} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}
     names = [os.path.join(target, name) if folder is None else name for name, _data in files]
     new = ["%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4)) for name in names]
-    kept: list[tuple[str, str | None]] = []             # taken places -> where the old file is meanwhile
-    spare = new[-1] + ".old"
+    kept: list[tuple[str, str | None]] = []             # taken places -> where the copy of the old file is
     try:
         for tmp, (_name, data) in zip(new, files, strict=True):
             write_safely(tmp, data, folder=folder)       # (tmp has target in front already if there is no folder)
-        last = _spare_copy(names[-1], spare, folder)
-        for name, tmp in zip(names[:-1], new, strict=False):
-            kept.append((name, tmp + ".old"))            # before: a share may do it and still answer with an error
-            try:
-                os.replace(name, tmp + ".old", **both)
-            except FileNotFoundError:
-                # no old one – or NFS did it, lost the answer and asked again: then it is there as old (Copilot on #204)
-                try:
-                    os.stat(tmp + ".old", follow_symlinks=False, **at)
-                except FileNotFoundError:
-                    kept[-1] = (name, None)
+        old_ones = [_spare_copy(name, tmp + ".old", folder) for name, tmp in zip(names, new, strict=True)]
+        for name, tmp, old in zip(names[:-1], new, old_ones, strict=False):
+            kept += old or [(name, None)]                # before: a share may do it and still answer with an error
             os.replace(tmp, name, **both)
-        kept += last
+        kept += old_ones[-1]
         try:
-            os.replace(new[-1], names[-1], **both)       # the last one in a single step: never missing, hence the copy
+            os.replace(new[-1], names[-1], **both)
         except OSError:
             # a share may do it and still answer with an error: with the new picture in its place all is done
             if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
@@ -258,7 +250,8 @@ def write_together(target, files, folder=None):
         for name, old in kept:
             with contextlib.suppress(OSError):           # (not put back: it is still there as old)
                 os.replace(old, name, **both) if old else os.remove(name, **at)
-        for tmp in new if (names[-1], spare) in kept else [*new, spare]:     # a copy that could not be put back stays
+        in_use = [old for _name, old in kept]
+        for tmp in [*new, *(t for t in (n + ".old" for n in new) if t not in in_use)]:    # a copy not put back stays
             with contextlib.suppress(OSError):
                 os.remove(tmp, **at)
         raise

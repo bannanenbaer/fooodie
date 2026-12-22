@@ -423,9 +423,9 @@ class NewPicture(Base):
         old = {self.large: b"old", self.small: b"old small"}
         for n, data in old.items():
             write(os.path.join(self.images, n), data)
-        for n in (1, 2, 3):                   # the disk is full at a new file or the copy of the old large one, and stays so
+        for n in (1, 2, 3, 4):                # the disk is full at a new file or the copy of an old one, and stays so
             self.assertEqual(self.fails("write_safely", lambda i, n=n: i >= n, recipe_import), old, n)
-        for n in (1, 2, 3, 4, 5, 6):          # new files and the copy next to their places (1–3), small aside (4), small, large
+        for n in (1, 2, 3, 4, 5, 6):          # new files and copies next to their places (1–4), small, large
             self.assertEqual(self.fails("replace", lambda i, n=n: i == n), old, n)
         real, calls, at = os.replace, [], [0]
 
@@ -499,30 +499,48 @@ class NewPicture(Base):
         self.assertNotIn(self.files()[self.small], old.values())
 
     @mock.patch("time.sleep", mock.Mock())
-    def test_moved_aside_but_answered_as_not_found(self):
-        """Copilot on #204: NFS repeats a rename whose answer got lost – done, yet “not found”. The old small one counted
-        as never there, was not put back after a later failure and stayed under its other name after a success."""
+    def test_done_but_answered_as_not_found(self):
+        """Copilot on #204: NFS repeats a rename whose answer got lost – done, yet “not found”. The old pair is back, or
+        the new one is complete; nothing else stays."""
         old = {self.large: b"old", self.small: b"old small"}
-        for n, data in old.items():
-            write(os.path.join(self.images, n), data)
-        real, calls, broken = os.replace, [], [6]
+        real, calls = os.replace, []
+        for step in (5, 6):
+            for n, data in old.items():
+                write(os.path.join(self.images, n), data)
+            calls.clear()
 
-        def nfs(*a, **kw):
-            calls.append(a)
-            if len(calls) in broken:
-                raise OSError(errno.EIO, "gone")
-            real(*a, **kw)
-            if len(calls) == 4:
-                raise FileNotFoundError(errno.ENOENT, "asked twice")
-        with mock.patch("os.replace", nfs), self.assertRaises(OSError):
-            recipe_import.image_save(self.rid, jpeg())
-        self.assertEqual(self.files(), old)
-        calls.clear()
-        broken.clear()
-        with mock.patch("os.replace", nfs):
-            recipe_import.image_save(self.rid, jpeg())
-        self.assertEqual(set(self.files()), set(old))
-        self.assertFalse(set(self.files().values()) & set(old.values()))
+            def nfs(*a, step=step, **kw):
+                calls.append(a)
+                real(*a, **kw)
+                if len(calls) == step:
+                    raise FileNotFoundError(errno.ENOENT, "asked twice")
+            with mock.patch("os.replace", nfs), self.assertRaises(OSError) if step == 5 else contextlib.nullcontext():
+                recipe_import.image_save(self.rid, jpeg())
+            self.assertEqual(set(self.files()), set(old))
+            self.assertEqual(self.files() == old, step == 5)
+
+    @mock.patch("time.sleep", mock.Mock())
+    def test_a_picture_is_never_missing_meanwhile(self):
+        """Copilot on #204: the old small one was moved aside first – a recipes page loaded at that moment lost the picture."""
+        for name in (self.large, self.small):
+            write(os.path.join(self.images, name), b"old")
+        real, seen = {"replace": os.replace, "remove": os.remove}, []
+
+        def looked(function, fail_at=None):
+            def call(*a, **kw):
+                seen.append([recipe_import.read_picture(recipe_import.image_find(n))[:3] for n in (self.large, self.small)])
+                if len(seen) == fail_at:
+                    raise OSError("full")
+                real[function](*a, **kw)
+                seen[-1] += [recipe_import.read_picture(recipe_import.image_find(n))[:3] for n in (self.large, self.small)]
+            return call
+        with mock.patch("os.remove", looked("remove")):
+            with mock.patch("os.replace", looked("replace", 6)), self.assertRaises(OSError):
+                recipe_import.image_save(self.rid, jpeg())                 # put back
+            with mock.patch("os.replace", looked("replace")):
+                recipe_import.image_save(self.rid, jpeg())
+        self.assertGreater(len(seen), 14)
+        self.assertEqual(seen[-1], [b"\xff\xd8\xff"] * 4)
 
     def test_a_relative_folder(self):
         """CodeRabbit on #204: without folder handles the folder's name stood in front of the new files twice."""
@@ -544,7 +562,7 @@ class NewPicture(Base):
     def test_the_first_picture(self):
         os.rmdir(self.images)                                              # nothing stored yet: no folder either
         self.assertIsNone(recipe_import.picture_data(self.large))
-        self.assertEqual(self.fails("replace", lambda i: i == 5), {})
+        self.assertEqual(self.fails("replace", lambda i: i == 4), {})
         recipe_import.image_save(self.rid, jpeg())
         self.assertEqual(set(self.files()), {self.large, self.small})
         recipe_import.image_save(self.rid, jpeg())                         # over an old pair: nothing else stays
@@ -558,11 +576,11 @@ class NewPicture(Base):
         def late(*a, **kw):
             calls.append(a)
             real(*a, **kw)
-            if len(calls) == 5:
+            if len(calls) == 4:
                 raise OSError(errno.EIO, "timed out")
 
         def offline(*a, **kw):
-            if len(calls) >= 5:
+            if len(calls) >= 4:
                 raise OSError(errno.EIO, "offline")
             return read(*a, **kw)
         with mock.patch("os.replace", late), mock.patch.object(recipe_import, "read_regular", offline), \
