@@ -357,11 +357,14 @@ class ClearText(unittest.TestCase):
                    "1 1/2 EL Erdnussmus", "1 ½ EL Erdnussmus", "½ TL Senf", "2 - 3 Eier", "50 - 60 g Erdnüsse", "1 gehäufter EL Erdnussmus",
                    "1 (50 g) Packung Erdnüsse", "1 Glas Tahin", "2 x 50 g Erdnüsse", "2 eggs", "100 g peanuts, chopped.", "50 g de cacahuètes",
                    "1 eetlepel sojasaus", "Zutaten für die Soße:", "200 g Mehl sieben", "1 c. peanut butter", "10 dag Erdnüsse",
-                   "1 Portion Erdnüsse")
+                   "1 Portion Erdnüsse", "2x50 g Erdnüsse", "2×50 g Erdnüsse", "2x 50 g Erdnüsse", "1½ EL Erdnussmus", "1⁄2 TL Senf", "2 bis 3 Eier",
+                   "1 to 2 eggs", "Senf ½ TL", "Senf 1 1/2 TL", "Senf 1½ TL.", "Senf 2 – 3 TL", "Senf 1 bis 2 TL", "Erdnüsse 2x50 g",
+                   "Erdnüsse (2 x 50 g)", "Eier 2-3")
         steps = ("Rühren.", "Milch kochen", "30 Minuten backen.", "Etwa 90 Minuten sanft ziehen lassen", "180 Grad vorheizen", "180 °C Umluft",
                  "180°C", "2-mal wenden", "1/2 Stunde ruhen lassen", "2 - 3 Std. kühlen", "Mit 50 g Nüssen bestreuen.",
                  "Tipp: Mit 50 g Nüssen bestreuen", "Add 200 g flour.", "Bake for 30 minutes.", "20 minutes in the oven", "300 kcal", "4 Portionen",
-                 "5 von 5 Sternen", "Die Nudeln in 2 l Wasser garen.", "Guten Hunger", "400 F for 20 minutes")
+                 "5 von 5 Sternen", "Die Nudeln in 2 l Wasser garen.", "Guten Hunger", "400 F for 20 minutes", "30 bis 40 Minuten backen",
+                 "1½ Stunden ruhen lassen", "Ofen auf 180–200 °C heizen")
         text = "Zutaten\n1 Ei\n2 EL Mehl\n3 g Salz\nZubereitung\n"
         for lines, kept in ((missing, False), (steps, True)):
             for z in lines:

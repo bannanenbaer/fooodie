@@ -168,6 +168,9 @@ def _ingredients(lines):
     return ingredients.groups_normal(out)
 
 
+# every way to write an amount: “1 1/2”, “2x50”, “2 – 3”, “1½”, “30 bis 40” – read as one number before the patterns below look
+_NUMBER = r"[\d¼-¾⅐-⅞]"
+_AMOUNT = re.compile(_NUMBER + r"(?:(?:[ \t.,/⁄–—x×-]{1,6}|[ \t]{0,3}(?:bis|oder|to|or|à|a|o|ou|tot|of)[ \t]{1,3})?" + _NUMBER + r"){0,40}", re.I)
 # “50 g Erdnüsse”, “1 1/2 EL …”, “2 - 3 Eier”, “🥜 etwa 50 g …”, “1 (50 g) Packung …” – and the first word behind the number
 _COUNTED = re.compile(r"^(?:[^\w]|(?:je|jeweils|etwa|circa|ca|rund|noch|gut|knapp)\b){0,20}(?:\d|[½¼¾⅓⅔⅛])(?:[^\w]|\d|[½¼¾⅓⅔⅛]|x\b){0,20}([^\W\d_]+)", re.I)
 # numbers of something else: times, temperatures, portions, stars
@@ -189,7 +192,7 @@ def _is_ingredient(line):
     z = _NUMBERED.sub("", line)
     if z.endswith(":") and _WORD_INGREDIENTS.match(z):
         return True
-    z = z.rstrip(" .!…,;")
+    z = _AMOUNT.sub("1", z.rstrip(" .!…,;"))
     last = _AMOUNT_LAST.match(z)
     if last and (last.group(2) or ingredients.catalog_hits(last.group(1).lower())):
         return True
