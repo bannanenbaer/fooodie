@@ -188,6 +188,56 @@ class Write(unittest.TestCase):
             return "ignore"
         self.assertEqual(self.write(Todo("1 Salz").on("add_item", 1, partner), ["2 Salz"], plan.Unavailable), ["1 Salz", "Salz und Pfeffer"])
 
+    def test_a_list_with_its_own_spelling_that_adds_up(self):
+        # review: Mealie reads amount, unit and food out of an entry and shows them its own way – healthy writes failed
+        foods, units = {"zwiebel": "Zwiebel", "zwiebeln": "Zwiebel", "mehl": "Mehl", "milch": "Milch"}, {"g": "Gramm", "gramm": "Gramm", "l": "Liter"}
+
+        class Mealie(Todo):
+            def spelled(self, amount, unit, food):
+                whole = {1.5: "1 ¹/₂"}.get(amount) or "%d" % amount
+                return " ".join(filter(None, (whole, unit, food + ("n" if food == "Zwiebel" and amount > 1 else ""))))
+
+            def read(self, text):
+                m = re.fullmatch(r"(1 ¹/₂|[\d,]+) (?:(\w+) )?(\w+)", text)
+                if not m or m[3].lower() not in foods:
+                    return None
+                return float({"1 ¹/₂": "1.5"}.get(m[1]) or m[1].replace(",", ".")), units.get((m[2] or "").lower()), foods[m[3].lower()]
+
+            def __call__(self, domain, service, data=None, answer=False):
+                got = self.read((data or {}).get("rename") or str((data or {}).get("item")))
+                if service == "update_item" and got:
+                    data = {**data, "rename": self.spelled(*got)}
+                if service == "add_item" and got:
+                    for e in self.items:
+                        there = self.read(e["summary"])
+                        if there and there[1:] == got[1:]:
+                            self.count[service] = self.count.get(service, 0) + 1
+                            e["summary"] = self.spelled(there[0] + got[0], *got[1:])
+                            return None
+                    data = {**data, "item": self.spelled(*got)}
+                return super().__call__(domain, service, data, answer)
+        for old, new, after in ((["1 Zwiebel"], ["1 Zwiebel"], ["1 Zwiebel"]), (["1 Zwiebel"], ["3 Zwiebeln"], ["3 Zwiebeln"]),
+                                (["500 Gramm Mehl"], ["500 g Mehl"], ["500 Gramm Mehl"]), ([], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
+                                (["1 ¹/₂ Liter Milch"], ["1,5 l Milch"], ["1 ¹/₂ Liter Milch"]),
+                                (["4 Zwiebeln", "Tee"], ["500 g Mehl", "Tee", "1 Zwiebel"], ["1 Zwiebel", "500 Gramm Mehl", "Tee"])):
+            self.assertEqual(self.write(Mealie(*old), new, seconds=30 if len(old) < 2 else 0), after, (old, new))
+        # one new text lost: the other entry, in the list's own spelling, gets its old amount back
+        todo = Mealie("900 Gramm Mehl", "2 Zwiebeln").on("update_item", 2, "ignore")
+        self.assertEqual(self.write(todo, ["700 g Mehl", "1 Zwiebel"], plan.Unavailable), ["900 Gramm Mehl", "2 Zwiebeln"])
+
+    def test_entries_that_read_the_same(self):
+        for a, b, same in (("500 Gramm Mehl", "500 g Mehl", True), ("8 Salz und Pfeffer", "4 Salz und Pfeffer", False), ("Tee", "tee ", True),
+                           ("3 Eier", "4 Eier", False), ("Bio Milch", "Milch", False)):
+            self.assertEqual(ha._reads_same(a, b), same, (a, b))
+        self.assertTrue(ha._alike("8 Öl", "Öl (8)"))                       # an amount in brackets is no one's note
+
+    def test_ticked_off_while_the_list_adds_up(self):
+        def ticked(todo):
+            todo.items.pop(0)
+        todo = Todo("3 Eier", "1 Brot", sums=True).on("get_items", 4, ticked)
+        self.write(todo, ["3 Eier", "1 Brot"])
+        self.assertEqual(todo.names(), ["1 Brot"])
+
     def test_a_list_that_shows_new_entries_late(self):
         # review: CalDAV and Habitica refresh in the background – the old “Milch” was taken for the new one and stayed
         class Late(Todo):
@@ -206,6 +256,16 @@ class Write(unittest.TestCase):
             clock[0] = 0
             self.assertEqual(self.write(Todo("Milch", merges=True), ["Milch"], seconds=30), ["Milch"])
             self.assertLess(clock[0], 10)                        # one that merges only takes a few seconds longer
+            # someone's edit shown before our entry: put on a second time to see whether the list adds up – one goes again
+            todo = Late("Milch: 1 l")
+            real = todo.__call__
+
+            def edited(domain, service, data=None, answer=False):
+                if service == "add_item" and not todo.count.get("add_item"):
+                    for e in [*todo.items, *(e for look in todo.looks for e in look)]:
+                        e["summary"] = "Milch: 3 l"
+                return real(domain, service, data, answer)
+            self.assertEqual(self.write(mock.Mock(side_effect=edited, names=todo.names), ["Milch: 2 l"], seconds=30), ["Milch: 3 l", "Milch: 2 l"])
 
     def test_an_entry_gone_again_is_looked_for_once_more(self):
         # review: loading again just then (empty, or without it) – nothing old comes off for it

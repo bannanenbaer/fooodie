@@ -235,33 +235,42 @@ def _key(text):
 
 
 def _words(text):
-    """The words of an entry that name the product (without units, unless there is nothing else: “2 Becher”)."""
+    """The words of an entry that name the product, as the app reads it – whatever way a list spells the amount (Mealie:
+    “500 Gramm Mehl”, “3 Zwiebeln”, “1 ¹/₂ Liter Milch”); all its words when it names none (“2 Becher”)."""
     import ingredients
-    words = set(re.findall(r"[^\W\d_]+", _key(text)))
-    return {w for w in words if not ingredients.is_unit(w)} or words
+    names = " ".join(x["name"] for x in ingredients.split(text))
+    return set(re.findall(r"[^\W\d_]+", _key(names) or _key(text)))
 
 
 def _alike(text, stored):
-    """Whether a list may have stored text this way: no word that is not in it (“Salz und Pfeffer” is not “2 Salz”)."""
+    """Whether a list may have stored text this way: no other product (“Salz und Pfeffer” is not “2 Salz”) and no note of
+    someone (“Milch (laktosefrei)”)."""
     words = _words(stored)
-    return bool(words) and words <= _words(text)
+    return bool(words) and words <= _words(text) and (_note(text) or not _note(stored))
+
+
+def _note(text):
+    """Whether an entry has words in brackets."""
+    return bool(re.search(r"\([^()]*[^\W\d_]", text))
 
 
 def _is_sum(old, text, now):
-    """Whether now is the entry old with the amount of text added (one without an amount: nothing, or one), or the same
-    text counted (“2 Rote Zwiebeln”, then “3 Rote Zwiebeln”)."""
-    def amounts(t):
-        m = re.search(r"\d+(?:[.,]\d+)?", t)
-        return (float(m.group().replace(",", ".")),) if m else (0.0, 1.0)
-
+    """Whether now may be the entry old with the amount of text added: still that product, the amount in the list's own
+    spelling – or the same text counted (“2 Rote Zwiebeln”, then “3 Rote Zwiebeln”). Asked for a changed entry only."""
     def count(t):
         m = re.fullmatch(r"(?:(\d+)\s*[x×]?\s+)?" + re.escape(_key(text)), _key(t))
         return int(m.group(1) or 1) if m else 0
     if count(old) and count(now) == count(old) + 1:
         return True
-    total = amounts(now)[0]
-    return _alike(text, old) and _words(now) == _words(old) and any(
-        abs(a + b - total) < 0.01 for a in amounts(old) for b in amounts(text))
+    return _alike(text, old) and _words(now) == _words(old) and (_note(old) or not _note(now))
+
+
+def _reads_same(a, b):
+    """The same product and amount, perhaps spelled differently (“500 Gramm Mehl”, “500 g Mehl”)."""
+    import ingredients
+    first, second = ([(x["name"], x["unit"], x["amount"]) for x in ingredients.split(t)] for t in (a, b))
+    # (of two products, “Salz und Pfeffer”, no amount is read)
+    return _key(a) == _key(b) or (first == second and len(first) == 1 and first[0][2] is not None)
 
 
 class _Write:
@@ -278,6 +287,7 @@ class _Write:
         self.was: dict[str, str] = {}                                 # … and their text before this write
         self.open: list[str] = []                                     # added, but not found on the list yet
         self.adds_up = False                                          # the list was seen adding amounts up
+        self.twice: list[str] = []                                    # texts put on a second time to find that out
 
     def added(self, text):
         self.open.append(text)
@@ -291,7 +301,9 @@ class _Write:
             # does so again, any other shows the text as an entry of its own now
             with contextlib.suppress(Exception):                # its answer does not count
                 call_service("todo", "add_item", {"entity_id": self.entity, "item": text})
-            self.adds_up = self._look(text) == uid
+            self.adds_up = self._look(text) == uid or self._look(text) == uid             # (a look may fail)
+            if not self.adds_up:
+                self.twice.append(text)
         if self.adds_up:
             self.open.remove(text)
             # gets its new text at the end; when it holds another new text, or is someone else's: the sum
@@ -348,6 +360,8 @@ class _Write:
             if uid:
                 self.holds[uid] = now[uid]
                 self.open.remove(text)
+        if self.twice and not late:                          # both of them may still turn up
+            return False
         # one that was there and is not any more: looked again – only being loaded, or ticked off by someone
         return not self.open and (late or all(u in now for u in self.ours))
 
@@ -356,12 +370,22 @@ class _Write:
         one. One ticked off, deleted or edited meanwhile is not this write's to remove (Copilot). Unavailable when not
         all turn up (an add answered “done” by an unavailable list) or the list cannot be read."""
         now = self._wait(self._all_there)
-        sums = [u for u, text in self.summed.items() if now.get(u) == text != self.holds[u]]
+        sums = [u for u, text in self.summed.items() if now.get(u) == text and not _reads_same(text, self.holds[u])]
         for uid in sums:
             self._rename(uid, self.holds[uid])
         if sums:
-            now = self._wait(lambda now, _late: all(now.get(u, self.holds[u]) == self.holds[u] for u in sums))
-        return {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s}
+            # (the list may spell the new text its own way: it is enough that the sum is gone)
+            now = self._wait(lambda now, _late: all(now.get(u) != self.summed[u] for u in sums))
+        return {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s} | self._doubles(now)
+
+    def _doubles(self, now):
+        """The second one of a text put on twice (added), if both turned up."""
+        res = {}
+        for text in self.twice:
+            free = [u for u, s in now.items() if _key(s) == _key(text) and u not in self.before and u not in self.holds]
+            if free and any(_key(now.get(u)) == _key(text) for u in self.ours):
+                res[free[0]] = now[free[0]]
+        return res
 
     def _rename(self, uid, text):
         with contextlib.suppress(Exception):         # its answer does not count: the list is read again
@@ -374,11 +398,13 @@ class _Write:
         there = _open_entries(self.entity) or []
         now = {e["uid"]: e["summary"] for e in there}
         self._new_ones(now, lambda _t, _stored: False)
-        now = {u: s for u, s in now.items() if s in (self.holds.get(u), self.summed.get(u))}   # (edited by someone: stays)
+        doubles = self._doubles(now)
+        now = {u: s for u, s in now.items() if s in (self.holds.get(u), self.summed.get(u))        # (edited by someone: stays)
+               or (u in self.summed and _reads_same(s, self.holds[u]))}
         for uid in self.summed:
             if uid in now and uid not in self.ours:
                 self._rename(uid, self.was[uid])
-        _take_off(self.entity, {u: s for u, s in now.items() if u in self.ours})
+        _take_off(self.entity, {u: s for u, s in now.items() if u in self.ours} | doubles)
 
 
 def _check_off_new(pending, added):
