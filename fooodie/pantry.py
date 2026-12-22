@@ -262,6 +262,9 @@ def cooked(date, who):
     return {"deducted": away}
 
 
+UNITS = ("g", "ml", "stk")       # the units stock and minimum stock are kept in
+
+
 def per_unit():
     """ingredient -> {unit: amount} – only the same unit is added up (800 g and 3 packages stay apart)."""
     s: dict[str, dict[str, float]] = {}
@@ -278,7 +281,8 @@ def sums(units=None, mins=None):
     s: dict[str, dict[str, Any]] = {}
     for name, by in units.items():
         want = mins.get(name)
-        unit = want if want is not None and want in by else max(by, key=lambda u: by[u])
+        known = {u: a for u, a in by.items() if u in UNITS} or by          # an unknown unit (old data) never wins (Copilot)
+        unit = want if want is not None and want in by else max(known, key=lambda u: known[u])
         s[name] = {"amount": by[unit], "unit": unit}
     return s
 

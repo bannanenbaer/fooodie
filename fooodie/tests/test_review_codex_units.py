@@ -48,5 +48,5 @@ class MixedUnits(unittest.TestCase):
         self.assertTrue(any(t.startswith("3") for t in res["items"]), res["items"])
 
     def test_an_unknown_unit_never_wins_the_display(self):
-        db.run("INSERT INTO stock (ingredient, amount, unit) VALUES ('reis', 5, NULL)")     # from old data
+        db.run("INSERT INTO stock (ingredient, amount, unit) VALUES ('reis', 1000, NULL)")  # from old data, more than 800
         self.assertEqual(self.view()["total"], {"amount": 800, "unit": "g"})
