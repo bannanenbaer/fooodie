@@ -199,6 +199,8 @@ def ha_gemini_json(prompt):
             r = ha.call_service("ai_task", "generate_data", {"task_name": "fooodie", "entity_id": _ha_ai(),
                                                         "instructions": prompt}, answer=True)
         except ha.ERRORS as e:          # e.g. quota used up: an hour of rest
+            if not ha.available():       # the integration was unloaded meanwhile: no pause for the one loaded next
+                raise RuntimeError(_('Gemini via HA not available')) from e
             _gemini["sequence"] += 1
             short = _gemini["sequence"] <= 3 and any(w in str(e) for w in (
                 "503", "UNAVAILABLE", "high demand", "overloaded", "timed out", "429", "RESOURCE_EXHAUSTED", "rate"))

@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import struct
+import subprocess
 import unittest
 from unittest import mock
 
@@ -109,15 +110,28 @@ class Sheet(unittest.TestCase):
                 mock.patch.object(recipe_print, "render_pdf", return_value=b"%PDF-1") as r:
             self.assertEqual(recipe_print._chromium_pdf("<p>x</p>"), b"%PDF-1")
         r.assert_called_once_with("<p>x</p>")
-        done = mock.Mock(stdout=json.dumps({"pdf": base64.b64encode(b"%PDF-2").decode()}), stderr="")
+
+        def script(**communicate):
+            p = mock.MagicMock(**{"communicate." + k: v for k, v in communicate.items()})
+            p.__enter__.return_value = p
+            return p
+        done = script(return_value=(json.dumps({"pdf": base64.b64encode(b"%PDF-2").decode()}), ""))
         with mock.patch.object(recipe_import, "separated", return_value=True), \
-                mock.patch("subprocess.run", return_value=done) as run:
+                mock.patch("subprocess.Popen", return_value=done) as popen, mock.patch.object(recipe_import, "browser_end") as end:
             self.assertEqual(recipe_print._chromium_pdf("<p>x</p>"), b"%PDF-2")
-        self.assertEqual(json.loads(run.call_args.kwargs["input"]), {"html": "<p>x</p>"})
+        self.assertEqual(json.loads(done.communicate.call_args[0][0]), {"html": "<p>x</p>"})
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        end.assert_not_called()
         with mock.patch.object(recipe_import, "separated", return_value=True), \
-                mock.patch("subprocess.run", return_value=mock.Mock(stdout="", stderr="crash")), \
+                mock.patch("subprocess.Popen", return_value=script(return_value=("", "crash"))), \
                 self.assertRaisesRegex(RuntimeError, "crash"):
             recipe_print._chromium_pdf("<p>x</p>")
+        # takes too long: script, driver and browser are ended together; the sheet is then made without Chromium (pdf())
+        slow = script(side_effect=subprocess.TimeoutExpired("x", 90))
+        with mock.patch.object(recipe_import, "separated", return_value=True), mock.patch("subprocess.Popen", return_value=slow), \
+                mock.patch.object(recipe_import, "browser_end") as end, self.assertRaises(recipe_print._CHROMIUM_FAILS):
+            recipe_print._chromium_pdf("<p>x</p>")
+        end.assert_called_once_with(slow)
 
 
 class Raster(unittest.TestCase):

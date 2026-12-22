@@ -78,6 +78,7 @@ class Limits(unittest.TestCase):
         self.assertEqual(ingredients.step_mapping(["500 g Zwiebeln", "Salz"], ["Zwiebeln schälen.", "Mit Salz würzen."]), [[0], [1]])
 
     def test_long_line(self):
+        ingredients.split("1 Ei")            # the word lists are built once, at the first call: not what is measured
         t = time.time()
         ingredients.split("(" * 300000)
         self.assertLess(time.time() - t, 2)

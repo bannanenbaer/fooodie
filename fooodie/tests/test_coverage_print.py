@@ -221,8 +221,9 @@ class PrintRun(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(recipe_print, "render_pdf", render), mock.patch.object(sys, "path", list(sys.path)), \
              mock.patch.object(sys, "stdin", io.StringIO(stdin)), mock.patch.object(sys, "stdout", out), \
-             playwright_module():
+             playwright_module(), mock.patch("signal.signal") as sig:            # not in this test process
             runpy.run_path(os.path.join(HERE, "print_run.py"))
+        self.assertRaises(SystemExit, sig.call_args[0][1], 15, None)       # took too long: ends like an error, browser closed
         return json.loads(out.getvalue())
 
     def test_pdf_as_base64(self):

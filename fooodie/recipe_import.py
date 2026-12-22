@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
-import net
 import contextlib
+import errno
+import net
 import html
 import http.client
 import io
@@ -60,14 +61,16 @@ def regular_file(path, folder=None):
         return False
 
 
-def read_regular(path, limit=60 * 1024 * 1024):
+def read_regular(path, limit=60 * 1024 * 1024, folder=None):
     """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
     A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
-    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
+    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20).
+    folder: a folder from open_folder to read the file name of path in."""
     import stat
     nonblock = getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
-                 | getattr(os, "O_BINARY", 0))
+    at = {} if folder is None else {"dir_fd": folder}
+    fd = os.open(path if folder is None else os.path.basename(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock
+                 | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_BINARY", 0), **at)
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
@@ -116,11 +119,14 @@ def trust_nas(again=False, nas=None):
 
 
 def open_nas(child, nas=None, readable=False, make=False):
-    """A folder directly in the NAS folder (“images”, “backup”), opened without following a link anywhere on the way:
+    """A folder in the NAS folder (“images”, “backup”, “fooodie/images”), opened without following a link anywhere on the way:
     the NAS folder's path as trusted when the setting was taken in (trust_nas), then every part of it and the child
     are opened one by one with O_NOFOLLOW – a part swapped for a link by someone on the share afterwards is refused
     (OSError) instead of followed (F18). nas: see trust_nas. readable: see open_folder. make: the child is created in
-    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests)."""
+    the NAS folder opened this way if it is not there (F31). None where the system cannot do this (Windows: tests).
+    A child that could lead out of the NAS folder (“..”, a root of its own) is refused: OSError (Copilot on #204)."""
+    if pathlib.PurePath(child).anchor or ".." in pathlib.PurePath(child).parts:
+        raise OSError("not a folder in the NAS folder")
     if not DIR_FD:
         return None
     real = pathlib.PurePath(trust_nas(nas=nas))
@@ -131,12 +137,18 @@ def open_nas(child, nas=None, readable=False, make=False):
             nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
+        *way, last = pathlib.PurePath(child).parts or (".",)
+        for part in way:
+            if make:
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(part, dir_fd=fd)
+            nxt = os.open(part, handle | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
         if make:
-            try:
-                os.mkdir(child, dir_fd=fd)
-            except FileExistsError:
-                pass
-        return os.open(child, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(last, dir_fd=fd)
+        return os.open(last, (os.O_RDONLY if readable else handle) | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
     finally:
         os.close(fd)
 
@@ -147,13 +159,27 @@ def target_folder(target):
     a link on the way (someone on the share could swap a part for one after nas_images() looked, F18). The setting is not
     read again here: an admin who changes it meanwhile neither moves this write nor lets it follow a link.
     Close it with os.close; None where the system cannot do this (Windows: tests)."""
-    nas = (runtime.get("FOOODIE_NAS") or "").strip()
-    # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text
-    if target == IMAGES and not (nas and target == os.path.join(nas, "images")):
+    place = nas_place(target)
+    if place is None:
         # a link at its name is refused here too: however the local folder is spelled, it may lie on the share
-        bare = target.rstrip("/" + os.sep) or target           # “/x/images/” – the name is “images”, not “”
+        bare = target.rstrip("/" + os.sep) or target
         return open_folder(os.path.dirname(bare) or ".", os.path.basename(bare))
-    return open_nas(os.path.basename(target), os.path.dirname(target))
+    return open_nas(place[1], place[0])
+
+
+def nas_place(target):
+    """A picture folder on the NAS -> (the NAS folder it lies in, its name); None for the local one – unless that is set
+    to a folder on the share, its own picture folder or another one (Copilot on #204)."""
+    nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text –
+    # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
+    if target == IMAGES:
+        # “//” and “/./” do not count either, “..” does; two slashes at the start are a root of their own to pathlib
+        path, root = (pathlib.PurePath(re.sub(r"^/{2,}", "/", x)) for x in (target, nas))
+        # nas as it is set: its real path is remembered under that spelling since the start (trust_nas, Copilot on #204)
+        return (nas, str(path.relative_to(root))) if nas and path.is_relative_to(root) else None
+    bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”
+    return os.path.dirname(bare), os.path.basename(bare)
 
 
 def write_safely(path, data, mode=0o644, folder=None):
@@ -193,6 +219,79 @@ def write_safely(path, data, mode=0o644, folder=None):
             os.close(folder)
 
 
+def write_together(target, files, folder=None):
+    """Write files (name, bytes) that belong together into target, all or none (Copilot on #204): every new one lies next
+    to its place before the first takes it, and so does a copy of every old one – a full disk is met while the old ones
+    are untouched –, and changing places needs no room, nor does putting an old one back. Each takes its place in a
+    single step: whoever reads meanwhile finds the old one or the new one, never none (Copilot on #204).
+    folder: target opened once (target_folder)."""
+    if len(files) == 1:
+        write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
+        return
+    at = {} if folder is None else {"dir_fd": folder}
+    both = {} if folder is None else {"src_dir_fd": folder, "dst_dir_fd": folder}
+    names = [os.path.join(target, name) if folder is None else name for name, _data in files]
+    new = ["%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4)) for name in names]
+    kept: list[tuple[str, str | None]] = []             # taken places -> where the copy of the old file is
+    try:
+        for tmp, (_name, data) in zip(new, files, strict=True):
+            write_safely(tmp, data, folder=folder)       # (tmp has target in front already if there is no folder)
+        old_ones = [_spare_copy(name, tmp + ".old", folder) for name, tmp in zip(names, new, strict=True)]
+        for name, tmp, old in zip(names[:-1], new, old_ones, strict=False):
+            kept += old or [(name, None)]                # before: a share may do it and still answer with an error
+            os.replace(tmp, name, **both)
+        kept += old_ones[-1]
+        try:
+            os.replace(new[-1], names[-1], **both)
+        except OSError:
+            # a share may do it and still answer with an error: with the new picture in its place all is done
+            if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
+                raise
+    except BaseException:
+        for name, old in kept:
+            with contextlib.suppress(OSError):           # (not put back: it is still there as old)
+                os.replace(old, name, **both) if old else os.remove(name, **at)
+        in_use = [old for _name, old in kept]
+        for tmp in [*new, *(t for t in (n + ".old" for n in new) if t not in in_use)]:    # a copy not put back stays
+            with contextlib.suppress(OSError):
+                os.remove(tmp, **at)
+        raise
+    for _name, old in kept:
+        if old:
+            with contextlib.suppress(OSError):
+                os.remove(old, **at)
+
+
+def _spare_copy(name, spare, folder):
+    """Copy the old file at name to spare -> what write_together puts back: [(name, spare)], [(name, None)] if there is none.
+    A share may exchange a file, answer with an error and then not be readable: only with the copy is the old one still
+    there (CodeRabbit on #204). A link or anything else that is no picture file is not worth keeping: []."""
+    try:
+        data = read_regular(name, folder=folder)
+    except FileNotFoundError:
+        return [(name, None)]
+    except OSError as e:
+        if e.errno not in (None, errno.ELOOP):           # the share does not answer: nothing has been touched yet
+            raise
+        return []
+    write_safely(spare, data, folder=folder)
+    return [(name, spare)]
+
+
+def _holds(path, data, folder):
+    """Whether a picture file has exactly these bytes. A share that just failed is asked again for a few seconds: the
+    small copy is only put back once it is known which large one is there (Copilot). Not to be told at all: no."""
+    for wait in (0, 1, 2, 4):
+        time.sleep(wait)
+        try:
+            return read_regular(path, folder=folder) == data
+        except FileNotFoundError:
+            return False
+        except OSError:
+            continue
+    return False
+
+
 def free_mb(path):
     try:
         st = os.statvfs(path)
@@ -210,8 +309,17 @@ def nas_needed():
 
 def write_folder():
     d = nas_images() if nas_needed() else IMAGES
-    os.makedirs(d, exist_ok=True)
+    make_folder(d)
     return d
+
+
+def make_folder(d):
+    """Make a picture folder if it is not there yet."""
+    place = nas_place(d) if DIR_FD else None
+    if place:                         # on the share: made in the NAS folder opened without following a link (Gemini 2.1)
+        os.close(open_nas(place[1], place[0], make=True))
+    else:
+        os.makedirs(d, exist_ok=True)
 
 
 def image_find(name):
@@ -222,27 +330,179 @@ def image_find(name):
     return os.path.join(IMAGES, name)
 
 
+def read_picture(path):
+    """A picture where image_find found it. Its folder is opened without following a link, too: one on the share swapped
+    for a link meanwhile is refused (OSError), as is a link at the picture's own name."""
+    name = os.path.basename(path)
+    d = next((d for d in (IMAGES, nas_images()) if d and os.path.join(d, name) == path), None)
+    if d is None:
+        raise FileNotFoundError(path)
+    folder = target_folder(d)
+    try:
+        return read_regular(path, folder=folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
 def _save(in_, name, **kw):
     """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
+    _store(name, _jpeg(in_, **kw))
+
+
+def _jpeg(in_, **kw):
     import io
-    target = write_folder()
     b = io.BytesIO()
     in_ = in_.copy()
     in_.info = {}                           # no comment or other data of the page's picture: it could reach a printer (F8)
     in_.save(b, "JPEG", **kw)
-    folder = target_folder(target)
+    return b.getvalue()
+
+
+def _store(name, data):
+    _store_together([(name, data)])
+
+
+def _store_together(files):
+    """Store these picture files (name, bytes), all or none."""
+    target = write_folder()
+    with PICTURES:
+        folder = target_folder(target)
+        try:
+            write_together(target, files, folder)
+        finally:
+            if folder is not None:
+                os.close(folder)
+        for d in distinct_folders([target, nas_images(), IMAGES])[1:]:
+            for name, _data in files:
+                if os.path.lexists(os.path.join(d, name)):
+                    # in that folder opened once, without following a link (a part of the share swapped for one would
+                    # have the remove delete a file of that name elsewhere – Gemini 2.1)
+                    _remove_in(d, name)
+
+
+# held while picture files are written, moved to the share or renamed – and with it what is stored about them (whether a
+# recipe takes a picture over, its version): one of them in between would remove the only copy (Copilot on #204)
+PICTURES = threading.RLock()
+
+
+def picture_data(name):
+    """A picture file's bytes, first on the VM, then on the NAS; None: at neither place. OSError when that cannot be told
+    right now (share not mounted – its empty folder may be there –, a read error): then the picture is not gone."""
+    import stat
+    nas = (runtime.get("FOOODIE_NAS") or "").strip()
+    on_nas, away = os.path.join(os.path.abspath(nas), "") if nas else None, False
+    for d in [IMAGES, nas_images()] if nas else [IMAGES]:
+        if d is None or not os.path.isdir(d):
+            # by where it lies: the local folder may be set to one on the share, too (Copilot on #204)
+            away = away or d is None or bool(on_nas and os.path.abspath(d).startswith(on_nas))
+            continue                              # (else: no picture stored on the VM yet)
+        folder = target_folder(d)                 # opened once: a folder of the share swapped for a link is refused (Copilot)
+        try:
+            path, at = (os.path.join(d, name), {}) if folder is None else (name, {"dir_fd": folder})
+            if stat.S_ISREG(os.stat(path, follow_symlinks=False, **at).st_mode):        # never a link planted on the share
+                return read_regular(path, folder=folder)
+        except FileNotFoundError:
+            continue
+        finally:
+            if folder is not None:
+                os.close(folder)
+    if away:
+        raise OSError("the picture folder on the NAS cannot be reached")
+    return None
+
+
+class PictureMissing(OSError):
+    """A recipe has a picture, but its file is nowhere."""
+
+
+def pictures_take(away, keep):
+    """The picture of recipe away also as keep's, which has none: copied, away's files stay until the recipes are
+    merged – so a merge that stops half-way, even with the app, can simply be tried again (Copilot on #204). Only the
+    file name differs, never a part of the folder's path (“/share/1tb” with recipe 1, Gemini 1.4).
+    Under PICTURES, held by the caller together with the merge. -> whether there was one; OSError: it cannot be
+    taken over right now, nothing of it is left."""
+    from PIL import ImageOps
+    data = picture_data("%d.jpg" % away)
+    if data is None:
+        if (runtime.get("FOOODIE_NAS") or "").strip():
+            # perhaps just the empty place of a share that is away, with a folder made in it since (review)
+            raise PictureMissing(away)
+        return False
     try:
-        write_safely(os.path.join(target, name), b.getvalue(), folder=folder)
+        try:
+            with _IMAGE_LOCK:                  # the small copy is made anew: away's may be missing or out of reach
+                small = _jpeg(ImageOps.fit(image_small(data, 1600), (480, 360)), quality=78)
+        except (OSError, ValueError, SyntaxError):         # a damaged file (cut off, no picture): taken over as it is, no reason not to merge
+            small = data
+        for name, content in (("%d.jpg" % keep, data), ("%d_small.jpg" % keep, small)):
+            _store(name, content)
+            if picture_data(name) != content:                   # an old one at the other place would hide it
+                raise OSError("an old picture cannot be removed")
+    except BaseException:
+        pictures_remove(keep, steps=False)
+        raise
+    return True
+
+
+def pictures_remove(rid, steps=True):
+    """Remove a recipe's picture files (steps: its step pictures, too). What cannot be removed is only logged: ids are
+    never used again (db._image_ids), so no other recipe gets it."""
+    names = {"%d.jpg" % rid, "%d_small.jpg" % rid}
+    for d in distinct_folders([nas_images(), IMAGES]) if steps else []:
+        try:
+            names |= {n for n in os.listdir(d) if re.fullmatch(r"%d_s\d+\.jpg" % rid, n)}
+        except OSError:                               # not there, or not to be listed
+            continue
+    left = _remove_files(sorted(names))
+    if left:
+        print("Pictures not removed:", ", ".join(left), flush=True)
+
+
+def _remove_files(names):
+    """Remove these picture files at both places -> those still there."""
+    there = [(d, n) for d in distinct_folders([nas_images(), IMAGES]) for n in names if os.path.lexists(os.path.join(d, n))]
+    return [n for d, n in there if not _remove_in(d, n)]
+
+
+def distinct_folders(paths):
+    """The picture folders, each once: the same folder named twice ("/share/images/" and "/share/images", Copilot on
+    #204) would have its picture just renamed removed again as a stale copy."""
+    res, seen = [], set()
+    for d in paths:
+        if not d:
+            continue
+        try:
+            st = os.stat(d)
+            key: object = (st.st_dev, st.st_ino)
+        except OSError:
+            key = os.path.normcase(os.path.abspath(d))
+        if key not in seen:
+            seen.add(key)
+            res.append(d)
+    return res
+
+
+def _remove_in(d, name):
+    """Remove a file in picture folder d – opened once without following a link, only a real file. -> whether it was
+    done."""
+    try:
+        folder = target_folder(d)
+    except OSError:
+        return False                          # a link on the way: nothing touched there
+    try:
+        if not regular_file(os.path.join(d, name), folder):
+            return False
+        os.remove(os.path.join(d, name)) if folder is None else os.remove(name, dir_fd=folder)
+        return True
+    except OSError:
+        return False
     finally:
         if folder is not None:
             os.close(folder)
-    for d in (IMAGES, nas_images()):
-        if d and d != target and os.path.lexists(os.path.join(d, name)):
-            try:
-                os.remove(os.path.join(d, name))
-            except OSError:
-                pass
-def _browser_end(p):
+
+
+def browser_end(p):
     """The browser script and what it started ended, and the script waited for (no orphans holding memory, no zombie –
     Gemini 2.2). The script runs in a process group of its own with Playwright's driver; Chromium has a group of its own
     that the driver ends itself on SIGTERM (and removes its temporary profile) – so first SIGTERM to the script's group,
@@ -934,7 +1194,7 @@ def page_load(url, steps=None, still=False, only_page=False):
         p = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser_run.py")],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env,
                              user="pwuser", group="pwuser", extra_groups=[], text=True,
-                             start_new_session=True)    # its own group with Playwright's driver (see _browser_end)
+                             start_new_session=True)    # its own group with Playwright's driver (see browser_end)
         # all three are pipes, so always set
         stdin, stdout, stderr = (typing.cast(typing.IO[str], f) for f in (p.stdin, p.stdout, p.stderr))
         off: list[str] = []
@@ -965,10 +1225,10 @@ def page_load(url, steps=None, still=False, only_page=False):
             stdin.close()
             p.wait(timeout=300)
         except subprocess.TimeoutExpired:
-            _browser_end(p)
+            browser_end(p)
             raise RuntimeError(_("The page took too long (over 5 minutes).")) from None
         except OSError as e:                  # the script ended before it read the job (BrokenPipeError)
-            _browser_end(p)
+            browser_end(p)
             fs[1].join(10)
             print("Import browser:\n" + "\n".join(error_text), flush=True)    # why it ended (it said so on stderr)
             raise RuntimeError(_("The import browser crashed.")) from e
@@ -1290,12 +1550,26 @@ def image_small(data, size, min_side=0):
 def image_save(rid, data):
     """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
-    with _IMAGE_LOCK:
+    with PICTURES, _IMAGE_LOCK:              # both files as one; always in this order
         in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
-        _save(large, "%d.jpg" % rid, quality=85)
-        _save(ImageOps.fit(in_, (480, 360)), "%d_small.jpg" % rid, quality=78)
+        # together: when a write fails, the recipe's own picture is still there with its small copy (Copilot)
+        _store_together([("%d_small.jpg" % rid, _jpeg(ImageOps.fit(in_, (480, 360)), quality=78)),
+                         ("%d.jpg" % rid, _jpeg(large, quality=85))])
+
+
+def image_add(rid, data):
+    """A picture found later (PDF, Mealie), only for a recipe that is still there and still has none: one set or taken
+    over meanwhile is never replaced (Copilot on #204). -> whether it was saved."""
+    import db
+    with PICTURES:
+        r = db.one("SELECT image FROM recipes WHERE id=?", rid)
+        if not r or r["image"]:
+            return False
+        image_save(rid, data)
+        db.run("UPDATE recipes SET image=1 WHERE id=?", rid)
+    return True
 
 
 def _off_source(r, text, title):

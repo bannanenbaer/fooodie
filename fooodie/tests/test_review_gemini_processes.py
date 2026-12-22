@@ -129,6 +129,28 @@ class ImportHooksPutBack(Process):
             self.assertNotEqual((state or (0, ""))[1], api._('Waiting for the AI (currently busy) …'))   # not another thread's
             self.assertEqual((recipe_import.report, ai.on__wait), before, effect)
 
+    def test_an_import_that_outlives_a_reload_leaves_the_new_ones_hooks_alone(self):
+        idle = (recipe_import.report, ai.on__wait)
+        old, new = (db.run("INSERT INTO imports (url, who, status, ts) VALUES (?,?,?,?)", u, "Anna", "waiting", 1.0) for u in ("a", "b"))
+        go, seen = {old: threading.Event(), new: threading.Event()}, []
+        began = {old: threading.Event(), new: threading.Event()}
+
+        def job(jid, _j):
+            began[jid].set()
+            go[jid].wait(10)
+        with mock.patch.object(api, "_import_job", side_effect=job), mock.patch.object(db, "run"), mock.patch.object(api, "_batch_check"):
+            runs = {j: threading.Thread(target=api.import_run, args=(j,)) for j in (old, new)}
+            for j in (old, new):
+                runs[j].start()
+                self.assertTrue(began[j].wait(10))
+            hooks = (recipe_import.report, ai.on__wait)
+            for j in (old, new):
+                go[j].set()
+                runs[j].join(10)
+                seen.append((recipe_import.report, ai.on__wait))
+        self.assertNotEqual(hooks, idle)
+        self.assertEqual(seen, [hooks, idle])           # the new one's display goes on; nothing finished stays behind
+
 
 class BusyLockReleased(Process):
     def test_a_failure_while_waiting_leaves_the_lock_free(self):

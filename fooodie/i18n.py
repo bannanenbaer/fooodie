@@ -46,6 +46,11 @@ def _ha_language():
     return code if code in ("de", "en") or code and _translated(code) else None
 
 
+def ha_language_forget():
+    """Ask Home Assistant again next time (the integration was loaded again)."""
+    _ha_language_cache["ts"] = 0
+
+
 def default():
     fixed = runtime.get("FOOODIE_LANGUAGE")
     if fixed and fixed.lower() != "auto":

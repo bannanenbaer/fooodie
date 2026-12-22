@@ -103,24 +103,30 @@ CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status);
 
 
 def con():
+    if _con is not None:
+        return _con
+    with _lock:                 # two threads at the start: one opens and migrates, the other takes that connection
+        return _con or _open()
+
+
+def _open():
     global _con
-    if _con is None:
-        os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
-        c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
-        try:
-            c.row_factory = sqlite3.Row
-            c.execute("PRAGMA journal_mode=WAL")
-            migrate.database(c, PATH)
-            c.executescript(SCHEMA)
-            _upgrade(c)
-            migrate.old_key_hashes(c)
-        except BaseException:
-            # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
-            # again, instead of going on with a connection that may still hold an open transaction
-            c.close()
-            raise
-        _con = c
-    return _con
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
+    try:
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        migrate.database(c, PATH)
+        c.executescript(SCHEMA)
+        _upgrade(c)
+        migrate.old_key_hashes(c)
+    except BaseException:
+        # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
+        # again, instead of going on with a connection that may still hold an open transaction
+        c.close()
+        raise
+    _con = c
+    return c
 
 
 def _upgrade(c):
@@ -158,9 +164,15 @@ def _upgrade(c):
     _migrate_once(c, 3, "recipe_ids", _recipe_ids)
     # every start, not once: a NAS share that was offline at the migration counts as soon as it is back
     _counter_above(c, _image_ids())
+    # the last course id given counts from the first start on, also when that course goes before a new one comes (plan._course_id)
+    c.execute("""INSERT OR IGNORE INTO remembered SELECT '_system', 'course_last_id', CAST(m AS TEXT)
+                 FROM (SELECT MAX(id) AS m FROM courses) WHERE m IS NOT NULL""")
     # courses of a recipe that is gone (older versions left them behind): before version 3 recipe ids were used again,
     # such a course would come back as another recipe (scan 2026-12-19 F24)
     c.execute("DELETE FROM courses WHERE recipe_id IS NOT NULL AND recipe_id NOT IN (SELECT id FROM recipes)")
+    # shopping marks of courses that are gone (removed with a recipe, or by an older version): nothing points at them
+    for table in ("shopped", "fresh_later", "left_out"):
+        c.execute("DELETE FROM %s WHERE recipe_id<0 AND -recipe_id NOT IN (SELECT id FROM courses)" % table)
     if "fast" not in {r[1] for r in c.execute("PRAGMA table_info(api_keys)")}:     # 0.9.2: cheap key lookup (keys.lookup)
         c.execute("ALTER TABLE api_keys ADD COLUMN fast TEXT")
     c.execute("CREATE INDEX IF NOT EXISTS api_keys_fast ON api_keys (fast)")

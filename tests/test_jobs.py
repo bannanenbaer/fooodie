@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -19,7 +20,7 @@ from homeassistant.setup import async_setup_component
 import homeassistant.util.dt as dt_util
 
 from custom_components.fooodie.bridge import Bridge, BridgeError
-from custom_components.fooodie.const import DOMAIN
+from custom_components.fooodie.const import DOMAIN, WORKERS
 
 from .conftest import ADMIN
 
@@ -166,11 +167,16 @@ async def test_voice_answers_in_its_own_pool(hass: HomeAssistant, setup_fooodie:
     """Gemini 3.3: a spoken question never waits behind minutes of imports or AI rounds in the small worker pool."""
     fooodie = hass.data[DOMAIN]
     assert fooodie.voice_pool is not None and fooodie.voice_pool is not fooodie.pool
-    with patch.object(fooodie, "job", return_value=None) as job:
-        cb = fooodie.voice._callback("meal")
+    go = threading.Event()
+    busy = [fooodie.pool.submit(go.wait, 30) for _ in range(WORKERS)]          # every worker has something long to do
+    try:
         ui = MagicMock(language="en", satellite_id=None, device_id=None, context=None)
-        await cb(ui, MagicMock(entities={}))
-    assert job.call_args.kwargs["pool"] is fooodie.voice_pool
+        with patch.object(fooodie, "assist_answer", return_value="Pasta."):
+            answer = await asyncio.wait_for(fooodie.voice._callback("meal")(ui, MagicMock(entities={})), 10)
+    finally:
+        go.set()
+    assert answer == "Pasta."
+    assert all(f.result(10) for f in busy)
 
 
 async def test_voice_without_conversation(hass: HomeAssistant, setup_fooodie: MockConfigEntry) -> None:

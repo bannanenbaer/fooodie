@@ -21,6 +21,27 @@ from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant, ServiceResponse, State, callback
 
 
+class Stopped:
+    """ha.bridge of the core once the integration stops (Gemini 3.2): a job that outlived the shutdown gets the error
+    the core handles (BridgeError is in ha.ERRORS) – not an AttributeError on None, nor a call outside Home Assistant.
+    ha.available() is False with it: nothing is asked any more, and no failure counts as a used-up AI quota."""
+    stopped = True
+
+    def call(self, path: str, data: Any = None, timeout: float = 30) -> Any:
+        raise BridgeError("Fooodie is stopping")
+
+    def versions(self) -> dict[str, str]:
+        return {}
+
+    def users(self) -> list[dict[str, Any]]:
+        # “not known”, never an empty list: the core would remember for a minute that nobody is an admin – the
+        # integration loaded again uses the same modules
+        raise BridgeError("Fooodie is stopping")
+
+    def voice(self, triggers: dict | None) -> None:
+        return None
+
+
 class BridgeError(Exception):
     """A path the integration does not answer."""
 
@@ -32,6 +53,7 @@ def _state(s: State) -> dict[str, Any]:
 
 class Bridge:
     """ha.bridge of the core: call(path, data, timeout), versions(), users(), voice(triggers)."""
+    stopped = False
 
     def __init__(self, hass: HomeAssistant, version: str, voice: Callable[[dict | None], None]) -> None:
         self.hass = hass

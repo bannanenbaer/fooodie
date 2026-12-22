@@ -47,6 +47,8 @@ ENTRIES = [
     ("mais", "sweetcorn|sweet corn|corn kernels|corn", None, {}),
     ("brot", "bread|bread rolls|bread roll|baguette|toast|burger buns|burger bun|buns|tortilla|tortillas|wraps|pitta|pita|naan",
      "pieces", {}),
+    ("hotdogbrötchen", "hot dog bun|hot dog buns|hotdog bun|hotdog buns|hot-dog bun|hot-dog buns|hot dog roll|hot dog rolls",
+     "hot dog buns", {}),
     ("semmelbrösel", "breadcrumbs|panko|panko breadcrumbs", None, {}),
     ("milch", "milk|whole milk|semi-skimmed milk|skimmed milk", None, {}),
     ("sahne", "cream|double cream|heavy cream|whipping cream|single cream|sour cream|crème fraîche|creme fraiche", None, {}),

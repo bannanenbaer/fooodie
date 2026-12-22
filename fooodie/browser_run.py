@@ -17,7 +17,7 @@ def _b64(x):
 
 
 def _stop(_signum, _frame):
-    """SIGTERM (the import took too long, recipe_import._browser_end): end like an error – Playwright closes the browser
+    """SIGTERM (the import took too long, recipe_import.browser_end): end like an error – Playwright closes the browser
     and its driver on the way out instead of leaving them behind when the group is killed."""
     raise SystemExit(1)
 
