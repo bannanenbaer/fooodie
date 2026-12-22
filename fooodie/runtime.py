@@ -10,6 +10,7 @@ environment of Home Assistant nor start threads of its own. It calls use() once 
 settings then live in a dict of their own, and background work goes to the integration's bounded worker pool.
 """
 import contextlib
+import functools
 import os
 import threading
 import traceback
@@ -51,9 +52,17 @@ def spawn(target, *args):
 
 def spawn_or(undo, target, *args):
     """spawn(target, *args) for a job whose start left a mark such as “running”: undo() takes it back if no worker ever
-    runs the job – Home Assistant stopping (False), the start failing, or a reload dropping it while it waits."""
+    runs the job – Home Assistant stopping (False), the start failing, or a reload dropping it while it waits.
+    The job speaks the language of whoever starts it: the worker itself has the one of the job before."""
+    import i18n
+    language = i18n.language()
+
+    @functools.wraps(target)
+    def run(*a):
+        with i18n.temporarily(language):
+            return target(*a)
     try:
-        job = spawn(target, *args)
+        job = spawn(run, *args)
     except BaseException:
         undo()
         raise

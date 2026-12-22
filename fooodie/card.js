@@ -6099,8 +6099,13 @@ AppleFooodieCard.prototype._mealieBox = function (f) {
   const showState = (s) => {
     mstand.textContent = s.total ? T`${s.text} (${s.completed} of ${s.total})` + ((s.error || []).length ? T` · ${s.error.length} errors` : "") : (s.text || "");
     mbutton.disabled = !!s.running;
-    if (s.running) setTimeout(async () => { try { showState(await this._api("mealie")); } catch (x) { /* later */ } }, 2000);
+    if (s.running) setTimeout(poll, 2000);
     else if (s.done) { this._rz = null; this._ts = 0; this._load(); }
+  };
+  // one failed question (Home Assistant just reloading) does not end it: asked again while this box is on screen
+  const poll = async () => {
+    let s; try { s = await this._api("mealie"); } catch (x) { if (this.shadowRoot.contains(mstand)) setTimeout(poll, 3000); return; }
+    showState(s);
   };
   mz.append(mtext, murl, mtoken, mbutton, mstand);
   f.append(mz);
@@ -6124,7 +6129,11 @@ AppleFooodieCard.prototype._languageConfigure = async function (f) {
     const r = await this._run(() => this._api(`language/${code}/translate`, { texts: Object.keys(FOOODIE_DE), new: fresh }), false);
     if (!r) { button.disabled = false; return; }
     const check = async () => {
-      let st; try { st = await this._api(`language/${code}/state`); } catch (x) { return; }
+      let st;
+      try { st = await this._api(`language/${code}/state`); } catch (x) {      // just reloading: asked again, not stuck with a grey button
+        if (this.shadowRoot.contains(line)) setTimeout(check, 3000); else button.disabled = false;
+        return;
+      }
       line.textContent = T`${name(code)}: ${st.done} of ${st.total} texts translated` + (st.running ? " …" : "") + (st.error ? " · " + st.error : "");
       if (st.running && this.shadowRoot.contains(line)) setTimeout(check, 3000);
       else { button.disabled = false; delete (window.__fooodieTr || {})[code]; await this._trLoad(true); }

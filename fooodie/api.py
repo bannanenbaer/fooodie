@@ -233,10 +233,7 @@ def preview_start(start, days, days_choice):
         for old in list(_previews)[:-20]:
             _previews.pop(old, None)
 
-    language = i18n.language()
-
-    def go():
-        i18n.apply(language)        # threads do not inherit the language of the request
+    def go():                       # in the language of the request (spawn_or)
         error = _('Calculation failed')
         with runtime.keep_going() as outcome:
             try:

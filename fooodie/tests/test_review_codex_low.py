@@ -10,6 +10,7 @@ from unittest import mock
 
 import api
 import db
+import runtime
 import translation
 from tests.test_translation_more import Base
 
@@ -187,9 +188,9 @@ class TranslationStart(Base):
         self.addCleanup(i18n.apply, i18n.language())
         i18n.apply("de")
 
-        def worker(f):
+        def worker(f, *args):
             i18n.apply("en")                       # left behind by the job before
-            f()
+            f(*args)
             self.assertEqual(i18n.language(), "en")
             i18n.apply("de")
             return mock.Mock(spec=["start"])
@@ -265,6 +266,18 @@ class NoWorker(Base):
             started.clear()                                    # older than a day by now: nothing left to give back
             recipe_search._never_ran([{"date": "2026-12-24"}], 1.0)
             self.assertEqual(started, [])
+
+    def test_the_job_speaks_the_language_of_its_start(self):
+        """The worker keeps the language of the job before: each job gets the one of the request that started it."""
+        import i18n
+        said, jobs = [], []
+        with mock.patch.object(runtime, "spawn", side_effect=lambda target, *args: jobs.append((target, args)) or object()):
+            with i18n.temporarily("de"):
+                self.assertTrue(runtime.spawn_or(self.fail, lambda x: said.append((x, i18n.language())), 1))
+        with i18n.temporarily("en"):
+            jobs[0][0](*jobs[0][1])
+            self.assertEqual(i18n.language(), "en")
+        self.assertEqual(said, [(1, "de")])
 
     def test_mealie(self):
         import mealie

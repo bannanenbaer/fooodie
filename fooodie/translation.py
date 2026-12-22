@@ -17,7 +17,6 @@ import re
 import threading
 import time
 from typing import Any, TypedDict
-import i18n
 import runtime
 from i18n import _
 
@@ -300,12 +299,7 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     # a start that gets no worker must not leave it “running” for good (Codex 23); mine: the state of this start – a later
     # one has its own, which a late cancel of this one must not end
     busy = _("Too many requests at once – please try again in a moment.")
-    language = i18n.language()
-
-    def job():
-        with i18n.temporarily(language):         # the worker has another one, maybe that of the job before
-            _job(mine, code, js_texts, question, new, only_hints)
-    if not runtime.spawn_or(lambda: mine.update(running=False, error=busy), job):
+    if not runtime.spawn_or(lambda: mine.update(running=False, error=busy), _job, mine, code, js_texts, question, new, only_hints):
         raise NotStarted("the translation could not be started – Home Assistant is stopping")
     return state(code)
 
