@@ -64,7 +64,7 @@ _ENGLISH = {
 _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?:spross|sauce|soße|bohne|milch))|\btofu-|\bseitan-|plant[- ]based|"
                       r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
 # what the line is about: “Hackfleisch (oder veganes Hack)” is meat
-_FIRST = re.compile(r"[(,;]|\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not)\b", re.I)
+_FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app

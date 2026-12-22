@@ -78,7 +78,9 @@ class Picture(unittest.TestCase):
     def test_only_the_product_itself_is_vegetarian(self):
         for line, english in (("500 g Hackfleisch (alternativ veganes Hack)", "ground meat"), ("400 g Hackfleisch oder Sojagranulat", "ground meat"),
                               ("600 g Hähnchen in Soja-Soße", "chicken"), ("250 g Lachs, nicht vegan", "salmon"),
-                              ("4 vegane Würstchen", "vegetarian sausages")):
+                              ("250 g Hackfleisch ohne Soja", "ground meat"), ("4 vegane Würstchen", "vegetarian sausages"),
+                              ("0,5 kg veganes Hack", "vegetarian ground meat"), ("200 g Hackfleisch (vegan)", "vegetarian ground meat"),
+                              ("1 Pck. (250 g) veganes Hackfleisch", "vegetarian ground meat")):
             with self.subTest(line):
                 self.assertEqual(self.main("Pfanne", line)[0], english)
 
