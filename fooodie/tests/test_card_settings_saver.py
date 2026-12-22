@@ -42,9 +42,9 @@ mem = c._settSaver({}, { textContent: "" }, (...x) => lost.push(x));
 mem("ok", 1); await mem.now();                       // this one goes through
 mem("days", 4); mem("list", ["a"]);
 await mem.now();
-console.log(JSON.stringify(lost[0] || null));
+console.log(JSON.stringify([...(lost[0] || []), mem.sent]));
 """)
-        self.assertEqual(r, [{"list": ["a"]}, {"ok": 1}])
+        self.assertEqual(r, [{"list": ["a"]}, {"ok": 1}, {"ok": 1, "days": 5, "list": ["a"]}])
 
     def test_a_save_without_an_earlier_failure_draws_nothing(self):
         r = run(r"""

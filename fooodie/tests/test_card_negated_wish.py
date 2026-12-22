@@ -74,7 +74,8 @@ console.log(JSON.stringify(%s.map((x) => { const r = c._searchUnderstand(x);
 
 # the same field of one opened dialog drawn again: fd stays, start is what was sent last
 DRAFTS = gemini.PROVIDERS.split("const short =")[0].replace("const list = (start) => {", "const list = (start, fd) => {").replace(
-    "{ key: \"p\", kinds }, start", "Object.assign(fd, { key: \"p\", kinds }), start") + r"""
+    "{ key: \"p\", kinds }, start", "Object.assign(fd, { key: \"p\", kinds }), start").replace(
+    "(k, v) => { sent = v; })", "Object.assign((k, v) => { sent = v; }, { sent: gone }))").replace("let sent;", "let sent; const gone = {};") + r"""
 const now = () => sent.map((a) => `${a.id === "c" ? "c " : ""}${a.kind}|${a.url}|${a.model}|${a.key}|${a.is_set}`);
 const out = {};
 const comp = () => [{ id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true }];
@@ -134,8 +135,8 @@ l = list(keyed, fd); out.refused.push(l.keyHint(), !!fd.refused);         // dra
 sent = null; l.model("m2"); out.again = sent && now();                         // the next change sends it again
 l = list(sent || [], fd); l.model("m3"); out.saved = (fd.unfinished || []).length;
 // saved, then another one refused: the saved key went along again and is stored
-fd = { field_type: "providers" }; l = list(comp().concat(keyed), fd); l.key("sk-A", 0); const through = { p: sent }; l.key("sk-B", 1);
-c0._providersLost([fd], { p: sent }, through); l = list(comp().concat(keyed), fd); out.partly = [0, 1].map((i) => l.keyHint(i));
+fd = { field_type: "providers" }; l = list(comp().concat(keyed), fd); l.key("sk-A", 0); const before = { p: sent }; l.key("sk-B", 1);
+c0._providersLost([fd], { p: sent }, before); l = list(comp().concat(keyed), fd); out.partly = [0, 1].map((i) => l.keyHint(i));
 // drawn anew in the middle of a key, as Chrome does it: “change” and “blur” come while the field is taken away, still connected
 const page = new El({ replaceChildren(...x) {
   for (const e of this.all()) if (e.dirty) { e.dirty = false; if (e.on.change) e.on.change(); if (e.on.blur) e.on.blur(); }
@@ -160,6 +161,10 @@ more(l, "K2"); c0._providersLost([fd], { p: refusedSave }); l = show(() => sent)
 out.longer = [l.field("key").value]; l.model("m2"); out.longer.push(now());
 // saved: the stored values come without the key, the field is empty
 fd = {}; page.kids = []; sent = keyed; l = show(() => sent); l.key("sk-1"); l = show(() => keyed); out.stored = [l.field("key").value, l.field("key").title];
+// saved and not drawn again, then another address: the stored key does not go there, a newer one not saved yet does
+out.savedThen = ["https://a.example/v2", "https://b.example/v1"].map((u) => { l = list(comp(), {}); l.key("K1"); gone.p = sent; l.url(u);
+  return [now(), l.field("key").value, l.keyHint()]; });
+l = list(comp(), {}); l.key("K1"); gone.p = sent; l.key("K2"); l.url("https://b.example/v1"); out.newerThen = now(); delete gone.p;
 // ten at most, as the server
 const many = (n) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, kind: "openai", model: "m", is_set: true }));
 out.full = [9, 10].map((n) => { const x = list(many(n), {}); x.tap("＋ Add provider"); return x.kinds().length; });
@@ -202,8 +207,48 @@ class NegatedWish(unittest.TestCase):
             self.assertEqual(got[text], want, text)
 
 
+# the real dialog, its save queue and its provider list: only the elements and the server are stand-ins
+DIALOG = r"""
+class El { constructor(o) { Object.assign(this, { kids: [], on: {}, value: "", dataset: {}, style: {}, isConnected: true,
+    classList: { add() {}, toggle() {}, remove() {}, contains() { return false; } } }, o); }
+  append(...x) { this.kids.push(...x); } replaceChildren(...x) { this.kids = x; } before() {} setAttribute() {} contains() { return false; }
+  get children() { return this.kids; } closest() { return null; } querySelector() { return null; }
+  querySelectorAll() { return []; } addEventListener(n, f) { this.on[n] = f; }
+  all() { return [this, ...this.kids.flatMap((k) => (k instanceof El ? k.all() : []))]; } }
+const out = [], comp = { id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true };
+const fd = { key: "ai_providers", category: "AI", field_type: "providers", text: "Providers",
+  kinds: { compatible: ["Compatible", true, false, "", "http://x/v1"] } };
+for (const answered of [true, false]) {
+  const posts = [], f = new El({});
+  let answer = () => {};
+  const c = card({ _status: {}, _c: {}, _window: () => f, _message: () => {}, _load: () => {}, shadowRoot: new El({}),
+    _el: (tag, cls, text) => new El({ tag, cls, text }), _gselect: () => new El({ tag: "select" }),
+    _button: (text, tap) => new El({ tag: "button", text, tap }),
+    _run: async (go) => { try { return await go(); } catch (e) { return null; } },
+    _api: async (path, body) => {
+      if (!body) return { values: { ai_providers: [comp] }, fields: [fd], categories: [["AI", "AI"]] };
+      posts.push(body.values.ai_providers.map((a) => `${a.url}|${a.key}`));
+      if (!answered && posts.length === 1) await new Promise((ok) => { answer = ok; });
+      return { saved: true, values: {} }; } });
+  await c._f_settings({ category: "AI" });
+  const field = (x) => f.all().find((e) => e.tag === "input"
+    && (x === "key" ? e.type === "password" : String(e.placeholder).startsWith("Address")));
+  const put = (x, v) => { field(x).value = v; field(x).on.change(); };
+  const until = async (n) => { for (let i = 0; i < 300 && posts.length < n; i++) await new Promise((ok) => setTimeout(ok, 10)); };
+  put("key", "K1"); await until(1); await new Promise((ok) => setTimeout(ok, 20));
+  put("url", "https://b.example/v1"); answer(); await until(2);
+  out.push([posts, field("key").value]);
+}
+console.log(JSON.stringify(out));
+"""
+
+
 @unittest.skipUnless(card_test.NODE, "node not installed")
 class UnfinishedProvider(unittest.TestCase):
+    def test_a_saved_key_follows_to_no_other_address_in_the_real_dialog(self):
+        """Neither once the save was answered nor while it is on its way (CodeRabbit on #220)."""
+        self.assertEqual(card_test.run(DIALOG), [[[["https://a.example/v1|K1"], ["https://b.example/v1|"]], ""]] * 2)
+
     def test_what_is_typed_survives_a_redraw_and_goes_nowhere_else(self):
         r = card_test.run(DRAFTS)
         openai = "openai||m||true"
@@ -225,6 +270,9 @@ class UnfinishedProvider(unittest.TestCase):
         self.assertEqual(r["moved"], ["made-up", ["c compatible|https://b.example/v1|m||false"], ""])
         self.assertEqual(r["longer"], ["K1K2", ["openai||m2|K1K2|true"]])
         self.assertEqual(r["stored"], ["", ""])
+        self.assertEqual(r["savedThen"], [[["c compatible|https://a.example/v2|m|K1|true"], "K1", "•••••• stored – type to replace"],
+                                          [["c compatible|https://b.example/v1|m||false"], "", "API key (if needed)"]])
+        self.assertEqual(r["newerThen"], ["c compatible|https://b.example/v1|m|K2|true"])
         self.assertEqual((r["partly"], r["full"]), (["•••••• stored – type to replace", NOT_SAVED], [10, 10]))
         self.assertEqual(r["refused"], [NOT_SAVED, NOT_SAVED, False])
         self.assertEqual((r["again"], r["saved"]), (["openai||m2|sk-new|true"], 0))

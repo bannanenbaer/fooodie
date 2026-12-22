@@ -5813,6 +5813,7 @@ AppleFooodieCard.prototype._settField = function (fd, w, values, mem) {
 // it gets what was not saved, without what was changed again meanwhile, and what did go through before
 AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
   const pending = {}, through = {};              // through: what the last successful save of each setting sent
+  const sent = {};                               // sent: what the last save of each setting sent, answered or not
   let clock = null, loud = false;
   let running = Promise.resolve(true), stale = false;   // stale: a save failed and the stored values could not be read back
   const send = () => (running = running.then(() => sendNow(), () => sendNow()));   // one after the other: now() waits for all
@@ -5832,6 +5833,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     const shout = loud; loud = false;
     const mine = status ? (status._seq = (status._seq || 0) + 1) : 0;   // on the line itself: one per dialog, every saver
     if (status) status.textContent = T("Saving …");
+    Object.assign(sent, fresh);
     const r = await this._run(() => this._api("settings", { values: fresh }), false);
     if (!r && status && status._seq === mine) status.textContent = "";              // the error is shown as a message
     const wasStale = stale;
@@ -5858,6 +5860,7 @@ AppleFooodieCard.prototype._settSaver = function (values, status, onRefused) {
     return !!r;
   };
   const mem = (k, v, instant) => { pending[k] = v; loud = loud || !!instant; clearTimeout(clock); clock = setTimeout(send, instant ? 50 : 900); };
+  mem.sent = sent;
   // everything shown is stored: also edits made while this flush ran (a readback redraws, a tap comes in)
   mem.now = async () => {
     let ok = await send();
@@ -5920,6 +5923,7 @@ AppleFooodieCard.prototype._f_settings = async function (o = {}) {
         if (key === "notify") this._settNotifyEdited = true;
         if ((switches.has(key) && opens(key) !== before) || key === "notify") setTimeout(() => render_view(this._settCat), 0);
       };
+      save.sent = mem.sent;                       // the provider list asks which keys a save has already taken along
       for (const fd of fields) box.append(this._settField(fd, e.values[fd.key], e.values, save));
       content.append(box);
     }
@@ -6174,8 +6178,10 @@ AppleFooodieCard.prototype._providersList = function (fd, start, mem) {
         entry(u, "url", () => {
           // keyAt: where a typed key belongs, also while the address is empty or half typed
           const before = origin(a.url) || a.keyAt; a.url = u.value.trim();
-          // another server: the key of the old one does not go there – one typed in the field right here does
-          if (before && before !== origin(a.url) && !typedHere) {
+          // another server: the key of the old one does not go there – one typed in the field right here does, unless a save
+          // has taken it to the old one meanwhile (CodeRabbit on #220)
+          const stored = ((mem.sent && mem.sent[fd.key]) || []).some((x) => x.id === a.id && x.kind === a.kind && x.key === a.key && origin(x.url) === before);
+          if (before && before !== origin(a.url) && (!typedHere || stored)) {
             if (typing(a, "key")) { a.live = { ...a.live }; delete a.live.key; }
             keyFrom(a, a.sent); a.keyAt = ""; if (s2) s2.value = a.key; hint();
           }
