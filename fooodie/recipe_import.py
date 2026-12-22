@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
+import contextlib
 import net
 import html
 import http.client
@@ -58,14 +59,16 @@ def regular_file(path, folder=None):
         return False
 
 
-def read_regular(path, limit=60 * 1024 * 1024):
+def read_regular(path, limit=60 * 1024 * 1024, folder=None):
     """Read a picture without following a link: open with O_NOFOLLOW and check the opened file itself.
     A link swapped in after regular_file() (another app on the share) is refused -> OSError. O_NONBLOCK: a named pipe
-    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20)."""
+    swapped in is opened at once (and refused below) instead of waiting forever for a writer (F20).
+    folder: a folder from open_folder to read the file name of path in."""
     import stat
     nonblock = getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock | getattr(os, "O_NOCTTY", 0)
-                 | getattr(os, "O_BINARY", 0))
+    at = {} if folder is None else {"dir_fd": folder}
+    fd = os.open(path if folder is None else os.path.basename(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | nonblock
+                 | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_BINARY", 0), **at)
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_size > limit:
@@ -268,12 +271,18 @@ def picture_data(name):
     for d in [IMAGES, nas_images()] if nas else [IMAGES]:
         if d is None or (d != IMAGES and not os.path.isdir(d)):
             raise OSError("the picture folder on the NAS cannot be reached")
-        path = os.path.join(d, name)
+        if not os.path.isdir(d):
+            continue                              # no picture stored on the VM yet
+        folder = target_folder(d)                 # opened once: a folder of the share swapped for a link is refused (Copilot)
         try:
-            if stat.S_ISREG(os.lstat(path).st_mode):              # never a link planted on the share
-                return read_regular(path)
+            path, at = (os.path.join(d, name), {}) if folder is None else (name, {"dir_fd": folder})
+            if stat.S_ISREG(os.stat(path, follow_symlinks=False, **at).st_mode):        # never a link planted on the share
+                return read_regular(path, folder=folder)
         except FileNotFoundError:
             continue
+        finally:
+            if folder is not None:
+                os.close(folder)
     return None
 
 
@@ -1371,8 +1380,19 @@ def image_save(rid, data):
         in_ = image_small(data, 1600)
         large = in_.copy()
         large.thumbnail((1200, 1200))
-        _save(large, "%d.jpg" % rid, quality=85)
-        _save(ImageOps.fit(in_, (480, 360)), "%d_small.jpg" % rid, quality=78)
+        small = "%d_small.jpg" % rid
+        try:
+            before = picture_data(small)
+        except OSError:                     # not to be told right now (share offline): it is found there again later
+            before = None
+        # the large one last: when a write fails, the recipe's own picture is still there, and its small copy again (Copilot)
+        _save(ImageOps.fit(in_, (480, 360)), small, quality=78)
+        try:
+            _save(large, "%d.jpg" % rid, quality=85)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                _remove_files([small]) if before is None else _store(small, before)
+            raise
 
 
 def image_add(rid, data):

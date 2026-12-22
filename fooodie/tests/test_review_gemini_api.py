@@ -126,13 +126,13 @@ class MergePictures(Base):
         os.rename(self.share, self.share + "_away")                     # not mounted: only the empty folder is there
         self.merge(503)
         os.rename(self.share + "_away", self.share)
-        real = os.lstat
+        real = os.stat
 
         def broken(path, *a, **k):
-            if os.path.basename(path) == "%d.jpg" % self.away and path.startswith(self.share):
+            if isinstance(path, str) and os.path.basename(path) == "%d.jpg" % self.away and path.startswith(self.share):
                 raise OSError(5, "read error")
             return real(path, *a, **k)
-        with mock.patch("os.lstat", broken):
+        with mock.patch("os.stat", broken):
             self.merge(503)
         self.assertTrue(db.recipe(self.away))
         self.assertIn("%d.jpg" % self.away, self.files(self.share))
@@ -285,6 +285,41 @@ class MergePictures(Base):
         saved.assert_not_called()
 
 
+class NewPicture(Base):
+    def test_a_failed_write_keeps_the_old_picture(self):
+        # Copilot on #204: the large one was replaced already when the small copy failed – the original lost
+        rid = self.recipe("Dal", image=3)
+        os.makedirs(self.images)
+        old, large, small = jpeg(50, 40), "%d.jpg" % rid, "%d_small.jpg" % rid
+        real = recipe_import._store
+
+        def files():
+            res = []
+            for n in (large, small):
+                with open(os.path.join(self.images, n), "rb") as f:
+                    res.append(f.read())
+            return res
+        for bad in (large, small):
+            write(os.path.join(self.images, large), old)
+            write(os.path.join(self.images, small), b"old small")
+
+            def store(name, data, bad=bad):
+                if name == bad:
+                    raise OSError("full")
+                real(name, data)
+            with mock.patch.object(recipe_import, "_store", store), self.assertRaises(OSError):
+                recipe_import.image_save(rid, jpeg())
+            self.assertEqual(files(), [old, b"old small"], bad)
+        # the first picture, and an old one that cannot be read right now: nothing to put back
+        # – the new small copy goes again, it would hide the one on a share that comes back
+        with mock.patch.object(recipe_import, "_store", lambda name, data: store(name, data, large)), \
+                mock.patch.object(recipe_import, "picture_data", side_effect=OSError("offline")), self.assertRaises(OSError):
+            recipe_import.image_save(rid, jpeg())
+        self.assertEqual(os.listdir(self.images), [large])
+        recipe_import.image_save(rid, jpeg())
+        self.assertNotIn(b"old small", files())
+
+
 class RemovedWithoutFollowingLinks(Base):
     """On Linux the folder is opened once and the files removed in it (dir_fd); a link planted under a picture's name is
     left alone, and a folder that turned into a link is not touched at all."""
@@ -310,6 +345,15 @@ class RemovedWithoutFollowingLinks(Base):
         with mock.patch.object(recipe_import, "open_folder", side_effect=OSError("a link")):
             recipe_import.pictures_remove(1)
         self.assertEqual(len(os.listdir(self.images)), 6)
+
+    def test_read_in_the_folder_opened_once(self):
+        # Copilot on #204: read by its path, a folder of the share swapped for a link after the check led elsewhere
+        self.assertEqual(recipe_import.picture_data("1.jpg"), b"x")
+        self.assertIsNone(recipe_import.picture_data("1_small.jpg"))      # a planted link
+        opened = [c for c in self.fs.calls if c[0] == "open" and c[1] == "1.jpg"]
+        self.assertTrue(opened and all(c[2] is not None for c in opened))
+        with mock.patch.object(recipe_import, "open_folder", side_effect=OSError("a link")), self.assertRaises(OSError):
+            recipe_import.picture_data("1.jpg")
 
     def test_a_folder_that_cannot_be_listed(self):
         with mock.patch("os.listdir", side_effect=OSError("no")):
