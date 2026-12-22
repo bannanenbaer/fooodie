@@ -716,6 +716,21 @@ function fooodieStepMinutes(text) {
 class AppleFooodieCard extends HTMLElement {
   // the servings chosen per recipe as remembered for the person: only those that differ from the recipe, at most 150
   // (the oldest recipes – lowest ids – go first; the server stores a setting whole or not at all – Codex 16)
+  // the servings remembered for the person: ONE map for every card on the page (also before any was remembered) –
+  // each card changing a map of its own would save over the others' (review on #210)
+  _servingsMap() {
+    const g = window.__fooodieRemembered;
+    if (g) {
+      if (!g.servings) g.servings = this._remembered("servings", {});
+      return (this._servings = g.servings);
+    }
+    return (this._servings = this._servings || this._remembered("servings", {}));
+  }
+  // the same map changed in place: other cards on the page hold it too – a copy would save a stale one (Copilot)
+  static servingsInto(map, kept) {
+    for (const k of Object.keys(map)) if (!(k in kept)) delete map[k];
+    return Object.assign(map, kept);
+  }
   static servingsKept(all, id, n, base) {
     const res = Object.fromEntries(Object.entries(all || {}).filter(([k]) => String(k) !== String(id)));
     const others = Object.keys(res);             // the one just changed always stays
@@ -2956,12 +2971,12 @@ class AppleFooodieCard extends HTMLElement {
     }) + tail;
   }
   _portionsChoice(r, atChange) {
-    this._servings = this._servings || this._remembered("servings", {});
+    this._servingsMap();
     const base = r.servings || 4;
     const z = this._el("div", "servings");
     const number = this._el("span", "p-number");
     const reveal = () => { const n = this._servings[r.id] || base; number.textContent = `${n} ${n === 1 ? T("serving") : T("Servings")}`; };
-    const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); this._servings = AppleFooodieCard.servingsKept(this._servings, r.id, n, base); this._mem("servings", this._servings); reveal(); atChange(n / base); };
+    const put = (d) => { const n = Math.max(1, Math.min(40, (this._servings[r.id] || base) + d)); AppleFooodieCard.servingsInto(this._servings, AppleFooodieCard.servingsKept(this._servings, r.id, n, base)); this._mem("servings", this._servings); reveal(); atChange(n / base); };
     z.append(this._button("−", () => put(-1), "button round"), number, this._button("+", () => put(1), "button round"));
     if (!r.servings) z.append(this._el("span", "small", T("(recipe gives no number – 4 assumed)")));
     reveal();
@@ -2969,7 +2984,7 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
   _factor(r) {
-    this._servings = this._servings || this._remembered("servings", {});
+    this._servingsMap();
     return (this._servings[r.id] || r.servings || 4) / (r.servings || 4);
   }
 

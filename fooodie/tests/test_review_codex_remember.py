@@ -61,3 +61,30 @@ const after = Card.servingsKept(all, 5, 7, 4);
 const shrunk = Card.servingsKept(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [i + 1, 3])), null);
 console.log(JSON.stringify({ five: after[5], n: Object.keys(after).length, gone: 100 in after, shrunk: Object.keys(shrunk).length }));""")
         self.assertEqual(r, {"five": 7, "n": 150, "gone": False, "shrunk": 150})
+
+
+@unittest.skipUnless(card_test.NODE, "node not installed")
+class SharedServings(unittest.TestCase):
+    def test_two_cards_change_the_same_map(self):
+        # Copilot: two cards hold the same remembered map – a change in one must not be lost by a save of the other
+        r = card_test.run("""
+const shared = { 1: 6 };
+const first = shared, second = shared;                       // both cards' this._servings
+Card.servingsInto(first, Card.servingsKept(first, 1, 8, 4));
+Card.servingsInto(second, Card.servingsKept(second, 2, 3, 4));
+Card.servingsInto(second, Card.servingsKept(second, 1, 4, 4));   // back to the recipe's own: not kept
+console.log(JSON.stringify({ same: first === shared, map: shared }));""")
+        self.assertEqual(r, {"same": True, "map": {"2": 3}})
+
+
+    def test_cards_without_remembered_servings_share_one_map(self):
+        # review on #210: nothing remembered yet – each card took a map of its own and saved over the others
+        r = card_test.run("""
+window.__fooodieRemembered = { language: "de" };                 // loaded, no servings yet
+const make = () => card({ _remembered: () => ({}), _mem: (n, v) => { window.__fooodieRemembered[n] = v; } });
+const a = make(), b = make(), recipe = { id: 1, servings: 4 };
+a._factor(recipe); b._factor(recipe);
+a._servings[1] = 8; b._servings[2] = 3;
+console.log(JSON.stringify({ same: a._servings === b._servings && a._servings === window.__fooodieRemembered.servings,
+                             map: window.__fooodieRemembered.servings }));""")
+        self.assertEqual(r, {"same": True, "map": {"1": 8, "2": 3}})
