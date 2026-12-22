@@ -129,6 +129,8 @@ class Ha(unittest.TestCase):
         for there, want in (([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}], [{"name": "Reis", "store": "A"}]),
                             ([{"name": "Kaffee"}, {"name": "Reis", "note": "glutenfrei"}], []),            # someone's change (Copilot)
                             ([{"name": "Kaffee"}, {"name": "Reis", "for_whom": "Anna"}], []),
+                            ([{"name": "Kaffee"}, {"name": "Reis", "quantity": "2x"}], []),                   # (CodeRabbit)
+                            ([{"name": "Kaffee"}, {"name": "Reis", "quantity": "1x"}], [{"name": "Reis"}]),   # as the integration has it
                             ([{"name": "Kaffee"}, {"name": "Reis", "store": "A"}, {"name": "Reis", "store": "B"}], [])):
             calls.clear()
             with mock.patch.object(ha, "call_service", side_effect=failing), \

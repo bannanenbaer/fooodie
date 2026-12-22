@@ -325,7 +325,7 @@ def tidy(entity):
     for uid, text in texts.items():
         _rename(entity, uid, text)
     # asked once only: whoever changes the list waits meanwhile, and the next round is not far
-    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0)
+    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, look=bool(texts))
     _remember_left(entity, {u: x for u, x in left.items() if u in rest or u in texts})     # (renamed: gone next time)
 
 
@@ -334,15 +334,27 @@ def _rename(entity, uid, text):
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
 
-def _take_off(entity, entries, others=False, limit=None, stay=()):
+def _take_off(entity, entries, others=False, limit=None, stay=(), look=False):
     """Take these entries (uid -> text) off the list, until the list shows that they are gone (a removal carried out
     late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
     there is asked for again – not one edited by someone meanwhile (Copilot); while the list cannot be read, it is only
     looked at. others: there are other entries for sure – an empty list is then one not loaded yet. stay: the texts
     that stay – an entry of the same product goes only while another one is there: who deleted that one or ticked it off
-    saw both, and the last one is never taken away (Copilot). Given up after a while (limit: seconds) -> the entries
-    still there."""
+    saw both, and the last one is never taken away (Copilot). look: something was renamed since the list was read – it
+    is read again first, nothing goes when it cannot be (CodeRabbit). Given up after a while (limit: seconds) -> the
+    entries still there."""
     twins = {u for u, x in _left_entries(entries, stay).items() if x[2]}
+
+    def still(there):
+        now = {e["uid"]: e["summary"] for e in there}
+        same = {u: s for u, s in entries.items() if now.get(u) == s}
+        products = [_words(s) for u, s in now.items() if u not in same]
+        return {u: s for u, s in same.items() if u not in twins or _words(s) in products}
+    if look:
+        there = _open_entries(entity)
+        if not there:
+            return entries
+        entries = still(there)
     end, ask = time.monotonic() + (LOOK_TIME if limit is None else limit), True
     while entries:
         if ask:
@@ -354,10 +366,7 @@ def _take_off(entity, entries, others=False, limit=None, stay=()):
             if others and not there:
                 there = None
             if there is not None:
-                now = {e["uid"]: e["summary"] for e in there}
-                entries = {u: s for u, s in entries.items() if now.get(u) == s}
-                products = [_words(s) for u, s in now.items() if u not in entries]
-                entries = {u: s for u, s in entries.items() if u not in twins or _words(s) in products}
+                entries = still(there)
             if not entries:
                 return {}
         if time.monotonic() >= end:
@@ -641,7 +650,7 @@ class _Write:
         if there is not None:
             for uid, text in back.items():
                 _rename(self.entity, uid, text)
-            off = _take_off(self.entity, off, others=len(every) > len(off), stay=self.before.values())
+            off = _take_off(self.entity, off, others=len(every) > len(off), stay=self.before.values(), look=bool(back))
         after = self._entries() if back else {}
         texts = now if after is None else after
         back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
@@ -658,7 +667,9 @@ def _check_off_new(pending, added):
         names = {str(e.get("name") or "").strip().casefold() for e in pending}
         fresh = [i for i in external_items() if str(i.get("name") or "").strip().casefold() not in names]
         for text in dict.fromkeys(t.strip().casefold() for t in added):
-            match = [i for i in fresh if text in (external_label(i).strip().casefold(), str(i.get("name") or "").strip().casefold())]
+            # with its amount: one changed since – “Brot”, now “2x Brot” – is someone's (CodeRabbit); the integration keeps
+            # the amount apart and writes “1x” where there was none
+            match = [i for i in fresh if _alike(text, external_label(i)) and _same_amount(text, external_label(i))]
             if len(match) != 1 or match[0].get("note") or match[0].get("for_whom"):       # (someone's change, Copilot)
                 continue
             data = {"name": match[0]["name"]}

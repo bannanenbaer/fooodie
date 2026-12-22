@@ -28,6 +28,7 @@ class TakenOverOnlyOnceWritten(Base):
         self.curry = recipe("Curry", ["1 Zucchini", "200 g Reis"])
         plan.suggest((TODAY + dt.timedelta(days=1)).isoformat(), self.curry, B)
         db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('milch', NULL, 1)")    # marked “run out”
+        self.addCleanup(shopping._unstored.clear)
 
     def fill(self, write, new=False):
         with mock.patch.object(ha, "available", return_value=True), \
@@ -80,12 +81,67 @@ class TakenOverOnlyOnceWritten(Base):
         self.assertEqual([(r["date"], r["name"]) for r in db.rows("SELECT * FROM left_out")],
                          [((TODAY + dt.timedelta(days=1)).isoformat(), "reis")])
 
-    def test_storing_what_was_written_fails_loudly(self):
+    def not_stored(self):
+        """A fill whose list is written, but the app's notes of it cannot be stored."""
         import sqlite3
         with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("disk I/O error")), \
-                mock.patch("builtins.print") as said, self.assertRaises(sqlite3.OperationalError):
-            self.fill(lambda entity, items, written, **_fill: items([]))
+                mock.patch("builtins.print") as said:
+            res = self.fill(lambda entity, items, written, **_fill: items([]))
+        self.assertTrue(res["ok"])               # an error would invite to try again: chosen days are added once more then
+        self.assertTrue(shopping._unstored)
+        return said
+
+    def test_stored_before_a_day_moves_or_is_offered(self):
+        # independent review: computed or moved without the notes, the same meal went onto the list twice
+        day, other = ((TODAY + dt.timedelta(days=n)).isoformat() for n in (1, 2))
+        keep = recipe("Curry mit Reis", ["1 Zucchini", "200 g Reis"])
+        calls = {"/shopping/preview": {"days": 3}, "/shopping": {"days": 3, "only_days": True}, "/plan/move": {"author": day, "after": other},
+                 "/duplicates/together": {"keep": keep, "away": self.curry}}
+        for path, body in calls.items():
+            with self.subTest(path):
+                db.run("DELETE FROM shopped")
+                self.not_stored()
+                with mock.patch.object(api, "preview_start", return_value="x"), mock.patch.object(plan, "check_who"), \
+                        mock.patch.object(plan, "check_admin"):
+                    api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
+                self.assertFalse(shopping._unstored)
+                self.assertEqual([(r["date"], r["recipe_id"]) for r in db.rows("SELECT date, recipe_id FROM shopped")],
+                                 [(other if path in ("/plan/move", "/duplicates/together") else day,
+                                   keep if path == "/duplicates/together" else self.curry)])
+
+    def test_no_days_offered_while_a_list_is_written(self):
+        # independent review: a second person was offered the day being written just then – its ingredients came twice
+        for path, body in (("/shopping", {"only_days": True}), ("/shopping", {}), ("/shopping/preview", {})):
+            with self.subTest(path, **body), mock.patch.object(api, "FILL_WAIT", 0.01), shopping.FILL_LOCK, \
+                    self.assertRaises(plan.Unavailable):
+                api.route(api.Caller(None, None, B), "POST", path, {}, dict(body))
+
+    def test_storing_what_was_written_fails_loudly(self):
+        import sqlite3
+        said = self.not_stored()
         self.assertIn("disk I/O error", said.call_args[0][0])                 # said, in whatever language
+        # CodeRabbit: the next fill found the entries on the list, but the meal not taken over – and added it once more
+        written = []
+        with mock.patch.object(db, "transaction", side_effect=sqlite3.OperationalError("disk full")), \
+                self.assertRaises(sqlite3.OperationalError):
+            self.fill(lambda entity, items, written_, **_fill: written.append(1))
+        self.assertEqual(written, [])                                          # still not to be stored: the list is left alone
+        got = []
+        self.fill(lambda entity, items, written, **_fill: got.append(items(["1 Zucchini", "200 g Reis", "Milch"])) or got[0])
+        self.assertEqual(sorted(got[0]["items"]), ["1 Zucchini", "Milch", "Reis: 200 g"])
+        self.assertTrue(db.one("SELECT 1 FROM shopped WHERE recipe_id=?", self.curry))
+        self.assertEqual(shopping._unstored, [])
+
+    def test_a_failed_rebuild_keeps_what_was_taken_over(self):
+        self.fill(lambda entity, items, written, **_fill: items([]))
+        before = db.rows("SELECT * FROM shopped")
+
+        def down(entity, items, written, **_fill):
+            items([])
+            raise RuntimeError("down")
+        with self.assertRaises(RuntimeError):
+            self.fill(down, new=True)
+        self.assertEqual((len(before), db.rows("SELECT * FROM shopped")), (1, before))
 
     def test_moving_or_emptying_waits_while_the_list_is_written(self):
         # independent review: a day moved while the list is written would get its notes under the old day

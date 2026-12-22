@@ -68,6 +68,6 @@ class MergeKeepsShoppingMarks(unittest.TestCase):
         from unittest import mock
         me = api.Caller(sidebar_who="Alex Example", sidebar_id="x", admin=True)
         with mock.patch.object(api, "FILL_WAIT", 0.01), mock.patch.object(api.plan, "check_admin"), shopping.FILL_LOCK, \
-                self.assertRaises(api.plan.Error):
+                self.assertRaises(api.plan.Unavailable):
             api.route(me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
         self.assertTrue(db.recipe(self.away))                                           # nothing merged

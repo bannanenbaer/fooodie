@@ -426,6 +426,7 @@ class SendRoute(Base):
         # review: old and new entries stand next to each other then – both amounts would go into the cart
         with mock.patch.object(api, "FILL_WAIT", 0.01), shopping.FILL_LOCK:
             self.assertEqual(self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})[0], 503)
+            self.assertEqual(self.ingress(A, "/api/print", {})[0], 503)                      # nor on paper (CodeRabbit)
         code, r = self.ingress(A, "/api/retailers/send", {"retailer": "picnic"})
         self.assertEqual((code, len(r["items"])), (200, 2))
 

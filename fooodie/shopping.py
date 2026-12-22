@@ -313,6 +313,7 @@ def fresh_send():
     if not FILL_LOCK.acquire(blocking=False):
         return 0
     try:
+        catch_up()
         rows = _due_rows()                   # read inside the lock: a list made a moment ago took its rows along
         if not rows:
             return 0
@@ -344,6 +345,7 @@ def tidy():
     try:
         import ha
         entity = (runtime.get("FOOODIE_LIST") or "").strip()
+        catch_up()
         if entity and ha.available():
             ha.tidy(entity)
     finally:
@@ -394,25 +396,40 @@ def _write(sql, *a):
         pending.append((sql, a))
 
 
+_unstored: list[tuple[str, tuple[Any, ...]]] = []        # notes of a written list that could not be stored so far
+
+
+def catch_up():
+    """Store the notes of a list that is written – also those left from an earlier one (disk full, database locked):
+    computed without them, the next list would add the same meals once more (CodeRabbit). Fails like the database does:
+    then nothing is written to the list either. Under FILL_LOCK."""
+    if _unstored:
+        with db.transaction():
+            for sql, a in _unstored:
+                db.run(sql, *a)
+        _unstored.clear()
+
+
 @contextlib.contextmanager
 def deferred():
     """What making the list remembers is stored only once Home Assistant has the whole list (Codex 3): a write failing
     on the way leaves it undone – the list itself is put back as it was (ha.shopping_list_new) – so the next try finds
     the same dishes, run-out things and held-back rows again. Stored together in one transaction afterwards; none is
     open while Home Assistant is asked."""
+    catch_up()
     pending: list[tuple[str, tuple[Any, ...]]] = []
     token = _deferred.set(pending)
     try:
         yield
     finally:
         _deferred.reset(token)
+    _unstored.extend(pending)
     try:
-        with db.transaction():
-            for sql, a in pending:
-                db.run(sql, *a)
-    except sqlite3.Error as e:         # the list is written, the app's note of it not: the next fill may add it again
+        catch_up()
+    except sqlite3.Error as e:
+        # the list is written, only the app's note of it is not: no error – it would invite to try again, and chosen days
+        # are added whatever was noted. Stored before anything is computed or a day is moved
         print(_("The shopping list was written, but remembering it failed: %s") % e, flush=True)
-        raise
 
 
 def _forget(rows):
