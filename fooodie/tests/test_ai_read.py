@@ -133,6 +133,14 @@ class GeminiViaHa(unittest.TestCase):
         with mock.patch("ha.available", return_value=False):
             self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
 
+    def test_unloading_the_integration_is_no_used_up_quota(self):
+        """A job that outlived the unloading: the integration loaded next uses the same module, its AI is not paused."""
+        with mock.patch("ha.available", side_effect=[True, False]), mock.patch("time.sleep"), \
+                mock.patch("ha.call_service", side_effect=OSError("Fooodie is stopping")):
+            self.assertRaises(RuntimeError, ai.ha_gemini_json, "x")
+        self.assertEqual((ai._gemini["pause_until"], ai._gemini["sequence"]), (0.0, 0))
+        self.assertTrue(ai.gemini_free())
+
     def test_answer_limits_and_pauses(self):
         with mock.patch("ha.available", return_value=True), mock.patch("time.sleep"), \
                 mock.patch("ha.call_service", return_value={"service_response": {"data": {"ok": 1}}}):

@@ -224,9 +224,10 @@ def move(author, after, who):
         for i in b:
             db.run("UPDATE suggestions SET date=? WHERE id=?", author, i)
         # move days already put on the shopping list along, so nothing ends up on it twice
-        ua = db.rows("SELECT * FROM shopped WHERE date=?", author)
-        ub = db.rows("SELECT * FROM shopped WHERE date=?", after)
-        db.run("DELETE FROM shopped WHERE date IN (?,?)", author, after)
+        # only the dishes' rows: the courses stay on their day, and so do theirs (Codex 9)
+        ua = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", author)
+        ub = db.rows("SELECT * FROM shopped WHERE date=? AND recipe_id>0", after)
+        db.run("DELETE FROM shopped WHERE date IN (?,?) AND recipe_id>0", author, after)
         for r in ua:
             db.run("INSERT OR REPLACE INTO shopped VALUES (?,?,?)", after, r["recipe_id"], r["ts"])
         for r in ub:
@@ -239,6 +240,12 @@ def move(author, after, who):
         for r, d in [(r, after) for r in fa] + [(r, author) for r in fb]:
             db.run("INSERT OR IGNORE INTO fresh_later VALUES (?,?,?,?,?,?)", d, r["recipe_id"], r["name"], r["title"],
                    r["ts"], r["lang"])
+        # what was left out as at home goes along too (the reminder asks for it on the dish's day)
+        la = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", author)
+        lb = db.rows("SELECT * FROM left_out WHERE date=? AND recipe_id>0", after)
+        db.run("DELETE FROM left_out WHERE date IN (?,?) AND recipe_id>0", author, after)
+        for r, d in [(r, after) for r in la] + [(r, author) for r in lb]:
+            db.run("INSERT OR IGNORE INTO left_out VALUES (?,?,?)", d, r["recipe_id"], r["name"])
 
 
 def fix(vid, who, fixed=True):
@@ -260,13 +267,17 @@ def day_empty(date, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_before_delete(date, who)
-    gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
-    for v in gone:
-        db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
-    db.run("DELETE FROM suggestions WHERE date=?", date)
-    db.run("DELETE FROM shopped WHERE date=?", date)
-    if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
-        db.run("DELETE FROM home_days WHERE date=?", date)
+    with db.transaction():           # as one: a job in between sees the day whole or empty
+        gone = db.rows("SELECT id FROM suggestions WHERE date=?", date)
+        for v in gone:
+            db.run("DELETE FROM votes WHERE suggestion_id=?", v["id"])
+        db.run("DELETE FROM suggestions WHERE date=?", date)
+        # the dishes' shopping marks go with them; the courses stay – and their marks (Codex 9)
+        db.run("DELETE FROM shopped WHERE date=? AND recipe_id>0", date)
+        db.run("DELETE FROM fresh_later WHERE date=? AND recipe_id>0", date)
+        db.run("DELETE FROM left_out WHERE date=? AND recipe_id>0", date)
+        if gone:     # “everything at home” was for the dish now gone (a day of courses only keeps them and its mark)
+            db.run("DELETE FROM home_days WHERE date=?", date)
     return day(date)
 
 
@@ -340,6 +351,7 @@ def withdraw(vid, who):
                 raise Error(_("Past days can no longer be changed."))
         if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
             raise Error(_("Others are already in favour – please don't withdraw it any more."))
+        # the shopping marks stay: its things are still on the list – suggested again, they are not bought twice
         db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
         db.run("DELETE FROM suggestions WHERE id=?", vid)
 
@@ -356,10 +368,12 @@ def suggestion_delete(vid, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_suggestion(v, who)
-    db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
-    db.run("DELETE FROM suggestions WHERE id=?", vid)
-    if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
-        db.run("DELETE FROM shopped WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"])   # shopping may compute again
+    with db.transaction():
+        db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
+        db.run("DELETE FROM suggestions WHERE id=?", vid)
+        if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
+            for table in ("shopped", "fresh_later", "left_out"):          # shopping may compute the dish again, as after day_empty
+                db.run("DELETE FROM %s WHERE date=? AND recipe_id=?" % table, v["date"], v["recipe_id"])
     return day(v["date"])
 
 
@@ -384,7 +398,8 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     if not recipe_id and not text:
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
-    with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
+    # check and insert as one: two sides at once cannot pass the limit (the language first: it may ask Home Assistant)
+    with i18n.temporarily(i18n.language()), db.transaction():
         # a preview can still be discarded – a course must not point at it then (as suggest, scan 2026-12-19 F24);
         # checked inside: a recipe deleted for good at the same moment leaves no course behind
         if recipe_id and not db.one("SELECT 1 FROM recipes WHERE id=? AND status<>'preview'", int(recipe_id)):
@@ -394,20 +409,44 @@ def course_add(date, kind, who, recipe_id=None, text=None):
                                          WHERE g.date=? AND g.kind='side' AND (g.recipe_id IS NULL OR r.id IS NOT NULL)""",
                                       date)["n"] >= SIDES_MAX:
             raise Error(_("At most %d side dishes per day.") % SIDES_MAX)     # every plan view loads them all (F13)
-        if kind != "side":
-            db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)      # starter/dessert: one per day, replaced
-        gid = db.run("INSERT INTO courses (date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?)",
-                     date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
+        if kind != "side":            # starter/dessert: one per day, replaced – with its shopping marks (Codex 6)
+            for g in db.rows("SELECT id FROM courses WHERE date=? AND kind=?", date, kind):
+                _course_forget(g["id"])
+            db.run("DELETE FROM courses WHERE date=? AND kind=?", date, kind)
+        gid = _course_id()
+        _course_forget(gid)           # nothing left over under this key from older versions
+        db.run("INSERT INTO courses (id, date, kind, recipe_id, text, who, ts) VALUES (?,?,?,?,?,?,?)",
+               gid, date, kind, int(recipe_id) if recipe_id else None, text, who, time.time())
     return {"id": gid, "courses": courses(date)}
 
 
 def course_remove(gid, who):
     check_who(who)
-    g = db.one("SELECT * FROM courses WHERE id=?", int(gid))
-    if not g:
-        raise Error(_("Does not exist any more."))
-    db.run("DELETE FROM courses WHERE id=?", g["id"])
+    with i18n.temporarily(i18n.language()), db.transaction():           # the course and its shopping marks as one (Codex 6)
+        g = db.one("SELECT * FROM courses WHERE id=?", int(gid))
+        if not g:
+            raise Error(_("Does not exist any more."))
+        db.run("DELETE FROM courses WHERE id=?", g["id"])
+        _course_forget(g["id"])
     return {"courses": courses(g["date"])}
+
+
+def _course_forget(gid):
+    """The shopping marks of a course (key -id): taken over, held back, left out – gone with it, inside the caller's
+    transaction. Its id is never given again (_course_id), so a new course inherits nothing."""
+    db.run("DELETE FROM shopped WHERE recipe_id=?", -int(gid))
+    db.run("DELETE FROM fresh_later WHERE recipe_id=?", -int(gid))
+    db.run("DELETE FROM left_out WHERE recipe_id=?", -int(gid))
+
+
+def _course_id():
+    """A new course id, never one used before: SQLite gives the highest deleted one again (Codex 6). The last one given
+    is remembered; inside the caller's transaction."""
+    last = db.one("SELECT value FROM remembered WHERE who='_system' AND name='course_last_id'")
+    top = db.one("SELECT MAX(id) m FROM courses")["m"] or 0
+    gid = max(int(last["value"]) if last else 0, top) + 1
+    db.run("INSERT OR REPLACE INTO remembered VALUES ('_system','course_last_id',?)", str(gid))
+    return gid
 
 
 def day(date):

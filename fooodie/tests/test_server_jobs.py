@@ -141,6 +141,23 @@ class ImportWorker(Base):
             self.run_worker([j1])
         r = db.recipe(old)
         self.assertEqual((r["title"], r["status"], r["mealie_slug"]), ("Dal", "ok", "dal"))
+        # the new picture cannot be saved: the one it had is still there and still shown (review)
+        again = self.recipe("Mit Bild", source=url + "3", status="without_source", mealie_slug="y", image=1)
+        with mock.patch("recipe_import.import_recipe", return_value=dict(good, image=b"broken")), \
+                mock.patch("classify.trigger"), mock.patch("filters.trigger"), \
+                mock.patch("recipe_import.image_save", side_effect=OSError("share gone")):
+            self.run_worker([self.job(url=url + "3", auto=1)])
+        self.assertEqual(db.recipe(again)["image"], 1)
+        # merged or deleted while it is saved: a recipe of its own, not an error (review)
+        gone = self.recipe("Weg", source=url + "4", status="without_source", mealie_slug="z")
+
+        def deleted(names, *_a, **_k):
+            db.run("DELETE FROM recipes WHERE id=?", gone)
+            return "de"
+        with mock.patch("recipe_import.import_recipe", return_value=dict(good, title="Dal neu")), \
+                mock.patch("classify.trigger"), mock.patch("filters.trigger"), mock.patch("brands.language_of", deleted):
+            self.run_worker([self.job(url=url + "4", auto=1)])
+        self.assertEqual(db.one("SELECT COUNT(*) n FROM recipes WHERE title='Dal neu'")["n"], 1)
         other = self.recipe("Andere", source=url + "2", status="without_source", mealie_slug="x")
         j2 = self.job(url=url + "2", auto=1)
         with mock.patch("recipe_import.import_recipe", side_effect=recipe_import.Locked("gesperrt")):
@@ -239,6 +256,14 @@ class Pictures(Base):
         pathlib.Path(picture).write_bytes(jpeg())
         j = self.job(text="@@FILES@@" + json.dumps([os.path.join(self.tmp, "gone.pdf"), pdf]), status="done")
         db.run("UPDATE imports SET recipe_id=? WHERE id=?", rid, j)
+
+        def uploaded(_pdf):
+            db.run("UPDATE recipes SET image=77 WHERE id=?", rid)
+            return picture
+        with mock.patch("read.pdf_image", uploaded):         # someone uploads one while the PDF is read: that one stays
+            server.pdf_images_catch_up()
+        self.assertEqual(db.recipe(rid)["image"], 77)
+        db.run("UPDATE recipes SET image=0 WHERE id=?", rid)
         with mock.patch("read.pdf_image", return_value=picture):
             server.pdf_images_catch_up()
         self.assertEqual(db.recipe(rid)["image"], 1)
@@ -252,6 +277,7 @@ class Pictures(Base):
         pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % rid)).write_bytes(jpeg(100, 80))
         pathlib.Path(os.path.join(self.images, "%d_s1.jpg" % rid)).write_bytes(jpeg(100, 80))
         pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % big)).write_bytes(jpeg(500, 300))
+        os.makedirs(os.path.join(self.images, "%d_s2.jpg" % big))              # no picture file (a link, a folder): passed over
         db.run("UPDATE recipes SET step_images='[1]'")
         server.api._small_step_images_new()
         self.assertIsNone(steps(rid))
@@ -340,7 +366,7 @@ class Nas(Base):
         db.reconnect(dbfile)
         self.recipe()
         with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas, "FOOODIE_NAS_MODE": "always"}), \
-                mock.patch("time.sleep", side_effect=sleeps(0)):
+                mock.patch("time.sleep", side_effect=sleeps(1)):       # one after the picture
             with self.assertRaises(Stop):
                 server.nas_care()
             state = server.api.db_state()
@@ -353,6 +379,20 @@ class Nas(Base):
                 mock.patch("time.sleep", side_effect=sleeps(0)):
             with self.assertRaises(Stop):
                 server.nas_care()
+
+
+    def test_the_same_folder_spelled_another_way_is_not_emptied(self):
+        # review: “/share/images/” and “/share/images” – every picture was written onto itself and then removed
+        nas = os.path.join(self.tmp, "nas")
+        folder = os.path.join(nas, "images")
+        os.makedirs(folder)
+        picture = pathlib.Path(folder, "5.jpg")
+        picture.write_bytes(jpeg())
+        with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas, "FOOODIE_NAS_MODE": "always"}), \
+                mock.patch.object(server.recipe_import, "IMAGES", folder + "/"), mock.patch.object(server, "_backup"), \
+                mock.patch("time.sleep", side_effect=sleeps(1)), self.assertRaises(Stop):
+            server.nas_care()
+        self.assertTrue(picture.exists())
 
 
 class Start(Base):

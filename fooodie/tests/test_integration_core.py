@@ -10,9 +10,11 @@ import json
 import os
 import sys
 import tempfile
+import time
 import types
 import unittest
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import api
@@ -20,6 +22,7 @@ import assist
 import db
 import ha
 import ha_users
+import i18n
 import read
 import recipe_import
 import runtime
@@ -137,6 +140,43 @@ class HaBridge(unittest.TestCase):
     def test_without_bridge_or_token_not_available(self):
         with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": ""}):
             self.assertFalse(ha.available())
+
+    def test_a_stopped_bridge_is_asked_nothing_and_remembered_nowhere(self):
+        """The integration is unloaded, a job still runs: nothing it stores may last into the integration loaded next."""
+        b = ha.bridge = Bridge()
+        b.stopped = True
+        self.assertFalse(ha.available())
+        self.assertIsNone(ha_users.user())                     # not known – not “nobody is an admin”
+        self.assertIsNone(ha_users.is_ha_admin("u1"))
+        for module in (i18n, api):
+            with self.subTest(module.__name__), mock.patch.dict(module._ha_language_cache, {"ts": 0, "value": None}):
+                self.assertIsNone(module._ha_language())
+                b.stopped = False
+                with mock.patch.object(ha, "call", return_value={"language": "de"}):
+                    self.assertIsNone(module._ha_language())      # remembered for five minutes …
+                    module.ha_language_forget()
+                    self.assertEqual(module._ha_language(), "de")   # … asked again once loaded again
+                b.stopped = True
+
+
+class FirstConnection(unittest.TestCase):
+    def test_two_threads_open_one_connection(self):
+        """A preparation of the integration unloaded just now and the one of the next load: the second waits."""
+        with tempfile.TemporaryDirectory() as folder:
+            db.reconnect(os.path.join(folder, "f.db"))
+            try:
+                real, opened = db.migrate.database, []
+
+                def slow(c, path):
+                    opened.append(c)
+                    time.sleep(0.2)
+                    return real(c, path)
+                with mock.patch.object(db.migrate, "database", slow), ThreadPoolExecutor(2) as pool:
+                    first, second = pool.map(lambda _n: db.con(), range(2))
+                self.assertIs(first, second)
+                self.assertEqual(len(opened), 1)
+            finally:
+                db.reconnect(":memory:")
 
 
 class Voice(unittest.TestCase):

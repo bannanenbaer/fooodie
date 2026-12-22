@@ -168,20 +168,21 @@
     // like shopping.compute(only_days): which dishes are candidates; what went on the list once only comes again when chosen
     shoppingDays(lang, q, choice) {
       const days = Number(q.days) || 7, start = q.start ? parse(q.start) : new Date(this.today), out = [], already = [], keys = [];
-      const picked = (date) => !!choice && choice.includes(date);
+      const picked = (date, key) => !!choice && (choice.includes(date) || choice.includes(`${date}|${key}`));   // a meal or a whole day
       for (let i = 0; i < days; i++) {
         const d = new Date(start); d.setDate(d.getDate() + i);
         const t = this.day(lang, iso(d));
         for (const c of t.courses) {
-          if ((this.shopped.has("c" + c.id) && !picked(t.date)) || (choice && !picked(t.date))) continue;
-          out.push({ date: t.date, title: "+ " + c.title, course: c.kind }); keys.push("c" + c.id);
+          if (this.shopped.has("c" + c.id) && !picked(t.date, -c.id)) { already.push({ date: t.date, key: -c.id, title: "+ " + c.title, course: c.kind }); continue; }
+          if (choice && !picked(t.date, -c.id)) continue;
+          out.push({ date: t.date, key: -c.id, title: "+ " + c.title, course: c.kind }); keys.push("c" + c.id);
         }
         const w = t.winner && t.suggestions.find((v) => v.id === t.winner);
         if (!w || w.activity) continue;                       // leftovers, eating out …: nothing to buy
         const key = t.date + "|" + w.recipe_id;
-        if (this.shopped.has(key) && !picked(t.date)) { already.push({ date: t.date, title: w.title }); continue; }
-        if (choice && !picked(t.date)) continue;
-        out.push({ date: t.date, title: w.title }); keys.push(key);
+        if (this.shopped.has(key) && !picked(t.date, w.recipe_id)) { already.push({ date: t.date, key: w.recipe_id, title: w.title }); continue; }
+        if (choice && !picked(t.date, w.recipe_id)) continue;
+        out.push({ date: t.date, key: w.recipe_id, title: w.title }); keys.push(key);
       }
       return { days: out, already, keys };
     }
