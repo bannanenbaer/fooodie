@@ -119,19 +119,21 @@ _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwa
                          r"abtropfwasser|aquafaba|(?:pickle|gherkin) juice|brine from the jar)\b", re.I)
 # the products themselves, whole words with their plural (“Kichererbsenmehl” brings no aquafaba)
 # – not as part of another product (“Gewürzgurken-Kartoffelsalat”)
-# nor followed by another product's name (“pickle relish”, “chickpea flour”)
-_NOT_ITSELF = r"\b(?!-|\s+(?:relish|salad|flour|pasta|chips?|crisps?|spread|dip|hummus|soup|curry|burgers?|fritters?|salt|seasoning)\b)"
+# nor followed by another product's name (“pickle relish”, “chickpea flour”; “pickle chips” are slices)
+_NOT_ITSELF = (r"\b(?!-|\s+(?:relish|salad|flour|pasta|crisps?|spread|dip|hummus|soup|curry|burgers?|fritters?|salt|seasoning|"
+               r"noodles?|penne|miso|puffs?|powder|spice|potato|mehl|nudeln|suppe)\b)")
 _JAR_SOURCES = ((re.compile(r"gurke|pickle|gherkin", re.I),
                  re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?|gherkins?)" + _NOT_ITSELF + "|"
                             r"\bgurken\b(?!-).*\bglas\b|\bglas gurken\b(?!-)", re.I)),
-                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)" + _NOT_ITSELF, re.I)))
+                (re.compile(r"aquafaba|kichererbse|chickpea", re.I), re.compile(r"\b(?:kichererbsen?|chickpeas?)" + _NOT_ITSELF + r"(?!\s+chips?\b)", re.I)))
 # what another product is made of (“250 g Hummus aus Kichererbsen”) – a container before it is none (“Glas mit Kapern”)
 _MADE_OF = re.compile(r"\b(?:aus|mit|from|with|made of)\b", re.I)
 _MEASURE = re.compile(r"[\d.,/½¼¾–-]+|\b(?:kg|g|ml|cl|l|el|tl|tbsp|tsp|cups?|oz|lb|große[nrs]?|kleine[nrs]?|large|small)\b", re.I)
 # a dry form of the product brings no liquid (“1 Packung geröstete Kichererbsen”)
 _DRY = re.compile(r"\b(?:geröstet\w*|getrocknet\w*|trockene?[nrs]?|knusprig\w*|roasted|dried|crispy|dry)\b", re.I)
 # truly dry goods, also behind a comma (“Kichererbsen, getrocknet”) – not “Dose Kichererbsen, geröstet”: roasted at home
-_DRY_GOODS = re.compile(r"\b(?:getrocknet\w*|trockene?[nrs]?|dried|dry)\b", re.I)
+# – soaked: bought dry
+_DRY_GOODS = re.compile(r"\b(?:getrocknet\w*|trockene?[nrs]?|trockengewicht|\w*eingeweicht\w*|dried|dry|soaked)\b", re.I)
 # what to do with it, no dry form (“trocken getupft”, “patted dry”, “rinsed and dried”)
 _PAT_DRY = re.compile(r"\btrocken\s*(?:ge|zu)?\s*(?:tupf\w*|reib\w*|rieb\w*|schütteln?|geschüttelt|schleuder\w*)|"
                       r"\b(?:pat(?:ted)?|wiped?|spun|blot(?:ted)?)\s+(?:them\s+)?dry\b|\b(?:rinsed|drained|washed)(?:,| and)+\s*dried\b", re.I)
@@ -158,20 +160,26 @@ _CONTAINER = re.compile(r"^(?:gl(?:a|ä)s(?:ern?)?|dosen?|konserven?|packung(?:e
 _JAR_BOUGHT = re.compile(r"\b(?:gekauft\w*|fertige[nrs]?|aus der flasche|aus der packung|aus der tüte|aus dem beutel|"
                          r"aus dem supermarkt|aus dem laden|"
                          r"store-bought|bottled|ready-made|carton|from the store)\b|"
-                         # its own package, with a number or not: “1 Packung Aquafaba”, “Aquafaba (1 Packung)”
-                         r"(?:^|\()\W*(?:\d[\d.,/]*\s*)?(?:packung(?:en)?|päckchen|flaschen?|beutel|packs?|packages?|bottles?|cartons?)\b", re.I)
+                         # its own package, with a number or not: “1 Packung Aquafaba”, “Aquafaba (1 kleine Packung)”
+                         r"(?:^|[(,])\W{0,3}(?:\d[\d.,/]*\s*)?(?:(?:kleine|große|small|large)[nrs]?\s+)?"
+                         r"(?:packung(?:en)?|päckchen|pck|pkg|flaschen?|beutel|tetra ?pa(?:ck?|k)|packs?|packages?|bottles?|cartons?)\b|"
+                         r"^\W{0,3}(?:\d[\d.,/]*\s*)?(?:dosen?|cans?|tins?)\s+(?:of\s+)?aquafaba\b", re.I)
 
 
-def _jar_liquid(line, lines):
-    """Is the line the liquid of a product the recipe buys anyway (lines: the recipe's other lines)? Every check reads
+def _brings_liquid(lines):
+    """What the recipe buys that can bring its liquid (worked out once for all lines, _jar_liquid)."""
+    # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
+    bought = [af for af in map(_alt_free, _bought(lines)) if not _JAR_LIQUID.search(af) or _source(af)]
+    return [_itself(_described(z)) for z in bought if not _is_dry(z)]
+
+
+def _jar_liquid(line, wet):
+    """Is the line the liquid of a product the recipe buys anyway (wet: _brings_liquid of its lines)? Every check reads
     the lines without their alternatives (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
     Gurkenwasser)” no jar liquid at all, “1 Dose Kichererbsen oder Aquafaba” buys the can)."""
     tt = _alt_free(str(line or ""))
     if not _JAR_LIQUID.search(tt) or _JAR_BOUGHT.search(tt) or _source(tt):
         return False
-    # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
-    bought = [af for af in map(_alt_free, _bought(lines)) if not _JAR_LIQUID.search(af) or _source(af)]
-    wet = [_itself(_described(z)) for z in bought if not _is_dry(z)]
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     words = _source_words(tt)
     if words:
@@ -305,4 +313,5 @@ def made_here(line, headings=()):
 
 def to_buy(lines):
     """The ingredient lines of a recipe that are bought: no headings, nothing the recipe makes itself."""
-    return [z for z in _bought(lines) if not _jar_liquid(z, lines)]
+    wet = _brings_liquid(lines)
+    return [z for z in _bought(lines) if not _jar_liquid(z, wet)]

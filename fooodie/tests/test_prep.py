@@ -98,12 +98,19 @@ class Made(unittest.TestCase):
                          ["1 Glas Kapern", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"],
                          ["1 Glas mit Gewürzgurken", "2 EL Gurkenwasser"], ["Gurken (aus dem Glas)", "2 EL Gurkenwasser"],
                          ["Kichererbsen aus der Dose", "Aquafaba"], ["1 can of chickpeas", "aquafaba"],
-                         ["1 Dose Kichererbsen mit Kräutern", "Aquafaba"]]
+                         ["1 Dose Kichererbsen mit Kräutern", "Aquafaba"], ["1/4 cup dill pickle chips", "2 tbsp pickle juice"],
+                         ["1 Dose Kichererbsen", "Aquafaba aus 1 Dose Kichererbsen"], ["1 Dose Kichererbsen", "Aquafaba, aus der Dose"]]
         for lines in comes_with_it:
             self.assertEqual(prep.to_buy(lines), lines[:1], lines)
         bought = [["250 g Hummus aus Kichererbsen", "100 ml Aquafaba"], ["1 jar pickle relish", "2 tbsp pickle juice"],
                   ["1 Dose Kichererbsen", "1 Packung Aquafaba"], ["1 Dose Kichererbsen", "100 ml Aquafaba (1 Packung)"],
-                  ["200 g Kichererbsen, getrocknet", "100 ml Aquafaba"],
+                  ["200 g Kichererbsen, getrocknet", "100 ml Aquafaba"], ["250 g Kichererbsen (über Nacht eingeweicht)", "100 ml Aquafaba"],
+                  ["200 g chickpeas, soaked overnight", "aquafaba"], ["200 g Kichererbsen (Trockengewicht)", "100 ml Aquafaba"],
+                  ["1 Dose Kichererbsen", "1 Pck. Aquafaba"], ["1 Dose Kichererbsen", "Aquafaba, 1 Packung"],
+                  ["1 Dose Kichererbsen", "200 ml Aquafaba (1 kleine Packung)"], ["1 Dose Kichererbsen", "Aquafaba (Tetrapack)"],
+                  ["1 Dose Kichererbsen", "1 Dose Aquafaba"], ["1 can chickpeas", "1 can aquafaba"],
+                  ["4 Gewürzgurken", "1 kleine Flasche Gurkenwasser"], ["4 pickles", "1 small bottle pickle juice"],
+                  ["200 g Kichererbsen Nudeln", "100 ml Aquafaba"], ["1 bag chickpea chips", "aquafaba"], ["1 tsp pickle powder", "2 tbsp pickle juice"],
                   ["1 Dose Mais", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"]]
         for lines in bought:
             self.assertEqual(prep.to_buy(lines), lines, lines)
