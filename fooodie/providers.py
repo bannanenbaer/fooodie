@@ -11,6 +11,7 @@ import http.client
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 KINDS = {   # art: (name, needs url, needs key, default model, default url)
@@ -55,6 +56,16 @@ def for_browser(raw=None):
     return [{k: v for k, v in dict(a, is_set=bool(a.get("key"))).items() if k != "key"} for a in (raw if raw is not None else items())]
 
 
+def _origin(url):
+    """The server an address points to (scheme, host, port): a stored key belongs to exactly this one."""
+    try:
+        p = urllib.parse.urlsplit(url or "")
+        port = p.port
+    except ValueError:                  # “http://host:abc” names no server: only the same text again is the same
+        return url
+    return p.scheme.lower(), p.hostname, port or {"http": 80, "https": 443}.get(p.scheme.lower())
+
+
 def merge(new, old):
     """Check the list from the browser; an empty key = keep the previous one."""
     if not isinstance(new, list) or len(new) > 10:
@@ -72,8 +83,9 @@ def merge(new, old):
             raise ValueError("%s: please enter an address starting with http:// or https://" % KINDS[kind][0])
         key = str(a.get("key") or "").strip()[:500]
         before = old_ids.get(x["id"]) or {}
-        # the stored key only for the same kind of service: switched to another, it never goes to that one (review)
-        x["key"] = key or (before.get("key") if before.get("kind") == kind else "") or ""
+        # the stored key only for the same service: another kind or another server never gets it (review)
+        same = before.get("kind") == kind and (not KINDS[kind][1] or _origin(before.get("url")) == _origin(x["url"]))
+        x["key"] = key or (before.get("key") if same else "") or ""
         if KINDS[kind][2] and not x["key"]:
             raise ValueError("%s: an API key is needed." % KINDS[kind][0])
         if kind == "compatible" and not x["model"]:

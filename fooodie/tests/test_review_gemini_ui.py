@@ -6,6 +6,8 @@
 import os
 import unittest
 
+import learning
+import providers
 from tests import test_card_startup as card_test
 
 CARD = card_test.CARD
@@ -34,6 +36,10 @@ const s = card({});
 out.search = [s._searchUnderstand("vegetarian without mushrooms"), s._searchUnderstand("kein Fisch ohne Pilze no fish"),
               s._searchUnderstand("no chicken without tomatoes no cherries ohne Gries")]
   .map((r) => ({ veggie: r.veggie, fish: r.withoutFish, without: r.without }));
+out.plural = s._searchUnderstand("no cookies no eggs without swiss no tea").without;
+// a comma right after the word; what the AI is told is what was typed, without the other search words
+out.wish = ["kein Fleisch, schnell", "no meat, quick", "pasta without fish", "Vegetarisch", "Curry"].map((x) => s._searchUnderstand(x))
+  .map((r) => [r.veggie, r.wish.join(", ")]);
 // 4.1: a 403 in any language shows “no access”
 const k = { kids: [], style: {}, offsetHeight: 0, append(...x) { this.kids.push(...x); }, replaceChildren() { this.kids = []; },
   querySelector() { return null; } };
@@ -56,16 +62,24 @@ class GeminiUi(unittest.TestCase):
         self.assertEqual(r["search"], [{"veggie": True, "fish": True, "without": ["mushroom"]},
                                        {"veggie": False, "fish": True, "without": ["pilz"]},
                                        # chickpeas are not hidden by “no chicken”; “Gries” is no “gri” (Grill)
-                                       {"veggie": False, "fish": False, "without": ["chicken", "tomato", "cherry", "gries"]}])
+                                       {"veggie": False, "fish": False, "without": ["chicken", "tomato", "cherry", "cherrie", "gries"]}])
+        self.assertEqual(r["plural"], ["cooky", "cookie", "egg", "swiss", "tea"])
+        self.assertEqual(r["wish"], [[True, "kein fleisch"], [True, "no meat"], [False, "without fish"], [True, "vegetarisch"], [False, ""]])
         self.assertTrue(r["refused"])
 
+    def test_the_server_reads_the_wish(self):
+        """What the search box sends (above) becomes a rule for the AI, in German and English."""
+        for text in ("kein fleisch", "keinen fleisch", "no meat", "without meat", "vegetarisch", "vegetarian"):
+            self.assertTrue(learning.wish(text)["without_meat"], text)
+        for text in ("ohne fisch", "no fish", "without fish", "vegetarisch"):
+            self.assertTrue(learning.wish(text)["without_fish"], text)
+        self.assertEqual(learning.wish("no rice, without noodles, no potatoes")["without_side"], {"reis", "nudeln", "kartoffel"})
+        self.assertFalse(learning.wish("casino meat")["without_meat"])
+
     def test_wiring(self):
-        """1.1, 1.2, 4.3 live inside dialogs that need a whole Home Assistant around them: their wiring is checked."""
+        """4.3 lives inside a dialog that needs a whole Home Assistant around it: its wiring is checked."""
         with open(CARD, encoding="utf-8") as f:
             src = f.read()
-        self.assertIn('s2.addEventListener("change", () => { a.key = s2.value.trim(); if (a.key) a.is_set = true; send(); });', src)
-        self.assertNotIn("send(); a.key = \"\";", src)                                         # not cleared after a send
-        self.assertIn("{ texts: Object.keys(FOOODIE_DE), new: fresh }", src)                            # the server's name
         self.assertNotIn("const FOOODIE_BOOKMARK = T(", src)                                           # not at load time
         self.assertIn("const bookmark = fooodieBookmark();", src)
         self.assertTrue(os.path.exists(CARD))
@@ -96,3 +110,89 @@ class CookingModeAfterTheCardIsGone(unittest.TestCase):
     def test_a_late_answer_opens_nothing(self):
         r = card_test.run("globalThis.document = { documentElement: { style: {} }, body: { style: {} } };\n" + COOK)
         self.assertEqual(r, {"opened": False})
+
+    def test_a_start_from_the_plan_too(self):
+        """The recipe is loaded before the cooking mode has a run of its own: gone meanwhile, nothing opens."""
+        self.assertEqual(card_test.run(COOK_PLAN), {"gone": False, "there": True})
+
+
+COOK_PLAN = r"""
+const out = {};
+for (const gone of [true, false]) {
+  let release, opened = false;
+  const c = card({ shadowRoot: { activeElement: null }, _rcache: {}, _run: (f) => f(), _cooking_mode() { opened = true; },
+    _api: () => new Promise((ok) => { release = ok; }) });
+  const started = c._cookFromPlan(1, "2026-12-22");
+  if (gone) c._cookEnd();
+  release({ id: 1, steps: ["x"] }); await started;
+  out[gone ? "gone" : "there"] = opened;
+}
+console.log(JSON.stringify(out));
+"""
+
+PROVIDERS = r"""
+class El { constructor(o) { Object.assign(this, { kids: [], on: {}, value: "" }, o); }
+  append(...x) { this.kids.push(...x); } replaceChildren(...x) { this.kids = x; } setAttribute() {}
+  addEventListener(n, f) { this.on[n] = f; }
+  all() { return [this, ...this.kids.flatMap((k) => (k instanceof El ? k.all() : []))]; } }
+const kinds = { openai: ["OpenAI", false, true, "gpt", ""], gemini: ["Gemini", false, true, "flash", ""],
+  compatible: ["Compatible", true, false, "", "http://x/v1"] };
+let sent;
+const list = (start) => {
+  const c = card({ _el: (tag, cls, text) => new El({ tag, cls, text }), _gselect: () => new El({ tag: "select" }),
+    _button: (text, tap) => new El({ tag: "button", text, tap }) });
+  const box = c._providersList({ key: "p", kinds }, start, (k, v) => { sent = v; });
+  const find = (f) => box.all().filter(f);
+  const set = (el, v) => { el.value = v; el.on.change(); };
+  return { key: (v, i = 0) => set(find((e) => e.type === "password")[i], v), keyHint: () => find((e) => e.type === "password")[0].placeholder,
+    kind: (v, i = 0) => set(find((e) => e.tag === "select")[i], v), tap: (t, i = 0) => find((e) => e.text === t)[i].tap(),
+    url: (v) => set(find((e) => e.tag === "input" && String(e.placeholder).startsWith("Address"))[0], v) };
+};
+const short = () => sent.map((a) => `${a.kind}|${a.url}|${a.key}|${a.is_set}`);
+const out = {};
+const stored = [{ id: "a", kind: "openai", model: "m", is_set: true }, { id: "b", kind: "gemini", model: "", is_set: true }];
+// drawn again from what was just sent (a switch with details, a quick change of tab): nobody is lost, the typed key stays
+let l = list(stored); l.key("sk-new"); l = list(sent); l.tap("↓"); out.redraw = short(); l = list(sent); l.tap("↓"); out.again = short();
+// a slip in the kind: the stored provider stays until the new one is complete; back again: as it was
+l = list(stored.slice(0, 1)); l.kind("gemini"); out.slip = short(); l.kind("openai"); out.back = short();
+l.kind("gemini"); l.key("g-key"); out.changed = short();
+// typed and emptied again: a new provider is not sent, a stored one keeps its key
+l = list([]); l.tap("＋ Add provider"); l.kind("openai"); l.key("sk-x"); l.key(""); out.emptiedNew = short();
+l = list(stored.slice(0, 1)); l.key("sk-x"); l.key(""); out.emptied = short();
+// another server: not the old key; the same one with another path: kept; a key typed in the field right here goes along
+const comp = [{ id: "c", kind: "compatible", url: "https://a.example/v1", model: "m", is_set: true }];
+l = list(comp); l.url("https://a.example/v2"); out.path = [short(), l.keyHint()];
+l.url("http://b.example/v1"); out.server = [short(), l.keyHint()];
+l = list(comp); l.key("typed"); l.url("http://b.example/v1"); out.typed = short();
+l = list(comp); l.key("typed"); l = list(sent); l.url("http://b.example/v1"); out.typedBefore = short();
+console.log(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(card_test.NODE, "node not installed")
+class ProviderList(unittest.TestCase):
+    def test_no_key_is_lost_and_none_goes_elsewhere(self):
+        r = card_test.run(PROVIDERS)
+        openai, gemini = "openai|||true", "gemini|||true"
+        self.assertEqual(r["redraw"], [gemini, "openai||sk-new|true"])
+        self.assertEqual(r["again"], ["openai||sk-new|true", gemini])
+        self.assertEqual((r["slip"], r["back"], r["changed"]), ([openai], [openai], ["gemini||g-key|true"]))
+        self.assertEqual((r["emptiedNew"], r["emptied"]), ([], [openai]))
+        self.assertEqual(r["path"], [["compatible|https://a.example/v2||true"], "•••••• stored – type to replace"])
+        self.assertEqual(r["server"], [["compatible|http://b.example/v1||false"], "API key (if needed)"])
+        self.assertEqual(r["typed"], ["compatible|http://b.example/v1|typed|true"])
+        self.assertEqual(r["typedBefore"], ["compatible|http://b.example/v1||false"])
+
+
+class StoredKey(unittest.TestCase):
+    def test_the_stored_key_stays_with_its_server(self):
+        old = [{"id": "c", "kind": "compatible", "url": "https://a.example/v1", "model": "m", "key": "sk-old"}]
+
+        def key(url, before=old):
+            return providers.merge([{"id": "c", "kind": "compatible", "url": url, "model": "m"}], before)[0]["key"]
+        for same in ("https://a.example/v1", "https://A.example:443/v2"):
+            self.assertEqual(key(same), "sk-old", same)
+        for other in ("https://b.example/v1", "http://a.example/v1", "https://a.example:8443/v1", "https://a.example:abc/v1"):
+            self.assertEqual(key(other), "", other)
+        broken = [dict(old[0], url="http://a:abc")]
+        self.assertEqual(key("http://a:abc", broken), "sk-old")

@@ -17,11 +17,11 @@ FEATURE_FACTOR = 0.35
 FEATURE_LIMITS = (-3.0, 1.5)
 
 REASONS = [   # (pattern in the “Why?” text, feature prefix or "recipe")
-    (r"(kein|keine|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|vegetarian|veggie|vegan", "fl:meat"),
-    (r"(kein|keinen|ohne|weniger)\s+fisch", "fl:fish"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta", "bl:nudeln"),
-    (r"(keine|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel", "bl:kartoffel"),
-    (r"(kein|keinen|ohne|weniger|nicht\s+schon\s+wieder)\s+reis", "bl:reis"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder|zu\s+viel)\s+fleisch|\b(no|without|less)\s+meat|vegetari|veggie|vegan", "fl:meat"),
+    (r"(kein(en?)?|ohne|weniger)\s+fisch|\b(no|without|less)\s+fish", "fl:fish"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+nudeln|pasta|\b(no|without|less)\s+noodles", "bl:nudeln"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+kartoffel|\b(no|without|less)\s+potato", "bl:kartoffel"),
+    (r"(kein(en?)?|ohne|weniger|nicht\s+schon\s+wieder)\s+reis|\b(no|without|less)\s+rice", "bl:reis"),
     (r"aufw(e|ä)ndig|zu\s+lange|dauert|keine\s+zeit|zu\s+viel\s+arbeit|zu\s+kompliziert", "eff:"),
     (r"teuer|zu\s+viel\s+geld", "cost:"),
     (r"schon\s+(wieder|gehabt|oft)|zu\s+oft|letzte\s+woche|gerade\s+erst", "kind:"),
@@ -234,6 +234,6 @@ def wish(text):
     for pattern, target in REASONS[2:5]:
         if re.search(pattern, t):
             sides.add(target.split(":")[1])
-    if re.search(r"vegetarian|veggie|vegan", t):
+    if re.search(r"vegetari|veggie|vegan", t):
         w["without_fish"] = True
     return w
