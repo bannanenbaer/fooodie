@@ -11,6 +11,7 @@ import random
 import tempfile
 from unittest import mock
 
+import classify
 import db
 import learning
 import plan
@@ -89,6 +90,25 @@ class AllergiesBeforeWishes(Base):
             plan.ai_day(A, self.day, wish, do_search=False)
             self.assertEqual(self.planned(), {safe}, wish)
 
+    def test_a_whole_week(self):
+        safe = {self.save(CHICKEN), self.save(STEW)}
+        for wish in WISHES:
+            plan.ai_plan(A, self.day, 7, rnd=random.Random(1), do_search=False, reason=wish)
+            activities = {r["id"] for r in db.rows("SELECT id FROM recipes WHERE status='activity'")}     # leftovers, eating out …
+            got = self.planned() - activities
+            self.assertEqual(got & self.bad, set(), wish)
+            self.assertLessEqual(got, safe)
+        self.assertTrue(got)
+
+    def test_a_wish_from_a_note_on_the_day(self):
+        old, safe = self.save(CHICKEN), self.save(STEW)
+        for note in ("vegetarisch", "nicht ohne Nüsse"):
+            plan.suggest(self.day, old, A, note=note)
+            with mock.patch.object(learning, "wish", side_effect=learning.wish) as read:
+                self.ask(None, do_search=False)
+            self.assertIn(note, read.call_args[0][0])
+            self.assertEqual(self.planned() - {old}, {safe}, note)
+
     def searched(self, wish, found):
         """Plan with the web search, which finds and imports the given dish -> (its id, the dishes on the plan)."""
         ids = []
@@ -116,11 +136,16 @@ class AllergiesBeforeWishes(Base):
             self.assertEqual(got, {rid}, wish)
             db.run("DELETE FROM recipes WHERE id=?", rid)
 
-    def test_every_dish_is_checked_before_the_wish_is_read(self):
-        self.save(CHICKEN)
+    def test_the_dishes_are_out_before_the_wish_is_read(self):
+        safe = self.save(CHICKEN)
         order = []
-        hits, wish = preferences.hits, learning.wish
-        with mock.patch.object(preferences, "hits", side_effect=lambda *a: order.append("allergy") or hits(*a)), \
-                mock.patch.object(learning, "wish", side_effect=lambda t: order.append("wish") or wish(t)):
+        hits, author, wish = preferences.hits, classify.author, learning.wish
+        with mock.patch.object(preferences, "hits", side_effect=lambda r, *a: order.append(("checked", r["id"])) or hits(r, *a)), \
+                mock.patch.object(classify, "author", side_effect=lambda r: order.append(("used", r["id"])) or author(r)), \
+                mock.patch.object(learning, "wish", side_effect=lambda t: order.append(("wish", t)) or wish(t)):
             self.ask("vegetarisch", do_search=False)
-        self.assertEqual(order, ["allergy"] * (len(BAD) + 1) + ["wish"])
+        what = [w for w, _x in order]
+        first = what.index("wish")
+        self.assertEqual({x for w, x in order[:first] if w == "checked"}, self.bad | {safe})
+        self.assertNotIn("checked", what[first:])                     # every dish was checked by then …
+        self.assertEqual({x for w, x in order if w == "used"}, {safe})     # … and planning goes on without the ones taken out
