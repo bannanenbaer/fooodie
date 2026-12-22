@@ -303,6 +303,21 @@ def image_find(name):
     return os.path.join(IMAGES, name)
 
 
+def read_picture(path):
+    """A picture where image_find found it. Its folder is opened without following a link, too: one on the share swapped
+    for a link meanwhile is refused (OSError), as is a link at the picture's own name."""
+    name = os.path.basename(path)
+    d = next((d for d in (IMAGES, nas_images()) if d and os.path.join(d, name) == path), None)
+    if d is None:
+        raise FileNotFoundError(path)
+    folder = target_folder(d)
+    try:
+        return read_regular(path, folder=folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
 def _save(in_, name, **kw):
     """Store a picture and remove an older version at the other place (otherwise the old one would be found first)."""
     _store(name, _jpeg(in_, **kw))

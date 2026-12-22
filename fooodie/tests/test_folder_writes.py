@@ -119,6 +119,56 @@ class Platform(unittest.TestCase):
             self.assertRaises(OSError, recipe_import.open_nas, "images")
 
 
+class PictureFolderOnTheShare(Base):
+    """Copilot on #204: FOOODIE_IMAGES set to a folder of the share, which someone there swaps for a link meanwhile."""
+    def setUp(self):
+        super().setUp()
+        self.nas = os.path.join(self.tmp, "nas")
+        self.other, self.images = os.path.join(self.nas, "other"), os.path.join(self.nas, "images")
+        for d in (self.other, self.images):
+            os.makedirs(d)
+        self.picture = os.path.join(self.other, "1.jpg")
+        with open(self.picture, "wb") as f:
+            f.write(b"picture")
+        for p in (mock.patch.dict(os.environ, {"FOOODIE_NAS": self.nas, "FOOODIE_NAS_MODE": "always"}),
+                  mock.patch.object(recipe_import, "IMAGES", self.other), mock.patch("builtins.print")):
+            p.start()
+            self.addCleanup(p.stop)
+        recipe_import.trust_nas(again=True)
+
+    def test_moved_within_the_folders_opened_once(self):
+        server._pictures_to_nas()
+        with open(os.path.join(self.images, "1.jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"picture")
+        self.assertFalse(os.path.exists(self.picture))
+        [gone] = [c for c in self.fs.calls if c[:2] == ("remove", "1.jpg")]
+        self.assertIsNotNone(gone[2])                                            # inside the opened folder, not by its path
+        self.assertEqual(self.fs.folders, {})                                    # both closed again
+
+    def test_a_link_at_a_pictures_name_stays(self):
+        self.fs.links.add(self.picture)
+        server._pictures_to_nas()
+        self.assertEqual((os.listdir(self.other), os.listdir(self.images)), (["1.jpg"], []))
+
+    def test_swapped_for_a_link_nothing_is_read_or_removed(self):
+        self.assertEqual(recipe_import.read_picture(recipe_import.image_find("1.jpg")), b"picture")
+        path = recipe_import.image_find("1.jpg")
+        self.fs.links.add(self.other)
+        self.assertRaises(OSError, recipe_import.read_picture, path)
+        self.assertRaises(OSError, server._pictures_to_nas)
+        self.assertRaises(OSError, recipe_import.read_picture, os.path.join(self.tmp, "1.jpg"))       # no picture folder
+        self.assertEqual((os.path.exists(self.picture), os.listdir(self.images)), (True, []))
+        self.assertEqual(self.fs.folders, {})
+
+    def test_the_backup_comes_all_the_same(self):
+        self.fs.links.add(self.other)
+        stop = RuntimeError("stop")
+        with mock.patch.object(server, "_backup") as backup, mock.patch("time.sleep", side_effect=stop), \
+                self.assertRaises(RuntimeError):
+            server.nas_care()
+        backup.assert_called_once()
+
+
 class WriteSafely(Base):
     def test_written_relative_to_the_folder_opened_once(self):
         target = os.path.join(self.tmp, "a.jpg")

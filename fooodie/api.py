@@ -13,6 +13,7 @@ import contextlib
 import datetime as dt
 import glob
 import http.client
+import io
 import json
 import os
 import queue
@@ -932,7 +933,10 @@ def _small_step_images_new():
             for pf in glob.glob(os.path.join(d, "*_s*.jpg")):
                 m = re.match(r"^(\d+)_s\d+\.jpg$", os.path.basename(pf))
                 if m and int(m.group(1)) not in new:
-                    with Image.open(pf) as in_:
+                    raw = _picture(pf)             # never through a link planted on the share
+                    if raw is None:
+                        continue
+                    with Image.open(io.BytesIO(raw)) as in_:
                         if in_.size[0] < 400:
                             new.add(int(m.group(1)))
         for rid in new:
@@ -940,7 +944,7 @@ def _small_step_images_new():
         if new:
             print(_('Step pictures are fetched again in a larger size for %d recipes') % len(new), flush=True)
         os.makedirs(recipe_import.IMAGES, exist_ok=True)
-        pathlib.Path(brand).write_text("1")
+        recipe_import.write_safely(brand, b"1")
 
 
 def _imports_busy():
@@ -1235,7 +1239,7 @@ def _picture(path):
     """A stored picture's bytes, or None. Read with O_NOFOLLOW and a size limit (read_regular): a link swapped in on the
     network share after image_find's check is refused, never followed to /data or /dev/zero (F2)."""
     try:
-        return recipe_import.read_regular(path)
+        return recipe_import.read_picture(path)
     except OSError:
         return None
 

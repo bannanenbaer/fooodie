@@ -288,6 +288,38 @@ def _backup(nas, backup_dir, sqlite3):
             os.close(folder)
 
 
+def _pictures_to_nas():
+    """Space on the VM runs low: its pictures go to the share."""
+    if not recipe_import.nas_needed() or not os.path.isdir(recipe_import.IMAGES):
+        return
+    target = recipe_import.write_folder()
+    if len(recipe_import.distinct_folders([target, recipe_import.IMAGES])) == 1:
+        return                          # the same folder, maybe spelled another way: nothing to move
+    n = 0
+    # both folders opened once without following a link on the way (F18): every picture is read, written and removed in
+    # them – the picture folder may be set to one on the share, too, and be swapped for a link meanwhile (Copilot on #204)
+    with contextlib.ExitStack() as opened:
+        def folder_of(d):
+            fd = recipe_import.target_folder(d)
+            if fd is not None:
+                opened.callback(os.close, fd)
+            return fd
+        source, folder = folder_of(recipe_import.IMAGES), folder_of(target)
+        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
+            with recipe_import.PICTURES:       # one picture at a time: a merge or an upload waits only for it
+                if not recipe_import.regular_file(f, source):
+                    continue
+                # never shutil.move: its copy follows a link planted at the target name on the share
+                recipe_import.write_safely(os.path.join(target, os.path.basename(f)), recipe_import.read_regular(f, folder=source),
+                                           folder=folder)
+                # only after it is written into that very folder
+                os.remove(f) if source is None else os.remove(os.path.basename(f), dir_fd=source)
+            time.sleep(0.001)            # lets a waiting merge or upload in (the lock is not fair)
+            n += 1
+    if n:
+        print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
+
+
 def nas_care():
     """Hourly: (1) if space on the VM runs low, move pictures to the NAS; (2) once a day a backup of the
     database to the NAS (the last 7 are kept). The database itself stays on the VM – SQLite on a network share
@@ -297,29 +329,8 @@ def nas_care():
         with runtime.keep_going():          # NAS gone right now: try again next hour
             nas = (os.environ.get("FOOODIE_NAS") or "").strip()
             if nas and os.path.isdir(nas):
-                if recipe_import.nas_needed() and os.path.isdir(recipe_import.IMAGES):
-                    target = recipe_import.write_folder()
-                    if len(recipe_import.distinct_folders([target, recipe_import.IMAGES])) == 1:
-                        target = recipe_import.IMAGES       # the same folder, spelled another way: nothing to move
-                    n = 0
-                    # the NAS folder opened once without following a link at its name (F18): every picture goes into it
-                    folder = None if target == recipe_import.IMAGES else recipe_import.target_folder(target)
-                    try:
-                        for f in sorted(glob.glob(os.path.join(recipe_import.IMAGES, "*.jpg")), key=os.path.getmtime):
-                            with recipe_import.PICTURES:       # one picture at a time: a merge or an upload waits only for it
-                                if target == recipe_import.IMAGES or not recipe_import.regular_file(f):
-                                    continue
-                                # never shutil.move: its copy follows a link planted at the target name on the share
-                                recipe_import.write_safely(os.path.join(target, os.path.basename(f)), pathlib.Path(f).read_bytes(),
-                                                           folder=folder)
-                                os.remove(f)             # only after it is written into that very folder
-                            time.sleep(0.001)            # lets a waiting merge or upload in (the lock is not fair)
-                            n += 1
-                    finally:
-                        if folder is not None:
-                            os.close(folder)
-                    if n:
-                        print(_('Storage low: %d images moved to the NAS (%s)') % (n, target), flush=True)
+                with runtime.keep_going():      # (the backup comes in any case)
+                    _pictures_to_nas()
                 _backup(nas, os.path.join(nas, "backup"), sqlite3)
         time.sleep(3600)
 
@@ -719,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
             res = dict(res, voters=[], round=dict(res.get("round") or {}, who=None))
         if isinstance(res, tuple) and res[0] == "image":
             try:
-                b = recipe_import.read_regular(res[1])      # no link swapped in after the check (F4)
+                b = recipe_import.read_picture(res[1])      # no link swapped in after the check (F4)
             except OSError:
                 return self._json({"error": "not found"}, 404)
             self._header(200, "image/jpeg", len(b))

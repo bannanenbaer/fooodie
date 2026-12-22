@@ -277,6 +277,7 @@ class Pictures(Base):
         pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % rid)).write_bytes(jpeg(100, 80))
         pathlib.Path(os.path.join(self.images, "%d_s1.jpg" % rid)).write_bytes(jpeg(100, 80))
         pathlib.Path(os.path.join(self.images, "%d_s0.jpg" % big)).write_bytes(jpeg(500, 300))
+        os.makedirs(os.path.join(self.images, "%d_s2.jpg" % big))              # no picture file (a link, a folder): passed over
         db.run("UPDATE recipes SET step_images='[1]'")
         server.api._small_step_images_new()
         self.assertIsNone(steps(rid))
