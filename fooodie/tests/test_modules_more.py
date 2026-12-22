@@ -170,7 +170,7 @@ class Ha(unittest.TestCase):
         with mock.patch.object(ha, "call_service", call_service), mock.patch("time.sleep"), \
                 mock.patch.object(ha, "state", return_value={"attributes": {"supported_features": 64}}), self.assertRaises(OSError):
             ha.shopping_list_new("todo.e", lambda pending: {"items": ["Eier"]})
-        self.assertEqual(sorted(e["summary"] for e in box["items"]), ["Batterien", "Salz"])
+        self.assertEqual(sorted(e["summary"] for e in box["items"]), ["Batterien", "Eier", "Salz"])   # more, never less
         self.assertIn(("Batterien", "Rauchmelder"), box["added"])
 
         # Home Assistant gone during the write: nothing more can be done – more on the list than before, never less
@@ -200,6 +200,19 @@ class Ha(unittest.TestCase):
         # text – once more rather than one less, Copilot); one that did not arrive: the same list
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError, "Milch: 2 l", arrives=True),
                          ["Brot", "Milch: 1 l", "Milch: 2 l"])
+        # ticked off during the additions, then the removal fails: not taken as this write's and not put back (Copilot)
+        box, call_service = self.fake_list([{"summary": "Brot", "uid": "u1"}, {"summary": "Salz", "uid": "u2"}],
+                                           remove_fails=True)
+        real2 = call_service
+
+        def ticks2(domain, service, data=None, answer=False):
+            if service == "add_item" and data["item"] == "Eier":
+                box["items"] = [e for e in box["items"] if e["uid"] != "u1"]      # Brot bought just now
+            return real2(domain, service, data, answer)
+        with mock.patch.object(ha, "call_service", ticks2), mock.patch("time.sleep"), \
+                mock.patch.object(ha, "state", return_value={}), self.assertRaises(OSError):
+            ha.shopping_list_new("todo.e", lambda p: {"items": ["Eier"]})
+        self.assertNotIn("Brot", [e["summary"] for e in box["items"]])
         # the old ones never taken off, someone ticks one off meanwhile: it is not put back (Copilot)
         box, call_service = self.fake_list([{"summary": "Brot", "uid": "u1"}, {"summary": "Salz", "uid": "u2"}],
                                            fail={"Eier"}, error=Refused)
@@ -222,10 +235,11 @@ class Ha(unittest.TestCase):
         self.assertEqual(write(["Milch: 1 l", "Brot"], ["Milch: 2 l", "Brot"], TimeoutError, "Milch: 2 l"), ["Brot", "Milch: 1 l"])
         # the same entry in the old and the new list: once, not twice
         self.assertEqual(write(["Brot", "Salz"], ["Brot", "Salz", "Eier"], Refused, "Eier"), ["Brot", "Salz"])
-        # the old entries fail to come off half-way: the new ones go again, the old one taken off comes back
-        self.assertEqual(write(["Brot", "Salz"], ["Eier"], Refused, None, remove_fails=True), ["Brot", "Salz"])
+        # the old entries fail to come off half-way: the old one taken off comes back, the new one stays (the removal may
+        # still be carried out later – Copilot)
+        self.assertEqual(write(["Brot", "Salz"], ["Eier"], Refused, None, remove_fails=True), ["Brot", "Eier", "Salz"])
         # the removal carried out but timed out: the old ones come back, the new ones go
-        self.assertEqual(write(["Brot", "Kaffee"], ["Eier"], TimeoutError, None, remove_all_then_fails=True), ["Brot", "Kaffee"])
+        self.assertEqual(write(["Brot", "Kaffee"], ["Eier"], TimeoutError, None, remove_all_then_fails=True), ["Brot", "Eier", "Kaffee"])
         # added by someone while the list was written: stays
         self.assertEqual(write(["Brot"], ["Brot", "Milch"], Refused, "Milch", meanwhile=["Eier"]), ["Brot", "Eier"])
 

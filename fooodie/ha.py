@@ -169,7 +169,8 @@ def shopping_list_new(entity, items, written=lambda text: None):
                 call_service("todo", "remove_item", {"entity_id": entity, "item": removing})
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
-        _roll_back(entity, pending, on, removing, old, can_description)
+        # the removal itself failed (a timeout may still be carried out later): the new entries stay (Copilot)
+        _roll_back(entity, pending, [] if removing else on, removing, old, can_description)
         raise
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
@@ -188,11 +189,14 @@ def _outdated(entity, pending, on):
     there = _open_entries(entity)
     before = {e["uid"] for e in pending}
     copies = Counter(e["summary"] for e in (there or []) if e["uid"] not in before)
+    still = None if there is None else {e["uid"] for e in there}
     want = Counter(on)
     kept: Counter = Counter()
     off = []
     for e in pending:
         s = e["summary"]
+        if still is not None and e["uid"] not in still:
+            continue                 # ticked off or deleted by someone meanwhile: not this write's to remove (Copilot)
         if kept[s] < max(0, want[s] - copies[s]):
             kept[s] += 1
         else:
