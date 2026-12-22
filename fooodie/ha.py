@@ -29,7 +29,9 @@ def token():
 
 
 def available():
-    return bridge is not None or bool(token())
+    if bridge is not None:
+        return not getattr(bridge, "stopped", False)      # the integration is being unloaded: nothing to ask any more
+    return bool(token())
 
 
 def call(path, data=None, timeout=30):
