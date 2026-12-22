@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 """Lead time (marinating days ahead) and parts made in the recipe itself (“Sud der Marinade”)."""
+import time
 import datetime as dt
 import unittest
 from unittest import mock
@@ -114,6 +115,44 @@ class Made(unittest.TestCase):
                   ["1 Dose Mais", "3 EL Einlegeflüssigkeit aus dem Glas (von Kapern)"]]
         for lines in bought:
             self.assertEqual(prep.to_buy(lines), lines, lines)
+
+    def test_only_the_liquid_itself_and_only_from_what_lies_in_one(self):
+        # Copilot on #192: too much on the list beats an ingredient that is missing
+        can, gherkins = "1 Dose Kichererbsen", "4 Gewürzgurken"
+        for source, line in ((can, "200 g vegane Mayonnaise mit Aquafaba"), (can, "200 g Aquafaba-Mayonnaise"),
+                             (can, "200 g aquafaba mayonnaise"), (can, "2 Aquafaba Kuchen"), (can, "Mayonnaise (Aquafaba)"),
+                             (can, "1 l Wasser mit Aquafaba"), (can, "Saft-Schorle mit Aquafaba"),
+                             (gherkins, "500 g Hähnchenbrust (in Gurkenwasser mariniert)"),
+                             ("1 Glas Senf", "3 EL Einlegeflüssigkeit"), ("1 Glas Honig", "2 EL Abtropfwasser"),
+                             # a second ingredient in the line, another product or source after it (independent review)
+                             (can, "Aquafaba und 200 g Zucker"), (can, "6 EL Aquafaba, 150 g Zucker"), (can, "Aquafaba (mit 200 g Zucker)"),
+                             (gherkins, "Gurkenwasser, Senf, Mayonnaise"), (gherkins, "Gurkenwasser/Weißweinessig"),
+                             (can, "aquafaba, 1 cup sugar"), (can, "Aquafaba für Baiser, 200 g Zucker"), (can, "aquafaba, sucre"),
+                             (can, "aquafaba for meringue, plus 1 cup sugar"), (can, "Aquafaba zum Backen und Zucker"),
+                             (can, "100 ml Saft, 3 EL Aquafaba"), (can, "Aquafaba (Pulver)"), (can, "Aquafaba als Pulver"),
+                             (can, "aquafaba whipped cream"), (can, "Aquafaba (weiße Bohnen)"),
+                             ("1 Glas Senf", "Einlegeflüssigkeit vom Senf"), ("1 Glas Honig, 2 Zwiebeln", "Einlegeflüssigkeit"),
+                             ("1 Dose Kaffeebohnen", "Einlegeflüssigkeit"), ("1 Dose passierte Tomaten", "Abtropfwasser"),
+                             ("1 Dose Bohnen/Kichererbsen", "Aquafaba"), ("1 jar lime pickle", "2 tbsp pickle juice"),
+                             ("1 Glas Olivencreme", "Einlegeflüssigkeit"), ("1 jar pepper sauce", "2 tbsp brine from the jar")):
+            with self.subTest(line, kept=True):
+                self.assertEqual(prep.to_buy([source, line]), [source, line])
+        for source, line in ((can, "Flüssigkeit (Aquafaba)"), (can, "Etwas Aquafaba zum Binden"), (can, "3 tbsp reserved aquafaba"),
+                             (can, "6 EL Aquafaba, steif geschlagen"), (gherkins, "2 Esslöffel kaltes Gurkenwasser"),
+                             (can, "100ml Aquafaba"), (can, "Aquafaba 100 ml"), (gherkins, "3 bis 4 EL Gurkenwasser"),
+                             (can, "½ cup (120ml) aquafaba"), (can, "Aquafaba (ca. 100 ml), optional"), (can, "aquafaba at room temperature"),
+                             ("4 pickles", "2 tbsp dill pickle juice"), (can, "Kichererbsenwasser/Aquafaba"),
+                             (can, "Flüssigkeit aus der Dose (Aquafaba)"), ("1 Glas Schattenmorellen", "Einlegeflüssigkeit"),
+                             ("1 Glas Kapern", "3 EL Einlegeflüssigkeit"), ("1 Dose Mais", "50 ml Abtropfwasser"),
+                             ("1 jar olives", "2 tbsp brine from the jar")):
+            with self.subTest(line, kept=False):
+                self.assertEqual(prep.to_buy([source, line]), [source])
+
+    def test_a_line_from_the_net_is_not_searched_for_minutes(self):
+        long = "3 EL Aquafaba " + "(" * 40_000
+        start = time.monotonic()
+        self.assertEqual(prep.to_buy(["1 Dose Kichererbsen", long]), ["1 Dose Kichererbsen", long])
+        self.assertLess(time.monotonic() - start, 5)                   # (it took half a minute)
 
     def test_the_liquid_of_a_jar_comes_with_the_jar(self):
         # Benno's potato salad, 20.12.2026: “40 ml Gewürzgurkenfond” next to “4 Gewürzgurke” was on the shopping list

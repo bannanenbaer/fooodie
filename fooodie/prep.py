@@ -121,7 +121,8 @@ _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwa
 # – not as part of another product (“Gewürzgurken-Kartoffelsalat”)
 # nor followed by another product's name (“pickle relish”, “chickpea flour”; “pickle chips” are slices)
 _NOT_ITSELF = (r"\b(?!-|\s+(?:relish|salad|flour|pasta|crisps?|spread|dip|hummus|soup|curry|burgers?|fritters?|salt|seasoning|"
-               r"noodles?|penne|miso|puffs?|powder|spice|potato|mehl|nudeln|suppe)\b)")
+               r"noodles?|penne|miso|puffs?|powder|spice|potato|sauce|paste|creme?|cream|jam|jelly|butter|oil|ketchup|salsa|pesto|"
+               r"tapenade|chutney|mehl|nudeln|suppe|öl|aufstrich)\b)")
 _JAR_SOURCES = ((re.compile(r"gurke|pickle|gherkin", re.I),
                  re.compile(r"\b(?:gewürzgurken?|essiggurken?|saure gurken?|cornichons?|pickles?|gherkins?)" + _NOT_ITSELF + "|"
                             r"\bgurken\b(?!-).*\bglas\b|\bglas gurken\b(?!-)", re.I)),
@@ -140,6 +141,24 @@ _PAT_DRY = re.compile(r"\btrocken\s*(?:ge|zu)?\s*(?:tupf\w*|reib\w*|rieb\w*|sch�
 # something bought in a jar or can: an unnamed liquid (“Einlegeflüssigkeit”) can come with it. Not packs or bags (mostly
 # dry goods: Vanillezucker, Spaghetti), and English “can”/“tin” only as a container (“2 cans”, “can of”), not the verb
 _PACKED = re.compile(r"\b(?:gl(?:a|ä)s(?:er)?|dosen?\w*|konserven?|jars?)\b|\d\s*(?:cans?|tins?)\b|\b(?:cans?|tins?) of\b", re.I)
+# … and lies in one: “Einlegeflüssigkeit” next to a jar of mustard or honey comes from nowhere and is bought (Copilot on
+# #192). Only what is known to – a product missing here means one line too many on the list, never one too few
+_LIES_IN_LIQUID = re.compile(
+    r"\b(?:\w*gurken?|cornichons?|pickles?|gherkins?|cucumbers?|kapern?|kapernäpfel|capers?|oliven?|olives?|kichererbsen?|chickpeas?|"
+    r"\w*bohnen?|(?:\w+ )?beans?|linsen|lentils|erbsen|peas|(?:gemüse|zucker)?mais|(?:sweet)?corn|champignons?|\w*pilze|mushrooms?|"
+    r"artischocken(?:herzen|böden)?|artichokes?(?: hearts?)?|\w*paprikas?|peperonis?|pepperonis?|peppers?|jalape[nñ]os?|"
+    r"rote bete|rote beete|beetroots?|beets?|sauerkraut|\w*tomaten|tomato(?:es)?|\w*zwiebeln?|onions?|ananas|pineapples?|pfirsiche?|peach(?:es)?|"
+    r"\w*kirschen|cherries|mandarinen|\w*birnen?|pears?|aprikosen|apricots?|thunfisch|tuna|sardinen|sardines|sardellen\w*|"
+    r"anchov\w+|\w*heringe?|rollm[oö]pse?|schattenmorellen|\w*pflaumen|mirabellen|rotkohl|"
+    r"\w*spargel|asparagus|\w*kürbis|mozzarella|feta)"
+    + _NOT_ITSELF, re.I)
+# sounds like it, but no: strained, fried, ground or cooked with sugar, coffee beans, a chutney called pickle
+_NO_BRINE = re.compile(r"passiert|gehackte\w* tomate|chopped tomato|pur[eé]e|(?:röst|geröstete |gebratene )zwiebel|fried onion|"
+                       r"refried|baked beans|edelsüß|gemahlen|ground|konfitüre|marmelade|preserves|gravy|syrup|sirup|starch|"
+                       r"stärke|kaffee|kakao|coffee|cocoa|espresso|"
+                       r"(?:lime|mango|branston)[ -]pickle", re.I)
+# one of two (“1 Dose Bohnen/Kichererbsen”): nobody knows which one is bought
+_EITHER = re.compile(r"\bbzw\b|[^\W\d_]{3}\s*/\s*[^\W\d_]{3}", re.I)
 # a glass as a measure of a drink (“1 Glas Weißwein”, “2 Gläser kalte Milch”) is no jar that brings a liquid – a jar of
 # something packed in one (“1 Glas Champignons in Wasser”) is
 _GLASS_OF = re.compile(r"\bgl(?:a|ä)s(?:er)?\b", re.I)
@@ -170,7 +189,7 @@ def _brings_liquid(lines):
     """What the recipe buys that can bring its liquid (worked out once for all lines, _jar_liquid)."""
     # a heading (“## Kichererbsen”) is no product the recipe buys, nor is the liquid itself
     bought = [af for af in map(_alt_free, _bought(lines)) if not _JAR_LIQUID.search(af) or _source(af)]
-    return [_itself(_described(z)) for z in bought if not _is_dry(z)]
+    return [_itself(_described(z)) for z in bought if not (_is_dry(z) or _NO_BRINE.search(z) or _EITHER.search(_NOTE.sub("", z)))]
 
 
 def _jar_liquid(line, wet):
@@ -178,7 +197,8 @@ def _jar_liquid(line, wet):
     the lines without their alternatives (“Aquafaba (statt Gurkenwasser)” is aquafaba, “Gemüsebrühe (statt
     Gurkenwasser)” no jar liquid at all, “1 Dose Kichererbsen oder Aquafaba” buys the can)."""
     tt = _alt_free(str(line or ""))
-    if not _JAR_LIQUID.search(tt) or _JAR_BOUGHT.search(tt) or _source(tt):
+    m = _JAR_LIQUID.search(tt)
+    if not m or _JAR_BOUGHT.search(tt) or not _is_liquid(tt, m):
         return False
     # a source it names comes first (“Aquafaba von weißen Bohnen” is no chickpea liquid): only with that product
     words = _source_words(tt)
@@ -191,12 +211,56 @@ def _jar_liquid(line, wet):
         # “Olivenöl”, “Mais” not “Maisöl”)
         base = re.sub(r"(?:en|er|e|n|s)$", "", word.casefold()) if len(word) > 4 else word.casefold()
         own = re.compile(r"\b(?:" + re.escape(word.casefold()) + "|" + re.escape(base) + r")(?:e|en|n|er|ern|s|es)?\b", re.I)
-        return any(own.search(z) and _packed(z) for z in wet)
+        return any(own.search(z) and _in_liquid(z) for z in wet)
     for named, source in _JAR_SOURCES:
         if named.search(tt):
             return any(source.search(z) for z in wet)
     # “Einlegeflüssigkeit”, “Abtropfwasser”: no product named – it comes with a jar or can the recipe buys
-    return any(_packed(z) for z in wet)
+    return any(_in_liquid(z) for z in wet)
+
+
+# amounts, also without a space (“100ml”) or behind the liquid
+_AMOUNT = re.compile(r"[\d.,/½¼¾⅓⅔–-]+|(?<![^\W\d_])(?:ml|cl|dl|l|g|kg|el|tl|tbsps?|tsps?|cups?|fl|oz|lb|esslöffel|teelöffel|tablespoons?|teaspoons?|"
+                     r"tassen?|becher|schuss|spritzer|schluck|splash|dash|liter|milliliter|gramm|grams?|ounces?)(?![^\W\d_])", re.I)
+# the only words before a jar liquid that is the ingredient itself: how much, and which (“3 EL aufgefangenes Gurkenwasser”)
+_BEFORE_LIQUID = re.compile(r"(?:etwas|some|the|das|die|der|vom|des|ein|eine|einen|einige|zwei|drei|guter|großer|kleiner|a|an|few|of|ca|circa|"
+                            r"about|approx|etwa|ungefähr|evtl|eventuell|optional|extra|heaped|bis|to|dill|sweet|sour|kosher|"
+                            r"(?:restlich|übrig|aufgefangen|aufgehoben|abgetropft|aufbewahrt|reserviert|\w*kalt|gekühlt|\w*warm)\w*|"
+                            r"reserved|remaining|leftover|drained|chilled|cold|saved)", re.I)
+# … and after it. Where it comes from and what for may go on in any words, up to the next comma or bracket
+_AFTER_LIQUID = re.compile(r"(?:steif|geschlagen\w*|aufgeschlagen\w*|aufgefangen\w*|aufgehoben\w*|reserviert\w*|gekühlt\w*|\w*kalt\w*|"
+                           r"\w*warm\w*|optional|evtl|ca|etwa|whipped|beaten|reserved|chilled|cold|saved)", re.I)
+_FROM_OR_FOR = re.compile(r"\s*(?:aus|von|vom|der|des|from|of|zum|zur|für|for|to|nach|bei|at)\b", re.I)
+# a second ingredient in the line (“Aquafaba und 200 g Zucker”)
+_SECOND = re.compile(r"\b(?:und|and|plus(?!\s+more\b)|bzw|sowie)\b|[&+/]", re.I)
+# between a liquid named first and its jar name: “Flüssigkeit (Aquafaba)”, “Flüssigkeit aus der Dose (Aquafaba)”
+_FIRST_THEN = re.compile(r"\s*(?:(?:aus|von|vom|der|des|from|of)\b[^,;:(]*)?\(?\s*$", re.I)
+
+
+def _words(text):
+    return re.findall(r"[^\W\d_]+", _AMOUNT.sub(" ", text))
+
+
+def _is_liquid(line, m):
+    """Is the jar liquid (m: where it stands in the line) the ingredient itself, and the only one – not what another
+    one is made of or lies in (“vegane Mayonnaise mit Aquafaba”), nor followed by more (“Aquafaba, 150 g Zucker”)? Only what is known to be harmless may
+    stand next to it: too much on the list beats an ingredient that is missing."""
+    first = _LIQUID_FIRST.search(line)
+    if first and first.end() <= m.start():
+        if not _FIRST_THEN.match(line[first.end():m.start()]):
+            return False
+    elif not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
+        return False
+    rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"/?\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
+    if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d|\bplus more\b", " ", rest)):
+        return False
+    return all(_FROM_OR_FOR.match(part) or all(_AFTER_LIQUID.fullmatch(w) for w in _words(part))
+               for part in re.split(r"[,;:()]|\s[–—-]\s", rest))
+
+
+def _in_liquid(line):
+    """Does the line buy a jar or can of something that lies in liquid? Both in one item: “1 Glas Honig, 2 Zwiebeln” is not."""
+    return any(_packed(part) and _LIES_IN_LIQUID.search(part) for part in re.split(r"[,;]\s*(?=\d)", line))
 
 
 def _is_dry(line):
@@ -288,6 +352,7 @@ def _packed(line):
     return not _GLASS_DRINK.search(line) or bool(_PACKED.search(_GLASS_OF.sub("", line)))
 
 
+_LONGEST = 300
 _HEADING_WORD = re.compile(r"([A-Za-zÄÖÜäöüß-]{4,})\W*$")
 
 
@@ -313,5 +378,6 @@ def made_here(line, headings=()):
 
 def to_buy(lines):
     """The ingredient lines of a recipe that are bought: no headings, nothing the recipe makes itself."""
-    wet = _brings_liquid(lines)
-    return [z for z in _bought(lines) if not _jar_liquid(z, wet)]
+    # a line longer than any ingredient (a page from the net) is neither a jar nor its liquid: it is not even looked at
+    wet = _brings_liquid([z for z in lines or [] if len(str(z or "")) <= _LONGEST])
+    return [z for z in _bought(lines) if len(str(z or "")) > _LONGEST or not _jar_liquid(z, wet)]
