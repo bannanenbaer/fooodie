@@ -1161,7 +1161,8 @@ class AppleFooodieCard extends HTMLElement {
     this._memSave(name, value);
   }
   // one save of a setting at a time, the latest value last: a slow earlier one never arrives after it. Not reached (a
-  // network error, the app restarting): again every 30 s, for five minutes
+  // network error, the app restarting): again every 30 s, for five minutes. No deadline of its own: a request given up on
+  // here could still arrive after the next one (Copilot)
   _memSave(name, value, wait = 600, tries = 10) {
     const all = (window.__fooodieMemSaves = window.__fooodieMemSaves || {}), z = (all[name] = all[name] || {});
     z.next = { value, tries };
@@ -1171,7 +1172,7 @@ class AppleFooodieCard extends HTMLElement {
       const now = z.next;
       let pause = 600;
       z.next = null; z.busy = true;
-      try { await _withDeadline(this._api("remember", { name, value: now.value }), 180000); } catch (e) {
+      try { await this._api("remember", { name, value: now.value }); } catch (e) {
         const status = Number(e && e.status) || 0;
         if (status === 400) this._message(e.message, true);        // refused: gone after a reload, so say it
         else if (!z.next && now.tries > 1 && (!status || status >= 500)) { z.next = { value: now.value, tries: now.tries - 1 }; pause = 30000; }
