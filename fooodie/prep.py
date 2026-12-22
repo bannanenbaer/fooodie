@@ -116,7 +116,8 @@ _BOUGHT = re.compile(r"\b(?:aus dem glas|aus der flasche|aus der tüte|aus dem b
 # the liquid a bought product comes in (“40 ml Gewürzgurkenfond” next to “4 Gewürzgurke”): it comes with the jar or can –
 # when the recipe buys that product too (pickle water alone for a brine, aquafaba alone for meringue are bought)
 _JAR_LIQUID = re.compile(r"\b(?:\w*gurken(?:fond|wasser|sud|lake)|kichererbsenwasser|einlegeflüssigkeit|einlegesud|abtropfflüssigkeit|"
-                         r"abtropfwasser|aquafaba|(?:pickle|gherkin) juice|brine from the jar)\b", re.I)
+                         r"abtropfwasser|aquafaba|(?:(?:kosher )?(?:dill|sweet|sour) )?(?:pickle|gherkin) juice|"
+                         r"brine from the jar)\b", re.I)
 # the products themselves, whole words with their plural (“Kichererbsenmehl” brings no aquafaba)
 # – not as part of another product (“Gewürzgurken-Kartoffelsalat”)
 # nor followed by another product's name (“pickle relish”, “chickpea flour”; “pickle chips” are slices)
@@ -224,15 +225,22 @@ _AMOUNT = re.compile(r"[\d.,/½¼¾⅓⅔–-]+|(?<![^\W\d_])(?:ml|cl|dl|l|g|kg|
                      r"tassen?|becher|schuss|spritzer|schluck|splash|dash|liter|milliliter|gramm|grams?|ounces?)(?![^\W\d_])", re.I)
 # the only words before a jar liquid that is the ingredient itself: how much, and which (“3 EL aufgefangenes Gurkenwasser”)
 _BEFORE_LIQUID = re.compile(r"(?:etwas|some|the|das|die|der|vom|des|ein|eine|einen|einige|zwei|drei|guter|großer|kleiner|a|an|few|of|ca|circa|"
-                            r"about|approx|etwa|ungefähr|evtl|eventuell|optional|extra|heaped|bis|to|dill|sweet|sour|kosher|"
+                            r"about|approx|etwa|ungefähr|evtl|eventuell|optional|extra|heaped|bis|to|"
                             r"(?:restlich|übrig|aufgefangen|aufgehoben|abgetropft|aufbewahrt|reserviert|\w*kalt|gekühlt|\w*warm)\w*|"
                             r"reserved|remaining|leftover|drained|chilled|cold|saved)", re.I)
-# … and after it. Where it comes from and what for may go on in any words, up to the next comma or bracket
+# … and after it
 _AFTER_LIQUID = re.compile(r"(?:steif|geschlagen\w*|aufgeschlagen\w*|aufgefangen\w*|aufgehoben\w*|reserviert\w*|gekühlt\w*|\w*kalt\w*|"
                            r"\w*warm\w*|optional|evtl|ca|etwa|whipped|beaten|reserved|chilled|cold|saved)", re.I)
-_FROM_OR_FOR = re.compile(r"\s*(?:aus|von|vom|der|des|from|of|zum|zur|für|for|to|nach|bei|at)\b", re.I)
+# where it comes from (“aus 1 Dose Kichererbsen”, “from a 15-ounce can”) and what for: any words, but no other amount – that
+# would be a second ingredient (“Aquafaba zum Binden 200 g Zucker”)
+_FROM_OR_FOR = re.compile(r"\s*(?:(?:aus|von|vom|der|des|from|of)\b(?:\s+(?:a|an|the|einer|einem|der|dem))?(?:\s+[\d.,/½¼¾-]+)?|"
+                          r"(?:zum|zur|für|for|to(?!\s+taste))\b)\D*$", re.I)
+_TO_TASTE = re.compile(r"\s*(?:nach (?:geschmack|belieben|bedarf)|bei bedarf|to taste|as needed|at room temperature)\s*$", re.I)
+_NEXT_PART = re.compile(r"[,;:()|•\n–—]|\.\s|\s-\s")
+_NEW_ITEM = re.compile(r"[;|•\n]|,(?!\d)")
 # a second ingredient in the line (“Aquafaba und 200 g Zucker”)
-_SECOND = re.compile(r"\b(?:und|and|plus(?!\s+more\b)|bzw|sowie)\b|[&+/]", re.I)
+_SECOND = re.compile(r"\b(?:und|u|and|plus|bzw|sowie|mit|with|w|samt|inkl|inklusive)\b|[&+/]", re.I)
+_JAR_OF = re.compile(r"\b(?:glas|dose)\s+mit\s+(?=(?-i:[a-zäöüß]+en\s+){0,2}" + _LIES_IN_LIQUID.pattern + ")", re.I)      # “aus dem Glas mit Kapern”
 # between a liquid named first and its jar name: “Flüssigkeit (Aquafaba)”, “Flüssigkeit aus der Dose (Aquafaba)”
 _FIRST_THEN = re.compile(r"\s*(?:(?:aus|von|vom|der|des|from|of)\b[^,;:(]*)?\(?\s*$", re.I)
 
@@ -249,13 +257,14 @@ def _is_liquid(line, m):
     if first and first.end() <= m.start():
         if not _FIRST_THEN.match(line[first.end():m.start()]):
             return False
-    elif not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
+    elif _NEW_ITEM.search(line[:m.start()]) or not all(_BEFORE_LIQUID.fullmatch(w) for w in _words(line[:m.start()])):
         return False
     rest = re.sub(r"\s*/\s*(?=\W|$)|/\s*$", " ", re.sub(r"/?\s*" + _JAR_LIQUID.pattern, " ", line[m.end():], flags=re.I))
-    if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d|\bplus more\b", " ", rest)):
+    rest = _JAR_OF.sub("Glas ", rest)
+    if line[m.end():m.end() + 1] == "-" or _SECOND.search(re.sub(r"\d\s*/\s*\d", " ", rest)):
         return False
-    return all(_FROM_OR_FOR.match(part) or all(_AFTER_LIQUID.fullmatch(w) for w in _words(part))
-               for part in re.split(r"[,;:()]|\s[–—-]\s", rest))
+    return all(_FROM_OR_FOR.match(part) or _TO_TASTE.match(part) or all(_AFTER_LIQUID.fullmatch(w) for w in _words(part))
+               for part in _NEXT_PART.split(rest))
 
 
 def _in_liquid(line):

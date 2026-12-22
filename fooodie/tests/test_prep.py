@@ -129,6 +129,14 @@ class Made(unittest.TestCase):
                              (gherkins, "Gurkenwasser, Senf, Mayonnaise"), (gherkins, "Gurkenwasser/Weißweinessig"),
                              (can, "aquafaba, 1 cup sugar"), (can, "Aquafaba für Baiser, 200 g Zucker"), (can, "aquafaba, sucre"),
                              (can, "aquafaba for meringue, plus 1 cup sugar"), (can, "Aquafaba zum Backen und Zucker"),
+                             (can, "Aquafaba für Baiser mit 200 g Zucker"), (gherkins, "Gurkenwasser zum Abschmecken mit Salz"),
+                             ("4 pickles", "pickle juice from the jar with 1 tsp sugar"), (can, "Aquafaba zum Binden 200 g Zucker"),
+                             (gherkins, "Gurkenwasser aus dem Glas 1 TL Senf"), ("4 pickles", "pickle juice for brining 2 chicken breasts"),
+                             (can, "Aquafaba zum Binden\n200 g Zucker"), (can, "Aquafaba aus der Dose. 200 g Zucker"),
+                             (can, "Aquafaba aus der Dose • Zucker"), (can, "Aquafaba für Baiser–200 g Zucker"),
+                             (gherkins, "Gurkenwasser nach Geschmack Salz"), (can, "aquafaba to taste salt"),
+                             (gherkins, "Gurkenwasser u. Senf"), (gherkins, "Etwas Dill, Gurkenwasser"),
+                             ("4 pickles", "2 tbsp dill, 2 tbsp pickle juice"), (gherkins, "Etwas; Gurkenwasser"),
                              (can, "100 ml Saft, 3 EL Aquafaba"), (can, "Aquafaba (Pulver)"), (can, "Aquafaba als Pulver"),
                              (can, "aquafaba whipped cream"), (can, "Aquafaba (weiße Bohnen)"),
                              ("1 Glas Senf", "Einlegeflüssigkeit vom Senf"), ("1 Glas Honig, 2 Zwiebeln", "Einlegeflüssigkeit"),
@@ -141,7 +149,9 @@ class Made(unittest.TestCase):
                              (can, "6 EL Aquafaba, steif geschlagen"), (gherkins, "2 Esslöffel kaltes Gurkenwasser"),
                              (can, "100ml Aquafaba"), (can, "Aquafaba 100 ml"), (gherkins, "3 bis 4 EL Gurkenwasser"),
                              (can, "½ cup (120ml) aquafaba"), (can, "Aquafaba (ca. 100 ml), optional"), (can, "aquafaba at room temperature"),
-                             ("4 pickles", "2 tbsp dill pickle juice"), (can, "Kichererbsenwasser/Aquafaba"),
+                             ("4 pickles", "2 tbsp dill pickle juice"), (can, "1,5 EL Aquafaba aus 1 Dose Kichererbsen (400 g)"),
+                             ("1 can chickpeas", "aquafaba from a 15-ounce can of chickpeas"), (gherkins, "Gurkenwasser nach Geschmack"),
+                             ("1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"), (can, "Kichererbsenwasser/Aquafaba"),
                              (can, "Flüssigkeit aus der Dose (Aquafaba)"), ("1 Glas Schattenmorellen", "Einlegeflüssigkeit"),
                              ("1 Glas Kapern", "3 EL Einlegeflüssigkeit"), ("1 Dose Mais", "50 ml Abtropfwasser"),
                              ("1 jar olives", "2 tbsp brine from the jar")):
@@ -241,7 +251,8 @@ class Made(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 Dose Mais", "2 EL Abtropfwasser der Cornichons"])[-1], "2 EL Abtropfwasser der Cornichons")
         self.assertEqual(prep.to_buy(["1 Dose Mais", "Einlegeflüssigkeit aus dem Glas mit Kapern"])[-1], "Einlegeflüssigkeit aus dem Glas mit Kapern")
         self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit Kapern"]), ["1 Glas Kapern"])
-        self.assertEqual(prep.to_buy(["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit"]), ["1 Glas Kapern"])
+        cut = ["1 Glas Kapern", "Einlegeflüssigkeit aus dem Glas mit"]          # cut off: with what?
+        self.assertEqual(prep.to_buy(cut), cut)
         # CodeRabbit on #192 (tenth round): the whole source phrase; inflections only; an English first capital
         for lines in (["1 Glas rote Paprika", "3 EL Einlegeflüssigkeit aus dem Glas mit eingelegten roten Zwiebeln"],
                       ["1 Glas Maisöl", "3 EL Einlegeflüssigkeit von Mais"], ["1 jar green peppers", "brine from the jar of Green onions"]):
