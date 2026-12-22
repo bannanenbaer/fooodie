@@ -66,6 +66,7 @@ from i18n import _
 
 POLL_PATH = "/essen-abstimmen/abstimmen"   # hidden dashboard with the large meal card: tapping a notification stays inside the HA app
 # (a link to the “Fooodie” sidebar opens the iPhone app in the browser – tested 18.11.2026)
+REMEMBER_MAX = 4000        # characters of one remembered setting (JSON); the card keeps its servings below it
 REMEMBERABLE = ("language", "sorting", "view", "cook_images", "cook_landscape", "servings", "days", "filter_recipes",
                 "welcome", "news_seen", "design", "sett_advanced")   # what /remember may store per person
 # Without a confirmed person only what HA allows every user anyway: fill/sort the shopping list, barcode scan (automations)
@@ -1439,9 +1440,18 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_("Unknown language."))
             if name not in REMEMBERABLE or name == "design" and w not in ("ha", "own"):
                 raise plan.Error(_('Unknown setting.'))
-            db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, json.dumps(d.get("value"))[:4000])
+            value = json.dumps(d.get("value"))
+            if len(value) > REMEMBER_MAX:  # stored whole or not at all: a cut-off value made every setting unreadable (Codex 16)
+                raise plan.Error(_("Too much to remember – this setting was not saved."))
+            db.run("INSERT OR REPLACE INTO remembered VALUES (?,?,?)", who, name, value)
             return {"ok": True}
-        return {r["name"]: json.loads(r["value"]) for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who)}
+        res = {}
+        for r in db.rows("SELECT name, value FROM remembered WHERE who=?", who):
+            try:
+                res[r["name"]] = json.loads(r["value"])
+            except ValueError:         # cut off by an older version: left out, the other settings stay readable
+                continue
+        return res
     if p == "/activities":
         # leftovers, eating out …: everyone may read, only admins in the sidebar may change
         if method == "POST":
@@ -1542,9 +1552,7 @@ def route(c, method, p, q, d, own=None):
         plan.check_admin(c.sidebar_who or "")
         if p == "/duplicates/together" and method == "POST":
             keep, away = int(d["keep"]), int(d["away"])
-            # not while a list is written: its notes would point at the deleted recipe, the meal be added again (CodeRabbit on #202);
-            # deciding, copying and the new version as one: no upload, move or delete in between
-            with _plan_lock(), recipe_import.PICTURES:
+            with recipe_import.PICTURES:       # deciding, copying and the new version as one: no upload, move or delete in between
                 a, b = db.recipe(keep), db.recipe(away)
                 try:
                     taken = bool(a and b and keep != away and b["image"] and not a["image"]) and recipe_import.pictures_take(away, keep)
@@ -1555,7 +1563,10 @@ def route(c, method, p, q, d, own=None):
                     raise plan.Unavailable(_("The picture cannot be taken over right now (storage not readable) – nothing was merged, "
                                              "please try again in a moment.")) from e
                 try:
-                    with db.transaction():
+                    # not while a list is written: its notes would point at the deleted recipe, the meal be added again (CodeRabbit
+                    # on #202). Locked here only: copying on a slow share must not hold up the list. Nothing that holds the
+                    # list lock may want PICTURES (always in this order)
+                    with _plan_lock(), db.transaction():
                         preferences.merge(keep, away)
                         if taken:
                             db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)

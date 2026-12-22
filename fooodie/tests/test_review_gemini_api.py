@@ -352,7 +352,17 @@ class MergePictures(Base):
         with mock.patch.object(api, "FILL_WAIT", 0.01), api._FILL_LOCK, self.assertRaises(plan.Unavailable):
             api.route(self.me, "POST", "/duplicates/together", {}, {"keep": self.keep, "away": self.away})
         self.assertTrue(db.recipe(self.away))
-        self.merge()
+        self.assertFalse(db.recipe(self.keep)["image"])
+        for folder in (self.local, self.share):                         # its copied picture is taken back
+            self.assertFalse([n for n in self.files(folder) if n.startswith("%d" % self.keep)])
+        take, free = recipe_import.pictures_take, []
+
+        def copying(*a):                                                # the list stays free while a slow share is copied to
+            free.append(not api._FILL_LOCK.locked())
+            return take(*a)
+        with mock.patch.object(recipe_import, "pictures_take", copying):
+            self.merge()
+        self.assertEqual(free, [True])
         self.assertFalse(db.recipe(self.away))
 
     def test_deleting_waits_for_a_picture_being_written(self):
