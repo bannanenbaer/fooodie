@@ -269,7 +269,7 @@ class Fooodie:
             return code, os.path.join(self.www, res[1]), "file"
         if isinstance(res, tuple) and res[0] == "image":
             try:          # read here without following a link (the share is writable by other apps)
-                return code, c.api.recipe_import.read_regular(res[1]), "image"
+                return code, c.api.recipe_import.read_picture(res[1]), "image"
             except OSError:
                 return 404, json.dumps({"error": "not found"}).encode(), "json"
         return code, json.dumps(res, ensure_ascii=False).encode(), "json"
