@@ -103,24 +103,30 @@ CREATE INDEX IF NOT EXISTS recipes_status ON recipes (status);
 
 
 def con():
+    if _con is not None:
+        return _con
+    with _lock:                 # two threads at the start: one opens and migrates, the other takes that connection
+        return _con or _open()
+
+
+def _open():
     global _con
-    if _con is None:
-        os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
-        c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
-        try:
-            c.row_factory = sqlite3.Row
-            c.execute("PRAGMA journal_mode=WAL")
-            migrate.database(c, PATH)
-            c.executescript(SCHEMA)
-            _upgrade(c)
-            migrate.old_key_hashes(c)
-        except BaseException:
-            # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
-            # again, instead of going on with a connection that may still hold an open transaction
-            c.close()
-            raise
-        _con = c
-    return _con
+    os.makedirs(os.path.dirname(PATH) or ".", exist_ok=True)
+    c = sqlite3.connect(PATH, check_same_thread=False, isolation_level=None)
+    try:
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        migrate.database(c, PATH)
+        c.executescript(SCHEMA)
+        _upgrade(c)
+        migrate.old_key_hashes(c)
+    except BaseException:
+        # kept only once it is up to date: after a failed start (database busy, disk full) the next call starts
+        # again, instead of going on with a connection that may still hold an open transaction
+        c.close()
+        raise
+    _con = c
+    return c
 
 
 def _upgrade(c):

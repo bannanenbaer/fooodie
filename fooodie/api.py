@@ -718,6 +718,11 @@ def _ha_language():
     return _ha_language_cache["value"]
 
 
+def ha_language_forget():
+    """Ask Home Assistant again next time (the integration was loaded again)."""
+    _ha_language_cache["ts"] = 0
+
+
 def _printer_error(e):
     """printer.Error -> a message people understand (German/English …), the technical detail in brackets."""
     text = {"off": _("The printer does not answer – is it switched on and in the home network?"),
