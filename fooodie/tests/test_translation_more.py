@@ -66,17 +66,23 @@ class Launch(Base):
     def test_new_and_only_hints(self):
         self.write("fr.json", {"Save": "Enregistrez", "Week": "Semaine"})
         self.write("fr.glossary.json", {"meal plan": "menu"})
-        with mock.patch.object(translation, "sources", return_value=["Save", "Week"]), mock.patch("threading.Thread") as th:
+        with mock.patch.object(translation, "sources", return_value=["Save", "Week"]), mock.patch("threading.Thread") as th, \
+                mock.patch.object(translation, "_run") as run:
+            def work():
+                th.call_args[1]["target"](*th.call_args[1]["args"])
             translation.launch("fr", only_hints=False)
-            self.assertEqual(th.call_args[1]["args"][1], ["Save", "Week"])
+            work()
+            self.assertEqual(run.call_args[0][1], ["Save", "Week"])
             translation._state["fr"]["running"] = True
             self.assertTrue(translation.launch("fr")["running"])          # already running
             translation._state["fr"]["running"] = False
             with mock.patch.object(translation, "check", return_value=[{"en": "Save", "manual": False, "with_": False}]):
                 translation.launch("fr", only_hints=True)
-            self.assertEqual(th.call_args[1]["args"][1:], (["Save"], None, True))
+                work()
+            self.assertEqual(run.call_args[0][1:], (["Save"], None, True))
             translation._state["fr"]["running"] = False
             translation.launch("fr", new=True)
+            work()
         self.assertTrue(os.path.exists(os.path.join(self.folder, "fr.json.alt")))
         self.assertTrue(os.path.exists(os.path.join(self.folder, "fr.glossary.json.alt")))
         self.assertRaises(ValueError, translation.launch, "de")

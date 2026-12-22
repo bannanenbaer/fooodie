@@ -8,6 +8,7 @@ import http.client
 import socket
 import struct
 import threading
+import urllib.error
 import unittest
 from unittest import mock
 
@@ -124,3 +125,15 @@ class RealSocket(unittest.TestCase):
         port = free.getsockname()[1]
         free.close()                                                              # nobody listens there: off
         self.assertEqual(self.send(port), "off")
+
+    def test_refused_when_asked_what_it_can_print(self):
+        # Copilot: a printer answering that question with an error was reported as switched off
+        doc = printer.Document(lambda: b"%PDF-1.4 x", lambda dpi: [])
+        gone = urllib.error.URLError("no route")
+        http = urllib.error.HTTPError("http://x", 403, "no", None, None)        # type: ignore[arg-type]
+        for answers, kind in ((http, "refused"), ([(0x0403, {})] * 9, "refused"), ([gone] * 9, "off"),
+                              ([gone, http] + [gone] * 9, "refused")):
+            with self.subTest(kind=kind), mock.patch.object(printer, "_private", return_value=["127.0.0.1"]), \
+                    mock.patch.object(printer, "_ipp", side_effect=answers), self.assertRaises(printer.Error) as e:
+                printer.send("192.168.1.20", doc)
+            self.assertEqual(e.exception.kind, kind)

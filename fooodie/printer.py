@@ -331,15 +331,19 @@ _ASKED = ("document-format-supported", "printer-name", "pwg-raster-document-reso
           "pwg-raster-document-sheet-back")
 
 
-def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addrs=None):
+def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addrs=None, refusals=None):
     """Name and accepted formats of an IPP printer -> {"name", "formats", "path", "pwg_resolutions", "pwg_types", "urf"}
-    or None. addrs: see _ipp."""
+    or None. addrs: see _ipp. refusals: a list that takes the errors it answered with (it is on, but refuses)."""
+    refusals = [] if refusals is None else refusals
     want = _attr(0x44, "requested-attributes", "printer-make-and-model")
     for extra in _ASKED:
         want += struct.pack(">BH", 0x44, 0) + struct.pack(">H", len(extra)) + extra.encode()
     for p in _ipp_paths(path):
         try:
             status, attrs = _ipp(host, port, p, _ipp_request(0x000B, "ipp://%s:%d%s" % (host, port, p), want), timeout, addrs)
+        except urllib.error.HTTPError as e:
+            refusals.append("HTTP %s" % e.code)
+            continue
         except (Error, OSError, http.client.HTTPException, struct.error, ValueError):  # next path
             continue
         if status < 0x0100:
@@ -349,6 +353,7 @@ def ipp_info(host, port=IPP_PORT, path=None, timeout=4, addrs=None):
                     "pwg_types": attrs.get("pwg-raster-document-type-supported") or [], "urf": attrs.get("urf-supported") or [],
                     "color_modes": attrs.get("print-color-mode-supported") or [], "sides": attrs.get("sides-supported") or [],
                     "sheet_back": (attrs.get("pwg-raster-document-sheet-back") or ["normal"])[0]}
+        refusals.append("IPP status 0x%04x" % status)
     return None
 
 
@@ -518,7 +523,10 @@ def send(address, doc):
         _send_raw(addrs, RAW_PORT, doc.ps() if doc.ps else doc.pdf())
         return "raw-ps" if doc.ps else "raw-pdf"
     port = port or IPP_PORT
-    info = ipp_info(host, port, path, addrs=addrs)
+    refusals: list[str] = []
+    info = ipp_info(host, port, path, addrs=addrs, refusals=refusals)
+    if not info and refusals:                # it is on and answered with an error
+        raise Error("asked what it can print: %s" % ", ".join(dict.fromkeys(refusals)), "refused")
     if not info:
         raise Error("no answer on IPP port %d" % port, "off")
     fmt, how = choose_format(info, bool(doc.ps))

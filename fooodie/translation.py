@@ -281,27 +281,46 @@ def launch(code, js_texts=None, question=None, new=False, only_hints=False):
     with _lock:
         if (_state.get(code) or {}).get("running"):
             return state(code)
-        _state[code] = {"running": True, "error": None, "start": time.time()}
+        mine = _state[code] = {"running": True, "error": None, "start": time.time()}
     try:                              # a failure before the job runs must not leave it “running” for good (Codex 23)
-        texts = _prepare(code, js_texts, new, only_hints)
-        job = runtime.spawn(_run, code, texts, question, only_hints)
+        job = runtime.spawn(_job, mine, code, js_texts, question, new, only_hints)
         if job is None:               # the integration stopping: no worker took it
             raise NotStarted("the translation could not be started – Home Assistant is stopping")
     except BaseException as e:
-        _state[code].update(running=False, error=str(e)[:300] or e.__class__.__name__)
+        mine.update(running=False, error=str(e)[:300] or e.__class__.__name__)
         raise
     if hasattr(job, "add_done_callback"):        # the integration: reloaded while it waited for a free worker, it never runs
-        job.add_done_callback(lambda f: f.cancelled() and _state[code].update(running=False, error="cancelled"))
+        # (mine: the state of this start – a later one has its own, which this must not end)
+        job.add_done_callback(lambda f: f.cancelled() and mine.update(running=False, error="cancelled"))
     return state(code)
+
+
+def _job(mine, code, js_texts, question, new, only_hints):
+    """In the worker: the files are changed only once the job really runs – a start that never gets a worker keeps them."""
+    texts = None
+    try:
+        texts = _prepare(code, js_texts, new, only_hints)
+    except (RuntimeError, OSError, ValueError) as e:
+        mine["error"] = str(e)[:300]
+    finally:
+        if texts is None:
+            mine["running"] = False
+    if texts is not None:
+        _run(code, texts, question, only_hints)
 
 
 def _prepare(code, js_texts, new, only_hints):
     """The texts to translate; files made ready (new: started over, the old version kept; only_hints: those again)."""
     texts = sources(js_texts)
     if new:
-        for p in (_path(code), _path(code, ".glossary")):
-            if os.path.exists(p):
-                os.replace(p, p + ".alt")          # the old version stays as a backup
+        def full(p):
+            d = _read(p)
+            return sum(1 for t in texts if d.get(t))
+        # the old version stays as a backup – unless a start before broke off early: then the fuller one there stays
+        if full(_path(code)) >= full(_path(code) + ".alt"):
+            for p in (_path(code), _path(code, ".glossary")):
+                if os.path.exists(p):
+                    os.replace(p, p + ".alt")
         _write(_path(code), {})
         _cache.pop(code, None)
     if not new:                       # shipped texts already apply – only what is missing there
