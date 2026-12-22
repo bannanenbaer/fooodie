@@ -365,13 +365,27 @@ class ClearText(unittest.TestCase):
                  "Tipp: Mit 50 g Nüssen bestreuen", "Add 200 g flour.", "Bake for 30 minutes.", "20 minutes in the oven", "300 kcal", "4 Portionen",
                  "5 von 5 Sternen", "Die Nudeln in 2 l Wasser garen.", "Guten Hunger", "400 F for 20 minutes", "30 bis 40 Minuten backen",
                  "1½ Stunden ruhen lassen", "Ofen auf 180–200 °C heizen")
-        text = "Zutaten\n1 Ei\n2 EL Mehl\n3 g Salz\nZubereitung\n"
+        text = "Zutaten\n1 Ei\n2 EL Mehl\n3 g Salz\n50 g Nüsse\n9 g flour\n1 kg Nudeln\nZubereitung\n"
         for lines, kept in ((missing, False), (steps, True)):
             for z in lines:
                 for layout in ("1. Rühren.\n2. Braten.\n3. %s", "1. Rühren.\n2. Braten.\n\n%s", "- Rühren\n- Braten\n- %s"):
                     with self.subTest(z, layout=layout):
                         r = recipe_text.read(text + layout % z)
                         self.assertEqual(r and r["steps"][-1], z if kept else None)
+
+    def test_a_food_only_in_the_steps(self):
+        # however the amount is written: what is not among the ingredients would be missing from the allergy check
+        text = ("Nudeln\nZutaten\n500 g Nudeln\n2 EL Öl\n1 Zwiebel\n1 TL Salz\n200 g Mehl\nZubereitung\n"
+                "1. Die Nudeln in 2 l Wasser 10 Minuten kochen.\n2. Die Zwiebel braten.\n3. %s")
+        for z in ("Erdnüsse 50 g, fein gehackt", "Erdnüsse 2 Handvoll", "Für den Dip 2 Handvoll Erdnüsse zerstoßen.", "Für die Soße 50 g Erdnüsse",
+                  "Soße (50 g Erdnüsse, 2 EL Öl)", "Erdnüsse 10 dag", "Erdnüsse [50 g]", "max. 50 g Erdnüsse", "Dann 50 g gehackte Erdnüsse unterheben.",
+                  "Mit 2 EL Sojasoße abschmecken.", "Mehl 200 g, Erdnüsse 50 g", "Erdnüsse ... 50 g", "Eier (2)", "Eier x2", "Add 50 g peanuts and stir."):
+            with self.subTest(z):
+                self.assertIsNone(recipe_text.read(text % z))
+        for z in ("Das Mehl 5 Minuten rühren.", "Bei 180 °C 20 Minuten backen.", "Die Nudeln mit 1 TL Salz würzen.", "In 4 Stücke schneiden.",
+                  "Mit Reis servieren.", "20 Minuten garen. Mit Reis servieren.", "Auf 4 Teller verteilen.", "Dann 3 EL Mehl darüber stäuben."):
+            with self.subTest(z):
+                self.assertEqual(recipe_text.read(text % z)["steps"][2], z)
 
     def test_names_of_dishes(self):
         for before, title in ((["Ein Rezept für einen klassischen Eintopf."], "Eintopf"), (["Das Rezept für die Familie, einfach."], ""),
