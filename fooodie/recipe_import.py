@@ -4,6 +4,7 @@
 
 """Recipe import: load the page with Chromium (or take pasted text), read the schema.org Recipe, otherwise AI; save the picture locally."""
 import contextlib
+import errno
 import net
 import html
 import http.client
@@ -216,8 +217,9 @@ def write_safely(path, data, mode=0o644, folder=None):
 
 def write_together(target, files, folder=None):
     """Write files (name, bytes) that belong together into target, all or none (Copilot on #204): every new one lies next
-    to its place before the first takes it – a full disk is met while the old ones are untouched –, and changing places
-    needs no room, nor does putting an old one back. folder: target opened once (target_folder)."""
+    to its place before the first takes it, and so does a copy of the last old one – a full disk is met while the old
+    ones are untouched –, and changing places needs no room, nor does putting an old one back.
+    folder: target opened once (target_folder)."""
     if len(files) == 1:
         write_safely(os.path.join(target, files[0][0]), files[0][1], folder=folder)
         return
@@ -226,9 +228,11 @@ def write_together(target, files, folder=None):
     names = [os.path.join(target, name) if folder is None else name for name, _data in files]
     new = ["%s.%d.%s.tmp" % (name, os.getpid(), secrets.token_hex(4)) for name in names]
     kept: list[tuple[str, str | None]] = []             # taken places -> where the old file is meanwhile
+    spare = new[-1] + ".old"
     try:
         for tmp, (_name, data) in zip(new, files, strict=True):
-            write_safely(os.path.join(target, tmp), data, folder=folder)
+            write_safely(tmp, data, folder=folder)       # (tmp has target in front already if there is no folder)
+        last = _spare_copy(names[-1], spare, folder)
         for name, tmp in zip(names[:-1], new, strict=False):
             kept.append((name, tmp + ".old"))            # before: a share may do it and still answer with an error
             try:
@@ -236,8 +240,9 @@ def write_together(target, files, folder=None):
             except FileNotFoundError:
                 kept[-1] = (name, None)
             os.replace(tmp, name, **both)
+        kept += last
         try:
-            os.replace(new[-1], names[-1], **both)       # the last one in a single step
+            os.replace(new[-1], names[-1], **both)       # the last one in a single step: never missing, hence the copy
         except OSError:
             # a share may do it and still answer with an error: with the new picture in its place all is done
             if not _holds(os.path.join(target, files[-1][0]), files[-1][1], folder):
@@ -246,7 +251,7 @@ def write_together(target, files, folder=None):
         for name, old in kept:
             with contextlib.suppress(OSError):           # (not put back: it is still there as old)
                 os.replace(old, name, **both) if old else os.remove(name, **at)
-        for tmp in new:
+        for tmp in new if (names[-1], spare) in kept else [*new, spare]:     # a copy that could not be put back stays
             with contextlib.suppress(OSError):
                 os.remove(tmp, **at)
         raise
@@ -254,6 +259,22 @@ def write_together(target, files, folder=None):
         if old:
             with contextlib.suppress(OSError):
                 os.remove(old, **at)
+
+
+def _spare_copy(name, spare, folder):
+    """Copy the old file at name to spare -> what write_together puts back: [(name, spare)], [(name, None)] if there is none.
+    A share may exchange a file, answer with an error and then not be readable: only with the copy is the old one still
+    there (CodeRabbit on #204). A link or anything else that is no picture file is not worth keeping: []."""
+    try:
+        data = read_regular(name, folder=folder)
+    except FileNotFoundError:
+        return [(name, None)]
+    except OSError as e:
+        if e.errno not in (None, errno.ELOOP):           # the share does not answer: nothing has been touched yet
+            raise
+        return []
+    write_safely(spare, data, folder=folder)
+    return [(name, spare)]
 
 
 def _holds(path, data, folder):

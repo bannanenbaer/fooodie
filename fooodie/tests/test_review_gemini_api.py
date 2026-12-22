@@ -7,6 +7,7 @@ status values as migrate.py renamed them), 1.4 merging duplicates renames only a
 the folder's path – and does it without following a link on the share."""
 import base64
 import contextlib
+import errno
 import os
 import threading
 from unittest import mock
@@ -404,9 +405,9 @@ class NewPicture(Base):
         old = {self.large: b"old", self.small: b"old small"}
         for n, data in old.items():
             write(os.path.join(self.images, n), data)
-        for n in (1, 2):                      # the disk is full at the first or the second new file, and stays so
+        for n in (1, 2, 3):                   # the disk is full at a new file or the copy of the old large one, and stays so
             self.assertEqual(self.fails("write_safely", lambda i, n=n: i >= n, recipe_import), old, n)
-        for n in (1, 2, 3, 4, 5):             # new files next to their places (1, 2), small aside (3), small (4), large (5)
+        for n in (1, 2, 3, 4, 5, 6):          # new files and the copy next to their places (1–3), small aside (4), small, large
             self.assertEqual(self.fails("replace", lambda i, n=n: i == n), old, n)
         real, calls, at = os.replace, [], [0]
 
@@ -415,7 +416,7 @@ class NewPicture(Base):
             calls.append(a)
             if len(calls) == at[0]:
                 raise OSError("timed out")
-        for at[0] in (3, 4):
+        for at[0] in (4, 5):
             calls.clear()
             with mock.patch("os.replace", late), self.assertRaises(OSError):
                 recipe_import.image_save(self.rid, jpeg())
@@ -423,15 +424,29 @@ class NewPicture(Base):
         # review: the new file taken away by another program before the last step is no success – nor when it cannot be told
         def taken(a, b, **kw):
             calls.append(a)
-            if len(calls) == 5:
+            if len(calls) == 6:
                 os.remove(a)
             return real(a, b, **kw)
-        for reads in (recipe_import.read_regular, mock.Mock(side_effect=OSError("offline"))):
+        read = recipe_import.read_regular
+
+        def offline(*a, **kw):                # from the last step on
+            if len(calls) >= 6:
+                raise OSError(errno.EIO, "offline")
+            return read(*a, **kw)
+        # CodeRabbit: carried out, answered with an error and never readable again – the old large one is put back, too
+        at[0] = 6
+        for replace, reads in ((taken, read), (taken, offline), (late, offline)):
             calls.clear()
-            with mock.patch("os.replace", taken), mock.patch.object(recipe_import, "read_regular", reads), self.assertRaises(OSError):
+            with mock.patch("os.replace", replace), mock.patch.object(recipe_import, "read_regular", reads), \
+                    self.assertRaises(OSError):
                 recipe_import.image_save(self.rid, jpeg())
             self.assertEqual(self.files(), old)
-        at[0] = 5                             # the last one: both new files are in their places, so it is no failure (Copilot)
+        # the share does not answer before anything is exchanged: nothing is
+        with mock.patch.object(recipe_import, "read_regular", side_effect=OSError(errno.EIO, "offline")), \
+                self.assertRaises(OSError):
+            recipe_import.image_save(self.rid, jpeg())
+        self.assertEqual(self.files(), old)
+        at[0] = 6                             # the last one: both new files are in their places, so it is no failure (Copilot)
         calls.clear()
         with mock.patch("os.replace", late):
             recipe_import.image_save(self.rid, jpeg())
@@ -441,9 +456,11 @@ class NewPicture(Base):
             write(os.path.join(self.images, name), data)
         # … and also when the share cannot be read at first (Copilot): else a new large picture stood next to the old small one
         calls.clear()
-        read, asked = recipe_import.read_regular, []
+        asked = []
 
         def back_soon(*a, **kw):
+            if len(calls) < 6:
+                return read(*a, **kw)
             asked.append(a)
             if len(asked) < 3:
                 raise OSError("offline")
@@ -455,12 +472,30 @@ class NewPicture(Base):
         for name, data in old.items():
             write(os.path.join(self.images, name), data)
         self.assertFalse(recipe_import._holds(os.path.join(self.images, "none.jpg"), b"", None))
-        # even putting the small one back fails: its old file is still there
-        left = self.fails("replace", lambda i: i >= 5)
+        # even putting the old ones back fails: they are still there
+        left = self.fails("replace", lambda i: i >= 6)
         self.assertEqual(left.pop(self.large), b"old")
         self.assertIn(b"old small", left.values())
+        self.assertIn(b"old", left.values())
         recipe_import.image_save(self.rid, jpeg())
         self.assertNotIn(self.files()[self.small], old.values())
+
+    def test_a_relative_folder(self):
+        """CodeRabbit on #204: without folder handles the folder's name stood in front of the new files twice."""
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+        with mock.patch.object(recipe_import, "DIR_FD", False):
+            for data in (b"1", b"2"):
+                recipe_import.write_together(os.path.basename(self.images), [(self.small, data), (self.large, data)])
+        self.assertEqual(self.files(), {self.small: b"2", self.large: b"2"})
+
+    def test_what_is_no_picture_file_is_replaced_without_a_copy(self):
+        write(os.path.join(self.images, self.large), b"old")
+        for e in (OSError("not a regular picture file"), OSError(errno.ELOOP, "link")):
+            with mock.patch.object(recipe_import, "read_regular", side_effect=e):
+                recipe_import.image_save(self.rid, jpeg())
+            self.assertEqual(set(self.files()), {self.large, self.small})
+            self.assertNotEqual(self.files()[self.large], b"old")
 
     def test_the_first_picture(self):
         os.rmdir(self.images)                                              # nothing stored yet: no folder either
