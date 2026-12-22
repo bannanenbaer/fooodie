@@ -4,7 +4,6 @@
 
 """Recipes as text: a clearly structured pasted text is read without an AI, and the answer of an AI is brought into one
 form (ingredient lines, steps) or refused – never stored half-understood (a text taken apart into letters, lost amounts)."""
-import json
 import re
 from decimal import Decimal
 
@@ -183,7 +182,7 @@ def _steps(lines):
             return None
         out: list[str] = []
         after: list[str] = []                                  # after the last number and an empty line: “Guten Appetit!”
-        gap = False
+        gap = fresh = False
         for z in lines:
             t = _bare(z)
             if _NUMBERED.match(t):
@@ -193,16 +192,18 @@ def _steps(lines):
                 out.append(_NUMBERED.sub("", t))
                 gap = False
             elif not t:
-                gap = True
+                gap = fresh = True
             elif not out:
                 return None                                    # text before the first number
             elif gap:
-                after.append(t)
+                if after and not fresh:
+                    after[-1] += " " + t                       # one paragraph, broken into lines
+                else:
+                    after.append(t)
+                fresh = False
             else:
                 out[-1] += " " + t
-        # a closing wish is no step, a tip is shown as one; anything else may be something to do: an AI has to say
-        tips = ingredients.tips_after(out, after)
-        return None if tips is None else out + tips
+        return out + ingredients.after_steps(out, after) if len(" ".join(after)) <= 200 else None
     filled = [z for z in lines if z.strip()]
     out = [_bare(z) for z in filled]
     if filled and all(_BULLET.match(z) for z in filled):
@@ -262,13 +263,7 @@ def read(text):
 
 def is_data(text):
     """Recipe data (JSON) instead of a text to read – “[Family recipe]” is a text."""
-    if not text.startswith(("{", "[")):
-        return False
-    try:
-        data = json.loads(text)
-    except (ValueError, RecursionError):
-        return False
-    return isinstance(data, dict) or any(isinstance(x, dict) for x in data)
+    return bool(re.match(r'\{\s*"|\[\s*\{', text))
 
 
 def draft(text):
@@ -352,10 +347,10 @@ def _word(v):
     if isinstance(v, bool) or not isinstance(v, (str, int, float)):
         raise Form("a value of another kind")
     if isinstance(v, float):
-        if v != v or abs(v) > 1e9:
+        if v != 0 and not 1e-6 <= v <= 1e9:                            # NaN, too
             raise Form("an amount that is no number")
         # 200.0 -> “200”; a small amount (0.0004 kg) must not become nothing
-        v = ("%.3f" % v).rstrip("0").rstrip(".") if abs(v) >= 1 else format(Decimal("%.3g" % abs(v)), "f")
+        v = ("%.3f" % v).rstrip("0").rstrip(".") if abs(v) >= 1 else format(Decimal("%.3g" % v), "f")
     return re.sub(r"\s+", " ", str(v)).strip()
 
 

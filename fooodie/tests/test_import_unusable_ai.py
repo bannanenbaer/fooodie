@@ -192,7 +192,8 @@ class NextAi(Ais):
                            "description": "Ein Dal, wie es bei uns jeden Freitag auf den Tisch kommt."})
         with self.ask(GOOD):
             r = recipe_import.off_pasted(data)
-        self.assertEqual((r["title"], r["ingredients"]), ("Dal", GOOD["ingredients"]))
+        self.assertEqual((r["title"], r["ingredients"], len(r["steps"])), ("Rezept ohne Namen", GOOD["ingredients"], 1))
+        self.assertEqual(self.asked, [])                          # all is there, and there is no name to be found
 
     def test_an_overloaded_ai_that_then_answers_nonsense(self):
         def busy(prompt):
@@ -303,10 +304,12 @@ class ClearText(unittest.TestCase):
                          ["Rühren und ruhen. gut so", "Braten."])
         self.assertEqual(len(recipe_text.read(steps + "- Rühren\n- Braten")["steps"]), 2)
         # behind the last number: a wish goes, a tip stays, an instruction is never lost
-        self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Braten.\n\nTipp: Schmeckt auch kalt.\nGuten Appetit!")["steps"],
-                         ["Rühren.", "Braten.", "Tipp: Schmeckt auch kalt."])
-        for unclear in ("1. Rühren.\n2. Formen.\n\n30 Minuten backen.", "1. Rühren.\n2. Formen.\n\nMit Salz bestreuen.\nGuten Appetit!",
-                        "Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
+        for behind, kept in (("30 Minuten backen.", ["30 Minuten backen."]), ("Mit Salz bestreuen.\n\nGuten Appetit!", ["Mit Salz bestreuen."]),
+                             ("Tipp: Schmeckt\nauch kalt.", ["Tipp: Schmeckt auch kalt."]), ("Guten Appetit! 😊", []),
+                             ("Ich wünsche euch\nguten Appetit!", []), ("Quelle: example.org", ["Quelle: example.org"]), ("🍽️", ["🍽️"])):
+            with self.subTest(behind):
+                self.assertEqual(recipe_text.read(steps + "1. Rühren.\n2. Formen.\n\n" + behind)["steps"], ["Rühren.", "Formen.", *kept])
+        for unclear in ("Das Mehl in eine Schüssel geben und mit den\nEiern und dem Salz zu einem Teig\nverrühren, dann ruhen lassen.",
                         "1. Teig kneten.\n2. Ruhen lassen.\nZutaten\n500 g Quark\nZubereitung\n3. Rühren.",
                         "1. Kneten.\n2. Ruhen.\nHinweis\n3. Backen.", "1. Rühren.\n1. Braten.", "Erst:\n1. Rühren.\n2. Braten.",
                         "- Rühren und ruhen lassen.\nBraten und dann servieren.",
@@ -387,9 +390,13 @@ class AnswerForms(unittest.TestCase):
 
     def test_small_amounts(self):
         for amount, line in ((0.0004, "0.0004 kg Safran"), (0.00001, "0.00001 kg Safran"), (0.5, "0.5 kg Safran"), (0.1 + 0.2, "0.3 kg Safran"),
-                             (200.0, "200 kg Safran"), (1.0005, "1 kg Safran"), (0.0, "Safran")):
+                             (200.0, "200 kg Safran"), (1.0005, "1 kg Safran"), (0.0, "Safran"), (1e-06, "0.000001 kg Safran")):
             with self.subTest(amount):
                 self.assertEqual(recipe_text.lines_from([{"name": "Safran", "quantity": amount, "unit": "kg"}]), [line])
+
+        for amount in (-0.5, 1e-300, float("nan"), float("inf")):
+            with self.subTest(amount), self.assertRaises(recipe_text.Form):
+                recipe_text.lines_from([{"name": "Safran", "quantity": amount, "unit": "kg"}])
 
     def test_steps(self):
         for given, out in (("1. Rühren. 2. Braten.", ["Rühren.", "Braten."]), ("Rühren.\nBraten.", ["Rühren.", "Braten."]),
@@ -423,7 +430,7 @@ class WriteItYourself(unittest.TestCase):
 
     def test_data_is_no_text(self):
         for text, data in (('{"@type": "Recipe"}', True), ('[{"@type": "Recipe"}]', True), ("[Familienrezept] Dal", False),
-                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ("[" * 100000, False), ("Dal", False)):
+                           ("[Dal](https://x.y) kochen", False), ("[2026]", False), ("[{\"a\": 1},", True), ("Dal", False)):
             with self.subTest(text[:30]):
                 self.assertIs(recipe_text.is_data(text), data)
 

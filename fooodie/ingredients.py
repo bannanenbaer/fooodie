@@ -1099,10 +1099,10 @@ def _kinds(steps, keep=()):
     return kinds
 
 
-def tips_after(steps, rest):
-    """What stands behind the last step: its tips, without closing wishes; None if any of it may be something to do."""
-    kinds = _kinds([*steps, *rest])[len(steps):]
-    return None if "step" in kinds else [z for z, k in zip(rest, kinds, strict=True) if k == "tip"]
+def after_steps(steps, rest):
+    """What stands behind the last step, without closing wishes (“Guten Appetit! 😊”): it may be something to do, so it is kept."""
+    kinds = _kinds([*steps, *(re.sub(r"[^\w\s.!?)]{1,10}\s*$", "", z).strip() or z for z in rest)])[len(steps):]
+    return [z for z, k in zip(rest, kinds, strict=True) if k != "wish"]
 
 
 def _trivia_at(last):
