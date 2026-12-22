@@ -125,9 +125,13 @@ class Fooodie:
     # ------------------------------------------------------------------ background work
     def spawn(self, target: Any, *args: Any) -> Any:
         """runtime.spawn of the core: into the worker pool (bounded), never a thread of its own."""
-        if self.pool is None:
+        pool = self.pool
+        if pool is None:
             return None
-        return self.pool.submit(self._safe, target, *args)
+        try:
+            return pool.submit(self._safe, target, *args)
+        except RuntimeError:            # async_stop shut it down just now: no worker, like without a pool
+            return None
 
     @staticmethod
     def _safe(target: Any, *args: Any) -> Any:
