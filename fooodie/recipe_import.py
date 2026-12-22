@@ -169,7 +169,8 @@ def nas_place(target):
     # compared as chosen (write_folder, nas_images), not normalized: a “..” after a link leads elsewhere than its text –
     # only separators at the end do not count (“/share/images/” is the share's folder too, Copilot on #204)
     if target == IMAGES:
-        path, root = pathlib.PurePath(target), pathlib.PurePath(nas)       # (“//”, “/./” do not count either, “..” does)
+        # “//” and “/./” do not count either, “..” does; two slashes at the start are a root of their own to pathlib
+        path, root = (pathlib.PurePath(re.sub(r"^/{2,}", "/", x)) for x in (target, nas))
         # nas as it is set: its real path is remembered under that spelling since the start (trust_nas, Copilot on #204)
         return (nas, str(path.relative_to(root))) if nas and path.is_relative_to(root) else None
     bare = target.rstrip("/" + os.sep) or target               # “/x/images/” – the name is “images”, not “”

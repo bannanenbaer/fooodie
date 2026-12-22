@@ -260,6 +260,9 @@ class MergePictures(Base):
             trusted = recipe_import.trust_nas()
             with mock.patch("os.path.realpath", return_value="elsewhere"):
                 self.assertEqual(recipe_import.trust_nas(nas=recipe_import.nas_place(self.share)[0]), trusted)
+        for nas, target in (("//share/recipes", "/share/recipes/other"), ("/share/recipes", "//share/recipes/other")):
+            with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target):
+                self.assertEqual(recipe_import.nas_place(target), (nas, "other"))
         for nas, target in ((self.nas, self.nas + "2/images"), ("", self.nas + "/images")):        # beside it, or no share: local
             with mock.patch.dict(os.environ, {"FOOODIE_NAS": nas}), mock.patch.object(recipe_import, "IMAGES", target):
                 self.assertIsNone(recipe_import.nas_place(target))
