@@ -534,6 +534,7 @@ class ServerJobs(Base):
     def test_stored_pictures_are_read_without_following_a_link(self):
         import recipe_import
         rid = self.recipe(image=1, step_images=[1])
+        os.makedirs(self.images)                      # Linux opens the folder first; a missing one is no picture
         with mock.patch.object(recipe_import, "read_regular", side_effect=OSError("a link")):
             self.assertEqual(api.route(api.Caller(None, None, A), "GET", "/image64/%d" % rid, {}, {}), {"image": None})
             self.assertEqual(api._picture("x"), None)
