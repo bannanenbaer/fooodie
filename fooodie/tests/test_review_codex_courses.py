@@ -110,6 +110,31 @@ class CourseKeys(Base):
             plan.day_empty(day(1), B)
         self.assertEqual(self.marks(self.curry), [0, 0, 0])
 
+    def test_a_deleted_suggestion_takes_the_dishs_marks(self):
+        # independent review: held-back things of a dish deleted and suggested again were bought twice
+        v = db.one("SELECT id FROM suggestions WHERE recipe_id=?", self.curry)["id"]
+        gid = plan.course_add(day(1), "side", B, text="Brot")["id"]
+        self.mark(day(1), self.curry)
+        self.mark(day(1), -gid)
+        with mock.patch.object(plan, "is_admin", return_value=True):
+            plan.suggestion_delete(v, B)
+        self.assertEqual((self.marks(self.curry), self.marks(-gid)), ([0, 0, 0], [1, 1, 1]))
+
+    def test_withdrawn_and_suggested_again_is_not_bought_twice(self):
+        first = shopping.compute([], start=day(1), days=1)["items"]
+        v = db.one("SELECT id FROM suggestions WHERE recipe_id=?", self.curry)["id"]
+        plan.withdraw(v, B)
+        plan.suggest(day(1), self.curry, B)
+        self.assertTrue(first)
+        self.assertEqual(shopping.compute(first, start=day(1), days=1)["items"], first)
+
+    def test_the_same_dish_twice_keeps_its_marks(self):
+        v = db.run("INSERT INTO suggestions (date, recipe_id, author, ts) VALUES (?,?,?,?)", day(1), self.curry, "x", 1.0)
+        self.mark(day(1), self.curry)
+        with mock.patch.object(plan, "is_admin", return_value=True):
+            plan.suggestion_delete(v, B)
+        self.assertEqual(self.marks(self.curry), [1, 1, 1])
+
     def test_a_start_clears_marks_of_courses_that_are_gone(self):
         gid = plan.course_add(day(1), "side", B, text="Brot")["id"]
         self.mark(day(1), -gid)

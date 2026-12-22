@@ -55,15 +55,24 @@ class MergeKeepsShoppingMarks(unittest.TestCase):
         self.assertEqual(self.rows("left_out"), [("2026-12-24", self.away, "reis")])     # as one: all or nothing
         self.assertEqual([r["recipe_id"] for r in db.rows("SELECT recipe_id FROM shopped")], [self.away])
 
-    def test_tags_and_what_was_learned_go_along(self):
-        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 1, 1, "x", 1.0)
-        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 2, 1, "x", 1.0)
-        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.keep, 2, 0, "y", 1.0)
-        db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who) VALUES (?,?,?,?,?)", 1.0, "2026-12-20", self.away, "no", "A")
+    def test_filters_are_judged_by_the_recipe_that_stays(self):
+        # independent review: “vegetarian”, judged by the tofu curry merged away, must not stand on the chicken curry
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 1, 1, "ai", 1.0)
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.away, 2, 1, "manual", 1.0)
+        db.run("INSERT INTO recipe_tags (recipe_id, filter_id, fits, source, ts) VALUES (?,?,?,?,?)", self.keep, 2, 0, "ai", 1.0)
         preferences.merge(self.keep, self.away)
-        self.assertEqual(sorted((r["recipe_id"], r["filter_id"], r["fits"]) for r in db.rows("SELECT * FROM recipe_tags")),
-                         [(self.keep, 1, 1), (self.keep, 2, 0)])                       # keep's own tag wins
+        self.assertEqual([(r["recipe_id"], r["filter_id"], r["fits"]) for r in db.rows("SELECT * FROM recipe_tags")], [(self.keep, 2, 0)])
+        import filters
+        self.assertIn(self.keep, filters.pending({"id": 1}))                         # the AI judges it itself
+
+    def test_what_was_learned_and_reminded_goes_along(self):
+        db.run("INSERT INTO learn_log (ts, date, recipe_id, kind, who) VALUES (?,?,?,?,?)", 1.0, "2026-12-20", self.away, "no", "A")
+        for kind in ("prep 2026-12-24 %d start" % self.away, "prep 2026-12-24 %d9 start" % self.away, "thaw"):
+            db.run("INSERT INTO reminded VALUES (?,?)", kind, "2026-12-20")
+        preferences.merge(self.keep, self.away)
         self.assertEqual(db.one("SELECT recipe_id FROM learn_log")["recipe_id"], self.keep)
+        self.assertEqual({r["kind"] for r in db.rows("SELECT kind FROM reminded")},
+                         {"prep 2026-12-24 %d start" % self.keep, "prep 2026-12-24 %d9 start" % self.away, "thaw"})
 
     def test_not_while_a_list_is_written(self):
         import shopping

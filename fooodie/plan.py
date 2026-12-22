@@ -351,6 +351,7 @@ def withdraw(vid, who):
                 raise Error(_("Past days can no longer be changed."))
         if db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who<>? AND value<>'no'", vid, who):
             raise Error(_("Others are already in favour – please don't withdraw it any more."))
+        # the shopping marks stay: its things are still on the list – suggested again, they are not bought twice
         db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
         db.run("DELETE FROM suggestions WHERE id=?", vid)
 
@@ -367,10 +368,12 @@ def suggestion_delete(vid, who):
     with runtime.keep_going():         # learning must never prevent deleting
         import learning
         learning.backup_suggestion(v, who)
-    db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
-    db.run("DELETE FROM suggestions WHERE id=?", vid)
-    if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
-        db.run("DELETE FROM shopped WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"])   # shopping may compute again
+    with db.transaction():
+        db.run("DELETE FROM votes WHERE suggestion_id=?", vid)
+        db.run("DELETE FROM suggestions WHERE id=?", vid)
+        if not db.one("SELECT 1 FROM suggestions WHERE date=? AND recipe_id=?", v["date"], v["recipe_id"]):
+            for table in ("shopped", "fresh_later", "left_out"):          # shopping may compute the dish again, as after day_empty
+                db.run("DELETE FROM %s WHERE date=? AND recipe_id=?" % table, v["date"], v["recipe_id"])
     return day(v["date"])
 
 
@@ -395,7 +398,8 @@ def course_add(date, kind, who, recipe_id=None, text=None):
     if not recipe_id and not text:
         raise Error(_("Please choose a recipe or type something."))
     date = iso(date_near(date))      # one form of the date: "2027-W50-5" must not hide rows from courses(date)
-    with db.transaction():          # check and insert as one: two sides at once cannot pass the limit
+    # check and insert as one: two sides at once cannot pass the limit (the language first: it may ask Home Assistant)
+    with i18n.temporarily(i18n.language()), db.transaction():
         # a preview can still be discarded – a course must not point at it then (as suggest, scan 2026-12-19 F24);
         # checked inside: a recipe deleted for good at the same moment leaves no course behind
         if recipe_id and not db.one("SELECT 1 FROM recipes WHERE id=? AND status<>'preview'", int(recipe_id)):

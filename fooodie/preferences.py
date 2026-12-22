@@ -766,8 +766,11 @@ def merge(keep, away):
     db.run("UPDATE home_days SET what=? || substr(what, ?) WHERE substr(what, 1, ?)=?", "%d:" % keep, len(old) + 1, len(old), old)
     db.run("UPDATE imports SET recipe_id=? WHERE recipe_id=?", keep, away)
     db.run("UPDATE learn_log SET recipe_id=? WHERE recipe_id=?", keep, away)       # what was learned about it
-    db.run("UPDATE OR IGNORE recipe_tags SET recipe_id=? WHERE recipe_id=?", keep, away)   # its filters (keep's win)
+    # its filters go: they were judged by away's own ingredients (vegetarian, without nuts …) – keep is judged by its own
     db.run("DELETE FROM recipe_tags WHERE recipe_id=?", away)
+    # preparation reminders already sent name the recipe (reminders.prepare): not a second time
+    db.run("UPDATE OR IGNORE reminded SET kind=replace(kind, ?, ?) WHERE kind LIKE ?", " %d " % away, " %d " % keep,
+           "prep ____-__-__ %d %%" % away)
     if not a["source"] and b["source"]:
         db.run("UPDATE recipes SET source=? WHERE id=?", b["source"], keep)
     db.run("DELETE FROM ratings WHERE recipe_id=?", away)
