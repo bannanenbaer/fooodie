@@ -168,6 +168,12 @@ class NextAi(Ais):
         with self.ask(GOOD):
             self.assertEqual(recipe_import.off_pasted(text)["title"], "Dal")
         self.assertEqual(len(self.asked), 1)
+        self.assertEqual(recipe_text.language(text), "en")
+        german = ["Die Linsen und die Zwiebel in den Topf geben, das Salz ist für den Schluss.", "Mit der Milch kochen und mit Salz abschmecken."]
+        self.assertEqual(recipe_text.language(" ".join(german)), "de")
+        with self.ask(dict(GOOD, steps=german)):
+            self.assertEqual(len(recipe_import.off_pasted(text + " " + " ".join(german))["steps"]), 2)
+        self.assertEqual(len(self.asked), 2)
 
     def test_photos(self):
         with self.ask({"recipe_found": False}, dict(GOOD, ingredients={"Linsen": "200 g", "Öl": "2 EL"})), \
@@ -282,6 +288,10 @@ class ClearText(unittest.TestCase):
             with self.subTest(unclear):
                 self.assertIsNone(recipe_text.read(steps + unclear))
         clear = "\nZubereitung\n1. a\n2. b"
+        parts = "Zutaten\nFür den Teig\n200 g Mehl\n2 Eier\nSalz\nFür den Belag\n100 g Quark" + clear
+        self.assertEqual(recipe_text.read(parts)["ingredients"], ["## Für den Teig", "200 g Mehl", "2 Eier", "Salz", "## Für den Belag", "100 g Quark"])
+        for unclear in ("Belag", "Für die Form Butter"):
+            self.assertIsNone(recipe_text.read(parts.replace("Für den Belag", unclear)))
         for text in ("Zutaten\n200 g Linsen, gewaschen und\nabgetropft\n1 Zwiebel\n1 EL Mehl" + clear,
                      "Zutaten\n- 200 g Mehl\nSalz und Pfeffer\n- 2 Eier\n- 100 ml Milch" + clear,
                      "Zutaten\n200 g Mehl\n2 Eier\n1 Ei\nNährwerte pro Portion\n300 kcal" + clear,
@@ -328,6 +338,10 @@ class AnswerForms(unittest.TestCase):
                 ([{"name": "Mehl", "quantity": 200, "unit": "g"}, {"item": "Eier", "amount": "2", "note": "groß"}], ["200 g Mehl", "2 Eier, groß"]),
                 ([{"name": "Zucker", "quantity": "200 g", "unit": "g"}, {"name": "Mehl", "value": 1000000.0, "measure": "g"}, {"name": "Salz", "quantity": 0}],
                  ["200 g Zucker", "1000000 g Mehl", "Salz"]),
+                ([{"name": "Salz", "quantity": None, "unit": "nach Geschmack", "calories": 0}, {"name": "Salz", "unit": "Prise"},
+                  {"name": "2-Minuten-Nudeln", "quantity": 2}, {"name": "Mehl", "quantity": "200 g (gesiebt)", "unit": "g"}],
+                 ["Salz, nach Geschmack", "Prise Salz", "2 2-Minuten-Nudeln", "200 g (gesiebt) Mehl"]),
+                ({"Mehl": "200 g", "Salz": "", "Pfeffer": None}, ["200 g Mehl", "Salz", "Pfeffer"]),
                 ([{"name": "Mehl", "unit": "200 g", "id": 3}, {"name": "200 g Quark", "quantity": 200, "unit": "g"}], ["200 g Mehl", "200 g Quark"]),
                 ([{"name": "Milch", "quantity": {"value": 0.5, "unit": "l"}}], ["0.5 l Milch"]),
                 ({"Teig": ["200 g Mehl"], "Belag": {"Käse": "100 g"}}, ["## Teig", "200 g Mehl", "## Belag", "100 g Käse"]),

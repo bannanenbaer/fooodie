@@ -26,12 +26,15 @@ _NO_INGREDIENT = re.compile(r"\b(?:nährwert|brennwert|nutrition|nutritional|val
                             r"cook(?:ing)? time|total time|temps de|tiempo de|tempo di|bereidingstijd)", re.I)
 _FOR_PART = re.compile(r"^(?:für|for|pour|para|per|voor)\b", re.I)
 _GOES_ON = re.compile(r"(?:,|\b(?:und|oder|and|or|et|ou|y|o|e|en|of))$", re.I)                       # the line was broken here
+_PINCH = re.compile(r"^(?:prisen?|pinch|bund)$", re.I)                                               # said without a number, too
+_AMOUNT_KEY = re.compile(r"^(?:quantit|amount|menge|weight|gewicht|gram|volume|anzahl|count|(?:g|kg|ml|l|el|tl)$)", re.I)
 _STEP_NAME = re.compile(r"^(?:schritt|step|étape|paso|passo|stap)?[ \t]*\d{1,3}[.:)]?$", re.I)          # “Schritt 1”: a number, no text
 _AMOUNT = re.compile(r"(?:\d|[½¼¾⅓⅔⅛])")
 _UNITS = (r"g|gr|gramm|grams?|kg|mg|ml|cl|dl|l|liter|litres?|EL|TL|Esslöffel|Teelöffel|Stk|Stück|Dosen?|Bund|Prisen?|Zehen?|Pck|Packung(?:en)?|Tassen?|"
           r"Becher|tbsp|tsp|tablespoons?|teaspoons?|cups?|oz|ounces?|lbs?|pinch|pieces?|cucharadas?|cucharaditas?|cuillères?|cucchia(?:io|i|ini|ino)|"
           r"eetlepels?|theelepels?")
 _AMOUNT_ONLY = re.compile(r"^(?:ca\.?[ \t]*)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛.,/ –-]{0,20}(?:" + _UNITS + r")?\.?$", re.I)     # “200 g”, “1/2” – not “2 Eier”
+_MEASURE = re.compile(r"^(?:" + _UNITS + r")\.?$", re.I)
 _PREPARED = re.compile(r"^(?:in|fein|grob|klein|gut|leicht|finely|roughly|cut|en|à|a|al|in)\b", re.I)
 _LISTED = re.compile(r"^[ \t]*(?:ca\.?[ \t]*)?(?:\d|[½¼¾⅓⅔⅛])[\d½¼¾⅓⅔⅛.,/–-]{0,12}[ \t]*[^\W\d_]")
 _WITH_UNIT = re.compile(r"\d[ \t]?(?:" + _UNITS + r")(?!\w)", re.I)
@@ -152,6 +155,12 @@ def _ingredients(lines):
             out.append(ingredients.ABOUT + t.rstrip(":").strip())
             continue
         got = ingredient_lines(z)
+        if not marked and got == [t] and not _AMOUNT.search(t):              # “Für den Teig”, “Salz”, “Belag” – which is which?
+            known = ingredients.catalog_hits(t.lower())
+            if _FOR_PART.match(t) and not known:
+                got = [ingredients.ABOUT + t]
+            elif _FOR_PART.match(t) or not known:
+                return None
         if len(got) == 1 and (g := _group(got[0])) and len(_parts(g[1]) or ["", ""]) > 1:       # a group – of what?
             return None
         out += got
@@ -335,19 +344,22 @@ def _word(v):
 
 
 def _amount(d):
-    """The amount of an ingredient object as text (“200 g”), "" if it has none."""
+    """The amount of an ingredient object as (text in front, “200 g”; words behind, “nach Geschmack”), "" if it has none."""
     amount, unit = _pick(d, _QUANTITY), _pick(d, _UNIT)
     if isinstance(amount, dict):                                      # {"quantity": {"value": 200, "unit": "g"}}
         amount, unit = _pick(amount, _QUANTITY), _pick(amount, _UNIT) or unit
     a, u = _word(amount), _word(unit)
     if a == "0":                                                      # “to taste”, as some write it
         a = u = ""
-    if u and not a and not _AMOUNT.search(u):
-        raise Form("a unit without an amount")
-    known = {*_QUANTITY, *_UNIT, *_NAME, *_NOTE, "id", "index", "position", "number", "nr"}
-    if not a and any(str(k).strip().lower() not in known and _AMOUNT.match(str(v)) for k, v in d.items()):
+    if not a and any(_AMOUNT_KEY.match(str(k).strip()) and k not in _QUANTITY and _AMOUNT.match(str(v)) for k, v in d.items()):
         raise Form("an amount under an unknown name")
-    return a if a.lower().endswith(u.lower()) and _AMOUNT_ONLY.match(a) else " ".join(x for x in (a, u) if x)
+    if a:                                                             # {"quantity": "200 g", "unit": "g"}: once is enough
+        return (a if not u or re.search(r"(?:^|[\s\d])" + re.escape(u) + r"(?!\w)", a, re.I) else a + " " + u), ""
+    if not u or _PINCH.match(u) or _AMOUNT.search(u):
+        return u, ""
+    if _MEASURE.match(u):
+        raise Form("a unit without an amount")
+    return "", u
 
 
 def _from_dict(d):
@@ -358,15 +370,16 @@ def _from_dict(d):
         return ([ingredients.ABOUT + name] if name else []) + lines_from(group)
     name = _pick(d, _NAME)
     if name is not None:                                              # {"name": "Mehl", "quantity": 200, "unit": "g"}
-        amount, name = _amount(d), _word(name)
-        line = name if amount and name.startswith(amount) else " ".join(x for x in (amount, name) if x)          # already in the name
-        note = _word(_pick(d, _NOTE))
-        return [line + (", " + note if note else "")]
+        (amount, how), name = _amount(d), _word(name)
+        line = name if (name + " ").startswith(amount + " ") else " ".join(x for x in (amount, name) if x)          # already in the name
+        return [", ".join(x for x in (line, how, _word(_pick(d, _NOTE))) if x)]
     out: list[str] = []
     for k, v in d.items():
         k = _word(k)
         if isinstance(v, (list, dict)):                               # {"Teig": ["200 g Mehl", …]}
             out += [ingredients.ABOUT + k, *lines_from(v)]
+        elif not _word(v):                                             # {"Salz": ""}
+            out.append(k)
         elif _AMOUNT_ONLY.match(_word(v)):                             # {"Mehl": "200 g"}
             out.append("%s %s" % (_word(v), k))
         elif len(got := ingredient_lines("%s: %s" % (k, _word(v)))) > 1:   # {"Teig": "200 g Mehl, 2 Eier"}
