@@ -12,6 +12,7 @@ import http.client
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 import runtime
 from i18n import _
@@ -156,6 +157,7 @@ def shopping_list_new(entity, items, written=lambda text: None):
         raise _not_written()
     left = _left_over(entity)            # what an earlier write could not take off or put back is not counted (Copilot)
     gone, texts = _left_there(left, pending)
+    left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
     new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
     # the new entries go on first, in shop order, and only once the list shows them all the old ones come off (Copilot,
     # Codex 2): a failure never leaves less on the list than before. An old entry with the same text as a new one goes
@@ -169,14 +171,20 @@ def shopping_list_new(entity, items, written=lambda text: None):
             desc = (new.get("descriptions") or {}).get(t) or old.get(t)
             if desc and can_description:
                 d["description"] = desc          # “for Kassler mit Sauerkraut” – small below the entry (only if the list supports it)
-            call_service("todo", "add_item", d)
+            try:
+                call_service("todo", "add_item", d)
+            except Exception as e:
+                if isinstance(e, OSError) and not isinstance(e, urllib.error.HTTPError):
+                    write.late(t)            # no answer (a timeout): it may have been carried out all the same
+                raise
             write.added(t)
             written(t)
         removing = write.outdated()
     except Exception:                    # whatever failed (a remote list's error too): the list as before, then report it
         # (not on KeyboardInterrupt/SystemExit: shutting down, the list may stay with more on it – never less)
         with contextlib.suppress(Exception):
-            _remember_left(entity, left | write.take_back())
+            # (one left over already keeps what was to become of it then: the amount before the first failure)
+            _remember_left(entity, left | {u: [x[0], *left.get(u, x)[1:]] for u, x in write.take_back().items()})
         raise
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
@@ -220,6 +228,14 @@ def _left_over(entity):
     return {}
 
 
+def counted(entity, entries):
+    """The texts of open entries ({summary, uid}) without what an earlier write left over (for the retailer's cart, the
+    printout, reminders)."""
+    entries = [{"uid": e.get("uid"), "summary": str(e.get("summary") or "")} for e in entries if isinstance(e, dict)]
+    gone, texts = _left_there(_left_over(entity), entries)
+    return [texts.get(e["uid"], e["summary"]) for e in entries if e["uid"] not in gone]
+
+
 def _remember_left(entity, entries):
     import db
     if not entries and not _left_over(entity):
@@ -251,11 +267,14 @@ def tidy(entity):
     left = _left_over(entity)
     pending = _open_entries(entity) if left else None
     if not pending:
+        if pending is not None and str((state(entity) or {}).get("state")) == "0":        # empty for sure, not loading
+            _remember_left(entity, {})
         return
     gone, texts = _left_there(left, pending)
     for uid, text in texts.items():
         _rename(entity, uid, text)
-    rest = _take_off(entity, gone, others=len(pending) > len(gone))
+    # asked once only: whoever changes the list waits meanwhile, and the next round is not far
+    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0)
     _remember_left(entity, {u: x for u, x in left.items() if u in rest or u in texts})     # (renamed: gone next time)
 
 
@@ -264,13 +283,13 @@ def _rename(entity, uid, text):
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
 
-def _take_off(entity, entries, others=False):
+def _take_off(entity, entries, others=False, limit=None):
     """Take these entries (uid -> text) off the list, until the list shows that they are gone (a removal carried out
     late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
     there is asked for again – not one edited by someone meanwhile (Copilot); while the list cannot be read, it is only
     looked at. others: there are other entries for sure – an empty list is then one not loaded yet. Given up after a
-    while -> the entries still there."""
-    end, ask = time.monotonic() + LOOK_TIME, True
+    while (limit: seconds) -> the entries still there."""
+    end, ask = time.monotonic() + (LOOK_TIME if limit is None else limit), True
     while entries:
         if ask:
             with contextlib.suppress(Exception):         # its answer does not count, whatever a remote list raises
@@ -406,6 +425,23 @@ class _Write:
         else:                                # it grew by something else: someone set the amount meanwhile – theirs counts
             self.holds[uid] = self.was[uid] = total
 
+    def late(self, text):
+        """The add of text got no answer: when the list shows it now, it is this write's and goes again with the rest."""
+        self.open.append(text)
+        seen = self.seen
+        there = _open_entries(self.entity)
+        if there is None:
+            return
+        now = {e["uid"]: e["summary"] for e in there}
+        self._new_ones(now, lambda _t, _stored: False)
+        uid = next((u for u, s in seen.items() if self.adds_up and text in self.open and now.get(u, s) != s
+                    and _is_sum(s, text, now[u]) and _grew_by(s, text, now[u])), None)
+        if uid:
+            self.open.remove(text)
+            self.holds[uid] = self.summed[uid] = now[uid]
+            self.was.setdefault(uid, seen[uid])
+        self.seen = now
+
     def _look(self, text):
         """Look at the list after adding text -> the entry the list seems to have added its amount to, or None."""
         there = _open_entries(self.entity)
@@ -422,15 +458,17 @@ class _Write:
         """Entries that are new on the list, for the texts still open: of the same text first, then one alike."""
         # (not alike for a text an old entry has just like that: the list would store the new one the same way, too)
         old = {_key(s) for u, s in self.before.items() if u not in self.holds}
-        exact = [u for u in now if u not in self.before]
-        # one that was there at an earlier look and was nobody's then is someone else's
+        # one that was there at an earlier look and was nobody's then is someone else's: of the very same text it stands
+        # for the new one, too (a list that merges them), but is never taken off again
+        exact = sorted((u for u in now if u not in self.before), key=lambda u: u in self.seen)
         fresh = [u for u in exact if u not in self.seen]
         for uids, same in ((exact, lambda t, stored: _key(t) == _key(stored)),
                            (fresh, lambda t, stored: _key(t) not in old and alike(t, stored))):
             for text in list(self.open):
-                uid = next((u for u in uids if u not in self.ours and same(text, now[u])), None)
+                uid = next((u for u in uids if u not in self.holds and same(text, now[u])), None)
                 if uid:
-                    self.ours.add(uid)
+                    if uid not in self.seen:
+                        self.ours.add(uid)
                     self.holds[uid] = now[uid]       # (a list may store the text its own way)
                     self.open.remove(text)
 
@@ -484,8 +522,8 @@ class _Write:
 
     def take_back(self):
         """The write failed: its own entries come off again, an old one given a new text gets its old one back. One whose
-        add failed is left (it may have arrived, or be someone else's entry of the same text: rather once more on the
-        list than one less, Copilot). -> what is still to be done, for _left_over."""
+        add was refused is left (it may be someone else's entry of the same text: rather once more on the list than one
+        less, Copilot); one without an answer: see late. -> what is still to be done, for _left_over."""
         there = _open_entries(self.entity)
         # (not to be read: as it was at the last look – nothing is done now)
         now = self.seen if there is None else {e["uid"]: e["summary"] for e in there}
@@ -500,9 +538,8 @@ class _Write:
                 _rename(self.entity, uid, text)
             off = _take_off(self.entity, off)
         after = _open_entries(self.entity) if back else []
-        if after is not None:
-            texts = {e["uid"]: e["summary"] for e in after}
-            back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
+        texts = now if after is None else {e["uid"]: e["summary"] for e in after}
+        back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
         return _left_entries(off, self.before.values()) | {u: [now[u], text, False] for u, text in back.items()}
 
 

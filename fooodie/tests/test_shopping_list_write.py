@@ -9,6 +9,7 @@ import re
 import unittest
 from unittest import mock
 
+import api
 import assist
 import db
 import ha
@@ -344,8 +345,17 @@ class Write(unittest.TestCase):
         old = ("Milch: 1 l", "Batterien", "Kaffee")
         self.assertEqual(self.write(Todo(*old).on("add_item", 2, "refuse"), ["Milch: 2 l", "Brot", "Kaffee"], RuntimeError), list(old))
         self.assertIn("refused add_item 2", str(self.error))                                    # the reason is kept
-        # one that arrived after all is left: it cannot be told from someone else's of the same text (Copilot)
-        self.assertEqual(self.write(Todo(*old).on("add_item", 2, "late"), ["Milch: 2 l", "Brot"], TimeoutError), [*old, "Brot"])
+        # one that arrived after all goes again (review: the next try added it a second time: 9 -> 18) …
+        self.assertEqual(self.write(Todo(*old).on("add_item", 2, "late"), ["Milch: 2 l", "Brot"], TimeoutError), list(old))
+        todo = Todo("3 Eier", "2 Milch", sums=True).on("add_item", 3, "late")
+        self.assertEqual(self.write(todo, ["5 Eier", "4 Milch"], TimeoutError), ["3 Eier", "2 Milch"])
+        todo = Todo(*old).on("add_item", 1, "late").on("get_items", 2, "refuse")          # only a moment later
+        self.assertEqual(self.write(todo, ["Brot"], TimeoutError), list(old))
+        # … a refused one of someone else's does not (Copilot)
+        def partner(todo):
+            todo.items.append({"summary": "Brot", "uid": "theirs"})
+            return "refuse"
+        self.assertEqual(self.write(Todo(*old).on("add_item", 2, partner), ["Milch: 2 l", "Brot"], RuntimeError), [*old, "Brot"])
         # the list gone by then: nothing more can be done – more on it, never less
         self.assertEqual(self.write(Todo(*old).on("add_item", 2, "refuse").on("get_items", 3, "refuse"), ["Tee", "Brot"], RuntimeError),
                          [*old, "Tee"])
@@ -452,6 +462,46 @@ class Write(unittest.TestCase):
         todo.wrong.clear()
         self.assertEqual(self.tidy(todo), ["3 Eier"])
         self.tidy(todo)
+        self.assertEqual(ha._left_over("todo.e"), {})
+
+    def test_someone_elses_entry_of_the_same_text_stays(self):
+        # review: seen before this write added that text, and taken off with the rest when the write failed
+        def partner(todo):
+            todo.items.append({"summary": "Brot", "uid": "theirs"})
+
+        def lost(todo):
+            raise TimeoutError
+        for n, what, merges, error in ((2, lost, False, TimeoutError), (2, "late", True, TimeoutError), (3, "refuse", True, RuntimeError)):
+            todo = Todo("Salz", merges=merges).on("add_item", 1, partner).on("add_item", n, what)
+            self.assertEqual(self.write(todo, ["Tee", "Brot", "Mehl"], error), ["Salz", "Brot"], (n, what, merges))
+
+    def test_two_failed_writes_keep_the_first_amount(self):
+        def fails(todo, new):
+            todo.wrong.clear()
+            todo.count.clear()
+            self.write(todo.on("add_item", 3, "refuse").always("update_item", "ignore"), new, RuntimeError)
+        todo = Todo("3 Eier", sums=True)
+        fails(todo, ["5 Eier", "1 Brot"])
+        fails(todo, ["6 Eier", "1 Brot"])
+        todo.wrong.clear()
+        self.assertEqual(self.tidy(todo), ["3 Eier"])
+
+    def test_who_reads_the_list_does_not_see_what_is_left_over(self):
+        # review: the old entry went into the retailer's cart next to the new one
+        todo = Todo("1 Milch", "Salz").always("remove_item", "ignore")
+        self.write(todo, ["2 Milch"])
+        with mock.patch.object(ha, "call_service", todo), mock.patch.object(api, "_items", return_value="todo.e"):
+            self.assertEqual(api.open_shopping_list(), ["2 Milch"])
+            self.assertEqual(api.open_shopping_entries(), [("2 milch", "2 Milch")])
+
+    def test_a_list_emptied_meanwhile_leaves_nothing_over(self):
+        todo = Todo("Salz").always("remove_item", "ignore")
+        self.write(todo, ["Tee"])
+        todo.items.clear()
+        self.tidy(todo)                                            # empty – perhaps only loading
+        self.assertTrue(ha._left_over("todo.e"))
+        with mock.patch.object(ha, "state", return_value={"state": "0"}):
+            self.tidy(todo)
         self.assertEqual(ha._left_over("todo.e"), {})
 
     def test_the_job_that_tidies_up(self):

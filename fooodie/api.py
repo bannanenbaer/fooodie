@@ -824,7 +824,7 @@ def open_shopping_entries():
         r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
         found = (r.get("service_response") or {}).get(entity) if isinstance(r, dict) else None
         lines = found.get("items") if isinstance(found, dict) else None
-        lines = [str(e.get("summary") or "") for e in lines if isinstance(e, dict)] if isinstance(lines, list) else None
+        lines = ha.counted(entity, lines) if isinstance(lines, list) else None
     if lines is None:
         # no list in the answer is not an empty list: the sent marks must not be forgotten (they would be sent again)
         raise ValueError("shopping list: no items in the answer")
@@ -845,7 +845,7 @@ def open_shopping_list():
     if entity == ha.EINKAUFSLISTE:
         return [ha.external_label(item) for item in ha.external_items() if ha.external_label(item)]
     r = ha.call_service("todo", "get_items", {"entity_id": entity, "status": "needs_action"}, answer=True)
-    return [e["summary"] for e in (r.get("service_response") or {}).get(entity, {}).get("items", [])]
+    return ha.counted(entity, (r.get("service_response") or {}).get(entity, {}).get("items", []))
 
 
 def ticked_shopping_list():
