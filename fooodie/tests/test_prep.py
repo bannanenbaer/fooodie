@@ -493,7 +493,8 @@ class RecipeView(unittest.TestCase):
         self.assertEqual(prep.to_buy(["1 jar pickles, pickle brine reserved", "2 tbsp pickle juice"]), ["1 jar pickles, pickle brine reserved"])
         self.assertEqual(prep.to_buy(["1 jar olives", "brine to taste"]), ["1 jar olives"])
         # Copilot on #192: “brine” alone was left on the list although the pickles bring it
-        for jar in ("1 jar pickles", "1 jar pickles in brine", "1 jar of pickles, brine reserved", "1 can olives (in brine)",
+        for jar in ("1 jar pickles", "1 jar pickles in a light brine", "1 jar pickles, sliced in the jar",
+                    "1 jar pickles in brine", "1 jar of pickles, brine reserved", "1 can olives (in brine)",
                     "2 jars gherkins with their brine"):
             for brine in ("brine", "1/2 cup brine", "3 tbsp reserved brine", "2 tbsp Brine from the jar", "50 ml pickle brine"):
                 if "olives" in jar and "pickle" in brine:
@@ -504,11 +505,31 @@ class RecipeView(unittest.TestCase):
         for lines in (["brine"], ["4 chicken breasts", "2 cups brine"], ["1 jar honey", "brine"], ["1 jar pickles", "200 g brine shrimp"],
                       ["1 can olives", "50 ml pickle brine"], ["1 cup brine from 1 jar of pickles"], ["1 jar pickles", "1 bag brine mix"],
                       ["1 jar pickles", "brine, 200 g sugar"],
+                      # Copilot: packed in something else, wherever the line says so
+                      ["1 jar olives in oil", "1/2 cup brine"], ["1 jar olives (in olive oil)", "brine"], ["1 jar capers, oil-packed", "brine"],
+                      ["1 Glas Oliven in Olivenöl", "2 tbsp brine"], ["1 jar capers in salt", "brine"], ["1 jar marinated feta", "brine"],
+                      ["1 jar tapenade with olives", "brine"], ["1 jar olives in garlic marinade", "brine"],
                       # independent review: the salt water for meat – a can of corn brings no brine
                       ["1 can corn", "brine"], ["1 can diced tomatoes", "4 cups brine"], ["1 jar pickles", "brine for the chicken"],
                       ["1 jar olives", "brine to cover the chicken"], ["1 jar honey, 2 olives", "brine"]):
             with self.subTest(lines):
                 self.assertEqual(prep.to_buy(lines), lines)
+
+    def test_jars_that_may_hold_no_brine(self):
+        # independent review: only a jar whose every word is known brings brine – an unknown one costs one line too many
+        for jar in ("1 jar olives, not in brine", "1 jar olives without brine", "1 jar capers (no brine)", "1 jar olives, brine discarded",
+                    "1 Glas Oliven ohne Lake", "1 jar honey and olives", "1 jar mayonnaise, pickles", "1 jar olives/capers",
+                    "1 jar feta dressing", "1 jar pickle mayo", "1 jar candied jalapeños", "1 can fried pickles", "1 jar salted capers",
+                    "1 jar vacuum-packed olives", "1 jar olives in something new"):
+            with self.subTest(jar=jar):
+                self.assertEqual(prep.to_buy([jar, "1/2 cup brine"]), [jar, "1/2 cup brine"])
+        for jar in ("1 jar pitted green olives, drained", "1 can (15 oz) sliced black olives", "1 kleines Glas Kapern", "1 jar olives in their brine",
+                    "1 can tuna in brine", "1 jar dill pickle spears", "1 Glas Oliven in Lake"):
+            with self.subTest(jar=jar):
+                self.assertEqual(prep.to_buy([jar, "1/2 cup brine"]), [jar])
+        for brine in ("5% brine", "1 l brine (5%)", "brine für das Hähnchen", "brine zum Einlegen"):         # made at home
+            with self.subTest(brine=brine):
+                self.assertEqual(prep.to_buy(["1 jar olives", brine]), ["1 jar olives", brine])
 
 
 if __name__ == "__main__":
