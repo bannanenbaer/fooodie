@@ -6,20 +6,26 @@ name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 categories:
   - title: "New"
-    labels: ["feature", "enhancement"]
+    semver-increment: "minor"
+    when:
+      labels: ["feature", "enhancement"]
   - title: "Fixes"
-    labels: ["fix", "bug"]
+    when:
+      labels: ["fix", "bug"]
   - title: "Security"
-    labels: ["security"]
+    when:
+      labels: ["security"]
   - title: "Dependencies"
-    labels: ["dependencies"]
-change-template: "- $TITLE (#$NUMBER)"
+    when:
+      labels: ["dependencies"]
+  # only for the version number, no heading of its own; anything else counts as patch
+  - type: "version-resolver"
+    semver-increment: "major"
+    when:
+      labels: ["major"]
+  - type: "version-resolver"
+    semver-increment: "patch"
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE)"
 no-changes-template: "- No changes"
-version-resolver:
-  major:
-    labels: ["major"]
-  minor:
-    labels: ["feature", "enhancement"]
-  default: patch
 template: |
   $CHANGES
