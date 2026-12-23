@@ -151,7 +151,7 @@ PROMPT = (
 _BARE_ADDRESS = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:[/?#]|$)")
 
 
-def _site(source):
+def site_of(source):
     """Which web site a recipe comes from. An address without its scheme (“evil.example/recipe”) is the same site
     as with it; any other text (“Grandma's cookbook”) is a group of its own; no source: the own recipes."""
     text = str(source or "").strip()
@@ -172,7 +172,7 @@ def _group(r):
     does a recipe whose source is only a label (“Grandma's cookbook”): a label is no web site (F20)."""
     if r["origin"] == "pasted":
         return "#%d" % r["id"]
-    site = _site(r["source"])
+    site = site_of(r["source"])
     if site.startswith("?"):              # a label, not an address
         site = ""
     return site or ("" if r["origin"] == "self" else "#%d" % r["id"])

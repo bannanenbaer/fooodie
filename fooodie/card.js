@@ -8,6 +8,7 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie hat die Zutaten um Zwischenüberschriften von der Rezeptseite ergänzt.", "↩ Ingredients as before": "↩ Zutaten wie vorher", "Ingredients as before": "Zutaten wie vorher",
 "Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 "No printer set": "Kein Drucker eingestellt", 
@@ -4666,6 +4667,13 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
 
+  // a recipe as it is stored now: first kept here, then everything on screen is drawn anew with it (also with the same plan)
+  _recipeStored(r) {
+    // a view without its notes (they could not be read just now): shown, but read again when opened next time
+    if (r.view_incomplete) delete this._rcache[r.id]; else this._rcache[r.id] = r;
+    this._rz = null; this._dataState = null; this._ts = 0; this._load();
+  }
+
   // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
@@ -4677,6 +4685,24 @@ class AppleFooodieCard extends HTMLElement {
     const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
+    const undo = this._el("div", "row");
+    let undoing = null;                          // on its way: Save and Cancel wait for it, they would go by the list it replaces
+    if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
+      undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
+        this._button(T("↩ Ingredients as before"), () => (undoing = (async () => {
+          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}), false);
+          if (!old) return;
+          // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
+          const at = this.shadowRoot.activeElement, gone = at && (undo.contains(at) || zliste.contains(at));
+          if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
+          else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
+          if (!zliste.children.length) lineNew("");
+          Object.assign(r, old); stored = old.ingredients; undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
+          if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
+        })()), "button small"));
+      target.append(undo);
+    }
     const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); target.append(l); return el; };
     const title = field(T("Title"), Object.assign(this._el("input", "input"), { value: r.title || "" }));
     const numbers = this._el("div", "row");
@@ -4715,6 +4741,9 @@ class AppleFooodieCard extends HTMLElement {
     };
     for (const zz of (r.ingredients || [])) lineNew(zz);
     if (!zliste.children.length) lineNew("");
+    const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
+    const shown = rows.map(([, x]) => x).filter(Boolean);
+    let stored = shown;                          // the list as Fooodie has it now: after an undo the one that came back
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -4726,23 +4755,27 @@ class AppleFooodieCard extends HTMLElement {
     target.append(sch);
     const z = this._el("div", "row bottom");
     z.append(this._button(T("Save"), async () => {
+      await undoing;
+      undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
-        source: source.value.trim(), ingredients: ingredientsRead(), steps: lines(sch) };
-      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data));
+        source: source.value.trim(), steps: lines(sch) };
+      // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
+      const list = ingredientsRead();
+      if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
+      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
+      undo.inert = false;
       if (!fresh) return;
-      // a view without its notes (they could not be read just now): shown, but read again when opened next time
-      if (fresh.view_incomplete) delete this._rcache[fresh.id]; else this._rcache[fresh.id] = fresh;
-      this._rz = null; this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
+      this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
-    }, "button blue"), this._button(T("Cancel"), () => done(r), "button"));
+    }, "button blue"), this._button(T("Cancel"), async () => { await undoing; done(r); }, "button"));
     target.append(z);
     const translate = async () => {
       trButton.disabled = true; trStatus.textContent = T("Translating … (takes about 10–60 seconds)");
       const x = await this._run(() => this._api(`recipe/${r.id}/translate`, { target: FOOODIE_LANGUAGE }), false);
       trButton.disabled = false; trStatus.textContent = "";
       if (!x) return;
-      title.value = x.title;
+      title.value = x.title; undo.remove();       // the list as it was is not in this language
       zliste.replaceChildren(); for (const zz of x.ingredients) lineNew(zz); if (!zliste.children.length) lineNew("");
       sch.value = x.steps.join("\n");
       trStatus.textContent = T("Translated – please check, then save.");
