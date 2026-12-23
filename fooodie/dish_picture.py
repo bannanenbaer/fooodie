@@ -64,11 +64,14 @@ _ENGLISH = {
     "vollmilchkuvertüre": "milk chocolate", "kuvertüre": "chocolate", "rosinen": "raisins", "blattspinat": "spinach",
     "knollensellerie": "celeriac", "staudensellerie": "celery", "kartoffelklöße": "potato dumplings", "kartoffelknödel": "potato dumplings",
     "klöße": "dumplings", "knödel": "dumplings", "semmelknödel": "bread dumplings",
-    "thai-basilikum": "Thai basil", "geriebener käse": "grated cheese"}
+    "fleischtomaten": "tomato", "putenhackfleisch": "ground turkey", "wiener": "sausages", "suppenfleisch": "beef", "kekse": "cookies",
+    "melone": "melon", "thai-basilikum": "Thai basil", "geriebener käse": "grated cheese"}
 _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?:spross|sauce|soße|bohne|milch))|\btofu-|\bseitan-|plant[- ]based|"
                       r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
 # what the line is about: “Hackfleisch (oder veganes Hack)” is meat
 _FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
+_ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
+_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b0)\d(?:[ ()/-]{0,2}\d){6,}|\d{7,}")
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app
@@ -104,7 +107,7 @@ _MAIN = [(r"hühner|huhn|hähnchen|hendl", "chicken"), (r"rind(?:er|s|fleisch)?|
          (r"linsen", "lentil"), (r"erbsen", "pea"), (r"bohnen", "bean"), (r"zwiebel", "onion"), (r"gemüse", "vegetable"),
          (r"nudel", "noodle"), (r"reis", "rice"), (r"käse", "cheese"), (r"apfel", "apple"), (r"kirsch(?!tomate)", "cherry"), (r"erdbeer", "strawberry"),
          (r"schoko(?:laden?)?", "chocolate"), (r"nuss", "nut"), (r"möhren|karotten", "carrot"), (r"spargel", "asparagus"), (r"pilz|champignon", "mushroom"),
-         (r"hack(?:fleisch)?", "ground beef"), (r"spinat", "spinach"), (r"brokkoli", "broccoli"), (r"lauch", "leek")]
+         (r"hack(?:fleisch)?", "ground meat"), (r"spinat", "spinach"), (r"brokkoli", "broccoli"), (r"lauch", "leek")]
 _KIND = [(r"pfannkuchen\b|eierkuchen\b|palatschinken\b", "pancakes"), (r"reibekuchen\b|kartoffelpuffer\b", "crispy potato pancakes"),
          (r"flammkuchen\b", "thin, crispy tarte flambée"), (r"zwiebelkuchen\b", "savoury onion tart"), (r"lebkuchen\b", "gingerbread"),
          (r"spritzgebäck\b", "piped butter cookies"), (r"sauerbraten\b", "sliced braised beef in dark gravy"),
@@ -240,11 +243,23 @@ def without_meat(text):
     return bool(_NO_MEAT.search(_FIRST.split(text, maxsplit=1)[0]))
 
 
+def meat_free(title):
+    """Is the whole dish vegetarian by its title? Not a “vegetarian paella with chicken”."""
+    beside = re.split(r"\b(?:mit|with|und|and)\b", title, flags=re.I)[1:]
+    return without_meat(title) and not any(_ANIMAL.search(z) and not _NO_MEAT.search(z) for z in beside)
+
+
+def public(text):
+    """Without phone numbers and mail addresses: a text someone typed that goes to the picture AI (a service on the internet)."""
+    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text)).strip()
+
+
 def dish(r):
     """The dish by fixed rules, in English: its name, its main ingredients, what it is served in."""
-    title = re.sub(r'["\s]+', " ", str(r.get("title") or "")[:120]).strip()
+    title = public(str(r.get("title") or "").replace('"', " "))[:120].strip()
     english = _in_english(title)
-    if _NO_MEAT.search(title):
+    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)", z, re.I)]
+    if meat_free(title) or ("ground meat" in english and mince and all(mince)):         # “Hackauflauf” with vegan mince
         english = ("vegetarian " + english).strip()
     name = '"%s"' % (title or "home cooking") + (" (%s)" % english if english and english not in title.lower() else "")
     parts = main_ingredients(r)

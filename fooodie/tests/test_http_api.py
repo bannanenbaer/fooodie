@@ -901,11 +901,16 @@ class Recipes(Base):
             self.assertEqual((image_ai.generate.call_args.args[1], db.one("SELECT image FROM recipes WHERE id=?", rid)["image"]), ("mehr", before))
         with mock.patch("image_ai.generate", return_value=(b"junk", "x")), mock.patch("traceback.print_exc"):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {"preview": True})[0], 400)
+        with mock.patch("image_ai.generate") as paint:                              # an old card that still shows no picture
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {"asked": 0})[0], 400)
+            paint.assert_not_called()
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], before)
         path = recipe_import.image_find("%d.jpg" % rid)
         self.assertTrue(path)
         self.assertEqual(self.as_device(OUTSIDER, "/api/recipe/%d/image_remove" % rid, {})[0], 400)
-        self.assertTrue(os.path.exists(path))                                      # (someone who may not plan)
-        self.assertEqual(self.as_device(A, "/api/recipe/%d/image_remove" % rid, {})[1], {"image": 0})
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image_remove" % rid, {"asked": before - 1})[0], 400)
+        self.assertTrue(os.path.exists(path))                                      # (someone who may not plan; another picture than shown)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image_remove" % rid, {"asked": before})[1], {"image": 0})
         self.assertFalse(os.path.exists(path))
         self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], 0)
         self.assertFalse(recipe_import.image_add(rid, jpeg()))                     # it does not come back by itself (PDF, Mealie)

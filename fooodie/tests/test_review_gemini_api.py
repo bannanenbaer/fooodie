@@ -366,9 +366,11 @@ class MergePictures(Base):
             free.append(not api._FILL_LOCK.locked())
             return take(*a)
         with mock.patch.object(recipe_import, "pictures_take", copying):
+            db.run("UPDATE recipes SET picture_removed=1 WHERE id=?", self.keep)       # deleted there once: this one is wanted again
             self.merge()
         self.assertEqual(free, [True])
         self.assertFalse(db.recipe(self.away))
+        self.assertIsNone(db.one("SELECT picture_removed p FROM recipes WHERE id=?", self.keep)["p"])
 
     def test_deleting_waits_for_a_picture_being_written(self):
         write(os.path.join(self.local, "%d.jpg" % self.keep), b"x")

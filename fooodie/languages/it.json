@@ -893,7 +893,7 @@
 "The AI could not translate the recipe: %s": "L’IA non è riuscita a tradurre la ricetta: %s",
 "The AI image could not be saved.": "Impossibile salvare l'immagine IA.",
 "The AI no longer suggests anything for past days.": "L'IA non propone più nulla per i giorni passati.",
-"The AI paints a matching photo of the dish (takes about 10–60 seconds)": "L'IA dipinge una foto adatta del piatto (circa 10–60 secondi)",
+"The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)": "L'IA dipinge una foto adatta del piatto (da 10 secondi a 2 minuti)",
 "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "L'IA legge ricette da testi e foto, pianifica settimane varie, ordina la lista della spesa e può tradurre Fooodie. Scegline una – la più semplice è un'IA già configurata in Home Assistant (Fooodie non vede mai la sua chiave).",
 "The AI translates title, ingredients and steps into {0}. Check it, then save.": "L’IA traduce titolo, ingredienti e passaggi in {0}. Controlla e poi salva.",
 "The AI translation changed quantities or left out lines – please try again.": "La traduzione dell’IA ha cambiato quantità o saltato righe – riprova.",

@@ -10,20 +10,23 @@ from tests.test_card_startup import CARD, NODE, run
 
 FIELD = r"""
 const result = [];
-const node = (tag, cls, text) => ({ tag, cls: cls || "", text: text || "", kids: [], value: "",
-  append(...x) { this.kids.push(...x); }, prepend(...x) { this.kids.unshift(...x); },
+const node = (tag, cls, text) => ({ tag, cls: cls || "", text: text || "", kids: [], value: "", isConnected: true,
+  append(...x) { this.kids.push(...x); }, prepend(...x) { this.kids.unshift(...x); }, contains(x) { return all(this).includes(x); },
   replaceChildren(...x) { this.kids = x; }, addEventListener(kind, f) { this[kind] = f; }, setAttribute() {}, focus() { focused = this.text; } });
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
 let focused = null; globalThis.confirm = (t) => { asked.push(t); return yes; };
-let asked = [], yes = true;
+let asked = [], yes = true, during = null, refuse = false, theirs = 0;
 const words = (n, hidden = false) => n.kids.flatMap((k) => [
   ...(k.tag === "button" || k.cls === "small" ? [[k.text, hidden || !!k.hidden]] : []), ...words(k, hidden || !!k.hidden)]);
 for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { ai_images: true }], [{ id: 1, image: 3 }, { ai_images: false }]]) {
   const calls = [], sent = [], loads = [];
-  const c = card({ _status: status, _dataState: "same as before", _rcache: {},
-    _el: node, _load() { loads.push(c._dataState); }, _message: (t) => calls.push(t), _run: (f) => f(),
+  const c = card({ _status: status, _dataState: "same as before", _rcache: { 1: { image: r.image } }, shadowRoot: { activeElement: null },
+    _el: node, _load() { loads.push(c._dataState); }, _message: (t) => calls.push(t), _run: (f) => f().catch((e) => { calls.push(e.message); return null; }),
     _api: async (p, d) => {
       calls.push(p); sent.push(d);
+      if (during) during();
+      if (refuse && d) throw new Error("refused");
+      if (!d) return { image: theirs };                                    // the recipe, read again
       const away = "providers";
       return d.preview ? { preview: "data:image/jpeg;base64,NEW" + sent.length, away } : { image: p.endsWith("remove") ? 0 : 9, away };
     },
@@ -48,7 +51,53 @@ for (const [r, status] of [[{ id: 1, image: 0 }, null], [{ id: 1, image: 3 }, { 
     box.replaceChildren(); form.isConnected = false; await button("New AI image").press(); step(); steps.push(box.kids.length); form.isConnected = true;
   }
   if (had) { yes = false; await button("Delete").press(); step(); yes = true; await button("Delete").press(); step(); }
-  result.push({ shown, steps, asked: asked.splice(0), loads });
+  result.push({ shown, steps, asked: asked.splice(0), loads: loads.slice(), cached: c._rcache[1].image });
+}
+// while something is sent, and when it is refused
+for (const what of ["Use this picture", "Delete"]) {
+  const r = { id: 1, image: 3 }, calls = [], inert = [], c = card({ _status: null, _rcache: {}, _el: node, _load() {}, _message: (t) => calls.push(t),
+    shadowRoot: { activeElement: null }, _run: (f) => f().catch((e) => { calls.push(e.message); return null; }),
+    _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f, click: f }),
+    _api: async (p, d) => {
+      inert.push([p, !!form.inert, status.text || status.textContent]);
+      if (d && d.preview) return { preview: "data:NEW", away: "x" };
+      if (refuse && d) throw new Error("refused");
+      if (d) return { image: 7 };
+      if (theirs === null) throw new Error("away");
+      return { image: theirs };
+    } });
+  const field = c._imageField(r, () => calls.push("drawn"));
+  const form = all(field).find((n) => n.cls === "image-shape"), status = field.kids.find((n) => n.cls === "small");
+  const place = { querySelector: () => ({ focus: () => calls.push("focus on the new button") }) }; field.parentNode = place;
+  const button = (t) => all(field).find((n) => n.tag === "button" && n.text.includes(t));
+  yes = true; await button("New AI image").press();
+  const box = all(field).find((n) => n.cls === "ai-proposal"), press = async () => {
+    calls.length = inert.length = 0; focused = null; c.shadowRoot.activeElement = button(what);
+    await button(what).press(); return [calls.slice(), inert.slice(), !!form.inert, status.textContent, focused, r.image, box.kids.length];
+  };
+  refuse = true;
+  const out = [];
+  for (theirs of [null, 3, 5]) out.push(await press());                   // not to be read; not the reason; someone's new one
+  refuse = false; out.push(await press());
+  result.push(out);
+}
+// keys in the wish field; the picture refused because there is one meanwhile; the frame of the proposal
+{
+  const calls = [], r = { id: 1, image: 3 }; let release;
+  const c = card({ _status: null, _rcache: {}, _el: node, _load() {}, _message() {}, shadowRoot: { activeElement: null }, _run: (f) => f(),
+    _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f, click: f }),
+    _api: async (p, d) => { calls.push(d); await new Promise((ok) => { release = ok; }); return { preview: "data:NEW", away: "x" }; } });
+  const field = c._imageField(r, () => {}), wish = all(field).find((n) => /^Wish/.test(n.placeholder || ""));
+  wish.keydown({ key: "Enter", isComposing: true }); const composing = calls.length;
+  wish.keydown({ key: "Enter" }); wish.keydown({ key: "Enter" }); const once = calls.length;
+  release(); for (let i = 0; i < 9; i++) await 0;
+  result.push([composing, once, all(field).filter((n) => n.tag === "img").map((n) => n.alt)]);
+  const none = { id: 1, image: 0 }, drawn = [];
+  const d = card({ _status: null, _rcache: {}, _el: node, _load() {}, _message() {}, shadowRoot: { activeElement: null },
+    _run: (f) => f().catch(() => null), _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f, click: f }),
+    _api: async (p, data) => { if (data) throw new Error("refused"); return { image: 8 }; } });
+  await all(d._imageField(none, () => drawn.push(none.image))).find((n) => n.text.includes("AI image")).press();
+  result.push(drawn);
 }
 console.log(JSON.stringify(result));
 """
@@ -57,11 +106,11 @@ console.log(JSON.stringify(result));
 class Groups(unittest.TestCase):
     @unittest.skipUnless(NODE, "node not installed")
     def test_new_ai_image(self):
-        none, there, off = run(FIELD)
+        none, there, off = run(FIELD)[:3]
         self.assertIn(["✨ AI image", False], none["shown"])
         self.assertIn(["✨ New AI image", True], there["shown"])                  # only after a tap on “Change picture”
         self.assertIn(["🗑 Delete picture", True], there["shown"])
-        self.assertEqual(none["steps"], [[["recipe/1/ai_image", "AI image saved", "drawn"], [{}], 9]])       # nothing there: taken at once
+        self.assertEqual(none["steps"], [[["recipe/1/ai_image", "AI image saved", "drawn"], [{"asked": 0}], 9]])       # nothing there: taken at once
         self.assertFalse([t for t, _hidden in none["shown"] if "Delete" in t])
         self.assertFalse([t for t, _hidden in off["shown"] if "AI" in t])         # switched off in the settings
         self.assertIn(["🗑 Delete picture", True], off["shown"])
@@ -71,15 +120,33 @@ class Groups(unittest.TestCase):
         ready = "The new picture is ready – use it or keep the old one"
         with_ai = run(FIELD)[1]
         first, box, kept, again, taken, closed, nothing, refused, away = with_ai["steps"]
-        self.assertEqual(first, [["recipe/1/ai_image", ready], [{"preview": True, "wish": ""}], 3])
+        self.assertEqual(first, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "", "asked": 3}], 3])
         self.assertEqual(box, [False, ["data:image/jpeg;base64,NEW1"]])
         self.assertEqual(kept, [True, 0, "✨ New AI image", 3])
-        self.assertEqual(again, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "more noodles"}], 3])
+        self.assertEqual(again, [["recipe/1/ai_image", ready], [{"preview": True, "wish": "more noodles", "asked": 3}], 3])
         self.assertEqual(taken, [["recipe/1/image", "Picture saved", "drawn"], [{"data": "data:image/jpeg;base64,NEW1", "asked": 3}], 9])
         self.assertEqual((closed[0], nothing), (["recipe/1/ai_image"], 0))
         self.assertEqual(with_ai["loads"], [None, None])                         # drawn anew even if plan and counts look the same
         self.assertEqual(refused, [[], [], 9])                                    # “no” to the question: nothing is sent
-        self.assertEqual(away, [["recipe/1/image_remove", "Picture deleted", "drawn"], [{}], 0])
+        self.assertEqual(away, [["recipe/1/image_remove", "Picture deleted", "drawn"], [{"asked": 9}], 0])
+        self.assertEqual(with_ai["cached"], 0)                                    # opened again, the recipe shows the same
+
+    @unittest.skipUnless(NODE, "node not installed")
+    def test_one_change_at_a_time_and_a_refused_one(self):
+        take, delete, keys, refused = run(FIELD)[3:]
+        for steps, path, note, done in ((take, "image", "Loading picture …", "Picture saved"), (delete, "image_remove", "", "Picture deleted")):
+            sent = ["recipe/1/" + path, True, note]                                # nothing can be pressed meanwhile
+            button = "Use this picture" if path == "image" else "🗑 Delete picture"
+            again = [sent, ["recipe/1", False, ""]]
+            # refused: the picture is looked at again; the proposal stays, and so does the focus
+            self.assertEqual(steps[0], [["refused"], again, False, "", button, 3, 2])
+            self.assertEqual(steps[1], [["refused"], again, False, "", button, 3, 2])
+            # someone else's picture is there: it is shown, the next try is about that one
+            self.assertEqual(steps[2][0], ["refused", "drawn", "focus on the new button"])
+            self.assertEqual(steps[2][5], 5)
+            self.assertEqual(steps[3][0], [done, "drawn", "focus on the new button"])
+        self.assertEqual(keys, [0, 1, ["New picture"]])                            # not while a word is being composed, not twice
+        self.assertEqual(refused, [8])
 
     def test_headings_stay_inside_the_list(self):
         with open(CARD, encoding="utf-8") as f:

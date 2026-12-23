@@ -84,6 +84,25 @@ class Picture(unittest.TestCase):
             with self.subTest(line):
                 self.assertEqual(self.main("Pfanne", line)[0], english)
 
+    def test_the_whole_dish_is_vegetarian(self):
+        for title, free in (("Vegetarische Paella", True), ("Vegetarische Paella mit Huhn", False), ("Vegane Bowl mit veganem Hähnchen", True),
+                            ("Vegetarischer Auflauf mit Reis und Speck", False), ("Vegane Pfanne ohne Hähnchen", True), ("Paella", False)):
+            with self.subTest(title):
+                self.assertEqual(dish_picture.meat_free(title), free)
+                self.assertEqual("(vegetarian" in dish_picture.dish({"title": title}), free)
+
+    def test_minced_meat_of_no_known_animal(self):
+        self.assertIn("(ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "500 g Hackfleisch")))
+        self.assertIn("(vegetarian ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "400 g veganes Hack", "2 Möhren")))
+        self.assertIn("(ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "200 g veganes Hack", "300 g Hackfleisch")))
+
+    def test_nothing_private_in_the_name(self):
+        for title, left in (("Omas Suppe 0171 1234567", "Omas Suppe"), ("Suppe von erna@example.com", "Suppe von"), ("Suppe (030) 123456", "Suppe"),
+                            ("Suppe +49 171 123 45 67", "Suppe"), ("Auflauf 1200-1500 g", "Auflauf 1200-1500 g"), ("Kuchen 24.12.2026", "Kuchen 24.12.2026")):
+            with self.subTest(title):
+                self.assertEqual(dish_picture.public(title), left)
+                self.assertIn('The dish "%s"' % left, dish_picture.dish({"title": title}))
+
     def test_small_words_and_prefixes(self):
         for line, english in (("Zwei Eier", "egg"), ("300 g TK-Erbsen", "peas"), ("200 g TK-Garnelen", "shrimp"), ("1 Bio-Zitrone", "lemon")):
             with self.subTest(line):

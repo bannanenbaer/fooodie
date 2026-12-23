@@ -5,6 +5,7 @@
 """The order for the picture AI, written by the text AI: checked closely, kept with the recipe, never without a fallback."""
 import json
 import sqlite3
+import threading
 import unittest
 from unittest import mock
 
@@ -12,6 +13,7 @@ import ai
 import db
 import dish_picture
 import ingredients
+import ingredients_en
 import picture_order
 
 SOUP = {"title": "Hühnersuppe", "ingredients": ["## Brühe", "1 Suppenhuhn", "2–3 l Wasser", "1–2 TL Salz", "3 Möhren", "200 g Suppennudeln"],
@@ -79,6 +81,44 @@ class Check(unittest.TestCase):
             with self.subTest(line=line, meat=meat):
                 picture_order.check(text % meat, {"title": "Pfanne", "ingredients": ["2 Tomaten", line], "steps": []})
 
+    def test_the_name_of_an_ingredient_is_never_refused(self):
+        """“Lamb's lettuce”, a tomato called beefsteak …: what an ingredient is called in English may be written."""
+        names = [(de.split("|")[0], x) for de, en, plural, _more in ingredients_en.ENTRIES for x in (en.split("|")[0], (plural or "").split("|")[0])]
+        for line, english in [*names, *dish_picture._ENGLISH.items(), ("Feldsalat", "lamb's lettuce"), ("Austernpilze", "oyster mushrooms"),
+                              ("Wachteleier", "quail eggs"), ("Fischsoße", "fish sauce"), ("Hot-Dog-Brötchen", "hot dog buns")]:
+            there = picture_order._animals({"title": "Topf", "ingredients": ["1 " + line], "steps": []})
+            for (named, _words, _group), known in zip(picture_order._ANIMALS, there, strict=True):
+                m = named.search(english)
+                with self.subTest(line=line, english=english):
+                    self.assertTrue(not m or known or any(there) or picture_order._WITHOUT_MEAT.search(english[:m.start()]))
+
+    def test_meat_only_in_the_name(self):
+        for line in ("1 TL Steakpfeffer", "Steaksoße", "Wurstgewürz", "Hackbraten-Gewürz", "Brathähnchengewürz", "2 Rindertomaten", "Ochsenherztomate",
+                     "1 cœur de bœuf", "2 beefsteak tomatoes", "4 Fleischtomaten", "1 Bund Lammkraut", "1 Rehrückenform", "500 g kipfler potatoes",
+                     "2 Rinderbouillonwürfel", "2 Enteneier", "4 Hühnereier", "Fischsoße", "Auflauf ohne Speck", "kein Fleisch", "Tofu statt Hähnchen",
+                     "beans instead of beef", "4 Wachteleier", "Frankfurter Grüne Soße", "Frankfurter Kranz"):
+            with self.subTest(line):
+                self.assertFalse(any(picture_order._animals({"title": "Topf", "ingredients": [line], "steps": []})))
+
+    def test_meat_by_its_other_names(self):
+        for line in ("4 Wiener", "4 Frankfurter", "Cabanossi", "Merguez", "4 Schnitzel", "2 Koteletts", "1 kg Rippchen", "1 Eisbein", "1 Haxe", "Nackensteaks",
+                     "Suppenfleisch", "500 g macinato", "Bresaola", "filet mignon", "Entrecôte", "Serrano", "1 magret", "costillas", "lomo", "Geschnetzeltes",
+                     "Leberkäse", "Kebab", "300 g Leber", "2 Wachteln", "1 Fasan", "1 Rebhuhn", "1 Aal", "1 Karpfen", "2 Seeteufel"):
+            with self.subTest(line):
+                there = picture_order._animals({"title": "Topf", "ingredients": [line], "steps": []})
+                self.assertTrue(any(there))
+                self.assertFalse(line == "1 Rebhuhn" and there[0])                 # a partridge is no chicken
+        text = "A creamy lentil dal with onions, topped with pieces of %s, served in a small bowl with a rustic look."
+        for word in ("poultry", "octopus", "calamari", "oysters", "pepperoni", "lardons", "ribs", "kebab", "liver", "hot dogs", "cutlets", "schnitzel", "mince",
+                     "brisket", "sirloin", "frankfurters", "bratwurst", "quail", "pheasant", "eel", "caviar", "sea bream", "monkfish", "pollock", "saithe",
+                     "snapper", "tilapia", "catfish", "swordfish", "langoustines", "crayfish", "shellfish"):
+            with self.subTest(word):
+                self.assertIn("names", self.refused(text % word, DAL))
+        # “meat” goes with any animal, another animal does not
+        r = {"title": "Topf", "ingredients": ["500 g Rindfleisch", "200 g Linsen", "1 Zwiebel"], "steps": []}
+        self.assertTrue(picture_order.check(text % "tender meat", r))
+        self.assertIn("pork", self.refused(text % "pork", r))
+
     def test_dishes_the_recipe_speaks_of(self):
         text = "A fresh %s with sliced tomatoes and creamy white cheese, with a glossy look and green basil, on a plate."
         for title, word in (("Insalata caprese", "salad"), ("Tomaten-Quiche", "tart"), ("Tomaten auf Toast", "bread"), ("Zuppa di pomodoro", "soup"),
@@ -121,6 +161,16 @@ class Check(unittest.TestCase):
         with self.assertRaises(ai.Unusable):
             picture_order.check(with_salad[:-1] + " held by a chef.", dish, True)
 
+    def test_people_and_writing(self):
+        for word in ("family", "kids", "a lady", "guests", "a couple", "a baby", "a waiter", "a cook", "fingers", "captions", "typography", "a slogan",
+                     "a brand name", "a menu", "a newspaper"):
+            with self.subTest(word):
+                self.assertIn("names", self.refused(GOOD[:-1] + " beside " + word + "."))
+        for fine in ("baby carrots", "baby spinach", "hand-cut herbs", "a couple of herbs", "a man-sized portion"):
+            with self.subTest(fine):
+                self.assertTrue(picture_order.check(GOOD[:-1] + " and " + fine + ".", SOUP))
+        self.assertFalse(picture_order._FRAME.search("fish fingers and a chef's salad"))
+
     def test_no_other_dish_beside_it_and_not_another_dish(self):
         self.assertIn("cake", self.refused(GOOD[:-1] + " next to a cake plate."))
         self.assertIn("biscuits", self.refused(GOOD[:-1] + " with a few biscuits."))
@@ -160,14 +210,53 @@ class Order(unittest.TestCase):
             picture_order.order(db.recipe(self.rid))
             self.assertEqual(self.asked.call_count, 2)
             self.assertNotIn("picture_order", db.recipe(self.rid))
-            db.run("UPDATE recipes SET picture_order='junk'")
-            self.assertEqual(picture_order.order(db.recipe(self.rid)), first)
+            for n, junk in enumerate(("junk", "[1]", "null", '{"key": 1}'), 3):
+                db.run("UPDATE recipes SET picture_order=?", junk)
+                self.assertEqual(picture_order.order(db.recipe(self.rid)), first)
+                self.assertEqual(self.asked.call_count, n)
             picture_order.order(dict(SOUP))                                        # a recipe not stored yet
-        self.assertEqual(self.asked.call_count, 4)
+        self.assertEqual(self.asked.call_count, 7)
+
+    def test_what_it_is_kept_for(self):
+        with self.ask({"description": GOOD}):
+            picture_order.order(self.r)
+            db.save_recipe(dict(self.r, steps=["Alles kochen.", "Mit Petersilie bestreuen."]), self.rid)
+            picture_order.order(db.recipe(self.rid))
+            self.assertEqual(self.asked.call_count, 2)
+            with mock.patch.object(picture_order, "VERSION", "another"):           # other rules since an update
+                picture_order.order(db.recipe(self.rid))
+            self.assertEqual(self.asked.call_count, 3)
+
+    def test_nobody_waits_for_a_slow_ai(self):
+        go, done = threading.Event(), threading.Event()
+
+        def slow(prompt, urgent=False, check=None):
+            go.wait(10)
+            return {"description": GOOD}, "gemini"
+        real = db.run
+
+        def run(*a):
+            real(*a)
+            done.set()
+        with mock.patch.object(ai, "question_json", slow), mock.patch.object(picture_order, "PATIENCE", 0.05), mock.patch("builtins.print") as said, \
+                mock.patch.object(db, "run", run):
+            self.assertEqual(picture_order.order(self.r), dish_picture.description(self.r))
+            self.assertIn("no answer within", said.call_args.args[1])
+            self.assertEqual(picture_order.order(self.r), dish_picture.description(self.r))      # it is still at it: no second question
+            go.set()
+            self.assertTrue(done.wait(10))
+        self.assertEqual(picture_order.order(db.recipe(self.rid)), dish_picture.photo(GOOD))      # its answer is kept all the same
 
     def test_a_busy_database_costs_no_picture(self):
-        with self.ask({"description": GOOD}), mock.patch.object(db, "run", side_effect=sqlite3.OperationalError("locked")):
+        with self.ask({"description": GOOD}), mock.patch.object(db, "run", side_effect=sqlite3.OperationalError("locked")), \
+                mock.patch.object(db, "one", side_effect=sqlite3.OperationalError("locked")):
             self.assertEqual(picture_order.order(self.r), dish_picture.photo(GOOD))
+
+    def test_a_wish_against_something(self):
+        for wish in ("ohne Speck", "no bacon please", "mehr Nudeln, kein Speck"):
+            with self.subTest(wish), self.ask({"description": GOOD[:-1] + " and crispy bacon."}), mock.patch("builtins.print"):
+                self.assertNotIn("bacon.", picture_order.order(self.r, wish).replace(wish, ""))
+        self.assertEqual(picture_order.wish_of("mehr Nudeln, Rückfragen 0171 1234567"), "mehr Nudeln, Rückfragen")
 
     def test_a_wish_is_for_one_picture_only(self):
         wish = "  mit \"mehr\" Nudeln\nund Speck " + "x" * 300
