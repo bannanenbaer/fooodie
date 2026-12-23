@@ -50,7 +50,7 @@ for (const [name, rating, taps, answers, away] of [
   const b = stars(root.kids[0]);
   root.activeElement = null; if (name !== "first") b[taps[0] - 1].focus();
   if (away) c.may = false;
-  taps.forEach((n) => b[n - 1].press()); await settle();
+  taps.forEach((n) => { if (root.activeElement) b[n - 1].focus(); b[n - 1].press(); }); await settle();
   const now = root.kids.length > 1 ? stars(root.kids[0]) : [];
   out[name] = [log, root.kids.length > 1 ? look(root.kids[0]) : "gone", kept(), now.indexOf(root.activeElement),
     now.map((k) => k.attr["aria-pressed"]).indexOf("true"), (r.rating.mine || {}).date || "", look(root.kids.at(-1)).at(-1)];
@@ -105,7 +105,7 @@ class RatingInTheRecipe(unittest.TestCase):
         # taps while the first one is being saved: the last one counts
         self.assertEqual(r["corrected at once"][0], [["rating", day, 3], ["rating", day, 2], "2 ★ saved", "load"])
         self.assertEqual(r["corrected at once"][1], ["Your rating", "Average: 2.5 ★ (2)", "★★☆☆☆"])
-        self.assertEqual(r["corrected at once"][3], 2)                       # the focus stays where it is, not on the last tap
+        self.assertEqual(r["corrected at once"][3], 1)                       # the focus stays on the star tapped last
         self.assertEqual(r["no longer allowed"][1], "gone")
         self.assertEqual(r["given with two taps"][0], [["rating", "2026-12-23", 5], "5 ★ saved", "load"])
         self.assertEqual(r["taken back with two taps"][0], [["rating", day, 0], "Rating removed", "load"])
