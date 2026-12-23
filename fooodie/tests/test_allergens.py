@@ -360,7 +360,8 @@ LETTERS_ONLY = {
     "gluten": ("geraspelter Käse;geraspelte Möhren;500 ml chicken broth;broths;Bone broth;Hitze steigern;"
         "Temperatur steigt;der Dampf aufsteigen;feinkörniges "
         "Salz;feinkörnig;Schlemmertopf;Schmalz;scorzonera;escorzonera;con sforzo;veal sweetbreads;pimienta en grano;"
-        "panier vapeur;zonnebloemolie;impastare;Buchweizen"),
+        "panier vapeur;zonnebloemolie;impastare;Buchweizen;"
+        "1 Zwiebel, halbiert;2 halbierte Tomaten;Tomaten halbieren;mit halbierten Trauben;1 kg mehligkochende Kartoffeln;mehlig kochende Kartoffeln"),
     "eggs": ("di nuovo;nuova;leggermente;leggero;correggere di sale;galleggiano;schegge di cioccolato;scheggia;maneggiare;"
         "proteggere;zweierlei Paprika;Dreierlei vom "
         "Kohl;zur Feier;Feiertage;veggies;veggie;Parmigiano Reggiano;boeuf"),

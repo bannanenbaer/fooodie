@@ -256,7 +256,8 @@ GROUPS = {g.key: g for g in (
            "un filo d’olio is a drizzle of oil": ("filo d olio", "filo di"),
            "geraspelt, broth, feinkörnig, steigen … only contain the letters": (
                "*raspelt", "*raspeltem", "*broth", "*feinkornig*", "*schlemmer*", "*scorzoner*", "sforzo", "steige", "steigt", "steigend", "steigern",
-               "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare"),
+               "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare",
+               "halbier", "halbiert", "mehlig", "mehligkochend"),
            "sweetbread is offal (in one word it may be a sweet bread, too)": (
                "veal sweetbread", "calf sweetbread", "lamb sweetbread", "beef sweetbread"),
            "whole grains of pepper, coffee or maize, a steamer basket": (
