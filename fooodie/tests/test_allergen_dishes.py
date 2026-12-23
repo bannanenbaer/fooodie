@@ -194,6 +194,16 @@ class Dishes(unittest.TestCase):
                      "Beurrez le fond et les bords", "Couvrir le fond."):
             self.assertFalse(celery.in_step(step), step)
 
+    def test_wiener_is_a_sausage_unless_it_names_something_else(self):
+        for line in ("Wiener", "Wiener Würstchen", "2 Paar Wiener", "4 Wiener (oder Mettwürste)", "Wiener in Scheiben", "Würstchen Wiener Art"):
+            for key in ("mustard", "celery"):
+                self.assertTrue(allergens.GROUPS[key].hits(line), (line, key))
+                self.assertTrue(allergens.GROUPS[key].in_step("%s zugeben." % line), (line, key))
+        for line, own in (("200 g Wiener Grießler", "gluten"), ("Wiener Schnitzel", "gluten eggs"), ("Wiener Boden", "gluten eggs milk")):
+            for find in ("hits", "in_step"):
+                found = [k for k, g in allergens.GROUPS.items() if getattr(g, find)(line)]
+                self.assertEqual(found, own.split() if own != "gluten eggs milk" else ["gluten", "milk", "eggs"], (line, find))
+
     def test_a_look_alike_keeps_its_own_allergens(self):
         for line, key in (("Käsefondue", "milk"), ("Wiener Schnitzel", "gluten"), ("Wiener Schnitzel", "eggs"), ("Frankfurter Kranz", "nuts"),
                           ("salame al cioccolato", "milk"), ("Schokoladenglasur", "soy"), ("Käsefondue mit Bratenfond", "celery")):

@@ -61,6 +61,7 @@ DISHES = (
     ("gluten eggs nuts", "lebkuchen|pfefferkuchen|cantucc|pain d epices|pan di zenzero|pan de jengibre|panforte|peperkoek"),
     ("gluten eggs milk nuts", "bienenstich|galette des rois|tarta de santiago|linzer torte|linzertorte|frankfurter kranz|nussecke|florentiner"
                               "|=financier|=financiers"),
+    ("gluten eggs milk", "wiener boden"),
     ("gluten milk nuts", "stollen|kipferl|baklav|baklaw|spekulatius"),
     ("eggs nuts", "makrone|zimtstern|amarett|turron|torrone|nougat"),
     ("eggs milk nuts", "=macaron|=macarons"),
