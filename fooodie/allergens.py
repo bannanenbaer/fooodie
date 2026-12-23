@@ -186,7 +186,8 @@ GROUPS = {g.key: g for g in (
            "butternut squash is a pumpkin": ("butternut", "butternuss"),
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
               "cream of tartar", "creme de cassis", "crema di balsamico", "crema di aceto", "crema balsamica",
-              "balsamico creme", "balsamicocreme", "balsamic cream", "creme balsamique")}),
+              "balsamico creme", "balsamicocreme", "balsamic cream", "creme balsamique"),
+           "Bleche are baking trays, not leche": ("*bleche",)}),
     Group("eggs",                 # EU Annex II no. 3
           ("egg", "Eier", "Ei", "Hühnerei", "huevos", "huevo", "œufs", "œuf", "uova", "uovo", "eieren"),
           ("egg", "eier", "eigelb", "eiweiss", "eiklar", "eidotter", "eischnee", "ruhrei", "spiegelei", "huhnerei",

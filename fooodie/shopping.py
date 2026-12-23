@@ -46,7 +46,7 @@ def sections_learn(names):
                     'JSON object {"item": "section"} with exactly the items as given.\nItems: %s')
                   % ("; ".join(ingredients.SECTIONS), "; ".join(pending)))
         try:
-            answer, source = ai.question_json(prompt, urgent=True)
+            answer, source = ai.question_json(prompt, urgent=True, check=ai.about(pending))
             small = {str(k).strip().lower(): v for k, v in (answer or {}).items()}
             for n in pending:
                 a = _section_name(small.get(n))
