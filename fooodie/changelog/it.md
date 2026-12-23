@@ -9,6 +9,7 @@
 - **Allergie nei passaggi:** ciò che non tolleri ed è nominato solo nella preparazione («tritare 50 g di arachidi») ora conta: il piano dell'IA esclude il piatto, il piano avvisa e il passaggio è segnato nella ricetta. Gli utensili con il nome di un alimento non contano.
 - **«Finito» durante la spesa:** ciò che tocchi come finito sotto l'anteprima della lista della spesa ora va nella lista; prima mancava e il segno era sparito. Ciò che deselezioni resta segnato e viene riproposto.
 - **Pane nella lista:** in una lista in tedesco «2 Brot» non diventa più «2 Stück» e poi «2».
+- **Più parole per le allergie:** ora si riconoscono i pesci dal nome (orata, sogliola, spigola, nasello, anguilla …), la pasta dalla forma (penne, fusilli, farfalle …), wrap e tortillas, altri formaggi (taleggio, stracchino, grana …) e altro ancora, in tutte e sei le lingue.
 
 ## 0.9.3.3 – timer che continuano e si annunciano, nuove funzioni spente di default
 - **Timer propri:** il pulsante ⏱ nella barra imposta timer propri – una volta, «ogni 30 minuti, 4 volte» o «ogni giorno alle 18:00, 3 giorni» – e chi riceve un push quando suona (solo chi può pianificare; mai un tablet kiosk). I timer dei passi capiscono ora minuti e ore in inglese, francese, spagnolo, italiano e olandese, e «1 ora 30 minuti».

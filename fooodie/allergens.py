@@ -52,7 +52,8 @@ SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (foood
 NOT_FOOD = (" (?:[a-z]+(?:schaber|messer|reibe|rasp|holz|sieb|pinsel|papier|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)"
             "|(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|(?:wine|beer) glass"
             "|egg timer|pastry (?:brush|cutter|blender|bag)|[a-z]+ sized|dough hook|fish out|(?:ab|heraus|raus)fischen|moule"
-            "|[a-z]*(?:halbier|probier)[a-z]*|zerbrosel[a-z]*|creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|soyeu(?:x|se)%s)(?= )")
+            "|[a-z]*(?:halbier|probier)[a-z]*|zerbrosel[a-z]*|creamy|buttery|nutty"
+            "|nussig[a-z]*|milchig[a-z]*|doradas?|rape|al sole|tong|wraps|soyeu(?:x|se)%s)(?= )")
 PAN_IS_BREAD = " (?:el|los|las|con|y|una|hasta) "
 
 
@@ -124,7 +125,8 @@ GROUPS = {g.key: g for g in (
            "noix", "massepain", "nuez", "nueces", "avellana", "almendra", "anacardo", "pistacho", "pinon", "castana",
            "coco", "mazapan", "nocciol", "mandorl", "anacardi", "pistacchi", "pinoli", "castagn", "cocco",
            "marzapane", "noot", "noten", "amandel", "pijnboompit", "kastanje", "kaschu", "paranuss", "pacana", "alfoncigo",
-           "acagiu", "paranot", "shea", "karite", "hickory", "pili", "ginkgo", "lychee nut", "beechnut", "bucheckern", "butternut"),
+           "acagiu", "paranot", "shea", "karite", "hickory", "pili", "ginkgo", "lychee nut", "beechnut", "bucheckern", "butternut",
+           "frangipan", "gianduj", "turron", "torrone"),
           ("nuts", "noce"),
           {"nutmeg is a seed spice, not a nut": (
               "nutmeg", "muskatnuss", "muskatnusse", "noix de muscade", "nuez moscada", "noce moscata", "nootmuskaat"),
@@ -157,9 +159,12 @@ GROUPS = {g.key: g for g in (
            "ciabatta", "focaccia", "brioche", "croissant", "pretzel", "brezel", "bier", "cerveza", "birra",
            "sojasauce", "sojasosse", "soy sauce", "soya sauce", "sauce soja", "salsa de soja",
            "salsa di soia", "sojasaus", "ketjap", "kecap", "teriyaki", "hoisin", "semmel", "brosel", "knodel", "strudel", "graupen", "udon", "ramen",
-           "chapelure", "fideo", "cuscus", "pangrattato", "grissini", "beschuit", "vermicell"),
+           "chapelure", "fideo", "cuscus", "pangrattato", "grissini", "beschuit", "vermicell",
+           "fusilli", "maultasche", "farfalle", "rigatoni", "linguin", "orecchiett", "cannellon", "canelon", "macarron", "bucatini", "conchigli",
+           "tortilla",
+           "biskuit", "pennette"),
           ("pate", "pates", "rye", "oat", "oats", "orge", "beer", "beers", "ale", "ales", "pain", "pains", "pan", "panes", "pane", "ble", "toast",
-           "toasts"),
+           "toasts", "penne", "wraps", "pita", "pitas", "naan", "migas", "orzo", "filo", "yufka"),
           {"buckwheat is not a cereal and has no gluten": ("buchweizen", "buckwheat", "sarrasin", "grano saraceno",
                                                            "alforfon", "boekweit", "buchweizenmehl",
                                                            "buckwheat flour", "farine de sarrasin",
@@ -187,8 +192,9 @@ GROUPS = {g.key: g for g in (
            "gorgonzola", "raclette", "halloumi", "burrata", "provolone", "manchego", "roquefort", "requeson",
            "quark", "joghurt", "jogurt", "yoghurt", "yogur", "yaourt", "kefir", "skyr", "whey", "molke", "schmand",
            "kwark", "lactose", "laktose", "lattosio", "lactosa", "casein", "kasein", "custard", "pudding", "bechamel",
-           "besciamella", "dulce de leche", "ghee"),
-          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie"),
+           "besciamella", "dulce de leche", "ghee", "topfen", "paneer", "cuajada", "taleggio", "stracchin", "edamer", "edammer", "tilsit",
+           "obazda", "obatzda", "philadelphia", "appenzeller", "bergkase", "harzer", "limburger", "munster kase"),
+          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana"),
           {"plant drinks and coconut cream contain no cow's milk": (
               "kokosmilch", "kokosnussmilch", "coconut milk", "lait de coco", "leche de coco", "latte di cocco",
               "kokosmelk", "mandelmilch", "almond milk", "lait d amande", "leche de almendra", "latte di mandorla",
@@ -200,6 +206,7 @@ GROUPS = {g.key: g for g in (
               "erdnussbutter", "peanut butter", "mandelbutter", "almond butter", "kakaobutter", "cocoa butter",
               "cacao butter", "butterbohne", "butter bean", "beurre de cacahuete", "beurre de cacao",
               "mantequilla de cacahuete", "mantequilla de mani", "burro di arachidi", "burro di cacao", "pindakaas"),
+           "bean curd is tofu": ("bean curd", "beancurd"),
            "butternut squash is a pumpkin": ("butternut", "butternuss"),
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
               "cream of tartar", "creme de cassis", "crema di balsamico", "crema di aceto", "crema balsamica",
@@ -211,7 +218,7 @@ GROUPS = {g.key: g for g in (
            "vollei", "flussigei", "trockenei", "eipulver", "wachtelei", "freilandei",
            "oeuf", "huevo", "uovo", "uova", "tuorl", "albume", "eidooier", "eiwit", "eigeel", "yolk", "mayonnaise", "mayonaise",
            "mayonesa", "maionese", "meringue", "merengue", "meringa", "baiser", "custard", "zabaione", "zabaglione",
-           "carbonara", "hollandaise", "bearnaise", "aioli", "alioli"),
+           "carbonara", "hollandaise", "bearnaise", "aioli", "alioli", "remoulade", "biskuit"),
           ("ei", "mayo", "yema", "yemas", "clara", "claras"),
           {"eggplant (aubergine) is a vegetable": ("eggplant", "eierfrucht"),
            "veggie and Reggiano only contain the letters": ("veggie", "reggiano", "reggio"),
@@ -225,15 +232,25 @@ GROUPS = {g.key: g for g in (
            "forel", "truite", "trucha", "trota", "herring", "hering", "matjes", "rollmops", "hareng", "arenque", "aringa", "haring",
            "mackerel", "makrele", "maquereau", "caballa", "sgombro", "makreel", "haddock", "pollock", "seehecht",
            "tilapia", "pangasius", "dorade", "branzino", "lubina", "surimi", "caviar", "kaviar", "bottarga",
-           "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep"),
-          ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez"),
+           "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep",
+           "heilbutt", "scholle", "barsch", "seezunge", "steinbutt", "karpfen", "hechtfilet", "aalfilet", "raucheraal", "saibling", "seeteufel",
+           "sprotte", "halibut", "plaice", "turbot", "sea bass", "seabass", "whiting", "snapper", "grouper", "sprat", "kippers",
+           "mahi mahi", "fletan", "eglefin", "filet de bar", "filets de bar", "loup de mer", "lieu noir", "lieu jaune", "brochet", "anguil",
+           "lenguado", "boqueron", "sogliola", "spigola", "nasello", "heilbot", "zeebaars", "koolvis", "schelvis", "wijting", "sardien",
+           "zeetong", "tongfilet", "tongschar"),
+          ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez", "aal", "wels", "hecht", "buckling", "bucklinge", "sole", "soles",
+           "carp", "eel", "eels", "pike", "perch", "bream", "coley", "kipper", "colin", "merlu", "merlus", "carpe", "lotte", "raie", "rape",
+           "dorada", "doradas",
+           "orata", "orate", "schol", "schollen", "tong", "paling", "snoek", "rochen", "rochenflugel"),
           {"shellfish and squid are no fish (the shellfish group has them)": (
               "shellfish", "*tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
-           "Lachsschinken is pork": ("lachsschinken",)}),
+           "Lachsschinken is pork": ("lachsschinken",),
+           "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun": (
+              "cime di rape", "rape rosse", "rape bianche", "rape oil", "rape seed", "al sole")}),
     Group("crustaceans",          # EU Annex II no. 2
           ("Krebstiere", "Krustentiere", "crustacean", "crustáceos", "crustaceos", "crustacea", "crostaceo"),
           ("crustac", "crostace", "krebstier", "krustentier", "schaaldier", "shrimp", "prawn", "crab", "lobster",
-           "crayfish", "langoust", "langost", "languste", "scampi", "krill", "garnele", "krab", "krebs", "hummer", "crevette",
+           "crayfish", "langoust", "langost", "languste", "cigala", "scampi", "krill", "garnele", "krab", "krebs", "hummer", "crevette",
            "homard", "ecrevisse", "gamba", "camaron", "cangrejo", "bogavante", "gamber", "granchi", "aragost",
            "astice", "garnaal", "garnalen", "kreeft"),
           ()),
@@ -241,12 +258,12 @@ GROUPS = {g.key: g for g in (
           ("mollusc", "mollusks", "mollusk", "Weichtiere", "Weichtier", "mollusques", "moluscos", "molluschi",
            "weekdieren", "schelpdieren"),
           ("mollus", "molusc", "weichtier", "weekdier", "schelpdier", "mussel", "clam", "oyster", "scallop", "squid",
-           "octopus", "calamar", "cuttlefish", "snail", "escargot", "whelk", "abalone", "kalmar", "tintenfisch",
+           "octopus", "calamar", "calmar", "petoncle", "cuttlefish", "snail", "escargot", "whelk", "abalone", "kalmar", "tintenfisch",
            "oktopus", "krake", "auster", "muschel", "schnecke", "moule", "huitre", "jacques", "poulpe", "seiche",
            "palourde", "bulot", "bigorneau", "mejillon", "almeja", "ostric", "vieira", "pulpo", "sepia", "chipiron",
            "caracol", "cozz", "vongol", "capesant", "polpo", "seppi", "lumach", "mossel", "oester", "jakobsschelp",
            "inktvis", "slak"),
-          ("ostra", "ostras"),
+          ("ostra", "ostras", "coquilles"),
           {"shell-shaped pasta is pasta": ("muschelnudel",),
            "oyster mushrooms are mushrooms": ("austernpilz", "oyster mushroom", "oesterzwam", "oesterzwammen"),
            "scalloped potatoes are a potato gratin": ("scalloped",),
@@ -259,14 +276,14 @@ GROUPS = {g.key: g for g in (
           ("tamari", "natto")),
     Group("celery",               # EU Annex II no. 9
           ("Sellerie", "apio", "céleri", "sedano", "selderij", "selder"),
-          ("celery", "celeri", "sellerie", "apio", "sedano", "selder", "suppengrun", "soepgroente")),
+          ("celery", "celeri", "sellerie", "apio", "sedano", "selder", "suppengrun", "suppengemuse", "soepgroente")),
     Group("mustard",              # EU Annex II no. 10
           ("Senf", "mostaza", "moutarde", "senape", "mosterd"),
-          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon")),
+          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon", "remoulade")),
     Group("sesame",               # EU Annex II no. 11
           ("Sesam", "Sesamsamen", "sesame seeds", "graines de sésame", "granos de sésamo", "semi di sesamo", "sésamo", "sésame", "sesamo", "sesamzaad"),
           ("sesam", "tahin", "gomasio", "gomashio", "halva", "halwa", "helva", "hummus", "houmous", "za atar",
-           "zaatar", "furikake"),
+           "zaatar", "furikake", "ajonjoli"),
           ("humus",)),
     Group("lupin",                # EU Annex II no. 13
           ("lupins", "Lupine", "Lupinen", "lupino", "lupini", "altramuz", "altramuces", "lupinen"),

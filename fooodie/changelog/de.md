@@ -9,6 +9,7 @@
 - **Allergien in den Schritten:** Was du nicht verträgst und nur in der Zubereitung steht („50 g Erdnüsse zerstoßen“), zählt jetzt auch: Der KI-Plan lässt das Gericht weg, der Plan warnt, und der Schritt ist im Rezept markiert. Werkzeuge wie „Teigschaber“ oder „Buttermesser“ zählen nicht.
 - **„Ist alle“ beim Einkaufen:** Was du unter der Vorschau der Einkaufsliste als „ist alle“ antippst, kommt jetzt auf die Liste. Bisher fehlte es dort, und die Markierung war weg. Was du abwählst, bleibt markiert und wird wieder angeboten.
 - **Brot auf der Liste:** Aus „2 Brot“ wird nicht mehr „2 Stück“ und danach nur „2“.
+- **Mehr Wörter bei Allergien:** Fische mit ihrem Namen (Heilbutt, Scholle, Seezunge, Barsch, Karpfen, Aal …), Nudeln nach ihrer Form (Penne, Fusilli, Farfalle …), Wraps und Tortillas, weitere Käsesorten (Topfen, Edamer, Comté, Taleggio …) und mehr werden jetzt erkannt, in allen sechs Sprachen.
 
 ## 0.9.3.3 – Kochtimer, die weiterlaufen und sich ansagen, neue Funktionen standardmäßig aus
 - **Eigene Timer:** Der ⏱-Knopf in der Leiste stellt eigene Timer – einmal, „alle 30 Minuten, 4-mal“ oder „täglich um 18:00, 3 Tage“ – und wer per Push erinnert wird (nur wer planen darf; ein Kiosk-Tablet nie). Schritt-Timer verstehen jetzt auch Minuten und Stunden auf Englisch, Französisch, Spanisch, Italienisch und Niederländisch sowie „1 Stunde 30 Minuten“.

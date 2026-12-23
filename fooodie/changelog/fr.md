@@ -9,6 +9,7 @@
 - **Allergies dans les étapes :** ce que tu ne supportes pas et qui n'est nommé que dans la préparation (« écraser 50 g de cacahuètes ») compte maintenant aussi : le plan de l'IA écarte le plat, le plan avertit et l'étape est marquée dans la recette. Les ustensiles qui portent un nom d'aliment ne comptent pas.
 - **« Épuisé » pendant les courses :** ce que tu touches comme épuisé sous l'aperçu de la liste de courses va maintenant sur la liste ; avant, il manquait et sa marque avait disparu. Ce que tu décoches reste marqué et est proposé de nouveau.
 - **Pain sur la liste :** dans une liste en allemand, « 2 Brot » ne devient plus « 2 Stück » puis « 2 ».
+- **Plus de mots pour les allergies :** les poissons par leur nom (flétan, sole, lotte, raie, anguille …), les pâtes par leur forme (penne, fusilli, farfalle …), les wraps et tortillas, d'autres fromages (comté, édam, taleggio …) et plus encore sont maintenant reconnus, dans les six langues.
 
 ## 0.9.3.3 – minuteurs qui continuent et s'annoncent, nouvelles fonctions désactivées par défaut
 - **Minuteurs personnels :** le bouton ⏱ de la barre crée des minuteurs à toi – une fois, « toutes les 30 minutes, 4 fois » ou « chaque jour à 18:00, 3 jours » – et qui reçoit un push quand il sonne (seulement qui peut planifier ; jamais une tablette kiosque). Les minuteurs d'étape comprennent maintenant minutes et heures en anglais, français, espagnol, italien et néerlandais, et « 1 heure 30 minutes ».

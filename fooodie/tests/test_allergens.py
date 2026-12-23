@@ -302,7 +302,34 @@ STEP_HITS = [("gluten", "Con el pan tostado"), ("gluten", "rebanadas y un pan"),
 STEP_TOOLS = ["Heat the oil in a large pan.", "Zwiebeln halbieren, probieren.", "Mit dem Teigschaber in den Eierbecher geben.",
               "Use a nutcracker and a pastry brush.",
               "Walnussgroße Kugeln formen, butterweich garen.", "Verser dans un moule.", "Lorbeer herausfischen; fish out the bay leaf.", "Verwarm de pan.",
+              "Hasta que la cebolla esté dorada.", "Râpe le zeste.", "Keer met een tong.",
               "Cut into egg-sized pieces with a butter knife.", "Until creamy and nutty, in a wine glass."]
+
+
+# kinds the lists did not know (found on 2026-12-23): fish by its name, pasta by its shape, regional cheese
+MORE = {
+    "fish": ("Heilbuttfilet", "Scholle", "Rotbarsch", "Wolfsbarsch", "Seezunge", "Steinbutt", "Karpfen", "1 Aal", "Hecht", "Saibling", "Seeteufel", "Wels",
+             "halibut", "plaice", "2 sole fillets", "sea bass", "sea bream", "smoked eel", "carp", "pike", "whiting", "snapper",
+             "filet de flétan", "lotte", "églefin", "colin", "loup de mer", "raie", "lieu noir", "lenguado", "dorada", "boquerones", "rape en salsa", "anguila",
+             "orata", "sogliola", "spigola", "nasello", "schol", "zeetong", "paling", "heilbot", "zeebaars", "koolvis", "schelvis", "wijting"),
+    "crustaceans": ("cigalas",), "molluscs": ("calmars", "pétoncles", "coquilles"), "celery": ("1 Bund Suppengemüse",),
+    "mustard": ("Remoulade",), "sesame": ("semillas de ajonjolí",), "nuts": ("frangipane", "crema gianduja", "turrón"),
+    "gluten": ("500 g Penne", "Fusilli", "Maultaschen", "Farfalle", "Rigatoni", "linguine", "orecchiette", "Cannelloni", "macarrones", "6 Wraps",
+               "4 Tortillas", "Pitabrot", "2 pitas", "naan", "Löffelbiskuits", "Yufkateig"),
+    "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
+    "eggs": ("Remoulade", "Biskuitboden")}
+NOT_MORE = {"fish": ("cime di rape", "rape rosse", "rape oil", "pomodori secchi al sole", "cipolla dorata", "Lauch", "gebrochene Nüsse"),
+            "milk": ("bean curd",), "gluten": ("Reis", "pepperoni"), "crustaceans": ("Zigarren",)}
+
+
+class MoreKinds(unittest.TestCase):
+    def test_more_kinds(self):
+        for key, lines in MORE.items():
+            for line in lines:
+                self.assertTrue(allergens.GROUPS[key].hits(line), (key, line))
+        for key, lines in NOT_MORE.items():
+            for line in lines:
+                self.assertFalse(allergens.GROUPS[key].hits(line), (key, line))
 
 
 class Steps(unittest.TestCase):

@@ -9,6 +9,7 @@
 - **Allergieën in de stappen:** iets waar je niet tegen kunt en dat alleen in de bereiding staat („50 g pinda's fijnstampen”) telt nu ook mee: het AI-plan laat het gerecht weg, het plan waarschuwt en de stap is in het recept gemarkeerd. Keukengerei met de naam van een voedingsmiddel telt niet mee.
 - **„Is op” bij het boodschappen doen:** wat je onder het voorbeeld van de boodschappenlijst als op aantikt, komt nu op de lijst; eerst ontbrak het daar en was de markering weg. Wat je uitvinkt blijft gemarkeerd en wordt weer aangeboden.
 - **Brood op de lijst:** in een Duitse lijst wordt „2 Brot” niet meer „2 Stück” en daarna „2”.
+- **Meer woorden voor allergieën:** vis bij zijn naam (heilbot, schol, tong, zeebaars, paling …), pasta naar vorm (penne, fusilli, farfalle …), wraps en tortilla's, meer kaassoorten (Edammer, comté, taleggio …) en meer worden nu herkend, in alle zes talen.
 
 ## 0.9.3.3 – kookwekkers die doorlopen en zich aankondigen, nieuwe functies standaard uit
 - **Eigen wekkers:** de ⏱-knop in de balk zet eigen wekkers – één keer, „elke 30 minuten, 4 keer” of „dagelijks om 18:00, 3 dagen” – en wie een push krijgt als hij afgaat (alleen wie mag plannen; een kiosktablet nooit). Stapwekkers begrijpen nu ook minuten en uren in het Engels, Frans, Spaans, Italiaans en Nederlands, en „1 uur 30 minuten”.

@@ -9,6 +9,7 @@
 - **Allergies in the steps:** something you are allergic to that is named only in the method (“crush 50 g peanuts”) now counts, too: the AI plan leaves the dish out, the plan warns, and the step is marked in the recipe. Tools such as a “pan” or a “butter knife” do not count.
 - **“Run out” while shopping:** a thing tapped as “run out” below the preview of the shopping list is now put on the list; before, it was left off and its mark was gone. What you untick stays marked and is offered again.
 - **Bread on the list:** “2 Brot” in a German list no longer turns into “2 Stück” and then into “2”.
+- **More words for allergies:** fish by its name (halibut, plaice, sole, sea bass, carp, eel …), pasta by its shape (penne, fusilli, farfalle …), wraps and tortillas, regional cheese (Topfen, Edam, comté, taleggio …) and more are recognised now, in all six languages.
 
 ## 0.9.3.3 – kitchen timers that keep running and announce themselves, new features off by default
 - **Own timers:** the ⏱ button in the bar sets timers of your own – once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may plan; a kiosk tablet never). Step timers now also understand minutes and hours in English, French, Spanish, Italian and Dutch, and “1 hour 30 minutes”.

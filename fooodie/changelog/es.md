@@ -9,6 +9,7 @@
 - **Alergias en los pasos:** lo que no toleras y solo aparece en la preparación («machacar 50 g de cacahuetes») ahora también cuenta: el plan de la IA omite el plato, el plan avisa y el paso queda marcado en la receta. Los utensilios con nombre de alimento no cuentan.
 - **«Se acabó» al comprar:** lo que tocas como «se acabó» debajo de la vista previa de la lista de la compra ahora entra en la lista; antes faltaba y la marca desaparecía. Lo que desmarcas sigue marcado y se vuelve a ofrecer.
 - **Pan en la lista:** en una lista en alemán, «2 Brot» ya no se convierte en «2 Stück» y después en «2».
+- **Más palabras para las alergias:** ahora se reconocen los pescados por su nombre (lenguado, dorada, boquerones, anguila …), la pasta por su forma (penne, fusilli, macarrones …), wraps y tortillas, más quesos (cuajada, edam, comté, taleggio …) y más, en los seis idiomas.
 
 ## 0.9.3.3 – temporizadores que siguen y se anuncian, funciones nuevas desactivadas de inicio
 - **Temporizadores propios:** el botón ⏱ de la barra crea temporizadores propios – una vez, «cada 30 minutos, 4 veces» o «cada día a las 18:00, 3 días» – y a quién avisar por push (solo quien puede planificar; nunca una tableta quiosco). Los temporizadores de paso entienden ahora minutos y horas en inglés, francés, español, italiano y neerlandés, y «1 hora 30 minutos».
