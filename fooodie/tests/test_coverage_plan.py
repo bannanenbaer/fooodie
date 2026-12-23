@@ -292,7 +292,7 @@ class Learning(Base):
         self.assertNotEqual(v1, v2)
 
     def test_backup_of_a_suggestion_that_is_gone(self):
-        learning.backup_suggestion({"id": 999, "date": day_in(1), "recipe_id": self.dal}, A)
+        learning.backup_suggestion({"id": 999999, "date": day_in(1), "recipe_id": self.dal}, A)
         self.assertEqual(db.rows("SELECT * FROM learn_log"), [])
 
 
@@ -335,7 +335,7 @@ class Duplicates(Base):
         a = recipe("Gulasch", ["1 kg Rind"])
         b = db.save_recipe({"title": "Gulasch 2", "ingredients": ["1 kg Rind"], "steps": ["Kochen."], "source": "https://x.de/g"})
         self.assertRaises(ValueError, preferences.merge, a, a)
-        self.assertRaises(ValueError, preferences.merge, a, 999)
+        self.assertRaises(ValueError, preferences.merge, a, 999999)
         preferences.merge(a, b)
         self.assertEqual(db.one("SELECT source FROM recipes WHERE id=?", a)["source"], "https://x.de/g")
         self.assertIsNone(db.one("SELECT 1 FROM recipes WHERE id=?", b))

@@ -43,7 +43,7 @@ class Filter(unittest.TestCase):
         f = next(x for x in filters.rows() if x["id"] == fid)
         self.assertIsNone(f["rule"])
         self.assertEqual(filters.pending(f), [self.a, self.b, self.c])
-        with mock.patch("ai.question_json", return_value=({"fits": [self.a, self.c, 999]}, "ollama")) as k:
+        with mock.patch("ai.question_json", return_value=({"fits": [self.a, self.c, 999999]}, "ollama")) as k:
             self.assertEqual(filters.once(), 3)
             self.assertIn("Kindergeburtstag", k.call_args[0][0])
         import server

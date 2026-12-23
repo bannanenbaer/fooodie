@@ -1595,6 +1595,13 @@ def image_small(data, size, min_side=0):
     return ImageOps.exif_transpose(in_).convert("RGB")
 
 
+def picture_jpeg(data):
+    """A picture as the JPEG of the size it would be stored in."""
+    in_ = image_small(data, 1600)
+    in_.thumbnail((1200, 1200))
+    return _jpeg(in_, quality=90)
+
+
 def image_save(rid, data):
     """Save the picture as JPEG (max. 1200 px) and a thumbnail of 480x360."""
     from PIL import ImageOps
@@ -1612,8 +1619,8 @@ def image_add(rid, data):
     over meanwhile is never replaced (Copilot on #204). -> whether it was saved."""
     import db
     with PICTURES:
-        r = db.one("SELECT image FROM recipes WHERE id=?", rid)
-        if not r or r["image"]:
+        r = db.one("SELECT image, picture_removed FROM recipes WHERE id=?", rid)
+        if not r or r["image"] or r["picture_removed"]:             # (taken away by hand: it does not come back by itself)
             return False
         image_save(rid, data)
         db.run("UPDATE recipes SET image=1 WHERE id=?", rid)

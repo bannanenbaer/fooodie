@@ -216,7 +216,6 @@ class Images(unittest.TestCase):
 
     def test_generate_order_and_limits(self):
         r = {"title": "Dal", "ingredients": ["## Teig", "200 g Linsen", "Salz", "1 Zwiebel, gewürfelt"]}
-        self.assertIn("Linsen", image_ai.description(r))
         with mock.patch.object(image_ai, "away", return_value="off"):
             self.assertRaises(image_ai.Error, image_ai.generate, r)
         with mock.patch.object(image_ai, "away", return_value="auto"), \

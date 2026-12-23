@@ -47,7 +47,7 @@ class Votes(Base):
                 (db._lock._is_owned(), db.one("SELECT value FROM votes WHERE suggestion_id=? AND who=?", v, A)["value"]))):
             plan.vote(v, A, "no")
         self.assertEqual(seen, [(False, "no")])
-        self.assertRaises(plan.Error, plan.vote, 999, A, "yes")
+        self.assertRaises(plan.Error, plan.vote, 999999, A, "yes")
         self.assertRaises(plan.Error, plan.vote, v, A, "vielleicht")
         plan.vote(v, A, "away")
         self.assertIsNone(db.one("SELECT 1 FROM votes WHERE suggestion_id=? AND who=?", v, A))
@@ -60,7 +60,7 @@ class ManualPlan(Base):
     def test_a_failing_day_stores_nothing(self):
         before = self.count()
         with self.assertRaises(plan.Error):
-            plan.manual_plan(A, {day_in(1): self.dal, day_in(2): 999})        # the second recipe is gone
+            plan.manual_plan(A, {day_in(1): self.dal, day_in(2): 999999})        # the second recipe is gone
         self.assertEqual(self.count(), before)
         with self.assertRaises(plan.Error):
             plan.manual_plan(A, {day_in(1): "Dal"})

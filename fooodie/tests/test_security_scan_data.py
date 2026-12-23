@@ -150,7 +150,7 @@ class CoursesOfDeletedRecipes(Base):
 
     def test_sides_whose_recipe_is_gone_do_not_count_against_the_limit(self):
         for _i in range(plan.SIDES_MAX):
-            db.run("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,?,?,?,?)", day_in(1), "side", 999, A, 0)
+            db.run("INSERT INTO courses (date, kind, recipe_id, who, ts) VALUES (?,?,?,?,?)", day_in(1), "side", 999999, A, 0)
         plan.course_add(day_in(1), "side", A, text="Salat")                     # the gone ones are no sides
         for _i in range(plan.SIDES_MAX - 1):
             plan.course_add(day_in(1), "side", A, text="Brot")
@@ -158,7 +158,7 @@ class CoursesOfDeletedRecipes(Base):
             plan.course_add(day_in(1), "side", A, text="Noch eins")             # five real ones: the limit as before
 
     def test_readers_skip_a_course_whose_recipe_is_gone(self):
-        self.course(999)
+        self.course(999999)
         plan.course_add(day_in(1), "side", A, text="Salat")
         self.assertEqual([g["title"] for g in plan.courses(day_in(1))], ["Salat"])
         self.assertEqual(list(reminders._meals(plan.today(), 3)), [])
@@ -166,8 +166,8 @@ class CoursesOfDeletedRecipes(Base):
         self.assertEqual([d["title"] for d in r["days"]], ["+ Salat"])
 
     def test_left_behind_courses_are_removed_when_the_database_opens(self):
-        # recipe ids are used again: an old course of id 999 would come back as the next recipe saved with that id
-        gone = self.course(999)
+        # recipe ids are used again: an old course of id 999999 would come back as the next recipe saved with that id
+        gone = self.course(999999)
         free = plan.course_add(day_in(1), "side", A, text="Salat")["id"]
         kept = self.course(self.curry)
         db._upgrade(db.con())
@@ -222,7 +222,7 @@ class Ratings(Base):
             with self.assertRaises(plan.Error):
                 self.rate(date=bad)
         with self.assertRaises(plan.Error):
-            self.rate(recipe_id=999, date=day_in(0))
+            self.rate(recipe_id=999999, date=day_in(0))
         self.assertEqual(self.rate(date=day_in(-1))["count"], 1)
         week = dt.date.fromisoformat(day_in(-1)).isocalendar()
         self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5), {"average": 5.0, "count": 1})   # the same day

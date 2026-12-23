@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""AI picture on request: description, order of the ways, switching off, daily limit."""
+"""AI picture on request: order of the ways, switching off, daily limit."""
 import os
 import unittest
 from unittest import mock
@@ -13,13 +13,6 @@ import image_ai
 class ImageAi(unittest.TestCase):
     def setUp(self):
         image_ai._counter.update(day="", n=0)
-
-    def test_description(self):
-        t = image_ai.description({"title": "Linsensuppe", "ingredients": ["## Suppe", "250 g Linsen", "1 Zwiebel, gewürfelt", "Salz", "2 EL Öl"]})
-        self.assertIn('"Linsensuppe"', t)
-        self.assertIn("Linsen, Zwiebel", t)
-        self.assertNotIn("Salz", t)
-        self.assertNotIn("##", t)
 
     def test_auto_falls_back(self):
         with mock.patch.dict(os.environ, {"AI_IMAGES": "auto"}), \

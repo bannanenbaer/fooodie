@@ -1273,7 +1273,8 @@ def _import_job(jid, j):
         else:
             rid = db.save_recipe(data)
         now = (old or {}).get("image") or 0
-        if r["image"] and (not old or now == (before.get("image") or 0)):      # one uploaded while the page loaded stays
+        away = old and db.one("SELECT picture_removed p FROM recipes WHERE id=?", rid)["p"]       # deleted by hand: stays away
+        if r["image"] and not away and (not old or now == (before.get("image") or 0)):      # one uploaded while the page loaded stays
             with runtime.keep_going():       # (else an earlier picture is still there)
                 recipe_import.image_save(rid, r["image"])
                 db.run("UPDATE recipes SET image=? WHERE id=?", now + 1, rid)
@@ -1360,15 +1361,29 @@ def _picture_set(rid, raw, asked=None):
     (merged into another, deleted while the AI painted): its files would stay behind for nobody. asked: the version when
     a picture that takes its time was asked for (painted, loaded from a link) – it never replaces one set since (Copilot)."""
     with recipe_import.PICTURES:
-        now = db.one("SELECT image FROM recipes WHERE id=?", rid)
-        if not now:
-            raise plan.Error(_("Recipe %s does not exist.") % rid)
-        if asked is not None and (now["image"] or 0) != asked:
-            raise plan.Error(_("The recipe got another picture in the meantime – that one stays."))
+        now = _picture_as_asked(rid, asked)
         recipe_import.image_save(rid, raw)
-        version = max(int(time.time()), (now["image"] or 0) + 1)        # (two within a second: two versions)
-        db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
+        version = max(int(time.time()), now + 1)        # (two within a second: two versions)
+        db.run("UPDATE recipes SET image=?, picture_removed=NULL WHERE id=?", version, rid)
     return version
+
+
+def _picture_as_asked(rid, asked):
+    """The version of a recipe's picture now (0: none) – an error if it is not the one the person saw (asked; None: any)."""
+    now = db.one("SELECT image FROM recipes WHERE id=?", rid)
+    if not now:
+        raise plan.Error(_("Recipe %s does not exist.") % rid)
+    if asked is not None and (now["image"] or 0) != asked:
+        raise plan.Error(_("The recipe got another picture in the meantime – that one stays."))
+    return now["image"] or 0
+
+
+def _picture_away(rid, asked=None):
+    """Take a recipe's picture away (its step pictures stay) – for good: neither a later start nor Mealie adds one again."""
+    with recipe_import.PICTURES:
+        _picture_as_asked(rid, asked)
+        db.run("UPDATE recipes SET image=0, picture_removed=1 WHERE id=?", rid)
+        recipe_import.pictures_remove(rid, steps=False)
 
 
 def _image_path(rid, small, step=None):
@@ -1654,7 +1669,7 @@ def route(c, method, p, q, d, own=None):
                     with i18n.temporarily(i18n.language()), _plan_lock(), db.transaction():
                         preferences.merge(keep, away)
                         if taken:
-                            db.run("UPDATE recipes SET image=? WHERE id=?", int(time.time()) % 100000, keep)
+                            db.run("UPDATE recipes SET image=?, picture_removed=NULL WHERE id=?", int(time.time()) % 100000, keep)
                 except BaseException as e:
                     if taken:
                         recipe_import.pictures_remove(keep, steps=False)
@@ -1834,21 +1849,30 @@ def route(c, method, p, q, d, own=None):
                 raise plan.Error(_('Image too large (max. 20 MB).'))
             saved = False
             with runtime.keep_going() as outcome:
-                version = _picture_set(rid, raw, None if d.get("data") else r["image"] or 0)
+                # a proposal of the AI says which picture it was made for: one set since stays
+                version = _picture_set(rid, raw, d.get("asked") if d.get("data") else r["image"] or 0)
                 saved = True
             if isinstance(outcome.error, (plan.Error, sqlite3.Error)):      # not the picture's fault
                 raise outcome.error
             if not saved:
                 raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
             return {"image": version}
+        if act == "image_remove" and method == "POST":
+            _picture_away(rid, d.get("asked"))
+            return {"image": 0}
         if act == "ai_image" and method == "POST":
-            # ✨ AI picture on request (mainly for recipes written by hand)
+            # ✨ AI picture on request (mainly for recipes written by hand). preview: only shown, nothing is stored – the
+            # picture there stays until this one is taken over (sent back as a picture of one's own)
             plan.check_who(who)
+            asked = _picture_as_asked(rid, d.get("asked"))       # before painting: a picture may cost something
             failure, saved = None, False
             with runtime.keep_going() as outcome:
                 try:
-                    raw, whence = image_ai.generate(r)
-                    version = _picture_set(rid, raw, r["image"] or 0)
+                    raw, whence = image_ai.generate(r, d.get("wish"))
+                    if d.get("preview"):
+                        proposal = "data:image/jpeg;base64," + base64.b64encode(recipe_import.picture_jpeg(raw)).decode()
+                    else:
+                        version = _picture_set(rid, raw, asked)
                     saved = True
                 except image_ai.Error as e:
                     failure = e
@@ -1858,7 +1882,7 @@ def route(c, method, p, q, d, own=None):
                 raise outcome.error
             if not saved:
                 raise plan.Error(_("The AI image could not be saved."))
-            return {"image": version, "away": whence}
+            return {"preview": proposal, "away": whence} if d.get("preview") else {"image": version, "away": whence}
         if act == "translate":
             # only translate and return – it is saved in the editor
             try:
