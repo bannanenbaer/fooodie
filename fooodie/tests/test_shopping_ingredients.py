@@ -226,6 +226,19 @@ class HotDogBuns(unittest.TestCase):
                 i18n.apply(language)
                 self.assertEqual(items(*lines), {text: ingredients.BREAD})
 
+    def test_bread_stays_bread(self):
+        for language, line, text in (("de", "2 Brot", "2 Brote"), ("en", "2 loaves of bread", "2 loaves"), ("en", "2 bread", "2 loaves"),
+                                     ("fr", "2 pains", "2 pains"), ("es", "2 pan", "2 panes"), ("it", "2 pane", "2 pani"), ("it", "2 panini", "2 panini"),
+                                     ("nl", "2 brood", "2 broden"), ("nl", "4 broodjes", "4 broodjes"),
+                                     ("nl", "1 broodje", "1 broodje"), ("it", "1 panino", "1 panino"), ("en", "4 bread rolls", "4 bread rolls")):
+            with self.subTest(line):
+                i18n.apply(language)
+                self.assertEqual(items(line), {text: ingredients.BREAD})
+                self.assertEqual(items(text), {text: ingredients.BREAD})             # and once more, as the list is read back
+        i18n.apply("nl")
+        self.assertEqual(set(items("3 sneetjes brood")), {"Brood: 3 plakjes"})      # slices, not three loaves
+        self.assertTrue(ingredients.fresh("panino") and ingredients.fresh("broodje"))      # kept as short as bread
+
     def test_spanish_para_still_ends_other_names(self):
         i18n.apply("es")
         self.assertEqual(ingredients.split("200 g de salsa para perritos")[0]["name"], "salsa")

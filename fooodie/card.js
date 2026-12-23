@@ -536,7 +536,7 @@ Object.assign(FOOODIE_DE, {"“Shopping only” may just fill the shopping list 
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
-Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
+Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und der Schritte und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.": "Ein paar Dinge kann nur die Fooodie-App: Rezeptseiten öffnen, die ihr Rezept erst im Browser aufbauen (nimm stattdessen das Lesezeichen oder füge den Text ein), den Text in Fotos selbst erkennen (hier muss die KI das Foto lesen) und Bilder auf einem Netzwerkspeicher ablegen."});
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
 Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "•••••• typed, not saved yet": "•••••• eingetippt, noch nicht gespeichert", "•••••• typed, not saved yet – fill in the rest": "•••••• eingetippt, noch nicht gespeichert – bitte den Rest ausfüllen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
@@ -4628,12 +4628,16 @@ class AppleFooodieCard extends HTMLElement {
       const li = this._el("li", null, s);
       li.append(...this._stepTips(shown.tips[i]));
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
+      this._stepMark(li, [s, ...(shown.tips[i] || [])]);
       const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
       ol.append(li);
     });
     target.append(ol);
-    for (const x of r.view_info || []) target.append(this._el("div", "small step-info", x));   // trivia: no step to cook
+    for (const x of r.view_info || []) {                     // trivia: no step to cook
+      const info = this._el("div", "small step-info", x);
+      this._stepMark(info, [x]); target.append(info);
+    }
     if (r.source) { const a = this._el("a", "link", T("Open original page ↗")); a.href = r.source; a.target = "_blank"; a.rel = "noopener"; target.append(a); }
     if (r.id && r.status !== "preview") {
       target.append(this._el("h4", null, T("Notes & comments")));
@@ -5055,10 +5059,17 @@ class AppleFooodieCard extends HTMLElement {
 
   async _myPreferences(fresh) {
     if (!this._c.direct) { this._vl = []; return []; }                // only in the sidebar – there it is certain who you are
-    if (!this._vl || fresh) { try { this._prefs(await this._api("preferences")); } catch (e) { this._vl = []; this._vu = []; } }
-    return this._vl;
+    // one read for all who ask meanwhile (each step of a recipe does); failed or never answered: a list already here stays,
+    // without one the next to ask reads again
+    if (fresh || !this._vl && !this._vlRead) {
+      const read = _withDeadline(this._api("preferences")).then((r) => { if (this._vlRead === read) this._prefs(r); })
+        .catch(() => { if (this._vlRead === read) this._vlRead = null; });
+      this._vlRead = read;
+    }
+    while (this._vlRead) await this._vlRead;          // a newer read or a change saved meanwhile wins
+    return this._vl || [];
   }
-  _prefs(r) { this._vl = r.owned; this._vu = r.unreadable || []; }      // unreadable: only id and kind (key lost)
+  _prefs(r) { this._vl = r.owned; this._vu = r.unreadable || []; this._vlRead = null; }      // unreadable: only id and kind (key lost)
   _unreadableLines(kind, again) {
     return (this._vu || []).filter((e) => e.kind === kind).map((e) => {
       const z = this._el("div", "line");
@@ -5068,12 +5079,39 @@ class AppleFooodieCard extends HTMLElement {
       return z;
     });
   }
+  // named only in the method, not among the ingredients – the plan looks here, too
+  _stepMark(node, texts) {
+    return this._myPreferences().then(() => {
+      if (texts.some((x) => this._stepAllergy(x))) node.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
+    });
+  }
+  // does a step name one of my allergies? (as preferences.hits: allergens.Group.in_step, own words as allergens.word_in_step)
+  _stepAllergy(step) {
+    return (this._vl || []).some((v) => {
+      if (v.kind !== "allergy") return false;
+      if (v.match) return fooodieAllergenHit(v, step, true);
+      const stem = this._myStem(v.value);
+      if (!stem) return false;
+      const full = this._myNorm(v.value).trim();
+      // as preferences._step_texts: its parts and the whole; other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
+      return [...fooodieStepParts(step), String(step).normalize("NFC")].some((part) => {
+        const s = part.replace(/t\u00f6pfen/gi, "toepfen");
+        const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
+        const food = fooodieStepFood(own), t = v.tools ? food.replace(new RegExp(v.tools, "g"), " ") : food;
+        // curd cheese: its stem is a pot, only the whole word counts, not stuffing (allergens._STUFF)
+        if (full === "topfen") return t.replace(/ (?:aus|voll|hinein|zu|nach)?stopfen(?= )/g, " ").includes(full);
+        if (full.length > 4 && t.includes(full)) return true;
+        return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
+      });
+    });
+  }
+  _myNorm(t) { return (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, ""); }
+  _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
   _myHits(ingredient) {
-    const norm = (t) => (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "");
-    const z = norm(ingredient);
+    const z = this._myNorm(ingredient);
     let kind = null;
     for (const v of this._vl || []) {
-      const n = norm(v.value), stem = n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n;
+      const stem = this._myStem(v.value);
       const hit = v.match ? fooodieAllergenHit(v, ingredient) : stem && z.includes(stem);
       if (hit) { if (v.kind === "allergy") return "allergy"; kind = "dislike"; }
     }
@@ -5325,36 +5363,68 @@ class AppleFooodieCard extends HTMLElement {
         before.append(line);
       }
     }
+    const runOut = new Set();
+    const chips = this._el("div", "chips");
+    // “run out” taps still being saved: confirming waits, or the list would miss them; and while the list is written
+    // no further tap: its choice is already sent, the chip would say “goes on the list” for nothing
+    let marking = 0, writing = false, items = [];
+    // “goes on the list” only for what this confirming really sends: tapped here, or a ticked line above
+    const goes = (name) => runOut.has(name)
+      || [...before.querySelectorAll("input[type=checkbox]")].some((b) => b.checked && b.value === name);
+    const ready = () => {
+      go.disabled = marking > 0 || !fooodieToConfirm(v) && !runOut.size;
+      chips.querySelectorAll("button").forEach((b) => { b.disabled = writing; });
+      for (const { x, c } of items) {
+        const on = goes(x.name);
+        c.className = on ? "chip on" : "chip";
+        c.textContent = x.display + (on ? T(" – goes on the list") : T(" · run out?"));
+      }
+    };
+    before.addEventListener("change", ready);
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
       // which held boxes the preview showed (ticked or not): a plain ticked name then means the meals shown for the list
       classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
+      classify.push(...runOut);         // tapped as “run out” below the preview: “goes on the list”
       classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
+      writing = true; ready();
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
+      writing = false; ready();
       if (r) {
-        this._shoppingState = null; this._to();
+        this._shoppingState = null;
+        if (f.isConnected) this._to();         // closed meanwhile: whatever is open now stays
         // short: dish names can be long – the first two, shortened, then “+3”
         const names = r.days.map((t) => t.title.split(/ – | - | \/ |: /)[0]).map((t) => (t.length > 28 ? t.slice(0, 27) + "…" : t));
         const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
         this._message(T`Shopping list: ${r.entries} items` + (names.length ? T` (new: ${shown})` : ""));
       }
     }, "button blue");
-    go.disabled = !fooodieToConfirm(v);          // also with only fresh things held back for later (they are saved then)
+    ready();          // also with only fresh things held back for later (they are saved then)
     z.append(go, this._button(T("🖨 Print"), () => this._serverPrint("print", {})));
     bottom.append(z);
-    const chips = this._el("div", "chips");
     const pantryShow = async () => {
       const vr = (await this._api("pantry")).pantry;
-      chips.replaceChildren();
+      chips.replaceChildren(); items = [];
       if (!vr.length) chips.append(this._el("span", "small", T("Nothing marked as “always at home” yet.")));
       for (const x of vr) {
-        const c = this._el("button", "chip" + (x.all ? " on" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
-        c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
-        const away = this._button("×", async () => { if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow(); }, "chip");
+        const c = this._el("button", "chip");          // its text: ready()
+        items.push({ x, c });
+        let busy = false;                    // (not disabled: the focus would be lost)
+        c.addEventListener("click", async () => {
+          if (busy || writing || goes(x.name)) return;
+          busy = true; marking++; ready();
+          try {
+            if (await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) runOut.add(x.name);
+          } finally { busy = false; marking--; ready(); }
+        });
+        const away = this._button("×", async () => {
+          if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow();        // “run out” before: still wanted
+        }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
       }
+      ready();                               // drawn anew while the list is written
     };
     f.append(this._el("h4", null, T("Always at home – tap “run out”")), chips, bottom);     // buttons stay visible at the bottom
     await pantryShow();
@@ -5522,7 +5592,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 // Welcome: allergies on the first ever start of a person (common ones as one-tap chips, anything else typed in)
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
-const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
+const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
 // A common allergen: the server sends its words with the entry (v.match, from allergens.py) – matched exactly like
 // allergens.Group.hits there: folded text, look-alikes (v.match.skip) cut out, words anywhere, "whole" only as a word.
 const fooodieFold = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
@@ -5536,16 +5606,27 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
   if ((m.inner || []).length) parts.push(m.inner.map(esc).join("|"));
   return parts.length ? new RegExp(parts.join("|"), "g") : null;
 };
-const fooodieAllergenHit = (v, text) => {
+// a folded step: the wrap to eat, not the verb (allergens._A_WRAP), and the butter without the moulds (allergens._BUTTERED)
+const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
+  .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?(?= )/g, " $1");
+// a step in parts, at the separators and at the end of a sentence (allergens.step_parts)
+const fooodieStepParts = (text) => String(text || "").normalize("NFC").replace(/\b(ste?|k?gr?|in(?=\. pans?\b))\./gi, "$1")
+  .split(/[+,;/&|()[\]\n]|[.!?:…]["”“’»')]*(?=\s|$)|\s[-–—]+\s/);
+// step: running text of the method, tools and shapes with a food's name do not count (as allergens.Group.in_step)
+const fooodieAllergenHit = (v, text, step = false) => {
   if (!v._re) {
     const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const m = v.match;
     v._re = { skip: fooodieSkip(m, esc),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
   }
+  const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
-  return String(text || "").split(/[+,;/&|()[\]\n]/).some((part) => {
-    let t = " " + fooodieFold(part) + " ";
+  // pots in a step (“Töpfen”): folded they would read like Topfen, the curd cheese (allergens.POTS)
+  return (step ? fooodieStepParts(text) : String(text || "").split(/[+,;/&|()[\]\n]/)).some((part) => {
+    let t = " " + fooodieFold(step ? part.replace(/t\u00f6pfen/gi, " ") : part) + " ";
+    if (step) t = fooodieStepFood(t);
+    if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
     return v._re.hit.test(t);
   });

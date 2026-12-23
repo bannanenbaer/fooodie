@@ -70,6 +70,21 @@ class TakenOverOnlyOnceWritten(Base):
         self.assertEqual(got[0]["items"], ["Milch"])                          # once more, and then done
         self.assertFalse(db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"])
 
+    def test_marked_after_the_preview(self):
+        # the mark was cleared although the thing was not on the list: only what is ticked clears it
+        def names():
+            return shopping.compute([], start=TODAY.isoformat(), days=0, classify=chosen)["items"]
+        def mark():
+            return db.one("SELECT used_up FROM pantry WHERE name='milch'")["used_up"]
+        chosen = ["reis"]
+        self.assertEqual((names(), mark()), ([], 1))                 # offered again next time
+        chosen = ["reis", "milch", "shown:"]                         # tapped below the preview, or ticked in it
+        self.assertEqual((names(), mark()), (["Milch"], 0))
+        db.run("INSERT INTO pantry (name, staple, used_up) VALUES ('frische milch', NULL, 1)")      # a name of one's own
+        chosen = ["frische milch"]
+        self.assertEqual(names(), ["Milch"])
+        self.assertEqual(db.one("SELECT used_up FROM pantry WHERE name='frische milch'")["used_up"], 0)
+
     def test_a_rebuild_takes_the_days_again(self):
         self.fill(lambda entity, items, written, **_fill: items([]))
         got = []

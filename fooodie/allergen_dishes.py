@@ -1,0 +1,165 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Food made of several things, and the allergens it usually contains (“Spätzle”: gluten and eggs), in six languages.
+
+allergens.py knows the names of the allergens themselves; a line “200 g Spätzle” names none of them. In doubt this list warns:
+what is usual counts, not what a certain recipe or product leaves out. It ends with the common dishes and ready-made products –
+no regional specialities, no brands besides Nutella.
+
+DISHES: allergens -> words, folded (allergens.fold). A word counts anywhere in a word (“Käsespätzle”), one with “=” only on its
+own (“=crepe”). NOT_THE_DISH: tools, spices and other things that only carry a dish's name.
+"""
+
+DISHES = (
+    # pasta and dumplings
+    ("gluten eggs", "spatzle|knopfle|bandnudel|schupfnudel|tagliatell|fettuccin|pappardell|tagliolin|maultasch|gnocchi|lasagn|lasana|=bami|wan tan|noqui"
+                    "|wantan|wonton|knodel|kloss|mie nudel|mienudel|eiernudel"),
+    ("gluten eggs milk", "ravioli|tortellin|tortellon|cappellett|agnolott|semmelknodel|brezenknodel|serviettenknodel|brotknodel|speckknodel"
+                         "|canederl|griessnock|griesskloss|nockerl|germknodel|dampfnudel|buchtel|quenelle|=cannelloni|canelones|gnocchi alla romana"
+                         "|lasagn|lasana"),
+    ("gluten", "gyoza|jiaozi|=dumpling|=dumplings|fruhlingsrolle|spring roll|rouleau de printemps|rouleaux de printemps|rollito de primavera"
+               "|rollitos de primavera|involtini primavera|loempia|samosa|taboule|tabbouleh|falafel|burrito|=hot dog|=hot dogs|hotdog|=sandwich"
+               "|=sandwiches|churro|=wafer|=wafers|mac and cheese|mac n cheese|fish and chips|=nem|=nems|petit beurre|petits beurre|bruschett|crostini"
+               "|salmorejo|gazpacho|pepernoten|kruidnoten|ontbijtkoek|frikandel|kaassaus|polvoron|mantecado"),
+    # minced meat, breading, frying
+    ("gluten eggs", "frikadell|bulette|fleischpflanzerl|hackballchen|fleischballchen|hackbraten|kottbullar|kotbullar|meatball|meatloaf"
+                    "|boulett|crab cake|fishcake|fish cake|cotoletta alla milanese|=arancini|=suppli|calamares a la romana|leche frita|ensaimada"
+                    "|albondig|polpett|gehaktbal|wiener schnitzel|schnitzel wiener art|nugget|tempura|panade"
+                    "|=paniert|panierte|panatura|impanat|empanad|rebozad|gepaneerd|paneerlaag|=breaded|=panee|=panees|=panure|=pastella"
+                    "|kartoffelpuffer|reibekuchen|latke|potato pancake"),
+    ("gluten eggs milk", "cordon bleu|kroket|croquet|crocchett|backteig|ausbackteig|=batter|=beslag|pate a frire|pate a beignet|pate a crepe"
+                         "|moussaka|musaka|bitterballen"),
+    ("gluten fish", "fischstabchen|fish finger|fish stick|batonnets de poisson|palitos de pescado|bastoncini di pesce|visstick|varitas de merluza|kibbeling"),
+    # egg dishes and pancakes
+    ("eggs", "omelet|biscuits a la cuillere|bread pudding|nasi goreng|insalata russa|ensaladilla|huzarensalade|tortilla francesa|tortilla espanola"
+             "|tortilla de patata|tortilla de papa"),
+    ("eggs milk", "=frittata|=frittate|ile flottante|iles flottantes|pudin|ranch dressing"),
+    ("gluten eggs milk", "pfannkuchen|pfannekuchen|eierkuchen|palatschinke|fladle|=frittaten|schmarr|=crepe|=crepes|crepeteig|crespell|pancake|panqueque"
+                         "|=tortita|=tortitas|pannenkoek|poffertje|flensje|waffel|waffle|wafel|gaufre|gofre|=cialda|=cialde|=blini|=blinis"
+                         "|yorkshire pudding|arme ritter|french toast|pain perdu|torrija|clafouti|=souffle|=souffles|quiche|zwiebelkuchen|beignet"
+                         "|bunuelo|oliebol|wentelteef|frittell|chouquette|cake sale"),
+    # pastry, cakes, biscuits
+    ("gluten milk", "blatterteig|puff pastry|pate feuilletee|hojaldre|pasta sfoglia|bladerdeeg|flammkuchen|croque monsieur|croque madame|=tosti"
+                    "|=tostis|tompouce|pizza|quesadilla|streuselkuchen"
+                    "|=streusel|=streuseln|apfelstrudel|shortbread|zimtschnecke|cinnamon roll|franzbrotchen|kaneelbroodje|keks|biscuit"
+                    "|galleta|pie crust|tarte tatin|speculaas|speculoos|spekulatius"),
+    ("gluten eggs milk", "murbeteig|ruhrteig|shortcrust|pate brisee|pate sablee|pasta frolla|masa quebrada|zanddeeg|brandteig|choux pastry|choux bun"
+                         "|pate a choux|chou a la creme|choux a la creme|pasta choux|profiterol|windbeutel|=eclair|=eclairs|soesjes"
+                         "|brioche|croissant|hefezopf|krapfen|donut|doughnut|berliner pfann|bomboloni|=muffin|=muffins|schokomuffin"
+                         "|blaubeermuffin|cupcake|brownie|gugelhupf|kouglof|napfkuchen|ruhrkuchen|sandkuchen|marmorkuchen|schokokuchen"
+                         "|schokoladenkuchen|apfelkuchen|zitronenkuchen|kasekuchen|cheesecake|sponge cake|pound cake|chocolate cake|carrot cake"
+                         "|apple cake|birthday cake|apple pie|pumpkin pie|gateau au chocolat|quatre quarts|=madeleine|=madeleines|=savarin"
+                         "|baba au rhum|=tarte|=tartes|tartelette|tarta de|bizcoch|torta di|torta al|crostata|=torte|=torten|sahnetorte|obsttorte"
+                         "|kirschtorte|sachertorte|schokotorte|schokoladentorte|=taart|=taarten|appeltaart|kwarktaart|chocoladetaart|pandoro"
+                         "|panettone|=scone|=scones|cookie|platzchen|koekje|biscott|gingerbread|zeppol|cannoli|magdalena|roscon de reyes|cruasan"
+                         "|brazo de gitano|ciambell|=baba|=bigne|torta margherita"),
+    ("gluten eggs", "biskuit|savoiard|ladyfinger|lady finger|=boudoir|=boudoirs|lange vingers|soletilla|pan di spagna|genoise|schokokuss"
+                    "|schaumkuss"),
+    ("gluten eggs milk", "tiramisu|=trifle|creme patissiere|crema pastelera|crema pasticcera|pasticciera|konditorcreme|banketbakkersroom"
+                         "|pastry cream"),
+    ("gluten eggs nuts", "lebkuchen|pfefferkuchen|cantucc|pain d epices|pan di zenzero|pan de jengibre|panforte|peperkoek"),
+    ("gluten eggs milk nuts", "bienenstich|galette des rois|tarta de santiago|linzer torte|linzertorte|frankfurter kranz|nussecke|florentiner"
+                              "|=financier|=financiers"),
+    ("gluten milk nuts", "stollen|kipferl|baklav|baklaw|spekulatius"),
+    ("eggs nuts", "makrone|zimtstern|amarett|turron|torrone|nougat"),
+    ("eggs milk nuts", "=macaron|=macarons"),
+    ("gluten nuts", "=musli|=muslis|=muesli|knuspermusli|fruchtemusli|musliriegel|granola"),
+    ("gluten", "cornflakes|printen|sossenkuchen|=pie|=pies"),
+    ("sulphites", "stollen|panettone|zabaione|zabaglione|gazpacho"),
+    # sauces and stock
+    ("eggs mustard", "mayonnais|mayonais|mayones|maiones|=mayo|remoulad|aioli|alioli|tartar sauce|sauce tartare|tartarsosse|tartarsauce|salsa tartara"
+                     "|tartaarsaus|coleslaw|fleischsalat|fritessaus|knoflooksaus|salsa rosa"),
+    ("eggs milk", "hollandais|bearnais|carbonara"),
+    ("gluten milk", "bechamel|besamel|besciamella|mornay|mehlschwitze|=roux|white sauce"),
+    ("eggs milk fish mustard", "caesar|=cesar"),
+    ("mustard sulphites", "vinaigrett|vinagreta"),
+    ("mustard", "french dressing"),
+    ("gluten soy sesame", "hoisin"),
+    ("gluten soy fish", "ponzu"),
+    ("gluten soy molluscs", "austernsauce|austernsosse|oyster sauce|sauce d huitre|sauce aux huitres|salsa de ostras|salsa di ostriche|oestersaus"),
+    ("milk nuts", "pesto"),
+    ("eggs fish", "vitello tonnato"),
+    ("fish", "bagna cauda"),
+    ("gluten fish molluscs", "fritto misto"),
+    ("nuts", "romesco"),
+    ("crustaceans", "kroepoek|krupuk|prawn cracker"),
+    ("milk", "tzatziki|tsatsiki|zaziki|=raita"),
+    ("sesame", "baba ganoush|baba ghanoush|baba ganous"),
+    ("peanuts soy", "satay|=sate|satesauce|satesosse|satesaus|erdnusssauce|erdnusssosse|peanut sauce"),
+    ("gluten celery", "=gravy|bratensauce|bratensosse|jus de roti"),
+    ("celery", "=bruhe|gemusebruhe|huhnerbruhe|rinderbruhe|fleischbruhe|geflugelbruhe|kalbsbruhe|bruhwurfel|bruhpulver|suppenwurfel|instantbruhe"
+               "|=bouillon|bouillonwurfel|bouillonpulver|bouillonblokje|gemusebouillon|groentebouillon|kippenbouillon|runderbouillon"
+               "|stock cube|stock powder|vegetable stock|vegetable broth|chicken stock|chicken broth|beef stock|beef broth"
+               "|caldo de verdura|caldo de pollo|caldo de carne|cubito de caldo|cubitos de caldo|pastilla de caldo|=brodo|dado vegetale"
+               "|dado da brodo|bolognese|bolonesa|bolognaise|waldorf|fond de veau|fond de volaille|kalbsfond|rinderfond|gemusefond|geflugelfond"),
+    ("nuts eggs", "waldorf"),
+    # desserts and sweets
+    ("eggs milk", "=flan|=flans|creme brulee|creme caramel|crema catalana|creme anglaise|vanillesauce|vanillesosse|natillas|mousse au chocolat"
+                  "|chocolate mousse|chocolademousse|mousse de chocolate|mousse di cioccolato|mousse al cioccolato|schokomousse|=ice cream"
+                  "|=ice creams|eiscreme|speiseeis|vanilleeis|schokoeis|schokoladeneis|glace a la vanille|glace vanille|=helado|=helados|=gelato"
+                  "|roomijs|vanille ijs|vanilleijs|semifreddo|pavlova|bavarois|bayerische creme"),
+    ("milk soy", "schokolad|chocolat|chocolad|cioccolat|nutella|nuss nougat creme"),
+    ("nuts", "nutella|nuss nougat creme"),
+    ("gluten milk", "griessbrei"),
+    ("milk", "=vla|budino|hagelslag|kartoffelgratin|gratin dauphinois|tartiflette|toffee|karamellsauce|karamellsosse|raclette"),
+    # fish and sea food made into something
+    ("fish crustaceans eggs gluten soy", "surimi"),
+    ("fish crustaceans molluscs", "bouillabaisse"),
+    ("crustaceans molluscs", "paella"),
+    ("fish soy", "sushi"),
+)
+
+NOT_THE_DISH = {
+    "tools with the name of a dish": (
+        "spatzlepresse", "spatzlehobel", "spatzlebrett", "spatzlereibe", "spatzlesieb", "waffeleisen", "waffle iron", "waffle maker", "wafelijzer",
+        "crepepfanne", "crepe pan", "pancake pan", "pfannkuchenwender", "lasagneform", "lasagne form", "lasagna pan", "muffinblech", "crepeplatte",
+        "quicheform", "quiche form", "quiche dish", "muffin tin", "muffin tray", "muffin pan", "muffin cup", "muffin case", "muffin liner",
+        "cupcake liner", "cupcake case", "keksausstecher", "platzchenausstecher", "cookie cutter", "cookie sheet", "biscuit cutter", "koekjesvorm",
+        "moule a muffins", "moules a muffins", "moule a tarte", "moule a cake", "moule a brioche", "stampo per muffin", "molde para muffins", "muffinvorm",
+        "pizzastein", "tortenplatte", "tortenring",
+        "pizza stone", "pizzablech", "pizzaschneider", "pizza cutter", "pizza pan", "pie dish", "pie tin", "pie plate", "pie pan",
+        "brownieform", "brownie tin", "brownie pan", "donutform", "donutblech", "donut pan", "gugelhupfform", "waffelplatte",
+        "pfannkuchenpfanne", "quiche tin", "flan tin", "flan dish", "flan ring", "souffle dish", "crepe maker", "pie weight", "cookie scoop",
+        "cookie press", "cookie tray", "poele a crepes", "plat a tarte", "cercle a tarte", "stampo per crostata", "stampini per muffin",
+        "padella per crepes", "molde para flan", "molde para bizcocho", "quichevorm", "pannenkoekenpan", "poffertjespan", "koekjessteker",
+        "sushimatte", "sushimat", "paellapan", "paella pan", "paellapfanne", "paellera", "pizza oven", "pizzaofen", "pizzaschaufel", "pizzasteen",
+        "pizza peel", "pizza wheel",
+        "sandwich bag", "ice cream scoop", "ice cream maker", "ice cream machine"),
+    "spices and sauces for a dish": (
+        "lebkuchengewurz", "spekulatiusgewurz", "pfefferkuchengewurz", "gingerbread spice", "pumpkin pie spice", "apple pie spice", "speculaaskruiden",
+        "koekkruiden", "pizzagewurz", "pizzakruiden", "pizzasauce", "pizzasosse", "pizza sauce", "pizzatomaten", "waldorfsalz"),
+    "rice for a dish, and waffles of rice or maize": (
+        "sushireis", "sushi rice", "riz a sushi", "arroz para sushi", "riso per sushi", "sushirijst", "paellareis", "paella rice",
+        "arroz para paella", "arroz de paella", "riz a paella", "sushi reis",
+        "reiswaffel", "maiswaffel", "rijstwafel", "maiswafel"),
+    "other meanings": (
+        "wafer thin", "ciboulette", "semi tosti", "pudina", "nugget of", "pies de cerdo", "pie de cordero", "al pie", "trifle more", "chou roux",
+        "choux roux", "cheveux roux", "recept printen", "papier gaufre"),
+    "a boil, not a stock": ("gros bouillon", "petit bouillon", "premier bouillon"),
+}
+
+# the same for one group only: a base for a pizza holds no cheese, a pasta sheet no milk, German Nougat no egg
+_BABA: dict[str, tuple[str, ...]] = {"baba ganoush is an aubergine dip, no baba au rhum": ("baba ganoush", "baba ghanoush", "baba ganous")}
+NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
+    "gluten": _BABA,
+    "milk": {**_BABA, "dough, flour and sheets for a dish": (
+        "pizzateig", "pizzaboden", "pizzamehl", "pizza dough", "pizza base", "pizza flour", "pate a pizza", "masa de pizza", "masa para pizza",
+        "impasto per pizza", "pizzadeeg", "pizzabodem", "pizzastufe", "lasagneplatte", "lasagneblatter", "lasagne sheet", "lasagna sheet",
+        "lasagnebladen", "lasagnenudel", "feuilles de lasagne", "placas de lasana", "cannelloni rohre", "cannelloni rohrchen", "cannellonirohre",
+        "cannellonirohrchen")},
+    "eggs": {**_BABA, "German Nougat is nuts and cocoa": ("nuss nougat", "nussnougat")},
+}
+
+
+def _by_group():
+    res: dict[str, tuple[set[str], set[str]]] = {}
+    for allergens, words in DISHES:
+        for key in allergens.split():
+            words_, whole = res.setdefault(key, (set(), set()))
+            for w in words.split("|"):
+                (whole if w.startswith("=") else words_).add(w.lstrip("="))
+    return res
+
+
+BY_GROUP = _by_group()
