@@ -107,7 +107,7 @@ class Picture(unittest.TestCase):
                              ("Spinazietaart", "on a plate"), ("Zuppa inglese", "on a plate"), ("Torta di patate", "on a plate"),
                              ("Cake salé", "on a plate"), ("Suppenhuhn mit Reis", "on a plate"), ("Lasagne", "on a plate")):
             with self.subTest(title):
-                self.assertIn("Served %s on a home" % table, dish_picture.description({"title": title}))
+                self.assertIn("Served %s. On a home" % table, dish_picture.description({"title": title}))
 
     def test_eggs_are_not_seen_in_a_cake(self):
         self.assertEqual(self.main("Käsekuchen", "4 Eier", "1 kg Quark", "300 g Mehl", "200 g Zucker"), ["quark"])
@@ -137,12 +137,12 @@ class Picture(unittest.TestCase):
                 self.assertIn('"%s" (%s)' % (title, english), dish_picture.description({"title": title}))
         for title in ("Chicken Soup", "Spaghetti Bolognese", "Reiskuchen"):         # English already, or nothing known
             with self.subTest(title):
-                self.assertIn('the dish "%s". Served' % title, dish_picture.description({"title": title}))
+                self.assertIn('The dish "%s". Served' % title, dish_picture.description({"title": title}))
 
     def test_nothing_known_or_far_too_much(self):
-        self.assertIn('the dish "home cooking". Served on a plate', dish_picture.description({}))
+        self.assertIn('The dish "home cooking". Served on a plate', dish_picture.description({}))
         t = dish_picture.description({"title": 'A "quoted"\n name ' + "x" * 500, "ingredients": ["1 " + "y" * 5000] * 500, "steps": None})
-        self.assertIn('the dish "A quoted name xxx', t)
+        self.assertIn('The dish "A quoted name xxx', t)
         self.assertLess(len(t), 500)
 
 

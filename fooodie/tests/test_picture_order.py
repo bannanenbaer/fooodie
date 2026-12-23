@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 bannanenbaer <https://github.com/bannanenbaer/fooodie>
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The order for the picture AI, written by the text AI: checked closely, kept with the recipe, never without a fallback."""
+import json
+import unittest
+from unittest import mock
+
+import ai
+import db
+import dish_picture
+import ingredients
+import picture_order
+
+SOUP = {"title": "Hühnersuppe", "ingredients": ["## Brühe", "1 Suppenhuhn", "2–3 l Wasser", "1–2 TL Salz", "3 Möhren", "200 g Suppennudeln"],
+        "steps": ["Alles kochen."]}
+GOOD = "A clear golden chicken soup with pieces of cooked chicken, sliced carrots and thin noodles, served in a deep bowl."
+DAL = {"title": "Vegetarisches Linsen-Dal", "ingredients": ["250 g rote Linsen", "1 Zwiebel", "400 ml Gemüsebrühe"], "steps": []}
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        for p in (mock.patch.object(ingredients, "_language", return_value="de"), mock.patch.object(picture_order, "_", str)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def refused(self, text, r=SOUP):
+        with self.assertRaises(ai.Unusable) as e:
+            picture_order.check(text, r)
+        return str(e.exception)
+
+    def test_good_ones(self):
+        self.assertEqual(picture_order.check(' "' + GOOD[:-1].replace(" with", "\n with") + '" ', SOUP), GOOD)
+        for text, title, *lines in (
+                ("Thick slices of beef in a dark gravy with raisins, served with potato dumplings and red cabbage on a plate.",
+                 "Sauerbraten", "1,5 kg Rinderbraten", "50 g Rosinen", "500 g Rotkohl"),
+                ("Golden piped biscuits in the shape of rings and sticks, with their ends dipped in dark chocolate, on a plate.",
+                 "Spritzgebäck", "250 g Butter", "500 g Mehl", "100 g Zartbitterkuvertüre"),
+                ("A creamy lentil dal with vegan sausage slices and onion rings on top, served in a small bowl with a rustic look.",
+                 "Veganes Dal", "250 g Linsen", "2 vegane Würstchen"),
+                ("Tender pieces of meat in a red sauce with carrots and beans, served in a deep bowl with fresh herbs.",
+                 "Topf", "500 g Rindfleisch", "2 Möhren"),
+                ("Something quite unknown but tasty, with a crisp golden crust and a soft centre, served on a plate.", "Zauberding", "1 Zauberbeere")):
+            with self.subTest(title):
+                self.assertEqual(picture_order.check(text, {"title": title, "ingredients": lines, "steps": []}), text)
+
+    def test_form_and_language(self):
+        for text in (None, 7, ["x"], "Soup.", GOOD * 9, GOOD + " See https://a.example", GOOD + " {x}", GOOD + " 汤"):
+            with self.subTest(text):
+                self.assertIn("form", self.refused(text))
+        self.assertIn("English", self.refused("Eine klare goldene Hühnersuppe mit Möhren und Nudeln, serviert im tiefen Teller."))
+        self.assertIn("English", self.refused("A bowl of Hühnersuppe with Möhren and Knödel in Brühe, topped with Kräuter and Grün."))
+
+    def test_nothing_of_the_frame_nothing_one_does_not_see(self):
+        for more in ("a chef", "hands", "a text label", "soft lighting", "bay leaves", "salt", "water", "bones"):
+            with self.subTest(more):
+                self.assertIn("names", self.refused(GOOD[:-1] + " and " + more + "."))
+
+    def test_only_meat_that_is_in_it(self):
+        self.assertIn("bacon", self.refused(GOOD[:-1] + " and crispy bacon."))
+        text = "A thick red lentil dal with onions and pieces of %s, served in a deep bowl with fresh herbs."
+        for meat in ("chicken", "beef", "salmon", "shrimp", "meat"):
+            with self.subTest(meat):
+                self.assertIn(meat, self.refused(text % meat, DAL))
+        # the broth is no meat on the plate, and one seen only in the title or the steps of a vegetarian dish is none either
+        self.assertIn("chicken", self.refused(text % "chicken", dict(DAL, title="Dal", ingredients=["250 g rote Linsen", "1 l Hühnerbrühe"])))
+
+    def test_no_other_dish_beside_it_and_not_another_dish(self):
+        self.assertIn("cake", self.refused(GOOD[:-1] + " next to a cake plate."))
+        self.assertIn("biscuits", self.refused(GOOD[:-1] + " with a few biscuits."))
+        self.assertIn("fit", self.refused("A golden pancake stack with a glossy syrup and fresh mint on top, served on a plate."))
+
+
+class Order(unittest.TestCase):
+    def setUp(self):
+        db.reconnect(":memory:")
+        p = mock.patch.object(ingredients, "_language", return_value="de")
+        p.start()
+        self.addCleanup(p.stop)
+        self.rid = db.save_recipe(SOUP)
+        self.r = db.recipe(self.rid)
+
+    def ask(self, *answers):
+        def question(prompt, urgent=False, check=None):
+            self.prompt = prompt
+            a = answers[min(self.asked.call_count, len(answers)) - 1]
+            if isinstance(a, Exception):
+                raise a
+            check(a)
+            return a, "gemini"
+        self.asked = mock.Mock(side_effect=question)
+        return mock.patch.object(ai, "question_json", self.asked)
+
+    def test_kept_until_the_recipe_changes(self):
+        with self.ask({"description": GOOD}):
+            first = picture_order.order(self.r)
+            self.assertEqual(picture_order.order(db.recipe(self.rid)), first)
+            self.assertEqual(self.asked.call_count, 1)
+            self.assertNotIn("wishes", self.prompt)
+            self.assertEqual(first, dish_picture.photo(GOOD))
+            for part in ("food photograph", "45 degree", "No text", "no people"):
+                self.assertIn(part, first)
+            db.save_recipe(dict(self.r, ingredients=[*SOUP["ingredients"], "1 Stange Lauch"]), self.rid)
+            picture_order.order(db.recipe(self.rid))
+            self.assertEqual(self.asked.call_count, 2)
+            self.assertNotIn("picture_order", db.recipe(self.rid))
+            db.run("UPDATE recipes SET picture_order='junk'")
+            self.assertEqual(picture_order.order(db.recipe(self.rid)), first)
+            picture_order.order(dict(SOUP))                                        # a recipe not stored yet
+        self.assertEqual(self.asked.call_count, 4)
+
+    def test_a_wish_is_for_one_picture_only(self):
+        wish = "  mit \"mehr\" Nudeln\nund Speck " + "x" * 300
+        with self.ask({"description": GOOD[:-1] + " and crispy bacon."}):
+            self.assertIn("bacon", picture_order.order(self.r, wish))              # wished for: may be named
+            self.assertIn('wishes for this picture: "mit mehr Nudeln und Speck x', self.prompt)
+            self.assertEqual(len(picture_order.wish_of(wish)), picture_order.WISH)
+        self.assertIsNone(db.one("SELECT picture_order o FROM recipes")["o"])
+        with self.ask(RuntimeError("no AI")), mock.patch("builtins.print"):
+            self.assertIn('Wish of the cook: "mehr Nudeln".', picture_order.order(self.r, "mehr Nudeln"))
+
+    def test_without_a_usable_answer_the_fixed_rules(self):
+        for a in (RuntimeError("no AI"), {"description": "Nein."}, ["x"], OSError("away")):
+            with self.subTest(a), self.ask(a), mock.patch("builtins.print"):
+                self.assertEqual(picture_order.order(self.r), dish_picture.description(self.r))
+        self.assertIsNone(db.one("SELECT picture_order o FROM recipes")["o"])
+
+    def test_the_prompt(self):
+        with self.ask({"description": GOOD}):
+            picture_order.order(self.r)
+        for part in ("Dish: Hühnersuppe", "- 3 Möhren", "\nBrühe\n", "Alles kochen.", "served in a deep bowl", "soup noodles"):
+            self.assertIn(part, self.prompt)
+
+    def test_stored_as_json(self):
+        with self.ask({"description": GOOD}):
+            picture_order.order(self.r)
+        self.assertEqual(json.loads(db.one("SELECT picture_order o FROM recipes")["o"])["text"], GOOD)
+
+
+if __name__ == "__main__":
+    unittest.main()

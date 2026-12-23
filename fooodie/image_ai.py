@@ -24,6 +24,7 @@ from typing import TypedDict
 import dish_picture
 import ha
 from i18n import _
+import picture_order
 import runtime
 
 PRO_DAY = 40                  # at most this many pictures per day
@@ -140,8 +141,8 @@ def _own_server(text):
     return base64.b64decode(b.split(",")[-1])
 
 
-def generate(r):
-    """-> (bytes, way). Raises errors with an understandable text."""
+def generate(r, wish=""):
+    """wish: what someone asks for in this one picture. -> (bytes, way). Raises errors with an understandable text."""
     w = away()
     if w == "off":
         raise Error(_("AI images are switched off in the settings."))
@@ -153,7 +154,7 @@ def generate(r):
             raise Error(_("Enough AI images for today (%d). Try again tomorrow.") % PRO_DAY)
         _counter["n"] += 1
     import providers
-    text = dish_picture.description(r)
+    text = picture_order.order(r, wish)
     reasons = []
     ways = {"auto": ["home_assistant", "providers", "custom", "pollinations"], "home_assistant": ["home_assistant"],
             "providers": ["providers"], "custom": ["custom"], "pollinations": ["pollinations"]}.get(w, ["pollinations"])

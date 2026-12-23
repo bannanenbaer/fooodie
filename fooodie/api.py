@@ -1352,8 +1352,15 @@ def _picture_set(rid, raw, asked=None):
             raise plan.Error(_("The recipe got another picture in the meantime – that one stays."))
         recipe_import.image_save(rid, raw)
         version = max(int(time.time()), (now["image"] or 0) + 1)        # (two within a second: two versions)
-        db.run("UPDATE recipes SET image=? WHERE id=?", version, rid)
+        db.run("UPDATE recipes SET image=?, picture_removed=NULL WHERE id=?", version, rid)
     return version
+
+
+def _picture_away(rid):
+    """Take a recipe's picture away (its step pictures stay) – for good: neither a later start nor Mealie adds one again."""
+    with recipe_import.PICTURES:
+        db.run("UPDATE recipes SET image=0, picture_removed=1 WHERE id=?", rid)
+        recipe_import.pictures_remove(rid, steps=False)
 
 
 def _image_path(rid, small, step=None):
@@ -1825,14 +1832,21 @@ def route(c, method, p, q, d, own=None):
             if not saved:
                 raise plan.Error(_('That is not an image the app can read (JPEG, PNG, WebP …).'))
             return {"image": version}
+        if act == "image_remove" and method == "POST":
+            _picture_away(rid)
+            return {"image": 0}
         if act == "ai_image" and method == "POST":
-            # ✨ AI picture on request (mainly for recipes written by hand)
+            # ✨ AI picture on request (mainly for recipes written by hand). preview: only shown, nothing is stored – the
+            # picture there stays until this one is taken over (sent back as a picture of one's own)
             plan.check_who(who)
             failure, saved = None, False
             with runtime.keep_going() as outcome:
                 try:
-                    raw, whence = image_ai.generate(r)
-                    version = _picture_set(rid, raw, r["image"] or 0)
+                    raw, whence = image_ai.generate(r, d.get("wish"))
+                    if d.get("preview"):
+                        proposal = "data:image/jpeg;base64," + base64.b64encode(recipe_import.picture_jpeg(raw)).decode()
+                    else:
+                        version = _picture_set(rid, raw, r["image"] or 0)
                     saved = True
                 except image_ai.Error as e:
                     failure = e
@@ -1842,7 +1856,7 @@ def route(c, method, p, q, d, own=None):
                 raise outcome.error
             if not saved:
                 raise plan.Error(_("The AI image could not be saved."))
-            return {"image": version, "away": whence}
+            return {"preview": proposal, "away": whence} if d.get("preview") else {"image": version, "away": whence}
         if act == "translate":
             # only translate and return – it is saved in the editor
             try:

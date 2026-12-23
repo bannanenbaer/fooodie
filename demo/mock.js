@@ -17,8 +17,8 @@
     en: "Not available in the demo.",
     de: "In der Demo nicht verfügbar.",
   };
-  const AI_PATHS = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image)|ai\/.*|language\/[a-z]+\/(translate|change|check|items|state)|mealie|recipes\/classification|filter\/mapping|print|round|product\/.*|products\/unknown|min|duplicates.*|key.*|setup|reminders\/test|learning|assist.*|image64\/.*)$/;
-  const AI_ONLY = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image)|ai\/.*|language\/[a-z]+\/translate)$/;
+  const AI_PATHS = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image|image_remove)|ai\/.*|language\/[a-z]+\/(translate|change|check|items|state)|mealie|recipes\/classification|filter\/mapping|print|round|product\/.*|products\/unknown|min|duplicates.*|key.*|setup|reminders\/test|learning|assist.*|image64\/.*)$/;
+  const AI_ONLY = /^(plan\/ai|plan\/ai_day|import|import\/batch|import\/\d+|recipe\/new|recipe\/\d+\/(translate|ai_image|image|image_remove)|ai\/.*|language\/[a-z]+\/translate)$/;
 
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };

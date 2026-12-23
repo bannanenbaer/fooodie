@@ -302,7 +302,7 @@ class MergePictures(Base):
             return b"late"
         versions: list[int] = []
         with mock.patch.object(recipe_import, "image_save", lambda _rid, raw: files.append(raw)), \
-                mock.patch("image_ai.generate", lambda _r: (slow(), False)), mock.patch("recipe_import.image_load", slow), \
+                mock.patch("image_ai.generate", lambda _r, _wish="": (slow(), False)), mock.patch("recipe_import.image_load", slow), \
                 mock.patch("traceback.print_exc"):
             for act, d in (("ai_image", {}), ("image", {"url": "https://x.example/a.jpg"})):
                 code, res = api.handle(self.me, "POST", "/recipe/%d/%s" % (self.keep, act), {}, d)

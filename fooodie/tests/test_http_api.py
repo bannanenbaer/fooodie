@@ -27,6 +27,7 @@ import db
 import keys
 import pantry
 import plan
+import recipe_import
 
 NAMES = os.environ["FOOODIE_VOTERS"]
 
@@ -894,6 +895,22 @@ class Recipes(Base):
         rid = self.recipe(source="https://www.example.org/linsen")
         with mock.patch("image_ai.generate", return_value=(jpeg(), "ollama")):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[1]["away"], "ollama")
+            before = db.one("SELECT image FROM recipes WHERE id=?", rid)["image"]
+            shown = self.as_device(A, "/api/recipe/%d/ai_image" % rid, {"preview": True, "wish": "mehr"})[1]     # only shown, nothing stored
+            self.assertTrue(base64.b64decode(shown["preview"].split(",")[1]).startswith(b"\xff\xd8"))
+            self.assertEqual((image_ai.generate.call_args.args[1], db.one("SELECT image FROM recipes WHERE id=?", rid)["image"]), ("mehr", before))
+        with mock.patch("image_ai.generate", return_value=(b"junk", "x")), mock.patch("traceback.print_exc"):
+            self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {"preview": True})[0], 400)
+        path = recipe_import.image_find("%d.jpg" % rid)
+        self.assertTrue(path)
+        self.assertEqual(self.as_device(OUTSIDER, "/api/recipe/%d/image_remove" % rid, {})[0], 400)
+        self.assertTrue(os.path.exists(path))                                      # (someone who may not plan)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image_remove" % rid, {})[1], {"image": 0})
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(db.one("SELECT image FROM recipes WHERE id=?", rid)["image"], 0)
+        self.assertFalse(recipe_import.image_add(rid, jpeg()))                     # it does not come back by itself (PDF, Mealie)
+        self.assertEqual(self.as_device(A, "/api/recipe/%d/image" % rid, {"data": base64.b64encode(jpeg()).decode()})[0], 200)
+        self.assertIsNone(db.one("SELECT picture_removed p FROM recipes WHERE id=?", rid)["p"])
         with mock.patch("image_ai.generate", side_effect=image_ai.Error("off")):
             self.assertEqual(self.as_device(A, "/api/recipe/%d/ai_image" % rid, {})[0], 400)
         with mock.patch("image_ai.generate", return_value=(b"junk", "x")), mock.patch("traceback.print_exc"):

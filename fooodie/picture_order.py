@@ -28,11 +28,12 @@ Ingredients:
 %s
 Preparation:
 %s
-%s
+%sIn short: %s
+
 Write 2 or 3 short sentences in English, 25 to 70 words, about how the finished dish looks when it is served:
-what it is, its colour and texture, the ingredients one can see and how they are cut, and the matching tableware
-(soup and stew in a deep bowl, cake on a cake plate, biscuits on a plate, otherwise a plate).
-- Name only what is in the recipe. Say it in English, also the name of the dish.
+what it is, its colour and texture, the ingredients one can see and how they are cut. It is served %s.
+- Name only what is in the recipe: no side dish, sauce, garnish or second plate of your own.
+- Translate everything into English, also the name of the dish: no word of another language.
 - Leave out everything one does not see in the end: water, salt, spices, bay leaves, bones, oil, the pots.
 - No meat or fish if there is none in the recipe.
 - Nothing about photo, camera, light, background, people, hands or text.
@@ -52,17 +53,22 @@ _ANIMALS = [(re.compile(r"\b(?:%s)\b" % en, re.I), re.compile(words, re.I)) for 
     (r"chickens?", r"huhn|hühn|hähn|hendl|geflügel|poulard|chicken|\bhen\b|poulet|poule\b|pollo|gallina|\bkip(?!fer)|kippen"),
     (r"turkeys?", r"\bpute|puten|truthahn|turkey|dinde|pavo\b|tacchin|kalkoen"),
     (r"ducks?|goose|geese", r"ente\b|enten|gans\b|gänse|\bduck|goose|canard|\boie\b|pato\b|anatra|\beend"),
-    (r"beef|steaks?|veal|oxtails?", r"rind|kalb|tafelspitz|roulade|steak|ochsen|sauerbraten|hack|gulasch|beef|veal|b(?:œ|oe)uf|veau|ternera|vaca|res\b|manzo|"
-     r"vitello|bovin|rund|kalf|gehakt|carne|viande|mince"),
-    (r"pork|bacon|ham|hams|sausages?|salami|chorizo|prosciutto|pancetta", r"schwein|speck|schinken|wurst|würst|mettend|salami|kassler|kasseler|hack|bauch|pork|bacon|"
-     r"\bhams?\b|sausage|porc|lard(?:on|o)|jambon|sauciss|cerdo|jam[oó]n|chorizo|salchich|tocino|maiale|pancetta|prosciutto|salsicc|varken|spek|worst|mince|gehakt"),
+    (r"beef|steaks?|veal|oxtails?", r"rind|kalb|tafelspitz|roulade|steak|ochsen|sauerbraten|hack|gulasch|beef|veal|b(?:œ|oe)uf|veau|"
+     r"ternera|vaca|res\b|manzo|vitello|bovin|rund|kalf|gehakt|carne|viande|mince"),
+    (r"pork|bacon|ham|hams|sausages?|salami|chorizo|prosciutto|pancetta", r"schwein|speck|schinken|wurst|würst|mettend|salami|kassler|"
+     r"kasseler|hack|bauch|pork|bacon|\bhams?\b|sausage|porc|lard(?:on|o)|jambon|sauciss|cerdo|jam[oó]n|chorizo|salchich|tocino|maiale|pancetta|"
+     r"prosciutto|salsicc|varken|spek|worst|mince|gehakt"),
     (r"lamb|mutton|goat meat", r"lamm|hammel|schaf(?!s?käse)|lamb|mutton|agneau|mouton|cordero|agnello|lams"),
-    (r"venison|rabbit|hare|boar", r"wild(?!reis|kräuter|lachs)|hirsch|\breh|hase|kaninchen|venison|rabbit|boar|chevreuil|lapin|ciervo|conejo|cervo|coniglio|hert|konijn"),
-    (r"fish|salmon|tuna|cod|trout|herring|mackerel|anchov(?:y|ies)", r"fisch|lachs|forelle|kabeljau|dorsch|hering|makrele|sardelle|matjes|zander|scholle|barsch|"
-     r"fish|salmon|tuna|\bcod\b|trout|herring|anchov|poisson|saumon|thon\b|cabillaud|pescado|salm[oó]n|at[uú]n|bacalao|pesce|tonno|merluzzo|\bvis|zalm|tonijn|kabeljauw"),
-    (r"shrimps?|prawns?|crabs?|lobsters?|mussels?|clams?|squid|seafood|scallops?", r"garnele|krabbe|krebs|hummer|muschel|tintenfisch|calamar|scampi|meeresfr|shrimp|"
-     r"prawn|crab|lobster|mussel|clam|squid|seafood|scallop|crevette|moule|gamba|mejill|cozz|vongol|gamber|garnal|mossel"),
+    (r"venison|rabbit|hare|boar", r"wild(?!reis|kräuter|lachs)|hirsch|\breh|hase(?!l)|kaninchen|venison|rabbit|boar|chevreuil|lapin|ciervo|"
+     r"conejo|cervo|coniglio|hert|konijn"),
+    (r"fish|salmon|tuna|cod|trout|herring|mackerel|anchov(?:y|ies)", r"fisch|lachs|forelle|kabeljau|dorsch|hering|makrele|sardelle|matjes|"
+     r"zander|scholle|barsch|fish|salmon|tuna|\bcod\b|trout|herring|anchov|poisson|saumon|thon\b|cabillaud|pescado|salm[oó]n|at[uú]n|bacalao|"
+     r"pesce|tonno|merluzzo|\bvis|zalm|tonijn|kabeljauw"),
+    (r"shrimps?|prawns?|crabs?|lobsters?|mussels?|clams?|squid|seafood|scallops?", r"garnele|krabbe|krebs|hummer|muschel|tintenfisch|calamar|scampi|"
+     r"meeresfr|shrimp|prawn|crab|lobster|mussel|clam|squid|seafood|scallop|crevette|moule|gamba|mejill|cozz|vongol|gamber|garnal|mossel"),
     (r"meat|meats|meatballs?|minced? meat|ground meat", r"fleisch|braten|meat|viande|carne|vlees|frikadell|bulett|boulett"))]
+# other dishes an AI likes to put beside the one it is about
+_OTHER = re.compile(r"\b(?:cake|biscuit|cookie|pie|tart|muffin|soup|salad|bread)s?\b", re.I)
 _FOR_BROTH = re.compile(r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
 _WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:\w+[ -]+)?$", re.I)
 
@@ -95,10 +101,15 @@ def check(text, r):
     if m:
         raise ai.Unusable(_('the picture description names “%s”') % m.group())
     there = _animals(r)
-    for (named, _words), known in zip(_ANIMALS, there):
+    for (named, _words), known in zip(_ANIMALS, there, strict=True):
         for m in named.finditer(t):
             if not known and not (m.group().lower().startswith("meat") and any(there)) and not _WITHOUT_MEAT.search(t[:m.start()]):
                 raise ai.Unusable(_('the picture description names “%s”') % m.group())
+    known = (dish_picture.dish(r) + " " + " ".join(dish_picture.lines(r)) + (" bread" if "brot" in str(r).lower() else "")).lower()
+    for m in _OTHER.finditer(t):
+        word = m.group().lower().rstrip("s")
+        if word not in known and not (word == "biscuit" and "cookie" in known):
+            raise ai.Unusable(_('the picture description names “%s”') % m.group())
     if not _fits(t.lower(), r):
         raise ai.Unusable(_('the picture description does not fit the ingredients'))
     return t if t[-1] in ".!" else t + "."
@@ -118,10 +129,13 @@ def _ask(r, wish):
     steps = " ".join(str(s) for s in (r.get("steps") or []))[:2500]
     asked = "The cook wishes for this picture: %s\n" % json.dumps(wish, ensure_ascii=False) if wish else ""
 
+    wished = dict(r, ingredients=[*(r.get("ingredients") or []), wish]) if wish else r         # bacon wished for may be named
+
     def usable(answer):
-        check(answer.get("description") if isinstance(answer, dict) else None, r)
-    answer, _which = ai.question_json(_PROMPT % (str(r.get("title") or "")[:200], "\n".join(lines), steps, asked), urgent=True, check=usable)
-    return check(answer["description"], r)
+        check(answer.get("description") if isinstance(answer, dict) else None, wished)
+    prompt = _PROMPT % (str(r.get("title") or "")[:200], "\n".join(lines), steps, asked, dish_picture.dish(r), dish_picture.tableware(r))
+    answer, _which = ai.question_json(prompt, urgent=True, check=usable)
+    return check(answer["description"], wished)
 
 
 def wish_of(text):

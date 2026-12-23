@@ -21,7 +21,8 @@ _ONLY_OPTIONAL = re.compile(r"\(\s*" + _OPTIONAL.pattern + r"\s*\)", re.I)
 _UNSEEN = {"wasser", "zucker", "mehl", "öl", "olivenöl", "sesamöl", "essig", "hefe", "backpulver", "brühe", "tomatenmark", "sojasauce",
            "honig", "wein", "backpapier", "butter", "milch"}
 _UNSEEN_WORD = re.compile(r"wasser\b|water\b|zucker\b|sugar\b|mehl\b|flour\b|öl\b|\boil\b|essig\b|vinegar\b|brühe\b|fond\b|stock\b|broth\b|"
-                          r"stärke\b|starch\b|natron|würze?\b|margarine|teig\b|dough\b|pastry\b|paste\b|pulver\b|powder\b", re.I)
+                          r"stärke\b|starch\b|natron|schmalz\b|(?:sauce|soße)n-?(?:leb)?kuchen\b|"
+                          r"würze?\b|margarine|teig\b|dough\b|pastry\b|paste\b|pulver\b|powder\b", re.I)
 _FLAVOUR = {"zwiebel", "knoblauch", "ingwer", "chili", "zitrone", "limette", "ei", "sahne"}     # there, but not the point
 _HERB = {"petersilie"}        # the catalogue's group of all fresh herbs
 
@@ -59,7 +60,10 @@ _ENGLISH = {
     "butternusskürbis": "butternut squash", "butternutkürbis": "butternut squash", "hokkaido-kürbis": "hokkaido pumpkin",
     "rinderfilet": "beef tenderloin", "rinderbraten": "beef roast", "kochschinken": "ham", "schinkenwürfel": "diced ham",
     "salatgurke": "cucumber", "gemüsezwiebel": "onion", "vollkornnudeln": "wholegrain pasta", "milchreis": "short-grain rice", "fetakäse": "feta",
-    "butternut-kürbis": "butternut squash", "zartbitterschokolade": "dark chocolate",
+    "butternut-kürbis": "butternut squash", "zartbitterschokolade": "dark chocolate", "zartbitterkuvertüre": "dark chocolate",
+    "vollmilchkuvertüre": "milk chocolate", "kuvertüre": "chocolate", "rosinen": "raisins", "blattspinat": "spinach",
+    "knollensellerie": "celeriac", "staudensellerie": "celery", "kartoffelklöße": "potato dumplings", "kartoffelknödel": "potato dumplings",
+    "klöße": "dumplings", "knödel": "dumplings", "semmelknödel": "bread dumplings",
     "thai-basilikum": "Thai basil", "geriebener käse": "grated cheese"}
 _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?:spross|sauce|soße|bohne|milch))|\btofu-|\bseitan-|plant[- ]based|"
                       r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
@@ -75,6 +79,7 @@ _STEW = re.compile(r"(?:eintopf|eintöpfe|pichelsteiner|stoofpot|stamppot)\b|chi
                    r"cocido|estofado|guiso|stufato|spezzatino|hutspot)\b", re.I)
 _CAKE = re.compile(r"(?:kuchen|torten?|törtchen|gugelhupf|biskuitrolle|taart|cheesecakes?)\b|\b(?:cakes?|brownies|g[âa]teaux?|tartas?|torta|"
                    r"bizcocho)\b", re.I)
+_COOKIES = re.compile(r"gebäck\b|plätzchen\b|kekse?\b|\b(?:cookies|biscuits)\b|galletas|biscotti|koekjes", re.I)
 _NO_CAKE = re.compile(r"(?:pfann|pfannen|flamm|zwiebel|reibe|leb|eier|kartoffel|speck|lauch|pan|reis|rice|fisch|fish|crab|potato|johnny|spinat|"
                       r"gemüse|puffer)[ -]?(?:kuchen|cakes?|torte)\b|(?:spinazie|prei|groente|hartige )taart\b|\bcakes? (?:salé|aux? )|"
                       r"\btartas? (?:salada|de (?:patatas?|espinacas?|jamón|verduras?|atún))|"
@@ -102,12 +107,14 @@ _MAIN = [(r"hühner|huhn|hähnchen|hendl", "chicken"), (r"rind(?:er|s|fleisch)?|
          (r"hack(?:fleisch)?", "ground beef"), (r"spinat", "spinach"), (r"brokkoli", "broccoli"), (r"lauch", "leek")]
 _KIND = [(r"pfannkuchen\b|eierkuchen\b|palatschinken\b", "pancakes"), (r"reibekuchen\b|kartoffelpuffer\b", "crispy potato pancakes"),
          (r"flammkuchen\b", "thin, crispy tarte flambée"), (r"zwiebelkuchen\b", "savoury onion tart"), (r"lebkuchen\b", "gingerbread"),
+         (r"spritzgebäck\b", "piped butter cookies"), (r"sauerbraten\b", "sliced braised beef in dark gravy"),
          (_NO_CAKE.pattern, ""), (_SOUP.pattern, "soup"), (_STEW.pattern, "stew"), (_CAKE.pattern, "cake"), (r"auflauf\b|gratin\b", "baked casserole"),
          (r"salat\b", "salad"), (r"hackbraten\b", "meatloaf"), (r"braten\b", "roast"), (r"gulasch\b", "goulash"), (r"schnitzel\b", "schnitzel"),
          (r"pfanne\b", "pan-fried dish"),
          (r"frikadellen\b|buletten\b", "meatballs"), (r"brot\b", "bread"), (r"brötchen\b", "bread rolls"), (r"curry\b", "curry"),
          (r"nudeln\b", "pasta dish"), (r"plätzchen\b|kekse\b", "cookies"), (r"klöße\b|knödel\b", "dumplings"), (r"rouladen\b", "roulades")]
-_NAMED = {"pancakes", "crispy potato pancakes", "thin, crispy tarte flambée", "savoury onion tart", "gingerbread", "meatloaf", "meatballs"}
+_NAMED = {"pancakes", "crispy potato pancakes", "thin, crispy tarte flambée", "savoury onion tart", "gingerbread", "meatloaf", "meatballs",
+          "piped butter cookies", "sliced braised beef in dark gravy"}
 
 
 def _wanted(line):
@@ -173,7 +180,7 @@ def main_ingredients(r):
     """The ingredients one sees on the finished dish, the main ones first, in English."""
     title = str(r.get("title") or "").lower()
     found: dict[str, int] = {}
-    unseen = {"ei"} if _CAKE.search(title) or _NO_CAKE.search(title) else set()        # baked into it
+    unseen = {"ei"} if _CAKE.search(title) or _NO_CAKE.search(title) or _COOKIES.search(title) else set()        # baked into it
     skip = False
     for line in lines(r):
         if ingredients.is_heading(line):
@@ -197,7 +204,7 @@ def main_ingredients(r):
     return sorted(found, key=lambda x: found[x])[:MOST]
 
 
-def _table(r):
+def tableware(r):
     """What the dish is served on or in."""
     title = str(r.get("title") or "")
     if _SOUP.search(title) or _STEW.search(title):
@@ -243,7 +250,7 @@ def dish(r):
     parts = main_ingredients(r)
     clear = _clear(r)
     return ("The dish %s%s%s. Served %s." % (name, ", a clear, golden broth with the ingredients visible in it" if clear else "",
-                                               (", with " if clear else ", made with ") + ", ".join(parts) if parts else "", _table(r)))
+                                               (", with " if clear else ", made with ") + ", ".join(parts) if parts else "", tableware(r)))
 
 
 def photo(text):
