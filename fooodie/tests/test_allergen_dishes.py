@@ -124,7 +124,8 @@ COMPOUNDS = {
     "gluten soy": "Gochujang; 100 g Gochujang-Paste / Korean chili paste",
     "mustard": "BBQ-Soße; BBQ Sauce; Barbecuesauce; Gewürzgurken; Gewürzgurkenscheiben; 6 Cornichons; Salz-Dillgurken; Essiggurken; "
                "saure Gurken / barbecue sauce; gherkins; "
-               "1 dill pickle; pickles; 1 pickle / sauce barbecue; cornichons / salsa barbacoa; pepinillos / salsa barbecue; cetriolini / barbecuesaus; "
+               "1 dill pickle; pickles; 1 pickle; 1 dill pickle for garnish; 1 pickle for the burger / "
+               "sauce barbecue; cornichons / salsa barbacoa; pepinillos / salsa barbecue; cetriolini / barbecuesaus; "
                "augurken",
 }
 # … and what only holds its letters must not
@@ -143,7 +144,7 @@ LOOK_ALIKES = {
                       "hojas de curry / peperoni rossi / kerrieblaadjes; patate; boter / salame al cioccolato",
     "crustaceans shellfish": "3 EL rote vegane Thai-Curry -Paste; vegane Currypaste; Currypulver; Tomatenpaste / vegan curry paste; tomato paste",
     "gluten": "Zwiebeln; geröstete Zwiebeln; rote Zwiebel / fried rice; onions / oignons / cebolla dorada / cipolla rossa / uien",
-    "mustard": "Salatgurke; Gurke; Einlegegurken; Barbecue; Grillfleisch / cucumber; Pickle the onions.; Pickle for 20 minutes.; "
+    "mustard": "Salatgurke; Gurke; Einlegegurken; Barbecue; Grillfleisch / cucumber; Pickle the onions.; Leave to pickle for 20 minutes.; "
                "barbecue / concombre / pepino / cetriolo / komkommer",
 }
 
@@ -186,13 +187,28 @@ class Dishes(unittest.TestCase):
         celery = allergens.GROUPS["celery"]
         for step in ("Mettre au fond de veau les légumes.", "Verser au fond de veau", "Couvrir le fond de volaille et laisser cuire.",
                      "Garnir le fond de veau de carottes.", "Mouiller avec le fond brun.", "Mouiller avec le fond de volailles.",
-                     "Den Fond angießen.", "Mit Fond ablöschen."):
+                     "Ajouter le fond de poulet.", "Ajouter le fond chaud.", "Ajouter le fond.", "Verser un fond de dinde.", "Arroser de votre fond maison.",
+                     "Couvrir le fond et laisser cuire.", "Les fonds de volaille maison.", "Déglacer au fond.",
+                     "Beurrer le fond de veau réduit.", "Racler le fond de volaille au tamis.", "50 cl de fond de votre choix", "50 cl de fond de moules",
+                     "Ajouter les fonds de l'agneau rôti.", "Verser le fond de cette cuisson", "Napper le fond et les côtes de porc.",
+                     "Den Fond des Bratens angießen.", "Den Fond angießen.", "Mit Fond ablöschen."):
             self.assertTrue(celery.in_step(step), step)
             self.assertTrue(celery.hits(step), step)
         for step in ("Chemiser le fond du moule de papier.", "Déposer les pommes dans le fond du moule.", "dans le fond d'un moule à tarte",
                      "Verser le caramel au fond du moule.", "Mélanger à fond.", "Mettre un fond d'eau dans la casserole.", "Gratter le fond",
-                     "Beurrez le fond et les bords", "Couvrir le fond."):
+                     "Beurrez le fond et les bords", "Couvrir le fond.", "Garnir le fond et les bords de pâte.", "Racler les fonds",
+                     "Tapissez les fonds des moules de papier cuisson.", "Verser au fond de chaque verre.", "au fond de l'assiette",
+                     "au fond de votre plat", "Mettre au fond des verrines",
+                     "le fond de la casserole", "Mettre au fond d'une petite poêle", "Une casserole à fond épais"):
             self.assertFalse(celery.in_step(step), step)
+        self.assertTrue(allergens.GROUPS["milk"].in_step("Beurrez le fond et les bords"))
+        for step in ("Mouiller avec un fond de moules.", "Déposer la farce au fond de la moule.", "Mettre le beurre au fond d'une moule.",
+                     "Déposer le beurre au fond de chaque moule.", "Filtrer les fonds des moules et les ajouter à la sauce."):
+            self.assertTrue(allergens.GROUPS["molluscs"].in_step(step), step)
+        self.assertFalse(allergens.GROUPS["molluscs"].in_step("Verser le caramel au fond du moule."))
+        # an allergy in one's own words
+        for step, stock in (("ajouter le fond de poulet", True), ("ajouter le fond chaud", True), ("racler le fond de veau", True), ("beurrer le fond", False)):
+            self.assertEqual(allergens.word_in_step("fond", step), stock, step)
 
     def test_wiener_is_a_sausage_unless_it_names_something_else(self):
         for line in ("Wiener", "Wiener Würstchen", "2 Paar Wiener", "4 Wiener (oder Mettwürste)", "Wiener in Scheiben", "Würstchen Wiener Art"):
