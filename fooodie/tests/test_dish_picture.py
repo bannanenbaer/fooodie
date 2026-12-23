@@ -114,7 +114,9 @@ class Picture(unittest.TestCase):
                             ("Suppe 030 / 123456", "Suppe"), ("Suppe 0171.123.45.67", "Suppe"), ("Suppe 07031 – 12 34 56", "Suppe"),
                             ("Kuchen 01.02.2026", "Kuchen 01.02.2026"), ("Soupe 01.23.45.67.89", "Soupe"), ("Soupe 06.12.34.56.78", "Soupe"),
                             ("Kuchen 01.02.2026 18 Uhr", "Kuchen 01.02.2026 18 Uhr"), ("Menü 01.02.2026 – 03.04.2026", "Menü 01.02.2026 – 03.04.2026"),
-                            ("Suppe +49 171 123 45 67", "Suppe"), ("Auflauf 1200-1500 g", "Auflauf 1200-1500 g"), ("Kuchen 24.12.2026", "Kuchen 24.12.2026")):
+                            ("Suppe +49 171 123 45 67", "Suppe"), ("Suppe 030\n123\t45\xa067", "Suppe"),
+                            ("Suppe 030\u2011123\u201145\u201167", "Suppe"),
+                            ("Auflauf 1200-1500 g", "Auflauf 1200-1500 g"), ("Kuchen 24.12.2026", "Kuchen 24.12.2026")):
             with self.subTest(title):
                 self.assertEqual(dish_picture.public(title), left)
                 self.assertIn('The dish "%s"' % left, dish_picture.dish({"title": title}))
@@ -134,7 +136,8 @@ class Picture(unittest.TestCase):
             with self.subTest(amount):
                 self.assertEqual(self.main("Pfanne", amount + " Kartoffeln"), ["potato"])
         self.assertEqual(self.main("Pfanne", "Erna 0171/1234567", "Erna 0171 12 34 567"), [])
-        self.assertEqual(self.main("Pfanne", "Zutat von Bäckerei Schulz 030.123.45.67", "Schulz (030) 123 45 67"), [])
+        self.assertEqual(self.main("Pfanne", "Zutat von Bäckerei Schulz 030.123.45.67", "Schulz (030) 123 45 67",
+                                   "Schulz 030\n123\n45\n67"), [])
         self.assertEqual(self.main("Pfanne", "2 Möhren", "Gäste: Erna +49 171 1234567", "Fragen an erna@example.com"), ["carrot"])
 
     def test_what_it_is_served_on(self):

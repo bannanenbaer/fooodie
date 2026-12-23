@@ -76,7 +76,7 @@ _MEASURE_OF = re.compile(r"(?<![a-z])(cups?|pounds?|lbs?|ounces?|oz|cans?|tins?|
                          r"(?! (?:vegetarisch|veganistisch|plantaardig))", re.I)
 _ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
 _DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}(?!\.?\d))"
-_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")
+_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.\u2010-\u2013-]{0,3}\d){6,}|\d{7,}")
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app
@@ -181,7 +181,7 @@ def _rank(name, title):
 
 
 def lines(r):
-    return [str(z)[:400] for z in (r.get("ingredients") or [])[:150]]
+    return [re.sub(r"\s+", " ", str(z)[:400]) for z in (r.get("ingredients") or [])[:150]]     # (one line each, also with a break inside)
 
 
 def main_ingredients(r):
@@ -262,7 +262,8 @@ def vegetarian_mince(r):
 
 def public(text, most=1000):
     """Without phone numbers and mail addresses: a text someone typed that goes to an AI (a service on the internet)."""
-    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text[:most])).strip()
+    one_line = re.sub(r"\s+", " ", text[:most])              # first: a break between the digits hides no number
+    return re.sub(r" {2,}", " ", _PRIVATE.sub(" ", one_line)).strip()
 
 
 def dish(r):
