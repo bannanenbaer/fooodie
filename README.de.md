@@ -71,6 +71,7 @@ jeden Text kannst du danach in einem eingebauten Editor korrigieren.
 - **Aktivitäten** – Tage ohne Kochen (Reste, Essen gehen …) mit eigener Häufigkeit und eigenen Wochentagen.
 - **KI-Bilder** – ein Klick malt ein Foto für Rezepte ohne Bild (Bild-KI in Home Assistant, ein KI-Anbieter wie OpenAI oder
   Gemini, dein eigener Bildserver – Automatic1111/Forge, Fooocus oder OpenAI-kompatibel – oder ein kostenloser Dienst).
+  Gefällt ein Bild nicht? Ein neues mit Wunsch („mit mehr Nudeln“) malen lassen; das alte bleibt, bis du das neue nimmst.
 - **Vorrat** (optional) – Barcodes scannen (Open Food Facts), Haltbarkeitsdaten, Mindestbestand.
 - **Bewertungen, Allergien & Vorlieben** – Vorlieben werden verschlüsselt gespeichert und nur der eigenen Person gezeigt. Häufige Allergene (die 14 EU-Allergene, in allen sechs Sprachen) treffen auch ihre typischen Zutaten, z. B. „Schalentiere“ → Garnelen, Muscheln.
   > **Hinweis:** Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung.

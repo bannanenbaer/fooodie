@@ -73,7 +73,8 @@ ingebouwde editor verbeteren.
 - **Activiteiten** – dagen zonder koken (restjes, uit eten …) met een eigen frequentie en eigen weekdagen.
 - **AI-afbeeldingen** – één klik schildert een foto voor recepten zonder afbeelding (afbeeldings-AI in Home Assistant, een
   AI-aanbieder zoals OpenAI of Gemini, je eigen afbeeldingsserver – Automatic1111/Forge, Fooocus of compatibel met OpenAI –
-  of een gratis dienst).
+  of een gratis dienst). Bevalt een afbeelding niet? Vraag een nieuwe met een wens (“met meer noedels”); de oude blijft tot
+  je de nieuwe neemt.
 - **Voorraad** (optioneel) – barcodes scannen (Open Food Facts), houdbaarheidsdatums, minimumvoorraad.
 - **Beoordelingen, allergieën en voorkeuren** – voorkeuren worden versleuteld opgeslagen en alleen aan de eigenaar getoond. Veelvoorkomende allergenen (de 14 EU-allergenen, in alle zes talen) herkennen ook hun typische ingrediënten, bijv. „schaal- en weekdieren” → garnalen, mosselen.
   > **Let op:** Fooodie herkent allergenen alleen aan de woorden in de ingrediëntenlijst en kan er een paar missen – bijv. in kant-en-klare producten, onder ongebruikelijke namen, bij typefouten of als sporen. Controleer de ingrediënten en de verpakking altijd zelf. Wij aanvaarden geen enkele verantwoordelijkheid.

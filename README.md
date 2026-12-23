@@ -70,6 +70,7 @@ corrected afterwards in a built-in editor.
 - **Activities** – days without cooking (leftovers, eating out …) with their own frequency and weekdays.
 - **AI pictures** – one click paints a photo for recipes without one (image AI in Home Assistant, an AI provider such as
   OpenAI or Gemini, your own image server – Automatic1111/Forge, Fooocus or OpenAI-compatible – or a free service).
+  Not happy with a picture? Ask for a new one with a wish (“with more noodles”); the old one stays until you take the new one.
 - **Pantry** (optional) – scan barcodes (Open Food Facts), expiry dates, minimum stock.
 - **Ratings, allergies & preferences** – preferences are stored encrypted and only shown to their owner. Common allergens (the 14 EU allergens, in all six languages) also match their typical ingredients, e.g. “shellfish” → shrimp, mussels.
   > **Note:** Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.
