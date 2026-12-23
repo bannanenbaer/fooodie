@@ -20,6 +20,7 @@ import pathlib
 import re
 import threading
 import time
+import unicodedata
 from typing import Any
 
 import allergens
@@ -537,9 +538,25 @@ def _stem(t):
     return t[:max(4, len(t) - 2)] if len(t) > 4 else t
 
 
+class _Own(str):
+    """A free text as its stem; full: the whole of it (the steps look at both, allergens.word_in_step)."""
+    full: str
+
+
 def _matcher(value):
     """A common allergen (any language) -> its allergens.Group with all its ingredient words; free text -> its stem."""
-    return allergens.group(value) or _stem(value)
+    own = _Own(_stem(value))
+    own.full = _norm(value)
+    return allergens.group(value) or own
+
+
+def _step_texts(step):
+    """A step in its parts (allergens.step_parts), and as a whole for an entry of several words, to look for one's own words in:
+    other characters as a space, and left out as in _norm (“E-120” is “e120” there).
+    Pots (“Töpfen”) are written out: without the dots they would read like Topfen, the curd cheese."""
+    whole = unicodedata.normalize("NFC", step)
+    texts = [allergens.POTS.sub("toepfen", s) for s in (*allergens.step_parts(whole), whole)]
+    return [_norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s) for s in texts]
 
 
 def enter(who, kind, value):
@@ -664,6 +681,8 @@ def _entries(c, rows, who):
         g = allergens.group(e["value"])
         if g:
             e["match"] = g.spec()        # the card highlights with the same words as the plan
+        elif r["kind"] == "allergy":
+            e["tools"] = allergens.NOT_FOOD
         res.append(e)
     return res
 
@@ -703,12 +722,17 @@ def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
 
     Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
-    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”)."""
+    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”).
+    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
-    texts = _recipe_texts(recipe)
+    steps = [str(s) for s in recipe.get("steps") or []]
+    texts, step_texts = _recipe_texts(recipe), [t for s in steps for t in _step_texts(s)]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
+            res[kind].add(who)
+        elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
+                                    any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):
             res[kind].add(who)
     return res
 

@@ -44,7 +44,7 @@ ES = [
     ("radieschen", "rábano|rábanos", "rábanos", {}),
     ("mais", "maíz|maíz dulce", None, {}),
     ("brot", "pan|barra de pan|barras de pan|pan de molde|panecillo|panecillos|pan de hamburguesa|tortilla de trigo|"
-             "tortillas de trigo|pan de pita|pan naan", "piezas", {}),
+             "tortillas de trigo|pan de pita|pan naan", "panes", {}),
     ("hotdogbrötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog|pan para hot dog|"
      "panes para hot dog|pan para perrito caliente|panes para perrito caliente|"
      "pan de hotdog|panes de hotdog|pan para hotdog|panes para hotdog|pan para hot-dog|panes para hot-dog|"
@@ -147,8 +147,8 @@ FR = [
      "bunch", {}),
     ("radieschen", "radis", "radis", {}),
     ("mais", "maïs|maïs doux", None, {}),
-    ("brot", "pain|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
-     "pièces", {}),
+    ("brot", "pain|pains|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
+     "pains", {}),
     ("hotdogbrötchen", "pain à hot-dog|pains à hot-dog|pain à hot dog|pains à hot dog|pain hot-dog|pains hot-dog|pain hot dog|"
      "pains hot dog", "pains à hot-dog", {}),
     ("semmelbrösel", "chapelure|panko", None, {}),
@@ -246,8 +246,8 @@ NL = [
      "bunch", {}),
     ("radieschen", "radijs|radijsjes", "bos radijsjes", {}),
     ("mais", "maïs|maïskorrels", None, {}),
-    ("brot", "brood|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodjes|wraps|tortilla's|pitabroodjes|naan",
-     "stuks", {}),
+    ("brot", "brood|broden|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodje|broodjes|wraps|tortilla's|pitabroodjes|naan",
+     "broden", {}),
     ("hotdogbrötchen", "hotdogbroodje|hotdogbroodjes|hotdog-broodje|hotdog-broodjes|hotdog broodje|hotdog broodjes|"
      "hot dog broodje|hot dog broodjes", "hotdogbroodjes", {}),
     ("semmelbrösel", "paneermeel|panko", None, {}),
@@ -342,8 +342,8 @@ IT = [
      "bunch", {}),
     ("radieschen", "ravanello|ravanelli", "ravanelli", {}),
     ("mais", "mais|mais dolce", None, {}),
-    ("brot", "pane|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
-     "pezzi", {}),
+    ("brot", "pane|pani|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
+     "pani", {}),
     ("hotdogbrötchen", "panino per hot dog|panini per hot dog|pane per hot dog|panini hot dog", "panini per hot dog", {}),
     ("semmelbrösel", "pangrattato|pane grattugiato|panko", None, {}),
     ("milch", "latte|latte intero|latte parzialmente scremato|latte scremato", None, {}),
@@ -423,7 +423,7 @@ UNITS = [
     # Dutch
     (r"eetlepels?", "EL", 1), (r"theelepels?", "TL", 1), (r"snufjes?|mespuntje", "Prise", 1), (r"kopjes?|kopje", "Tasse", 1),
     (r"blikjes?|blikken|blik", "Dose", 1), (r"potjes?|potten", "Glas", 1), (r"pakjes?|pakken|pak|zakjes?|zak", "Packung", 1),
-    (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken", "Scheibe", 1),
+    (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken|sneetjes?|sneetje|sneden|snede", "Scheibe", 1),
     (r"takjes?", "Zweig", 1), (r"stuks?", "Stück", 1), (r"blaadjes?|bladeren", "Blatt", 1), (r"handjes?|handvol", "Handvoll", 1),
     (r"scheutjes?|scheut", "Schuss", 1), (r"blokjes?", "Würfel", 1),
     # Italian
@@ -510,6 +510,9 @@ SECTIONS = {
 PER = {"es": "(de %d %s)", "fr": "(de %d %s)", "nl": "(à %d %s)", "it": "(da %d %s)"}
 # paprika spice: the word “paprika” is the spice in Spanish/French/Italian, the pod in Dutch
 PAPRIKA_SPICE = {"es": "pimentón", "fr": "paprika moulu", "it": "paprika in polvere"}
+# rolls whose word begins like the bread: form in the text -> (name, plural)
+ROLLS = {"broodje": ("broodje", None), "broodjes": ("broodje", "broodjes"), "panino": ("panino", None), "panini": ("panino", "panini")}
+ROLL_NAMES = {name for name, _plural in ROLLS.values()}
 SYNONYMS = {
     "es": {"papa": "patata", "papas": "patatas", "banana": "plátano", "bananas": "plátanos", "brécol": "brócoli", "chile": "guindilla",
            "chiles": "guindillas", "jugo de limón": "zumo de limón", "bacon": "beicon", "ketchup": "kétchup", "crema de leche": "nata",

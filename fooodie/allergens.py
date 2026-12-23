@@ -11,7 +11,7 @@ contains one of the group's words. Free text without a group keeps the plain ste
 Fail-safe: a missed allergen is far worse than a needless warning. A word is in a group when it may contain the
 allergen (coconut and pine nuts for nuts, beer and soy sauce for gluten, wine for sulphites …); a look-alike is only
 cut out (``skip``) when it is certainly harmless for that allergy, each with its reason. Matching only sees the words of
-the ingredient list – ready-made products, unusual names, typos and traces can still be missed; the app says so.
+the ingredients and, for an allergy, of the steps – ready-made products, unusual names, typos and traces can still be missed; the app says so.
 
 Matching runs on folded text (lower case, accents and punctuation removed, words separated by single spaces):
 - ``words`` match anywhere, also inside compound words and inflections (“Haselnusskrokant”, “Garnelen”, “zeevruchten”),
@@ -32,8 +32,12 @@ Sources (as of 2026-12-10; tools/allergens_check.py compares them weekly with th
   https://www.canada.ca/en/health-canada/services/food-allergies-intolerances/food-allergies.html
 Crustaceans (no. 2) and molluscs (no. 14) are two groups as in Annex II; the “shellfish” chip means both.
 """
+import copy
+import functools
 import re
 import unicodedata
+
+import allergen_dishes as dishes
 
 
 def fold(t):
@@ -45,6 +49,81 @@ def fold(t):
 
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
+# in a step a sentence ends, too: “Serve with toast. The soup keeps” is no “toast the” (the same in card.js, fooodieStepParts)
+_SENTENCES = re.compile(SEPARATORS.pattern + "|[.!?:…][\"”“’»')]*(?=\\s|$)|\\s[-–—]+\\s")
+# a full stop that ends no sentence: “noix de St. Jacques”, “500 gr. rape”, “a 9 in. pan”
+_SHORT = re.compile(r"\b(ste?|k?gr?|in(?=\. pans?\b))\.", re.IGNORECASE | re.ASCII)
+
+
+def step_parts(text):
+    """A step in parts: at the separators, at the end of a sentence and at a dash between words."""
+    return _SENTENCES.split(_SHORT.sub(r"\1", unicodedata.normalize("NFC", text)))
+
+
+# in a step, but no food (folded text; no lookbehind, the card uses the same): tools, shapes and sizes, and verbs that hold a
+# food's name (“halbieren”, “Toast the spices”). Only the harmless phrase goes, never the bare name of a food: “une noix de
+# beurre” keeps the butter, “el rape” stays monkfish. “pan” is a pan next to English or Dutch words, else it may be bread.
+_FOR = ("(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))")      # moule à …
+NOT_FOOD = " (?:" + "|".join((
+    "(?:nudel|teig|well)holz|(?:back|kuchen|brot|butter|butterbrot|pergament|bak)papier|[a-z]+(?:schaber|messer|reibe|sieb|pinsel|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)",
+    "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
+    "tee ei|egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
+    "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
+    "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
+    "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
+    "|zerbrosel[a-z]*|zu schnecken",
+    "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
+    "wrap (?:the|it|them|each|tightly|loosely|up|(?:in|with) (?:foil|plastic|cling|parchment|paper|a))|(?:plastic|cling|saran) wrap|filo da cucina",
+    "cocottes?|(?:le|un|du|au|votre|ce) moule" + _FOR + "?|(?:de)?moul(?:er|ez|age)|demoul[a-z]*|moules? individuels?",
+    "(?:(?:graiss|rempl)[a-z]+ (?:(?:un|le|les|des|vos) )?|dans (?:(?:un|le|les|des|vos|de petits|des petits|[0-9]+) )?)moules?" + _FOR + "?",
+    "moules?" + _FOR,
+    "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
+    "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
+    "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
+    "grootte van een (?:walnoot|hazelnoot|amandel|ei)",
+    "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
+    "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
+    "(?:an?|the|your|same|another|separate|large|big|small|medium|wide|deep|shallow|heavy|hot|warm|cold|dry|clean|empty|greased|oiled"
+    "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|shake|swirl|rotate|grease|return|cover|sheet|muffin|inch|to|into|in|from|each"
+    "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
+    "|neem|roer|vet|leg|plaats) de)"
+    " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
+    "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
+)) + ")(?= )"
+_not_food = re.compile(NOT_FOOD)
+POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like Topfen, the curd cheese (the same in card.js)
+# the food, not the verb (“heat the warm wrap”; the same in card.js)
+_A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
+
+
+# “beurrer les moules”: the butter stays, the moulds (no mussels) go; the same in card.js
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?" + _FOR + "?(?= )")
+
+
+@functools.lru_cache(4096)
+def _step_parts(text):
+    """The parts of a step without tools and shapes; kept, as every allergen group and every person asks for the same step."""
+    return tuple(_food(" %s " % fold(POTS.sub(" ", p))) for p in step_parts(text))
+
+
+def _food(text):
+    """A folded step without tools and shapes; a wrap to eat stays, the verb goes."""
+    return _not_food.sub(" ", _BUTTERED.sub(r" \1", _A_WRAP.sub(r" \1\2 wraps", text)))
+
+
+_STUFF = re.compile(" (?:aus|voll|hinein|zu|nach)?stopfen(?= )")      # the same in card.js
+
+
+def word_in_step(stem, text, full=""):
+    """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
+    one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”).
+    full: the whole word entered. From five letters on it counts anywhere, too: the stem of “Tomate” has only four."""
+    t = _food(" %s " % " ".join(text.split()))
+    if full == "topfen":          # curd cheese: its stem is a pot (“im Kochtopf”), only the whole word counts, not stuffing
+        return full in _STUFF.sub(" ", t)
+    if len(full) > 4 and full in t:
+        return True
+    return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
 
 
 def _longest_first(words):
@@ -52,12 +131,15 @@ def _longest_first(words):
 
 
 class Group:
-    def __init__(self, key, names, words, whole=(), skip=None):
+    def __init__(self, key, names, words, whole=(), skip=None, dishes_of=None):
         self.key = key
         self.names = {fold(n) for n in (key, *names)}
-        self.words = sorted({fold(w) for w in words})
-        self.whole = sorted(self.names | {fold(w) for w in whole})
-        self.reasons = dict(skip or {})
+        # (dishes by their name, too: “Spätzle” are gluten and eggs)
+        of = [dishes.BY_GROUP[k] for k in dishes_of or (key,) if k in dishes.BY_GROUP]
+        self.named = (sorted({fold(w) for w in words}), sorted(self.names | {fold(w) for w in whole}))      # without the dishes
+        self.words = sorted({*self.named[0], *(w for dish, _alone in of for w in dish)})
+        self.whole = sorted({*self.named[1], *(w for _dish, alone in of for w in alone)})
+        self.reasons = {**(skip or {}), **(dishes.NOT_THE_DISH if of else {}), **dishes.NOT_IN.get(key, {})}
         every = [w for ws in self.reasons.values() for w in ws]
         # an exclusion ends with the word, plus at most an inflection ending (-e, -n, -s, -en, -er, -es …; never a word
         # of its own like “nut” in “cocoanut”) – it never eats the start of a longer word (“coconut milk” in
@@ -78,22 +160,40 @@ class Group:
         if self.inner:
             parts.append("|".join(map(re.escape, self.inner)))
         self._skip = re.compile("|".join(parts)) if parts else None
+        self.compile()
+
+    def compile(self):
         self._hit = re.compile("|".join([*map(re.escape, self.words), *(" %s " % re.escape(w) for w in self.whole)]))
+
+    def plain(self):
+        """The group by the names of the allergen alone, without the dishes: is it said that peanuts are in it? “Form the dumplings”
+        names no new ingredient, and sushi rice is no fish."""
+        g = copy.copy(self)
+        g.words, g.whole = self.named
+        g.compile()
+        return g
 
     def hits(self, text):
         """Each part of a line on its own (split at + , ; / & | and brackets): folding would join “coconut + milk” to
         “coconut milk” and the exclusion would hide the milk."""
         return any(self._part(p) for p in SEPARATORS.split(str(text or "")))
 
+    def in_step(self, text):
+        """hits() for a step of the method: running text, where tools and shapes carry the names of food, too."""
+        return any(map(self._found, _step_parts(str(text or ""))))
+
     def _part(self, text):
-        t = " %s " % fold(text)
+        return self._found(" %s " % fold(text))
+
+    def _found(self, t):
         if self._skip:
             t = self._skip.sub(" ", t)
         return bool(self._hit.search(t))
 
     def spec(self):
         """The terms for the card (folded, plain data)."""
-        return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner}
+        return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner,
+                "tools": NOT_FOOD}
 
 
 GROUPS = {g.key: g for g in (
@@ -107,9 +207,11 @@ GROUPS = {g.key: g for g in (
            "noix", "massepain", "nuez", "nueces", "avellana", "almendra", "anacardo", "pistacho", "pinon", "castana",
            "coco", "mazapan", "nocciol", "mandorl", "anacardi", "pistacchi", "pinoli", "castagn", "cocco",
            "marzapane", "noot", "noten", "amandel", "pijnboompit", "kastanje", "kaschu", "paranuss", "pacana", "alfoncigo",
-           "acagiu", "paranot", "shea", "karite", "hickory", "pili", "ginkgo", "lychee nut", "beechnut", "bucheckern", "butternut"),
+           "acagiu", "paranot", "shea", "karite", "hickory", "pili", "ginkgo", "lychee nut", "beechnut", "bucheckern", "butternut",
+           "frangipan", "gianduj", "turron", "torrone"),
           ("nuts", "noce"),
-          {"nutmeg is a seed spice, not a nut": (
+          {"champignons are mushrooms (“pignon” is the pine nut)": ("*champignon*",),
+           "nutmeg is a seed spice, not a nut": (
               "nutmeg", "muskatnuss", "muskatnusse", "noix de muscade", "nuez moscada", "noce moscata", "nootmuskaat"),
            "butternut squash is a pumpkin (a lone “butternut” may be the nut and stays)": (
                "butternut squash", "butternut kurbis", "butternutkurbis", "butternusskurbis", "butternut pumpkin", "courge butternut",
@@ -118,7 +220,10 @@ GROUPS = {g.key: g for g in (
            "noix de Saint-Jacques is scallop meat": ("noix de saint jacques", "noix de st jacques"),
            "water chestnut is a water plant tuber": ("wasserkastanie", "water chestnut", "chataigne d eau"),
            "cocoa is no coconut": ("cocoa",),
-           "Hefeknoten etc. are yeast-dough knots": ("*knoten",)}),
+           "Hefeknoten etc. are yeast-dough knots": ("*knoten",),
+           "Genuss, shears, a watermelon and pitted olives only contain the letters; azúcar marrón is brown sugar": (
+               "genuss", "genusse", "genussvoll", "genusslich", "hochgenuss", "shear", "shears", "cocomero", "cocomeri", "*cocotte*",
+               "*snocciol*", "*denocciol*", "il nocciolo", "dal nocciolo", "senza nocciolo", "azucar marron", "zucchero marrone")}),
     Group("peanuts",              # EU Annex II no. 5
           ("peanut", "aardnoten", "aardnoot", "Erdnüsse", "Erdnuss", "cacahuetes", "cacahuete", "cacahuètes", "maní", "arachides", "arachide",
            "arachidi", "pinda's", "pinda"),
@@ -132,17 +237,23 @@ GROUPS = {g.key: g for g in (
           ("wheat", "weizen", "trigo", "frumento", "tarwe", "flour", "mehl", "farine", "harina", "farina", "bloem",
            "meel", "barley", "gerst", "cebada", "orzo", "rogge", "seigle", "centeno", "segale", "spelt",
            "dinkel", "epeautre", "espelta", "farro", "hafer", "avoine", "avena", "haver", "oatmeal", "emmer",
-           "einkorn", "kamut", "khorasan", "triticale", "grunkern", "freekeh", "bulgur", "couscous", "semolina", "semola", "semoule", "gries",
+           "einkorn", "kamut", "khorasan", "triticale", "grunkern", "freekeh", "bulgur", "boulgour", "couscous", "semolina", "semola", "semoule", "gries",
            "pasta", "nudel", "noodle", "spaghett", "macaroni", "makkaroni", "maccheroni", "lasagn", "tagliatell",
            "fettuccin", "tortellin", "ravioli", "gnocchi", "spatzle", "bread", "brot", "brood", "broodkruim",
            "panko", "panier", "crouton", "cracker", "biscuit", "biscott", "keks", "zwieback", "galleta", "seitan",
            "malt", "malz", "pizza", "pastry", "teig", "dough", "deeg", "sfoglia", "hojaldre", "baguette",
            "ciabatta", "focaccia", "brioche", "croissant", "pretzel", "brezel", "bier", "cerveza", "birra",
            "sojasauce", "sojasosse", "soy sauce", "soya sauce", "sauce soja", "salsa de soja",
-           "salsa di soia", "sojasaus", "ketjap", "kecap", "teriyaki", "hoisin", "semmel", "brosel", "knodel", "strudel", "graupen", "udon", "ramen",
-           "chapelure", "fideo", "cuscus", "pangrattato", "grissini", "beschuit", "vermicell"),
+           "salsa di soia", "sojasaus", "ketjap", "kecap", "teriyaki", "hoisin", "semmel", "brosel",
+           "pitatasch", "pappardell", "tagliolin", "spirelli", "tortiglioni", "paccheri", "bagel",
+           "piadin", "panini", "panino", "panecillo", "burgerbun", "kornwrap", "proteinwrap", "maiswrap", "kornpenne", "korntoast", "knodel",
+           "strudel", "graupen", "udon", "ramen",
+           "chapelure", "fideo", "cuscus", "pangrattato", "grissini", "beschuit", "vermicell",
+           "fusilli", "maultasche", "farfalle", "rigatoni", "linguin", "orecchiett", "cannellon", "canelon", "macarron", "bucatini", "conchigli",
+           "tortilla", "coquillette",
+           "biskuit", "pennette"),
           ("pate", "pates", "rye", "oat", "oats", "orge", "beer", "beers", "ale", "ales", "pain", "pains", "pan", "panes", "pane", "ble", "toast",
-           "toasts"),
+           "toasts", "penne", "wrap", "wraps", "pita", "pitas", "naan", "migas", "orzo", "filo", "yufka", "bun", "buns"),
           {"buckwheat is not a cereal and has no gluten": ("buchweizen", "buckwheat", "sarrasin", "grano saraceno",
                                                            "alforfon", "boekweit", "buchweizenmehl",
                                                            "buckwheat flour", "farine de sarrasin",
@@ -158,8 +269,17 @@ GROUPS = {g.key: g for g in (
            "pasta sauce and tomato paste are no pasta": ("pastasauce", "pasta sauce", "pastasosse",
                                                          "pasta de tomate"),
            "Schmalz is rendered fat – also at the end of a compound (Butterschmalz)": ("*schmalz",),
-           "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem"),
-           "ginger ale is a soft drink": ("ginger ale",)}),
+           "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem", "zonnebloemolie", "zonnebloempitten"),
+           "ginger ale is a soft drink": ("ginger ale",),
+           "un filo d’olio is a drizzle of oil, a filo in a thin stream": ("filo d olio", "filo di", "olio a filo", "versare a filo"),
+           "geraspelt, broth, feinkörnig, steigen … only contain the letters": (
+               "*raspelt", "*raspeltem", "*broth", "*feinkornig*", "*schlemmer*", "*scorzoner*", "sforzo", "steige", "steigt", "steigend", "steigern",
+               "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare",
+               "halbier", "halbiert", "mehlig", "mehligkochend"),
+           "sweetbread is offal (in one word it may be a sweet bread, too)": (
+               "veal sweetbread", "calf sweetbread", "lamb sweetbread", "beef sweetbread"),
+           "whole grains of pepper, coffee or maize, a steamer basket": (
+               "pimienta en grano", "grano de pimienta", "cafe en grano", "maiz en grano", "panier vapeur")}),
     Group("milk",                 # EU Annex II no. 7 (including lactose)
           ("dairy", "Milch", "Milchprodukte", "Kuhmilch", "leche", "lácteos", "lait", "produits laitiers", "latte",
            "latticini", "melk", "zuivel", "lactose", "Laktose"),
@@ -170,8 +290,10 @@ GROUPS = {g.key: g for g in (
            "gorgonzola", "raclette", "halloumi", "burrata", "provolone", "manchego", "roquefort", "requeson",
            "quark", "joghurt", "jogurt", "yoghurt", "yogur", "yaourt", "kefir", "skyr", "whey", "molke", "schmand",
            "kwark", "lactose", "laktose", "lattosio", "lactosa", "casein", "kasein", "custard", "pudding", "bechamel",
-           "besciamella", "dulce de leche", "ghee"),
-          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie"),
+           "besciamella", "dulce de leche", "ghee", "topfen", "paneer", "cuajada", "taleggio", "stracchin",
+           "edamer", "edammer", "tilsit", "reblochon", "fontina", "asiago", "scamorza", "stilton", "leerdammer", "greyerzer",
+           "obazda", "obatzda", "philadelphia", "appenzeller", "bergkase", "harzer", "limburger", "munster kase"),
+          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana", "edam"),
           {"plant drinks and coconut cream contain no cow's milk": (
               "kokosmilch", "kokosnussmilch", "coconut milk", "lait de coco", "leche de coco", "latte di cocco",
               "kokosmelk", "mandelmilch", "almond milk", "lait d amande", "leche de almendra", "latte di mandorla",
@@ -183,23 +305,33 @@ GROUPS = {g.key: g for g in (
               "erdnussbutter", "peanut butter", "mandelbutter", "almond butter", "kakaobutter", "cocoa butter",
               "cacao butter", "butterbohne", "butter bean", "beurre de cacahuete", "beurre de cacao",
               "mantequilla de cacahuete", "mantequilla de mani", "burro di arachidi", "burro di cacao", "pindakaas"),
+           "bean curd is tofu": ("bean curd", "beancurd"),
+           "pots and stuffing are no Topfen, breadcrumbs (gepaneerd) no paneer": (
+              "*gepaneerd*",
+              "*kochtopfen", "*eintopfen", "stopfen", "ausstopfen", "vollstopfen", "hineinstopfen", "paneermeel"),
            "butternut squash is a pumpkin": ("butternut", "butternuss"),
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
               "cream of tartar", "creme de cassis", "crema di balsamico", "crema di aceto", "crema balsamica",
               "balsamico creme", "balsamicocreme", "balsamic cream", "creme balsamique"),
-           "Bleche are baking trays, not leche": ("*bleche",)}),
+           "Bleche are baking trays, not leche": ("*bleche",),
+           "Blätter, Platte, glatt, Rahmen, flatten … only contain the letters": (
+              "*blatter", "*platte", "*platter", "glatte", "glatter", "glattem", "spiegelglatte", "flatten", "flattened", "flattening", "flatter", "latter",
+              "rahmen", "butterfly", "butterflied", "buttercup squash")}),
     Group("eggs",                 # EU Annex II no. 3
           ("egg", "Eier", "Ei", "Hühnerei", "huevos", "huevo", "œufs", "œuf", "uova", "uovo", "eieren"),
           ("egg", "eier", "eigelb", "eiweiss", "eiklar", "eidotter", "eischnee", "ruhrei", "spiegelei", "huhnerei",
            "vollei", "flussigei", "trockenei", "eipulver", "wachtelei", "freilandei",
            "oeuf", "huevo", "uovo", "uova", "tuorl", "albume", "eidooier", "eiwit", "eigeel", "yolk", "mayonnaise", "mayonaise",
            "mayonesa", "maionese", "meringue", "merengue", "meringa", "baiser", "custard", "zabaione", "zabaglione",
-           "carbonara", "hollandaise", "bearnaise", "aioli", "alioli"),
-          ("ei", "mayo", "yema", "yemas", "clara", "claras"),
+           "carbonara", "hollandaise", "bearnaise", "aioli", "alioli", "remoulade", "biskuit"),
+          ("ei", "solei", "mayo", "yema", "yemas", "clara", "claras"),
           {"eggplant (aubergine) is a vegetable": ("eggplant", "eierfrucht"),
            "veggie and Reggiano only contain the letters": ("veggie", "reggiano", "reggio"),
            "bœuf is beef": ("boeuf",),
-           "Eierschwammerl are chanterelle mushrooms": ("eierschwammerl",)}),
+           "Eierschwammerl are chanterelle mushrooms": ("eierschwammerl",),
+           "Feier, zweierlei, leggermente, galleggiare, nuovo … only contain the letters": (
+               "feier", "feiertag", "dreierlei", "zweierlei", "leggero", "leggera", "leggeri", "leggermente", "correggere", "proteggere",
+               "nuovo", "nuova", "nuovi", "nuove", "nuovamente", "*eggia*", "*eggio*", "schegge")}),
     Group("fish",                 # EU Annex II no. 4
           ("Fisch", "Fische", "pescado", "pescados", "poisson", "poissons", "pesce", "vis"),
           ("fish", "fisch", "pescad", "pesce", "poisson", "salmon", "lachs", "saumon", "salmone", "zalm", "tuna",
@@ -208,15 +340,36 @@ GROUPS = {g.key: g for g in (
            "forel", "truite", "trucha", "trota", "herring", "hering", "matjes", "rollmops", "hareng", "arenque", "aringa", "haring",
            "mackerel", "makrele", "maquereau", "caballa", "sgombro", "makreel", "haddock", "pollock", "seehecht",
            "tilapia", "pangasius", "dorade", "branzino", "lubina", "surimi", "caviar", "kaviar", "bottarga",
-           "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep"),
-          ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez"),
+           "worcester", "nuoc mam", "nam pla", "colatura", "dashi", "bonito", "visfilet", "vissaus", "vissoep",
+           "heilbutt", "scholle", "barsch", "seezunge", "steinbutt", "karpfen", "hechtfilet", "aalfilet", "raucheraal", "saibling", "seeteufel",
+           "sprotte", "halibut", "plaice", "turbot", "sea bass", "seabass", "whiting", "snapper", "sprat", "kippers",
+           "mahi mahi", "fletan", "eglefin", "filet de bar", "filets de bar", "loup de mer", "lieu noir", "lieu jaune", "anguil",
+           "lenguado", "boqueron", "sogliola", "spigola", "nasello", "heilbot", "zeebaars", "koolvis", "schelvis", "wijting", "sardien",
+           "zeetong", "tongfilet", "tongschar", "zanderfilet", "welsfilet", "flunder", "flounder", "rotzunge", "daurade", "merlan", "limande",
+           "rodaballo", "besugo", "platessa", "coda di rospo", "code di rospo", "zeeduivel", "snoekbaars"),
+          ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez", "aal", "wels", "hecht", "buckling", "bucklinge", "sole", "soles",
+           "carp", "eel", "eels", "pike", "perch", "bream", "coley", "kipper", "colin", "merlu", "merlus", "carpe", "lotte", "raie", "grouper",
+           "groupers", "brochet", "brochets", "skrei", "sandre", "sandres",
+           "rouget", "rougets", "corvina", "triglia", "triglie", "mullet", "mullets", "rapes", "g rape", "1 rape", "2 rape", "3 rape", "4 rape",
+           "5 rape", "6 rape", "8 rape", "kg rape", "gr rape",
+           "al rape", "un rape", "rape mediano", "el rape", "de rape",
+           "rape en", "rape fresco", "rape limpio", "rape grande",
+           "rape congelado",
+           "dorada", "doradas",
+           "orata", "orate", "schol", "schollen", "tong", "paling", "snoek", "rochen", "rochenflugel"),
           {"shellfish and squid are no fish (the shellfish group has them)": (
               "shellfish", "*tintenfisch*", "cuttlefish", "crayfish", "jellyfish"),
-           "Lachsschinken is pork": ("lachsschinken",)}),
+           "Lachsschinken is pork": ("lachsschinken",),
+           "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun, die Sole is brine": (
+              "in die sole", "in der sole",
+              "cime di rape", "rape rosse", "rape bianche", "di rape", "foglie de rape", "rape oil", "rape seed", "al sole"),
+           "browned, not the fish": ("cebolla dorada", "cipolla dorata", "carne dorada"),
+           "olives (aceituna), sharing, gathering, flax (Flachs) … only contain the letters": (
+              "*aceituna*", "fortuna", "opportunamente", "sharing", "gathering", "calici", "flachs", "flachssamen")}),
     Group("crustaceans",          # EU Annex II no. 2
           ("Krebstiere", "Krustentiere", "crustacean", "crustáceos", "crustaceos", "crustacea", "crostaceo"),
           ("crustac", "crostace", "krebstier", "krustentier", "schaaldier", "shrimp", "prawn", "crab", "lobster",
-           "crayfish", "langoust", "langost", "languste", "scampi", "krill", "garnele", "krab", "krebs", "hummer", "crevette",
+           "crayfish", "langoust", "langost", "languste", "cigala", "scampi", "krill", "garnele", "krab", "krebs", "hummer", "crevette",
            "homard", "ecrevisse", "gamba", "camaron", "cangrejo", "bogavante", "gamber", "granchi", "aragost",
            "astice", "garnaal", "garnalen", "kreeft"),
           ()),
@@ -224,32 +377,39 @@ GROUPS = {g.key: g for g in (
           ("mollusc", "mollusks", "mollusk", "Weichtiere", "Weichtier", "mollusques", "moluscos", "molluschi",
            "weekdieren", "schelpdieren"),
           ("mollus", "molusc", "weichtier", "weekdier", "schelpdier", "mussel", "clam", "oyster", "scallop", "squid",
-           "octopus", "calamar", "cuttlefish", "snail", "escargot", "whelk", "abalone", "kalmar", "tintenfisch",
+           "octopus", "calamar", "calmar", "petoncle", "cuttlefish", "snail", "escargot", "whelk", "abalone", "kalmar", "tintenfisch",
            "oktopus", "krake", "auster", "muschel", "schnecke", "moule", "huitre", "jacques", "poulpe", "seiche",
            "palourde", "bulot", "bigorneau", "mejillon", "almeja", "ostric", "vieira", "pulpo", "sepia", "chipiron",
            "caracol", "cozz", "vongol", "capesant", "polpo", "seppi", "lumach", "mossel", "oester", "jakobsschelp",
            "inktvis", "slak"),
-          ("ostra", "ostras"),
-          {"shell-shaped pasta is pasta": ("muschelnudel",),
+          ("ostra", "ostras", "coquilles"),
+          {"shell-shaped pasta is pasta, semoule is semolina": ("muschelnudel", "semoule"),
            "oyster mushrooms are mushrooms": ("austernpilz", "oyster mushroom", "oesterzwam", "oesterzwammen"),
            "scalloped potatoes are a potato gratin": ("scalloped",),
+           "a clamp holds a lid": ("clamp", "clamped"),
            "sweet yeast rolls (Schnecken) are pastry": ("zimtschnecke", "nussschnecke", "rosinenschnecke",
                                                         "puddingschnecke", "quarkschnecke", "schneckennudel")}),
     Group("soy",                  # EU Annex II no. 6
           ("soya", "Soja", "soia", "Sojabohnen", "soybeans", "soybean", "soja bohnen"),
           ("soja", "soy", "soia", "tofu", "tempeh", "edamame", "miso", "shoyu", "ketjap", "kecap", "teriyaki",
            "hoisin"),
-          ("tamari", "natto")),
+          ("tamari", "natto"),
+          {"soyez, permiso and compromiso only contain the letters": ("soyez", "permiso", "compromiso")}),
     Group("celery",               # EU Annex II no. 9
           ("Sellerie", "apio", "céleri", "sedano", "selderij", "selder"),
-          ("celery", "celeri", "sellerie", "apio", "sedano", "selder", "suppengrun", "soepgroente")),
+          ("celery", "celeri", "sellerie", "apio", "sedano", "selder", "suppengrun", "suppengemuse", "soepgroente"),
+          (), {"tapioca is starch from cassava": ("*tapioca*",)}),
     Group("mustard",              # EU Annex II no. 10
           ("Senf", "mostaza", "moutarde", "senape", "mosterd"),
-          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon")),
+          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon", "remoulade"),
+          (), {"Ochsenfleisch, Hasenfilet, Linsenfrikadelle, Eisenform … only contain the letters": (
+              "ochsenfleisch", "ochsenfilet", "ochsenfond", "ochsenfett", "hasenfleisch", "hasenfilet", "hasenfond", "linsenfrikadelle",
+              "linsenfullung", "linsenfladen", "erbsenflocke", "erbsenfalafel", "eisenform", "gusseisenform", "dosenfisch", "dosenfrucht",
+              "dosenfruchte", "dosenfleisch", "riesenfladen", "sossenfond", "essenfertig")}),
     Group("sesame",               # EU Annex II no. 11
           ("Sesam", "Sesamsamen", "sesame seeds", "graines de sésame", "granos de sésamo", "semi di sesamo", "sésamo", "sésame", "sesamo", "sesamzaad"),
           ("sesam", "tahin", "gomasio", "gomashio", "halva", "halwa", "helva", "hummus", "houmous", "za atar",
-           "zaatar", "furikake"),
+           "zaatar", "furikake", "ajonjoli"),
           ("humus",)),
     Group("lupin",                # EU Annex II no. 13
           ("lupins", "Lupine", "Lupinen", "lupino", "lupini", "altramuz", "altramuces", "lupinen"),
@@ -266,21 +426,25 @@ GROUPS = {g.key: g for g in (
            "raisin", "rosine", "sultan", "dried fruit", "trockenobst", "trockenfrucht", "dorrobst", "dried apricot",
            "getrocknete aprikose"),
           ("vin", "vins", "cava"),
-          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("*schwein*",)}),
+          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("*schwein*",),
+           "Weinstein is a grape salt without sulphites": ("weinstein", "weinsteinbackpulver", "weinsteinsaure"),
+           "twine, bovino, acetosa (sorrel), verdwijnen, Insekten only contain the letters": (
+              "twine", "bovino", "ovino", "acetosa", "*verdwijn*", "zwijn", "everzwijn", "insekt")}),
 )}
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
 # Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
 # the nuts group takes over every peanut term, its exclusions (nutmeg …) stay.
-GROUPS["nuts"] = Group("nuts", tuple(GROUPS["nuts"].names), (*GROUPS["nuts"].words, *GROUPS["peanuts"].words),
-                       (*GROUPS["nuts"].whole, *GROUPS["peanuts"].whole), GROUPS["nuts"].reasons)
+GROUPS["nuts"] = Group("nuts", tuple(GROUPS["nuts"].names), (*GROUPS["nuts"].named[0], *GROUPS["peanuts"].named[0]),
+                       (*GROUPS["nuts"].named[1], *GROUPS["peanuts"].named[1]), GROUPS["nuts"].reasons, ("nuts", "peanuts"))
 GROUPS["shellfish"] = Group(
     "shellfish",
     ("seafood", "Schalentiere", "Meeresfrüchte", "marisco", "mariscos", "fruits de mer", "frutti di mare", "zeevruchten",
      "crustacés", "crostacei", "schaaldieren", "crustacés et mollusques", "crostacei e molluschi", "schaal en weekdieren"),
     ("shellfish", "seafood", "schalentier", "meeresfrucht", "marisco", "fruits de mer", "frutti di mare", "zeevrucht",
-     *GROUPS["crustaceans"].words, *GROUPS["molluscs"].words),
-    (*GROUPS["crustaceans"].whole, *GROUPS["molluscs"].whole),
-    {**GROUPS["crustaceans"].reasons, **GROUPS["molluscs"].reasons})
+     *GROUPS["crustaceans"].named[0], *GROUPS["molluscs"].named[0]),
+    (*GROUPS["crustaceans"].named[1], *GROUPS["molluscs"].named[1]),
+    {**GROUPS["crustaceans"].reasons, **GROUPS["molluscs"].reasons}, ("crustaceans", "molluscs"))
+PLAIN = {k: g.plain() for k, g in GROUPS.items()}        # by the names of the allergens alone (Group.plain)
 
 _BY_NAME = {n: g for g in GROUPS.values() for n in g.names}
 

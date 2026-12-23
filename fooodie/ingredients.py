@@ -70,7 +70,7 @@ _k("petersilie|schnittlauch|basilikum|dill|koriander|minze|thymian frisch|rosmar
 _k("radieschen", OG, st=1, mz="Bund Radieschen")
 _k("mais", DRY, p=(285, "g", "Dose"), round=True)
 # bread & bakery
-_k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Stück")
+_k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Brote")
 # hot dog buns are long rolls of their own, not just any rolls (“4 Hot Dog Brötchen” was “Brötchen” on the list)
 _k("hotdogbrötchen|hotdog-brötchen|hot dog brötchen|hot-dog-brötchen|hotdog brötchen|hot-dog brötchen|hot dog-brötchen", BREAD,
    one=True, st=1, mz="Hotdog-Brötchen")
@@ -625,6 +625,8 @@ def split(line):
     for t in parts:
         tr = catalog_hits(t)
         key, mz = (tr[0], tr[2] if len(tr[2]) > len(tr[0]) else None) if tr else (None, None)
+        if tr and tr[2] in _world.ROLLS:             # “4 broodjes”, “2 panini” are rolls, no loaves
+            key, mz = _world.ROLLS[tr[2]]
         if key == "paprika" and (unit in ("EL", "TL", "Prise", "Msp") or re.search(r"edelsüß|rosenscharf|pulver|geräuchert|scharf", raw, re.I)):
             key, mz = "paprikapulver", None          # paprika by the teaspoon is a spice, not a pod
         if key in ("paprika", "paprikapulver") and list_language() not in ("de", "nl") and not re.search(r"schote", raw, re.I):
@@ -694,6 +696,8 @@ _FRESH_WORD = re.compile(r"\b(?:frisch\w*|bund|zweige?|fresh|bunch|sprigs?)\b", 
 
 def fresh(name, original=""):
     """Does the ingredient keep only a few days? (original: the recipe line, for a fresh herb)"""
+    if name in _world.ROLL_NAMES:
+        return True
     _pattern()
     if (name or "") + " frisch" in WORD_TO_KEY and _FRESH_WORD.search(str(original or "")):
         name += " frisch"                                    # “thymian frisch” is a fresh herb, “thymian” the dried one
@@ -707,6 +711,8 @@ def section(name, remembered=None):
     e = entry(name) or entry(VARIETY_BASE.get((name or "")[:80], ""))
     if e:
         return e["a"]
+    if name in _world.ROLL_NAMES:
+        return BREAD
     g = (remembered or {}).get(name)
     if g and g != ELSE:
         return g

@@ -589,9 +589,15 @@ def _finish(parts, remember=True, classify=None, report=lambda p, t: None, stock
     except sqlite3.Error:      # without pantry tables (tests) just continue
         pass
     for r in db.rows("SELECT name, used_up FROM pantry WHERE used_up>0") if stock else []:
+        names = [r["name"]]
         if not any(x["name"] == r["name"] for x in parts):
-            parts += [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
-        if remember:
+            more = [dict(x, recipe=_('run out')) for x in ingredients.split(r["name"])]
+            names += [x["name"] for x in more]
+            if classify is not None and r["name"] in classify:
+                more = [dict(x, ticked=True) for x in more]       # tapped as “run out” below the preview
+            parts += more
+        # not ticked (or marked only after the preview was made): the mark stays, it is offered again next time
+        if remember and (classify is None or any(n in classify for n in names)):
             # only the mark on the list now: one set again while it is written stays for the next time (Copilot)
             _write("UPDATE pantry SET used_up=0 WHERE name=? AND used_up=?", r["name"], r["used_up"])
     if classify is not None:
