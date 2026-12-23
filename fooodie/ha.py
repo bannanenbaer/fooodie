@@ -164,7 +164,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     everything, pending = pending, [e for e in pending if e["uid"] not in own]
     # what an earlier write could not take off or put back is not counted, nor what it added and the list shows only now
     unsure = _unsure(entity)                                                                       # (both Copilot)
-    shown = _shown_late(unsure, pending, fill) if fill else {}
+    shown = _shown_late(unsure, pending, fill, own) if fill else {}
     left = shown | _left_over(entity)
     gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
@@ -210,13 +210,10 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     # it keeps failing: both stay on the list – more, never less. The new list is written all the same, and the app keeps
     # its note of it (else the next try added the same meals again, Copilot): the old ones go later (tidy)
     twice = write.settle()
-    rest = _take_off(entity, twice, others=bool(write.seen), own=own,
-                     stay=[s for u, s in write.seen.items() if u not in twice])
+    rest = _take_off(entity, twice, others=bool(write.seen), own=own, stay={u: s for u, s in write.seen.items() if u not in twice})
     old_ones = write.outdated()
-    # (look: the first round may have taken a while, and someone changed another entry meanwhile)
-    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own,
-                      look=bool(twice))
-    _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
+    rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), own=own, stay=write.holds)
+    _remember_left(entity, _left_entries(rest, write.holds, own) | wrong, [])
     _remember_written(entity, write.known() | own, list(own))   # (own last: a list may put a new entry on it, it stays theirs)
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
@@ -273,7 +270,7 @@ def _unsure(entity):
     return [x for x in _left_kept(entity).get("unsure") or [] if 0 <= time.time() - x[3] < UNSURE_TIME]
 
 
-def _shown_late(unsure, pending, fill):
+def _shown_late(unsure, pending, fill, own=()):
     """Those of them that are on the list now, as _left_over keeps them. Only the next fill goes by it, which puts the
     meals on anew; sorting and the job that tidies up leave such an entry alone: someone may have written it by hand
     after the failure (review). The fresh things that follow (fill "fresh") know only their own again: they do not bring
@@ -287,7 +284,7 @@ def _shown_late(unsure, pending, fill):
             if uid in res:
                 continue
             if was is None and _reads_same(text, now) and _notes(now) <= _notes(text):       # (a note: someone's, Copilot)
-                res |= _left_entries({uid: now}, known.values())
+                res |= _left_entries({uid: now}, known, own)
                 break
             if was is not None and adds_up and now != was and _is_sum(was, text, now) and _grew_by(was, text, now):
                 res[uid] = [now, was, False]
@@ -348,9 +345,10 @@ def _own_words(was, now):
     return any(not _words(w) <= _words(now) for w in words(now) - words(was) - units)
 
 
-def _left_entries(entries, others):
-    """What _left_over keeps for entries (uid -> text) to be taken off; others: the texts that stay on the list."""
-    products = [_words(t) for t in others]
+def _left_entries(entries, others, own):
+    """What _left_over keeps for entries (uid -> text) to be taken off; others: those that stay on the list. Someone's own
+    entry (see _own_words) is never the other one of the same product (CodeRabbit)."""
+    products = [_words(s) for u, s in others.items() if u not in own]
     return {u: [s, None, _words(s) in products] for u, s in entries.items()}
 
 
@@ -378,8 +376,8 @@ def tidy(entity):
     for uid, text in texts.items():
         _rename(entity, uid, text)
     # asked once only: whoever changes the list waits meanwhile, and the next round is not far
-    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, look=bool(texts), own=own,
-                     stay=[e["summary"] for e in pending if e["uid"] not in gone])
+    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, own=own,
+                     stay={e["uid"]: e["summary"] for e in pending if e["uid"] not in gone})
     _remember_left(entity, {u: x for u, x in left.items() if u in rest or u in texts})     # (renamed: gone next time)
 
 
@@ -388,28 +386,28 @@ def _rename(entity, uid, text):
         call_service("todo", "update_item", {"entity_id": entity, "item": uid, "rename": text})
 
 
-def _take_off(entity, entries, others=False, limit=None, stay=(), look=False, own=()):
+def _take_off(entity, entries, others, stay, own, limit=None):
     """Take these entries (uid -> text) off the list, until the list shows that they are gone (a removal carried out
     late counted as failed once: every entry stood there twice, and the next try added the amounts up). What is still
     there is asked for again – not one edited by someone meanwhile (Copilot); while the list cannot be read, it is only
-    looked at. others: there are other entries for sure – an empty list is then one not loaded yet. stay: the texts
-    that stay – an entry of the same product goes only while another one is there: who deleted that one or ticked it off
-    saw both, and the last one is never taken away (Copilot). look: something was renamed since the list was read – it
-    is read again first, nothing goes when it cannot be (CodeRabbit). Given up after a while (limit: seconds) -> the
+    looked at. others: there are other entries for sure – an empty list is then one not loaded yet. stay: those
+    that stay (uid -> text) – an entry of the same product goes only while another one is there: who deleted that one or ticked it off
+    saw both, and the last one is never taken away (Copilot). The list is read again first, always: what came
+    before may have taken a while, and nothing goes unseen (CodeRabbit). Given up after a while (limit: seconds) -> the
     entries still there. own: someone's own entries (_own_words), which never count as the other one."""
-    twins = {u for u, x in _left_entries(entries, stay).items() if x[2]}
+    twins = {u for u, x in _left_entries(entries, stay, own).items() if x[2]}
 
     def still(there):
         now = {e["uid"]: e["summary"] for e in there}
         same = {u: s for u, s in entries.items() if now.get(u) == s}
         products = [_words(s) for u, s in now.items() if u not in same and u not in own]
         return {u: s for u, s in same.items() if u not in twins or _words(s) in products}
-    if look:
-        there = _open_entries(entity)
-        if not there:
-            return entries
-        entries = still(there)
     end, ask = time.monotonic() + (LOOK_TIME if limit is None else limit), True
+    while entries and not (there := _open_entries(entity)):
+        if time.monotonic() >= end:
+            return entries
+        time.sleep(LOOK_WAIT)
+    entries = entries and still(there)
     while entries:
         if ask:
             with contextlib.suppress(Exception):         # its answer does not count, whatever a remote list raises
@@ -709,7 +707,7 @@ class _Write:
         meanwhile is not this write's to remove (Copilot)."""
         now = self.seen
         old = {u: s for u, s in self.before.items() if u not in self.holds and now.get(u) == s}
-        twins = {u for u, x in _left_entries(old, self.holds.values()).items() if x[2]}
+        twins = {u for u, x in _left_entries(old, self.holds, ()).items() if x[2]}
         products = [_words(s) for u, s in now.items() if u not in old and u not in self.own]        # (the new one deleted already: the old one stays)
         return {u: s for u, s in old.items() if u not in twins or _words(s) in products} | self._doubles(now)
 
@@ -745,11 +743,11 @@ class _Write:
         if there is not None:
             for uid, text in back.items():
                 _rename(self.entity, uid, text)
-            off = _take_off(self.entity, off, others=len(every) > len(off), stay=self.before.values(), look=bool(back))
+            off = _take_off(self.entity, off, others=len(every) > len(off), own=self.own, stay=self.before)
         after = self._entries() if back else {}
         texts = now if after is None else after
         back = {u: text for u, text in back.items() if texts.get(u) == now[u]}
-        return _left_entries(off, self.before.values()) | {u: [now[u], text, False] for u, text in back.items()}
+        return _left_entries(off, self.before, self.own) | {u: [now[u], text, False] for u, text in back.items()}
 
 
 def _check_off_new(pending, added):

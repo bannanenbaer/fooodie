@@ -420,11 +420,11 @@ class Write(Writing):
                 self.assertEqual(todo.count["remove_item"], 2)
 
     def test_while_the_list_cannot_be_read_nothing_is_asked_again(self):
-        # reads: 1 start, 2 after adding, 3 the new ones there, 4 and 5 after the removal, 6 and 7 looking only
+        # reads: 1 start, 2 after adding, 3 the new ones there, 4 both of a pair, 5 before the removal, 6 and 7 after it, 8 and 9 looking only
         todo = Todo("Salz").on("remove_item", 1, "ignore")
-        todo.on("get_items", 4, "refuse").on("get_items", 5, "empty").on("get_items", 6, "missing")    # empty: not loaded yet
+        todo.on("get_items", 6, "refuse").on("get_items", 7, "empty").on("get_items", 8, "missing")    # empty: not loaded yet
         self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
-        self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 9))
+        self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 10))
 
     def test_the_last_one_is_never_taken_off(self):
         # Copilot: the old “Milch” did not go at first, someone deleted the new one of the two – the next try took the last
