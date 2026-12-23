@@ -346,6 +346,62 @@ class MoreKinds(unittest.TestCase):
                 self.assertFalse(allergens.GROUPS[key].hits(line), (key, line))
 
 
+# everyday words that only contain the letters of an allergen (found with real recipes, 2026-12-23), and next to them real food that
+# an exclusion must never take: “Weihnachtsteig” (steig), “Senfeier” (Feier), “Brothälften” (broth), “Graflachs” (Flachs)
+LETTERS_ONLY = {
+    "milk": ("10 Basilikumblätter;Lorbeerblätter;Die Blätter abzupfen;auf die Arbeitsplatte geben;Herdplatte;"
+        "auf einer Platte anrichten;auf Platten;glatte "
+        "Petersilie;zu einem glatten Teig;glatter Teig;Flatten the dough;slightly flattened;Serve on a platter;the latter;im Rahmen;1 tsp cream of "
+        "tartar;butterflied chicken;Butterfly the prawns;buttercup squash;Bleche;cocoa butter"),
+    "nuts": ("ein Genuss;Genüsse;genussvoll;kitchen shears;1 cocomero;zucchero marrone;olive snocciolate;"
+        "olive denocciolate;togliere il nocciolo;azúcar "
+        "marrón;Cocotte;Champignons;Knoten;nutmeg;Muskatnuss"),
+    "gluten": ("geraspelter Käse;geraspelte Möhren;500 ml chicken broth;broths;Bone broth;Hitze steigern;"
+        "Temperatur steigt;der Dampf aufsteigen;feinkörniges "
+        "Salz;feinkörnig;Schlemmertopf;Schmalz;scorzonera;escorzonera;con sforzo;veal sweetbreads;pimienta en grano;"
+        "panier vapeur;zonnebloemolie;butter for the pan;impastare;Buchweizen"),
+    "eggs": ("di nuovo;nuova;leggermente;leggero;correggere di sale;galleggiano;schegge di cioccolato;scheggia;maneggiare;"
+        "proteggere;zweierlei Paprika;Dreierlei vom "
+        "Kohl;zur Feier;Feiertage;veggies;veggie;Parmigiano Reggiano;boeuf"),
+    "fish": ("a sharing platter;gathering;4 calici;aceitunas verdes;aceituna;opportunamente;fortuna;Flachs;Flachssamen;Leinsamen"),
+    "molluscs": ("clamp the lid;clamped;semoule"),
+    "soy": ("soyez patient;permiso;compromiso"),
+    "mustard": ("Ochsenfleisch;Ochsenfilet;Ochsenfond;Hasenfilet;Linsenfrikadellen;Erbsenflocken;Eisenform;Dosenfisch;"
+        "Dosenfrüchte;Riesenfladen;Soßenfond;essenfertig;Gusseisenform"),
+    "sulphites": ("kitchen twine;Tie with twine;zwijn;everzwijn;bovino;carne di bovino;ovino;acetosa;verdwijnen;tot de klontjes "
+        "verdwijnen;Insekten;Schweinefleisch;Weinsteinbackpulver;Weinstein"),
+    "celery": ("tapioca"),
+}
+REAL = {
+    "milk": ("Honiglatte;Matchalatte;Latte macchiato;latte;250 ml latte intero;Blätterteig;Käseplatte;Rahm;Rahmsoße;"
+        "Rahmspinat;Butterflocken;leche;Rahmfladen;Matte "
+        "Latte;cream;Butterblätter mit Milch;Topfen"),
+    "nuts": ("Orangenusskuchen;Feigenussbrot;olio di nocciolo;Cocomeringue;Nuss;Haselnussgenuss;Walnüsse;Genussnüsse;"
+        "nocciole;nocciola tritata;crema di nocciole;coco râpé;cocco;shea butter;marron "
+        "glacé;marrons;Kokosblätter;leche de coco;castagne"),
+    "gluten": ("Raspelteig;Kokosraspelteig;Raspeltoast;Portuguese sweetbread;grano;Brot;Brothälften;Brotscheiben;Fladenbrot;spelt "
+        "flour;Dinkel;Weihnachtsteig;Geburtstagsteig;Mürbeteig;Blätterteig;Einkorn;Emmer;Emmermehl;orzo;pasta;bread;Plattenbrot;Teig;malt;Malzbier"),
+    "eggs": ("Chinesische Tee-Eier;6 Tee Eier;1 uovo nuovo;Senfeier;Eier;Spiegeleier;Ostereier;eggs;egg;Ei;1 Tee, Ei;"
+        "Hühnerei;Rührei;zwei Eier;drei Eier;Scotch egg;eggnog;Biskuit;uova;Solei;Weicheier"),
+    "fish": ("tuna;Graflachs;Räucherlachs;Lachs;Hering;Heringe;haring;atún;trota;Salmon;Thunfisch"),
+    "molluscs": ("clams;clam chowder;clam;Muscheln;moules"),
+    "soy": ("soy sauce;Soja;miso;Misopaste"),
+    "mustard": ("Avocadosenf;Selleriesenfsauce;Eisenfsoße;Matchasenf;Senf;Delikatesssenf;Delikatessenf;Senfeier;"
+        "Senfkörner;Ochsen mit Senf;Soßensenf;Dijon;Linsensenf;Senffrüchte;Feigensenf;Hasenfilet in Senf"),
+    "sulphites": ("wine;Rotwein;Weinessig;vino;vino rosso;aceto;wijn;rode wijn;Schweinebraten in Rotwein;Sekt;Weißwein"),
+    "celery": ("Suppengemüse;apio"),
+}
+
+
+class LettersOnly(unittest.TestCase):
+    def test_everyday_words_do_not_warn_and_food_does(self):
+        for words, want in ((LETTERS_ONLY, False), (REAL, True)):
+            for key, text in words.items():
+                for word in text.split(";"):
+                    group = allergens.GROUPS[key]
+                    self.assertEqual((group.hits(word), group.in_step(word)), (want, want), (key, word))
+
+
 # phrases of the method in six languages: harmless (review of 2026-12-23), and the same words as food
 PHRASES = [
     "In kleinen Töpfen anrichten.", "Fest stopfen.", "Zu Schnecken aufrollen.", "Das Fleisch in der Pfanne schwenken.", "Bring to room temperature.",
@@ -360,7 +416,7 @@ PHRASES = [
     "Leave some room at the top.", "Mouler la préparation.", "Déposer dans des petits moules.", "Mit dem Nudelholz ausrollen, auf Backpapier legen.",
     "Wrap in foil.",
     "Remove the plastic wrap.", "Wrap the potatoes in foil.", "Wrap up and chill.", "Make room for the lid.", "Swirl pan once.", "Wrap it tightly.",
-    "Cover with plastic wrap."]
+    "Cover with plastic wrap.", "Nelken in ein Tee-Ei geben."]
 FOOD = [
     ("gluten", "Serve with toast for dipping."), ("gluten", "A slice of toast lightly buttered."), ("nuts", "Bestrooi met kokosrasp."),
     ("milk", "Kaasrasp erover strooien."), ("milk", "Den Teig in Topfen wenden."), ("milk", "Marillen in Topfen einschlagen."),
@@ -421,7 +477,7 @@ class Steps(unittest.TestCase):
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
         method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
-        texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES
+        texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES + [w for d in (LETTERS_ONLY, REAL) for t in d.values() for w in t.split(";")]
         js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
             + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \
             + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \

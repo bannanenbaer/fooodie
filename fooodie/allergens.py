@@ -54,7 +54,7 @@ SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (foood
 NOT_FOOD = " (?:" + "|".join((
     "(?:nudel|teig|well)holz|(?:back|kuchen|brot|butter|butterbrot|pergament|bak)papier|[a-z]+(?:schaber|messer|reibe|sieb|pinsel|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)",
     "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
-    "egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
+    "tee ei|egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
     "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|(?:some|enough|leave|more|little|make) room|room temperature|toast (?:the|them|it)",
     "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
@@ -180,7 +180,10 @@ GROUPS = {g.key: g for g in (
            "noix de Saint-Jacques is scallop meat": ("noix de saint jacques", "noix de st jacques"),
            "water chestnut is a water plant tuber": ("wasserkastanie", "water chestnut", "chataigne d eau"),
            "cocoa is no coconut": ("cocoa",),
-           "Hefeknoten etc. are yeast-dough knots": ("*knoten",)}),
+           "Hefeknoten etc. are yeast-dough knots": ("*knoten",),
+           "Genuss, shears, a watermelon and pitted olives only contain the letters; azúcar marrón is brown sugar": (
+               "genuss", "genusse", "genussvoll", "genusslich", "hochgenuss", "shear", "shears", "cocomero", "cocomeri", "*cocotte*",
+               "*snocciol*", "*denocciol*", "il nocciolo", "dal nocciolo", "senza nocciolo", "azucar marron", "zucchero marrone")}),
     Group("peanuts",              # EU Annex II no. 5
           ("peanut", "aardnoten", "aardnoot", "Erdnüsse", "Erdnuss", "cacahuetes", "cacahuete", "cacahuètes", "maní", "arachides", "arachide",
            "arachidi", "pinda's", "pinda"),
@@ -226,9 +229,16 @@ GROUPS = {g.key: g for g in (
            "pasta sauce and tomato paste are no pasta": ("pastasauce", "pasta sauce", "pastasosse",
                                                          "pasta de tomate"),
            "Schmalz is rendered fat – also at the end of a compound (Butterschmalz)": ("*schmalz",),
-           "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem"),
+           "cauliflower and sunflower (Dutch bloemkool, zonnebloem)": ("bloemkool", "zonnebloem", "zonnebloemolie", "zonnebloempitten"),
            "ginger ale is a soft drink": ("ginger ale",),
-           "un filo d’olio is a drizzle of oil": ("filo d olio", "filo di")}),
+           "un filo d’olio is a drizzle of oil": ("filo d olio", "filo di"),
+           "geraspelt, broth, feinkörnig, steigen … only contain the letters": (
+               "*raspelt", "*raspeltem", "*broth", "*feinkornig*", "*schlemmer*", "*scorzoner*", "sforzo", "steige", "steigt", "steigend", "steigern",
+               "steigert", "gesteigert", "ansteigen", "ansteigt", "aufsteigen", "aufsteigt", "aufsteigend", "impastare"),
+           "sweetbread is offal (in one word it may be a sweet bread, too)": (
+               "veal sweetbread", "calf sweetbread", "lamb sweetbread", "beef sweetbread"),
+           "whole grains of pepper, coffee or maize, a steamer basket, a baking pan": (
+               "pimienta en grano", "grano de pimienta", "cafe en grano", "maiz en grano", "panier vapeur", "for the pan")}),
     Group("milk",                 # EU Annex II no. 7 (including lactose)
           ("dairy", "Milch", "Milchprodukte", "Kuhmilch", "leche", "lácteos", "lait", "produits laitiers", "latte",
            "latticini", "melk", "zuivel", "lactose", "Laktose"),
@@ -261,7 +271,10 @@ GROUPS = {g.key: g for g in (
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
               "cream of tartar", "creme de cassis", "crema di balsamico", "crema di aceto", "crema balsamica",
               "balsamico creme", "balsamicocreme", "balsamic cream", "creme balsamique"),
-           "Bleche are baking trays, not leche": ("*bleche",)}),
+           "Bleche are baking trays, not leche": ("*bleche",),
+           "Blätter, Platte, glatt, Rahmen, flatten … only contain the letters": (
+              "*blatter", "*platte", "*platter", "glatte", "glatter", "glattem", "spiegelglatte", "flatten", "flattened", "flattening", "flatter", "latter",
+              "rahmen", "butterfly", "butterflied", "buttercup squash")}),
     Group("eggs",                 # EU Annex II no. 3
           ("egg", "Eier", "Ei", "Hühnerei", "huevos", "huevo", "œufs", "œuf", "uova", "uovo", "eieren"),
           ("egg", "eier", "eigelb", "eiweiss", "eiklar", "eidotter", "eischnee", "ruhrei", "spiegelei", "huhnerei",
@@ -269,11 +282,14 @@ GROUPS = {g.key: g for g in (
            "oeuf", "huevo", "uovo", "uova", "tuorl", "albume", "eidooier", "eiwit", "eigeel", "yolk", "mayonnaise", "mayonaise",
            "mayonesa", "maionese", "meringue", "merengue", "meringa", "baiser", "custard", "zabaione", "zabaglione",
            "carbonara", "hollandaise", "bearnaise", "aioli", "alioli", "remoulade", "biskuit"),
-          ("ei", "mayo", "yema", "yemas", "clara", "claras"),
+          ("ei", "solei", "mayo", "yema", "yemas", "clara", "claras"),
           {"eggplant (aubergine) is a vegetable": ("eggplant", "eierfrucht"),
            "veggie and Reggiano only contain the letters": ("veggie", "reggiano", "reggio"),
            "bœuf is beef": ("boeuf",),
-           "Eierschwammerl are chanterelle mushrooms": ("eierschwammerl",)}),
+           "Eierschwammerl are chanterelle mushrooms": ("eierschwammerl",),
+           "Feier, zweierlei, leggermente, galleggiare, nuovo … only contain the letters": (
+               "feier", "feiertag", "dreierlei", "zweierlei", "leggero", "leggera", "leggeri", "leggermente", "correggere", "proteggere",
+               "nuovo", "nuova", "nuovi", "nuove", "nuovamente", "*eggia*", "*eggio*", "schegge")}),
     Group("fish",                 # EU Annex II no. 4
           ("Fisch", "Fische", "pescado", "pescados", "poisson", "poissons", "pesce", "vis"),
           ("fish", "fisch", "pescad", "pesce", "poisson", "salmon", "lachs", "saumon", "salmone", "zalm", "tuna",
@@ -304,7 +320,9 @@ GROUPS = {g.key: g for g in (
            "Lachsschinken is pork": ("lachsschinken",),
            "Italian rape are turnips, rape oil is a plant oil; al sole means in the sun": (
               "cime di rape", "rape rosse", "rape bianche", "di rape", "foglie de rape", "rape oil", "rape seed", "al sole"),
-           "browned, not the fish": ("cebolla dorada", "cipolla dorata", "carne dorada")}),
+           "browned, not the fish": ("cebolla dorada", "cipolla dorata", "carne dorada"),
+           "olives (aceituna), sharing, gathering, flax (Flachs) … only contain the letters": (
+              "*aceituna*", "fortuna", "opportunamente", "sharing", "gathering", "calici", "flachs", "flachssamen")}),
     Group("crustaceans",          # EU Annex II no. 2
           ("Krebstiere", "Krustentiere", "crustacean", "crustáceos", "crustaceos", "crustacea", "crostaceo"),
           ("crustac", "crostace", "krebstier", "krustentier", "schaaldier", "shrimp", "prawn", "crab", "lobster",
@@ -325,20 +343,26 @@ GROUPS = {g.key: g for g in (
           {"shell-shaped pasta is pasta, semoule is semolina": ("muschelnudel", "semoule"),
            "oyster mushrooms are mushrooms": ("austernpilz", "oyster mushroom", "oesterzwam", "oesterzwammen"),
            "scalloped potatoes are a potato gratin": ("scalloped",),
+           "a clamp holds a lid": ("clamp", "clamped"),
            "sweet yeast rolls (Schnecken) are pastry": ("zimtschnecke", "nussschnecke", "rosinenschnecke",
                                                         "puddingschnecke", "quarkschnecke", "schneckennudel")}),
     Group("soy",                  # EU Annex II no. 6
           ("soya", "Soja", "soia", "Sojabohnen", "soybeans", "soybean", "soja bohnen"),
           ("soja", "soy", "soia", "tofu", "tempeh", "edamame", "miso", "shoyu", "ketjap", "kecap", "teriyaki",
            "hoisin"),
-          ("tamari", "natto")),
+          ("tamari", "natto"),
+          {"soyez, permiso and compromiso only contain the letters": ("soyez", "permiso", "compromiso")}),
     Group("celery",               # EU Annex II no. 9
           ("Sellerie", "apio", "céleri", "sedano", "selderij", "selder"),
           ("celery", "celeri", "sellerie", "apio", "sedano", "selder", "suppengrun", "suppengemuse", "soepgroente"),
           (), {"tapioca is starch from cassava": ("*tapioca*",)}),
     Group("mustard",              # EU Annex II no. 10
           ("Senf", "mostaza", "moutarde", "senape", "mosterd"),
-          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon", "remoulade")),
+          ("mustard", "senf", "mostaza", "moutarde", "senape", "mostard", "mosterd", "dijon", "remoulade"),
+          (), {"Ochsenfleisch, Hasenfilet, Linsenfrikadelle, Eisenform … only contain the letters": (
+              "ochsenfleisch", "ochsenfilet", "ochsenfond", "ochsenfett", "hasenfleisch", "hasenfilet", "hasenfond", "linsenfrikadelle",
+              "linsenfullung", "linsenfladen", "erbsenflocke", "erbsenfalafel", "eisenform", "gusseisenform", "dosenfisch", "dosenfrucht",
+              "dosenfruchte", "dosenfleisch", "riesenfladen", "sossenfond", "essenfertig")}),
     Group("sesame",               # EU Annex II no. 11
           ("Sesam", "Sesamsamen", "sesame seeds", "graines de sésame", "granos de sésamo", "semi di sesamo", "sésamo", "sésame", "sesamo", "sesamzaad"),
           ("sesam", "tahin", "gomasio", "gomashio", "halva", "halwa", "helva", "hummus", "houmous", "za atar",
@@ -359,7 +383,10 @@ GROUPS = {g.key: g for g in (
            "raisin", "rosine", "sultan", "dried fruit", "trockenobst", "trockenfrucht", "dorrobst", "dried apricot",
            "getrocknete aprikose"),
           ("vin", "vins", "cava"),
-          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("*schwein*",)}),
+          {"Schwein is pork – also in compounds (Schweinefilet, Schweinebauch)": ("*schwein*",),
+           "Weinstein is a grape salt without sulphites": ("weinstein", "weinsteinbackpulver", "weinsteinsaure"),
+           "twine, bovino, acetosa (sorrel), verdwijnen, Insekten only contain the letters": (
+              "twine", "bovino", "ovino", "acetosa", "*verdwijn*", "zwijn", "everzwijn", "insekt")}),
 )}
 # The “shellfish” chip (and the chip labels it had before, e.g. French “crustacés”) means crustaceans AND molluscs.
 # Fail-safe: a nut allergy also warns on peanuts (a legume, but often confused, processed together and cross-reactive) –
