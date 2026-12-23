@@ -78,6 +78,13 @@
       return s.length ? Math.round((s.reduce((a, b) => a + b, 0) / s.length) * 10) / 10 : null;
     }
 
+    // average, count and one's own last rating, like preferences.rating() in the app (the mock keeps no time: the latest day)
+    rating(id, who) {
+      const all = Object.entries(this.ratings).map(([k, stars]) => [...k.split("|"), stars]).filter(([x]) => x === String(id));
+      const mine = all.filter(([, , w]) => w === who).sort((a, b) => (a[1] < b[1] ? 1 : -1))[0];
+      return { average: this.average(id), count: all.length, mine: mine ? { stars: mine[3], date: mine[1] } : null };
+    }
+
     // ---- the plan: same rules as plan.day() in the app (decision by majority, lots drawn a day before)
     day(lang, date) {
       const W = this.people, half = W.length / 2;
@@ -232,7 +239,7 @@
           if (m) {
             const r = rec.recipe[m[1]];
             if (!r) return [404, { error: "Recipe does not exist." }];
-            return [200, Object.assign(clone(r), { comments: clone(this.comments[m[1]] || []) })];
+            return [200, Object.assign(clone(r), { comments: clone(this.comments[m[1]] || []), rating: this.rating(m[1], who) })];
           }
           if (p === "filter") return [200, clone(rec.filter)];
           if (p === "activities") return [200, clone(rec.activities)];
@@ -320,8 +327,7 @@
           if (p === "rating") {
             const k = `${Number(d.recipe_id)}|${d.date || this.on(0)}|${who}`;
             if (Number(d.stars)) this.ratings[k] = Number(d.stars); else delete this.ratings[k];
-            const s = Object.entries(this.ratings).filter(([x]) => x.startsWith(Number(d.recipe_id) + "|"));
-            return [200, { average: this.average(Number(d.recipe_id)), count: s.length }];
+            return [200, this.rating(Number(d.recipe_id), who)];
           }
           let m = p.match(/^recipe\/(\d+)\/(comment|comment_away)$/);
           if (m) {

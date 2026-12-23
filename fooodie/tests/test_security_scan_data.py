@@ -225,9 +225,26 @@ class Ratings(Base):
             self.rate(recipe_id=999999, date=day_in(0))
         self.assertEqual(self.rate(date=day_in(-1))["count"], 1)
         week = dt.date.fromisoformat(day_in(-1)).isocalendar()
-        self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5), {"average": 5.0, "count": 1})   # the same day
+        self.assertEqual(self.rate(date="%d-W%02d-%d" % week, stars=5),
+                         {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": day_in(-1)}})                       # the same day
         self.assertEqual(self.rate()["count"], 2)                                                      # without: today
         self.assertEqual(db.one("SELECT COUNT(*) n FROM ratings")["n"], 2)
+
+    def test_the_opened_recipe_shows_the_rating(self):
+        def shown(c):
+            return api.route(c, "GET", "/recipe/%d" % self.dal, {}, {})["rating"]
+        self.assertEqual(shown(api.Caller(B, "u2")), {"average": None, "count": 0, "mine": None})
+        self.rate(date=day_in(-3), stars=2)
+        self.rate(date=day_in(-9), stars=5)                                    # given last: the one that is shown and changed
+        api.route(api.Caller(A, "u1"), "POST", "/rating", {}, {"recipe_id": self.dal, "stars": 4})
+        self.assertEqual(shown(api.Caller(B, "u2")), {"average": 3.7, "count": 3, "mine": {"stars": 5, "date": day_in(-9)}})
+        self.assertEqual(self.rate(date=day_in(-9), stars=0),                  # taken back: the one before is the last again
+                         {"average": 3.0, "count": 2, "mine": {"stars": 2, "date": day_in(-3)}})
+        # a name sent along proves nothing: only the average (F40)
+        stranger = api.route(api.Caller(), "GET", "/recipe/%d" % self.dal, {"who": B}, {"who": B})["rating"]
+        self.assertEqual(stranger, {"average": 3.0, "count": 2, "mine": None})
+        saved = api.route(api.Caller(B, "u2"), "POST", "/recipe/%d/edit" % self.dal, {}, {"title": "Dal 2"})     # drawn anew with it
+        self.assertEqual(saved["rating"]["mine"]["stars"], 2)
 
     def test_a_recipe_is_not_deleted_between_check_and_rating(self):
         # review of #184: an admin delete in between would leave a rating of a recipe that is gone (its id reused later)
@@ -327,7 +344,7 @@ class Ratings(Base):
     def test_an_old_rating_can_be_changed_and_taken_back(self):
         old = day_in(-400)
         db.run("INSERT INTO ratings VALUES (?,?,?,?,?)", self.dal, B, old, 2, 0)
-        self.assertEqual(self.rate(date=old, stars=5), {"average": 5.0, "count": 1})
+        self.assertEqual(self.rate(date=old, stars=5), {"average": 5.0, "count": 1, "mine": {"stars": 5, "date": old}})
         self.assertEqual(self.rate(date=old, stars=0)["count"], 0)
 
 

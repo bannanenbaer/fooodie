@@ -505,13 +505,16 @@ def rate(recipe_id, who, date, stars):
         db.run("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?,?)", recipe_id, who, date, stars, time.time())
     else:
         raise ValueError("1 bis 5 Sterne")
-    return rating(recipe_id)
+    return rating(recipe_id, who)
 
 
-def rating(recipe_id):
+def rating(recipe_id, who=None):
+    """Average, number of ratings, and the last one of this person with its day (changed or taken back there)."""
     _tables()
     r = db.one("SELECT AVG(stars) s, COUNT(*) n FROM ratings WHERE recipe_id=?", recipe_id)
-    return {"average": round(r["s"], 1) if r["s"] else None, "count": r["n"]}
+    mine = who and db.one("SELECT stars, date FROM ratings WHERE recipe_id=? AND who=? ORDER BY ts DESC, rowid DESC LIMIT 1", recipe_id, who)
+    return {"average": round(r["s"], 1) if r["s"] else None, "count": r["n"],
+            "mine": {"stars": mine["stars"], "date": mine["date"]} if mine else None}
 
 
 def sections():

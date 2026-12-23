@@ -229,6 +229,10 @@ const FOOODIE_DE = {
 "Printing failed: ": "Drucken ging nicht: ",
 "Printing …": "Wird gedruckt …",
 "Product": "Produkt",
+"Your rating": "Deine Bewertung",
+"Your vote was not saved.": "Deine Stimme wurde nicht gespeichert.",
+"{0} of 5 stars": "{0} von 5 Sternen",
+"Average: {0} ★ ({1})": "Durchschnitt: {0} ★ ({1})",
 "Propose plan": "Plan vorschlagen",
 "Propose plan ({0} {1})": "Plan vorschlagen ({0} {1})",
 "Put up for a vote (no phones set up)": "Zur Abstimmung gestellt (keine Handys eingerichtet)",
@@ -1790,17 +1794,54 @@ class AppleFooodieCard extends HTMLElement {
   }
   // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)
   _stars(recipeId, date, my, afterwards) {
-    const w = this._el("div", "stars");
+    const w = this._el("div", "stars"), all = [];
+    let mine = my || 0, busy = false;
+    const paint = () => all.forEach((b, i) => {
+      b.textContent = i < mine ? "★" : "☆"; b.className = "star" + (i < mine ? " on" : "");
+      b.setAttribute("aria-pressed", String(i + 1 === mine));
+    });
     for (let n = 1; n <= 5; n++) {
-      const b = this._button(n <= (my || 0) ? "★" : "☆", async () => {
-        const fresh = n === my ? 0 : n;
-        const r = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars: fresh }));
-        if (r) { this._message(fresh ? T`${fresh} ★ saved` : T("Rating removed")); if (afterwards) afterwards(fresh); }
-      }, "star" + (n <= (my || 0) ? " on" : ""));
-      b.title = `${n} Stern${n > 1 ? "e" : ""}`;
-      w.append(b);
+      const b = this._button("☆", async () => {
+        if (busy) return;                                  // one after the other: the last tap is the one that counts
+        busy = true;
+        const fresh = n === mine ? 0 : n;
+        const r = await this._run(async () => {
+          const x = await this._api("rating", { recipe_id: recipeId, date, stars: fresh });
+          this._rz = null; this._dataState = null;         // the average on the tile, too
+          if (this._rcache) delete this._rcache[recipeId];
+          return x;
+        });
+        busy = false;
+        if (!r) return;
+        mine = fresh; paint();
+        this._message(fresh ? T`${fresh} ★ saved` : T("Rating removed"));
+        if (afterwards) afterwards(r, n);
+      }, "star");
+      b.title = T("{0} of 5 stars", n); b.setAttribute("aria-label", b.title);
+      all.push(b); w.append(b);
     }
+    paint();
     return w;
+  }
+  // the rating in the opened recipe: your last one (tapped here it is changed, without one it counts for today), and the average of all
+  _rating(r) {
+    const v = r.rating;
+    if (!r.id || !v || r.status === "preview" || !this._may && !v.count) return null;
+    const row = this._el("div", "row rate");
+    if (this._may) {
+      const mine = v.mine || { stars: 0, date: this._iso(new Date()) };
+      row.append(this._el("span", "small", T("Your rating")), this._stars(r.id, mine.date, mine.stars, (x, n) => {
+        const has = row.contains(this.shadowRoot.activeElement);
+        r.rating = x;
+        const fresh = this._rating(r); row.replaceWith(fresh);
+        if (has) fresh.querySelectorAll(".star")[n - 1].focus({ preventScroll: true });
+      }));
+    }
+    // alone it would only repeat your own stars
+    if (v.count > (this._may && v.mine ? 1 : 0)) {
+      row.append(this._el("span", "small", T("Average: {0} ★ ({1})", Number(v.average).toLocaleString(FOOODIE_LANGUAGE), v.count)));
+    }
+    return row;
   }
   _imageBox(r, cls = "image", large = false) {
     const b = this._el("div", cls);
@@ -4597,6 +4638,8 @@ class AppleFooodieCard extends HTMLElement {
     }
     const meta = [r.minutes && T`${r.minutes} min`].filter(Boolean).join(" · ");
     if (meta) target.append(this._el("div", "small", meta));
+    const rating = this._rating(r);
+    if (rating) target.append(rating);
     if (r.lead) target.append(this._el("div", "small lead", this._leadText(r.lead)));
     if (r.id && r.status !== "preview") target.append(this._classification(r));
     if (r.id && r.status !== "preview" && this._admin) target.append(this._filterTags(r));
@@ -4945,12 +4988,13 @@ class AppleFooodieCard extends HTMLElement {
     const stack = this._el("div", "w-stack");
     const buttons = this._el("div", "w-buttons");
     const help = this._el("div", "small w-help", T("Swipe: right 👍 · left 👎 · up ⭐ must-have"));
-    f.append(counter, stack, buttons, help);
-    let i = 0, yes = 0;
+    const failed = this._el("div", "hint w-failed"); failed.setAttribute("role", "alert"); failed.hidden = true;
+    f.append(counter, stack, failed, buttons, help);
+    let i = 0, yes = 0, rated = 0, sending = false;
     const done = () => {
       this._swipeOpen = false;
       stack.replaceChildren(this._el("div", "w-done", "🎉"), this._el("h3", null, T("Done – thanks!")),
-        this._el("div", "small", T`${cards.length} dishes rated, ${yes} of them 👍.`));
+        this._el("div", "small", T`${rated} dishes rated, ${yes} of them 👍.`));
       buttons.replaceChildren(this._button(T("To the plan"), () => { this._to(); this._ts = 0; this._load(); }, "button blue"));
       counter.textContent = ""; help.hidden = true;
     };
@@ -4989,19 +5033,29 @@ class AppleFooodieCard extends HTMLElement {
       };
       card.addEventListener("pointerup", go); card.addEventListener("pointercancel", go);
       const ballot = async (w) => {
+        if (sending) return;                          // keys and swipes, too: one vote at a time
+        sending = true; failed.hidden = true;
         const away = { yes: [700, 0], no: [-700, 0], must: [0, -800] }[w];
         card.classList.add("drops"); brand[w].style.opacity = 1;
         card.style.transform = `translate(${away[0]}px, ${away[1]}px) rotate(${away[0] / 30}deg)`;
-        this._swipeSeen.add(k.suggestion_id);
-        try { await this._api("vote", { suggestion_id: k.suggestion_id, value: w }); if (w !== "no") yes++; }
-        catch (e) { this._message(String(e.message || e), true); }
-        setTimeout(() => { i++; show(); }, 260);
+        try { await this._api("vote", { suggestion_id: k.suggestion_id, value: w }); }
+        catch (e) {
+          // not stored: the dish comes back and says why – never “Done – thanks!” for votes that did not arrive
+          sending = false; dx = dy = 0; card.classList.remove("drops"); male();
+          failed.textContent = `${T("Your vote was not saved.")} ${String(e.message || e)}`; failed.hidden = false;
+          return;
+        }
+        this._swipeSeen.add(k.suggestion_id); rated++; if (w !== "no") yes++;
+        setTimeout(() => { sending = false; i++; show(); }, 260);
       };
       buttons.replaceChildren(
         this._button("👎", () => ballot("no"), "w-button no"),
         this._button("⭐", () => ballot("must"), "w-button top"),
         this._button("👍", () => ballot("yes"), "w-button yes"),
-        this._button(T("Later"), () => { this._swipeSeen.add(k.suggestion_id); i++; show(); }, "link"));
+        this._button(T("Later"), () => {
+          if (sending) return;
+          failed.hidden = true; this._swipeSeen.add(k.suggestion_id); i++; show();
+        }, "link"));
       this._swipeButton = (e) => { if (!card.isConnected || this._cookCleanup) return; if (e.key === "ArrowRight") ballot("yes"); if (e.key === "ArrowLeft") ballot("no"); if (e.key === "ArrowUp") ballot("must"); };
     };
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }
@@ -7360,7 +7414,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
   background: rgba(120,120,128,.22); border:.5px solid rgba(255,255,255,.18); box-shadow: 0 6px 18px rgba(0,0,0,.3); transition: transform .12s; }
 .w-button:active { transform: scale(.92); }
 .w-button.yes { background: rgba(48,209,88,.28); } .w-button.no { background: rgba(255,69,58,.26); } .w-button.top { width:50px; height:50px; font-size:22px; background: rgba(255,214,10,.24); }
-.w-help { text-align:center; }
+.w-help { text-align:center; } .w-failed[hidden] { display:none; }
 .w-done { font-size:64px; }
 .hg.top { z-index:12; }
 .s-image { margin: 6px 0 10px; border-radius:16px; overflow:hidden; max-width:100%; width:fit-content; background: var(--ef-surface2); }
@@ -7441,7 +7495,7 @@ select.input option, select.input optgroup { color:#1c1c1e; background-color:#ff
 .stars { display:inline-flex; gap:2px; }
 .star { font-size:22px; line-height:1; padding:2px 3px; color: var(--ef-muted); cursor:pointer; }
 .star.on { color:#FFD60A; }
-.rate { align-items:center; gap:10px; margin-top:6px; }
+.rate { align-items:center; flex-wrap:wrap; gap:10px; margin-top:6px; }
 .sett-row.wide { flex-wrap:wrap; } .sett-row.wide .sett-text { flex-basis:100%; }
 .phone-list { display:flex; flex-direction:column; gap:6px; width:100%; }
 .phone-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
