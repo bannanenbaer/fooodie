@@ -4756,6 +4756,7 @@ class AppleFooodieCard extends HTMLElement {
     const z = this._el("div", "row bottom");
     z.append(this._button(T("Save"), async () => {
       await undoing;
+      undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
         source: source.value.trim(), steps: lines(sch) };
@@ -4763,6 +4764,7 @@ class AppleFooodieCard extends HTMLElement {
       const list = ingredientsRead();
       if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
       const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
+      undo.inert = false;
       if (!fresh) return;
       this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);

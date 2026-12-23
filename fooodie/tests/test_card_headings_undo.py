@@ -29,7 +29,7 @@ class N {
 let focused = null, card = null;
 const NOW = ["## M", "a", "b", "## B", "c"], BEFORE = ["a", "b", "c"], out = {};
 for (const mode of ["same", "typed", "own twice", "in title", "in field", "refused", "translated", "cancel", "again"]) {
-  const target = new N("div"); let sent, closed = 0, kept = null, drawn = null;
+  const target = new N("div"); let sent, closed = 0, kept = null, drawn = null, held = false;
   card = Object.assign(Object.create(Card.prototype), {
     _el: (tag, cls, text) => new N(tag, cls, text), _button: (text, click) => Object.assign(new N("button", null, text), { click }),
     _rcache: {}, _dataState: "old", shadowRoot: { activeElement: null }, _message() {},
@@ -39,7 +39,7 @@ for (const mode of ["same", "typed", "own twice", "in title", "in field", "refus
     },
     _load() { kept = [card._rcache[1] && card._rcache[1].ingredients, card._dataState]; },
     _api: async (path, data) => {
-      if (path.endsWith("edit")) { sent = data; return { id: 1 }; }
+      if (path.endsWith("edit")) { sent = data; if (mode === "refused") held = button("as before").parentElement.inert; return { id: 1 }; }
       if (path.endsWith("translate")) return { title: "T2", ingredients: ["## M", "x"], steps: ["s"] };
       if (mode === "refused") throw new Error("changed since");
       return { id: 1, title: "T", ingredients: BEFORE, steps: ["s"], headings_undo: false };
@@ -67,17 +67,17 @@ for (const mode of ["same", "typed", "own twice", "in title", "in field", "refus
   }
   const state = [closed, !!button("as before"), focused, kept];
   await button("Save").click();
-  out[mode] = [...state, sent.title, sent.steps, sent.ingredients || null];
+  out[mode] = [...state, sent.title, sent.steps, sent.ingredients || null, held];
 }
 console.log(JSON.stringify(out));
 """)
         drawn = [["a", "b", "c"], None]                     # the cache has the old list before everything is drawn anew
-        self.assertEqual(r, {"same": [0, False, ["a", True], drawn, "New", ["my step"], None],            # as stored after the undo: not sent
-                             "typed": [0, False, ["2 a", True], drawn, "New", ["my step"], ["2 a", "b", "## Mine", "c"]],
-                             "own twice": [0, False, ["## B", True], drawn, "New", ["my step"], ["## B", "a", "b", "c"]],
-                             "in title": [0, False, None, drawn, "New", ["my step"], None],
-                             "in field": [0, False, ["b", True], drawn, "New", ["my step"], None],
-                             "refused": [0, True, None, None, "New", ["my step"], None],      # not changed: not sent
+        self.assertEqual(r, {"same": [0, False, ["a", True], drawn, "New", ["my step"], None, False],            # as stored after the undo: not sent
+                             "typed": [0, False, ["2 a", True], drawn, "New", ["my step"], ["2 a", "b", "## Mine", "c"], False],
+                             "own twice": [0, False, ["## B", True], drawn, "New", ["my step"], ["## B", "a", "b", "c"], False],
+                             "in title": [0, False, None, drawn, "New", ["my step"], None, False],
+                             "in field": [0, False, ["b", True], drawn, "New", ["my step"], None, False],
+                             "refused": [0, True, None, None, "New", ["my step"], None, True],      # not changed: not sent
                              "translated": False, "cancel": [1, ["a", "b", "c"]], "again": ["## M", "a", "b", "## B", "c"]})
 
 
