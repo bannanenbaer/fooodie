@@ -73,7 +73,8 @@ texte peut ensuite être corrigé dans un éditeur intégré.
 - **Images par IA** – un clic peint une photo pour les recettes qui n'en ont pas (IA d'images dans Home Assistant, un
   fournisseur d'IA comme OpenAI ou Gemini, ton propre serveur d'images – Automatic1111/Forge, Fooocus ou compatible OpenAI –
   ou un service gratuit). Une image ne te plaît pas ? Demandes-en une nouvelle avec un souhait (« avec plus de nouilles ») ;
-  l'ancienne reste jusqu'à ce que tu prennes la nouvelle.
+  l'ancienne reste jusqu'à ce que tu prennes la nouvelle. Le titre, les ingrédients principaux et ton souhait vont au service
+  d'images choisi (sans numéros de téléphone ni adresses e-mail).
 - **Garde-manger** (optionnel) – scanner des codes-barres (Open Food Facts), dates de péremption, stock minimum.
 - **Notes, allergies et préférences** – les préférences sont stockées chiffrées et montrées uniquement à leur propriétaire. Les allergènes courants (les 14 allergènes de l'UE, dans les six langues) détectent aussi leurs ingrédients typiques, par ex. « crustacés et mollusques » → crevettes, moules.
   > **Remarque :** Fooodie ne reconnaît les allergènes qu'aux mots de la liste des ingrédients et peut en manquer – par ex. dans les produits tout prêts, sous des noms inhabituels, en cas de fautes de frappe ou sous forme de traces. Vérifie toujours toi-même les ingrédients et l'emballage. Nous déclinons toute responsabilité.

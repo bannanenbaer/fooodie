@@ -70,8 +70,9 @@ _NO_MEAT = re.compile(r"\bvegan|\bvegetar|\bveggie|\bpflanzlich|\bsoja(?![ -]?(?
                       r"\bv[ée]g[ée]ta[lr]|\bplantaardig", re.I)
 # what the line is about: “Hackfleisch (oder veganes Hack)” is meat
 _FIRST = re.compile(r"\b(?:oder|or|ou|o|of|alternativ|in|mit|with|nicht|not|ohne|without)\b", re.I)
-_ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
-_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b0)\d(?:[ ()/-]{0,2}\d){6,}|\d{7,}")
+_ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
+_DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}\b)"
+_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b" + _DATE + r"0)\d(?:[ ()/.–-]{0,3}\d){6,}|\d{7,}")
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app
@@ -245,21 +246,26 @@ def without_meat(text):
 
 def meat_free(title):
     """Is the whole dish vegetarian by its title? Not a “vegetarian paella with chicken”."""
-    beside = re.split(r"\b(?:mit|with|und|and)\b", title, flags=re.I)[1:]
+    beside = re.split(r"\b(?:mit|with|und|and|vom|von|from)\b", title, flags=re.I)[1:]
     return without_meat(title) and not any(_ANIMAL.search(z) and not _NO_MEAT.search(z) for z in beside)
+
+
+def vegetarian_mince(r):
+    """Is the mince in the recipe a vegetarian one? Then “Hackauflauf” is a dish without meat."""
+    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)", z, re.I)]
+    return bool(mince) and all(mince)
 
 
 def public(text):
     """Without phone numbers and mail addresses: a text someone typed that goes to the picture AI (a service on the internet)."""
-    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text)).strip()
+    return re.sub(r"\s+", " ", _PRIVATE.sub(" ", text[:1000])).strip()
 
 
 def dish(r):
     """The dish by fixed rules, in English: its name, its main ingredients, what it is served in."""
     title = public(str(r.get("title") or "").replace('"', " "))[:120].strip()
     english = _in_english(title)
-    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)", z, re.I)]
-    if meat_free(title) or ("ground meat" in english and mince and all(mince)):         # “Hackauflauf” with vegan mince
+    if meat_free(title) or ("ground meat" in english and vegetarian_mince(r)):
         english = ("vegetarian " + english).strip()
     name = '"%s"' % (title or "home cooking") + (" (%s)" % english if english and english not in title.lower() else "")
     parts = main_ingredients(r)

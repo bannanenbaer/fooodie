@@ -92,12 +92,24 @@ for (const what of ["Use this picture", "Delete"]) {
   wish.keydown({ key: "Enter" }); wish.keydown({ key: "Enter" }); const once = calls.length;
   release(); for (let i = 0; i < 9; i++) await 0;
   result.push([composing, once, all(field).filter((n) => n.tag === "img").map((n) => n.alt)]);
+  calls.length = 0; field.kids[0].press();                                 // painted by keys: on to “Use this picture”, unless …
+  for (const elsewhere of [null, "x"]) {
+    const ai = all(field).find((n) => n.tag === "button" && n.text.includes("AI image"));
+    focused = null; c.shadowRoot.activeElement = ai; const painted = ai.press();
+    c.shadowRoot.activeElement = elsewhere; release(); await painted; result.push(focused);
+  }
   const none = { id: 1, image: 0 }, drawn = [];
   const d = card({ _status: null, _rcache: {}, _el: node, _load() {}, _message() {}, shadowRoot: { activeElement: null },
     _run: (f) => f().catch(() => null), _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f, click: f }),
     _api: async (p, data) => { if (data) throw new Error("refused"); return { image: 8 }; } });
-  await all(d._imageField(none, () => drawn.push(none.image))).find((n) => n.text.includes("AI image")).press();
+  const empty = d._imageField(none, () => drawn.push(none.image)), paint = all(empty).find((n) => n.text.includes("AI image"));
+  await paint.press();
   result.push(drawn);
+  // an upload for a recipe without a picture: no AI picture is ordered meanwhile
+  let state = []; d._api = async () => { state.push(paint.disabled); return { image: 9 }; };
+  all(empty).find((n) => n.type === "url").value = "https://x.example/a.jpg";
+  await all(empty).find((n) => n.text === "Accept").press(); await 0; await 0; await 0; await 0; state.push(paint.disabled);
+  result.push(state);
 }
 console.log(JSON.stringify(result));
 """
@@ -133,7 +145,8 @@ class Groups(unittest.TestCase):
 
     @unittest.skipUnless(NODE, "node not installed")
     def test_one_change_at_a_time_and_a_refused_one(self):
-        take, delete, keys, refused = run(FIELD)[3:]
+        take, delete, keys, focus, elsewhere, refused, upload = run(FIELD)[3:]
+        self.assertEqual((focus, elsewhere, upload), ("Use this picture", None, [True, False]))
         for steps, path, note, done in ((take, "image", "Loading picture …", "Picture saved"), (delete, "image_remove", "", "Picture deleted")):
             sent = ["recipe/1/" + path, True, note]                                # nothing can be pressed meanwhile
             button = "Use this picture" if path == "image" else "🗑 Delete picture"
@@ -146,7 +159,7 @@ class Groups(unittest.TestCase):
             self.assertEqual(steps[2][5], 5)
             self.assertEqual(steps[3][0], [done, "drawn", "focus on the new button"])
         self.assertEqual(keys, [0, 1, ["New picture"]])                            # not while a word is being composed, not twice
-        self.assertEqual(refused, [8])
+        self.assertEqual(refused, [8, 9])                                         # their picture, then the upload
 
     def test_headings_stay_inside_the_list(self):
         with open(CARD, encoding="utf-8") as f:

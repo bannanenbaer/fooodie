@@ -4789,6 +4789,7 @@ class AppleFooodieCard extends HTMLElement {
     const w = this._el("div", "image-field");
     const openEl = this._button(r.image ? T("🖼 Change picture") : T("🖼 Add picture"), () => { openEl.hidden = true; form.hidden = false; }, "button");
     const form = this._el("div", "image-shape"); form.hidden = true;
+    let ai = null;                                                         // stands outside the form while there is no picture
     const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*"; choice.hidden = true;
     const link = this._el("input", "input"); link.placeholder = T("… or paste an image link (right-click the image → copy image address)"); link.type = "url";
     const status = this._el("span", "small"); status.setAttribute("role", "status");
@@ -4804,10 +4805,11 @@ class AppleFooodieCard extends HTMLElement {
     };
     // one change at a time: until it is through nothing else here can be pressed (status stays outside, it is read out)
     const change = async (path, data, message, note = "") => {
-      const was = r.image || 0, from = focused();
-      form.inert = true; status.textContent = note;
+      const was = r.image || 0, from = focused(), painting = !ai || ai.disabled;
+      form.inert = true; if (!painting) ai.disabled = true; status.textContent = note;
       const x = await this._run(() => this._api(`recipe/${r.id}/${path}`, data), false);
-      form.inert = false; status.textContent = "";
+      form.inert = false; if (!painting) ai.disabled = false;
+      status.textContent = "";
       if (x) { changed(x.image, message, from); return; }
       if (from) from.focus({ preventScroll: true });
       await look(was);
@@ -4832,18 +4834,21 @@ class AppleFooodieCard extends HTMLElement {
     if (aiOn) {
       const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
       const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
-      const ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
-        ai.disabled = true; const old = ai.textContent; ai.textContent = T("✨ Painting image …"); const was = r.image;
+      ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
+        const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
+        const idle = () => from && !this.shadowRoot.activeElement;           // unless the person went on to something else
+        ai.textContent = T("✨ Painting image …"); const was = r.image;
         const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
         ai.disabled = false; ai.textContent = old;
         if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
-        if (!x) { await look(was || 0); return; }
-        if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved")); return; }
+        if (!x) { if (idle()) from.focus({ preventScroll: true }); await look(was || 0); return; }
+        if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle() ? from : focused()); return; }
         // shown only: the picture there stays until this one is taken over
         const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
         const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
         row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
         proposal.replaceChildren(picture, row); proposal.hidden = false;
+        if (idle()) take.focus({ preventScroll: true });
         this._message(T("The new picture is ready – use it or keep the old one"));
       }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
       ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
