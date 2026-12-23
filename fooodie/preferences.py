@@ -664,6 +664,8 @@ def _entries(c, rows, who):
         g = allergens.group(e["value"])
         if g:
             e["match"] = g.spec()        # the card highlights with the same words as the plan
+        elif r["kind"] == "allergy":
+            e["tools"] = allergens.NOT_FOOD
         res.append(e)
     return res
 
@@ -708,12 +710,12 @@ def hits(recipe, entries=None):
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [_norm(s) for s in steps]
+    texts, step_texts = _recipe_texts(recipe), [_norm(re.sub(r"[^\w]|_", " ", s)) for s in steps]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
         elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
-                                    any((" " + m) in " " + t for t in step_texts)):       # a word that begins with it
+                                    any(allergens.word_in_step(m, t) for t in step_texts)):
             res[kind].add(who)
     return res
 

@@ -302,7 +302,7 @@ STEP_HITS = [("gluten", "Con el pan tostado"), ("gluten", "rebanadas y un pan"),
 STEP_TOOLS = ["Heat the oil in a large pan.", "Zwiebeln halbieren, probieren.", "Mit dem Teigschaber in den Eierbecher geben.",
               "Use a nutcracker and a pastry brush.",
               "Walnussgroße Kugeln formen, butterweich garen.", "Verser dans un moule.", "Lorbeer herausfischen; fish out the bay leaf.", "Verwarm de pan.",
-              "Hasta que la cebolla esté dorada.", "Râpe le zeste.", "Keer met een tong.",
+              "Hasta que la cebolla esté dorada.", "Râpe le zeste.", "Regrouper les légumes dans une cocotte.",
               "Cut into egg-sized pieces with a butter knife.", "Until creamy and nutty, in a wine glass."]
 
 
@@ -318,8 +318,10 @@ MORE = {
                "4 Tortillas", "Pitabrot", "2 pitas", "naan", "Löffelbiskuits", "Yufkateig"),
     "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
     "eggs": ("Remoulade", "Biskuitboden")}
-NOT_MORE = {"fish": ("cime di rape", "rape rosse", "rape oil", "pomodori secchi al sole", "cipolla dorata", "Lauch", "gebrochene Nüsse"),
-            "milk": ("bean curd",), "gluten": ("Reis", "pepperoni"), "crustaceans": ("Zigarren",)}
+NOT_MORE = {"fish": ("1 citron râpé", "8 piques à brochettes", "300 g di rape", "1 cebolla dorada", "légumes à regrouper",
+                     "cime di rape", "rape rosse", "rape oil", "pomodori secchi al sole", "cipolla dorata", "Lauch", "gebrochene Nüsse"),
+            "milk": ("bean curd", "100 g paneermeel"), "celery": ("50 g Tapioca",), "gluten": ("Reis", "pepperoni", "un filo d'olio"),
+             "crustaceans": ("Zigarren",)}
 
 
 class MoreKinds(unittest.TestCase):
@@ -332,7 +334,36 @@ class MoreKinds(unittest.TestCase):
                 self.assertFalse(allergens.GROUPS[key].hits(line), (key, line))
 
 
+# phrases of the method in six languages: harmless (review of 2026-12-23), and the same words as food
+PHRASES = [
+    "In kleinen Töpfen anrichten.", "Fest stopfen.", "Zu Schnecken aufrollen.", "Das Fleisch in der Pfanne schwenken.", "Bring to room temperature.",
+    "Toast the spices in a dry pan.", "Heat the oil in a large pan over medium heat.", "Cook the chili con carne in a pan.", "Line a sieve with cheesecloth.",
+    "Perch the lid on top.", "Fermer la cocotte-minute.", "Ajouter une noix de saindoux.", "Verser dans des moules à muffins.", "Remplir le moule.",
+    "Un mélange crémeux.", "Enfiler sur des brochettes.", "Ajouter le zeste râpé.", "Añadir una nuez de manteca de cerdo.", "Hacer una pasta con el ajo.",
+    "Condire con un filo d'olio.", "Aggiungere una noce di strutto.", "Balletjes ter grootte van een walnoot.",
+    "Verhit de olie in de pan."]
+FOOD = [
+    ("fish", "Bak de tong in de pan."), ("fish", "Añadir el rape en trozos."), ("fish", "Colocar la dorada en la bandeja."), ("fish", "Grill the grouper."),
+    ("gluten", "Die Wraps füllen und aufrollen."), ("gluten", "Fill the wraps."), ("gluten", "Remojar pan duro en leche."), ("gluten", "Rallar pan duro."),
+    ("gluten", "Tagliare il pan di Spagna a dischi."), ("gluten", "3 fette di pan carré."), ("gluten", "Toast bread in the pan."),
+    ("milk", "Den Topfen glatt rühren."), ("milk", "Ajouter une noix de beurre."), ("nuts", "Ajouter la noix de coco."), ("nuts", "Une noix de coco râpée."),
+    ("molluscs", "Ouvrir chaque moule."), ("molluscs", "Des moules à la crème.")]
+
+
 class Steps(unittest.TestCase):
+    def test_phrases_of_the_method(self):
+        for text in PHRASES:
+            self.assertEqual([k for k, g in allergens.GROUPS.items() if g.in_step(text)], [], text)
+        for key, text in FOOD:
+            self.assertTrue(allergens.GROUPS[key].in_step(text), (key, text))
+
+    def test_own_words(self):
+        for stem, text, found in (("tomat", "kirschtomaten halbieren", True), ("schwe", "in butter schwenken", False), ("schwe", "schweinefilet braten", True),
+                                  ("mais", "den babymais dazu", True), ("kiwi", "mango kiwi", True),
+                                  ("reis", "im kreis ruhren", False), ("reis", "zerreissen", False),
+                                  ("reis", "den reis garen", True), ("ei", "drei", False), ("rum", "rum dazu", True)):
+            self.assertEqual(allergens.word_in_step(stem, text), found, (stem, text))
+
     """Running text of the method: an allergen there counts, a tool with a food's name does not – the card decides alike."""
     def test_food_counts_tools_do_not(self):
         for key, text in STEP_HITS:
@@ -346,13 +377,14 @@ class Steps(unittest.TestCase):
         card = card_source()
         code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
         method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
-        texts = [t for _k, t in STEP_HITS] + STEP_TOOLS
+        texts = [t for _k, t in STEP_HITS + FOOD] + STEP_TOOLS + PHRASES
         js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
             + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \
             + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \
-            + "c._vl = [{ kind: 'dislike', value: 'Kiwis' }]; const no = c._stepAllergy('Kiwi'); c._vl = [{ kind: 'allergy', value: 'Kiwis' }];" \
-            + "console.log(JSON.stringify([out, no, c._stepAllergy('Die Kiwi schälen'), c._stepAllergy('Reis')]));"
-        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
+            + "c._vl = [{ kind: 'dislike', value: 'Kiwis' }]; const no = c._stepAllergy('Kiwi');" \
+            + "c._vl = [{ kind: 'allergy', value: 'Kiwis', tools: %s }];" % json.dumps(allergens.NOT_FOOD) \
+            + "console.log(JSON.stringify([out, no, c._stepAllergy('Mango/Kiwi schälen'), c._stepAllergy('Reis')]));"
+        r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
         self.assertEqual(r.returncode, 0, r.stderr)
         out, no, kiwi, rice = json.loads(r.stdout)
         self.assertEqual(out, {k: [g.in_step(t) for t in texts] for k, g in allergens.GROUPS.items()})

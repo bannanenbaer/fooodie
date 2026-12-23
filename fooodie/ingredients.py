@@ -831,6 +831,8 @@ def summarize(ingredients):
         e = entry(name) or {}
         main = WORD_TO_KEY.get(name) == name or name in K
         plural = (_mz(e, name) if main else None) or g["mz"] or g["display"]
+        if e.get("a") == BREAD and not e.get("one") and (g["mz"] or "").lower() not in ("", g["display"].lower()):
+            plural = g["mz"]                           # “4 broodjes”, “2 panini” are rolls, no loaves
         s = dict(g["sums"])
         p0 = e.get("p")
         if p0 and p0[1] == "ml" and "g" in s:          # “200 g Sahne” + “1 Becher Sahne”: grams ≈ millilitres

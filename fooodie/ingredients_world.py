@@ -44,7 +44,7 @@ ES = [
     ("radieschen", "rábano|rábanos", "rábanos", {}),
     ("mais", "maíz|maíz dulce", None, {}),
     ("brot", "pan|barra de pan|barras de pan|pan de molde|panecillo|panecillos|pan de hamburguesa|tortilla de trigo|"
-             "tortillas de trigo|pan de pita|pan naan", "piezas", {}),
+             "tortillas de trigo|pan de pita|pan naan", "panes", {}),
     ("hotdogbrötchen", "pan de perrito caliente|panes de perrito caliente|pan de hot dog|panes de hot dog|pan para hot dog|"
      "panes para hot dog|pan para perrito caliente|panes para perrito caliente|"
      "pan de hotdog|panes de hotdog|pan para hotdog|panes para hotdog|pan para hot-dog|panes para hot-dog|"
@@ -147,8 +147,8 @@ FR = [
      "bunch", {}),
     ("radieschen", "radis", "radis", {}),
     ("mais", "maïs|maïs doux", None, {}),
-    ("brot", "pain|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
-     "pièces", {}),
+    ("brot", "pain|pains|baguette|baguettes|pain de mie|petit pain|petits pains|pains burger|tortilla|tortillas|wraps|pain pita|naan",
+     "pains", {}),
     ("hotdogbrötchen", "pain à hot-dog|pains à hot-dog|pain à hot dog|pains à hot dog|pain hot-dog|pains hot-dog|pain hot dog|"
      "pains hot dog", "pains à hot-dog", {}),
     ("semmelbrösel", "chapelure|panko", None, {}),
@@ -246,8 +246,8 @@ NL = [
      "bunch", {}),
     ("radieschen", "radijs|radijsjes", "bos radijsjes", {}),
     ("mais", "maïs|maïskorrels", None, {}),
-    ("brot", "brood|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodjes|wraps|tortilla's|pitabroodjes|naan",
-     "stuks", {}),
+    ("brot", "brood|broden|stokbrood|stokbroden|boterham|bolletje|bolletjes|hamburgerbroodjes|broodje|broodjes|wraps|tortilla's|pitabroodjes|naan",
+     "broden", {}),
     ("hotdogbrötchen", "hotdogbroodje|hotdogbroodjes|hotdog-broodje|hotdog-broodjes|hotdog broodje|hotdog broodjes|"
      "hot dog broodje|hot dog broodjes", "hotdogbroodjes", {}),
     ("semmelbrösel", "paneermeel|panko", None, {}),
@@ -342,8 +342,8 @@ IT = [
      "bunch", {}),
     ("radieschen", "ravanello|ravanelli", "ravanelli", {}),
     ("mais", "mais|mais dolce", None, {}),
-    ("brot", "pane|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
-     "pezzi", {}),
+    ("brot", "pane|pani|baguette|pancarré|pan carré|panino|panini|panini per hamburger|piadina|piadine|tortilla|tortillas|pane arabo|naan",
+     "pani", {}),
     ("hotdogbrötchen", "panino per hot dog|panini per hot dog|pane per hot dog|panini hot dog", "panini per hot dog", {}),
     ("semmelbrösel", "pangrattato|pane grattugiato|panko", None, {}),
     ("milch", "latte|latte intero|latte parzialmente scremato|latte scremato", None, {}),

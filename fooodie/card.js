@@ -4628,7 +4628,7 @@ class AppleFooodieCard extends HTMLElement {
       li.append(...this._stepTips(shown.tips[i]));
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
       this._myPreferences().then(() => {       // named only here, not among the ingredients – the plan looks here, too
-        if (this._stepAllergy(s)) li.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
+        if ([s, ...(shown.tips[i] || [])].some((x) => this._stepAllergy(x))) li.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
       });
       const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
@@ -4987,13 +4987,16 @@ class AppleFooodieCard extends HTMLElement {
       return z;
     });
   }
-  // does a step name one of my allergies? (as preferences.hits: an allergen without tools like “pan”, else a word that begins with it)
+  // does a step name one of my allergies? (as preferences.hits: allergens.Group.in_step, own words as allergens.word_in_step)
   _stepAllergy(step) {
     return (this._vl || []).some((v) => {
       if (v.kind !== "allergy") return false;
       if (v.match) return fooodieAllergenHit(v, step, true);
       const stem = this._myStem(v.value);
-      return !!stem && (" " + this._myNorm(step)).includes(" " + stem);
+      if (!stem) return false;
+      const own = " " + this._myNorm(String(step).replace(/[^\p{L}\p{N}]/gu, " ")).split(" ").filter(Boolean).join(" ") + " ";
+      const t = v.tools ? own.replace(new RegExp(v.tools, "g"), " ") : own;
+      return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
     });
   }
   _myNorm(t) { return (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, ""); }
@@ -5475,11 +5478,7 @@ const fooodieAllergenHit = (v, text, step = false) => {
     v._re = { skip: fooodieSkip(m, esc),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
   }
-  let tools = null;
-  if (step && v.match.tools) {
-    const bread = new RegExp(v.match.bread).test(" " + fooodieFold(text) + " ");
-    tools = new RegExp(v.match.tools.replace("%s", bread ? "" : "|pans?"), "g");
-  }
+  const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
   return String(text || "").split(/[+,;/&|()[\]\n]/).some((part) => {
     let t = " " + fooodieFold(part) + " ";
