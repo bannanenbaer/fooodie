@@ -4697,7 +4697,7 @@ class AppleFooodieCard extends HTMLElement {
           if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
           else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
           if (!zliste.children.length) lineNew("");
-          Object.assign(r, old); undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          Object.assign(r, old); stored = old.ingredients; undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
           // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
           if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
         })()), "button small"));
@@ -4743,6 +4743,7 @@ class AppleFooodieCard extends HTMLElement {
     if (!zliste.children.length) lineNew("");
     const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
     const shown = rows.map(([, x]) => x).filter(Boolean);
+    let stored = shown;                          // the list as Fooodie has it now: after an undo the one that came back
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -4755,13 +4756,15 @@ class AppleFooodieCard extends HTMLElement {
     const z = this._el("div", "row bottom");
     z.append(this._button(T("Save"), async () => {
       await undoing;
+      undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
         source: source.value.trim(), steps: lines(sch) };
       // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
       const list = ingredientsRead();
-      if (newCreate || JSON.stringify(list) !== JSON.stringify(shown)) data.ingredients = list;
+      if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
       const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
+      undo.inert = false;
       if (!fresh) return;
       this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
