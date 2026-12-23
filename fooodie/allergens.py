@@ -50,13 +50,14 @@ def fold(t):
 
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
 # in a step a sentence ends, too: “Serve with toast. The soup keeps” is no “toast the” (the same in card.js, fooodieStepParts)
-_SENTENCES = re.compile(SEPARATORS.pattern + "|[.!?:…][\"”“’»')]*(?=\\s|$)")
-_SAINT = re.compile(r"\b(ste?)\.", re.IGNORECASE | re.ASCII)      # “noix de St. Jacques” stays together
+_SENTENCES = re.compile(SEPARATORS.pattern + "|[.!?:…][\"”“’»')]*(?=\\s|$)|\\s[-–—]+\\s")
+# a full stop that ends no sentence: “noix de St. Jacques”, “500 gr. rape”, “a 9 in. pan”
+_SHORT = re.compile(r"\b(ste?|k?gr?|in(?=\. pans?\b))\.", re.IGNORECASE | re.ASCII)
 
 
 def step_parts(text):
-    """A step in parts: at the separators and at the end of a sentence."""
-    return _SENTENCES.split(_SAINT.sub(r"\1", unicodedata.normalize("NFC", text)))
+    """A step in parts: at the separators, at the end of a sentence and at a dash between words."""
+    return _SENTENCES.split(_SHORT.sub(r"\1", unicodedata.normalize("NFC", text)))
 
 
 # in a step, but no food (folded text; no lookbehind, the card uses the same): tools, shapes and sizes, and verbs that hold a

@@ -5419,7 +5419,7 @@ class AppleFooodieCard extends HTMLElement {
           } finally { busy = false; marking--; ready(); }
         });
         const away = this._button("×", async () => {
-          if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) { runOut.delete(x.name); pantryShow(); }
+          if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow();        // “run out” before: still wanted
         }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
@@ -5610,8 +5610,8 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
 const fooodieStepFood = (t) => t.replace(/ (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )/g, " $1$2 wraps")
   .replace(/ (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?(?: (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?))?(?= )/g, " $1");
 // a step in parts, at the separators and at the end of a sentence (allergens.step_parts)
-const fooodieStepParts = (text) => String(text || "").normalize("NFC").replace(/\b(ste?)\./gi, "$1")
-  .split(/[+,;/&|()[\]\n]|[.!?:…]["”“’»')]*(?=\s|$)/);
+const fooodieStepParts = (text) => String(text || "").normalize("NFC").replace(/\b(ste?|k?gr?|in(?=\. pans?\b))\./gi, "$1")
+  .split(/[+,;/&|()[\]\n]|[.!?:…]["”“’»')]*(?=\s|$)|\s[-–—]+\s/);
 // step: running text of the method, tools and shapes with a food's name do not count (as allergens.Group.in_step)
 const fooodieAllergenHit = (v, text, step = false) => {
   if (!v._re) {

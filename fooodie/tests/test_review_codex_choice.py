@@ -129,7 +129,7 @@ class CardStep1(unittest.TestCase):
 
 CHIPS = r"""
 const out = {};
-for (const name of ["at home", "marked later", "nothing in the preview", "unticked", "closed meanwhile"]) {
+for (const name of ["at home", "marked later", "nothing in the preview", "unticked", "no longer at home", "closed meanwhile"]) {
   const el = (tag, cls, text) => ({ tag, cls, text, kids: [], checked: false, on: {}, isConnected: true, style: {},
     append(...x) { x.forEach((k) => { if (k && k.kids) k.parent = this; }); this.kids.push(...x); }, replaceChildren(...x) { this.kids = x; },
     remove() { this.parent.kids = this.parent.kids.filter((k) => k !== this); },
@@ -138,7 +138,7 @@ for (const name of ["at home", "marked later", "nothing in the preview", "untick
       return this.kids.flatMap((k) => (k.tag === (s === "button" ? s : "input") ? [k] : k.querySelectorAll ? k.querySelectorAll(s) : [])); } });
   const buttons = {}, frame = el("div"), log = []; let closed = 0;
   const line = (n) => ({ name: n, text: n, recipes: [] });
-  const names = name === "nothing in the preview" ? [] : name === "marked later" ? ["reis"] : ["reis", "milch"];
+  const names = name === "nothing in the preview" ? [] : ["marked later", "no longer at home"].includes(name) ? ["reis"] : ["reis", "milch"];
   const result = { sections: names.length ? [{ name: "x", post: names.map(line) }] : [], items: names, left_out: [], held: [], days: [] };
   const c = card({ _c: {}, _start: null, _days: () => 7, _window: () => frame, _el: el, _message: () => {}, _to: () => { closed++; },
     _button: (text, fn, cls) => { (buttons[text] = buttons[text] || []).push(fn); return el("button", cls, text); }, _pantryOn: () => true,
@@ -161,6 +161,7 @@ for (const name of ["at home", "marked later", "nothing in the preview", "untick
   }
   log.push(chip().textContent);
   if (name !== "closed meanwhile") { await chip().on.click(); log.push(chip().textContent, go.disabled); }
+  if (name === "no longer at home") await buttons["×"][0]();
   await buttons[Object.keys(buttons).find((t) => t.includes("\u{1F6D2}"))][0]();
   out[name] = [...log, closed];
 }
@@ -238,5 +239,6 @@ class CardStep2(unittest.TestCase):
         self.assertEqual(r["at home"], [on, False, off, on, False, sent, 1])                 # its line is gone: tap it, or it is not wanted
         self.assertEqual(r["marked later"], [off, False, off, on, False, sent, 1])            # after the preview was made, on another device
         self.assertEqual(r["nothing in the preview"], [off, True, off, on, False, ["milch", "shown:"], 1])
+        self.assertEqual(r["no longer at home"], [off, False, off, on, False, sent, 1])       # run out, then ×: it is still wanted
         self.assertEqual(r["unticked"], [on, False, off, on, False, sent, 1])
         self.assertEqual(r["closed meanwhile"], [on, False, on, sent, 0])                     # whatever was opened since stays open

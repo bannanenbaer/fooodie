@@ -407,6 +407,7 @@ class LettersOnly(unittest.TestCase):
 
 # phrases of the method in six languages: harmless (review of 2026-12-23), and the same words as food
 PHRASES = [
+    "Grease a 9 in. pan.", "Line a 13x9-in. pan.",
     "Versare l'olio a filo.", "Versare l’olio a filo.", "Aggiungere l'olio a filo, mescolando.", "Versare a filo lo sciroppo.",
     "Die Gurken in die Sole legen.", "Die Oliven 2 Stunden in der Sole lassen.",
     "In kleinen Töpfen anrichten.", "Fest stopfen.", "Zu Schnecken aufrollen.", "Das Fleisch in der Pfanne schwenken.", "Bring to room temperature.",
@@ -423,6 +424,7 @@ PHRASES = [
     "Remove the plastic wrap.", "Wrap the potatoes in foil.", "Wrap up and chill.", "Make room for the lid.", "Swirl pan once.", "Wrap it tightly.",
     "Cover with plastic wrap.", "Nelken in ein Tee-Ei geben."]
 FOOD = [
+    ("fish", "Cocer 500 gr. rape."), ("gluten", "Put the dough in. Pan de molde."),
     ("gluten", "Lay a filo sheet on the tray."), ("gluten", "Make a filo parcel."), ("gluten", "Stendere la pasta filo."),
     ("fish", "Fry the sole in butter."), ("fish", "Faire dorer la sole."), ("fish", "Coat the fish slices in flour."),
     ("gluten", "Serve with toast for dipping."), ("gluten", "A slice of toast lightly buttered."), ("nuts", "Bestrooi met kokosrasp."),
@@ -476,7 +478,7 @@ class Steps(unittest.TestCase):
            ("Eintopf", "Mit Eintöpfen servieren", True), ("Eintopf", "Den Eintopf wärmen", True))
 
     SENTENCES = ("Serve with toast. The soup keeps for two days.", "Serve with toast! It keeps.", "Cheese on toast, the rest later.",
-                 "Servir avec du “toast.” The rest later.")
+                 "Servir avec du “toast.” The rest later.", "Serve with toast – the soup keeps.", "Serve with toast - the soup keeps.")
 
     def test_a_new_sentence_does_not_belong_to_the_word_before(self):
         for step in self.SENTENCES:
