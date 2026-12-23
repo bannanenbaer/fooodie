@@ -133,7 +133,7 @@ LOOK_ALIKES = {
     "peanuts nuts sesame": "Guacamole; 200 g Guacamole; Kamole; guacamole / molecular / molejas",
     "celery": "Fondue; Fonduefleisch; Rinderfondue; Gemüsefondue; Fleischfondue; Käsefondue; Fondant; Rollfondant; Tortenfondant; Überbrühen; "
               "Gurkenfond / fond of garlic; "
-              "chocolate fondant; stockpot / Étaler au fond du moule.; dans le fond du plat; au fond d'une casserole; fond de tarte; fonds d'artichauts; "
+              "chocolate fondant; stockpot / fond de tarte; fonds d'artichauts; "
               ""
               "fromage fondu / a fuego lento hasta el fondo / nel fondo della padella / bodem",
     "milk soy": "Zuckerguss; Zuckerglasur; Puderzuckerglasur; Zitronenglasur; Glasur / sugar icing; "
@@ -189,12 +189,15 @@ class Dishes(unittest.TestCase):
                      "Garnir le fond de veau de carottes.", "Mouiller avec le fond brun.", "Mouiller avec le fond de volailles.",
                      "Ajouter le fond de poulet.", "Ajouter le fond chaud.", "Ajouter le fond.", "Verser un fond de dinde.", "Arroser de votre fond maison.",
                      "Couvrir le fond et laisser cuire.", "Les fonds de volaille maison.", "Déglacer au fond.",
+                     "Beurrer le fond d'agneau réduit.", "Racler les fonds blancs au tamis.", "Racler le fond brun.", "Mouiller à fond corsé.",
                      "Beurrer le fond de veau réduit.", "Racler le fond de volaille au tamis.", "50 cl de fond de votre choix", "50 cl de fond de moules",
+                     "50 cl de fond du boucher", "50 cl de fond d'un poulet rôti", "Ajouter le fond du poulet.",
                      "Ajouter les fonds de l'agneau rôti.", "Verser le fond de cette cuisson", "Napper le fond et les côtes de porc.",
                      "Den Fond des Bratens angießen.", "Den Fond angießen.", "Mit Fond ablöschen."):
             self.assertTrue(celery.in_step(step), step)
             self.assertTrue(celery.hits(step), step)
-        for step in ("Chemiser le fond du moule de papier.", "Déposer les pommes dans le fond du moule.", "dans le fond d'un moule à tarte",
+        for step in ("Chemiser le fond du moule de papier.", "Étaler au fond du moule.", "dans le fond du plat", "au fond d'une casserole",
+                     "Déposer les pommes dans le fond du moule.", "dans le fond d'un moule à tarte",
                      "Verser le caramel au fond du moule.", "Mélanger à fond.", "Mettre un fond d'eau dans la casserole.", "Gratter le fond",
                      "Beurrez le fond et les bords", "Couvrir le fond.", "Garnir le fond et les bords de pâte.", "Racler les fonds",
                      "Tapissez les fonds des moules de papier cuisson.", "Verser au fond de chaque verre.", "au fond de l'assiette",
@@ -207,7 +210,8 @@ class Dishes(unittest.TestCase):
             self.assertTrue(allergens.GROUPS["molluscs"].in_step(step), step)
         self.assertFalse(allergens.GROUPS["molluscs"].in_step("Verser le caramel au fond du moule."))
         # an allergy in one's own words
-        for step, stock in (("ajouter le fond de poulet", True), ("ajouter le fond chaud", True), ("racler le fond de veau", True), ("beurrer le fond", False)):
+        for step, stock in (("ajouter le fond de poulet", True), ("ajouter le fond chaud", True), ("racler le fond de veau", True),
+                            ("beurrer le fond d agneau", True), ("beurrer le fond", False)):
             self.assertEqual(allergens.word_in_step("fond", step), stock, step)
 
     def test_wiener_is_a_sausage_unless_it_names_something_else(self):

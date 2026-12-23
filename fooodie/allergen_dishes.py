@@ -205,7 +205,7 @@ NOT_IN: dict[str, dict[str, tuple[str, ...]]] = {
         "cannellonirohrchen")},
     "celery": {**_NO_SAUSAGE, "fondue and fondant are no stock": ("*fondue*", "*fondant*"),
                "French fond is a bottom or a pastry case, too (in a step: allergens.NOT_FOOD)": (
-                   "fond du", "fond d un", "fond d une", "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
+                   "fond d eau", "fond d huile", "fond de tarte", "fonds de tarte",
                    "fond de tartelette", "fonds de tartelette", "fond de pate", "fonds de pate", "fond de biscuit", "fond precuit",
                    "fond d artichaut", "fonds d artichaut", "fond of")},
     "mustard": {**_NO_SAUSAGE, "to pickle is a verb": ("pickle the", "to pickle", "pickle overnight")},
