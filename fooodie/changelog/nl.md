@@ -6,7 +6,7 @@
 
 ### Voor de update
 - **⚠ Maak eerst een back-up van de app.** De update bouwt de database om, en alleen met deze back-up kun je terug naar 0.9.3.3.
-- **⚠ AppArmor 3.0 of nieuwer is vereist.** Home Assistant OS brengt het mee; op een eigen Linux hebben Debian vanaf 12 en Ubuntu vanaf 22.04 het, en op oudere systemen start de app mogelijk niet.
+- **⚠ AppArmor 3.0 of nieuwer is vereist.** Home Assistant OS heeft het al; op een eigen Linux hebben Debian vanaf 12 en Ubuntu vanaf 22.04 het, en op oudere systemen start de app mogelijk niet.
 
 ### Het belangrijkste
 - **De boodschappenlijst gaat zorgvuldiger met je wijzigingen om:** wat je afvinkt of hernoemt blijft in de regel behouden, ook terwijl ze wordt geschreven.

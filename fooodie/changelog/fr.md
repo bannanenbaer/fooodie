@@ -6,7 +6,7 @@
 
 ### Avant la mise à jour
 - **⚠ Fais d'abord une sauvegarde de l'app.** La mise à jour restructure la base de données, et seule cette sauvegarde te permet de revenir à la 0.9.3.3.
-- **⚠ AppArmor 3.0 ou plus récent est nécessaire.** Home Assistant OS l'apporte ; sur ton propre Linux, Debian à partir de 12 et Ubuntu à partir de 22.04 l'ont, et sur des systèmes plus anciens l'app risque de ne pas démarrer.
+- **⚠ AppArmor 3.0 ou plus récent est nécessaire.** Home Assistant OS l'inclut déjà ; sur ton propre Linux, Debian à partir de 12 et Ubuntu à partir de 22.04 l'ont, et sur des systèmes plus anciens l'app risque de ne pas démarrer.
 
 ### L'essentiel
 - **La liste de courses traite tes changements avec plus de soin :** ce que tu coches ou renommes est en règle générale conservé, même pendant son écriture.
@@ -16,12 +16,12 @@
 - **Les images IA montrent ce qu'il y a vraiment dans le plat.**
 
 ### Courses
-- **Coché veut dire à la maison :** Fooodie retient les produits qui se gardent pendant 60 jours et les produits frais jusqu'à dimanche, et les laisse hors de la liste suivante jusqu'à ce qu'un plat les ait utilisés. Toucher le rappel de courses ouvre « Encore à acheter » avec « J'en ai encore » pour chaque ingrédient.
+- **Coché veut dire à la maison :** Fooodie retient pendant 60 jours les produits qui se gardent longtemps et jusqu'à dimanche les produits frais, et les laisse hors de la liste suivante jusqu'à ce qu'un plat les ait utilisés. Toucher le rappel de courses ouvre « Encore à acheter » avec « J'en ai encore » pour chaque ingrédient.
 - **Tes changements restent :** ce que tu coches ou renommes pendant l'écriture de la liste n'y figure en règle générale pas une deuxième fois, et tes propres ajouts aux entrées de Fooodie, comme « Gingembre (bio) », restent. Si l'écriture échoue, il n'y a jamais moins sur la liste qu'avant.
 - **« Épuisé » :** ce que tu touches sous l'aperçu arrive maintenant vraiment sur la liste.
 - **Nouveau, désactivé par défaut – « Produits frais peu avant » :** viande, poisson, pain, salade et autres n'arrivent sur la liste que 1 à 4 jours (au choix) avant la cuisson ou la préparation.
 - **Nouveau, désactivé par défaut – « Journée complète à la maison » :** un bouton indique que tout est là pour un jour.
-- **Plus précis :** chaque plat du menu se choisit séparément, et ce que tu fais toi-même, comme « 400 ml de marinade », reste hors de la liste. « 2 pains » reste « 2 pains ».
+- **Plus précis :** chaque plat et chaque partie du menu se choisit séparément, et ce que tu fais toi-même, comme « 400 ml de marinade », reste hors de la liste. « 2 pains » reste « 2 pains ».
 
 ### Allergies
 - **Davantage est reconnu, dans les six langues :** sortes de poissons, de pâtes et de fromages, plats, produits préparés et condiments (par exemple saucisse et poudre de curry pour le céleri et la moutarde), ainsi que les ingrédients nommés seulement dans une étape. Dans le doute, Fooodie avertit, et si tes allergies ne peuvent pas être lues, l'IA ne planifie rien.
@@ -38,7 +38,7 @@
 
 ### Planifier et cuisiner
 - **Votes :** si un vote ne peut pas être enregistré pendant le balayage, le plat reste et tu vois la raison, au lieu de « Terminé – merci ! ».
-- **Préparer à temps :** dans les recettes en allemand et en anglais, Fooodie reconnaît les étapes qui commencent la veille ou plus tôt, comme mariner. Avec « Rappel pour décongeler et préparer » activé, il te prévient le soir.
+- **Préparer à temps :** dans les recettes en allemand et en anglais, Fooodie reconnaît les étapes qui commencent la veille ou plus tôt, comme faire mariner. Avec « Rappel pour décongeler et préparer » activé, il te prévient le soir.
 - **Minuteurs :** le bouton ⏱ est maintenant dans le mode cuisine. Les enceintes injoignables sont laissées de côté et nommées.
 - **Garde-manger :** « Cuisiné » ne déduit un plat qu'une fois, et les paquets manquants sont arrondis vers le haut.
 

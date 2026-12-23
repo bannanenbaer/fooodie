@@ -6,7 +6,7 @@
 
 ### Prima dell'aggiornamento
 - **⚠ Fai prima un backup dell'app.** L'aggiornamento ristruttura il database, e solo con questo backup puoi tornare alla 0.9.3.3.
-- **⚠ È necessario AppArmor 3.0 o più recente.** Home Assistant OS lo include; su un Linux tuo lo hanno Debian dalla 12 e Ubuntu dalla 22.04, e su sistemi più vecchi l'app potrebbe non avviarsi.
+- **⚠ È necessario AppArmor 3.0 o più recente.** Home Assistant OS lo include; su un tuo Linux lo hanno Debian dalla 12 e Ubuntu dalla 22.04, e su sistemi più vecchi l'app potrebbe non avviarsi.
 
 ### Le cose più importanti
 - **La lista della spesa tratta le tue modifiche con più cura:** ciò che spunti o rinomini di regola si conserva, anche mentre viene scritta.
@@ -16,12 +16,12 @@
 - **Le immagini IA mostrano ciò che c'è davvero nel piatto.**
 
 ### Spesa
-- **Spuntato vuol dire in casa:** Fooodie ricorda ciò che si conserva per 60 giorni e i prodotti freschi fino a domenica, e li lascia fuori dalla lista successiva finché un piatto non li ha consumati. Un tocco sul promemoria della spesa apre «Ancora da comprare» con «Ce l'ho ancora» per ogni ingrediente.
+- **Spuntato vuol dire in casa:** Fooodie ricorda per 60 giorni ciò che si conserva a lungo e fino a domenica i prodotti freschi, e li lascia fuori dalla lista successiva finché un piatto non li ha consumati. Un tocco sul promemoria della spesa apre «Ancora da comprare» con «Ce l'ho ancora» per ogni ingrediente.
 - **Le tue modifiche restano:** ciò che spunti o rinomini mentre la lista viene scritta di regola non compare una seconda volta, e le tue aggiunte alle voci di Fooodie, come «Zenzero (bio)», restano. Se la scrittura non riesce, sulla lista non c'è mai meno di prima.
 - **«Finito»:** ciò che tocchi sotto l'anteprima ora va davvero sulla lista.
 - **Nuovo, spento di default – «Prodotti freschi poco prima»:** carne, pesce, pane, insalata e simili vanno sulla lista solo 1–4 giorni (a scelta) prima di cucinare o preparare.
 - **Nuovo, spento di default – «Giornata completa in casa»:** un pulsante dice che per un giorno c'è tutto.
-- **Più precisa:** ogni piatto e ogni portata si sceglie da sé, e ciò che fai tu, come «400 ml di marinata», resta fuori dalla lista. «2 pane» diventa «2 pani».
+- **Più precisa:** ogni piatto e ogni portata si sceglie da sé, e ciò che si prepara nella ricetta stessa, come «400 ml Marinade», resta fuori dalla lista nelle ricette in tedesco e in inglese. «2 pane» diventa «2 pani».
 
 ### Allergie
 - **Si riconosce di più, in tutte e sei le lingue:** tipi di pesce, pasta e formaggio, piatti, prodotti pronti e condimenti (per esempio salsicce e curry in polvere per sedano e senape), e ingredienti nominati solo in un passaggio. Nel dubbio Fooodie avvisa, e se le tue allergie non si possono leggere, l'IA non pianifica nulla.

@@ -21,7 +21,7 @@
 - **«Se acabó»:** lo que tocas debajo de la vista previa ahora sí va a la lista.
 - **Nuevo, desactivado de inicio – «Productos frescos poco antes»:** carne, pescado, pan, ensalada y similares entran en la lista solo 1–4 días (a elegir) antes de cocinar o preparar.
 - **Nuevo, desactivado de inicio – «Día completo en casa»:** un botón indica que está todo para un día.
-- **Más preciso:** cada plato del menú se elige por separado, y lo que haces tú, como «400 ml de marinada», no va a la lista. «2 pan» pasa a ser «2 panes».
+- **Más preciso:** cada plato y cada parte del menú se elige por separado, y lo que se prepara en la propia receta, como «400 ml Marinade», no va a la lista en recetas en alemán e inglés. «2 pan» pasa a ser «2 panes».
 
 ### Alergias
 - **Se reconoce más, en los seis idiomas:** tipos de pescado, pasta y queso, platos, productos preparados y condimentos (por ejemplo, salchichas y curry en polvo para el apio y la mostaza), así como ingredientes que solo aparecen en un paso. En caso de duda Fooodie avisa, y si tus alergias no se pueden leer, la IA no planifica nada.
@@ -32,7 +32,7 @@
 - **Imágenes IA:** la IA de imágenes recibe los ingredientes principales y el tipo de plato. En «🖼 Cambiar imagen» están «✨ Nueva imagen IA», también con un deseo, y «🗑 Eliminar imagen».
 - **Pegar texto:** un texto con nombre y títulos claros se lee sin ninguna IA. Si una IA falla, se pregunta a la siguiente configurada.
 - **Tras la actualización, Fooodie vuelve a consultar las páginas de las recetas (solo app):** en las recetas importadas sin subtítulos («Para la salsa») los añade poco a poco en segundo plano; cantidades, pasos e imágenes no se tocan. Con «↩ Ingredientes como antes» en el editor de recetas lo deshaces.
-- **⚠ Los subtítulos eliminados pueden volver una vez al hacerlo,** si los quitaste a mano en una versión anterior.
+- **⚠ Los subtítulos eliminados pueden volver una vez durante este proceso,** si los quitaste a mano en una versión anterior.
 - **⚠ Las páginas de recetas accesibles solo por IPv6** ya no se pueden importar.
 - **Página de recetas y búsqueda:** las recetas sin fuente o con un error de importación vuelven a aparecer. Los deseos sencillos funcionan en alemán e inglés («ohne Pilze», «without mushrooms»).
 

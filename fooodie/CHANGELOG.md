@@ -8,7 +8,7 @@
 - **⚠ Make a backup of the app first.** The update rebuilds the database, and only with this backup can you go back to 0.9.3.3.
 - **⚠ AppArmor 3.0 or newer is required.** Home Assistant OS brings it along; on a Linux of your own, Debian 12 and Ubuntu 22.04 or newer have it, and on older systems the app may not start.
 
-### The most important
+### The most important changes
 - **The shopping list treats your changes with more care:** what you tick off or rename is as a rule kept, even while the list is being written.
 - **Many more allergy warnings.** Fooodie can still miss something: always read the packaging yourself.
 - **Votes no longer get lost unnoticed.**
