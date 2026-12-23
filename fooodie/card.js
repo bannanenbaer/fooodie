@@ -1797,20 +1797,19 @@ class AppleFooodieCard extends HTMLElement {
   _stars(recipeId, date, my, afterwards) {
     const w = this._el("div", "stars"), all = [];
     w.setAttribute("role", "group"); w.setAttribute("aria-label", T("Your rating"));
-    let mine = my || 0, busy = false, wanted = null;
+    let mine = my || 0, busy = false, wanted = null, sent = 0;
     const paint = () => all.forEach((b, i) => {
       b.textContent = i < mine ? "★" : "☆"; b.className = "star" + (i < mine ? " on" : "");
       b.setAttribute("aria-pressed", String(i + 1 === mine));
     });
     // one request after the other; of taps made meanwhile the last one counts
     const send = async (n) => {
-      wanted = n;
-      if (busy) return;
-      busy = true;
+      if (busy) { wanted = n === sent ? null : n; return; }      // tapped twice: the star being saved is not taken back
+      busy = true; wanted = n;
       let last = null;
       while (wanted !== null) {
         const stars = wanted === mine ? 0 : wanted;
-        wanted = null;
+        sent = wanted; wanted = null;
         const x = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars }), false);
         if (x) { last = x; mine = stars; paint(); } else wanted = null;
       }
@@ -1819,8 +1818,9 @@ class AppleFooodieCard extends HTMLElement {
       this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
       if (afterwards) afterwards(last);
       // the row in a recipe open here or below this view: on the same day, also when it was just taken back
+      const star = all.indexOf(this.shadowRoot.activeElement) + 1;
       this.shadowRoot.querySelectorAll(".rate").forEach((row) => {
-        if (row.fooodieRated) row.fooodieRated(recipeId, { ...last, mine: { stars: mine, date } }, w.contains(this.shadowRoot.activeElement) ? n : 0);
+        if (row.fooodieRated) row.fooodieRated(recipeId, { ...last, mine: { stars: mine, date } }, star);
       });
       this._rz = null; this._dataState = null;             // the average on the tile, too
       if (this._rcache) delete this._rcache[recipeId];
@@ -1833,6 +1833,13 @@ class AppleFooodieCard extends HTMLElement {
     }
     paint();
     return w;
+  }
+  // the stars at the end of the cooking mode: for the day it is cooked for, otherwise today; r keeps them when the page is drawn again
+  _doneStars(r, date) {
+    const day = date || this._iso(new Date()), given = (r.rating || {}).mine;
+    const mine = given && given.date === day ? given.stars
+      : date && this._plan ? ((this._plan.days.find((x) => x.date === date) || {}).my_stars || {})[r.id] : null;
+    return this._stars(r.id, day, mine, (x) => { r.rating = x; });
   }
   // the rating in the opened recipe: your last one (tapped here it is changed, without one it counts for today), and the average of all
   _rating(r) {
@@ -3626,10 +3633,7 @@ class AppleFooodieCard extends HTMLElement {
         sheet.append(this._el("div", "c-text", T("Enjoy your meal! 🍽")));
         if (this._may && r.id) {
           sheet.append(this._el("div", "c-ingr-head", T("How was it?")));
-          const day = date || this._iso(new Date()), given = (r.rating || {}).mine;
-          const dayMine = given && given.date === day ? given.stars
-            : date && this._plan ? ((this._plan.days.find((x) => x.date === date) || {}).my_stars || {})[r.id] : null;
-          sheet.append(this._stars(r.id, day, dayMine, (x) => { r.rating = x; }));
+          sheet.append(this._doneStars(r, date));
         }
         sheet.append(this._el("div", "c-ingr-head", T("Note on the recipe")), this._notes(r, null, draw, note));
         const today = this._iso(new Date());
@@ -5053,13 +5057,18 @@ class AppleFooodieCard extends HTMLElement {
         const away = { yes: [700, 0], no: [-700, 0], must: [0, -800] }[w];
         card.classList.add("drops"); brand[w].style.opacity = 1;
         card.style.transform = `translate(${away[0]}px, ${away[1]}px) rotate(${away[0] / 30}deg)`;
-        try { await this._api("vote", { suggestion_id: k.suggestion_id, value: w }); }
+        try {
+          const x = await this._api("vote", { suggestion_id: k.suggestion_id, value: w });
+          // stored is only what the answer shows as this person's vote – an empty or foreign page (a proxy) is no answer
+          const now = (((x || {}).day || {}).suggestions || []).find((v) => v.id === k.suggestion_id);
+          if (!now || !now.votes.some((v) => v.who === this._who && v.value === w)) throw new Error(T("no response"));
+        }
         catch (e) {
           // not stored: the dish comes back and says why – never “Done – thanks!” for votes that did not arrive.
           // Without an answer (or one of the proxy) it may be stored all the same: voting again does no harm.
           const refused = e.status >= 400 && e.status < 500;
           const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
-            : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")}`;
+            : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")} (${String(e.message || e)})`;
           this._swipeSeen.delete(k.suggestion_id);
           if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();

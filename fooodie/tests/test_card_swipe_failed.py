@@ -14,10 +14,12 @@ const node = (tag, cls, text) => ({ tag, cls: cls || "", textContent: text || ""
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
 globalThis.document = { addEventListener() {} };
 let later = []; globalThis.setTimeout = (f) => later.push(f);
-const frame = node("div"), sent = [], said = []; let refuse = true, status = 400;
-const c = card({ _el: node, _window: () => frame, _before: (n) => n, _dayName: () => ["Mo", "1.1."], _imageBox: () => node("div"),
+const frame = node("div"), sent = [], said = []; let refuse = true, status = 400, answer = null;
+const c = card({ _h: { user: { name: "Anna" } }, _el: node, _window: () => frame,
+  _before: (n) => n, _dayName: () => ["Mo", "1.1."], _imageBox: () => node("div"),
   _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f }),
-  _api: async (p, d) => { sent.push([d.suggestion_id, d.value]); await 0; if (refuse) throw Object.assign(new Error("Device not confirmed."), { status }); },
+  _api: async (p, d) => { sent.push([d.suggestion_id, d.value]); await 0; if (refuse) throw Object.assign(new Error("Device not confirmed."), { status });
+    return answer || { ok: true, day: { suggestions: [{ id: d.suggestion_id, votes: [{ who: "Anna", value: d.value }] }] } }; },
   _message: (t) => said.push(t) });
 const dish = (n) => ({ suggestion_id: n, title: "Dish " + n, date: "x", for_it: [] });
 c._f_swipe({ cards: [dish(1), dish(2), dish(3)] });
@@ -46,6 +48,14 @@ refuse = true; status = 400; frame.replaceChildren(); c._f_swipe({ cards: [dish(
 slow = press("👍"); frame.isConnected = false; await slow; out.push(said.splice(0));
 frame.isConnected = true; refuse = false; frame.replaceChildren(); c._f_swipe({ cards: [dish(8), dish(9)] });
 await press("👍"); frame.isConnected = false; next(); out.push(state()[0]);
+// “Later” while a stored dish flies away: the next dish is not skipped
+frame.isConnected = true; frame.replaceChildren(); c._f_swipe({ cards: [dish(10), dish(11), dish(12)] });
+await press("👍"); press("Later"); next(); out.push(state()[0]);
+// answered, but this person's vote is not in it: an empty page of a proxy, someone else's name, another value
+const wrong = [];
+for (answer of [{}, { ok: true, day: { suggestions: [{ id: 11, votes: [{ who: "Ben", value: "yes" }] }] } },
+  { ok: true, day: { suggestions: [{ id: 11, votes: [{ who: "Anna", value: "no" }] }] } }]) { await press("👍"); wrong.push(state().slice(0, 3)); }
+out.push(wrong);
 console.log(JSON.stringify(out));"""
 
 
@@ -62,14 +72,16 @@ class VoteNotStored(unittest.TestCase):
         self.assertEqual(end, ["end", None, "", [1, 2, 3], 0])
         self.assertEqual(text, ["2 dishes rated, 1 of them 👍."])              # only what is stored counts
         self.assertEqual(sent[:4], [[1, "yes"], [1, "yes"], [2, "no"], [3, "must"]])
-        unclear = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
-        silent, on, late, told, before, after, timers, closed, still = more
+        text = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
+        unclear = text + " (Device not confirmed.)"
+        silent, on, late, told, before, after, timers, closed, still, not_skipped, wrong = more
         self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [], 0])
         self.assertEqual((on, late), (["Dish 5", False, "", [4], 0], ["Dish 5", False, "", [], 0]))       # and it is asked again
         self.assertEqual(told, ["Dish 4: " + unclear])
         self.assertEqual((before, after, timers), ("0 dishes rated, 0 of them 👍.", "1 dishes rated, 1 of them 👍.", 0))
         self.assertEqual(closed, ["Dish 6: " + reason])
-        self.assertEqual(still, "Dish 8")
+        self.assertEqual((still, not_skipped), ("Dish 8", "Dish 11"))
+        self.assertEqual(wrong, [["Dish 11", False, "Dish 11: " + text + " (no response)"]] * 3)     # never “done” for these
 
 
 if __name__ == "__main__":

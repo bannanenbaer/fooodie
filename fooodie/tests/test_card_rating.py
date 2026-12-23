@@ -43,7 +43,8 @@ out.none = [show(false, { id: 7, rating: { average: null, count: 0, mine: null }
 const none = { average: null, count: 0, mine: null }, x = (average, count) => ({ average, count, mine: null });
 for (const [name, rating, taps, answers, away] of [
   ["changed", mine, [2], [x(2.5, 2)]], ["taken back", mine, [4], [x(3, 1)]], ["first", none, [5], [x(5, 1)]], ["refused", mine, [2], []],
-  ["corrected at once", mine, [3, 1, 2], [x(3, 2), x(2.5, 2)]], ["no longer allowed", none, [5], [x(null, 0)], true]]) {
+  ["corrected at once", mine, [3, 1, 2], [x(3, 2), x(2.5, 2)]], ["no longer allowed", none, [5], [x(null, 0)], true],
+  ["given with two taps", none, [5, 5], [x(5, 1), x(null, 0)]], ["taken back with two taps", mine, [4, 4], [x(3, 1), x(3.5, 2)]]]) {
   const { c, log, kept } = make(true, answers), r = { id: 7, rating }, other = { id: 8, rating: mine };
   root.replaceChildren(); root.append(c._rating(r), c._rating(other));
   const b = stars(root.kids[0]);
@@ -63,6 +64,12 @@ out.again = log.filter((l) => Array.isArray(l));
 root.replaceChildren(); const r = { id: 7, rating: mine }, m = make(true, [x(4.5, 3)]); let told = null;
 root.append(m.c._rating(r)); stars(m.c._stars(7, "2026-12-23", 0, (a) => { told = a.count; }))[4].press(); await settle();
 out.below = [look(root), r.rating.mine, told];
+// the end page of the cooking mode, drawn again after a rating (a step back and forth): what was given stays
+const done = { id: 7, rating: mine }, e = make(true, [{ average: 5, count: 3, mine: { stars: 5, date: "2026-12-23" } }]);
+const page = () => stars({ kids: [e.c._doneStars(done, null)] }), first = page();
+out.done = [first.map((k) => k.text).join("")]; first[4].press(); await settle(); out.done.push(page().map((k) => k.text).join(""));
+e.c._plan = { days: [{ date: "2026-12-20", my_stars: { 7: 2 } }] };
+out.done.push(stars({ kids: [e.c._doneStars(done, "2026-12-20")] }).map((k) => k.text).join(""));
 out.label = make(true, []).c._stars(7, "2026-12-23", 0).kids[2].attr["aria-label"];
 console.log(JSON.stringify(out));"""
 
@@ -98,7 +105,11 @@ class RatingInTheRecipe(unittest.TestCase):
         # taps while the first one is being saved: the last one counts
         self.assertEqual(r["corrected at once"][0], [["rating", day, 3], ["rating", day, 2], "2 ★ saved", "load"])
         self.assertEqual(r["corrected at once"][1], ["Your rating", "Average: 2.5 ★ (2)", "★★☆☆☆"])
+        self.assertEqual(r["corrected at once"][3], 2)                       # the focus stays where it is, not on the last tap
         self.assertEqual(r["no longer allowed"][1], "gone")
+        self.assertEqual(r["given with two taps"][0], [["rating", "2026-12-23", 5], "5 ★ saved", "load"])
+        self.assertEqual(r["taken back with two taps"][0], [["rating", day, 0], "Rating removed", "load"])
+        self.assertEqual(r["done"], ["☆☆☆☆☆", "★★★★★", "★★☆☆☆"])
         self.assertEqual(r["again"], [["rating", day, 0], ["rating", day, 5]])
         self.assertEqual(r["below"], [["Your rating", "Average: 4.5 ★ (3)", "★★★★★"], {"stars": 5, "date": "2026-12-23"}, 3])
         self.assertEqual(r["label"], "3 of 5 stars")
