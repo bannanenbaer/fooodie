@@ -88,9 +88,9 @@ def _step_parts(text):
 
 def word_in_step(stem, text):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
-    one at its start or, from four letters on, near its end (“Babymais”, “Steinpilze”; “Ente” is not in “Zentrum”)."""
+    one at its start or, from four letters on, its end (“Babymais”; “Ente” is not in “Zentrum”, “Rübe” not in “darüber”)."""
     t = _not_food.sub(" ", " %s " % " ".join(text.split()))
-    return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and bool(re.search(stem + "[a-z]{0,3} ", t))
+    return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
 
 
 def _longest_first(words):
@@ -279,7 +279,7 @@ GROUPS = {g.key: g for g in (
            "zeetong", "tongfilet", "tongschar"),
           ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez", "aal", "wels", "hecht", "buckling", "bucklinge", "sole", "soles",
            "carp", "eel", "eels", "pike", "perch", "bream", "coley", "kipper", "colin", "merlu", "merlus", "carpe", "lotte", "raie", "grouper",
-           "groupers", "brochet", "brochets", "1 rape", "g rape", "kg rape", "rapes", "al rape", "un rape", "rape mediano", "el rape", "de rape",
+           "groupers", "brochet", "brochets", "1 rape", "kg rape", "al rape", "un rape", "rape mediano", "el rape", "de rape",
            "rape en", "rape fresco", "rape limpio", "rape grande",
            "rape congelado",
            "dorada", "doradas",

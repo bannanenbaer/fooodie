@@ -696,6 +696,8 @@ _FRESH_WORD = re.compile(r"\b(?:frisch\w*|bund|zweige?|fresh|bunch|sprigs?)\b", 
 
 def fresh(name, original=""):
     """Does the ingredient keep only a few days? (original: the recipe line, for a fresh herb)"""
+    if name in _world.ROLL_NAMES:
+        return True
     _pattern()
     if (name or "") + " frisch" in WORD_TO_KEY and _FRESH_WORD.search(str(original or "")):
         name += " frisch"                                    # “thymian frisch” is a fresh herb, “thymian” the dried one
@@ -709,6 +711,8 @@ def section(name, remembered=None):
     e = entry(name) or entry(VARIETY_BASE.get((name or "")[:80], ""))
     if e:
         return e["a"]
+    if name in _world.ROLL_NAMES:
+        return BREAD
     g = (remembered or {}).get(name)
     if g and g != ELSE:
         return g

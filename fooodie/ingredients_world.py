@@ -512,6 +512,7 @@ PER = {"es": "(de %d %s)", "fr": "(de %d %s)", "nl": "(à %d %s)", "it": "(da %d
 PAPRIKA_SPICE = {"es": "pimentón", "fr": "paprika moulu", "it": "paprika in polvere"}
 # rolls whose word begins like the bread: form in the text -> (name, plural)
 ROLLS = {"broodje": ("broodje", None), "broodjes": ("broodje", "broodjes"), "panino": ("panino", None), "panini": ("panino", "panini")}
+ROLL_NAMES = {name for name, _plural in ROLLS.values()}
 SYNONYMS = {
     "es": {"papa": "patata", "papas": "patatas", "banana": "plátano", "bananas": "plátanos", "brécol": "brócoli", "chile": "guindilla",
            "chiles": "guindillas", "jugo de limón": "zumo de limón", "bacon": "beicon", "ketchup": "kétchup", "crema de leche": "nata",

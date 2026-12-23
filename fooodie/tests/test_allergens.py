@@ -319,7 +319,7 @@ MORE = {
                "4 Tortillas", "Pitabrot", "2 pitas", "naan", "Löffelbiskuits", "Yufkateig"),
     "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
     "eggs": ("Remoulade", "Biskuitboden")}
-MORE["fish"] += ("1 rape de 1 kg", "800 g rape", "2 rapes")
+MORE["fish"] += ("1 rape de 1 kg", "2 kg rape")
 MORE["milk"] += ("Bauerntopfen", "Paneerwürfel")
 NOT_MORE = {"fish": ("1 citron râpé", "8 piques à brochettes", "300 g di rape", "1 cebolla dorada", "légumes à regrouper",
                      "cime di rape", "rape rosse", "rape oil", "pomodori secchi al sole", "cipolla dorata", "Lauch", "gebrochene Nüsse"),
@@ -358,6 +358,7 @@ FOOD = [
 
 
 class Steps(unittest.TestCase):
+    """Running text of the method: an allergen there counts, a tool with a food's name does not – the card decides alike."""
     def test_phrases_of_the_method(self):
         for text in PHRASES:
             self.assertEqual([k for k, g in allergens.GROUPS.items() if g.in_step(text)], [], text)
@@ -365,16 +366,16 @@ class Steps(unittest.TestCase):
             self.assertTrue(allergens.GROUPS[key].in_step(text), (key, text))
 
     def test_own_words(self):
-        for stem, text, found in (("tomat", "kirschtomaten halbieren", True), ("schwe", "in butter schwenken", False), ("schwe",
-        "schweinefilet braten", True),
-                                  ("mais", "den babymais dazu", True), ("kiwi", "mango kiwi", True),
-                                  ("reis", "im kreis ruhren", False), ("reis", "zerreissen", False),
-                                  ("reis", "den reis garen", True), ("reis", "reissalat", True),
-                                  ("prei", "mit preiselbeeren", True), ("toma", "kirschtomaten", True), ("pilz", "steinpilze", True), ("reis",
-                                  "drei preise", False), ("ei", "drei", False), ("rum", "rum dazu", True)):
+        for stem, text, found in (("tomat", "kirschtomaten halbieren", True), ("schwe", "in butter schwenken", False),
+                                  ("schwe", "schweinefilet braten", True), ("mais", "den babymais dazu", True),
+                                  ("kiwi", "mango kiwi", True), ("reis", "im kreis ruhren", False),
+                                  ("reis", "zerreissen", False), ("reis", "den reis garen", True),
+                                  ("reis", "reissalat", True), ("prei", "mit preiselbeeren", True),
+                                  ("rueb", "darueber", False), ("rube", "darubergeben", False),
+                                  ("lamm", "bei kleiner flamme", False), ("reis", "drei preise", False),
+                                  ("ei", "drei", False), ("rum", "rum dazu", True)):
             self.assertEqual(allergens.word_in_step(stem, text), found, (stem, text))
 
-    """Running text of the method: an allergen there counts, a tool with a food's name does not – the card decides alike."""
     def test_food_counts_tools_do_not(self):
         for key, text in STEP_HITS:
             self.assertTrue(allergens.GROUPS[key].in_step(text), text)

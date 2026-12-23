@@ -233,10 +233,11 @@ class HotDogBuns(unittest.TestCase):
                                      ("nl", "1 broodje", "1 broodje"), ("it", "1 panino", "1 panino"), ("en", "4 bread rolls", "4 bread rolls")):
             with self.subTest(line):
                 i18n.apply(language)
-                self.assertEqual(set(items(line)), {text})
-                self.assertEqual(set(items(text)), {text})             # and once more, as the list is read back
+                self.assertEqual(items(line), {text: ingredients.BREAD})
+                self.assertEqual(items(text), {text: ingredients.BREAD})             # and once more, as the list is read back
         i18n.apply("nl")
         self.assertEqual(set(items("3 sneetjes brood")), {"Brood: 3 plakjes"})      # slices, not three loaves
+        self.assertTrue(ingredients.fresh("panino") and ingredients.fresh("broodje"))      # kept as short as bread
 
     def test_spanish_para_still_ends_other_names(self):
         i18n.apply("es")
