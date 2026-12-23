@@ -8,7 +8,7 @@
 - **Importing pasted text:** a text with a name and clear headings (“Ingredients”, “Method”) is read without any AI. If an AI gives a useless answer, the next one you have set up is asked, last the AI of Home Assistant (such as Google Gemini); the recipe says which one read it. If none can, “✍️ Write it yourself” opens the form with your text in it. The other AI helpers (sorting recipes, filters, shopping list, translation, voice sentences) also go on to the next AI.
 - **Allergies in the steps:** something you are allergic to that is named only in the method (“crush 50 g peanuts”) now counts, too: the AI plan leaves the dish out, the plan warns, and the step is marked in the recipe. Tools such as a “pan” or a “butter knife” do not count.
 - **“Run out” while shopping:** a thing tapped as “run out” below the preview of the shopping list is now put on the list; before, it was left off and its mark was gone. What you untick stays marked and is offered again.
-- **Bread on the list:** “2 Brot” in a German list no longer turns into “2 Stück” and then into “2”.
+- **Bread on the list:** “2 bread” stays “2 loaves” and no longer turns into “2 pieces” and then into “2”, in every list language. Rolls stay rolls.
 - **More words for allergies:** fish by its name (halibut, plaice, sole, sea bass, carp, eel …), pasta by its shape (penne, fusilli, farfalle …), wraps and tortillas, regional cheese (Topfen, Edam, comté, taleggio …) and more are recognised now, in all six languages.
 
 ## 0.9.3.3 – kitchen timers that keep running and announce themselves, new features off by default

@@ -423,7 +423,7 @@ UNITS = [
     # Dutch
     (r"eetlepels?", "EL", 1), (r"theelepels?", "TL", 1), (r"snufjes?|mespuntje", "Prise", 1), (r"kopjes?|kopje", "Tasse", 1),
     (r"blikjes?|blikken|blik", "Dose", 1), (r"potjes?|potten", "Glas", 1), (r"pakjes?|pakken|pak|zakjes?|zak", "Packung", 1),
-    (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken", "Scheibe", 1),
+    (r"bosjes?|bossen|bos", "Bund", 1), (r"teentjes?|tenen|teen", "Zehe", 1), (r"plakjes?|plakken|sneetjes?|sneetje|sneden|snede", "Scheibe", 1),
     (r"takjes?", "Zweig", 1), (r"stuks?", "Stück", 1), (r"blaadjes?|bladeren", "Blatt", 1), (r"handjes?|handvol", "Handvoll", 1),
     (r"scheutjes?|scheut", "Schuss", 1), (r"blokjes?", "Würfel", 1),
     # Italian
@@ -510,6 +510,8 @@ SECTIONS = {
 PER = {"es": "(de %d %s)", "fr": "(de %d %s)", "nl": "(à %d %s)", "it": "(da %d %s)"}
 # paprika spice: the word “paprika” is the spice in Spanish/French/Italian, the pod in Dutch
 PAPRIKA_SPICE = {"es": "pimentón", "fr": "paprika moulu", "it": "paprika in polvere"}
+# rolls whose word begins like the bread: form in the text -> (name, plural)
+ROLLS = {"broodje": ("broodje", None), "broodjes": ("broodje", "broodjes"), "panino": ("panino", None), "panini": ("panino", "panini")}
 SYNONYMS = {
     "es": {"papa": "patata", "papas": "patatas", "banana": "plátano", "bananas": "plátanos", "brécol": "brócoli", "chile": "guindilla",
            "chiles": "guindillas", "jugo de limón": "zumo de limón", "bacon": "beicon", "ketchup": "kétchup", "crema de leche": "nata",

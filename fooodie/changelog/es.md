@@ -8,7 +8,7 @@
 - **Importar texto pegado:** un texto con nombre y títulos claros («Ingredientes», «Preparación») se lee sin ninguna IA. Si una IA da una respuesta inservible, se pregunta a la siguiente que tengas configurada, por último a la IA de Home Assistant (por ejemplo Google Gemini); en la receta pone cuál la leyó. Si ninguna lo consigue, «✍️ Escribirla tú mismo» abre el formulario con tu texto. Las demás ayudas con IA (clasificar recetas, filtros, lista de la compra, traducción, frases de voz) también pasan a la siguiente IA.
 - **Alergias en los pasos:** lo que no toleras y solo aparece en la preparación («machacar 50 g de cacahuetes») ahora también cuenta: el plan de la IA omite el plato, el plan avisa y el paso queda marcado en la receta. Los utensilios con nombre de alimento no cuentan.
 - **«Se acabó» al comprar:** lo que tocas como «se acabó» debajo de la vista previa de la lista de la compra ahora entra en la lista; antes faltaba y la marca desaparecía. Lo que desmarcas sigue marcado y se vuelve a ofrecer.
-- **Pan en la lista:** en una lista en alemán, «2 Brot» ya no se convierte en «2 Stück» y después en «2».
+- **Pan en la lista:** «2 pan» queda como «2 panes» y ya no se convierte en «2 piezas» y después en «2», en todos los idiomas de la lista. Los panecillos siguen siendo panecillos.
 - **Más palabras para las alergias:** ahora se reconocen los pescados por su nombre (lenguado, dorada, boquerones, anguila …), la pasta por su forma (penne, fusilli, macarrones …), wraps y tortillas, más quesos (cuajada, edam, comté, taleggio …) y más, en los seis idiomas.
 
 ## 0.9.3.3 – temporizadores que siguen y se anuncian, funciones nuevas desactivadas de inicio

@@ -56,21 +56,24 @@ NOT_FOOD = " (?:" + "|".join((
     "(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|cheesecloth|(?:wine|beer) glass",
     "egg timer|pastry (?:brush|cutter|blender|bag)|(?:walnut|hazelnut|almond|chestnut|peanut|nut|egg) sized",
     "size of (?:a|an) (?:walnut|hazelnut|almond|chestnut|peanut|nut|egg)",
-    "dough hook|fish out|(?:ab|heraus|raus)fischen|perch the|room temperature|toast (?:the|them|it|until|for|in)",
-    "[a-z]*(?:halbier|probier|schwenk|reiss|kreis|preis)[a-z]*|zerbrosel[a-z]*|zu schnecken",
+    "dough hook|fish out the|(?:ab|heraus|raus)fischen|perch the|room temperature|toast (?:the|them|it|for|lightly)",
+    "[a-z]*(?:halbier|probier|schwenk)[a-z]*|(?:zer|ein|ab|auf|aus)?reiss(?:en|t)|(?:um)?kreis(?:e[ns]?|formig[a-z]*)?|preis(?:e[ns]?)?"
+    "|zerbrosel[a-z]*|zu schnecken",
     "creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|cremeu(?:x|ses?)|soyeu(?:x|ses?)",
-    "(?:in|zwei|beiden?|2|kleinen?|grossen?|hohen?|mehreren?|verschiedenen?|feuerfesten?) topfen",
-    "cocottes?|(?:le|un|du|au|votre|ce) moule",
+    "(?:aus den|von den|in|zwei|beiden?|2|vorgewarmten|tiefen|sauberen|kleinen?|grossen?|hohen?|mehreren?|verschiedenen?|feuerfesten?) topfen",
+    "cocottes?|(?:le|un|du|au|votre|ce) moule|demoul[a-z]*|moules? individuels?",
+    "(?:graiss|beurr|rempl)[a-z]+ (?:(?:les|des|vos) )?moules?|dans (?:(?:les|des|vos|de petits|[0-9]+) )?moules?",
     "moules? (?:a|en) (?:muffins?|gateaux?|cakes?|tartes?|tartelettes?|manque|silicone|kouglof|madeleines?|financiers?|souffles?|cupcakes?)",
     "une noix de(?! (?:coco|cajou|pecan|macadamia|grenoble|bresil) )|(?:taille|grosseur) d une (?:noix|noisette|amande)",
     "una nuez de(?! (?:macadamia|brasil|castilla|california|pecan) )|(?:tamano|medida) de una (?:nuez|avellana|almendra)",
     "una noce di(?! (?:cocco|pecan|macadamia) )|(?:grand[ei] come|grandezza di|dimension[ei] di) una (?:noce|nocciola|mandorla)",
     "grootte van een (?:walnoot|hazelnoot|amandel|ei)",
-    "(?:este|esten|quede|queden|bien|ligeramente|superficie|masa|cebolla) (?:dorad|cuajad)[ao]s?",
+    "(?:este|esten|quede|queden|vea|vean|bien|ligeramente|superficie|masa|cebollas?|verduras?|patatas?) (?:dorad|cuajad)[ao]s?",
     "(?:hacer|haz|formar|obtener) una pasta|una pasta (?:homogenea|fina|suave|espesa)|al sole",
     "(?:an?|the|your|same|another|separate|large|big|small|medium|wide|deep|shallow|heavy|hot|warm|cold|dry|clean|empty|greased|oiled"
-    "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|to|into|from|each"
-    "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud) de)"
+    "|stick|nonstick|bottomed|iron|frying|saute|grill|roasting|baking|cake|loaf|oven|heat|preheat|put|remove|to|into|in|from|each"
+    "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
+    "|neem|roer|vet|leg|plaats) de)"
     " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de) )",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
@@ -85,9 +88,9 @@ def _step_parts(text):
 
 def word_in_step(stem, text):
     """An allergy in one's own words (stem and text as preferences._norm writes them): inside a word (“Kirschtomaten”), a short
-    one only at its start or, from four letters on, its end (“Babymais”, but “Ente” is not in “Zentrum”)."""
+    one at its start or, from four letters on, near its end (“Babymais”, “Steinpilze”; “Ente” is not in “Zentrum”)."""
     t = _not_food.sub(" ", " %s " % " ".join(text.split()))
-    return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and stem + " " in t
+    return stem in t if len(stem) > 4 else " " + stem in t or len(stem) == 4 and bool(re.search(stem + "[a-z]{0,3} ", t))
 
 
 def _longest_first(words):
@@ -160,7 +163,8 @@ GROUPS = {g.key: g for g in (
            "acagiu", "paranot", "shea", "karite", "hickory", "pili", "ginkgo", "lychee nut", "beechnut", "bucheckern", "butternut",
            "frangipan", "gianduj", "turron", "torrone"),
           ("nuts", "noce"),
-          {"nutmeg is a seed spice, not a nut": (
+          {"champignons are mushrooms (“pignon” is the pine nut)": ("*champignon*",),
+           "nutmeg is a seed spice, not a nut": (
               "nutmeg", "muskatnuss", "muskatnusse", "noix de muscade", "nuez moscada", "noce moscata", "nootmuskaat"),
            "butternut squash is a pumpkin (a lone “butternut” may be the nut and stays)": (
                "butternut squash", "butternut kurbis", "butternutkurbis", "butternusskurbis", "butternut pumpkin", "courge butternut",
@@ -196,7 +200,7 @@ GROUPS = {g.key: g for g in (
            "tortilla", "coquillette",
            "biskuit", "pennette"),
           ("pate", "pates", "rye", "oat", "oats", "orge", "beer", "beers", "ale", "ales", "pain", "pains", "pan", "panes", "pane", "ble", "toast",
-           "toasts", "penne", "wraps", "pita", "pitas", "naan", "migas", "orzo", "filo", "yufka"),
+           "toasts", "penne", "wraps", "pita", "pitas", "naan", "migas", "orzo", "filo", "yufka", "bun", "buns"),
           {"buckwheat is not a cereal and has no gluten": ("buchweizen", "buckwheat", "sarrasin", "grano saraceno",
                                                            "alforfon", "boekweit", "buchweizenmehl",
                                                            "buckwheat flour", "farine de sarrasin",
@@ -225,10 +229,10 @@ GROUPS = {g.key: g for g in (
            "gorgonzola", "raclette", "halloumi", "burrata", "provolone", "manchego", "roquefort", "requeson",
            "quark", "joghurt", "jogurt", "yoghurt", "yogur", "yaourt", "kefir", "skyr", "whey", "molke", "schmand",
            "kwark", "lactose", "laktose", "lattosio", "lactosa", "casein", "kasein", "custard", "pudding", "bechamel",
-           "besciamella", "dulce de leche", "ghee", "topfenk", "topfent", "topfens", "magertopfen", "speisetopfen", "cuajada", "taleggio", "stracchin",
+           "besciamella", "dulce de leche", "ghee", "topfen", "paneer", "cuajada", "taleggio", "stracchin",
            "edamer", "edammer", "tilsit",
            "obazda", "obatzda", "philadelphia", "appenzeller", "bergkase", "harzer", "limburger", "munster kase"),
-          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana", "topfen", "paneer"),
+          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana"),
           {"plant drinks and coconut cream contain no cow's milk": (
               "kokosmilch", "kokosnussmilch", "coconut milk", "lait de coco", "leche de coco", "latte di cocco",
               "kokosmelk", "mandelmilch", "almond milk", "lait d amande", "leche de almendra", "latte di mandorla",
@@ -241,6 +245,7 @@ GROUPS = {g.key: g for g in (
               "cacao butter", "butterbohne", "butter bean", "beurre de cacahuete", "beurre de cacao",
               "mantequilla de cacahuete", "mantequilla de mani", "burro di arachidi", "burro di cacao", "pindakaas"),
            "bean curd is tofu": ("bean curd", "beancurd"),
+           "pots and stuffing are no Topfen, breadcrumbs no paneer": ("*kochtopfen", "*eintopfen", "*stopfen", "paneermeel"),
            "butternut squash is a pumpkin": ("butternut", "butternuss"),
            "cream of tartar is a grape salt; balsamic cream and crème de cassis have no milk": (
               "cream of tartar", "creme de cassis", "crema di balsamico", "crema di aceto", "crema balsamica",
@@ -274,7 +279,8 @@ GROUPS = {g.key: g for g in (
            "zeetong", "tongfilet", "tongschar"),
           ("vis", "vissen", "thon", "thons", "cod", "hake", "zander", "pez", "aal", "wels", "hecht", "buckling", "bucklinge", "sole", "soles",
            "carp", "eel", "eels", "pike", "perch", "bream", "coley", "kipper", "colin", "merlu", "merlus", "carpe", "lotte", "raie", "grouper",
-           "groupers", "brochet", "brochets", "el rape", "de rape", "rape en", "rape fresco", "rape limpio", "rape grande",
+           "groupers", "brochet", "brochets", "1 rape", "g rape", "kg rape", "rapes", "al rape", "un rape", "rape mediano", "el rape", "de rape",
+           "rape en", "rape fresco", "rape limpio", "rape grande",
            "rape congelado",
            "dorada", "doradas",
            "orata", "orate", "schol", "schollen", "tong", "paling", "snoek", "rochen", "rochenflugel"),

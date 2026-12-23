@@ -8,7 +8,7 @@
 - **Eingefügten Text importieren:** Ein Text mit Namen und klaren Überschriften („Zutaten“, „Zubereitung“) wird ganz ohne KI gelesen. Gibt eine KI eine unbrauchbare Antwort, wird die nächste eingerichtete gefragt, zuletzt die KI aus Home Assistant (etwa Google Gemini); am Rezept steht, welche es gelesen hat. Schafft es keine, öffnet „✍️ Selbst schreiben“ das Formular mit deinem Text. Die anderen KI-Helfer (Rezepte einordnen, Filter, Einkaufsliste, Übersetzung, Sprachsätze) gehen ebenfalls zur nächsten KI weiter.
 - **Allergien in den Schritten:** Was du nicht verträgst und nur in der Zubereitung steht („50 g Erdnüsse zerstoßen“), zählt jetzt auch: Der KI-Plan lässt das Gericht weg, der Plan warnt, und der Schritt ist im Rezept markiert. Werkzeuge wie „Teigschaber“ oder „Buttermesser“ zählen nicht.
 - **„Ist alle“ beim Einkaufen:** Was du unter der Vorschau der Einkaufsliste als „ist alle“ antippst, kommt jetzt auf die Liste. Bisher fehlte es dort, und die Markierung war weg. Was du abwählst, bleibt markiert und wird wieder angeboten.
-- **Brot auf der Liste:** Aus „2 Brot“ wird nicht mehr „2 Stück“ und danach nur „2“.
+- **Brot auf der Liste:** Aus „2 Brot“ wird „2 Brote“ und nicht mehr „2 Stück“ und danach nur „2“, in jeder Listensprache. Brötchen bleiben Brötchen.
 - **Mehr Wörter bei Allergien:** Fische mit ihrem Namen (Heilbutt, Scholle, Seezunge, Barsch, Karpfen, Aal …), Nudeln nach ihrer Form (Penne, Fusilli, Farfalle …), Wraps und Tortillas, weitere Käsesorten (Topfen, Edamer, Comté, Taleggio …) und mehr werden jetzt erkannt, in allen sechs Sprachen.
 
 ## 0.9.3.3 – Kochtimer, die weiterlaufen und sich ansagen, neue Funktionen standardmäßig aus

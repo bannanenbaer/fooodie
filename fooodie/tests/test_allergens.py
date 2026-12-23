@@ -310,7 +310,8 @@ STEP_TOOLS = ["Heat the oil in a large pan.", "Zwiebeln halbieren, probieren.", 
 MORE = {
     "fish": ("Heilbuttfilet", "Scholle", "Rotbarsch", "Wolfsbarsch", "Seezunge", "Steinbutt", "Karpfen", "1 Aal", "Hecht", "Saibling", "Seeteufel", "Wels",
              "halibut", "plaice", "2 sole fillets", "sea bass", "sea bream", "smoked eel", "carp", "pike", "whiting", "snapper",
-             "filet de flétan", "lotte", "églefin", "colin", "loup de mer", "raie", "lieu noir", "lenguado", "dorada", "boquerones", "rape en salsa", "anguila",
+             "filet de flétan", "lotte", "églefin", "colin", "loup de mer", "raie", "lieu noir", "lenguado", "dorada", "boquerones", "rape en salsa",
+             "anguila",
              "orata", "sogliola", "spigola", "nasello", "schol", "zeetong", "paling", "heilbot", "zeebaars", "koolvis", "schelvis", "wijting"),
     "crustaceans": ("cigalas",), "molluscs": ("calmars", "pétoncles", "coquilles"), "celery": ("1 Bund Suppengemüse",),
     "mustard": ("Remoulade",), "sesame": ("semillas de ajonjolí",), "nuts": ("frangipane", "crema gianduja", "turrón"),
@@ -318,9 +319,12 @@ MORE = {
                "4 Tortillas", "Pitabrot", "2 pitas", "naan", "Löffelbiskuits", "Yufkateig"),
     "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
     "eggs": ("Remoulade", "Biskuitboden")}
+MORE["fish"] += ("1 rape de 1 kg", "800 g rape", "2 rapes")
+MORE["milk"] += ("Bauerntopfen", "Paneerwürfel")
 NOT_MORE = {"fish": ("1 citron râpé", "8 piques à brochettes", "300 g di rape", "1 cebolla dorada", "légumes à regrouper",
                      "cime di rape", "rape rosse", "rape oil", "pomodori secchi al sole", "cipolla dorata", "Lauch", "gebrochene Nüsse"),
-            "milk": ("bean curd", "100 g paneermeel"), "celery": ("50 g Tapioca",), "gluten": ("Reis", "pepperoni", "un filo d'olio"),
+            "milk": ("bean curd", "100 g paneermeel", "1 Blumentopf", "fest stopfen"), "celery": ("50 g Tapioca",), "gluten": ("Reis", "pepperoni",
+            "un filo d'olio"),
              "crustaceans": ("Zigarren",)}
 
 
@@ -341,12 +345,15 @@ PHRASES = [
     "Perch the lid on top.", "Fermer la cocotte-minute.", "Ajouter une noix de saindoux.", "Verser dans des moules à muffins.", "Remplir le moule.",
     "Un mélange crémeux.", "Enfiler sur des brochettes.", "Ajouter le zeste râpé.", "Añadir una nuez de manteca de cerdo.", "Hacer una pasta con el ajo.",
     "Condire con un filo d'olio.", "Aggiungere una noce di strutto.", "Balletjes ter grootte van een walnoot.",
-    "Verhit de olie in de pan."]
+    "Verhit de olie in de pan.", "Démouler le gâteau.", "Graisser les moules.", "Répartir dans 6 moules.", "Aus den Töpfen nehmen.",
+    "Hasta que las verduras estén bien doradas.", "Laat de pan afkoelen.", "Put the pan back.", "Toast lightly.", "Champignons braten.", "Im Kreis rühren."]
 FOOD = [
     ("fish", "Bak de tong in de pan."), ("fish", "Añadir el rape en trozos."), ("fish", "Colocar la dorada en la bandeja."), ("fish", "Grill the grouper."),
     ("gluten", "Die Wraps füllen und aufrollen."), ("gluten", "Fill the wraps."), ("gluten", "Remojar pan duro en leche."), ("gluten", "Rallar pan duro."),
     ("gluten", "Tagliare il pan di Spagna a dischi."), ("gluten", "3 fette di pan carré."), ("gluten", "Toast bread in the pan."),
-    ("milk", "Den Topfen glatt rühren."), ("milk", "Ajouter une noix de beurre."), ("nuts", "Ajouter la noix de coco."), ("nuts", "Une noix de coco râpée."),
+    ("milk", "Den Topfen glatt rühren."), ("milk", "Die Topfenmasse füllen."), ("gluten", "Toast in Würfel schneiden."),
+    ("gluten", "Cut the toast in half."), ("gluten", "Butter the bun."), ("fish", "Take the fish out of the pan."), ("fish", "Limpiar un rape."),
+    ("milk", "Ajouter une noix de beurre."), ("nuts", "Ajouter la noix de coco."), ("nuts", "Une noix de coco râpée."),
     ("molluscs", "Ouvrir chaque moule."), ("molluscs", "Des moules à la crème.")]
 
 
@@ -358,10 +365,13 @@ class Steps(unittest.TestCase):
             self.assertTrue(allergens.GROUPS[key].in_step(text), (key, text))
 
     def test_own_words(self):
-        for stem, text, found in (("tomat", "kirschtomaten halbieren", True), ("schwe", "in butter schwenken", False), ("schwe", "schweinefilet braten", True),
+        for stem, text, found in (("tomat", "kirschtomaten halbieren", True), ("schwe", "in butter schwenken", False), ("schwe",
+        "schweinefilet braten", True),
                                   ("mais", "den babymais dazu", True), ("kiwi", "mango kiwi", True),
                                   ("reis", "im kreis ruhren", False), ("reis", "zerreissen", False),
-                                  ("reis", "den reis garen", True), ("ei", "drei", False), ("rum", "rum dazu", True)):
+                                  ("reis", "den reis garen", True), ("reis", "reissalat", True),
+                                  ("prei", "mit preiselbeeren", True), ("toma", "kirschtomaten", True), ("pilz", "steinpilze", True), ("reis",
+                                  "drei preise", False), ("ei", "drei", False), ("rum", "rum dazu", True)):
             self.assertEqual(allergens.word_in_step(stem, text), found, (stem, text))
 
     """Running text of the method: an allergen there counts, a tool with a food's name does not – the card decides alike."""
@@ -383,7 +393,7 @@ class Steps(unittest.TestCase):
             + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \
             + "c._vl = [{ kind: 'dislike', value: 'Kiwis' }]; const no = c._stepAllergy('Kiwi');" \
             + "c._vl = [{ kind: 'allergy', value: 'Kiwis', tools: %s }];" % json.dumps(allergens.NOT_FOOD) \
-            + "console.log(JSON.stringify([out, no, c._stepAllergy('Mango/Kiwi schälen'), c._stepAllergy('Reis')]));"
+            + "console.log(JSON.stringify([out, no, c._stepAllergy('Mango/Kiwi scha\u0308len'), c._stepAllergy('Reis')]));"
         r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
         self.assertEqual(r.returncode, 0, r.stderr)
         out, no, kiwi, rice = json.loads(r.stdout)

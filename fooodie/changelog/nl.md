@@ -8,7 +8,7 @@
 - **Geplakte tekst importeren:** een tekst met een naam en duidelijke kopjes („Ingrediënten”, „Bereiding”) wordt zonder AI gelezen. Geeft een AI een onbruikbaar antwoord, dan wordt de volgende gevraagd die je hebt ingesteld, als laatste de AI van Home Assistant (zoals Google Gemini); bij het recept staat welke het heeft gelezen. Lukt het geen enkele, dan opent „✍️ Zelf schrijven” het formulier met jouw tekst. De andere AI-hulpjes (recepten indelen, filters, boodschappenlijst, vertaling, spraakzinnen) gaan ook door naar de volgende AI.
 - **Allergieën in de stappen:** iets waar je niet tegen kunt en dat alleen in de bereiding staat („50 g pinda's fijnstampen”) telt nu ook mee: het AI-plan laat het gerecht weg, het plan waarschuwt en de stap is in het recept gemarkeerd. Keukengerei met de naam van een voedingsmiddel telt niet mee.
 - **„Is op” bij het boodschappen doen:** wat je onder het voorbeeld van de boodschappenlijst als op aantikt, komt nu op de lijst; eerst ontbrak het daar en was de markering weg. Wat je uitvinkt blijft gemarkeerd en wordt weer aangeboden.
-- **Brood op de lijst:** in een Duitse lijst wordt „2 Brot” niet meer „2 Stück” en daarna „2”.
+- **Brood op de lijst:** “2 brood” blijft “2 broden” en wordt niet meer “2 stuks” en daarna “2”, in elke lijsttaal. Broodjes blijven broodjes.
 - **Meer woorden voor allergieën:** vis bij zijn naam (heilbot, schol, tong, zeebaars, paling …), pasta naar vorm (penne, fusilli, farfalle …), wraps en tortilla's, meer kaassoorten (Edammer, comté, taleggio …) en meer worden nu herkend, in alle zes talen.
 
 ## 0.9.3.3 – kookwekkers die doorlopen en zich aankondigen, nieuwe functies standaard uit

@@ -20,6 +20,7 @@ import pathlib
 import re
 import threading
 import time
+import unicodedata
 from typing import Any
 
 import allergens
@@ -710,7 +711,7 @@ def hits(recipe, entries=None):
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [_norm(re.sub(r"[^\w]|_", " ", s)) for s in steps]
+    texts, step_texts = _recipe_texts(recipe), [_norm(re.sub(r"[^\w]|_", " ", unicodedata.normalize("NFC", s))) for s in steps]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)

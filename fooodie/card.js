@@ -4994,7 +4994,7 @@ class AppleFooodieCard extends HTMLElement {
       if (v.match) return fooodieAllergenHit(v, step, true);
       const stem = this._myStem(v.value);
       if (!stem) return false;
-      const own = " " + this._myNorm(String(step).replace(/[^\p{L}\p{N}]/gu, " ")).split(" ").filter(Boolean).join(" ") + " ";
+      const own = " " + this._myNorm(String(step).normalize("NFC").replace(/[^\p{L}\p{N}]/gu, " ")).split(" ").filter(Boolean).join(" ") + " ";
       const t = v.tools ? own.replace(new RegExp(v.tools, "g"), " ") : own;
       return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
     });

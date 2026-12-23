@@ -625,6 +625,8 @@ def split(line):
     for t in parts:
         tr = catalog_hits(t)
         key, mz = (tr[0], tr[2] if len(tr[2]) > len(tr[0]) else None) if tr else (None, None)
+        if tr and tr[2] in _world.ROLLS:             # “4 broodjes”, “2 panini” are rolls, no loaves
+            key, mz = _world.ROLLS[tr[2]]
         if key == "paprika" and (unit in ("EL", "TL", "Prise", "Msp") or re.search(r"edelsüß|rosenscharf|pulver|geräuchert|scharf", raw, re.I)):
             key, mz = "paprikapulver", None          # paprika by the teaspoon is a spice, not a pod
         if key in ("paprika", "paprikapulver") and list_language() not in ("de", "nl") and not re.search(r"schote", raw, re.I):
@@ -831,8 +833,6 @@ def summarize(ingredients):
         e = entry(name) or {}
         main = WORD_TO_KEY.get(name) == name or name in K
         plural = (_mz(e, name) if main else None) or g["mz"] or g["display"]
-        if e.get("a") == BREAD and not e.get("one") and (g["mz"] or "").lower() not in ("", g["display"].lower()):
-            plural = g["mz"]                           # “4 broodjes”, “2 panini” are rolls, no loaves
         s = dict(g["sums"])
         p0 = e.get("p")
         if p0 and p0[1] == "ml" and "g" in s:          # “200 g Sahne” + “1 Becher Sahne”: grams ≈ millilitres
