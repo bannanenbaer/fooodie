@@ -88,9 +88,14 @@ NOT_FOOD = " (?:" + "|".join((
     "|een|hete|warme|droge|koude|grote|ruime|kleine|diepe|brede|zware|dezelfde|(?:in|uit|van|naar|op|met|haal|verwarm|verhit|zet|schud|laat"
     "|neem|roer|vet|leg|plaats) de)"
     " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
-    # the bottom of a mould (“beurrer le fond”), at full power (“à fond”) – not the stock “le fond de veau”
-    "(?:le|au|un|a|son|votre) fond(?! (?:de (?:veaux?|volailles?|boeuf|gibiers?|legumes?|poissons?|canards?|agneaux?"
-    "|porc|champignons?|crustaces|homards?|viandes?)|brun|blanc|clair) )",
+    # the bottom of a pan or mould where nothing else is named, and at full power (“à fond”). In doubt it is the stock
+    # (“ajouter le fond”, “le fond de poulet”, “le fond chaud”) and stays; “un fond de moules” is one of mussels
+    "fonds? (?:du|d une?|des|de (?:la|l|votre|vos|ce|cette|chaque)) (?:petite?s? |grande?s? )?(?:moule" + _FOR + "?|(?:plat|poele|casserole|cocotte"
+    "|marmite|assiette|verre|verrine|ramequin|tourtiere|saladier)s?)",
+    "fonds (?:des|de vos) (?:petits )?moules" + _FOR + "?",
+    "(?:gratt|racl|chemis|tapiss)(?:er|ez|e|ant) (?:le|les) fonds?(?! (?:de|brun|blanc|clair) )",
+    "(?:re)?(?:couvr|garn|napp|fonc)(?:ir|ez|issez|er) (?:le|les) fonds?(?= (?:$|et (?:les|le|la|ses) (?:bords?|parois?) ))",
+    "a fond(?! (?:de|brun|blanc|clair) )",
     "pans? (?:over|with|on|until|and|is|off|from|juices|drippings|fry|fried|seared)",
 )) + ")(?= )"
 _not_food = re.compile(NOT_FOOD)
@@ -99,8 +104,8 @@ POTS = re.compile("töpfen", re.IGNORECASE)      # pots; folded they read like T
 _A_WRAP = re.compile(" (an?|the|each|every|one|your|this|per|another|[0-9]+)( (?!(?:plastic|cling|saran|foil|film) )[a-z]+)? wrap(?= )")
 
 
-# “beurrer les moules”: the butter stays, the moulds (no mussels) go; the same in card.js
-_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?moules?" + _FOR + "?(?= )")
+# “beurrer les moules”, “beurrer le fond”: the butter stays, the moulds (no mussels) and their bottom go; the same in card.js
+_BUTTERED = re.compile(" (beurr(?:er|ez)) (?:(?:un|le|les|des|vos) )?(?:moules?" + _FOR + "?|fonds?(?! (?:de|brun|blanc|clair) ))(?= )")
 
 
 @functools.lru_cache(4096)
