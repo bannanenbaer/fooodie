@@ -8,9 +8,10 @@ name: HA newest version
 # tools/requirements-integration.in still pins an older one. A failure is a warning sign, not a merge blocker:
 # this workflow is no required check and runs on pull requests only when it changes itself.
 # The lock is made fresh each run, with hashes (uv), from tools/requirements-integration.in: the newest
-# pytest-homeassistant (Home Assistant's own test helpers), aiohasupervisor and frontend and conversation packages,
-# the other pins as they are; Home Assistant and every exact version it pins itself are lifted with overrides (they
-# win over the test helpers' pin of Home Assistant while those lag behind), and the overrides of
+# pytest-homeassistant (Home Assistant's own test helpers), the other pins as they are; Home Assistant and every exact
+# version it pins itself are lifted with overrides (they win over the test helpers' pin of Home Assistant while those
+# lag behind). Its package_constraints.txt keeps aiohasupervisor, the frontend and conversation packages and those of
+# its integrations at the versions it really runs with (habluetooth 10 broke the test helpers). The overrides of
 # tools/requirements-integration-overrides.txt still apply.
 on:
   schedule:
@@ -38,8 +39,11 @@ jobs:
       - name: Lock with the newest Home Assistant
         run: |
           curl -fsS https://pypi.org/pypi/homeassistant/json > "$RUNNER_TEMP/ha.json"
-          python - "$RUNNER_TEMP/ha.json" tools/requirements-integration-overrides.txt "$RUNNER_TEMP/overrides.txt" <<'EOF'
-          import json, re, sys
+          sed -E 's/^(pytest-homeassistant|aiohasupervisor|home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
+            tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
+          python - "$RUNNER_TEMP/ha.json" tools/requirements-integration-overrides.txt "$RUNNER_TEMP/overrides.txt" \
+            "$RUNNER_TEMP/newest.in" "$RUNNER_TEMP/constraints.txt" <<'EOF'
+          import json, re, sys, urllib.request
           info = json.load(open(sys.argv[1], encoding="utf-8"))["info"]
           version = info["version"]
           if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", version):
@@ -49,12 +53,15 @@ jobs:
           mine = {name(l) for l in own}
           pins = [r for r in info["requires_dist"] or [] if "==" in r and "extra ==" not in r and name(r) not in mine]
           open(sys.argv[3], "w", encoding="utf-8").write("\n".join(own + [f"homeassistant=={version}"] + pins) + "\n")
+          url = f"https://raw.githubusercontent.com/home-assistant/core/{version}/homeassistant/package_constraints.txt"
+          limits = urllib.request.urlopen(url, timeout=60).read().decode("utf-8").splitlines()
+          mine |= {name(l) for l in open(sys.argv[4], encoding="utf-8").read().splitlines() if "==" in l and not l.startswith("#")}
+          limits = [l for l in limits if l.strip() and not l.startswith("#") and name(l) not in mine]
+          open(sys.argv[5], "w", encoding="utf-8").write("\n".join(limits) + "\n")
           print(f"Newest Home Assistant: {version}")
           EOF
-          sed -E 's/^(pytest-homeassistant|aiohasupervisor|home-assistant-frontend|hassil|home-assistant-intents|gazetteer-matcher)==.*/\1/' \
-            tools/requirements-integration.in > "$RUNNER_TEMP/newest.in"
           uv pip compile -q --python-version "$(python -c 'import platform; print(platform.python_version())')" --generate-hashes --override "$RUNNER_TEMP/overrides.txt" \
-            "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
+            --constraint "$RUNNER_TEMP/constraints.txt" "$RUNNER_TEMP/newest.in" -o "$RUNNER_TEMP/newest.txt"
           grep -E '^(homeassistant|pytest-homeassistant)==' "$RUNNER_TEMP/newest.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Dependencies
         run: pip install --require-hashes --no-deps -r "$RUNNER_TEMP/newest.txt"
