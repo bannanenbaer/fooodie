@@ -25,7 +25,7 @@ class Todo:
     def __init__(self, *entries, merges=False, sums=False, own_names=None):
         self.items = [{"summary": e, "uid": "old%d" % i} for i, e in enumerate(entries)]
         self.merges, self.sums, self.own_names = merges, sums, own_names or (lambda t: t)
-        self.wrong, self.count, self.notes = {}, {}, {}
+        self.wrong, self.count, self.notes, self.done = {}, {}, {}, []
 
     def on(self, service, n, what):
         self.wrong[(service, n)] = what
@@ -39,6 +39,15 @@ class Todo:
     def names(self):
         return [e["summary"] for e in self.items]
 
+    def tick(self, text, uid=None):
+        e = next(e for e in self.items if e["summary"] == text and uid in (None, e["uid"]))
+        self.items.remove(e)
+        self.done.append(dict(e, status="completed"))
+
+    def rename(self, old, new, last=False):
+        """last: the entry just added, not the old one."""
+        next(e for e in (self.items[::-1] if last else self.items) if e["summary"] == old)["summary"] = new
+
     def __call__(self, domain, service, data=None, answer=False):
         n = self.count[service] = self.count.get(service, 0) + 1
         what = self.wrong.get((service, n), "")
@@ -47,12 +56,15 @@ class Todo:
         if what == "refuse":
             raise RuntimeError("refused %s %d" % (service, n))
         if service == "get_items":
+            more = self.done if "completed" in data["status"] else []
             return {"service_response": {} if what == "missing" else
-                    {"todo.e": {"items": [] if what == "empty" else [dict(e) for e in self.items]}}}
+                    {"todo.e": {"items": [] if what == "empty" else [dict(e) for e in self.items + more]}}}
         if what != "ignore":
             if service == "remove_item":
                 gone = data["item"][:1] if what == "one" else data["item"]
                 self.items = [e for e in self.items if e["uid"] not in gone]
+            elif service == "update_item" and data.get("status") == "completed":
+                self.tick(next(e["summary"] for e in self.items if e["uid"] == data["item"]), data["item"])
             elif service == "update_item":
                 for e in self.items:
                     if e["uid"] == data["item"]:
@@ -69,7 +81,7 @@ class Todo:
         return None
 
 
-class Write(unittest.TestCase):
+class Writing(unittest.TestCase):
     def setUp(self):
         db.reconnect(":memory:")
         for p in (mock.patch("time.sleep"), mock.patch.object(ha, "state", return_value={}), mock.patch.object(ha, "LOOK_TIME", 0)):
@@ -90,6 +102,8 @@ class Write(unittest.TestCase):
                 ha.shopping_list_new("todo.e", items, fill=fill)
         return todo.names()
 
+
+class Write(Writing):
     def test_the_new_list_in_its_order(self):
         self.assertEqual(self.write(Todo("Milch", "Brot"), ["Brot", "Milch", "Eier"]), ["Brot", "Milch", "Eier"])
         self.assertEqual(self.write(Todo("Milch", "Milch"), ["Milch"]), ["Milch"])                  # an old duplicate goes
@@ -410,7 +424,7 @@ class Write(unittest.TestCase):
         todo = Todo("Salz").on("remove_item", 1, "ignore")
         todo.on("get_items", 4, "refuse").on("get_items", 5, "empty").on("get_items", 6, "missing")    # empty: not loaded yet
         self.assertEqual(self.write(todo, ["Milch"], seconds=60), ["Milch"])
-        self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 8))
+        self.assertEqual((todo.count["remove_item"], todo.count["get_items"]), (2, 9))
 
     def test_the_last_one_is_never_taken_off(self):
         # Copilot: the old “Milch” did not go at first, someone deleted the new one of the two – the next try took the last

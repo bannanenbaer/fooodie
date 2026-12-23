@@ -214,7 +214,8 @@ def ai_assign(f, rids):
             ingr = [ai.page_text(z, 40) for z in (r["ingredients"] or [])[:40] if not z.lstrip().startswith("##")]
             items.append({"id": rid, "title": ai.page_text(r["title"], 120), "minutes": r.get("minutes") or None,
                           "ingredients": [z for z in ingr if z]})
-    answer, _x = ai.question_json(PROMPT % (f["name"], f["description"] or f["name"], json.dumps(items, ensure_ascii=False)))
+    answer, _x = ai.question_json(PROMPT % (f["name"], f["description"] or f["name"], json.dumps(items, ensure_ascii=False)),
+                                  check=ai.has("fits"))          # without that list every recipe would count as not fitting
     fits = set()
     for x in (answer or {}).get("fits") or []:
         try:

@@ -24,6 +24,7 @@ import urllib.parse
 import ai
 import ingredients
 import pathlib
+import recipe_text
 from i18n import _
 import runtime
 
@@ -707,8 +708,17 @@ def steps_clean(steps):
 
 
 
+def _count(items):
+    """How many ingredients, headings (“## Dough”) not counted."""
+    return sum(1 for z in items or [] if not ingredients.is_heading(z))
+
+
+def _enough(items):
+    return _count(items) >= 2
+
+
 def complete(r):
-    return bool(r and r.get("title") and len(r.get("ingredients") or []) >= 2 and r.get("steps"))
+    return bool(r and r.get("title") and _enough(r.get("ingredients")) and r.get("steps"))
 
 
 AI_PROMPT = (
@@ -733,8 +743,8 @@ class Locked(RuntimeError):
     pass
 
 
-def plausible(r, source_text):
-    """Are the ingredients really in the text? Protects against invented AI recipes."""
+def found_in(r, source_text):
+    """How many of the ingredients are really in the text. -> (found, all)"""
     import ingredients
     text = source_text.lower()
     hits = 0
@@ -744,7 +754,12 @@ def plausible(r, source_text):
         names = [t["name"] for t in parts] + list(re.findall(r"[a-zäöüß]{4,}", z.lower()))
         if any(n and n.split(" ")[-1][:6] in text for n in names):
             hits += 1
-    n = len(items)
+    return hits, len(items)
+
+
+def plausible(r, source_text):
+    """Are the ingredients really in the text? Protects against invented AI recipes."""
+    hits, n = found_in(r, source_text)
     return n >= 2 and hits >= max(2, 0.7 * n)
 
 
@@ -753,21 +768,54 @@ def report(percent, text):
     """Replaced per job by the import worker and by browser_run.py."""
 
 
-def off_text_with_ai(text, title=None):
+def _answer(res):
+    """The recipe in an AI's answer in our form; None if it says there is none; ValueError if it cannot be understood."""
+    k = recipe_text.from_answer(res)
+    if k is None:
+        return None
+    return {"title": plain_text(k["title"]), "ingredients": [z for z in map(plain_text, k["ingredients"]) if z],
+            "steps": [z for z in map(plain_text, k["steps"]) if z], "servings": servings_of(k["servings"])}
+
+
+def _usable(res, text, steps_there=False):
+    """Raises ai.Unusable if the answer is no use for this text (it goes to the next AI then)."""
+    r = _answer(res)
+    if r is None:
+        if recipe_text.has_list(text):
+            raise ai.Unusable(_('“no recipe”, although the text lists ingredients'))
+        return
+    hits, n = found_in(r, text)
+    count = _('%d ingredients, %d of them in the text, %d steps') % (n, hits, len(r["steps"]))
+    if n < max(2, recipe_text.listed(text) / 2) or not (r["steps"] or steps_there):
+        raise ai.Unusable(_('incomplete: %s') % count)
+    if not plausible(r, text):
+        raise ai.Unusable(_('does not match the text: %s') % count)
+    there, here = recipe_text.language(text), recipe_text.language(" ".join(r["steps"]))
+    if there and here and there != here and not recipe_text.speaks(text, here):
+        raise ai.Unusable(_('another language than the text (%s instead of %s)') % (here, there))
+
+
+def _next_ai(name):
+    report(60, _('The AI before could not manage it, %s is trying …') % name)
+
+
+def off_text_with_ai(text, title=None, steps_there=False):
+    """steps_there: the page gave the steps already, only the ingredients are missing."""
     report(55, _('AI is reading the recipe …'))
     t = text
-    i = t.lower().find("ingredients")
+    i = recipe_text.start(t)
     if i > 1500:
         t = t[i - 1500:]
     t = t[:9000]
-    res, source = ai.question_json(AI_PROMPT + t)
-    if not res.get("recipe_found"):
+    res, source = ai.question_json(AI_PROMPT + t, check=lambda a: _usable(a, t, steps_there), change=_next_ai)
+    _usable(res, t, steps_there)
+    r = _answer(res)
+    if r is None:
         raise RuntimeError(_('There is no recipe in the text.'))
-    r = {"title": plain_text(res.get("title")) or title or "", "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
-         "steps": [plain_text(s) for s in res.get("steps") or [] if plain_text(s)], "servings": servings_of(res.get("servings"))}
-    if not plausible(r, t):
-        raise RuntimeError(_('The AI answer does not match the text (ingredients are not in it) – discarded.'))
-    r["ai"] = source
+    r["title"] = r["title"] or title or ""
+    r["ai"] = ai.label(source)
+    print(_('Recipe read by %s: %d ingredients, %d of them in the text, %d steps')
+          % (r["ai"], *reversed(found_in(r, t)), len(r["steps"])), flush=True)
     return r
 
 
@@ -1578,14 +1626,23 @@ def _off_source(r, text, title):
         return r, None
     if len(text or "") < 150:
         raise RuntimeError(_('No recipe found (too little text).'))
-    k = off_text_with_ai(text, (r or {}).get("title") or title)
+    try:
+        k = off_text_with_ai(text, (r or {}).get("title") or title, bool((r or {}).get("steps")))
+        hint = _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
+    except RuntimeError as e:
+        k = recipe_text.read(text)      # no AI could: the text itself, if it is laid out clearly
+        if not k and not isinstance(e, ai.Unusable):
+            raise                       # none answered, or there is no recipe: that says it already
+        if not k:                       # what each AI did wrong is in the log
+            raise RuntimeError(_('No AI could read the recipe from this text.')) from e
+        k["title"] = title or k["title"]
+        hint = _('Read without AI – please check briefly.')
     old = r or {}
-    r = {"title": old.get("title") or k["title"], "ingredients": old.get("ingredients") if len(old.get("ingredients") or []) >= 2 else k["ingredients"],
+    r = {"title": old.get("title") or k["title"] or _('Recipe without a name'),
+         "ingredients": old.get("ingredients") if _enough(old.get("ingredients")) else k["ingredients"],
          "steps": old.get("steps") or k["steps"], "servings": old.get("servings") or k["servings"],
          "minutes": old.get("minutes")}
-    if not complete(r):
-        raise RuntimeError(_('No complete recipe found (ingredients or steps missing).'))
-    return r, _('Ingredients/steps read from the text by the AI (%s) – please check briefly.') % k["ai"]
+    return r, hint
 
 
 def title_clean(title):
@@ -1647,14 +1704,25 @@ def off_pasted(text, url=None):
     text = (text or "").strip()
     report(20, _('Reading text …'))
     r = off_jsonld([text]) if text.startswith(("{", "[")) else None
+    if r and not r.get("title") and _enough(r.get("ingredients")) and r.get("steps"):
+        r["title"] = _('Recipe without a name')         # all else is there, and no AI could find a name in the data either
     if not url:
         m = re.match(r"^(https?://\S+)\s", text)
         url = (r or {}).get("url") or (m.group(1) if m else None)
     image_url = (r or {}).get("image_url")
     until = time.monotonic() + IMPORT_TIME          # all its pictures together, not 21 × 6 hops × 60 s (F12)
+    own = None if r else recipe_text.read(text)          # clear headings and lists: no AI needed
+    if own and (own["title"] or len(text) < 150):        # an AI is asked only for a name that is missing
+        r = own
+        r["title"] = r["title"] or _('Recipe without a name')
+        print(_('Recipe read without AI: %d ingredients, %d steps')
+              % (_count(own["ingredients"]), len(own["steps"])), flush=True)
     if not r and len(text) < 150:                   # pasted text is read by the AI only: say so, not just “too little”
         raise RuntimeError(_('No recipe found: a pasted text is read by the AI and needs at least 150 characters.'))
-    r, hint = _off_source(r, text if not r else "", None)
+    read_so = r
+    r, hint = _off_source(read_so, text if not read_so else "", None)
+    if own and read_so is own:
+        hint = _('Read without AI – please check briefly.')
     r["source"] = url
     if image_url:
         report(85, _('Loading picture …'))
@@ -1688,14 +1756,18 @@ def off_images_with_ai(image_paths):
             continue
     if not pictures:
         raise RuntimeError(_('No recipe recognised in the picture.'))
-    res, source = ai.question_json(IMAGE_PROMPT, images=pictures)
-    if not res.get("recipe_found"):
-        raise RuntimeError(_('No recipe recognised in the picture.'))
-    r = {"title": plain_text(res.get("title")), "ingredients": [plain_text(z) for z in res.get("ingredients") or [] if plain_text(z)],
-         "steps": [plain_text(x) for x in res.get("steps") or [] if plain_text(x)], "servings": servings_of(res.get("servings"))}
-    if not complete(r):
-        raise RuntimeError(_('The image model did not read a complete recipe.'))
-    return r, source
+
+    def usable(a):
+        r = _answer(a)
+        if not complete(r):             # “no recipe”, too: another model may read a photo this one cannot
+            raise ai.Unusable(_('incomplete: %s') % _('%d ingredients, %d steps') % (
+                _count((r or {}).get("ingredients")), len((r or {}).get("steps") or [])))
+    try:
+        res, source = ai.question_json(IMAGE_PROMPT, images=pictures, check=usable, change=_next_ai)
+        usable(res)
+    except ai.Unusable as e:
+        raise RuntimeError(_('No AI could read a complete recipe from the picture.')) from e
+    return _answer(res), ai.label(source)
 
 
 def ocr_correction(z):
