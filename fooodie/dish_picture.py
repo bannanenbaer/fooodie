@@ -165,7 +165,7 @@ def _rank(name, title):
     return {ingredients.MEAT: 0, ingredients.OG: 1, ingredients.DRY: 2}.get(section, 3)
 
 
-def _lines(r):
+def lines(r):
     return [str(z)[:400] for z in (r.get("ingredients") or [])[:150]]
 
 
@@ -175,7 +175,7 @@ def main_ingredients(r):
     found: dict[str, int] = {}
     unseen = {"ei"} if _CAKE.search(title) or _NO_CAKE.search(title) else set()        # baked into it
     skip = False
-    for line in _lines(r):
+    for line in lines(r):
         if ingredients.is_heading(line):
             skip = bool(_OPTIONAL.search(line))
             continue
@@ -212,7 +212,7 @@ def _clear(r):
     title = str(r.get("title") or "")
     if not _SOUP.search(title) or not _CLEAR_NAME.search(title):
         return False
-    text = " ".join([title, *(z for z in _lines(r) if _wanted(z)), *(str(z) for z in r.get("steps") or [])])
+    text = " ".join([title, *(z for z in lines(r) if _wanted(z)), *(str(z) for z in r.get("steps") or [])])
     return bool(_BROTH.search(text)) and not _CLOUDY.search(text)
 
 
@@ -228,8 +228,13 @@ def _in_english(title):
     return (main + " " + en).strip().replace("cheese cake", "cheesecake")
 
 
-def description(r):
-    """English picture description of a recipe: the dish, what it is served in, its main ingredients."""
+def without_meat(text):
+    """Does the title or the line itself say that it is vegetarian (“vegan mince”)?"""
+    return bool(_NO_MEAT.search(_FIRST.split(text, maxsplit=1)[0]))
+
+
+def dish(r):
+    """The dish by fixed rules, in English: its name, its main ingredients, what it is served in."""
     title = re.sub(r'["\s]+', " ", str(r.get("title") or "")[:120]).strip()
     english = _in_english(title)
     if _NO_MEAT.search(title):
@@ -237,7 +242,16 @@ def description(r):
     name = '"%s"' % (title or "home cooking") + (" (%s)" % english if english and english not in title.lower() else "")
     parts = main_ingredients(r)
     clear = _clear(r)
-    return ("Appetizing, realistic food photograph of the dish %s%s%s. Served %s on a home dining table, "
-            "45 degree view, soft natural daylight, shallow depth of field. No text, no labels, no people, no hands."
-            % (name, ", a clear, golden broth with the ingredients visible in it" if clear else "",
-               (", with " if clear else ", made with ") + ", ".join(parts) if parts else "", _table(r)))
+    return ("The dish %s%s%s. Served %s." % (name, ", a clear, golden broth with the ingredients visible in it" if clear else "",
+                                               (", with " if clear else ", made with ") + ", ".join(parts) if parts else "", _table(r)))
+
+
+def photo(text):
+    """The order for the picture AI: only what is on the plate differs from picture to picture."""
+    return ("Appetizing, realistic food photograph. %s On a home dining table, 45 degree view, soft natural daylight, the whole dish in sharp focus, "
+            "crisp detail. No text, no labels, no people, no hands." % text)
+
+
+def description(r):
+    """English picture description of a recipe without asking a text AI."""
+    return photo(dish(r))
