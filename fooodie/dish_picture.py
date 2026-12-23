@@ -76,7 +76,7 @@ _MEASURE_OF = re.compile(r"(?<![a-z])(cups?|pounds?|lbs?|ounces?|oz|cans?|tins?|
                          r"(?! (?:vegetarisch|veganistisch|plantaardig))", re.I)
 _ANIMAL = re.compile(r"huhn|hühn|hähnchen|pute|rind(?!en?\b)|schwein|speck|schinken|lachs|fisch|garnele|lamm|chicken|beef|pork|bacon|\bham\b|salmon|fish", re.I)
 _DATE = r"(?!\d\d?\.\d\d?\.(?:\d\d){1,2}(?!\.?\d))"
-_PRIVATE = re.compile(r"\S*@\S*|(?:\+|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.\u2010-\u2013-]{0,3}\d){6,}|\d{7,}")
+_PRIVATE = re.compile(r"\S+ ?@ ?\S+\.\w+|\S*@\S*|(?:\+(?: (?=[1-9]\d ))?|\(?\b(?<!\d\.)" + _DATE + r"0)\d(?:[ ()/.\u2010-\u2015\u2212-]{0,3}\d){6,}|\d{7,}")
 _NUMBER_OR_ADDRESS = re.compile(r"@|(?:\+|\b0)\d(?:[ /-]?\d){6}|\d{7}")          # a phone number in a line is no ingredient, and leaves the house to nobody
 
 # the kind of dish, by the end of a word of its name (German compounds end with it), in all languages of the app

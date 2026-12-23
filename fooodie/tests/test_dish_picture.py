@@ -116,6 +116,9 @@ class Picture(unittest.TestCase):
                             ("Kuchen 01.02.2026 18 Uhr", "Kuchen 01.02.2026 18 Uhr"), ("Menü 01.02.2026 – 03.04.2026", "Menü 01.02.2026 – 03.04.2026"),
                             ("Suppe +49 171 123 45 67", "Suppe"), ("Suppe 030\n123\t45\xa067", "Suppe"),
                             ("Suppe 030\u2011123\u201145\u201167", "Suppe"),
+                            ("Suppe von erna @ example.com", "Suppe von"), ("Suppe 030 — 123 45 67", "Suppe"), ("Suppe 030 \u2212 123 45 67", "Suppe"),
+                            ("Suppe + 49 171 123 45 67", "Suppe"), ("Mehl + 100 200 300 g", "Mehl + 100 200 300 g"),
+                            ("Suppe 180—200 °C", "Suppe 180—200 °C"),
                             ("Auflauf 1200-1500 g", "Auflauf 1200-1500 g"), ("Kuchen 24.12.2026", "Kuchen 24.12.2026")):
             with self.subTest(title):
                 self.assertEqual(dish_picture.public(title), left)
