@@ -535,7 +535,7 @@ Object.assign(FOOODIE_DE, {"“Shopping only” may just fill the shopping list 
 Object.assign(FOOODIE_DE, {" (new: {0})": " (neu: {0})", " min": " Min.", " · no source": " · ohne Quelle", " · {0} packages": " · {0} Packungen", " ⚠ your allergy": " ⚠ deine Allergie", " ⭐ must-have": " ⭐ unbedingt", "+1 month": "+1 Monat", "+1 year": "+1 Jahr", "+3 months": "+3 Monate", "Add to stock": "Einbuchen", "Allergy": "Allergie", "Always": "Immer", "Any": "Egal", "Best before": "Haltbar bis", "Code copied": "Code kopiert", "Collapse": "Zuklappen", "Cooked often": "Oft gekocht", "Copy": "Kopieren", "Copy code": "Code kopieren", "Cost: ": "Kosten: ", "Deducted: ": "Abgezogen: ", "Done!": "Geschafft!", "Easy": "Einfach", "Effort: ": "Aufwand: ", "Enjoy your meal! 🍽": "Guten Appetit! 🍽", "Full": "Voll", "Google": "Chefkoch", "How was it?": "Wie war's?", "Import": "Importieren", "Import again anyway": "Trotzdem neu importieren", "Ingredient": "Ist", "Keep": "Behalten", "Leave free": "Frei lassen", "Majority": "Mehrheit", "Manage filters": "Filter verwalten", "Meal plan": "Essensplan", "Medium": "Mittel", "Never": "Nie", "None": "Keine", "Nothing found": "Nichts gefunden", "On a PC (Chrome, Edge, Firefox)": "Am PC (Chrome, Edge, Firefox)", "Other": "Sonstiges", "Preview": "Vorschau", "Quantity": "Menge", "Really clear {0}?": "Wirklich {0} leeren?", "Remove": "Entfernen", "Saved": "Gespeichert", "Scan package": "Packung scannen", "Servings & time": "Menge & Zeit", "Show the bookmarks bar (Ctrl+Shift+B).": "Lesezeichenleiste einblenden (Strg+Umschalt+B).", "Source": "Quelle", "Source: ": "Quelle: ", "Storage": "Speicher", "Sure?": "Sicher?", "Swipe: right 👍 · left 👎 · up ⭐ must-have": "Wischen: rechts 👍 · links 👎 · hoch ⭐ unbedingt", "Title": "Titel", "Tools": "Werkzeuge", "Understood: ": "Verstanden: ", "Unknown barcodes from the scanner": "Unbekannte Strichcodes vom Scanner", "View": "Ansehen", "When full": "Wenn voll", "Why? (optional)": "Warum? (optional)", "easy": "einfach", "elaborate": "aufwendig", "expensive": "teuer", "expired!": "abgelaufen!", "file": "Datei", "files": "Dateien", "from Mealie": "aus Mealie", "medium": "mittel", "min": "Min.", "no source": "ohne Quelle", "serving": "Portion", "without meat": "ohne Fleisch", "{0} links": "{0} Links", "{0} min": "{0} Min.", "{0} ★ saved": "{0} ★ gespeichert", "⏱ Timer {0} min": "⏱ Timer {0} Min.", "⏳ open": "⏳ offen", "⚙︎ Rule": "⚙︎ Regel", "✓ decided": "✓ steht", "✓ majority": "✓ Mehrheit", "✗ rejected": "✗ abgelehnt", "⟳ Landscape": "⟳ Quer", "＋ Create filter": "＋ Filter anlegen", "＋ Suggest something else": "＋ Etwas anderes vorschlagen", "🎲 drawn": "🎲 ausgelost", "🏷 AI filters:": "🏷 KI-Filter:", "🏷 Manage filters": "🏷 Filter verwalten", "👩‍🍳 Cooking mode": "👩‍🍳 Kochmodus", "📌 fixed": "📌 steht", "📷 Photo / PDF": "📷 Foto / PDF", "📷 Photo / file": "📷 Foto / Datei", "🔖 To Fooodie": "🔖 Zu Fooodie", "🤖 AI: suggest something else": "🤖 KI: etwas anderes vorschlagen"});
 Object.assign(FOOODIE_DE, {"🥗 Starter": "🥗 Vorspeise", "🍚 Side": "🍚 Beilage", "🍰 Dessert": "🍰 Nachtisch", "＋ Starter": "＋ Vorspeise", "＋ Side": "＋ Beilage", "＋ Dessert": "＋ Nachtisch", "Menu": "Menü", "Starter": "Vorspeise", "Side": "Beilage", "Dessert": "Nachtisch", "{0} for {1}": "{0} für {1}", "Search recipes or just type, e.g. rice": "Rezept suchen oder einfach eintragen, z. B. Reis", "✓ Add as text": "✓ Als Text eintragen", "today": "heute"});
 Object.assign(FOOODIE_DE, {"Auto (HA language)": "Automatisch (Sprache in HA)"});
-Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
+Object.assign(FOOODIE_DE, {"lupin": "Lupinen", "sulphites": "Sulfite", "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.": "Fooodie erkennt Allergene nur an den Wörtern der Zutatenliste und der Schritte und kann welche übersehen – z. B. in Fertigprodukten, unter ungewöhnlichen Namen, bei Tippfehlern oder als Spuren. Prüfe Zutaten und Verpackung immer selbst. Wir übernehmen keine Verantwortung."});
 Object.assign(FOOODIE_DE, {"Integration: links are read as the site delivers them (recipe data), without the import browser of the app. If a site only shows its recipe with JavaScript, use the bookmarklet or paste the text. Photos and PDFs are read by the AI.": "Integration: Links werden so gelesen, wie die Seite sie ausliefert (Rezeptdaten) – ohne den Import-Browser der App. Zeigt eine Seite ihr Rezept nur per JavaScript, nimm das Lesezeichen oder füge den Text ein. Fotos und PDFs liest die KI.", "Fooodie runs as a Home Assistant integration – what only the app has": "Fooodie läuft als Home-Assistant-Integration – was nur die App hat", "A few things only the Fooodie app can do: open recipe sites that build their recipe only in the browser (use the bookmarklet or paste the text instead), recognise the text in photos itself (here the AI has to read the photo), and keep pictures on a network drive.": "Ein paar Dinge kann nur die Fooodie-App: Rezeptseiten öffnen, die ihr Rezept erst im Browser aufbauen (nimm stattdessen das Lesezeichen oder füge den Text ein), den Text in Fotos selbst erkennen (hier muss die KI das Foto lesen) und Bilder auf einem Netzwerkspeicher ablegen."});
 Object.assign(FOOODIE_DE, {"Switch from Mealie": "Umstieg von Mealie", "Copies all recipes from Mealie (ingredients, steps, servings, picture, source). Running it again skips what is already here; Mealie itself stays unchanged.": "Übernimmt alle Rezepte aus Mealie (Zutaten, Schritte, Portionen, Bild, Quelle). Nochmal ausführen überspringt, was schon da ist; Mealie selbst bleibt unverändert.", "Mealie address, e.g. http://mealie.local:9000": "Mealie-Adresse, z. B. http://mealie.local:9000", "API token from Mealie (profile → API tokens)": "API-Schlüssel aus Mealie (Profil → API-Tokens)", "Copy recipes from Mealie": "Rezepte aus Mealie übernehmen", "{0} ({1} of {2})": "{0} ({1} von {2})", " · {0} errors": " · {0} Fehler", "Mealie address for pictures (optional) – the Mealie integration in HA is used": "Mealie-Adresse für die Bilder (optional) – die Mealie-Integration in HA wird benutzt"});
 Object.assign(FOOODIE_DE, {"•••••• stored – type to replace": "•••••• hinterlegt – zum Ersetzen neu eintippen", "•••••• typed, not saved yet": "•••••• eingetippt, noch nicht gespeichert", "•••••• typed, not saved yet – fill in the rest": "•••••• eingetippt, noch nicht gespeichert – bitte den Rest ausfüllen", "not set": "nicht gesetzt", "– not used –": "– nicht benutzen –", "– no AI set up in Home Assistant –": "– keine KI in Home Assistant eingerichtet –", "– keep everything here –": "– alles hier behalten –", "– no network storage in Home Assistant yet –": "– noch kein Netzwerkspeicher in Home Assistant –", "– choose –": "– auswählen –", "e.g. gemma3:4b (list appears once Ollama is reachable)": "z. B. gemma3:4b (Liste erscheint, sobald Ollama erreichbar ist)", "No phones found – install the Home Assistant companion app on the phones.": "Keine Handys gefunden – auf den Handys die Home-Assistant-App installieren.", "– nobody –": "– niemand –"});
@@ -4627,6 +4627,9 @@ class AppleFooodieCard extends HTMLElement {
       const li = this._el("li", null, s);
       li.append(...this._stepTips(shown.tips[i]));
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
+      this._myPreferences().then(() => {       // named only here, not among the ingredients – the plan looks here, too
+        if (this._stepAllergy(s)) li.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
+      });
       const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
       ol.append(li);
@@ -4984,12 +4987,22 @@ class AppleFooodieCard extends HTMLElement {
       return z;
     });
   }
+  // does a step name one of my allergies? (as preferences.hits: an allergen without tools like “pan”, else a word that begins with it)
+  _stepAllergy(step) {
+    return (this._vl || []).some((v) => {
+      if (v.kind !== "allergy") return false;
+      if (v.match) return fooodieAllergenHit(v, step, true);
+      const stem = this._myStem(v.value);
+      return !!stem && (" " + this._myNorm(step)).includes(" " + stem);
+    });
+  }
+  _myNorm(t) { return (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, ""); }
+  _myStem(t) { const n = this._myNorm(t); return n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n; }
   _myHits(ingredient) {
-    const norm = (t) => (t || "").toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ß/g, "ss").replace(/[^a-z0-9 ]/g, "");
-    const z = norm(ingredient);
+    const z = this._myNorm(ingredient);
     let kind = null;
     for (const v of this._vl || []) {
-      const n = norm(v.value), stem = n.length > 4 ? n.slice(0, Math.max(4, n.length - 2)) : n;
+      const stem = this._myStem(v.value);
       const hit = v.match ? fooodieAllergenHit(v, ingredient) : stem && z.includes(stem);
       if (hit) { if (v.kind === "allergy") return "allergy"; kind = "dislike"; }
     }
@@ -5241,11 +5254,13 @@ class AppleFooodieCard extends HTMLElement {
         before.append(line);
       }
     }
+    const runOut = new Set();
     const z = this._el("div", "row");
     const go = this._button(T("🛒 Put ticked items on the shopping list"), async () => {
       const classify = [...before.querySelectorAll("input[type=checkbox]")].filter((c) => c.checked).map((c) => c.value);
       // which held boxes the preview showed (ticked or not): a plain ticked name then means the meals shown for the list
       classify.push(...(v.held || []).map((e) => "shown:" + (e.token || "fresh:" + e.name)));
+      classify.push(...runOut);         // tapped as “run out” below the preview: “goes on the list”
       classify.push("shown:");          // this card says which held boxes it showed – also when there were none (Codex 12)
       const r = await this._run(() => this._api("shopping/fill", { ...z0, classify, days_choice }), false);
       if (r) {
@@ -5266,7 +5281,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!vr.length) chips.append(this._el("span", "small", T("Nothing marked as “always at home” yet.")));
       for (const x of vr) {
         const c = this._el("button", "chip" + (x.all ? " on" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
-        c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
+        c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; runOut.add(x.name); c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
         const away = this._button("×", async () => { if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow(); }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
@@ -5438,7 +5453,7 @@ AppleFooodieCard.prototype._f_preferences = async function () {
 // Welcome: allergies on the first ever start of a person (common ones as one-tap chips, anything else typed in)
 const FOOODIE_ALLERGENS = ["nuts", "peanuts", "gluten", "milk", "eggs", "fish", "shellfish", "soy", "celery", "mustard", "sesame", "lupin", "sulphites"];
 // Shown wherever allergies are entered or highlighted: matching only sees the words of the ingredient list
-const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
+const FOOODIE_ALLERGY_NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps. It can miss some – e.g. in ready-made products, under unusual names, with typos, or as traces. Always check the ingredients and packaging yourself. We accept no responsibility.";
 // A common allergen: the server sends its words with the entry (v.match, from allergens.py) – matched exactly like
 // allergens.Group.hits there: folded text, look-alikes (v.match.skip) cut out, words anywhere, "whole" only as a word.
 const fooodieFold = (t) => String(t || "").toLowerCase().normalize("NFKD").replace(/ß/g, "ss").replace(/œ/g, "oe").replace(/æ/g, "ae")
@@ -5452,16 +5467,23 @@ const fooodieSkip = (m, esc) => {   // no lookbehind: Safari before 16.4 cannot 
   if ((m.inner || []).length) parts.push(m.inner.map(esc).join("|"));
   return parts.length ? new RegExp(parts.join("|"), "g") : null;
 };
-const fooodieAllergenHit = (v, text) => {
+// step: running text of the method, tools and shapes with a food's name do not count (as allergens.Group.in_step)
+const fooodieAllergenHit = (v, text, step = false) => {
   if (!v._re) {
     const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const m = v.match;
     v._re = { skip: fooodieSkip(m, esc),
       hit: new RegExp([...m.words.map(esc), ...m.whole.map((w) => " " + esc(w) + " ")].join("|")) };
   }
+  let tools = null;
+  if (step && v.match.tools) {
+    const bread = new RegExp(v.match.bread).test(" " + fooodieFold(text) + " ");
+    tools = new RegExp(v.match.tools.replace("%s", bread ? "" : "|pans?"), "g");
+  }
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
   return String(text || "").split(/[+,;/&|()[\]\n]/).some((part) => {
     let t = " " + fooodieFold(part) + " ";
+    if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
     return v._re.hit.test(t);
   });

@@ -703,12 +703,17 @@ def hits(recipe, entries=None):
     """-> {"allergy": {who…}, "dislike": {who…}} for a recipe
 
     Allergen groups look at the whole ingredient lines, like the card – the parsed names drop words that matter
-    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”)."""
+    (“Buchweizenmehl” -> “weizenmehl”, “Kokosmilch” stays but “Sojamilch” -> “milch”).
+    An allergy looks at the steps, too: “50 g Erdnüsse zerstoßen” may be written only there."""
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
-    texts = _recipe_texts(recipe)
+    steps = [str(s) for s in recipe.get("steps") or []]
+    texts, step_texts = _recipe_texts(recipe), [_norm(s) for s in steps]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
+            res[kind].add(who)
+        elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
+                                    any((" " + m) in " " + t for t in step_texts)):       # a word that begins with it
             res[kind].add(who)
     return res
 

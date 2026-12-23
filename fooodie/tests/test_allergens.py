@@ -296,8 +296,44 @@ class Groups(unittest.TestCase):
         self.assertTrue(allergens.GROUPS["eggs"].hits("1 Ei"))
 
 
+STEP_HITS = [("gluten", "Con el pan tostado"), ("gluten", "rebanadas y un pan"), ("gluten", "Serve with bread."), ("eggs", "2 Eier unterrühren."),
+             ("nuts", "Mit Walnüssen bestreuen."), ("milk", "Butter the tin."), ("molluscs", "Ajouter les moules."), ("fish", "Fischfilet braten."),
+             ("sulphites", "Mit Wein ablöschen."), ("milk", "Mit Sahne cremig rühren.")]
+STEP_TOOLS = ["Heat the oil in a large pan.", "Zwiebeln halbieren, probieren.", "Mit dem Teigschaber in den Eierbecher geben.",
+              "Use a nutcracker and a pastry brush.",
+              "Walnussgroße Kugeln formen, butterweich garen.", "Verser dans un moule.", "Lorbeer herausfischen; fish out the bay leaf.", "Verwarm de pan.",
+              "Cut into egg-sized pieces with a butter knife.", "Until creamy and nutty, in a wine glass."]
+
+
+class Steps(unittest.TestCase):
+    """Running text of the method: an allergen there counts, a tool with a food's name does not – the card decides alike."""
+    def test_food_counts_tools_do_not(self):
+        for key, text in STEP_HITS:
+            self.assertTrue(allergens.GROUPS[key].in_step(text), text)
+        for text in STEP_TOOLS:
+            self.assertEqual([k for k, g in allergens.GROUPS.items() if g.in_step(text)], [], text)
+        self.assertTrue(allergens.GROUPS["gluten"].hits("pan"))                  # an ingredient line stays strict
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_the_card_decides_alike(self):
+        card = card_source()
+        code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
+        method = card[card.index("  _stepAllergy(step) {"):card.index("  _myHits(ingredient) {")]
+        texts = [t for _k, t in STEP_HITS] + STEP_TOOLS
+        js = code + "class C {" + method + "}\nconst c = new C(), out = {};" \
+            + "const specs = %s, texts = %s;" % (json.dumps({k: g.spec() for k, g in allergens.GROUPS.items()}), json.dumps(texts)) \
+            + "for (const k in specs) { c._vl = [{ kind: 'allergy', value: k, match: specs[k] }]; out[k] = texts.map((t) => c._stepAllergy(t)); }" \
+            + "c._vl = [{ kind: 'dislike', value: 'Kiwis' }]; const no = c._stepAllergy('Kiwi'); c._vl = [{ kind: 'allergy', value: 'Kiwis' }];" \
+            + "console.log(JSON.stringify([out, no, c._stepAllergy('Die Kiwi schälen'), c._stepAllergy('Reis')]));"
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out, no, kiwi, rice = json.loads(r.stdout)
+        self.assertEqual(out, {k: [g.in_step(t) for t in texts] for k, g in allergens.GROUPS.items()})
+        self.assertEqual((no, kiwi, rice), (False, True, False))
+
+
 class Disclaimer(unittest.TestCase):
-    NOTE = "Fooodie only recognises allergens by the words in the ingredient list."
+    NOTE = "Fooodie only recognises allergens by the words in the ingredient list and the steps."
 
     def test_shown_in_the_welcome_the_preferences_and_the_recipe(self):
         card = card_source()
@@ -360,6 +396,16 @@ class ServerMatching(unittest.TestCase):
             for line in ("100 g peanuts", "2 EL Erdnussbutter", "pindakaas"):
                 self.assertEqual(preferences.hits({"ingredients": [line]})["allergy"], {A}, (value, line))
             db.run("DELETE FROM preferences")
+
+    def test_an_allergen_named_only_in_a_step_counts(self):
+        preferences.enter(A, "allergy", "peanuts")
+        preferences.enter(B, "allergy", "Kiwis")
+        preferences.enter(B, "dislike", "Koriander")
+        def who(*steps):
+            return preferences.hits({"ingredients": ["200 g Reis"], "steps": list(steps)})
+        self.assertEqual(who("50 g Erdnüsse zerstoßen und darüberstreuen."), {"allergy": {A}, "dislike": set()})
+        self.assertEqual(who("Eine Kiwi in Scheiben schneiden, Koriander dazu."), {"allergy": {B}, "dislike": set()})
+        self.assertEqual(who("Reis kochen.", "Servieren."), {"allergy": set(), "dislike": set()})
 
     def test_free_text_keeps_the_stem_match(self):
         preferences.enter(A, "allergy", "Kiwis")

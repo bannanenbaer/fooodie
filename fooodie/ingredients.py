@@ -70,7 +70,7 @@ _k("petersilie|schnittlauch|basilikum|dill|koriander|minze|thymian frisch|rosmar
 _k("radieschen", OG, st=1, mz="Bund Radieschen")
 _k("mais", DRY, p=(285, "g", "Dose"), round=True)
 # bread & bakery
-_k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Stück")
+_k("brot|brötchen|toast|toastbrot|baguette|fladenbrot|burger buns|burgerbrötchen|tortilla|tortillas|wraps", BREAD, st=1, mz="Brote")
 # hot dog buns are long rolls of their own, not just any rolls (“4 Hot Dog Brötchen” was “Brötchen” on the list)
 _k("hotdogbrötchen|hotdog-brötchen|hot dog brötchen|hot-dog-brötchen|hotdog brötchen|hot-dog brötchen|hot dog-brötchen", BREAD,
    one=True, st=1, mz="Hotdog-Brötchen")

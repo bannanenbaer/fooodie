@@ -47,6 +47,15 @@ def fold(t):
 SEPARATORS = re.compile(r"[+,;/&|()\[\]\n]")        # the same in card.js (fooodieAllergenHit)
 
 
+# in a step, but no food (folded text; no lookbehind, the card uses the same): tools, shapes and sizes, and verbs that
+# hold a food's name (“halbieren”, “probieren”). “pan” (%s) is bread in Spanish only.
+NOT_FOOD = (" (?:[a-z]+(?:schaber|messer|reibe|rasp|holz|sieb|pinsel|papier|gross(?:e[nrs]?)?|formig(?:e[nrs]?)?|weich(?:e[nrs]?)?|zacht)"
+            "|(?:wein|bier)glas|eierbecher|milchtopf|muschelform|nutcracker|(?:bread|butter) knife|cheese grater|(?:wine|beer) glass"
+            "|egg timer|pastry (?:brush|cutter|blender|bag)|[a-z]+ sized|dough hook|fish out|(?:ab|heraus|raus)fischen|moule"
+            "|[a-z]*(?:halbier|probier)[a-z]*|zerbrosel[a-z]*|creamy|buttery|nutty|nussig[a-z]*|milchig[a-z]*|soyeu(?:x|se)%s)(?= )")
+PAN_IS_BREAD = " (?:el|los|las|con|y|una|hasta) "
+
+
 def _longest_first(words):
     return sorted(set(words), key=lambda w: (-len(w), w))
 
@@ -85,15 +94,23 @@ class Group:
         “coconut milk” and the exclusion would hide the milk."""
         return any(self._part(p) for p in SEPARATORS.split(str(text or "")))
 
-    def _part(self, text):
+    def in_step(self, text):
+        """hits() for a step of the method: running text, where tools and shapes carry the names of food, too."""
+        tools = re.compile(NOT_FOOD % ("" if re.search(PAN_IS_BREAD, " %s " % fold(text)) else "|pans?"))
+        return any(self._part(p, tools) for p in SEPARATORS.split(str(text or "")))
+
+    def _part(self, text, tools=None):
         t = " %s " % fold(text)
+        if tools:
+            t = tools.sub(" ", t)
         if self._skip:
             t = self._skip.sub(" ", t)
         return bool(self._hit.search(t))
 
     def spec(self):
         """The terms for the card (folded, plain data)."""
-        return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner}
+        return {"words": self.words, "whole": self.whole, "skip": self.skip, "suffix": self.suffix, "inner": self.inner,
+                "tools": NOT_FOOD, "bread": PAN_IS_BREAD}
 
 
 GROUPS = {g.key: g for g in (

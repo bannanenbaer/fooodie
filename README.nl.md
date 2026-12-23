@@ -76,7 +76,7 @@ ingebouwde editor verbeteren.
   of een gratis dienst).
 - **Voorraad** (optioneel) – barcodes scannen (Open Food Facts), houdbaarheidsdatums, minimumvoorraad.
 - **Beoordelingen, allergieën en voorkeuren** – voorkeuren worden versleuteld opgeslagen en alleen aan de eigenaar getoond. Veelvoorkomende allergenen (de 14 EU-allergenen, in alle zes talen) herkennen ook hun typische ingrediënten, bijv. „schaal- en weekdieren” → garnalen, mosselen.
-  > **Let op:** Fooodie herkent allergenen alleen aan de woorden in de ingrediëntenlijst en kan er een paar missen – bijv. in kant-en-klare producten, onder ongebruikelijke namen, bij typefouten of als sporen. Controleer de ingrediënten en de verpakking altijd zelf. Wij aanvaarden geen enkele verantwoordelijkheid.
+  > **Let op:** Fooodie herkent allergenen alleen aan de woorden in de ingrediëntenlijst en de stappen en kan er een paar missen – bijv. in kant-en-klare producten, onder ongebruikelijke namen, bij typefouten of als sporen. Controleer de ingrediënten en de verpakking altijd zelf. Wij aanvaarden geen enkele verantwoordelijkheid.
 - **Herinneringen** via de Home Assistant-app (stemmen, ontdooien, ontbrekende boodschappen).
 - **Spraakassistent** – „Wat eten we vandaag?”, stap voor stap koken met je stem, boodschappenlijst, plannen en stemmen via
   Home Assistant Assist, in elke taal die Fooodie spreekt.
