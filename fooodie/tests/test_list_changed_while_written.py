@@ -203,6 +203,52 @@ class OwnWords(Writing):
         todo.on("remove_item", todo.count["remove_item"] + 1, gone)
         self.assertEqual(sorted(self.write(todo, ["Ingwer", "Brot"], seconds=1)), ["Brot", "Ingwer", "Ingwer (Bio)"])
 
+    def test_what_could_not_be_taken_off_goes_later(self):
+        # renamed while the list was written, and the other one could not be taken off: it goes with the next fill, or
+        # the job that tidies up – the renamed one is the one that stays
+        for tidy in (False, True):
+            todo = Todo("Brot", "Ingwer").on("add_item", 2, lambda t: t.rename("Ingwer", "Ingwer (Bio)")).always("remove_item", "ignore")
+            self.write(todo, ["Brot", "Ingwer"])
+            self.assertEqual(sorted(todo.names()), ["Brot", "Brot", "Ingwer", "Ingwer (Bio)"])
+            with mock.patch.object(ha, "call_service", todo):
+                self.assertEqual(sorted(ha.counted("todo.e", todo.items)), ["Brot", "Ingwer (Bio)"])
+                todo.wrong = {}
+                if tidy:
+                    ha.tidy("todo.e")
+                    self.assertEqual(sorted(todo.names()), ["Brot", "Ingwer (Bio)"])
+            self.assertEqual(sorted(self.write(todo, lambda pending: pending)), ["Brot", "Ingwer (Bio)"])
+
+    def test_from_before_is_not_the_other_one_of_what_is_left_over(self):
+        # theirs is there since an earlier fill, the app's is there twice (not to be taken off), and someone deletes the
+        # new one: the old one is the last of the app's and stays
+        for tidy in (False, True):
+            todo = Todo("Brot", "Ingwer")
+            self.write(todo, ["Brot", "Ingwer"])
+            todo.rename("Ingwer", "Ingwer (Bio)")
+            self.write(todo, ["Brot", "Ingwer"])
+            todo.always("remove_item", "ignore")
+            self.write(todo, ["Brot", "Ingwer"])
+            self.assertEqual(sorted(todo.names()), ["Brot", "Brot", "Ingwer", "Ingwer", "Ingwer (Bio)"])
+            todo.wrong = {}
+            todo.items.remove([e for e in todo.items if e["summary"] == "Ingwer"][-1])
+            with mock.patch.object(ha, "call_service", todo):
+                self.assertEqual(sorted(ha.counted("todo.e", todo.items)), ["Brot", "Ingwer", "Ingwer (Bio)"])
+                if tidy:
+                    ha.tidy("todo.e")
+            self.assertEqual(sorted(self.write(todo, lambda pending: pending)), ["Brot", "Ingwer", "Ingwer (Bio)"])
+
+    def test_the_other_one_is_deleted_while_the_job_tidies_up(self):
+        # it gives the eggs their amount back first; meanwhile someone deletes the bread that was to stay
+        def gone(todo):
+            todo.items = [e for e in todo.items if e["uid"] != "old2"]
+        for theirs in ([], ["Brot (Bio)"]):
+            todo = Todo("5 Eier", "Brot", "Brot", *theirs).on("update_item", 1, gone)
+            ha._remember_left("todo.e", {"old0": ["5 Eier", "3 Eier", False], "old1": ["Brot", None, True]})
+            ha._remember_written("todo.e", {"old3": "Brot"}, ["old3"])
+            with mock.patch.object(ha, "call_service", todo):
+                ha.tidy("todo.e")
+            self.assertEqual(todo.names(), ["3 Eier", "Brot", *theirs])
+
     def test_which_change_is_read_as_usual(self):
         for was, now, own in (("Ingwer", "Ingwer (Bio)", True), ("Ingwer", "Ingwer TEST geändert", True),
                               ("2 Becher Sahne (je 200 g)", "3 Becher Sahne (je 200 g)", False), ("Milch: 1 l", "Milch: 2 Liter", False),
@@ -219,5 +265,5 @@ class OwnWords(Writing):
         db.run("UPDATE remembered SET value='{' WHERE name='list_written'")
         self.assertEqual(ha._written("todo.e"), {})
         with mock.patch.object(db, "run", side_effect=db.sqlite3.OperationalError("full")):
-            ha._remember_written("todo.e", {})
+            ha._remember_written("todo.e", {}, [])
 
