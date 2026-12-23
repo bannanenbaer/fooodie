@@ -98,6 +98,8 @@ class AllergiesBeforeWishes(Base):
             got = self.planned() - activities
             self.assertEqual(got & self.bad, set(), wish)
             self.assertLessEqual(got, safe)
+            if wish == "vegetarisch":
+                self.assertTrue(got, wish)
         self.assertTrue(got)
 
     def test_a_wish_from_a_note_on_the_day(self):
