@@ -2,39 +2,56 @@
 
 **English** · [Deutsch](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/de.md) · [Español](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/es.md) · [Français](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/fr.md) · [Italiano](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/it.md) · [Nederlands](https://github.com/bannanenbaer/fooodie/blob/main/fooodie/changelog/nl.md)
 
-## 0.9.3.4 – a shopping list that keeps your changes, clearer settings, more allergy warnings, many security fixes
-- **⚠ Before you update – AppArmor 3.0 or newer is required.** Home Assistant OS has it (18.4, 18.5 and the preview of 19.0: AppArmor 3.1.7), so there is nothing to do there. If you run Home Assistant on a Linux of your own, look with `sudo apparmor_parser --version`: Debian 12 and newer and Ubuntu 22.04 and newer have it. Older systems such as Debian 11 or Ubuntu 20.04 cannot load Fooodie's protection profile any more, and the app may not start – update the system first.
-- **Ticked off means at home:** Fooodie remembers what you tick off on the to-do list: spices, rice, pasta, tins and drinks for 60 days, fresh things until Sunday. The shopping reminder and the next list leave it out until a meal has used it up. A tap on the reminder opens “Still to buy” with “I still have it” for each ingredient.
-- **New, off by default – “Fresh things shortly before”:** meat, fish, bread, salad, fresh herbs and short-lived dairy go onto the list only 1–4 days (your choice) before cooking or preparing.
-- **New, off by default – “Whole day at home”:** one button says that everything for a day is there; the list and the reminder leave it out.
-- **Shopping list, changed while it is being written:** an entry you tick off or rename in those few seconds no longer comes back next to it. Words of your own in an entry of Fooodie (“Ginger (organic)”) stay when the list is filled or sorted again; what a recipe needs then gets an entry of its own.
-- **Never less on the list than before:** if writing the shopping list fails half-way, only Fooodie's own new entries are taken back.
-- **Choosing dishes for the list:** each dish and course is chosen on its own; ticking a new side dish no longer brings back a main dish you left out. Things made while cooking (“400 ml marinade”) and the liquid of a jar stay off the list, and hot dog buns are an item of their own.
-- **“Run out” while shopping:** a thing tapped as “run out” below the preview of the shopping list is now put on the list; before, it was left off and its mark was gone. What you untick stays marked and is offered again.
-- **Bread on the list:** “2 bread” becomes “2 loaves” and no longer “2 pieces” and then “2”, in every list language. Rolls stay rolls.
-- **Allergies in the steps:** something you are allergic to that is named only in the method (“crush 50 g peanuts”) now counts, too: the AI plan leaves the dish out, the plan warns, and the step is marked in the recipe. Tools such as a “pan” or a “butter knife” do not count.
-- **More words for allergies:** fish by its name (halibut, plaice, sole, sea bass, carp, eel …), pasta by its shape (penne, fusilli, farfalle …), wraps and tortillas, regional cheese (Topfen, Edam, comté, taleggio …) and more are recognised now, in all six languages. Everyday words that only contain the letters no longer warn (“clamped lid”, “flatten”, German “Lorbeerblätter”).
-- **Allergies in dishes and ready-made products:** food made of several things now counts for everything it usually contains: Spätzle and gnocchi for eggs, pancakes and shortcrust pastry for gluten, eggs and milk, breaded food for eggs, vegetable stock for celery, chocolate for milk and soy. Products and seasonings that often contain an allergen count, too: sausage and curry powder for celery and mustard, stock with its kind named (beef stock, stock cubes) and ready-made gravy for celery, couverture for milk and soy, curry paste for crustaceans, mole for peanuts, nuts and sesame, gherkins and barbecue sauce for mustard. In doubt Fooodie warns; a product without that allergen is marked, too. **Fooodie can still miss an allergen: always read the packaging yourself. We accept no responsibility.**
-- **Allergies that cannot be read:** the AI then plans nothing and says so, instead of planning without them.
-- **Preparation in time:** in German and English recipes Fooodie recognises steps that start the day before or earlier (marinating, soaking, resting) and shows them in the recipe. With “Thaw and prepare-ahead reminder” switched on, the evening reminder says when to begin.
-- **Courses and votes:** starter, sides and dessert keep their own shopping marks when a day is moved or emptied, or when recipes are merged. “Cooked” takes a dish out of the pantry only once, votes given at the same moment each count, and a plan entered by hand is stored whole or not at all.
-- **Votes that did not arrive:** if Fooodie could not store a vote while swiping (for example on a device that is not confirmed yet), the dish still flew away and “Done – thanks!” came at the end. Now the dish comes back and the reason stays on the screen until the vote is stored or you tap “Later”. Votes of an old dashboard card that still used a former address were refused; they are stored again.
-- **Rate in the recipe:** the five stars are now in the opened recipe, too, next to the average of all ratings. Shown is your last rating; tapping changes it, the same star again takes it back. So far there were stars only in the week plan and at the end of the cooking mode.
-- **Pantry:** a minimum is compared with the stock in its own unit, and missing packages are rounded up.
-- **Timers:** the ⏱ button moved from the bar into cooking mode (“⏱ Timer”). There is one timer bar per page, unreachable speakers are left alone and named, and music that played before is not taken for the announcement.
-- **Importing pasted text:** a text with a name and clear headings (“Ingredients”, “Method”) is read without any AI. If an AI gives a useless answer, the next one you have set up is asked, last the AI of Home Assistant (such as Google Gemini); the recipe says which one read it. If none can, “✍️ Write it yourself” opens the form with your text in it. The other AI helpers (sorting recipes, filters, shopping list, translation, voice sentences) also go on to the next AI.
-- **Subheadings of the ingredients (app only):** after the update Fooodie looks once more at the pages of imported recipes whose ingredients have no subheadings yet (“For the sauce”), and of those where an older version took headings over in capitals. Only subheadings are added, and only if every ingredient is still as on the page; amounts, steps, title and pictures are never touched. No AI is asked. It runs slowly in the background, one page per site and minute; a page that cannot be reached is tried on three days at most. The list from before is kept: “↩ Ingredients as before” in the recipe editor, until you change the ingredients by hand. Subheadings you deleted by hand in an older version may come back once.
-- **Group headings of the ingredients** (“Broth & meat”) line up with the list and no longer stick out on the left.
-- **AI image of a dish:** it now shows what is in the dish. The picture AI is told the main ingredients in English (meat, vegetables, noodles, side dishes; no water, salt or spices), what kind of dish it is, and to serve soup and stew in a bowl and cake on a cake plate. If a text AI is set up, it describes the finished dish for the picture AI; the description is checked (among other things: no meat or fish that is not in the recipe, no other dish beside it) and kept with the recipe. Not happy with the picture? “🖼 Change picture” has “✨ New AI image”, also with a wish (“with more noodles”), which is sent to the picture AI. The old picture stays until you take the new one.
-- **Delete a picture:** “🖼 Change picture” → “🗑 Delete picture”. The recipe stays, and the picture does not come back by itself.
-- **Recipes page:** recipes without a source or with an import error are listed again. Merging duplicates takes picture, votes, plan and shopping marks along. The number of a deleted recipe is never given to a new one.
-- **Search:** simple wishes such as “without mushrooms” work in German and English; when a wish is unclear, nothing is filtered.
-- **Settings rebuilt:** six areas, one line per setting, details only while their function is on, rare ones behind “More settings”. A typed AI key is no longer lost, and a stored key never goes along to another provider or server.
-- **Faster and easier to use:** the card shows the last plan of this device at once and refreshes it a moment later. Dialogs work with keyboard and screen reader, and on a phone opening a day no longer jumps to the top.
-- **Printing:** if the printer's answer breaks off, Fooodie says that the page may be printing already and does not send it twice. If no printer is set yet, only an administrator can have Fooodie look for one.
-- **Stopping:** the app now ends by itself when Home Assistant stops it, instead of being killed after 10 seconds; a change under way gets up to 8 seconds. Finished helper processes of the import browser no longer stay behind.
-- **Integration (HACS):** a failed start says so at once and is tried again; voice answers no longer wait behind an import. Translation and batch import no longer stay “running” after an error.
-- **Security:** the findings of two security scans in December 2026 are fixed: limits for recipe text, pictures, requests and memory, tighter rules for the import browser, stricter checks for printer, keys and network storage. Recipe pages that can be reached over IPv6 only can no longer be imported. The integration reads PDFs with pypdf 7.4.2, which closes a gap with prepared files.
+## 0.9.3.4 – a shopping list that respects your changes, more allergy warnings, tidier settings
+
+### Before you update
+- **⚠ Make a backup of the app first.** The update rebuilds the database, and only with this backup can you go back to 0.9.3.3.
+- **⚠ AppArmor 3.0 or newer is required.** Home Assistant OS brings it along; on a Linux of your own, Debian 12 and Ubuntu 22.04 or newer have it, and on older systems the app may not start.
+
+### The most important
+- **The shopping list treats your changes with more care:** what you tick off or rename is as a rule kept, even while the list is being written.
+- **Many more allergy warnings.** Fooodie can still miss something: always read the packaging yourself.
+- **Votes no longer get lost unnoticed.**
+- **The settings are tidied up.**
+- **AI images show what is really in the dish.**
+
+### Shopping
+- **Ticked off means at home:** Fooodie remembers lasting things for 60 days and fresh ones until Sunday, and leaves them off the next list until a meal has used them up. A tap on the shopping reminder opens “Still to buy” with “I still have it” for each ingredient.
+- **Your changes stay:** what you tick off or rename while the list is being written is as a rule not on it a second time, and words of your own on Fooodie's entries, such as “Ginger (organic)”, stay. If writing fails, there is never less on the list than before.
+- **“Run out”:** what you tap below the preview now really goes onto the list.
+- **New, off by default – “Fresh things shortly before”:** meat, fish, bread, salad and the like go onto the list only 1–4 days (your choice) before cooking or preparing.
+- **New, off by default – “Whole day at home”:** one button says that everything for a day is there.
+- **More precise:** each dish and each course is chosen on its own, and things you make yourself, such as “400 ml marinade”, stay off the list. “2 bread” becomes “2 loaves”.
+
+### Allergies
+- **More is recognised, in all six languages:** kinds of fish, pasta and cheese, dishes, ready-made products and seasonings (such as sausage and curry powder for celery and mustard), and ingredients named only in a step. In doubt Fooodie warns, and if your allergies cannot be read, the AI plans nothing.
+- **⚠ Fooodie can still miss an allergen: always read the packaging yourself. We accept no responsibility.**
+
+### Recipes and pictures
+- **Stars in the recipe:** you can rate right in the opened recipe and see the average of all ratings.
+- **AI images:** the picture AI is told the main ingredients and the kind of dish. Under “🖼 Change picture” there are “✨ New AI image”, also with a wish, and “🗑 Delete picture”.
+- **Pasting text:** a text with a name and clear headings is read without any AI. If one AI fails, the next one you have set up is asked.
+- **After the update Fooodie fetches recipe pages once more (app only):** for imported recipes without subheadings (“For the sauce”) it slowly adds them in the background; amounts, steps and pictures are left alone. “↩ Ingredients as before” in the recipe editor takes it back.
+- **⚠ Deleted subheadings can come back once in the process** if you removed them by hand in an older version.
+- **⚠ Recipe pages that can be reached over IPv6 only** can no longer be imported.
+- **Recipes page and search:** recipes without a source or with an import error are listed again. Simple wishes such as “without mushrooms” work in German and English.
+
+### Planning and cooking
+- **Votes:** if a vote cannot be stored while swiping, the dish stays and you see the reason instead of “Done – thanks!”.
+- **Preparing in time:** in German and English recipes Fooodie recognises steps that start the day before or earlier, such as marinating. With “Thaw and prepare-ahead reminder” switched on, it tells you in the evening.
+- **Timers:** the ⏱ button is now in cooking mode. Speakers that cannot be reached are left out and named.
+- **Pantry:** “Cooked” deducts a dish only once, and missing packages are rounded up.
+
+### Using it
+- **Settings:** six areas, one line per setting, rare ones behind “More settings”.
+- **Faster:** the last plan appears at once, the new one right after. On a phone the page no longer jumps to the top when you open a day.
+- **Accessibility:** dialogs work with keyboard and screen reader.
+
+### Technology and security
+- **Security:** the findings of two security scans in December 2026 are fixed. A stored AI key never goes along to another provider or server.
+- **Printing:** if the printer's answer breaks off, the page is not sent twice. Without a printer set, only an administrator can have one looked for.
+- **Stopping:** the app ends by itself when Home Assistant stops it, and finishes a change under way if it can.
+- **Integration (HACS):** a failed start is reported at once and tried again. PDFs are read with pypdf 7.4.2, which closes a security gap.
 
 ## 0.9.3.3 – kitchen timers that keep running and announce themselves, new features off by default
 - **Own timers:** the ⏱ button in the bar sets timers of your own – once, “every 30 minutes, 4 times” or “daily at 18:00, 3 days” – and who gets a push when it rings (only people who may plan; a kiosk tablet never). Step timers now also understand minutes and hours in English, French, Spanish, Italian and Dutch, and “1 hour 30 minutes”.

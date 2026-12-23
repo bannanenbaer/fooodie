@@ -2,39 +2,56 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · [Español](es.md) · [Français](fr.md) · **Italiano** · [Nederlands](nl.md)
 
-## 0.9.3.4 – una lista della spesa che conserva le tue modifiche, impostazioni più chiare, più avvisi sulle allergie e molte correzioni di sicurezza
-- **⚠ Prima di aggiornare: serve AppArmor 3.0 o successivo.** Home Assistant OS lo include già (18.4, 18.5 e l'anteprima di 19.0: AppArmor 3.1.7), quindi lì non c'è nulla da fare. Se Home Assistant gira su un tuo Linux, controlla con `sudo apparmor_parser --version`: Debian dalla 12 e Ubuntu dalla 22.04 ce l'hanno. I sistemi più vecchi come Debian 11 o Ubuntu 20.04 non possono più caricare il profilo di protezione di Fooodie e l'app potrebbe non avviarsi: aggiorna prima il sistema.
-- **Spuntato vuol dire in casa:** Fooodie ricorda ciò che spunti nella lista delle cose da fare: spezie, riso, pasta, conserve e bevande per 60 giorni, i prodotti freschi fino a domenica. Il promemoria della spesa e la lista successiva lo lasciano fuori finché un piatto non l'ha consumato. Un tocco sul promemoria apre «Ancora da comprare» con «Ce l'ho ancora» per ogni ingrediente.
-- **Nuovo, spento di default – «Prodotti freschi poco prima»:** carne, pesce, pane, insalata, erbe fresche e latticini a breve scadenza vanno sulla lista solo 1–4 giorni (a scelta) prima di cucinare o preparare.
-- **Nuovo, spento di default – «Giornata completa in casa»:** un pulsante dice che per un giorno c'è tutto; la lista e il promemoria lo lasciano fuori.
-- **Lista della spesa modificata mentre viene scritta:** una voce che spunti o rinomini in quei pochi secondi non ricompare più accanto. Le tue parole in una voce di Fooodie («Zenzero (bio)») restano quando la lista viene riempita o ordinata di nuovo; ciò che serve a una ricetta riceve allora una voce propria.
-- **Mai meno sulla lista di prima:** se la scrittura della lista della spesa si interrompe a metà, vengono tolte solo le voci nuove di Fooodie.
-- **Scegliere i piatti per la lista:** ogni piatto e ogni portata si sceglie da sé; spuntare un nuovo contorno non riporta più un piatto principale che avevi tolto. Ciò che nasce cucinando («400 ml di marinata») e il liquido di un vasetto restano fuori dalla lista, e i panini per hot dog sono una voce a sé.
-- **«Finito» durante la spesa:** ciò che tocchi come finito sotto l'anteprima della lista della spesa ora va nella lista; prima mancava e il segno era sparito. Ciò che deselezioni resta segnato e viene riproposto.
-- **Pane nella lista:** «2 pane» diventa «2 pani» e non più «2 pezzi» e poi «2», in ogni lingua della lista. I panini restano panini.
-- **Allergie nei passaggi:** ciò che non tolleri ed è nominato solo nella preparazione («tritare 50 g di arachidi») ora conta: il piano dell'IA esclude il piatto, il piano avvisa e il passaggio è segnato nella ricetta. Gli utensili con il nome di un alimento non contano.
-- **Più parole per le allergie:** ora si riconoscono i pesci dal nome (orata, sogliola, spigola, nasello, anguilla …), la pasta dalla forma (penne, fusilli, farfalle …), wrap e tortillas, altri formaggi (taleggio, stracchino, grana …) e altro ancora, in tutte e sei le lingue. Le parole comuni che ne contengono solo le lettere non avvisano più («leggermente», «olive snocciolate»).
-- **Allergie nei piatti e nei prodotti pronti:** gli alimenti composti ora contano per tutto ciò che contengono di solito: gnocchi e pasta all'uovo per le uova, crespelle e pasta frolla per glutine, uova e latte, la panatura per le uova, il brodo per il sedano, il cioccolato per latte e soia. Contano anche i prodotti e i condimenti che spesso contengono un allergene: salsicce e curry in polvere per sedano e senape, fondo bruno e sugo d'arrosto pronto per il sedano, cioccolato da copertura per latte e soia, pasta di curry per i crostacei, mole per arachidi, frutta a guscio e sesamo, cetriolini e salsa barbecue per la senape. Nel dubbio Fooodie avvisa, anche per un prodotto senza quell'allergene. **Fooodie può comunque non riconoscere un allergene: leggi sempre tu stesso la confezione. Non ci assumiamo alcuna responsabilità.**
-- **Allergie che non si possono leggere:** l'IA non pianifica nulla e lo dice, invece di pianificare senza.
-- **Preparare in tempo:** nelle ricette in tedesco e in inglese Fooodie riconosce i passaggi che iniziano il giorno prima o ancora prima (marinare, ammollare, riposare) e li mostra nella ricetta. Con «Promemoria per scongelare e preparare» acceso, il promemoria della sera dice quando iniziare.
-- **Portate e voti:** antipasto, contorni e dolce conservano i propri segni della spesa quando un giorno viene spostato o svuotato, o quando si uniscono ricette. «Cucinato» toglie un piatto dalla dispensa una sola volta, i voti dati nello stesso momento contano tutti e un piano inserito a mano viene salvato per intero o per niente.
-- **Voti che non arrivavano:** se Fooodie non riusciva a salvare un voto durante lo scorrimento (per esempio su un dispositivo non ancora confermato), il piatto volava via lo stesso e alla fine risultava tutto fatto. Ora il piatto torna e il motivo resta sullo schermo finché il voto non è salvato o tocchi «Più tardi». I voti di una vecchia scheda della dashboard che usava ancora un indirizzo precedente venivano rifiutati; ora vengono di nuovo salvati.
-- **Valutare nella ricetta:** le cinque stelle ora ci sono anche nella ricetta aperta, accanto alla media di tutte le valutazioni. È mostrata la tua ultima valutazione; un tocco la cambia, la stessa stella un’altra volta la toglie. Finora le stelle c’erano solo nel piano settimanale e alla fine della modalità cucina.
-- **Dispensa:** la scorta minima si confronta con le scorte nella sua unità, e le confezioni mancanti si arrotondano per eccesso.
-- **Timer:** il pulsante ⏱ è passato dalla barra alla modalità cucina («⏱ Timer»). C'è una sola barra dei timer per pagina, gli altoparlanti non raggiungibili vengono saltati e nominati, e la musica di prima non viene scambiata per l'annuncio.
-- **Importare testo incollato:** un testo con un nome e titoli chiari («Ingredienti», «Preparazione») viene letto senza alcuna IA. Se un'IA dà una risposta inutilizzabile, si chiede alla successiva che hai configurato, per ultima l'IA di Home Assistant (ad esempio Google Gemini); nella ricetta c'è scritto quale l'ha letta. Se nessuna ci riesce, «✍️ Scrivila tu» apre il modulo con il tuo testo. Anche gli altri aiuti IA (classificazione delle ricette, filtri, lista della spesa, traduzione, frasi vocali) passano all'IA successiva.
-- **Sottotitoli degli ingredienti (solo app):** dopo l'aggiornamento Fooodie guarda ancora una volta le pagine delle ricette importate i cui ingredienti non hanno ancora sottotitoli («Per il sugo») o in cui una versione precedente li ha ripresi in maiuscolo. Si aggiungono solo sottotitoli, e solo se ogni ingrediente è ancora come sulla pagina; quantità, passi, titolo e immagini non vengono toccati. Non si chiede a nessuna IA. Gira lentamente in sottofondo, una pagina per sito al minuto; una pagina non raggiungibile viene provata in tre giorni diversi al massimo. La lista di prima resta conservata: «↩ Ingredienti come prima» nell'editor, finché non modifichi gli ingredienti a mano. I sottotitoli cancellati a mano in una versione precedente possono tornare una volta.
-- **I titoli dei gruppi di ingredienti** («Brodo e carne») sono allineati con la lista e non sporgono più a sinistra.
-- **Immagine IA di un piatto:** ora mostra cosa c'è nel piatto. L'IA per le immagini riceve gli ingredienti principali in inglese (carne, verdure, pasta, contorni; niente acqua, sale o spezie), il tipo di piatto e l'indicazione di servire zuppe e stufati in una ciotola e le torte su un piatto da torta. Se è configurata un'IA di testo, descrive il piatto finito all'IA per le immagini; la descrizione viene controllata (tra l’altro: niente carne o pesce che non siano nella ricetta, nessun altro piatto accanto) e salvata con la ricetta. L'immagine non ti piace? In «🖼 Cambia immagine» c'è «✨ Nuova immagine IA», anche con un desiderio («con più pasta»), che viene inviato all’IA per le immagini. La vecchia immagine resta finché non prendi quella nuova.
-- **Eliminare un'immagine:** «🖼 Cambia immagine» → «🗑 Elimina immagine». La ricetta rimane e l'immagine non torna da sola.
-- **Pagina delle ricette:** le ricette senza fonte o con un errore di importazione sono di nuovo elencate. Unendo i doppioni si conservano immagine, voti, piano e segni della spesa. Il numero di una ricetta eliminata non viene mai dato a una nuova.
-- **Ricerca:** i desideri semplici funzionano in tedesco e in inglese («ohne Pilze», «without mushrooms»); se un desiderio non è chiaro, non si filtra nulla.
-- **Impostazioni rifatte:** sei aree, una riga per impostazione, dettagli solo con la funzione accesa, le voci rare dietro «Altre impostazioni». Una chiave IA digitata non va più persa, e una salvata non viene mai inviata a un altro fornitore o server.
-- **Più veloce e più facile da usare:** la scheda mostra subito l'ultimo piano di questo dispositivo e lo aggiorna un attimo dopo. Le finestre funzionano con tastiera e lettore di schermo, e sul telefono aprire un giorno non riporta più in cima.
-- **Stampa:** se la risposta della stampante si interrompe, Fooodie dice che la pagina forse è già in stampa e non la invia due volte. Se non è ancora impostata una stampante, solo un amministratore può farla cercare a Fooodie.
-- **Arresto:** l'app ora termina da sola quando Home Assistant la ferma, invece di essere interrotta dopo 10 secondi; una modifica in corso ha fino a 8 secondi. I processi ausiliari terminati del browser di importazione non restano più appesi.
-- **Integrazione (HACS):** un avvio non riuscito viene segnalato subito e ritentato; le risposte vocali non aspettano più un'importazione. La traduzione e l'importazione multipla non restano più «in corso» dopo un errore.
-- **Sicurezza:** i problemi trovati da due analisi di sicurezza di dicembre 2026 sono corretti: limiti per testi delle ricette, immagini, richieste e memoria, regole più strette per il browser di importazione, controlli più severi per stampante, chiavi e archiviazione di rete. Le pagine di ricette raggiungibili solo via IPv6 non si possono più importare. L'integrazione legge i PDF con pypdf 7.4.2, che chiude una falla con file manipolati.
+## 0.9.3.4 – una lista della spesa che rispetta le tue modifiche, più avvisi sulle allergie, impostazioni più ordinate
+
+### Prima dell'aggiornamento
+- **⚠ Fai prima un backup dell'app.** L'aggiornamento ristruttura il database, e solo con questo backup puoi tornare alla 0.9.3.3.
+- **⚠ È necessario AppArmor 3.0 o più recente.** Home Assistant OS lo include; su un Linux tuo lo hanno Debian dalla 12 e Ubuntu dalla 22.04, e su sistemi più vecchi l'app potrebbe non avviarsi.
+
+### Le cose più importanti
+- **La lista della spesa tratta le tue modifiche con più cura:** ciò che spunti o rinomini di regola si conserva, anche mentre viene scritta.
+- **Molti più avvisi sulle allergie.** Fooodie può comunque non accorgersi di qualcosa: leggi sempre tu stesso la confezione.
+- **I voti non vanno più persi senza che si noti.**
+- **Le impostazioni sono in ordine.**
+- **Le immagini IA mostrano ciò che c'è davvero nel piatto.**
+
+### Spesa
+- **Spuntato vuol dire in casa:** Fooodie ricorda ciò che si conserva per 60 giorni e i prodotti freschi fino a domenica, e li lascia fuori dalla lista successiva finché un piatto non li ha consumati. Un tocco sul promemoria della spesa apre «Ancora da comprare» con «Ce l'ho ancora» per ogni ingrediente.
+- **Le tue modifiche restano:** ciò che spunti o rinomini mentre la lista viene scritta di regola non compare una seconda volta, e le tue aggiunte alle voci di Fooodie, come «Zenzero (bio)», restano. Se la scrittura non riesce, sulla lista non c'è mai meno di prima.
+- **«Finito»:** ciò che tocchi sotto l'anteprima ora va davvero sulla lista.
+- **Nuovo, spento di default – «Prodotti freschi poco prima»:** carne, pesce, pane, insalata e simili vanno sulla lista solo 1–4 giorni (a scelta) prima di cucinare o preparare.
+- **Nuovo, spento di default – «Giornata completa in casa»:** un pulsante dice che per un giorno c'è tutto.
+- **Più precisa:** ogni piatto e ogni portata si sceglie da sé, e ciò che fai tu, come «400 ml di marinata», resta fuori dalla lista. «2 pane» diventa «2 pani».
+
+### Allergie
+- **Si riconosce di più, in tutte e sei le lingue:** tipi di pesce, pasta e formaggio, piatti, prodotti pronti e condimenti (per esempio salsicce e curry in polvere per sedano e senape), e ingredienti nominati solo in un passaggio. Nel dubbio Fooodie avvisa, e se le tue allergie non si possono leggere, l'IA non pianifica nulla.
+- **⚠ Fooodie può comunque non riconoscere un allergene: leggi sempre tu stesso la confezione. Non ci assumiamo alcuna responsabilità.**
+
+### Ricette e immagini
+- **Stelle nella ricetta:** puoi valutare direttamente nella ricetta aperta e vedi la media di tutte le valutazioni.
+- **Immagini IA:** l'IA per le immagini riceve gli ingredienti principali e il tipo di piatto. In «🖼 Cambia immagine» ci sono «✨ Nuova immagine IA», anche con un desiderio, e «🗑 Elimina immagine».
+- **Incollare un testo:** un testo con un nome e titoli chiari viene letto senza alcuna IA. Se un'IA non ci riesce, si chiede alla successiva configurata.
+- **Dopo l'aggiornamento Fooodie consulta ancora una volta le pagine delle ricette (solo app):** nelle ricette importate senza sottotitoli («Per la salsa») li aggiunge lentamente in background; quantità, passaggi e immagini non cambiano. Con «↩ Ingredienti come prima» nell'editor della ricetta lo annulli.
+- **⚠ I sottotitoli eliminati possono così tornare una volta,** se li avevi tolti a mano in una versione precedente.
+- **⚠ Le pagine di ricette raggiungibili solo via IPv6** non si possono più importare.
+- **Pagina delle ricette e ricerca:** le ricette senza fonte o con un errore di importazione sono di nuovo elencate. I desideri semplici funzionano in tedesco e in inglese («ohne Pilze», «without mushrooms»).
+
+### Pianificare e cucinare
+- **Voti:** se un voto non si può salvare durante lo scorrimento, il piatto resta e vedi il motivo, invece di «Fatto – grazie!».
+- **Preparare in tempo:** nelle ricette in tedesco e in inglese Fooodie riconosce i passaggi che iniziano il giorno prima o ancora prima, come marinare. Con «Promemoria per scongelare e preparare» acceso, ti avvisa la sera.
+- **Timer:** il pulsante ⏱ ora è nella modalità cucina. Gli altoparlanti non raggiungibili vengono saltati e nominati.
+- **Dispensa:** «Cucinato» scala un piatto una sola volta, e le confezioni mancanti si arrotondano per eccesso.
+
+### Uso
+- **Impostazioni:** sei aree, una riga per impostazione, le voci rare dietro «Altre impostazioni».
+- **Più veloce:** l'ultimo piano appare subito, quello nuovo un attimo dopo. Sul telefono la pagina non torna più in cima quando apri un giorno.
+- **Accessibilità:** le finestre funzionano con tastiera e lettore di schermo.
+
+### Tecnica e sicurezza
+- **Sicurezza:** i problemi trovati da due analisi di sicurezza di dicembre 2026 sono corretti. Una chiave IA salvata non viene mai inviata a un altro fornitore o server.
+- **Stampa:** se la risposta della stampante si interrompe, la pagina non viene inviata due volte. Senza una stampante impostata, solo un amministratore può farla cercare.
+- **Arresto:** l'app termina da sola quando Home Assistant la ferma e, se può, completa una modifica in corso.
+- **Integrazione (HACS):** un avvio non riuscito viene segnalato subito e ritentato. I PDF vengono letti con pypdf 7.4.2, che chiude una falla di sicurezza.
 
 ## 0.9.3.3 – timer che continuano e si annunciano, nuove funzioni spente di default
 - **Timer propri:** il pulsante ⏱ nella barra imposta timer propri – una volta, «ogni 30 minuti, 4 volte» o «ogni giorno alle 18:00, 3 giorni» – e chi riceve un push quando suona (solo chi può pianificare; mai un tablet kiosk). I timer dei passi capiscono ora minuti e ore in inglese, francese, spagnolo, italiano e olandese, e «1 ora 30 minuti».
