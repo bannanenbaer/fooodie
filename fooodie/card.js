@@ -231,6 +231,7 @@ const FOOODIE_DE = {
 "Product": "Produkt",
 "Your rating": "Deine Bewertung",
 "Your vote was not saved.": "Deine Stimme wurde nicht gespeichert.",
+"No answer – maybe your vote did not arrive. Please vote again, that does no harm.": "Keine Antwort – vielleicht kam deine Stimme nicht an. Bitte stimm noch einmal ab, das schadet nicht.",
 "{0} of 5 stars": "{0} von 5 Sternen",
 "Average: {0} ★ ({1})": "Durchschnitt: {0} ★ ({1})",
 "Propose plan": "Plan vorschlagen",
@@ -1795,28 +1796,38 @@ class AppleFooodieCard extends HTMLElement {
   // ⭐ 1–5: your own rating for a dish on a day (the same star again = withdraw)
   _stars(recipeId, date, my, afterwards) {
     const w = this._el("div", "stars"), all = [];
-    let mine = my || 0, busy = false;
+    w.setAttribute("role", "group"); w.setAttribute("aria-label", T("Your rating"));
+    let mine = my || 0, busy = false, wanted = null;
     const paint = () => all.forEach((b, i) => {
       b.textContent = i < mine ? "★" : "☆"; b.className = "star" + (i < mine ? " on" : "");
       b.setAttribute("aria-pressed", String(i + 1 === mine));
     });
+    // one request after the other; of taps made meanwhile the last one counts
+    const send = async (n) => {
+      wanted = n;
+      if (busy) return;
+      busy = true;
+      let last = null;
+      while (wanted !== null) {
+        const stars = wanted === mine ? 0 : wanted;
+        wanted = null;
+        const x = await this._run(() => this._api("rating", { recipe_id: recipeId, date, stars }), false);
+        if (x) { last = x; mine = stars; paint(); } else wanted = null;
+      }
+      busy = false;
+      if (!last) return;
+      this._message(mine ? T`${mine} ★ saved` : T("Rating removed"));
+      if (afterwards) afterwards(last);
+      // the row in a recipe open here or below this view: on the same day, also when it was just taken back
+      this.shadowRoot.querySelectorAll(".rate").forEach((row) => {
+        if (row.fooodieRated) row.fooodieRated(recipeId, { ...last, mine: { stars: mine, date } }, w.contains(this.shadowRoot.activeElement) ? n : 0);
+      });
+      this._rz = null; this._dataState = null;             // the average on the tile, too
+      if (this._rcache) delete this._rcache[recipeId];
+      this._ts = 0; this._load();
+    };
     for (let n = 1; n <= 5; n++) {
-      const b = this._button("☆", async () => {
-        if (busy) return;                                  // one after the other: the last tap is the one that counts
-        busy = true;
-        const fresh = n === mine ? 0 : n;
-        const r = await this._run(async () => {
-          const x = await this._api("rating", { recipe_id: recipeId, date, stars: fresh });
-          this._rz = null; this._dataState = null;         // the average on the tile, too
-          if (this._rcache) delete this._rcache[recipeId];
-          return x;
-        });
-        busy = false;
-        if (!r) return;
-        mine = fresh; paint();
-        this._message(fresh ? T`${fresh} ★ saved` : T("Rating removed"));
-        if (afterwards) afterwards(r, n);
-      }, "star");
+      const b = this._button("☆", () => { send(n); }, "star");
       b.title = T("{0} of 5 stars", n); b.setAttribute("aria-label", b.title);
       all.push(b); w.append(b);
     }
@@ -1827,20 +1838,21 @@ class AppleFooodieCard extends HTMLElement {
   _rating(r) {
     const v = r.rating;
     if (!r.id || !v || r.status === "preview" || !this._may && !v.count) return null;
-    const row = this._el("div", "row rate");
-    if (this._may) {
-      const mine = v.mine || { stars: 0, date: this._iso(new Date()) };
-      row.append(this._el("span", "small", T("Your rating")), this._stars(r.id, mine.date, mine.stars, (x, n) => {
-        const has = row.contains(this.shadowRoot.activeElement);
-        r.rating = x;
-        const fresh = this._rating(r); row.replaceWith(fresh);
-        if (has) fresh.querySelectorAll(".star")[n - 1].focus({ preventScroll: true });
-      }));
-    }
+    const row = this._el("div", "row rate"), mine = v.mine || { stars: 0, date: this._iso(new Date()) };
+    if (this._may) row.append(this._el("span", "small", T("Your rating")), this._stars(r.id, mine.date, mine.stars));
     // alone it would only repeat your own stars
-    if (v.count > (this._may && v.mine ? 1 : 0)) {
-      row.append(this._el("span", "small", T("Average: {0} ★ ({1})", Number(v.average).toLocaleString(FOOODIE_LANGUAGE), v.count)));
+    if (v.count > (this._may && mine.stars ? 1 : 0)) {
+      row.append(this._el("span", "small", T("Average: {0} ★ ({1})", Number(v.average).toLocaleString(fooodieLocale()), v.count)));
     }
+    row.fooodieRated = (id, rating, focus) => {
+      if (id !== r.id) return;
+      r.rating = rating;
+      const has = focus && row.contains(this.shadowRoot.activeElement), fresh = this._rating(r);
+      if (!fresh) { row.remove(); return; }               // no longer allowed to plan, and nobody has rated it
+      row.replaceWith(fresh);
+      const star = has && fresh.querySelectorAll(".star")[focus - 1];
+      if (star) star.focus({ preventScroll: true });
+    };
     return row;
   }
   _imageBox(r, cls = "image", large = false) {
@@ -3614,8 +3626,10 @@ class AppleFooodieCard extends HTMLElement {
         sheet.append(this._el("div", "c-text", T("Enjoy your meal! 🍽")));
         if (this._may && r.id) {
           sheet.append(this._el("div", "c-ingr-head", T("How was it?")));
-          const dayMine = date && this._plan ? ((this._plan.days.find((x) => x.date === date) || {}).my_stars || {})[r.id] : null;
-          sheet.append(this._stars(r.id, date || this._iso(new Date()), dayMine));
+          const day = date || this._iso(new Date()), given = (r.rating || {}).mine;
+          const dayMine = given && given.date === day ? given.stars
+            : date && this._plan ? ((this._plan.days.find((x) => x.date === date) || {}).my_stars || {})[r.id] : null;
+          sheet.append(this._stars(r.id, day, dayMine, (x) => { r.rating = x; }));
         }
         sheet.append(this._el("div", "c-ingr-head", T("Note on the recipe")), this._notes(r, null, draw, note));
         const today = this._iso(new Date());
@@ -5032,6 +5046,7 @@ class AppleFooodieCard extends HTMLElement {
         if (w) ballot(w); else { dx = dy = 0; male(); }
       };
       card.addEventListener("pointerup", go); card.addEventListener("pointercancel", go);
+      const at = i;
       const ballot = async (w) => {
         if (sending) return;                          // keys and swipes, too: one vote at a time
         sending = true; failed.hidden = true;
@@ -5040,22 +5055,27 @@ class AppleFooodieCard extends HTMLElement {
         card.style.transform = `translate(${away[0]}px, ${away[1]}px) rotate(${away[0] / 30}deg)`;
         try { await this._api("vote", { suggestion_id: k.suggestion_id, value: w }); }
         catch (e) {
-          // not stored: the dish comes back and says why – never “Done – thanks!” for votes that did not arrive
+          // not stored: the dish comes back and says why – never “Done – thanks!” for votes that did not arrive.
+          // Without an answer (or one of the proxy) it may be stored all the same: voting again does no harm.
+          const refused = e.status >= 400 && e.status < 500;
+          const why = refused ? `${T("Your vote was not saved.")} ${String(e.message || e)}`
+            : `${k.title}: ${T("No answer – maybe your vote did not arrive. Please vote again, that does no harm.")}`;
+          this._swipeSeen.delete(k.suggestion_id);
+          if (!f.isConnected || i !== at) { this._message(refused ? `${k.title}: ${why}` : why, true); return; }   // closed, or “Later” meanwhile
           sending = false; dx = dy = 0; card.classList.remove("drops"); male();
-          failed.textContent = `${T("Your vote was not saved.")} ${String(e.message || e)}`; failed.hidden = false;
+          failed.textContent = why; failed.hidden = false;
           return;
         }
         this._swipeSeen.add(k.suggestion_id); rated++; if (w !== "no") yes++;
-        setTimeout(() => { sending = false; i++; show(); }, 260);
+        if (i !== at) { if (i >= cards.length && f.isConnected) done(); return; }
+        setTimeout(() => { if (f.isConnected && i === at) { sending = false; i++; show(); } }, 260);
       };
       buttons.replaceChildren(
         this._button("👎", () => ballot("no"), "w-button no"),
         this._button("⭐", () => ballot("must"), "w-button top"),
         this._button("👍", () => ballot("yes"), "w-button yes"),
-        this._button(T("Later"), () => {
-          if (sending) return;
-          failed.hidden = true; this._swipeSeen.add(k.suggestion_id); i++; show();
-        }, "link"));
+        // also while a vote is under way: after 👎 Fooodie may look for another dish first
+        this._button(T("Later"), () => { sending = false; failed.hidden = true; this._swipeSeen.add(k.suggestion_id); i++; show(); }, "link"));
       this._swipeButton = (e) => { if (!card.isConnected || this._cookCleanup) return; if (e.key === "ArrowRight") ballot("yes"); if (e.key === "ArrowLeft") ballot("no"); if (e.key === "ArrowUp") ballot("must"); };
     };
     if (!this._swipeButtonThere) { this._swipeButtonThere = true; document.addEventListener("keydown", (e) => this._swipeButton && this._swipeButton(e)); }

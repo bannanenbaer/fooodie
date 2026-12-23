@@ -1511,6 +1511,7 @@
 "Recipe without a name": "Receta sin nombre",
 "The AI before could not manage it, %s is trying …": "La IA anterior no pudo, %s lo intenta …",
 "Unusable AI answer – %s": "Respuesta de la IA inservible – %s",
+"No answer – maybe your vote did not arrive. Please vote again, that does no harm.": "Sin respuesta: quizá tu voto no ha llegado. Vota otra vez, no pasa nada.",
 "Your rating": "Tu valoración",
 "Your vote was not saved.": "Tu voto no se ha guardado.",
 "an answer of another form": "una respuesta con otra forma",

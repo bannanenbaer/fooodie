@@ -14,10 +14,11 @@ const node = (tag, cls, text) => ({ tag, cls: cls || "", textContent: text || ""
 const all = (n) => n.kids.flatMap((k) => [k, ...all(k)]);
 globalThis.document = { addEventListener() {} };
 let later = []; globalThis.setTimeout = (f) => later.push(f);
-const frame = node("div"), sent = []; let refuse = true;
+const frame = node("div"), sent = [], said = []; let refuse = true, status = 400;
 const c = card({ _el: node, _window: () => frame, _before: (n) => n, _dayName: () => ["Mo", "1.1."], _imageBox: () => node("div"),
   _button: (t, f, cls) => Object.assign(node("button", cls, t), { press: f }),
-  _api: async (p, d) => { sent.push([d.suggestion_id, d.value]); await 0; if (refuse) throw new Error("Device not confirmed."); } });
+  _api: async (p, d) => { sent.push([d.suggestion_id, d.value]); await 0; if (refuse) throw Object.assign(new Error("Device not confirmed."), { status }); },
+  _message: (t) => said.push(t) });
 const dish = (n) => ({ suggestion_id: n, title: "Dish " + n, date: "x", for_it: [] });
 c._f_swipe({ cards: [dish(1), dish(2), dish(3)] });
 const find = (cls) => all(frame).find((n) => n.cls === cls), press = (t) => all(frame).find((n) => n.tag === "button" && n.textContent === t).press();
@@ -29,18 +30,29 @@ const next = () => later.splice(0).forEach((f) => f());
 const out = [];
 await press("👍"); out.push(state());                                          // refused
 refuse = false;
-const first = press("👍"); c._swipeButton({ key: "ArrowRight" }); press("Later"); await first; out.push(state());    // once, nothing in between
+const first = press("👍"); c._swipeButton({ key: "ArrowRight" }); await first; out.push(state());    // once
 c._swipeButton({ key: "ArrowLeft" }); next(); out.push(state());              // while it flies away: not the next dish
 await press("👎"); next(); out.push(state());
 refuse = true; await press("⭐"); out.push(state()); press("Later"); out.push(state());
+const end = () => all(frame).map((n) => n.textContent).filter((t) => /rated/.test(t))[0];
 out.push(all(frame).map((n) => n.textContent).filter((t) => /rated/.test(t)), sent);
+// no answer: not claimed as refused; “Later” while a vote is under way moves on, its answer comes late and moves nothing more
+c._swipeSeen = null; status = 504; frame.replaceChildren(); c._f_swipe({ cards: [dish(4), dish(5)] });
+await press("👎"); out.push(state());
+let slow = press("👎"); press("Later"); out.push(state()); await slow; out.push(state(), said.splice(0));
+refuse = false; slow = press("👍"); press("Later"); out.push(end()); await slow; out.push(end(), later.length);
+// closed meanwhile: the refusal is still said, and the timer of a stored vote touches nothing
+refuse = true; status = 400; frame.replaceChildren(); c._f_swipe({ cards: [dish(6), dish(7)] });
+slow = press("👍"); frame.isConnected = false; await slow; out.push(said.splice(0));
+frame.isConnected = true; refuse = false; frame.replaceChildren(); c._f_swipe({ cards: [dish(8), dish(9)] });
+await press("👍"); frame.isConnected = false; next(); out.push(state()[0]);
 console.log(JSON.stringify(out));"""
 
 
 @unittest.skipUnless(NODE, "Node.js needed")
 class VoteNotStored(unittest.TestCase):
     def test_the_dish_comes_back_with_the_reason(self):
-        refused, stored, second, third, again, end, text, sent = run(SWIPE)
+        refused, stored, second, third, again, end, text, sent, *more = run(SWIPE)
         reason = "Your vote was not saved. Device not confirmed."
         self.assertEqual(refused, ["Dish 1", False, reason, [], 0])            # asked again next time, too: not “seen”
         self.assertEqual(stored, ["Dish 1", True, "", [1], 1])
@@ -49,7 +61,15 @@ class VoteNotStored(unittest.TestCase):
         self.assertEqual(again, ["Dish 3", False, reason, [1, 2], 0])
         self.assertEqual(end, ["end", None, "", [1, 2, 3], 0])
         self.assertEqual(text, ["2 dishes rated, 1 of them 👍."])              # only what is stored counts
-        self.assertEqual(sent, [[1, "yes"], [1, "yes"], [2, "no"], [3, "must"]])
+        self.assertEqual(sent[:4], [[1, "yes"], [1, "yes"], [2, "no"], [3, "must"]])
+        unclear = "No answer – maybe your vote did not arrive. Please vote again, that does no harm."
+        silent, on, late, told, before, after, timers, closed, still = more
+        self.assertEqual(silent, ["Dish 4", False, "Dish 4: " + unclear, [], 0])
+        self.assertEqual((on, late), (["Dish 5", False, "", [4], 0], ["Dish 5", False, "", [], 0]))       # and it is asked again
+        self.assertEqual(told, ["Dish 4: " + unclear])
+        self.assertEqual((before, after, timers), ("0 dishes rated, 0 of them 👍.", "1 dishes rated, 1 of them 👍.", 0))
+        self.assertEqual(closed, ["Dish 6: " + reason])
+        self.assertEqual(still, "Dish 8")
 
 
 if __name__ == "__main__":

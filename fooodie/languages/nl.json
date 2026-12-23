@@ -1511,6 +1511,7 @@
 "Recipe without a name": "Recept zonder naam",
 "The AI before could not manage it, %s is trying …": "De vorige AI kwam er niet uit, %s probeert het …",
 "Unusable AI answer – %s": "Onbruikbaar AI-antwoord – %s",
+"No answer – maybe your vote did not arrive. Please vote again, that does no harm.": "Geen antwoord – misschien is je stem niet aangekomen. Stem nog een keer, dat kan geen kwaad.",
 "Your rating": "Jouw beoordeling",
 "Your vote was not saved.": "Je stem is niet opgeslagen.",
 "an answer of another form": "een antwoord in een andere vorm",
