@@ -1109,6 +1109,8 @@ def groups_catch_up():
             failed = min(r["groups_checked"] or 0, 0) - 1
             db.run("UPDATE recipes SET groups_checked=?, groups_tried=? WHERE id=? AND groups_checked IS ?",
                    failed, time.time(), r["id"], r["groups_checked"])
+            # the pause holds for every recipe of this page: this one may be saved by hand meanwhile and count no more
+            db.run("UPDATE recipes SET groups_tried=? WHERE source=?", time.time(), r["source"])
             asked_in_vain = False
             new = plain
             seen[r["site"]] = time.monotonic()
@@ -1139,7 +1141,7 @@ def groups_catch_up():
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
             # (saved by hand while the page was loading: that mark stays)
             db.run("UPDATE recipes SET groups_checked=3 WHERE id=? AND groups_checked=?", r["id"], failed)
-            db.run("UPDATE recipes SET groups_tried=NULL WHERE id=?", r["id"])
+            db.run("UPDATE recipes SET groups_tried=NULL WHERE source=?", r["source"])
             time.sleep(5)
             done = True
         if not done:

@@ -28,8 +28,8 @@ class N {
 }
 let focused = null, card = null;
 const NOW = ["## M", "a", "b", "## B", "c"], BEFORE = ["a", "b", "c"], out = {};
-for (const mode of ["same", "typed", "own twice", "in title", "in field", "refused", "translated"]) {
-  const target = new N("div"); let sent, closed = 0, kept = null;
+for (const mode of ["same", "typed", "own twice", "in title", "in field", "refused", "translated", "cancel"]) {
+  const target = new N("div"); let sent, closed = 0, kept = null, drawn = null;
   card = Object.assign(Object.create(Card.prototype), {
     _el: (tag, cls, text) => new N(tag, cls, text), _button: (text, click) => Object.assign(new N("button", null, text), { click }),
     _rcache: {}, _dataState: "old", shadowRoot: { activeElement: null }, _message() {},
@@ -44,7 +44,7 @@ for (const mode of ["same", "typed", "own twice", "in title", "in field", "refus
       if (mode === "refused") throw new Error("changed since");
       return { id: 1, title: "T", ingredients: BEFORE, steps: ["s"], headings_undo: false };
     } });
-  card._recipeEditor(target, { id: 1, title: "T", ingredients: NOW, steps: ["s"], headings_undo: true }, () => { closed += 1; });
+  card._recipeEditor(target, { id: 1, title: "T", ingredients: NOW, steps: ["s"], headings_undo: true }, (x) => { closed += 1; drawn = x.ingredients; });
   const inputs = target.querySelectorAll("input"), button = (t) => target.querySelectorAll("button").find((b) => String(b.text).includes(t));
   inputs[0].value = "New"; target.querySelector("textarea").value = "my step";
   if (mode === "typed") { inputs.find((i) => i.value === "a").value = "2 a"; inputs.find((i) => i.value === "## B").value = "## Mine"; }
@@ -55,10 +55,11 @@ for (const mode of ["same", "typed", "own twice", "in title", "in field", "refus
   card.shadowRoot.activeElement = mode === "in title" ? inputs[0] : mode === "in field" ? at("b") : button("as before");
   focused = null;
   if (mode === "translated") { await button("Translate").listener(); out[mode] = !!button("as before"); continue; }
+  if (mode === "cancel") { const u = button("as before").click(); await button("Cancel").click(); await u; out[mode] = [closed, drawn]; continue; }
   await button("as before").click();
   const state = [closed, !!button("as before"), focused, kept];
   await button("Save").click();
-  out[mode] = [...state, sent.title, sent.steps, sent.ingredients];
+  out[mode] = [...state, sent.title, sent.steps, sent.ingredients || null];
 }
 console.log(JSON.stringify(out));
 """)
@@ -68,7 +69,8 @@ console.log(JSON.stringify(out));
                              "own twice": [0, False, ["## B", True], drawn, "New", ["my step"], ["## B", "a", "b", "c"]],
                              "in title": [0, False, None, drawn, "New", ["my step"], ["a", "b", "c"]],
                              "in field": [0, False, ["b", True], drawn, "New", ["my step"], ["a", "b", "c"]],
-                             "refused": [0, True, None, None, "New", ["my step"], ["## M", "a", "b", "## B", "c"]], "translated": False})
+                             "refused": [0, True, None, None, "New", ["my step"], None],      # not changed: not sent
+                             "translated": False, "cancel": [1, ["a", "b", "c"]]})
 
 
 if __name__ == "__main__":

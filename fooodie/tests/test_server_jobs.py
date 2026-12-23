@@ -444,6 +444,15 @@ class HeadingsOnly(Base):
                 self.assertEqual(len(self.run_(40, pages=page)[0]), 1)
                 self.assertEqual((self.row(rid)[1], db.one("SELECT groups_checked c FROM recipes")["c"]), (self.INGR, 3))
 
+    def test_a_restart_after_a_save_does_not_ask_the_page_again(self):
+        for _i in range(2):
+            self.recipe(ingredients=self.INGR, source="https://a.example/1")
+
+        def page(*_a, **_k):
+            db.run("UPDATE recipes SET groups_checked=3 WHERE id=(SELECT MIN(id) FROM recipes)")      # saved by hand meanwhile
+            raise KeyboardInterrupt                                                                  # and the app is stopped
+        self.assertEqual([len(self.run_(3, checked=c, pages=page)[0]) for c in (2, None)], [1, 0])
+
     def test_restarts_do_not_use_up_the_tries(self):
         self.recipe(ingredients=self.INGR, source="https://a.example/1")
         away = {"pages": lambda *a, **k: (_ for _ in ()).throw(RuntimeError("away"))}
