@@ -120,6 +120,9 @@ class ChangedMeanwhile(Writing):
         for uid in ("old1", "new2"):
             todo = Todo("Brot", "Ingwer").on("add_item", 3, lambda t, x=uid: t.tick("Ingwer", x)).on("add_item", 4, "refuse")
             self.assertEqual(self.write(todo, ["Eier", "Ingwer", "Brot", "Salz"], RuntimeError), ["Brot"])
+        todo = Todo("Ingwer").on("add_item", 3, lambda t: t.tick("Ingwer") or "refuse")       # nothing else on it: not waited for
+        self.assertEqual(self.write(todo, ["Eier", "Ingwer", "Salz"], RuntimeError), [])
+        self.assertEqual(ha._left_over("todo.e"), {})
         def deleted(todo):
             todo.items = [e for e in todo.items if e["uid"] != "old1"]
         for what, left in ((deleted, ["Brot", "Ingwer"]), (lambda t: t.rename("Ingwer", "Ingwer (Bio)"), ["Brot", "Ingwer (Bio)"])):
