@@ -89,10 +89,12 @@ NOT_FOOD = " (?:" + "|".join((
     "|neem|roer|vet|leg|plaats) de)"
     " pans?(?! (?:carre|di|grattato|duro|rallado|integral|de|con|dulce|rustico) )",
     # the bottom of a pan or mould where nothing else is named, and at full power (“à fond”). In doubt it is the stock
-    # (“ajouter le fond”, “le fond de poulet”, “le fond chaud”) and stays; “un fond de moules” is one of mussels
-    "fonds? (?:du|d une?|des|de (?:la|l|votre|vos|ce|cette|chaque)) (?:petite?s? |grande?s? )?(?:moule" + _FOR + "?|(?:plat|poele|casserole|cocotte"
-    "|marmite|assiette|verre|verrine|ramequin|tourtiere|saladier)s?)",
-    "fonds (?:des|de vos) (?:petits )?moules" + _FOR + "?",
+    # (“ajouter le fond”, “le fond de poulet”, “le fond chaud”) and stays; “un fond de moules” is one of mussels. A mould is
+    # “le moule”, “la moule” a mussel: where it can be either (“de chaque moule”, “des moules”), only the bottom goes
+    "fonds? (?:du|d une?|des|de (?:la|l|votre|vos|ce|cette|chaque)) (?:petite?s? |grande?s? )?(?:plat|poele|casserole|cocotte"
+    "|marmite|assiette|verre|verrine|ramequin|tourtiere|saladier)s?",
+    "fonds? (?:du|d un|de ce) (?:petit |grand )?moule" + _FOR + "?",
+    "fonds? de (?:votre|chaque)(?= moule )|fonds (?:des|de vos)(?= moules )",
     "(?:gratt|racl|chemis|tapiss)(?:er|ez|e|ant) (?:le|les) fonds?(?! (?:de|brun|blanc|clair) )",
     "(?:re)?(?:couvr|garn|napp|fonc)(?:ir|ez|issez|er) (?:le|les) fonds?(?= (?:$|et (?:les|le|la|ses) (?:bords?|parois?) ))",
     "a fond(?! (?:de|brun|blanc|clair) )",
