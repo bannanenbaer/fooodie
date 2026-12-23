@@ -4447,6 +4447,11 @@ class AppleFooodieCard extends HTMLElement {
         if (j.status === "error") {
           clearInterval(this._ipoll); go.disabled = false; this._state(100, T("Didn't work – tap"), true);
           off.replaceChildren(this._el("div", "hint", T("Didn't work: ") + j.error));
+          if (j.draft) {                         // the pasted text is not lost: the form for own recipes starts with it
+            const own = this._el("div", "row"); own.style.marginTop = "10px";
+            own.append(this._button(T("✍️ Write it yourself"), () => this._show("self", { draft: Object.assign({ source: from }, j.draft) }), "button blue"));
+            off.append(own);
+          }
         } else if (j.status === "done") {
           clearInterval(this._ipoll); this._state(100, T("Done – tap to view"));
           if (this._back) this._message(T("Recipe read – tap bottom right to view"));
@@ -4835,9 +4840,9 @@ class AppleFooodieCard extends HTMLElement {
     target.append(z);
   }
 
-  _f_self() {
+  _f_self({ draft } = {}) {
     const f = this._window(T("Write a recipe yourself"));
-    this._recipeEditor(f, { title: "", ingredients: [], steps: [] }, (fresh) => {
+    this._recipeEditor(f, Object.assign({ title: "", ingredients: [], steps: [] }, draft, { id: undefined }), (fresh) => {
       if (!fresh || !fresh.id) return this._to();
       this._show("recipe", { id: fresh.id });
     });

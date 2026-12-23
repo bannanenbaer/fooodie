@@ -196,7 +196,7 @@ def ai_classify(rids):
             items.append({"id": rid, "title": ai.page_text(r["title"], 120), "minutes": r.get("minutes") or None,
                           "steps": len(r.get("steps") or []),
                           "ingredients": [z for z in (ai.page_text(z, 40) for z in (r["ingredients"] or [])[:12]) if z]})
-    answer, _x = ai.question_json(PROMPT % json.dumps(items, ensure_ascii=False))
+    answer, _x = ai.question_json(PROMPT % json.dumps(items, ensure_ascii=False), check=ai.has("recipes"))
     n = 0
     for e in (answer or {}).get("recipes") or []:
         try:

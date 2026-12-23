@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · **Deutsch** · [Español](es.md) · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## Unveröffentlicht
+- **⚠ Vor dem Update – AppArmor 3.0 oder neuer ist Voraussetzung.** Home Assistant OS bringt es mit (18.4, 18.5 und die Vorabversion von 19.0: AppArmor 3.1.7), dort ist nichts zu tun. Läuft Home Assistant auf einem eigenen Linux, sieh mit `sudo apparmor_parser --version` nach: Debian ab 12 und Ubuntu ab 22.04 haben es. Ältere Systeme wie Debian 11 oder Ubuntu 20.04 können das Schutzprofil von Fooodie nicht mehr laden, und die App startet dort möglicherweise nicht – aktualisiere zuerst das System.
+- **Stoppen:** Die App beendet sich jetzt selbst, wenn Home Assistant sie stoppt, statt nach 10 Sekunden abgeschossen zu werden; eine laufende Änderung bekommt bis zu 8 Sekunden. Beendete Hilfsprozesse des Import-Browsers bleiben nicht mehr liegen.
+- **Eingefügten Text importieren:** Ein Text mit Namen und klaren Überschriften („Zutaten“, „Zubereitung“) wird ganz ohne KI gelesen. Gibt eine KI eine unbrauchbare Antwort, wird die nächste eingerichtete gefragt, zuletzt die KI aus Home Assistant (etwa Google Gemini); am Rezept steht, welche es gelesen hat. Schafft es keine, öffnet „✍️ Selbst schreiben“ das Formular mit deinem Text. Die anderen KI-Helfer (Rezepte einordnen, Filter, Einkaufsliste, Übersetzung, Sprachsätze) gehen ebenfalls zur nächsten KI weiter.
+
 ## 0.9.3.3 – Kochtimer, die weiterlaufen und sich ansagen, neue Funktionen standardmäßig aus
 - **Eigene Timer:** Der ⏱-Knopf in der Leiste stellt eigene Timer – einmal, „alle 30 Minuten, 4-mal“ oder „täglich um 18:00, 3 Tage“ – und wer per Push erinnert wird (nur wer planen darf; ein Kiosk-Tablet nie). Schritt-Timer verstehen jetzt auch Minuten und Stunden auf Englisch, Französisch, Spanisch, Italienisch und Niederländisch sowie „1 Stunde 30 Minuten“.
 - **Kochtimer:** Ein Schritt-Timer klingelt jetzt wie eine Eieruhr, der Bildschirmrand pulsiert rot und das Handy vibriert, bis du auf den Timer tippst. Bei einer Zeitspanne („10–12 Minuten“) gilt der untere Wert.

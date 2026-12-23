@@ -52,6 +52,7 @@ import prep
 import printer
 import preferences
 import recipe_import
+import recipe_text
 import recipe_print
 import recipe_translate
 import reminders
@@ -1825,7 +1826,10 @@ def route(c, method, p, q, d, own=None):
         if j and not (c.safe_who and j["who"] == c.safe_who) and not plan.is_admin(c.safe_who or ""):
             j = None                                # someone else's import (job numbers count up): as if there were none
         if j:
-            j.pop("text", None)
+            t = j.pop("text", None) or ""
+            # a pasted text nothing could read: the form for own recipes starts with it
+            if j["status"] == "error" and t and not t.startswith(MARKER) and not recipe_text.is_data(t):
+                j["draft"] = recipe_text.draft(t)
             j["progress"], j["step"] = _state.get(j["id"], (100, "") if j["status"] in ("done", "error") else (0, _('Waiting …')))
         if j and j["recipe_id"]:
             j["recipe"] = db.recipe(j["recipe_id"])

@@ -604,7 +604,7 @@ class Readers(Base):
         with mock.patch("ai.question_json", return_value=(good, "ollama")):
             r, hint = recipe_import._off_source({"title": "Mein Dal"}, text, None)
         self.assertEqual((r["title"], r["servings"]), ("Mein Dal", 4))
-        self.assertIn("ollama", hint)
+        self.assertIn("Ollama", hint)
         with mock.patch("ai.question_json", return_value=({"recipe_found": False}, "x")):
             self.assertRaises(RuntimeError, recipe_import._off_source, None, text, None)
         with mock.patch("ai.question_json", return_value=(dict(good, ingredients=["3 Trüffel", "1 Hummer"]), "x")):
@@ -658,7 +658,7 @@ class Readers(Base):
         with mock.patch("read.ocr_image", return_value="unleserlich"), mock.patch("read.jpeg_b64", return_value="b64"), \
                 mock.patch("ai.question_json", return_value=(good, "gemini")):
             r = recipe_import.off_files([photo])
-        self.assertIn("gemini", r["hint"])
+        self.assertIn("Gemini", r["hint"])
         with mock.patch("read.ocr_image", return_value="x"), mock.patch("read.jpeg_b64", return_value="b64"), \
                 mock.patch("ai.question_json", return_value=({"recipe_found": False}, "o")):
             self.assertRaises(RuntimeError, recipe_import.off_files, [photo])

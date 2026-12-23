@@ -65,7 +65,7 @@ class Filter(unittest.TestCase):
         fid = filters.save({"name": "Herbst", "description": "herbstlich"})
         f = next(x for x in filters.rows() if x["id"] == fid)
 
-        def question(_):
+        def question(_, check):
             filters.save({"id": fid, "name": "Herbst", "description": "Kürbis, Pilze"})
             return {"fits": [self.a]}, "ollama"
         with mock.patch("ai.question_json", side_effect=question):

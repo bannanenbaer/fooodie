@@ -2,6 +2,11 @@
 
 [English](../CHANGELOG.md) · [Deutsch](de.md) · **Español** · [Français](fr.md) · [Italiano](it.md) · [Nederlands](nl.md)
 
+## Sin publicar
+- **⚠ Antes de actualizar: se necesita AppArmor 3.0 o posterior.** Home Assistant OS ya lo trae (18.4, 18.5 y la versión preliminar de 19.0: AppArmor 3.1.7), así que ahí no hay nada que hacer. Si Home Assistant funciona en un Linux propio, míralo con `sudo apparmor_parser --version`: Debian desde 12 y Ubuntu desde 22.04 lo tienen. Los sistemas más antiguos, como Debian 11 o Ubuntu 20.04, ya no pueden cargar el perfil de protección de Fooodie y es posible que la app no arranque: actualiza antes el sistema.
+- **Detener:** la app termina ahora por sí misma cuando Home Assistant la detiene, en lugar de cortarse a los 10 segundos; un cambio en curso tiene hasta 8 segundos. Los procesos auxiliares terminados del navegador de importación ya no se quedan colgados.
+- **Importar texto pegado:** un texto con nombre y títulos claros («Ingredientes», «Preparación») se lee sin ninguna IA. Si una IA da una respuesta inservible, se pregunta a la siguiente que tengas configurada, por último a la IA de Home Assistant (por ejemplo Google Gemini); en la receta pone cuál la leyó. Si ninguna lo consigue, «✍️ Escribirla tú mismo» abre el formulario con tu texto. Las demás ayudas con IA (clasificar recetas, filtros, lista de la compra, traducción, frases de voz) también pasan a la siguiente IA.
+
 ## 0.9.3.3 – temporizadores que siguen y se anuncian, funciones nuevas desactivadas de inicio
 - **Temporizadores propios:** el botón ⏱ de la barra crea temporizadores propios – una vez, «cada 30 minutos, 4 veces» o «cada día a las 18:00, 3 días» – y a quién avisar por push (solo quien puede planificar; nunca una tableta quiosco). Los temporizadores de paso entienden ahora minutos y horas en inglés, francés, español, italiano y neerlandés, y «1 hora 30 minutos».
 - **Temporizadores de cocina:** un temporizador de paso suena ahora como un reloj de cocina, el borde de la pantalla parpadea en rojo y el móvil vibra hasta que tocas el temporizador. Con un intervalo («10–12 minutos») se usa el valor inferior.
