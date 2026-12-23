@@ -166,7 +166,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     unsure = _unsure(entity)                                                                       # (both Copilot)
     shown = _shown_late(unsure, pending, fill) if fill else {}
     left = shown | _left_over(entity)
-    gone, texts = _left_there(left, pending)
+    gone, texts = _left_there(left, everything, _own_before(entity))
     left = {u: x for u, x in left.items() if u in gone or u in texts}         # (the others are entries like any other)
     new = items([texts.get(e["uid"], e["summary"]) for e in pending if e["uid"] not in gone])
     # one that turned up after a failed write, and these meals do not bring it: it stays, whoever it is from – as does an
@@ -217,7 +217,7 @@ def shopping_list_new(entity, items, written=lambda text: None, fill=False):
     rest |= _take_off(entity, old_ones, others=len(write.seen) > len(old_ones), stay=write.holds.values(), own=own,
                       look=bool(twice))
     _remember_left(entity, _left_entries(rest, write.holds.values()) | wrong, [])
-    _remember_written(entity, write.known() | own)              # (own: a list may put a new entry on it, it stays theirs)
+    _remember_written(entity, write.known() | own, list(own))   # (own last: a list may put a new entry on it, it stays theirs)
     # for the printout the app remembers the mapping itself (the simple HA shopping list knows no description)
     with contextlib.suppress(sqlite3.Error):        # the list is written: a failing note of “for …” must not undo it
         shopping.for_remember({t: (new.get("descriptions") or {}).get(t) or old.get(t) for t in new["items"]
@@ -253,9 +253,14 @@ def _left_over(entity):
 
 
 def _left_kept(entity):
+    return _kept(entity, "list_left_over")
+
+
+def _kept(entity, name):
+    """What the app remembers under name about this list; another list, or not to be read: {}."""
     import db
     with contextlib.suppress(sqlite3.Error, ValueError):
-        r = db.one("SELECT value FROM remembered WHERE who='_system' AND name='list_left_over'")
+        r = db.one("SELECT value FROM remembered WHERE who='_system' AND name=?", name)
         kept = json.loads(r["value"]) if r else {}
         if kept.get("entity") == entity:
             return kept
@@ -294,7 +299,7 @@ def counted(entity, entries):
     """The texts of open entries ({summary, uid}) without what an earlier write left over (for the retailer's cart, the
     printout, reminders)."""
     entries = [{"uid": e.get("uid"), "summary": str(e.get("summary") or "")} for e in entries if isinstance(e, dict)]
-    gone, texts = _left_there(_left_over(entity), entries)
+    gone, texts = _left_there(_left_over(entity), entries, _own_before(entity))
     return [texts.get(e["uid"], e["summary"]) for e in entries if e["uid"] not in gone]
 
 
@@ -310,21 +315,21 @@ def _remember_left(entity, entries, unsure=None):
 
 
 def _written(entity):
-    """The entries the last write left on this list -> uid -> text, to see what someone changed since."""
-    import db
-    with contextlib.suppress(sqlite3.Error, ValueError):
-        r = db.one("SELECT value FROM remembered WHERE who='_system' AND name='list_written'")
-        kept = json.loads(r["value"]) if r else {}
-        if kept.get("entity") == entity:
-            return kept["entries"]
-    return {}
+    """The app's entries of the last write to this list -> uid -> text, to see what someone changed since."""
+    return _kept(entity, "list_written").get("entries") or {}
 
 
-def _remember_written(entity, entries):
+def _own_before(entity):
+    """The entries that were someone's own (_own_words) at the last write already: none of them is the other one of an
+    entry left over then."""
+    return _kept(entity, "list_written").get("own") or []
+
+
+def _remember_written(entity, entries, own):
     import db
     with contextlib.suppress(sqlite3.Error):         # not remembered: a changed entry is read like any other
         db.run("INSERT OR REPLACE INTO remembered VALUES ('_system','list_written',?)",
-               json.dumps({"entity": entity, "entries": entries}, ensure_ascii=False))
+               json.dumps({"entity": entity, "entries": entries, "own": own}, ensure_ascii=False))
 
 
 def _own_words(was, now):
@@ -349,13 +354,13 @@ def _left_entries(entries, others):
     return {u: [s, None, _words(s) in products] for u, s in entries.items()}
 
 
-def _left_there(left, pending):
+def _left_there(left, pending, own):
     """Of these, the entries still on the list as they were left -> (the ones to go: uid -> text, the ones to get their
     text back: uid -> that text). One edited since counts as any other; so does one whose twin of the same product is
-    gone: ticked off or deleted by someone who saw both – the last one is never taken away."""
+    gone: ticked off or deleted by someone who saw both – the last one is never taken away. own: see _own_before."""
     now = {e["uid"]: e["summary"] for e in pending}
     left = {u: x for u, x in left.items() if now.get(u) == x[0]}
-    products = [_words(s) for u, s in now.items() if u not in left or left[u][1]]
+    products = [_words(s) for u, s in now.items() if u not in own and (u not in left or left[u][1])]
     return ({u: s for u, (s, back, twin) in left.items() if not back and (not twin or _words(s) in products)},
             {u: back for u, (_s, back, _twin) in left.items() if back})
 
@@ -368,11 +373,13 @@ def tidy(entity):
         if pending is not None and str((state(entity) or {}).get("state")) == "0":        # empty for sure, not loading
             _remember_left(entity, {})
         return
-    gone, texts = _left_there(left, pending)
+    own = _own_before(entity)
+    gone, texts = _left_there(left, pending, own)
     for uid, text in texts.items():
         _rename(entity, uid, text)
     # asked once only: whoever changes the list waits meanwhile, and the next round is not far
-    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, look=bool(texts))
+    rest = _take_off(entity, gone, others=len(pending) > len(gone), limit=0, look=bool(texts), own=own,
+                     stay=[e["summary"] for e in pending if e["uid"] not in gone])
     _remember_left(entity, {u: x for u, x in left.items() if u in rest or u in texts})     # (renamed: gone next time)
 
 
@@ -693,9 +700,9 @@ class _Write:
         return off
 
     def known(self):
-        """The entries of the app with their texts, for _written: its own, and old ones someone changed meanwhile."""
-        return ({u: s for u, s in self.holds.items() if u in self.seen}
-                | {u: s for u, s in self.before.items() if u not in self.holds and self.seen.get(u, s) != s})
+        """The entries of the app with their texts, for _written: the new ones and the old ones. Also those that are gone
+        by now: which of them stay is only known after the last look, and one that is gone is never asked for (CodeRabbit)."""
+        return self.before | self.holds
 
     def outdated(self):
         """The old entries to take off (uid -> text): those that stand for no new one. One ticked off, deleted or edited
