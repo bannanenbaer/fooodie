@@ -4685,8 +4685,8 @@ class AppleFooodieCard extends HTMLElement {
     const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
+    const undo = this._el("div", "row");
     if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
-      const undo = this._el("div", "row");
       undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
         this._button(T("↩ Ingredients as before"), async () => {
           const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}), false);
@@ -4767,7 +4767,7 @@ class AppleFooodieCard extends HTMLElement {
       const x = await this._run(() => this._api(`recipe/${r.id}/translate`, { target: FOOODIE_LANGUAGE }), false);
       trButton.disabled = false; trStatus.textContent = "";
       if (!x) return;
-      title.value = x.title;
+      title.value = x.title; undo.remove();       // the list as it was is not in this language
       zliste.replaceChildren(); for (const zz of x.ingredients) lineNew(zz); if (!zliste.children.length) lineNew("");
       sch.value = x.steps.join("\n");
       trStatus.textContent = T("Translated – please check, then save.");

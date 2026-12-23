@@ -1053,9 +1053,11 @@ def _headings_next(seen):
     included (groups_tried)."""
     now, today, wait = time.monotonic(), time.time(), 3600.0
     rows = db.rows("""SELECT id, source, ingredients, groups_checked, groups_tried FROM recipes
-                      WHERE (groups_checked IS NULL OR groups_checked<=1 AND groups_checked>?) AND status='ok' AND source LIKE 'http%'
-                      ORDER BY id""", -HEADINGS_TRIES)
-    tried: dict[str, float] = {}                  # by page: several recipes can come from one
+                      WHERE (groups_checked IS NULL OR groups_checked<=1) AND status='ok' AND source LIKE 'http%' ORDER BY id""")
+    # by page: several recipes can come from one, and one it was given up for speaks for all
+    given_up = {r["source"] for r in rows if (r["groups_checked"] or 0) <= -HEADINGS_TRIES}
+    rows = [r for r in rows if r["source"] not in given_up]
+    tried: dict[str, float] = {}
     for r in rows:
         tried[r["source"]] = max(tried.get(r["source"], 0), r["groups_tried"] or 0)
     for r in rows:

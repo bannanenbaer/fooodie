@@ -484,7 +484,7 @@ class HeadingsOnly(Base):
         for _day in range(4):
             self.passed += 24 * 3600
             self.run_(3, checked=None, **stop)
-        self.assertEqual(stop["pages"].call_count, 3 + 2)            # (the other recipe goes on by itself once the first is given up)
+        self.assertEqual(stop["pages"].call_count, 3)                # for both recipes of the page
 
     def test_an_undo_never_comes_between_the_parts_of_an_edit(self):
         rid = self.recipe(ingredients=self.INGR, source="https://www.example.org/s")
