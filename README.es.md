@@ -72,7 +72,9 @@ en un editor integrado.
 - **Actividades** – días sin cocinar (sobras, comer fuera …) con su propia frecuencia y sus propios días de la semana.
 - **Imágenes con IA** – un clic pinta una foto para las recetas que no tienen (IA de imágenes en Home Assistant, un proveedor
   de IA como OpenAI o Gemini, tu propio servidor de imágenes – Automatic1111/Forge, Fooocus o compatible con OpenAI – o un
-  servicio gratuito).
+  servicio gratuito). ¿No te gusta una imagen? Pide otra con un deseo («con más fideos»); la anterior se queda hasta que
+  aceptes la nueva. El título, los ingredientes principales y tu deseo van al servicio de imágenes elegido (sin números de
+  teléfono ni direcciones de correo).
 - **Despensa** (opcional) – escanear códigos de barras (Open Food Facts), fechas de caducidad, existencias mínimas.
 - **Valoraciones, alergias y preferencias** – las preferencias se guardan cifradas y solo se muestran a su dueño. Los alérgenos frecuentes (los 14 alérgenos de la UE, en los seis idiomas) también detectan sus ingredientes típicos, p. ej. «marisco» → gambas, mejillones.
   > **Aviso:** Fooodie solo reconoce los alérgenos por las palabras de la lista de ingredientes y de los pasos, y puede pasar alguno por alto – p. ej. en productos preparados, con nombres poco habituales, con errores de escritura o como trazas. Comprueba siempre tú mismo los ingredientes y el envase. No asumimos ninguna responsabilidad.

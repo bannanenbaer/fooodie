@@ -150,6 +150,14 @@ def _upgrade(c):
             c.execute("ALTER TABLE recipes ADD COLUMN %s TEXT" % s)   # classification: rule | ai | manual | search
     if "groups_checked" not in columns:                       # 1.17.0: subheadings fetched from the source
         c.execute("ALTER TABLE recipes ADD COLUMN groups_checked INTEGER")
+    if "ingredients_before" not in columns:                   # 0.9.3.4: the list before headings were fetched for it
+        c.execute("ALTER TABLE recipes ADD COLUMN ingredients_before TEXT")
+    if "groups_tried" not in columns:                         # 0.9.3.4: when its page could not be reached last
+        c.execute("ALTER TABLE recipes ADD COLUMN groups_tried REAL")
+    if "picture_order" not in columns:                        # 0.9.3.4: what the picture AI is told to paint
+        c.execute("ALTER TABLE recipes ADD COLUMN picture_order TEXT")
+    if "picture_removed" not in columns:                      # 0.9.3.4: taken away by hand – none is added by itself
+        c.execute("ALTER TABLE recipes ADD COLUMN picture_removed INTEGER")
     if c.execute("PRAGMA user_version").fetchone()[0] < 1:
         # pasted text and bookmarklet data saved before origin "pasted" existed: their address is what the page said, not
         # one Fooodie loaded – such a recipe never shares an AI request either (scan 2026-12-19 F23). Once only: an
@@ -333,6 +341,9 @@ def recipe(rid, full=True):
     import brands                 # brand names out, in the recipe's own language (also recipes saved before 0.9.3.2)
     r = one("SELECT * FROM recipes WHERE id=?", rid)
     if r:
+        for own in ("groups_tried", "picture_order", "picture_removed"):
+            r.pop(own, None)
+        r["headings_undo"] = _headings_undoable(r["ingredients"], r.pop("ingredients_before", None))
         # as save_recipe keeps them: a line stored longer before (headings fetched later, F8) costs no more when read
         r["ingredients"] = [str(x)[:300] for x in json.loads(r["ingredients"] or "[]")][:200]
         r["steps"] = json.loads(r["steps"] or "[]")
@@ -344,6 +355,25 @@ def recipe(rid, full=True):
         if not full:
             r.pop("steps")
     return r
+
+
+def _headings_undoable(now, before):
+    """Is the list still the one of before with nothing but other headings? Then the old one can come back unharmed."""
+    if not before or now == before:
+        return False
+    import ingredients
+    lines, lines_before = ([z for z in json.loads(x or "[]") if not ingredients.is_heading(z)] for x in (now, before))
+    return lines == lines_before
+
+
+def headings_undo(rid):
+    """Put back the ingredients as they were before headings were fetched. -> False if they were changed since."""
+    with transaction():
+        r = one("SELECT ingredients, ingredients_before FROM recipes WHERE id=?", rid)
+        if not r or not _headings_undoable(r["ingredients"], r["ingredients_before"]):
+            return False
+        run("UPDATE recipes SET ingredients=ingredients_before, ingredients_before=NULL, groups_checked=3 WHERE id=?", rid)
+        return True
 
 
 def _text_list(x, count, length):

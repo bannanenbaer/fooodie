@@ -8,6 +8,7 @@
 
 // ---------- i18n: T("English") / T`English ${x}` -> German if the language is German
 const FOOODIE_DE = {
+"Fooodie added subheadings from the recipe page to the ingredients.": "Fooodie hat die Zutaten um Zwischenüberschriften von der Rezeptseite ergänzt.", "↩ Ingredients as before": "↩ Zutaten wie vorher", "Ingredients as before": "Zutaten wie vorher",
 "Still to buy": "Noch einzukaufen", "What the reminder names. “I still have it” leaves it out from now on – spices and tins for two months, fresh things until Sunday.": "Was die Erinnerung nennt. „Habe ich noch“ lässt es ab jetzt weg – Gewürze und Konserven zwei Monate, Frisches bis Sonntag.", "Nothing missing for the next days.": "Für die nächsten Tage fehlt nichts.", "I still have it": "Habe ich noch", "To the shopping list": "Zur Einkaufsliste", 
 "Marinate": "Marinieren", "Soak": "Einweichen", "Prepare": "Vorbereiten", "the day before": "am Vortag", "{0} days ahead": "{0} Tage vorher", "{0}–{1} days ahead": "{0}–{1} Tage vorher", "for {0}: {1}": "für {0}: {1}", "for {0}: from {1}, at the latest {2}": "für {0}: ab {1}, spätestens {2}", 
 "No printer set": "Kein Drucker eingestellt", 
@@ -543,7 +544,7 @@ Object.assign(FOOODIE_DE, {"Offload storage: not set up": "Speicher auslagern: n
 Object.assign(FOOODIE_DE, {"Ingredients": "Zutaten", "One ingredient per field, e.g. “500 g potatoes”. Enter adds the next ingredient. Subheading: “## For the sauce”. Pasting several lines works too – they are split into fields.": "Eine Zutat pro Feld, z. B. „500 g Kartoffeln“. Enter fügt die nächste Zutat hinzu. Zwischenüberschrift: „## Für die Soße“. Mehrere Zeilen einfügen geht auch – sie werden auf Felder verteilt.", "e.g. 500 g potatoes": "z. B. 500 g Kartoffeln", "Remove ingredient": "Zutat entfernen", "＋ Ingredient": "＋ Zutat", "Method": "Zubereitung", "Each step on its own line – press Enter for the next step.": "Jeder Schritt in eine eigene Zeile – mit Enter kommt der nächste Schritt."});
 Object.assign(FOOODIE_DE, {"Earlier period": "Früherer Zeitraum", "Earlier": "Früher", "Later period": "Späterer Zeitraum", "Later": "Später", "Paste a recipe link": "Link zum Rezept einfügen", "Separate several links with spaces, or use ▾ for one per line": "Mehrere Links mit Leerzeichen trennen oder mit ▾ untereinander"});
 Object.assign(FOOODIE_DE, {"No cooking on this day – nothing to buy.": "Heute wird nicht gekocht – nichts einzukaufen.", "No cooking on this day": "Kein Kochen an diesem Tag", "Activities": "Aktivitäten", "Days without cooking, e.g. leftovers or eating out. The AI plans them as often as set here – only on the chosen days and never two in a row. You can always add one yourself via “Suggest something else”.": "Tage ohne Kochen, z. B. Reste oder Essen gehen. Die KI plant sie so oft ein wie hier eingestellt – nur an den gewählten Tagen und nie zwei direkt hintereinander. Selbst eintragen geht immer über „Etwas anderes vorschlagen“.", "Could not load activities.": "Aktivitäten nicht abrufbar.", "Save activities": "Aktivitäten speichern", "Activities saved": "Aktivitäten gespeichert", "Changed by someone else meanwhile – shown again.": "Inzwischen von jemand anderem geändert – neu angezeigt.", "Icon": "Symbol", "e.g. Order pizza": "z. B. Pizza bestellen", "Name": "Name", "Remove?": "Entfernen?", "Remove activity – days already planned stay": "Aktivität entfernen – schon geplante Tage bleiben", "How often the AI suggests it": "Wie oft die KI sie vorschlägt", "AI plans:": "KI plant:", "on": "an", "No activities – the AI plans dishes only.": "Keine Aktivitäten – die KI plant nur Gerichte.", "＋ Activity": "＋ Aktivität", "Mon": "Mo", "Tue": "Di", "Wed": "Mi", "Thu": "Do", "Fri": "Fr", "Sat": "Sa", "Sun": "So"});
-Object.assign(FOOODIE_DE, {"✨ AI image": "✨ KI-Bild", "✨ Painting image …": "✨ Bild wird gemalt …", "AI image saved": "KI-Bild gespeichert", "AI image saved (free service Pollinations)": "KI-Bild gespeichert (kostenloser Dienst Pollinations)", "The AI paints a matching photo of the dish (takes about 10–60 seconds)": "Die KI malt ein passendes Foto zum Gericht (dauert etwa 10–60 Sekunden)"});
+Object.assign(FOOODIE_DE, {"✨ AI image": "✨ KI-Bild", "✨ New AI image": "✨ Neues KI-Bild", "Wish for the new picture (optional), e.g. “with more noodles”": "Wunsch für das neue Bild (freiwillig), z. B. „mit mehr Nudeln“", "New picture": "Neues Bild", "Use this picture": "Dieses Bild nehmen", "Keep the old one": "Altes behalten", "The new picture is ready – use it or keep the old one": "Das neue Bild ist fertig – nimm es oder behalte das alte", "🗑 Delete picture": "🗑 Bild löschen", "Delete the picture of “{0}”? The recipe itself stays.": "Bild von „{0}“ löschen? Das Rezept selbst bleibt.", "Picture deleted": "Bild gelöscht", "✨ Painting image …": "✨ Bild wird gemalt …", "AI image saved": "KI-Bild gespeichert", "AI image saved (free service Pollinations)": "KI-Bild gespeichert (kostenloser Dienst Pollinations)", "The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)": "Die KI malt ein passendes Foto zum Gericht (dauert 10 Sekunden bis 2 Minuten)"});
 Object.assign(FOOODIE_DE, {"Automatic": "Automatisch", "Free (Pollinations)": "Kostenlos (Pollinations)", "Off": "Aus"});
 Object.assign(FOOODIE_DE, {"– no shopping list –": "– keine Einkaufsliste –", "– no to-do list in Home Assistant yet –": "– noch keine To-do-Liste in Home Assistant –", "Saving …": "Speichere …", "✓ Saved – applies immediately": "✓ Gespeichert – gilt sofort", "✓ Applied (not saved permanently)": "✓ Übernommen (nicht dauerhaft gespeichert)", "Names as shown in Home Assistant. Only Home Assistant administrators can open these settings.": "Namen wie in Home Assistant. Diese Einstellungen können nur Administratoren von Home Assistant öffnen.", "nobody": "niemand", "everything there": "alles da", "nothing": "nichts", " · last backup: {0}": " · letzte Sicherung: {0}", "🧭 Run the setup again": "🧭 Einrichtung nochmal starten", "Bookmarklet “To Fooodie”": "Lesezeichen „Zu Fooodie“", "How do I set it up?": "Wie richte ich es ein?", "Translation": "Übersetzung", "{0}: {1} of {2} texts translated": "{0}: {1} von {2} Texten übersetzt", "{0} of {1} texts translated": "{0} von {1} Texten übersetzt", "✨ Translate missing texts": "✨ Fehlende Texte übersetzen", "✨ Translate Fooodie into {0}": "✨ Fooodie auf {0} übersetzen", "✏️ Edit translation": "✏️ Übersetzung bearbeiten", "Language code, e.g. fr": "Sprachcode, z. B. fr", "✨ Translate": "✨ Übersetzen", "Please enter a two-letter language code, e.g. fr, es, it, nl.": "Bitte einen zweibuchstabigen Sprachcode eingeben, z. B. fr, es, it, nl.", "Another language:": "Weitere Sprache:", "Edit translation": "Übersetzung bearbeiten", "change any text and save. Your changes stay even when the AI translates again. Keep placeholders in curly braces or with % unchanged.": "Texte ändern und speichern. Deine Änderungen bleiben, auch wenn die KI neu übersetzt. Platzhalter in geschweiften Klammern oder mit % unverändert lassen.", "Search …": "Suchen …", "Only untranslated": "Nur Unübersetztes", "Translation saved": "Übersetzung gespeichert", "… {0} more – narrow it down with the search.": "… {0} weitere – mit der Suche eingrenzen.", "Welcome to Fooodie": "Willkommen bei Fooodie", "👥 People": "👥 Personen", "Fooodie plans meals together: everyone votes, the AI suggests, the shopping list fills itself. A few questions and you're ready – everything can be changed later in ⚙ Settings.": "Fooodie plant das Essen gemeinsam: alle stimmen ab, die KI macht Vorschläge, die Einkaufsliste füllt sich von selbst. Ein paar Fragen, dann geht's los – alles lässt sich später unter ⚙ Einstellungen ändern.", "Who plans and votes?": "Wer plant und stimmt ab?", "May fix dishes without a vote and clear days": "Darf Gerichte ohne Abstimmung festlegen und Tage leeren", "📌 decides": "📌 entscheidet", "No people found in Home Assistant.": "Keine Personen in Home Assistant gefunden.", "“📌 decides” may fix dishes without a vote and clear days. Settings stay with the Home Assistant administrators.": "„📌 entscheidet“ darf Gerichte ohne Abstimmung festlegen und Tage leeren. Die Einstellungen bleiben bei den Administratoren von Home Assistant.", "✨ AI": "✨ KI", "The AI reads recipes from text and photos, plans varied weeks, sorts the shopping list and can translate Fooodie. Pick one – an AI already set up in Home Assistant is easiest (Fooodie never sees its key).": "Die KI liest Rezepte aus Text und Fotos, plant abwechslungsreiche Wochen, sortiert die Einkaufsliste und kann Fooodie übersetzen. Wähle eine – am einfachsten eine, die schon in Home Assistant eingerichtet ist (Fooodie sieht ihren Schlüssel nie).", "Test the AI": "KI testen", "Asking the AI …": "Frage die KI …", "✓ The AI answers ({0}).": "✓ Die KI antwortet ({0}).", "✗ No answer: {0}": "✗ Keine Antwort: {0}", "no AI set up": "keine KI eingerichtet", "Without AI Fooodie still works – recipes from sites with recipe data, written by hand, planning and voting.": "Ohne KI geht Fooodie trotzdem – Rezepte von Seiten mit Rezeptdaten, selbst geschrieben, planen und abstimmen.", "🛒 Shopping list": "🛒 Einkaufsliste", "Fooodie puts the ingredients of the planned dishes on a to-do list in Home Assistant – the built-in shopping list, Bring!, Todoist … Ingredients are added up and sorted by shop section.": "Fooodie setzt die Zutaten der geplanten Gerichte auf eine To-do-Liste in Home Assistant – die eingebaute Einkaufsliste, Bring!, Todoist … Gleiche Zutaten werden zusammengerechnet und nach Abteilungen sortiert.", "📥 Recipes": "📥 Rezepte", "Bring your recipes along: from Mealie in one go, or later with ＋ Recipe (link, text, photo, PDF or written yourself).": "Bring deine Rezepte mit: aus Mealie in einem Rutsch oder später mit ＋ Rezept (Link, Text, Foto, PDF oder selbst geschrieben).", "💾 Storage": "💾 Speicher", "Recipe pictures need space. If Home Assistant runs on a small disk, Fooodie can move them to a network storage (NAS). Add one in Home Assistant under Settings → System → Storage → “Add network storage” (usage “Share”), then pick it here.": "Rezeptbilder brauchen Platz. Läuft Home Assistant auf einer kleinen Platte, kann Fooodie sie auf einen Netzwerkspeicher (NAS) auslagern. Den legst du in Home Assistant unter Einstellungen → System → Speicher → „Netzwerkspeicher hinzufügen“ an (Verwendung „Share“) und wählst ihn hier aus.", "🌍 Language": "🌍 Sprache", "✅ Done": "✅ Fertig", "Fooodie is ready. Next: add a few recipes with ＋ Recipe, then let the ✨ AI plan the week or suggest dishes yourself. Everything set here can be changed in ⚙ Settings.": "Fooodie ist bereit. Als Nächstes ein paar Rezepte mit ＋ Rezept hinzufügen, dann die ✨ KI die Woche planen lassen oder selbst Gerichte vorschlagen. Alles hier Eingestellte lässt sich unter ⚙ Einstellungen ändern.", "← Back": "← Zurück", "Skip": "Überspringen", "Next →": "Weiter →", "Start with Fooodie": "Mit Fooodie loslegen", "Fooodie is set up – have fun!": "Fooodie ist eingerichtet – viel Spaß!", "Some sites block automatic downloads: open the recipe in your own browser, copy it with the bookmarklet (⚙ Settings → Planning) and paste it below.": "Manche Seiten sperren automatische Abrufe: Rezept im eigenen Browser öffnen, mit dem Lesezeichen kopieren (⚙ Einstellungen → Planen) und unten einfügen.", "With “–” at the top of the window the import keeps running in the background. For sites that block imports there is a bookmarklet under ⚙ Settings → Planning.": "Mit „–“ oben im Fenster läuft der Import im Hintergrund weiter. Für Seiten, die Importe sperren, gibt es unter ⚙ Einstellungen → Planen ein Lesezeichen.", "recipe": "Rezept", "No recipes yet": "Noch keine Rezepte", "Add your first recipes: paste a link, a recipe text or a photo – or write one yourself.": "Füge die ersten Rezepte hinzu: Link, Rezepttext oder Foto einfügen – oder selbst schreiben.", "Google": "Google"});
 Object.assign(FOOODIE_DE, {"Found in Home Assistant: {0} – pick one to use it.": "In Home Assistant gefunden: {0} – zum Benutzen eine auswählen.", "AI provider": "KI-Anbieter", "Own server": "Eigener Server", "OpenAI-compatible": "OpenAI-kompatibel", "Ask earlier": "Früher fragen", "Ask later": "Später fragen", "Remove provider": "Anbieter entfernen", "Address, e.g. ": "Adresse, z. B. ", "Model, e.g. ": "Modell, z. B. ", "Model name": "Modellname", "API key": "API-Schlüssel", "API key (if needed)": "API-Schlüssel (falls nötig)", "No own providers – Fooodie uses the AI from Home Assistant above.": "Keine eigenen Anbieter – Fooodie nutzt die KI aus Home Assistant oben.", "＋ Add provider": "＋ Anbieter hinzufügen", "Ollama": "Ollama", "Google Gemini": "Google Gemini", "Anthropic Claude": "Anthropic Claude", "OpenAI": "OpenAI", "OpenAI-compatible (OpenRouter, LM Studio, LocalAI …)": "OpenAI-kompatibel (OpenRouter, LM Studio, LocalAI …)"});
@@ -4669,6 +4670,13 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
 
+  // a recipe as it is stored now: first kept here, then everything on screen is drawn anew with it (also with the same plan)
+  _recipeStored(r) {
+    // a view without its notes (they could not be read just now): shown, but read again when opened next time
+    if (r.view_incomplete) delete this._rcache[r.id]; else this._rcache[r.id] = r;
+    this._rz = null; this._dataState = null; this._ts = 0; this._load();
+  }
+
   // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
@@ -4680,6 +4688,24 @@ class AppleFooodieCard extends HTMLElement {
     const trStatus = this._el("span", "small");
     trLine.append(trButton, trStatus);
     if (!newCreate) target.append(trLine);
+    const undo = this._el("div", "row");
+    let undoing = null;                          // on its way: Save and Cancel wait for it, they would go by the list it replaces
+    if (!newCreate && r.headings_undo) {         // subheadings fetched from the recipe's page: the list as it was can come back
+      undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
+        this._button(T("↩ Ingredients as before"), () => (undoing = (async () => {
+          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}), false);
+          if (!old) return;
+          // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
+          const at = this.shadowRoot.activeElement, gone = at && (undo.contains(at) || zliste.contains(at));
+          if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
+          else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
+          if (!zliste.children.length) lineNew("");
+          Object.assign(r, old); stored = old.ingredients; undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
+          if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
+        })()), "button small"));
+      target.append(undo);
+    }
     const field = (label, el) => { const l = this._el("label", "plan-row"); l.append(this._el("span", "p-name", label), el); target.append(l); return el; };
     const title = field(T("Title"), Object.assign(this._el("input", "input"), { value: r.title || "" }));
     const numbers = this._el("div", "row");
@@ -4718,6 +4744,9 @@ class AppleFooodieCard extends HTMLElement {
     };
     for (const zz of (r.ingredients || [])) lineNew(zz);
     if (!zliste.children.length) lineNew("");
+    const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
+    const shown = rows.map(([, x]) => x).filter(Boolean);
+    let stored = shown;                          // the list as Fooodie has it now: after an undo the one that came back
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -4729,23 +4758,27 @@ class AppleFooodieCard extends HTMLElement {
     target.append(sch);
     const z = this._el("div", "row bottom");
     z.append(this._button(T("Save"), async () => {
+      await undoing;
+      undo.inert = true;                         // from here on the list is on its way: no undo in between
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
-        source: source.value.trim(), ingredients: ingredientsRead(), steps: lines(sch) };
-      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data));
+        source: source.value.trim(), steps: lines(sch) };
+      // only a list that was changed: subheadings may have been fetched since, and a list that is sent counts as written by hand
+      const list = ingredientsRead();
+      if (newCreate || JSON.stringify(list) !== JSON.stringify(stored)) data.ingredients = list;
+      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
+      undo.inert = false;
       if (!fresh) return;
-      // a view without its notes (they could not be read just now): shown, but read again when opened next time
-      if (fresh.view_incomplete) delete this._rcache[fresh.id]; else this._rcache[fresh.id] = fresh;
-      this._rz = null; this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
+      this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
-    }, "button blue"), this._button(T("Cancel"), () => done(r), "button"));
+    }, "button blue"), this._button(T("Cancel"), async () => { await undoing; done(r); }, "button"));
     target.append(z);
     const translate = async () => {
       trButton.disabled = true; trStatus.textContent = T("Translating … (takes about 10–60 seconds)");
       const x = await this._run(() => this._api(`recipe/${r.id}/translate`, { target: FOOODIE_LANGUAGE }), false);
       trButton.disabled = false; trStatus.textContent = "";
       if (!x) return;
-      title.value = x.title;
+      title.value = x.title; undo.remove();       // the list as it was is not in this language
       zliste.replaceChildren(); for (const zz of x.ingredients) lineNew(zz); if (!zliste.children.length) lineNew("");
       sch.value = x.steps.join("\n");
       trStatus.textContent = T("Translated – please check, then save.");
@@ -4759,19 +4792,37 @@ class AppleFooodieCard extends HTMLElement {
     const w = this._el("div", "image-field");
     const openEl = this._button(r.image ? T("🖼 Change picture") : T("🖼 Add picture"), () => { openEl.hidden = true; form.hidden = false; }, "button");
     const form = this._el("div", "image-shape"); form.hidden = true;
+    let ai = null;                                                         // stands outside the form while there is no picture
     const choice = this._el("input"); choice.type = "file"; choice.accept = "image/*"; choice.hidden = true;
     const link = this._el("input", "input"); link.placeholder = T("… or paste an image link (right-click the image → copy image address)"); link.type = "url";
-    const status = this._el("span", "small");
-    const send = async (data) => {
-      status.textContent = T("Loading picture …");
-      const x = await this._run(() => this._api(`recipe/${r.id}/image`, data), false);
-      status.textContent = "";
-      if (!x) return;
-      r.image = x.image;
-      if (this._rcache[r.id]) this._rcache[r.id].image = x.image;
-      this._rz = null; this._message(T("Picture saved")); this._ts = 0; this._load();
+    const status = this._el("span", "small"); status.setAttribute("role", "status");
+    const focused = () => { const x = this.shadowRoot.activeElement; return x && w.contains(x) ? x : null; };
+    const changed = (version, message, from = focused()) => {
+      const place = from && w.parentNode;
+      r.image = version;
+      if (this._rcache[r.id]) this._rcache[r.id].image = version;
+      this._rz = null; this._ts = 0; this._dataState = null; this._load(); if (message) this._message(message);
       done();
+      const next = place && place.querySelector(".image-field > button");        // drawn anew: keys go on at the same place
+      if (next) next.focus({ preventScroll: true });
     };
+    // one change at a time: until it is through nothing else here can be pressed (status stays outside, it is read out)
+    const change = async (path, data, message, note = "") => {
+      const was = r.image || 0, from = focused(), painting = !ai || ai.disabled;
+      form.inert = true; if (!painting) ai.disabled = true; status.textContent = note;
+      const x = await this._run(() => this._api(`recipe/${r.id}/${path}`, data), false);
+      form.inert = false; if (!painting) ai.disabled = false;
+      status.textContent = "";
+      if (x) { changed(x.image, message, from); return; }
+      if (from) from.focus({ preventScroll: true });
+      await look(was);
+    };
+    // refused, as someone else changed the picture meanwhile: show theirs, else every further try would fail as well
+    const look = async (was) => {
+      const now = await this._api(`recipe/${r.id}`).catch(() => null);
+      if (now && (now.image || 0) !== was) changed(now.image || 0);
+    };
+    const send = (data) => change("image", data, T("Picture saved"), T("Loading picture …"));
     choice.addEventListener("change", async () => {
       if (!choice.files[0]) return;
       try { send({ data: (await this._fileRead(choice.files[0])).data }); }
@@ -4779,25 +4830,48 @@ class AppleFooodieCard extends HTMLElement {
     });
     const z = this._el("div", "row");
     z.append(choice, this._button(T("📷 Photo / file"), () => choice.click(), "button"), link,
-      this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"), status);
+      this._button(T("Accept"), () => { if (link.value.trim()) send({ url: link.value.trim() }); }, "button blue"));
     form.append(z);
-    // ✨ AI picture on request: mainly for recipes written by hand (without a photo from the web)
+    // ✨ AI picture on request: for a recipe without a picture; behind “Change picture” a new one takes the old one's place
     const aiOn = !this._status || this._status.ai_images !== false;
-    if (aiOn && (!r.image || r.origin === "self")) {
-      const ai = this._button(T("✨ AI image"), async () => {
-        ai.disabled = true; const old = ai.textContent; ai.textContent = T("✨ Painting image …");
-        const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, {}), false);
+    if (aiOn) {
+      const wish = this._el("input", "input"); wish.maxLength = 200; wish.placeholder = T("Wish for the new picture (optional), e.g. “with more noodles”");
+      const proposal = this._el("div", "ai-proposal"); proposal.hidden = true;
+      ai = this._button(r.image ? T("✨ New AI image") : T("✨ AI image"), async () => {
+        const from = focused(), old = ai.textContent; ai.disabled = true;     // (a disabled button loses the focus)
+        const idle = () => from && [null, document.body].includes(document.activeElement);    // unless the person went on elsewhere
+        ai.textContent = T("✨ Painting image …"); const was = r.image;
+        const x = await this._run(() => this._api(`recipe/${r.id}/ai_image`, was ? { preview: true, wish: wish.value.trim(), asked: was } : { asked: 0 }), false);
         ai.disabled = false; ai.textContent = old;
-        if (!x) return;
-        r.image = x.image;
-        if (this._rcache[r.id]) this._rcache[r.id].image = x.image;
-        this._rz = null; this._ts = 0; this._load();
-        this._message(x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"));
-        done();
+        if (!form.isConnected && (!x || x.preview)) return;               // closed, or the picture changed: nothing to choose any more
+        if (!x) { if (idle()) from.focus({ preventScroll: true }); await look(was || 0); return; }
+        if (!x.preview) { changed(x.image, x.away === "pollinations" ? T("AI image saved (free service Pollinations)") : T("AI image saved"), idle() ? from : focused()); return; }
+        // shown only: the picture there stays until this one is taken over
+        const picture = this._el("img"); picture.alt = T("New picture"); picture.src = x.preview;
+        const row = this._el("div", "row"), take = this._button(T("Use this picture"), () => send({ data: x.preview, asked: was }), "button blue");
+        row.append(take, this._button(T("Keep the old one"), () => { proposal.hidden = true; proposal.replaceChildren(); ai.focus({ preventScroll: true }); }, "button"));
+        proposal.replaceChildren(picture, row); proposal.hidden = false;
+        if (idle()) take.focus({ preventScroll: true });
+        this._message(T("The new picture is ready – use it or keep the old one"));
       }, "button ai ai-image");                         // its own setting (ai_images), not the text AI
-      ai.title = T("The AI paints a matching photo of the dish (takes about 10–60 seconds)");
-      w.append(openEl, ai, form);
-    } else w.append(openEl, form);
+      ai.title = T("The AI paints a matching photo of the dish (takes 10 seconds to 2 minutes)");
+      if (r.image) {
+        wish.setAttribute("aria-label", wish.placeholder);
+        wish.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing && !ai.disabled) ai.click(); });
+        const row = this._el("div", "row new-ai");
+        row.append(wish, ai);
+        form.append(row, proposal);
+      } else w.append(ai);
+    }
+    if (r.image) {
+      const row = this._el("div", "row new-ai");
+      row.append(this._button(T("🗑 Delete picture"), async () => {
+        if (!confirm(T`Delete the picture of “${r.title}”? The recipe itself stays.`)) return;
+        await change("image_remove", { asked: r.image }, T("Picture deleted"));
+      }, "button"));
+      form.append(row);
+    }
+    w.prepend(openEl); w.append(form, status);
     return w;
   }
 
@@ -4994,8 +5068,11 @@ class AppleFooodieCard extends HTMLElement {
       if (v.match) return fooodieAllergenHit(v, step, true);
       const stem = this._myStem(v.value);
       if (!stem) return false;
-      const own = " " + this._myNorm(String(step).normalize("NFC").replace(/[^\p{L}\p{N}]/gu, " ")).split(" ").filter(Boolean).join(" ") + " ";
+      // as preferences._step_text: other characters as a space, and left out as in _myNorm (“E-120” is “e120” there)
+      const s = String(step).normalize("NFC"), full = this._myNorm(v.value).trim();
+      const own = " " + `${this._myNorm(s.replace(/[^\p{L}\p{N}]/gu, " "))} | ${this._myNorm(s)}`.split(" ").filter(Boolean).join(" ") + " ";
       const t = v.tools ? own.replace(new RegExp(v.tools, "g"), " ") : own;
+      if (full.length > 4 && t.includes(full)) return true;
       return stem.length > 4 ? t.includes(stem) : t.includes(" " + stem) || stem.length === 4 && t.includes(stem + " ");
     });
   }
@@ -5284,7 +5361,7 @@ class AppleFooodieCard extends HTMLElement {
       if (!vr.length) chips.append(this._el("span", "small", T("Nothing marked as “always at home” yet.")));
       for (const x of vr) {
         const c = this._el("button", "chip" + (x.all ? " on" : ""), x.display + (x.all ? T(" – goes on the list") : T(" · run out?")));
-        c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; runOut.add(x.name); c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
+        c.addEventListener("click", async () => { if (!x.all && await this._run(() => this._api("pantry", { name: x.name, all: true }), false)) { x.all = true; runOut.add(x.name); go.disabled = false; c.className = "chip on"; c.textContent = x.display + T(" – goes on the list"); } });
         const away = this._button("×", async () => { if (await this._run(() => this._api("pantry", { name: x.name, staple: false }), false)) pantryShow(); }, "chip");
         away.title = T("no longer “always at home”");
         chips.append(c, away);
@@ -5480,7 +5557,9 @@ const fooodieAllergenHit = (v, text, step = false) => {
   }
   const tools = step && v.match.tools ? new RegExp(v.match.tools, "g") : null;
   // each part of the line on its own (as allergens.SEPARATORS): “coconut + milk” must not fold into “coconut milk”
-  return String(text || "").split(/[+,;/&|()[\]\n]/).some((part) => {
+  // pots in a step (“Töpfen”): folded they would read like Topfen, the curd cheese (allergens._POTS)
+  const line = String(text || "");
+  return (step ? line.normalize("NFC").replace(/t\u00f6pfen/gi, " ") : line).split(/[+,;/&|()[\]\n]/).some((part) => {
     let t = " " + fooodieFold(part) + " ";
     if (tools) t = t.replace(tools, " ");
     if (v._re.skip) t = t.replace(v._re.skip, " ");
@@ -7009,8 +7088,12 @@ a.button { color: inherit; text-decoration:none; display:inline-block; }
 .note { padding:8px 12px; border-radius:12px; background-color: var(--ef-glass); border:.5px solid var(--ef-glass-edge); }
 .note-text { white-space:pre-wrap; margin-top:2px; }
 .c-ingr-head { font-size:13px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color: var(--ef-muted); margin-bottom:6px; }
-li.i-group { list-style:none; margin:10px 0 2px -18px; font-weight:700; opacity:.85; }
+li.i-group { list-style:none; margin:10px 0 2px; font-weight:700; opacity:.85; }
 li.i-group:first-child { margin-top:0; }
+.new-ai { margin-top:10px; }
+.ai-proposal { margin-top:10px; }
+.ai-proposal img { display:block; width:100%; max-width:480px; border-radius:14px; margin-bottom:10px; }
+.c-ingr ul { padding-left:0; }      /* the dots stand in the box's own left padding, headings and lines below “All ingredients” */
 .c-ingr li.now { color: var(--ef-accent); font-weight:650; }
 .c-made-list { margin-top:8px; }
 .retailer-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
@@ -7553,7 +7636,7 @@ li .brand { font-size:12px; font-weight:500; }
 .detail-image { border-radius:20px; overflow:hidden; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
 .detail-name { font-size:24px; font-weight:800; letter-spacing:-.015em; line-height:1.2; }
 .ingredients ul { align-self:stretch; width:100%; box-sizing:border-box; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap:6px 14px; padding:0; list-style:none; }
-.ingredients li.i-group { grid-column:1 / -1; background:none; padding:6px 2px 0; font-weight:700; }
+.ingredients li.i-group { grid-column:1 / -1; background:none; padding:6px 0 0; font-weight:700; }
 .ingredients li { padding:7px 10px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); font-size:14px; }
 .suggestion { border-radius:20px; }
 .votes { gap:6px; }
@@ -7646,7 +7729,7 @@ li .brand { font-size:12px; font-weight:500; }
 .i-head h4 { margin:0; }
 .i-head + ul { list-style:none; padding:0; margin:0; display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:6px 10px; line-height:1.35; }
 .i-head + ul li { padding:8px 12px; border-radius:12px; background-color: color-mix(in srgb, var(--ef-text) 6%, transparent); }
-.i-head + ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 2px 0; font-weight:700; }
+.i-head + ul li.i-group { grid-column: 1 / -1; background:none; padding:8px 0 0; font-weight:700; }
 .i-head + ul li.allergy { background-color: rgba(255,69,58,.16); } .i-head + ul li.dislike { background-color: rgba(255,159,10,.14); }
 .i-head ~ ol { list-style:none; padding:0; margin:0; counter-reset: schritt; display:flex; flex-direction:column; gap:10px; line-height:1.5; }
 .i-head ~ ol > li { counter-increment: schritt; position:relative; padding:12px 14px 12px 54px; border-radius:18px;

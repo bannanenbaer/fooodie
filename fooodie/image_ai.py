@@ -14,7 +14,6 @@ Ways (setting ai_images):
 import http.client
 import json
 import random
-import re
 import threading
 import time
 import urllib.error
@@ -22,8 +21,10 @@ import urllib.parse
 import urllib.request
 from typing import TypedDict
 
+import dish_picture
 import ha
 from i18n import _
+import picture_order
 import runtime
 
 PRO_DAY = 40                  # at most this many pictures per day
@@ -36,8 +37,6 @@ class _Counter(TypedDict):
 
 
 _counter: _Counter = {"day": "", "n": 0}
-_AMOUNT = re.compile(r"^[\d\s.,/½¼¾⅓⅔-]*(?:(?:g|kg|mg|ml|cl|dl|l|el|tl|msp|stk|stück|prise[n]?|dose[n]?|bund|pck|package(?:en)?|"
-                    r"becher|zehe[n]?|scheibe[n]?|handvoll|tasse[n]?|glas|gläser|würfel)\.?\s+)?", re.I)
 
 
 class Error(Exception):
@@ -48,21 +47,6 @@ def away():
     """Where AI images come from: the app's environment, else the setting (off on a new install since 0.9.3.3)."""
     import settings
     return runtime.get("AI_IMAGES") or settings.value("ai_images")
-
-
-def description(r):
-    """English picture description (the image AIs understand English best); ingredients without amounts."""
-    ingr = []
-    for z in r.get("ingredients") or []:
-        if str(z).startswith("##"):
-            continue
-        x = _AMOUNT.sub("", str(z)).split(",")[0].split("(")[0].strip()
-        if x and x.lower() not in ("salz", "pfeffer", "öl", "wasser", "salz und pfeffer"):
-            ingr.append(x)
-    parts = ", made with " + ", ".join(ingr[:8]) if ingr else ""
-    return ('Appetizing, realistic food photograph of the dish "%s"%s. Served on a plate on a home dining table, '
-            "45 degree view, soft natural daylight, shallow depth of field. No text, no labels, no people, no hands."
-            % (str(r.get("title") or "")[:120], parts))
 
 
 def _image_entity():
@@ -157,8 +141,8 @@ def _own_server(text):
     return base64.b64decode(b.split(",")[-1])
 
 
-def generate(r):
-    """-> (bytes, way). Raises errors with an understandable text."""
+def generate(r, wish=""):
+    """wish: what someone asks for in this one picture. -> (bytes, way). Raises errors with an understandable text."""
     w = away()
     if w == "off":
         raise Error(_("AI images are switched off in the settings."))
@@ -170,7 +154,7 @@ def generate(r):
             raise Error(_("Enough AI images for today (%d). Try again tomorrow.") % PRO_DAY)
         _counter["n"] += 1
     import providers
-    text = description(r)
+    text = picture_order.order(r, wish)
     reasons = []
     ways = {"auto": ["home_assistant", "providers", "custom", "pollinations"], "home_assistant": ["home_assistant"],
             "providers": ["providers"], "custom": ["custom"], "pollinations": ["pollinations"]}.get(w, ["pollinations"])
@@ -194,4 +178,4 @@ def generate(r):
 
 if __name__ == "__main__":         # try it: python image_ai.py "Title"
     import sys
-    print(json.dumps(description({"title": sys.argv[1], "ingredients": ["500 g Kartoffeln", "2 EL Öl", "1 Zwiebel, gewürfelt"]})))
+    print(json.dumps(dish_picture.description({"title": sys.argv[1], "ingredients": ["500 g Kartoffeln", "2 EL Öl", "1 Zwiebel, gewürfelt"]})))

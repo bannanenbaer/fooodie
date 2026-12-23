@@ -147,6 +147,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(r["steps"], ["Spinat waschen.", "Schichten."])
         self.assertEqual((r["kind"], r["effort"], r["cost"], r["classification"], r["groups_checked"]),
                          ("main", "medium", "cheap", "ai", 1))
+        self.assertEqual(db.one("SELECT picture_order o, picture_removed p FROM recipes WHERE id=1"), {"o": None, "p": None})
         self.assertEqual(db.recipe(2)["status"], "activity")
         self.assertEqual(db.one("SELECT * FROM suggestions"),
                          {"id": 1, "date": "2026-11-03", "recipe_id": 1, "author": "AI", "ts": 10.0, "source": "ai", "plan_id": 1,

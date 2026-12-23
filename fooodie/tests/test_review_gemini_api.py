@@ -302,7 +302,7 @@ class MergePictures(Base):
             return b"late"
         versions: list[int] = []
         with mock.patch.object(recipe_import, "image_save", lambda _rid, raw: files.append(raw)), \
-                mock.patch("image_ai.generate", lambda _r: (slow(), False)), mock.patch("recipe_import.image_load", slow), \
+                mock.patch("image_ai.generate", lambda _r, _wish="": (slow(), False)), mock.patch("recipe_import.image_load", slow), \
                 mock.patch("traceback.print_exc"):
             for act, d in (("ai_image", {}), ("image", {"url": "https://x.example/a.jpg"})):
                 code, res = api.handle(self.me, "POST", "/recipe/%d/%s" % (self.keep, act), {}, d)
@@ -325,6 +325,11 @@ class MergePictures(Base):
             version = db.recipe(self.keep)["image"]
             self.assertEqual((files, db.recipe(self.keep)["title"]), ([b"mine"], "Neu"))
             self.assertGreater(version, 1)
+            db.run("UPDATE recipes SET mealie_slug='x', status='import_error', image=0, picture_removed=1 WHERE id=?", self.keep)
+            with mock.patch.object(recipe_import, "import_recipe", lambda _url: {"title": "Neu", "ingredients": ["1 Ei"], "steps": ["Kochen"],
+                                                                                 "source": url, "image": b"page"}):
+                api._import_job(2, {"url": url, "auto": True})            # its picture was deleted by hand: the page's stays away
+            self.assertEqual((files, db.recipe(self.keep)["image"]), ([b"mine"], 0))
             read = db.recipe
             def meanwhile(rid):
                 r = read(rid)
@@ -361,9 +366,11 @@ class MergePictures(Base):
             free.append(not api._FILL_LOCK.locked())
             return take(*a)
         with mock.patch.object(recipe_import, "pictures_take", copying):
+            db.run("UPDATE recipes SET picture_removed=1 WHERE id=?", self.keep)       # deleted there once: this one is wanted again
             self.merge()
         self.assertEqual(free, [True])
         self.assertFalse(db.recipe(self.away))
+        self.assertIsNone(db.one("SELECT picture_removed p FROM recipes WHERE id=?", self.keep)["p"])
 
     def test_deleting_waits_for_a_picture_being_written(self):
         write(os.path.join(self.local, "%d.jpg" % self.keep), b"x")

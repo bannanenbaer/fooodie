@@ -53,9 +53,9 @@ class Uppercase(unittest.TestCase):
         finally:
             server.time.sleep = old
         ra, rb = db.one("SELECT * FROM recipes WHERE id=?", a), db.one("SELECT * FROM recipes WHERE id=?", b)
-        self.assertEqual(json.loads(ra["ingredients"]), ["500 g Mehl", "200 g Käse"])
-        self.assertIsNone(ra["groups_checked"])
-        self.assertEqual(rb["groups_checked"], 1)
+        # in capitals: open, but nothing is taken away before the page gave better ones
+        self.assertEqual(json.loads(ra["ingredients"])[0], "## HEFETEIG")
+        self.assertEqual((ra["groups_checked"], rb["groups_checked"]), (1, 3))
 
 
 if __name__ == "__main__":

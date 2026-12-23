@@ -538,9 +538,22 @@ def _stem(t):
     return t[:max(4, len(t) - 2)] if len(t) > 4 else t
 
 
+class _Own(str):
+    """A free text as its stem; full: the whole of it (the steps look at both, allergens.word_in_step)."""
+    full: str
+
+
 def _matcher(value):
     """A common allergen (any language) -> its allergens.Group with all its ingredient words; free text -> its stem."""
-    return allergens.group(value) or _stem(value)
+    own = _Own(_stem(value))
+    own.full = _norm(value)
+    return allergens.group(value) or own
+
+
+def _step_text(step):
+    """A step to look for one's own words in: other characters as a space, and left out as in _norm (“E-120” is “e120” there)."""
+    s = unicodedata.normalize("NFC", step)
+    return _norm(re.sub(r"[^\w]|_", " ", s)) + " | " + _norm(s)
 
 
 def enter(who, kind, value):
@@ -711,12 +724,12 @@ def hits(recipe, entries=None):
     res: dict[str, set[str]] = {"allergy": set(), "dislike": set()}
     lines = recipe.get("ingredients") or []
     steps = [str(s) for s in recipe.get("steps") or []]
-    texts, step_texts = _recipe_texts(recipe), [_norm(re.sub(r"[^\w]|_", " ", unicodedata.normalize("NFC", s))) for s in steps]
+    texts, step_texts = _recipe_texts(recipe), [_step_text(s) for s in steps]
     for who, kind, m in (entries if entries is not None else planning_entries()):
         if any(m.hits(z) for z in lines) if isinstance(m, allergens.Group) else any(m in t for t in texts):
             res[kind].add(who)
         elif kind == "allergy" and (any(m.in_step(s) for s in steps) if isinstance(m, allergens.Group) else
-                                    any(allergens.word_in_step(m, t) for t in step_texts)):
+                                    any(allergens.word_in_step(m, t, getattr(m, "full", "")) for t in step_texts)):
             res[kind].add(who)
     return res
 
