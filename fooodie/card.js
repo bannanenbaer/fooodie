@@ -4628,15 +4628,16 @@ class AppleFooodieCard extends HTMLElement {
       const li = this._el("li", null, s);
       li.append(...this._stepTips(shown.tips[i]));
       const first = i === 0 || shown.origin[i] !== shown.origin[i - 1];
-      this._myPreferences().then(() => {       // named only here, not among the ingredients – the plan looks here, too
-        if ([s, ...(shown.tips[i] || [])].some((x) => this._stepAllergy(x))) li.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
-      });
+      this._stepMark(li, [s, ...(shown.tips[i] || [])]);
       const b = first && this._remembered("cook_images", true) && this._stepImage(r, shown.origin[i], false);
       if (b) { b.classList.add("small"); li.append(b); }
       ol.append(li);
     });
     target.append(ol);
-    for (const x of r.view_info || []) target.append(this._el("div", "small step-info", x));   // trivia: no step to cook
+    for (const x of r.view_info || []) {                     // trivia: no step to cook
+      const info = this._el("div", "small step-info", x);
+      this._stepMark(info, [x]); target.append(info);
+    }
     if (r.source) { const a = this._el("a", "link", T("Open original page ↗")); a.href = r.source; a.target = "_blank"; a.rel = "noopener"; target.append(a); }
     if (r.id && r.status !== "preview") {
       target.append(this._el("h4", null, T("Notes & comments")));
@@ -5069,6 +5070,12 @@ class AppleFooodieCard extends HTMLElement {
         const r = await this._run(() => this._api("preferences/away", { id: e.id, unreadable: true }), false); if (r) { this._prefs(r); again(r.owned); }
       }, "button small"));
       return z;
+    });
+  }
+  // named only in the method, not among the ingredients – the plan looks here, too
+  _stepMark(node, texts) {
+    return this._myPreferences().then(() => {
+      if (texts.some((x) => this._stepAllergy(x))) node.append(this._el("span", "brand step-allergy", T(" ⚠ your allergy")));
     });
   }
   // does a step name one of my allergies? (as preferences.hits: allergens.Group.in_step, own words as allergens.word_in_step)

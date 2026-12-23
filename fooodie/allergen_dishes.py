@@ -13,7 +13,7 @@ own (“=crepe”). NOT_THE_DISH: tools, spices and other things that only carry
 
 DISHES = (
     # pasta and dumplings
-    ("gluten eggs", "spatzle|knopfle|bandnudel|schupfnudel|tagliatell|fettuccin|pappardell|tagliolin|maultasch|gnocchi|lasagn|lasana|=bami|wan tan"
+    ("gluten eggs", "spatzle|knopfle|bandnudel|schupfnudel|tagliatell|fettuccin|pappardell|tagliolin|maultasch|gnocchi|lasagn|lasana|=bami|wan tan|noqui"
                     "|wantan|wonton|knodel|kloss|mie nudel|mienudel|eiernudel"),
     ("gluten eggs milk", "ravioli|tortellin|tortellon|cappellett|agnolott|semmelknodel|brezenknodel|serviettenknodel|brotknodel|speckknodel"
                          "|canederl|griessnock|griesskloss|nockerl|germknodel|dampfnudel|buchtel|quenelle|=cannelloni|canelones|gnocchi alla romana"

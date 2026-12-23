@@ -318,7 +318,8 @@ MORE = {
     "mustard": ("Remoulade",), "sesame": ("semillas de ajonjolí",), "nuts": ("frangipane", "crema gianduja", "turrón"),
     "gluten": ("500 g Penne", "Fusilli", "Maultaschen", "Farfalle", "Rigatoni", "linguine", "orecchiette", "Cannelloni", "macarrones", "6 Wraps",
                "4 Tortillas", "Pitabrot", "2 pitas", "naan", "Löffelbiskuits", "Yufkateig"),
-    "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
+    "milk": ("250 g Topfen", "paneer", "comté", "cuajada", "taleggio", "stracchino", "Edamer", "200 g Edam", "50 g édam",
+             "Tilsiter", "Obazda", "Philadelphia", "grana", "lemon curd"),
     "eggs": ("Remoulade", "Biskuitboden")}
 MORE["fish"] += ("1 rape de 1 kg", "2 kg rape")
 MORE["fish"] += ("600 g rape", "300 gr rape", "5 rape", "4 rape", "2 rapes", "1/2 rape", "Zanderfilet", "Welsfilet", "Flunder", "Rotzunge", "Skrei",
@@ -497,6 +498,30 @@ class Steps(unittest.TestCase):
         self.assertEqual(own, [found for _value, _step, found in self.OWN])
         self.assertEqual(out, {k: [g.in_step(t) for t in texts] for k, g in allergens.GROUPS.items()})
         self.assertEqual((no, kiwi, rice), (False, True, False))
+
+
+    def test_a_bean_is_no_cheese(self):
+        self.assertFalse(allergens.GROUPS["milk"].hits("200 g Edamame"))
+        for group in ("gluten", "eggs"):
+            self.assertTrue(allergens.GROUPS[group].hits("500 g de ñoquis"))
+
+    @unittest.skipUnless(NODE, "node is missing")
+    def test_the_text_below_the_steps_is_marked_too(self):
+        """“Info: …” is taken out of the last step for display; the plan reads the step as it is stored, so the mark must not be missing."""
+        card = card_source()
+        code = card[card.index("const fooodieFold = "):card.index("AppleFooodieCard.prototype._f_welcome")]
+        methods = card[card.index("  _stepMark(node, texts) {"):card.index("  _myHits(ingredient) {")]
+        self.assertIn("this._stepMark(li, [s, ...(shown.tips[i] || [])]);", card)
+        self.assertIn("this._stepMark(info, [x]);", card)
+        texts = ["Info: Mit gehackten Erdnüssen bestreuen schmeckt es noch besser.", "Info: Eine britische Erfindung."]
+        js = "const T = (t) => t;" + code + "class C {" + methods + "}\nconst c = new C();" \
+            + "c._myPreferences = async () => { c._vl = [{ kind: 'allergy', value: 'peanuts', match: %s }]; };" % json.dumps(
+                allergens.GROUPS["peanuts"].spec()) \
+            + "c._el = (tag, cls, text) => text; const mark = async (t) => { const n = []; n.append = (x) => n.push(x); await c._stepMark(n, t); return n; };" \
+            + "(async () => console.log(JSON.stringify([await mark([%s]), await mark([%s])])))();" % tuple(map(json.dumps, texts))
+        r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)  # nosec B603
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[" ⚠ your allergy"], []])
 
 
 class Disclaimer(unittest.TestCase):

@@ -275,7 +275,7 @@ GROUPS = {g.key: g for g in (
            "besciamella", "dulce de leche", "ghee", "topfen", "paneer", "cuajada", "taleggio", "stracchin",
            "edamer", "edammer", "tilsit", "reblochon", "fontina", "asiago", "scamorza", "stilton", "leerdammer", "greyerzer",
            "obazda", "obatzda", "philadelphia", "appenzeller", "bergkase", "harzer", "limburger", "munster kase"),
-          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana"),
+          ("lait", "laits", "nata", "natas", "room", "obers", "feta", "brie", "curd", "curds", "comte", "grana", "edam"),
           {"plant drinks and coconut cream contain no cow's milk": (
               "kokosmilch", "kokosnussmilch", "coconut milk", "lait de coco", "leche de coco", "latte di cocco",
               "kokosmelk", "mandelmilch", "almond milk", "lait d amande", "leche de almendra", "latte di mandorla",
