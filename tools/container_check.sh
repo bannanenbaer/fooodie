@@ -193,10 +193,14 @@ else:
 # Fetching the subheadings of stored recipes, by the app itself: from a site on this host under an address that is public
 # to the app (its guard for the local network stays as it is), reached by nobody else
 site=11.22.33.44
+site_added=0
 hits=$(mktemp -d)/hits        # (written by root: not possible for a file of ours right in /tmp)
 headings() { docker exec -i "$name" python3 - "$@" < tools/headings_check.py; }
 site_starts() {
-  sudo ip address add "$site/32" dev lo
+  if ! ip address show dev lo | grep -qF " $site/"; then      # (one that was there before stays afterwards)
+    sudo ip address add "$site/32" dev lo
+    site_added=1
+  fi
   sudo python3 tools/headings_check.py serve "$site" "$hits" &
   for _ in $(seq 50); do
     if (exec 3<> "/dev/tcp/$site/80") 2> /dev/null; then return; fi
@@ -235,7 +239,8 @@ sudo apparmor_parser --replace --skip-cache fooodie/apparmor.txt
 # Ubuntu alone forbids the browser's sandbox (user namespaces) to programs without a rule for it; Home Assistant OS does not
 sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 sudo sysctl -q -w kernel.printk_ratelimit=0
-trap 'docker rm -fv "$name" > /dev/null 2>&1 || true; sudo pkill -f "[h]eadings_check.py serve" || true' EXIT
+trap 'docker rm -fv "$name" > /dev/null 2>&1 || true; sudo pkill -f "[h]eadings_check.py serve" || true
+  if [[ "$site_added" -eq 1 ]]; then sudo ip address del "$site/32" dev lo || true; fi' EXIT
 
 echo "== the profile: network for the app, none for the browser"
 sockets

@@ -58,7 +58,8 @@ def seed():
 
 def done():
     import db
-    return bool(db.one("SELECT COUNT(*) n FROM recipes WHERE groups_checked IS NULL")["n"])
+    # (a page being asked for right now counts as a try already: the two that are there are done at 3)
+    return bool(db.one("SELECT COUNT(*) n FROM recipes WHERE groups_checked IS NULL OR groups_checked<>3 AND title<>'Away'")["n"])
 
 
 def verify():

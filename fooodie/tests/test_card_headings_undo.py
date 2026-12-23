@@ -20,18 +20,24 @@ class N {
   replaceChildren(...a) { this.children = []; this.append(...a); }
   remove() { const p = this.parentElement; if (p) p.children = p.children.filter((x) => x !== this); }
   addEventListener() {}
-  focus() { focused = this.value; }
+  focus(how) { focused = [this.value, !!how && how.preventScroll]; card.shadowRoot.activeElement = this; }
+  contains(x) { return this === x || this.all().includes(x); }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   querySelectorAll(tag) { return this.all().filter((c) => c.tag === tag); }
   querySelector(tag) { return this.querySelectorAll(tag)[0]; }
 }
-let focused = null;
+let focused = null, card = null;
 const NOW = ["## M", "a", "b", "## B", "c"], BEFORE = ["a", "b", "c"], out = {};
-for (const mode of ["same", "typed", "refused"]) {
-  const target = new N("div"); let sent, closed = 0;
-  const card = Object.assign(Object.create(Card.prototype), {
+for (const mode of ["same", "typed", "own twice", "in title", "in field", "refused"]) {
+  const target = new N("div"); let sent, closed = 0, kept = null;
+  card = Object.assign(Object.create(Card.prototype), {
     _el: (tag, cls, text) => new N(tag, cls, text), _button: (text, click) => Object.assign(new N("button", null, text), { click }),
-    _rcache: {}, _message() {}, _run: async (f) => { try { return await f(); } catch (e) { return null; } },
+    _rcache: {}, _dataState: "old", shadowRoot: { activeElement: null }, _message() {},
+    _run: async (f, afterwards = true) => {
+      if (afterwards) throw new Error("loaded before the recipe was kept");
+      try { return await f(); } catch (e) { return null; }
+    },
+    _load() { kept = [card._rcache[1] && card._rcache[1].ingredients, card._dataState]; },
     _api: async (path, data) => {
       if (!path.endsWith("headings_undo")) { sent = data; return { id: 1 }; }
       if (mode === "refused") throw new Error("changed since");
@@ -41,17 +47,26 @@ for (const mode of ["same", "typed", "refused"]) {
   const inputs = target.querySelectorAll("input"), button = (t) => target.querySelectorAll("button").find((b) => String(b.text).includes(t));
   inputs[0].value = "New"; target.querySelector("textarea").value = "my step";
   if (mode === "typed") { inputs.find((i) => i.value === "a").value = "2 a"; inputs.find((i) => i.value === "## B").value = "## Mine"; }
+  const at = (v) => target.querySelectorAll("input").find((i) => i.value === v);
+  if (mode === "own twice") {
+    const row = new N("div"), own = new N("input"); own.value = "## B"; row.append(own); at("a").parentElement.parentElement.children.unshift(row);
+  }
+  card.shadowRoot.activeElement = mode === "in title" ? inputs[0] : mode === "in field" ? at("b") : button("as before");
   focused = null;
   await button("as before").click();
-  const state = [closed, !!button("as before"), focused];
+  const state = [closed, !!button("as before"), focused, kept];
   await button("Save").click();
   out[mode] = [...state, sent.title, sent.steps, sent.ingredients];
 }
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(r, {"same": [0, False, "a", "New", ["my step"], ["a", "b", "c"]],
-                             "typed": [0, False, "2 a", "New", ["my step"], ["2 a", "b", "## Mine", "c"]],
-                             "refused": [0, True, None, "New", ["my step"], ["## M", "a", "b", "## B", "c"]]})
+        drawn = [["a", "b", "c"], None]                     # the cache has the old list before everything is drawn anew
+        self.assertEqual(r, {"same": [0, False, ["a", True], drawn, "New", ["my step"], ["a", "b", "c"]],
+                             "typed": [0, False, ["2 a", True], drawn, "New", ["my step"], ["2 a", "b", "## Mine", "c"]],
+                             "own twice": [0, False, ["## B", True], drawn, "New", ["my step"], ["## B", "a", "b", "c"]],
+                             "in title": [0, False, None, drawn, "New", ["my step"], ["a", "b", "c"]],
+                             "in field": [0, False, ["b", True], drawn, "New", ["my step"], ["a", "b", "c"]],
+                             "refused": [0, True, None, None, "New", ["my step"], ["## M", "a", "b", "## B", "c"]]})
 
 
 if __name__ == "__main__":

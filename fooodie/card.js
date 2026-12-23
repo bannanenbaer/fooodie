@@ -4667,6 +4667,13 @@ class AppleFooodieCard extends HTMLElement {
     return z;
   }
 
+  // a recipe as it is stored now: first kept here, then everything on screen is drawn anew with it (also with the same plan)
+  _recipeStored(r) {
+    // a view without its notes (they could not be read just now): shown, but read again when opened next time
+    if (r.view_incomplete) delete this._rcache[r.id]; else this._rcache[r.id] = r;
+    this._rz = null; this._dataState = null; this._ts = 0; this._load();
+  }
+
   // correct a recipe: title, servings, time, source, ingredients (one per line), steps (one per line)
   _recipeEditor(target, r, done, sameTranslate) {
     const newCreate = !r.id;
@@ -4682,15 +4689,16 @@ class AppleFooodieCard extends HTMLElement {
       const undo = this._el("div", "row");
       undo.append(this._el("span", "small", T("Fooodie added subheadings from the recipe page to the ingredients.")),
         this._button(T("↩ Ingredients as before"), async () => {
-          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}));
+          const old = await this._run(() => this._api(`recipe/${r.id}/headings_undo`, {}), false);
           if (!old) return;
           // what was typed into the editor stays; ingredients changed there only lose the headings that were fetched
-          const typed = ingredientsRead();
-          const same = JSON.stringify(typed) === JSON.stringify(shown);
-          const lines = same ? old.ingredients : typed.filter((x) => !x.startsWith("##") || old.ingredients.includes(x) || !shown.includes(x));
-          zliste.replaceChildren(); for (const x of lines) lineNew(x); if (!zliste.children.length) lineNew("");
-          Object.assign(r, old); this._rcache[old.id] = r; this._rz = null; undo.remove(); this._message(T("Ingredients as before"));
-          zliste.querySelector("input").focus();        // the button is gone: the keyboard goes on at the ingredients
+          const at = this.shadowRoot.activeElement, gone = at && (undo.contains(at) || zliste.contains(at));
+          if (JSON.stringify(ingredientsRead()) === JSON.stringify(shown)) { zliste.replaceChildren(); for (const x of old.ingredients) lineNew(x); }
+          else for (const [row, x] of rows) if (x.startsWith("##") && !old.ingredients.includes(x) && row.querySelector("input").value.trim() === x) row.remove();
+          if (!zliste.children.length) lineNew("");
+          Object.assign(r, old); undo.remove(); this._recipeStored(r); this._message(T("Ingredients as before"));
+          // the button or the field is gone: the keyboard goes on at the ingredients; anywhere else it stays where it is
+          if (gone && !zliste.contains(at)) ([...zliste.querySelectorAll("input")].find((i) => i.value === at.value) || zliste.querySelector("input")).focus({ preventScroll: true });
         }, "button small"));
       target.append(undo);
     }
@@ -4732,7 +4740,8 @@ class AppleFooodieCard extends HTMLElement {
     };
     for (const zz of (r.ingredients || [])) lineNew(zz);
     if (!zliste.children.length) lineNew("");
-    const shown = [...zliste.querySelectorAll("input")].map((i) => i.value.trim()).filter(Boolean);
+    const rows = [...zliste.children].map((row) => [row, row.querySelector("input").value.trim()]);     // as opened
+    const shown = rows.map(([, x]) => x).filter(Boolean);
     const zplus = this._button(T("＋ Ingredient"), () => lineNew("").focus(), "button small");
     zplus.type = "button";
     target.append(zliste, zplus);
@@ -4747,11 +4756,9 @@ class AppleFooodieCard extends HTMLElement {
       const lines = (t) => t.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const data = { title: title.value.trim(), servings: servings.value, minutes: minutes.value,
         source: source.value.trim(), ingredients: ingredientsRead(), steps: lines(sch) };
-      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data));
+      const fresh = await this._run(() => this._api(newCreate ? "recipe/new" : `recipe/${r.id}/edit`, data), false);
       if (!fresh) return;
-      // a view without its notes (they could not be read just now): shown, but read again when opened next time
-      if (fresh.view_incomplete) delete this._rcache[fresh.id]; else this._rcache[fresh.id] = fresh;
-      this._rz = null; this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
+      this._recipeStored(fresh); this._message(newCreate ? T("Recipe created – add a picture?") : T("Recipe saved"));
       done(fresh);
     }, "button blue"), this._button(T("Cancel"), () => done(r), "button"));
     target.append(z);

@@ -1052,10 +1052,15 @@ def _headings_next(seen):
     wait if there is none right now). seen: {site: last asked}. A page that was away is not asked again for a day, a restart
     included (groups_tried)."""
     now, today, wait = time.monotonic(), time.time(), 3600.0
-    for r in db.rows("""SELECT id, source, ingredients, groups_checked, groups_tried FROM recipes
-                        WHERE (groups_checked IS NULL OR groups_checked<=1) AND status='ok' AND source LIKE 'http%' ORDER BY id"""):
+    rows = db.rows("""SELECT id, source, ingredients, groups_checked, groups_tried FROM recipes
+                      WHERE (groups_checked IS NULL OR groups_checked<=1 AND groups_checked>?) AND status='ok' AND source LIKE 'http%'
+                      ORDER BY id""", -HEADINGS_TRIES)
+    tried: dict[str, float] = {}                  # by page: several recipes can come from one
+    for r in rows:
+        tried[r["source"]] = max(tried.get(r["source"], 0), r["groups_tried"] or 0)
+    for r in rows:
         site = classify.site_of(r["source"])
-        away = max(0, min(_DAY, (r["groups_tried"] or 0) + _DAY - today))
+        away = max(0, min(_DAY, tried[r["source"]] + _DAY - today))
         due = max(now + away, seen.get(site, now - HEADINGS_SITE_GAP) + HEADINGS_SITE_GAP)
         if due <= now:
             return dict(r, site=site), 0
@@ -1071,7 +1076,8 @@ def groups_catch_up():
     Imports come first. Needs the import browser (app only).
     groups_checked: NULL = open, 1 = fetched with 1.17.0, 2 = fetched (spelling as in the page text, not CSS uppercase),
     3 = fetched with list lines behind a box (“▢ 250 ml Rotwein”, WP Recipe Maker) read too, or changed by hand,
-    -1, -2 = the page could not be reached so many times."""
+    -1, -2, -3 = the page was asked for so many times without an answer (noted before each try, so a restart in the middle
+    counts; at -3 it is left alone)."""
     # 1.17.0 took over headings in CSS uppercase (“HEFETEIG”): they stay at 1 and are fetched once more – replaced only by
     # what the page gives, never just removed
     for r in db.rows("SELECT id, ingredients FROM recipes WHERE groups_checked=1"):
@@ -1098,7 +1104,10 @@ def groups_catch_up():
                 continue
             while _imports_busy():
                 time.sleep(15)
-            checked = 3
+            failed = min(r["groups_checked"] or 0, 0) - 1
+            db.run("UPDATE recipes SET groups_checked=?, groups_tried=? WHERE id=? AND groups_checked IS ?",
+                   failed, time.time(), r["id"], r["groups_checked"])
+            asked_in_vain = False
             new = plain
             seen[r["site"]] = time.monotonic()
             # anything unforeseen: in the log; tried again like a page that was not reached
@@ -1106,16 +1115,17 @@ def groups_catch_up():
                 try:
                     new = recipe_import.groups_by_page(r["source"], plain)
                 except recipe_import.Locked:         # the site wants no automatic visits: not asked again
-                    pass
+                    asked_in_vain, failed = True, -HEADINGS_TRIES
                 except (RuntimeError, OSError, ValueError, http.client.HTTPException):    # not there right now
-                    checked = min(r["groups_checked"] or 0, 0) - 1
-            if outcome.error is not None:
-                checked = min(r["groups_checked"] or 0, 0) - 1
+                    asked_in_vain = True
             seen[r["site"]] = time.monotonic()       # the pause begins when the page is done
-            if checked < 0:
-                db.run("UPDATE recipes SET groups_tried=? WHERE id=?", time.time(), r["id"])
-                if checked <= -HEADINGS_TRIES:
-                    checked = 3
+            if asked_in_vain or outcome.error is not None:
+                # for every recipe of this page: it is not asked for once more for the next one (saved by hand: its mark stays)
+                db.run("""UPDATE recipes SET groups_checked=?, groups_tried=? WHERE source=? AND (groups_checked IS NULL OR groups_checked<=1)""",
+                       failed if failed > -HEADINGS_TRIES else 3, time.time(), r["source"])
+                time.sleep(5)
+                done = True
+                continue
             new = [str(z)[:ingredients.LINE_MAX] for z in new]     # a heading of the page as long as a line may be (F8)
             if len(new) > 200:                  # more than 200 lines with the headings: no line of the recipe may go
                 new = plain
@@ -1123,10 +1133,11 @@ def groups_catch_up():
                 # only if nothing changed since reading (e.g. being edited right now); the old list is kept with it
                 db.run("""UPDATE recipes SET ingredients=?, ingredients_before=ingredients, groups_checked=3
                           WHERE id=? AND ingredients=? AND groups_checked IS ?""",
-                      json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"], r["groups_checked"])
+                      json.dumps(new, ensure_ascii=False), r["id"], r["ingredients"], failed)
                 print(_('Headings for recipe %d: %d') % (r["id"], sum(1 for z in new if ingredients.is_heading(z))), flush=True)
             # (saved by hand while the page was loading: that mark stays)
-            db.run("UPDATE recipes SET groups_checked=? WHERE id=? AND groups_checked IS ?", checked, r["id"], r["groups_checked"])
+            db.run("UPDATE recipes SET groups_checked=3 WHERE id=? AND groups_checked=?", r["id"], failed)
+            db.run("UPDATE recipes SET groups_tried=NULL WHERE id=?", r["id"])
             time.sleep(5)
             done = True
         if not done:
@@ -1788,13 +1799,14 @@ def route(c, method, p, q, d, own=None):
                 if k in d:
                     r[k] = [str(x).strip() for x in (d[k] or []) if str(x).strip()]
             r.pop("image", None)               # not saved back: a picture may have been set since it was read
-            db.save_recipe(r, rid)
-            if "ingredients" in d:             # written by hand: headings are never fetched for it (again)
-                db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
-            saved = db.recipe(rid)
-            if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
-                db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
-                saved["headings_undo"] = False
+            with db.transaction():                 # as one: an undo in between would take the headings just written away
+                db.save_recipe(r, rid)
+                if "ingredients" in d:             # written by hand: headings are never fetched for it (again)
+                    db.run("UPDATE recipes SET groups_checked=3 WHERE id=?", rid)
+                saved = db.recipe(rid)
+                if saved["ingredients"] != shown:  # lines or headings of their own: an undo would take those away
+                    db.run("UPDATE recipes SET ingredients_before=NULL WHERE id=?", rid)
+                    saved["headings_undo"] = False
             try:
                 return _recipe_shown(saved)
             except sqlite3.Error:            # saved already: the plain recipe, not an error that invites a second save

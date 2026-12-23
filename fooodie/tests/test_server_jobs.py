@@ -10,6 +10,7 @@ import os
 import pathlib
 import shutil
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -377,7 +378,7 @@ class HeadingsOnly(Base):
                 mock.patch("time.time", side_effect=lambda: 1.8e9 + self.passed + clock[0]), \
                 mock.patch.object(server.api, "_imports_busy", return_value=False), mock.patch("ai.question_json") as asked, \
                 mock.patch("recipe_import.page_load", side_effect=pages or (lambda *a, **k: {"page": {"ingredients": self.PAGE}})) as load:
-            with self.assertRaises(Stop):
+            with self.assertRaises((Stop, KeyboardInterrupt)):       # (the latter: the app is stopped)
                 server.api.groups_catch_up()
         self.passed += clock[0]
         asked.assert_not_called()                                    # no AI at all
@@ -464,6 +465,42 @@ class HeadingsOnly(Base):
         self.assertGreater(sum(sleep), 2 * 24 * 3600)
         out.assert_not_called()                                      # skipped without a message
         self.assertEqual((self.row(rid)[1], db.one("SELECT groups_checked c FROM recipes")["c"]), (self.INGR, 3))
+
+    def test_recipes_of_the_same_page_share_its_tries(self):
+        for _i in range(2):
+            self.recipe(ingredients=self.INGR, source="https://a.example/1")
+        self.assertEqual(len(self.run_(200, pages=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("away")))[0]), 3)
+        self.assertEqual({r["groups_checked"] for r in db.rows("SELECT groups_checked FROM recipes")}, {3})
+        self.assertEqual(len(self.run_(80, pages=lambda *a, **k: (_ for _ in ()).throw(recipe_import.Locked("x")))[0]), 1)
+        self.assertEqual(len(self.run_(40)[0]), 2)                   # an answer is asked for again: each recipe has its own list
+        self.assertEqual({tuple(json.loads(r["ingredients"])) for r in db.rows("SELECT ingredients FROM recipes")}, {tuple(self.GROUPED)})
+
+    def test_stopped_while_the_page_loads(self):
+        # the try is noted before the page is asked for: restarts in the middle never ask more often
+        for _i in range(2):
+            self.recipe(ingredients=self.INGR, source="https://a.example/1")
+        stop = {"pages": mock.Mock(side_effect=KeyboardInterrupt)}
+        self.assertEqual([len(self.run_(3, checked=c, **stop)[0]) for c in (2, None, None)], [1, 0, 0])
+        for _day in range(4):
+            self.passed += 24 * 3600
+            self.run_(3, checked=None, **stop)
+        self.assertEqual(stop["pages"].call_count, 3 + 2)            # (the other recipe goes on by itself once the first is given up)
+
+    def test_an_undo_never_comes_between_the_parts_of_an_edit(self):
+        rid = self.recipe(ingredients=self.INGR, source="https://www.example.org/s")
+        self.run_(4)
+        own, real, undone = ["## Meine Beize", *self.GROUPED[1:]], db.recipe, []
+
+        def slow(r, **k):
+            t = threading.Thread(target=lambda: undone.append(db.headings_undo(rid)))
+            t.start()
+            t.join(0.3)
+            self.addCleanup(t.join)
+            return real(r, **k)
+        with mock.patch("db.save_recipe", side_effect=lambda d, i, _save=db.save_recipe: (_save(d, i), slow(i))[0]):
+            server.api.route(mock.Mock(safe_who=A), "POST", "/recipe/%d/edit" % rid, {}, {"who": A, "ingredients": own})
+        self.doCleanups()
+        self.assertEqual((undone, self.row(rid)[1]), ([False], own))
 
     def test_an_unforeseen_error_and_a_site_that_wants_no_visits(self):
         self.recipe(ingredients=self.INGR, source="https://a.example/1")
