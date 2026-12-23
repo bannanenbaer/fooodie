@@ -96,6 +96,7 @@ class Picture(unittest.TestCase):
         self.assertIn("(ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "500 g Hackfleisch")))
         self.assertIn("(vegetarian ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "400 g veganes Hack", "2 Möhren")))
         self.assertIn("(ground meat baked casserole)", dish_picture.dish(dish("Hackauflauf", "200 g veganes Hack", "300 g Hackfleisch")))
+        self.assertIn("(ground meat baked", dish_picture.dish(dish("Hackauflauf", "200 g veganes Hack", "300 g gewürztes Hackfleisch")))
 
     def test_nothing_private_in_the_name(self):
         for title, left in (("Omas Suppe 0171 1234567", "Omas Suppe"), ("Suppe von erna@example.com", "Suppe von"), ("Suppe (030) 123456", "Suppe"),

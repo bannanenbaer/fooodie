@@ -252,7 +252,7 @@ def meat_free(title):
 
 def vegetarian_mince(r):
     """Is the mince in the recipe a vegetarian one? Then “Hackauflauf” is a dish without meat."""
-    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)|\bmince\b", z, re.I) and "gewürz" not in z.lower()]
+    mince = [without_meat(z) for z in lines(r) if re.search(r"hack(?!e|t)|\bmince\b", z, re.I) and not re.search(r"gewürz(?!t)", z, re.I)]
     return bool(mince) and all(mince)
 
 

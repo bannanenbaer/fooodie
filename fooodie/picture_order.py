@@ -121,7 +121,7 @@ _ONLY_THE_NAME = re.compile(r"[\w-]*(?:gewürz|(?:brüh|bouillon|suppen)würfel|
 _NOT = re.compile(r"\b(?:kein\w*|ohne|(?:an)?statt|without|instead of|not?|sans|sin|senza|zonder|geen)\b"
                   r".*?(?=[,;]|\b(?:mit|aber|with|but|mais|avec|pero|con|ma|maar|met)\b|$)", re.I)
 _FOR_BROTH = re.compile(r"[\w-]*(?:brühe|fond|bouillon|broth|stock|brodo|caldo)\b(?: de \w+| di \w+)?", re.I)
-_WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:(?!and\b|or\b|with\b)\w+[ -]+)?$", re.I)
+_WITHOUT_MEAT = re.compile(r"\b(?:vegan|vegetarian|veggie|plant-based|meat-?free|meatless|soy|tofu|mock)[ -]+(?:(?!(?:and|or|with|plus|in)\b)\w+[ -]+)?$", re.I)
 
 
 def _key(r):
@@ -179,7 +179,7 @@ _KNOWN = {w for _de, en, plural, _more in ingredients_en.ENTRIES for x in (en, p
 
 def _fits(text, r):
     """At least one main ingredient is named, if their English names are known."""
-    names = [n for n in dish_picture.main_ingredients(r) if n in _KNOWN or n.split()[-1] in _KNOWN]
+    names = [n for n in dish_picture.main_ingredients(r) if n != "egg" and (n in _KNOWN or n.split()[-1] in _KNOWN)]     # eggs: often not seen
     return not names or any((w[:max(4, len(w) - 2)] if len(w) > 4 else w.removesuffix("s")) in text for n in names for w in n.split() if len(w) > 2)
 
 

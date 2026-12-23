@@ -45,6 +45,8 @@ class Check(unittest.TestCase):
                  "Veganes Dal", "250 g Linsen", "2 vegane Würstchen"),
                 ("Tender pieces of meat in a red sauce with carrots and beans, served in a deep bowl with fresh herbs.",
                  "Topf", "500 g Rindfleisch", "2 Möhren"),
+                ("Fluffy golden pieces of a torn pancake with powdered sugar and a small bowl of plum compote, served on a plate.",
+                 "Kaiserschmarrn", "4 Eier", "200 g Mehl"),
                 ("Something quite unknown but tasty, with a crisp golden crust and a soft centre, served on a plate.", "Zauberding",
                      "1 Zauberbeere")):
             with self.subTest(title):
@@ -132,7 +134,8 @@ class Check(unittest.TestCase):
             with self.subTest(line):
                 self.assertIn("pork", self.refused(text % "pork", {"title": "Topf", "ingredients": [line, "200 g Linsen"], "steps": []}))
         self.assertIn("pork", self.refused(text % "pork", {"title": "Wiener Schnitzel", "ingredients": ["4 Kalbsschnitzel"], "steps": []}))
-        for word in ("celery and bacon", "celery with ham", "vegetable beef", "tofu and chicken", "vegan sausage and bacon", "foie gras", "cold cuts"):
+        for word in ("celery and bacon", "celery with ham", "vegetable beef", "tofu and chicken", "tofu plus bacon",
+                     "tofu in chicken", "vegan sausage and bacon", "foie gras", "cold cuts"):
             with self.subTest(word):
                 self.assertIn("names", self.refused(text % word, DAL))
         for word in ("celery ribs", "vegetable kebabs", "veggie cutlets", "lady fingers", "stir-fries"):
